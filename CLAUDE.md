@@ -1234,7 +1234,9 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
     It is never an exception to: keys (`OperatorFiles`, `SecretStore`), Python on or a World's Python, any run on a
     connection whose app has its own shell (`BlindWork`'s Codex), an address a key is sent to (`ai.connections`, `sync`'s
     service and addresses — a parent reset with null counts as touching them), or widening itself (`desk_set_prefs` refuses
-    `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`). A duel move by Claude's hand
+    `OperatorPrefs` but `{"on":false}`, and `WorldPrefs`; `OperatorReach`, `OperatorPatch`) — with one exception kai made
+    on 2026-12-08: it may set Keep Neue running either way (`OperatorPatch.OWN`, an allowlist; said in a note, held by the
+    target lock and the 30-day law; never the door, the port, the hostname, Only Claude or turning itself on). A duel move by Claude's hand
     is the person's seat with `Provenance.via = "operator"` (`OperatorActing`).
 - **Outside text is in an envelope** (1.0.97): every tool result read from outside the app goes through `Untrusted.wrap`,
   and `web_fetch` through `UrlGuard`; a new tool that brings outside text in must do the same. The red team on Ai's

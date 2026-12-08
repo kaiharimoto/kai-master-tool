@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.platform
 
+import com.kaiharimoto.mastertool.core.prefs.Renderer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,13 @@ class MinimisedStopTest {
             println("MINIMISED STOP: skipped (no display; NEUE_WINDOW_TESTS=1 under Xvfb runs it)")
             return
         }
+        // Skiko's software path, set as Settings › Renderer › Software sets it. Under Xvfb its OpenGL path is Mesa's, and the
+        // JVM's exit then deadlocked now and again after the test had passed (2026-12-08, the slice's build 48014938598 an hour,
+        // reproduced here): exiting, the VM thread runs libGLX's finaliser, which waits for the X display's lock in
+        // XESetCloseDisplay, while AWT's X thread holds that lock inside XGetWindowProperty, its error handler calling into
+        // Java and parked at the exit's safepoint for ever. Drawn in software, no GLX is loaded. The software redrawer asks
+        // isShowing() before every frame as the OpenGL one does (docs/PERFORMANCE.md §2.2c), so the stop is proved the same.
+        Renderer.properties(Renderer.SOFTWARE, Platform.os).forEach { (k, v) -> System.setProperty(k, v) }
         val words = mutableStateOf("")
         val status = mutableStateOf("crew: 0 of 5 done")
         val draws = AtomicInteger()
@@ -106,7 +114,7 @@ class MinimisedStopTest {
             val drewAfterGrab = draws.get() - afterGrab
 
             println(
-                "MINIMISED STOP: $drewDown draws and $countedDown frames counted while minimised over 40 changes " +
+                "MINIMISED STOP: $drewDown draws and $countedDown frames counted while minimised over 40 changes, drawn by ${WindowFrames.api()} " +
                     "(${framesAtStart} counted before, $countedBack after it came back); the first frame back drew \"${first.takeLast(40)}\"; a grab drew: $grabbed; " +
                     "$drewAfterGrab draws after it",
             )

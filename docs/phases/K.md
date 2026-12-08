@@ -71,7 +71,11 @@ from outside the app. It is not Ai and shares nothing with Ai's tool list. The i
      Claude Code runs with its built-in tools off (`--tools=`), so it stays allowed. Without these refusals,
      "keys are never readable" would be false.
    - **The operator cannot widen itself.** `desk_set_prefs` refuses `OperatorPrefs` (`door`, `onlyClaude`, `port`) and
-     `WorldPrefs`. The one change it may make to its own switch is to turn it off.
+     `WorldPrefs`. The changes it may make to its own switches are to turn itself off and, on kai's word of 2026-12-08, to set
+     Keep Neue running either way (`OperatorPatch.OWN`): kai had to switch it off by hand for an update. It names no program
+     (the keeper starts the app's own executable); what it adds is that Claude can make the app, and this server, come back
+     after a crash or a sign-in. It is said in a note in the app, held by the target lock, and kai changing it back makes it
+     kai's for 30 days.
 6. **Everything is written down.**
    - Every call goes to `<data>/operator/log.jsonl`: time, door (here/tunnel), address, tool, a short input (a file write's
      content is counted, not kept), ok or failed, and milliseconds.

@@ -46,8 +46,26 @@ class OperatorPatchTest {
         listOf(
             """{"operator":{"door":true}}""", """{"operator":{"onlyClaude":false}}""", """{"operator":{"port":8080}}""",
             """{"operator":{"on":true}}""", """{"operator":{"on":false,"door":true}}""", """{"operator":null}""",
+            """{"operator":{}}""", """{"operator":{"keepRunning":"true"}}""", """{"operator":{"keepRunning":1}}""", """{"operator":{"keepRunning":null}}""",
+            """{"operator":{"keepRunning":true,"door":true}}""", """{"operator":{"keepRunning":true,"on":true}}""", """{"operator":{"on":"false"}}""",
+            """{"operator":{"hostname":"x.example"}}""",
         ).forEach { assertNotNull(OperatorPatch.refusal(o(it)), it) }
         assertNull(OperatorPatch.refusal(o("""{"operator":{"on":false}}""")))
+        // Keep Neue running, either way, is kai's one exception (2026-12-08).
+        assertNull(OperatorPatch.refusal(o("""{"operator":{"keepRunning":true}}""")))
+        assertNull(OperatorPatch.refusal(o("""{"operator":{"keepRunning":false}}""")))
+        assertNull(OperatorPatch.refusal(o("""{"operator":{"on":false,"keepRunning":false}}""")))
+    }
+
+    /** An allowlist: every switch the operator has, and any added later, is refused unless it is one of the two. */
+    @Test
+    fun everyOtherSwitchOfItsOwnIsRefusedWhateverItIsSetTo() {
+        val all = OperatorPatch.json.encodeToJsonElement(OperatorPrefs.serializer(), OperatorPrefs()) as JsonObject
+        assertTrue(all.keys.containsAll(OperatorPatch.OWN), "the allowlist names a switch the operator does not have")
+        (all.keys - OperatorPatch.OWN).forEach { k ->
+            assertNotNull(OperatorPatch.refusal(JsonObject(mapOf("operator" to JsonObject(mapOf(k to all.getValue(k)))))), k)
+        }
+        assertEquals(setOf("on", "keepRunning"), OperatorPatch.OWN)
     }
 
     @Test

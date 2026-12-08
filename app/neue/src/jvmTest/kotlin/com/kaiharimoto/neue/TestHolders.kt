@@ -61,6 +61,7 @@ import com.kaiharimoto.neue.prep.Prep
 import com.kaiharimoto.neue.shot.DeckShots
 import com.kaiharimoto.neue.update.NeueUpdates
 import com.kaiharimoto.neue.web.Webs
+import io.ktor.client.HttpClient as KtorClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
@@ -111,7 +112,8 @@ import kotlin.test.assertTrue
  * and `BackupRoundTripTest` backs up and restores.
  */
 internal object TestHolders {
-    fun make(scope: CoroutineScope, updates: NeueUpdates? = null): NeueHolders {
+    /** [webClient]: Ai's web tools' client, offline unless a test hands one of its own (a recording engine). */
+    fun make(scope: CoroutineScope, updates: NeueUpdates? = null, webClient: (() -> KtorClient)? = null): NeueHolders {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         val database = DatabaseFactory.create { driver }
         database.transaction {
@@ -154,6 +156,8 @@ internal object TestHolders {
             },
             newDeckId = { UUID.randomUUID().toString() },
             now = System::currentTimeMillis,
+            // Ai's own web tools too: a scripted search answered offline, never the live web (StudyCrewProofTest, 48009823802).
+            webClient = webClient ?: { offline },
         )
         val builder = DeckBuilderState(deps, scope)
         val art = ArtLibrary(Files.createTempDirectory("art").toFile(), scope)
