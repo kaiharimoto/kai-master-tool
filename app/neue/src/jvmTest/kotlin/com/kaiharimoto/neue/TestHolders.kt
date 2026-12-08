@@ -154,6 +154,8 @@ internal object TestHolders {
             },
             newDeckId = { UUID.randomUUID().toString() },
             now = System::currentTimeMillis,
+            // Ai's own web tools too: a scripted search answered offline, never the live web (StudyCrewProofTest, 48009823802).
+            webClient = { offline },
         )
         val builder = DeckBuilderState(deps, scope)
         val art = ArtLibrary(Files.createTempDirectory("art").toFile(), scope)
