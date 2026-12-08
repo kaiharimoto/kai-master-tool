@@ -22,6 +22,15 @@ object OneLine {
      */
     fun flat(text: String, max: Int = MAX): String = of(text, max, punctuation = true)
 
+    /**
+     * Words a model wrote (a proposal's title, a draft's, a task's reason, a question), set inside an answer the app computes:
+     * one field as [of] makes it, its quotation marks dropped too, inside “ ” — so it reads as quoted words, can close nothing,
+     * and can never start a row of its own or pose as the field after it (the review of G2, findings 4 and 15).
+     */
+    fun quoted(text: String, max: Int = MAX): String = "“" + of(text, max).filterNot { it in QUOTES }.trim() + "”"
+
+    private const val QUOTES = "\"“”„‟«»‹›＂'‘’`"
+
     fun of(text: String, max: Int = MAX, punctuation: Boolean = false): String {
         val b = StringBuilder(minOf(text.length, max * 2))
         var space = false

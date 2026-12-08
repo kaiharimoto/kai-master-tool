@@ -14,6 +14,9 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorCodes
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.SettingChange
+import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
@@ -31,6 +34,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -98,7 +102,46 @@ class OperatorDecisionsTest {
         h.builder.load(deck)
         withTimeout(5_000) { while (h.builder.deckId != deck) delay(10) }
         withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) } }
+        withTimeout(10_000) { while (withContext(Dispatchers.Main) { h.builder.index.size } == 0) delay(20) }
         law(call(OperatorTools.AI_TOOL, """{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"Ash Blossom & Joyous Spring"}]}}"""), "ai/proposals/$deck.json p1")
+        // The review of G2, A2: by the other artwork's passcode it is the same card.
+        law(call(OperatorTools.AI_TOOL, """{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"14558128"}]}}"""), "ai/proposals/$deck.json p1")
+
+        // The review of G2, A1: kai applied Nibiru in; every way back is kai's — Ai's undo, run_action, desk_action, a delete.
+        write(
+            "ai/proposals/$deck.json",
+            ProposalCodec.encode(
+                ProposalBook(
+                    deck,
+                    listOf(
+                        Proposal("p1", deck, "Ash in", listOf(ProposalOp("add", "Ash Blossom & Joyous Spring", 1)), state = Proposal.DECLINED, decidedAt = now - DAY),
+                        Proposal("p2", deck, "Nibiru in", listOf(ProposalOp("add", "Nibiru, the Primal Being", 1)), state = Proposal.APPLIED, decidedAt = now - DAY / 2),
+                    ),
+                ),
+            ),
+        )
+        withContext(Dispatchers.Main) { h.builder.setCards(Deck(listOf(CardId(27204311)), emptyList(), emptyList()), "kai's Apply") }
+        law(call(OperatorTools.AI_TOOL, """{"tool":"undo","input":{}}"""), "ai/proposals/$deck.json p2")
+        law(call(OperatorTools.AI_TOOL, """{"tool":"run_action","input":{"action":"UNDO"}}"""), "ai/proposals/$deck.json p2")
+        law(call(OperatorTools.ACTION, """{"action":"UNDO"}"""), "ai/proposals/$deck.json p2")
+        law(call(OperatorTools.AI_TOOL, """{"tool":"delete_deck","input":{"deck_id":"$deck"}}"""), "ai/proposals/$deck.json p2")
+        assertEquals(listOf(CardId(27204311)), withContext(Dispatchers.Main) { h.builder.deck.main }, "nothing was undone")
+        assertTrue(h.deps.deckRepository.byId(deck) != null, "nothing was deleted")
+        // More of what kai added is no reversal.
+        val more = call(OperatorTools.AI_TOOL, """{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"Nibiru, the Primal Being"}]}}""")
+        assertFalse(more.error, more.text)
+
+        // The review of G2, A3: set_setting under the operator is held as desk_set_prefs is, from the store kept at apply time.
+        write(
+            "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}",
+            ClaudeSettings.write(emptyList(), listOf(SettingChange(now - 2 * DAY, "format", "\"TCG\"", "\"OCG\"")), now),
+        )
+        law(call(OperatorTools.AI_TOOL, """{"tool":"set_setting","input":{"key":"format","value":"OCG"}}"""), "format")
+        // A change desk_set_prefs applies is kept there, whatever the log keeps.
+        val applied = call(OperatorTools.SET_PREFS, """{"patch":{"duel":{"facing":true}}}""")
+        assertFalse(applied.error, applied.text)
+        val kept = ClaudeSettings.read(File(Platform.dataDir, "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}").readText())
+        assertTrue(kept.any { it.path == "duel.facing" && it.after == "true" }, kept.toString())
     }
 
     private companion object {

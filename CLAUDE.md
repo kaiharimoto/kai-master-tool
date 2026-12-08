@@ -1286,8 +1286,10 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   time shown as a note on the desk. The scripts are core's (`Unattended`, `MacInstall.Check`), tested as text. **Every
   update, rollback and restart script, and kai's own Update, holds the keeper off** by writing `Unattended.HOLD` in the quit
   file before it waits and letting it go on every way out (again before a rollback; never the person's own quit), and the
-  keeper passes a hold older than `HOLD_MINUTES` by; **a Windows script waits `WAIT_CEILING` s for the old process**, then
-  ends it by force and says so in `operator/update.log`.
+  keeper passes a hold older than `HOLD_MINUTES` by; **a Windows script waits `WAIT_CEILING` s for the old process** (by its
+  image and pid, never a pid reused), then ends it by force and says so in `operator/update.log`. **An update's check asks for
+  the server** when the operator was on before it (`Unattended.needsServer`: `alive.json`'s `serverAt` for the new version
+  within `SERVER_SECONDS`), the version alone when it was off.
   - `core/operator/` (door, lockout, refused paths, paging, specs) and `neue/operator/` (`OperatorCenter` = `h.operator`, the
     jvm `OperatorServer`/`OperatorHost`/`WindowGrab`). 127.0.0.1:`OperatorPrefs.port` `/mcp`, a bearer token `operator:token`.
   - **Off by default and the person's alone**: `OperatorPrefs` is `SyncedPrefs.DEVICE` and `AiSettings.INTERNAL`; only
@@ -1342,13 +1344,19 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       patch but turning the operator off); an unread one holds kai's unattended update and restart two hours at most
       (`UNREAD_MS`). A Keep after that needs Claude's own read logged after it (`OperatorCall.reads`). Through desk_ai_tool
       only a plain read is open (`aiToolChanges`: a look-only tool, Reading alone). Ai's answer to Claude's own turn from an
-      untainted root holds less (`OperatorLock.light`: the exceptions until 5 minutes after it is read, changes until read).
+      untainted root in a thread Claude opened (`InboxMessage.opened`, stamped by code) holds less (`OperatorLock.light`: the
+      exceptions until 5 minutes after it is read, changes until read). **Claude's turn holds from its acceptance**: a wordless
+      `ai_turn` written by code (`OperatorInbox.holdTurn`) until its answer is read, or the code's `ai_turn_end` (`endTurn`:
+      refused, failed, the person spoke, the app closed), kept in Ai's store where the lock looks; neither is ever counted as
+      Ai's (`OperatorInbox.CODE_KINDS`).
       Reads are keyed by id and time and pruned only with their messages (`OperatorDeliveries.retain`); an unreadable file
       reads every message unread, which a refusal's `after:` shows again. A call's reach is worked out once (`reachOf`) and
       logged (`OperatorCall.reach`); `because` goes only on a call that acts. A new operate tool takes its place in
       `OperatorLock.reach`; a new action that only looks joins `LOOKS`, held to it by `OperatorLooksTest`.
     - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
-      the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver.
+      the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver. **Unknown is tainted**
+      (`CrewReviews.outsideOf`): a root with no record begun on this desk (`@desk`, `begunHere`), a record that cannot be read
+      (never written over), a conversation that arrived by sync (`arrived`); Start fresh carries the last one's (`carry`).
     - **Turns between them** (S6, `desk_ai_say`): Claude's turn goes in only through `claudeSays` → `sendTurn(…, BY)`, which
       never takes the person's draft or pictures; Ai answers under the person's own tiers (never an `OperatorRun`), and its
       answer goes to the inbox as `ai_reply` (`replyToClaude`), governed like any message of Ai's. One speaker at a time
@@ -1366,13 +1374,18 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       never a second copy — proposals, Heavy Swarm's journal, crews' writes, the operator's own settings changes — each row
       with its file and id and who its record says decided. **The 30-day law** (`DecisionLaw`): the operator never reverses a
       decision of kai's within 30 days (a draft's, an edit or an undo against a proposal, a setting changed since Claude set
-      it); kai's are read only from records with a person's provenance or none, never one Claude or Ai wrote. A new store of
-      decisions joins `DecisionLog`, and a new operate path that can reverse one asks `DecisionLaw`.
+      it); kai's are read only from records with a person's provenance or none, never one Claude or Ai wrote. **A deck's cards
+      are read by card** (`DecisionLaw.deckChange`, the deck before and after, `CardIdentity`), in one place for every path
+      Claude's hand changes a deck (`OperatorDeckLaw`: Ai's deck tools under an `OperatorRun`, desk_action UNDO/REDO,
+      delete_deck); **Claude's settings changes are kept as applied** (`ClaudeSettings`, `operator/settings.json`, device
+      only), and `set_setting` under an `OperatorRun` asks the same. A new store of decisions joins `DecisionLog`, and a new
+      operate path that can reverse one asks `DecisionLaw`. A model's words in a computed answer are `OneLine.quoted`.
     - **The digest** (G4, `desk_digest`, `core/operator/OperatorDigest`): what ran, ended, was decided, refused, spent, the
       channel's volume apart, health and contact, since the last digest read — computed from the logs, never by a model, each
       line naming its files. **Missed check-ins** (G3, `CheckIns`): a reader declares its cadence in `desk_hello`
       (`check_in_hours`, kept as `OperatorReader.every`); past it and its grace, the app tells kai once a spell (at opening
-      and hourly) and the digest says it. A new log the loop writes joins the digest.
+      and hourly) and the digest says it; any call stamps the reader it names, and a missed check-in's note stays until
+      dismissed, said once a miss across restarts (`operator/checkins.json`). A new log the loop writes joins the digest.
     - **Seeing the window** (S7): `desk_tree` is the window's accessibility tree through Java's own API (`WindowSight`, on
       the window's thread), and `desk_screenshot` crops and compares (`ShotCompare`) in the window's pixels. Never a second
       tree or an offscreen render over the live holders.

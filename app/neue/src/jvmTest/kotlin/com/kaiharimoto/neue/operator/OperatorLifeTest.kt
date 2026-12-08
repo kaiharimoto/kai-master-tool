@@ -175,4 +175,44 @@ class OperatorLifeTest {
         line!!("INF Registered tunnel connection connIndex=1 connection=def")
         assertTrue(life.tunnelWords!!.startsWith("Connected"))
     }
+
+    /**
+     * The review of G2, G14: a door that joins a tunnel the Lounge already runs learns every connection up, so one dropping
+     * never reads as all of them lost.
+     */
+    @Test
+    fun aDoorThatJoinsARunningTunnelKnowsEveryConnection() {
+        tunnel.want(TunnelHolder.LOUNGE, line = {}, ended = {})
+        line!!("INF Registered tunnel connection connIndex=0 connection=abc")
+        line!!("INF Registered tunnel connection connIndex=1 connection=def")
+        life.apply(OperatorPrefs(on = true, door = true))
+        assertEquals(1, tunnelStarts, "joined, never started again")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), life.tunnelWords)
+        line!!("WRN Unregistered tunnel connection connIndex=0 event=0")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), "one of two is still up: ${life.tunnelWords}")
+        assertTrue(notes.none { "lost its connections" in it }, notes.toString())
+        // A drop that names no connection changes nothing.
+        line!!("ERR Connection terminated error=context canceled")
+        assertTrue(life.tunnelWords!!.startsWith("Connected"), life.tunnelWords)
+        line!!("WRN Unregistered tunnel connection connIndex=1 event=0")
+        assertTrue(life.tunnelWords!!.contains("lost its connections"), life.tunnelWords)
+    }
+
+    /** The review of G2, F: the server's stamp — what an update's check waits for — is written only once it has opened. */
+    @Test
+    fun aServerThatCannotOpenNeverSaysItIsAlive() {
+        val stamps = mutableListOf<Int>()
+        val shut = OperatorLife(
+            start = { Result.failure(IllegalStateException("Address already in use")) },
+            tunnel = tunnel,
+            hasTunnelToken = { token },
+            alive = { stamps += it },
+            note = {},
+            schedule = { _, _ -> },
+            post = { it() },
+        )
+        shut.apply(OperatorPrefs(on = true))
+        assertTrue(stamps.isEmpty(), "no server, no stamp: the check puts the update back")
+        assertFalse(shut.running)
+    }
 }

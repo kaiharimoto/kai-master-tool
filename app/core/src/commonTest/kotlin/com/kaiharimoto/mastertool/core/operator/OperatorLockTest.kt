@@ -130,8 +130,10 @@ class OperatorLockTest {
     @Test
     fun anAnswerToClaudesOwnTurnFromACleanRootHoldsLess() {
         // The second review, L5 (the coordinator's decision).
-        val reply = InboxMessage(7, 0, OperatorInbox.AI_REPLY, "Done.", listOf("crew:c1"), from = "ai:c1/root", replyTo = 42)
+        val reply = InboxMessage(7, 0, OperatorInbox.AI_REPLY, "Done.", listOf("crew:c1"), from = "ai:c1/root", replyTo = 42, opened = true)
         assertTrue(OperatorLock.light(reply))
+        // The review of G2, C(d): only in a thread Claude opened; one the person opened, or a message kept before the stamp, is not.
+        assertFalse(OperatorLock.light(reply.copy(opened = false)))
         // Unread: everything that acts is held.
         listOf(OperatorLock.Reach.CHANGING, OperatorLock.Reach.TARGETED, OperatorLock.Reach.ALWAYS, OperatorLock.Reach.UNATTENDED).forEach {
             assertNotNull(OperatorLock.refusal(it, listOf(reply), emptyMap(), minute), "$it unread")
@@ -257,5 +259,71 @@ class OperatorLockTest {
         assertEquals(OperatorCodes.LOCK, OperatorCodes.of(OperatorCodes.say(OperatorCodes.LOCK, "held")))
         assertEquals("", OperatorCodes.of("[not_a_code] x"))
         assertEquals("", OperatorCodes.of("Ran SAVE."))
+    }
+
+    /**
+     * The review of G2, D: Claude's turn holds from the moment it is accepted — before Ai's answer streams anywhere — until its
+     * answer, or the app's notice that none came, is read. Its own read lets nothing go, and a refused answer still holds.
+     */
+    @Test
+    fun aTurnHoldsUntilItsAnswerOrTheNoticeThatNoneCameIsRead() = kotlinx.coroutines.test.runTest {
+        var clock = minute
+        val box = OperatorInbox({ clock })
+        val hold = box.holdTurn("c1", 500, emptyList())
+        assertEquals(OperatorInbox.AI_TURN, hold.kind)
+        assertFalse(OperatorInbox.fromAi(hold), "the app's, never counted as Ai's")
+        assertTrue(OperatorInbox.turnKey("c1", 500) in hold.about)
+        // What the desk passes the lock: Ai's store alone, never the app's ring.
+        suspend fun holds(reach: OperatorLock.Reach, delivered: Map<String, Long>) = OperatorLock.refusal(reach, box.fromAi(), delivered, clock)
+        listOf(OperatorLock.Reach.CHANGING, OperatorLock.Reach.TARGETED, OperatorLock.Reach.ALWAYS, OperatorLock.Reach.UNATTENDED).forEach {
+            assertNotNull(holds(it, emptyMap()), "$it while the turn is with Ai")
+        }
+        assertNull(holds(OperatorLock.Reach.OPEN, emptyMap()))
+        assertNull(holds(OperatorLock.Reach.NARROWING, emptyMap()))
+        // Its own read lets nothing go.
+        val readHold = mapOf(OperatorDeliveries.key(hold) to clock)
+        assertNotNull(holds(OperatorLock.Reach.CHANGING, readHold))
+        // The answer comes and is read: the hold is let go, and the answer holds as its own kind does (light: changes open).
+        clock = 3 * minute
+        val sent = box.postAi(
+            InboxMessage(0, 0, OperatorInbox.AI_REPLY, "Done.", listOf("crew:c1"), from = "ai:c1/root", replyTo = 500, opened = true),
+        ) { _, _ -> ChannelVerdict(true) } as OperatorInbox.Judged.Sent
+        assertNotNull(holds(OperatorLock.Reach.CHANGING, readHold), "the answer unread holds")
+        val readBoth = readHold + (OperatorDeliveries.key(sent.message) to 4 * minute)
+        clock = 4 * minute + 1
+        assertNull(holds(OperatorLock.Reach.CHANGING, readBoth), "answered and read: changes open")
+        assertNotNull(holds(OperatorLock.Reach.TARGETED, readBoth), "the light answer's five minutes")
+        // A turn whose answer was refused: no answer will come, and the hold stands until the app's notice is read.
+        val other = box.holdTurn("c2", 700, emptyList())
+        clock = 30 * minute
+        val unreadNotice = holds(OperatorLock.Reach.CHANGING, readBoth)
+        assertNotNull(unreadNotice, "refused, no notice yet: held")
+        // A notice in the app's ring is one the lock never sees: only the code's end in Ai's store lets it go.
+        val ring = box.post(OperatorInbox.NOTICE, "Your turn in conversation c2 brought no answer.", listOf(OperatorInbox.turnKey("c2", 700)))!!
+        assertNotNull(holds(OperatorLock.Reach.CHANGING, readBoth + (OperatorDeliveries.key(ring) to 30 * minute)), "the ring's notice: held")
+        val notice = box.endTurn("c2", 700, "Your turn in conversation c2 brought no answer: Ai's answer was\nnot sent.")
+        assertEquals(OperatorInbox.AI_TURN_END, notice.kind)
+        assertFalse(OperatorInbox.fromAi(notice), "the code's, never counted as Ai's")
+        assertFalse('\n' in notice.words, notice.words)
+        assertNotNull(holds(OperatorLock.Reach.CHANGING, readBoth), "the notice unread: held")
+        assertNull(OperatorLock.refusal(OperatorLock.Reach.CHANGING, listOf(notice), emptyMap(), clock), "an end holds nothing itself")
+        val readNotice = readBoth + (OperatorDeliveries.key(notice) to 31 * minute)
+        clock = 31 * minute + 1
+        assertNull(holds(OperatorLock.Reach.CHANGING, readNotice), "the notice read: let go")
+        assertTrue(other.id < notice.id)
+        // A notice about another turn lets this one go never.
+        val third = box.holdTurn("c3", 900, emptyList())
+        assertTrue(OperatorLock.refusal(OperatorLock.Reach.CHANGING, box.fromAi(), readNotice, clock)!!.words.contains("c3"))
+        assertTrue(third.id > notice.id)
+    }
+
+    /** The review of G2, G17: a message whose file could not be written is said, and still holds from memory. */
+    @Test
+    fun aFailedWriteIsSaidAndTheHoldStillStands() = kotlinx.coroutines.test.runTest {
+        val said = mutableListOf<String>()
+        val box = OperatorInbox({ minute }, saveAi = { error("disk full") }, failed = { said += it }, append = { error("disk full") })
+        box.holdTurn("c1", 500, emptyList())
+        assertTrue(said.any { "Ai's store could not be saved" in it } && said.any { "could not be appended" in it }, said.toString())
+        assertNotNull(OperatorLock.refusal(OperatorLock.Reach.CHANGING, box.everything(), emptyMap(), 2 * minute))
     }
 }

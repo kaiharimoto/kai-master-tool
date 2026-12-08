@@ -49,7 +49,7 @@ class OperatorChannelLawTest {
         assertTrue(found.isEmpty(), "the operator sends into Ai's conversation as the person: ${found.map { it.name }}")
         // Its one way in (S6) marks every word as Claude's.
         val turns = File("src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiClaudeTurns.kt").readText()
-        assertTrue("sendTurn(words, OperatorWords.BY)" in turns, "Claude's turn is written as Claude's")
+        assertTrue(Regex("""sendTurn\(words, OperatorWords\.BY[,)]""").containsMatchIn(turns), "Claude's turn is written as Claude's")
         assertTrue(Regex("""sendTurn\(""").findAll(turns).count() == 1, "and only so")
     }
 

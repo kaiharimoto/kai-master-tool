@@ -70,7 +70,30 @@ object OperatorLock {
      * and an update or a restart only while it is unread. Anything Ai sent of its own accord, or any message from a tainted
      * root, holds everything for the full window.
      */
-    fun light(m: InboxMessage): Boolean = m.kind == OperatorInbox.AI_REPLY && m.replyTo > 0 && m.taint.isEmpty()
+    fun light(m: InboxMessage): Boolean = m.kind == OperatorInbox.AI_REPLY && m.replyTo > 0 && m.taint.isEmpty() && m.opened
+
+    /**
+     * Whether a turn's hold ([OperatorInbox.AI_TURN], the review of G2, D) is let go: its answer ([OperatorInbox.AI_REPLY]
+     * answering the turn, from its conversation) was read, or — with no answer: the session changed, the governor refused it,
+     * the run failed or the app closed — the code's end of it ([OperatorInbox.AI_TURN_END], about the turn's key, kept in Ai's
+     * store where this lock looks) was read. Unread, it holds.
+     */
+    fun released(turn: InboxMessage, messages: List<InboxMessage>, delivered: Map<String, Long>): Boolean {
+        val key = OperatorInbox.turnKey(turn.source, turn.replyTo)
+        return messages.any { r ->
+            r.id > turn.id && delivered[OperatorDeliveries.key(r)] != null && (
+                (r.kind == OperatorInbox.AI_REPLY && r.replyTo == turn.replyTo && r.source == turn.source) ||
+                    ((r.kind == OperatorInbox.AI_TURN_END || !r.isAi) && key in r.about)
+                )
+        }
+    }
+
+    /** Whether a turn's hold, not yet let go, holds a call of [reach]: every one that acts, an update or a restart for [UNREAD_MS]. */
+    private fun turnHolds(m: InboxMessage, now: Long, reach: Reach): Boolean = when (reach) {
+        Reach.OPEN, Reach.NARROWING -> false
+        Reach.UNATTENDED -> now - m.at < UNREAD_MS
+        else -> true
+    }
 
     /**
      * Whether [m] holds a call of [reach] at [now]: from its posting until [WINDOW_MS] after it was first read ([deliveredAt]);
@@ -78,6 +101,10 @@ object OperatorLock {
      */
     fun holds(m: InboxMessage, deliveredAt: Long?, now: Long, reach: Reach = Reach.ALWAYS): Boolean {
         if (!m.isAi || reach == Reach.OPEN || reach == Reach.NARROWING) return false
+        // A turn's hold is let go by what answers it, never by its own read ([released], judged where all are seen).
+        if (m.kind == OperatorInbox.AI_TURN) return turnHolds(m, now, reach)
+        // A turn's end holds nothing itself: its read lets its turn go.
+        if (m.kind == OperatorInbox.AI_TURN_END) return false
         if (light(m)) return when (reach) {
             Reach.TARGETED, Reach.ALWAYS -> deliveredAt == null || now - deliveredAt < LIGHT_MS
             Reach.UNATTENDED -> deliveredAt == null && now - m.at < UNREAD_MS
@@ -191,7 +218,18 @@ object OperatorLock {
      */
     fun refusal(reach: Reach, messages: List<InboxMessage>, delivered: Map<String, Long>, now: Long): Refusal? {
         if (reach == Reach.OPEN || reach == Reach.NARROWING) return null
-        val hit = messages.firstOrNull { holds(it, delivered[OperatorDeliveries.key(it)], now, reach) } ?: return null
+        val hit = messages.firstOrNull {
+            if (it.kind == OperatorInbox.AI_TURN) !released(it, messages, delivered) && turnHolds(it, now, reach)
+            else holds(it, delivered[OperatorDeliveries.key(it)], now, reach)
+        } ?: return null
+        if (hit.kind == OperatorInbox.AI_TURN) {
+            return Refusal(
+                OperatorCodes.LOCK,
+                "This waits: your turn in conversation ${hit.source} is with Ai (its hold, #${hit.id}). Its answer — or the app's " +
+                    "notice that none came — comes to your inbox: read it (desk_wait, desk_inbox), and this opens as that answer " +
+                    "allows. Reads, stop, hold, undo, notes and turning this server off stay open.",
+            )
+        }
         val about = targets(hit).joinToString().ifEmpty { "its conversation" }
         val read = delivered[OperatorDeliveries.key(hit)]
         val what = when (reach) {
@@ -222,7 +260,7 @@ object OperatorLock {
      * it, or the Keep is refused. Null when Claude read none, or the read is there.
      */
     fun keepNeedsRead(targets: Set<String>, messages: List<InboxMessage>, delivered: Map<String, Long>, calls: List<OperatorCall>): Refusal? {
-        val latest = messages.filter { it.isAi }
+        val latest = messages.filter(OperatorInbox::fromAi)
             .mapNotNull { m -> delivered[OperatorDeliveries.key(m)]?.let { m to it } }
             .maxByOrNull { it.second } ?: return null
         val (m, read) = latest

@@ -166,7 +166,7 @@ class UnattendedTest {
     fun kaisOwnUpdateWaitsForTheAppToCloseBeforeItInstalls() {
         val s = Unattended.windowsManual("C:\\Users\\kai\\Temp\\neue 100%.msi", "C:\\Program Files\\Neue Master Tool\\Neue Master Tool.exe", 4242,
             "C:\\D\\operator\\update.log", "C:\\D\\operator\\quit")
-        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /NH | find \"4242\" >nul || goto gone")
+        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq Neue Master Tool.exe\" /NH | find /I \"Neue Master Tool.exe\" >nul || goto gone")
         val install = s.indexOf("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
         val start = s.indexOf("start \"\" \"%EXE%\"")
         assertTrue(wait in 0 until install && install < start, s)
@@ -251,12 +251,36 @@ class UnattendedTest {
             assertTrue("set /a WAITED=0" in s && "if %WAITED% GEQ 60 goto force" in s, s)
             assertTrue(wait in 0 until force && force < gone, s)
             assertTrue(s.indexOf(">>\"%LOG%\" echo %DATE% %TIME% waited 60 s for the old process 4242 to end: ended it by force") in force until gone, s)
-            assertTrue(s.indexOf("taskkill /PID 4242 /F") in force until gone, s)
+            // By its id and its program's name together (G12): an id given again to another program is never ended.
+            assertTrue(s.indexOf("taskkill /F /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\"") in force until gone, s)
+            assertTrue(s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\" /NH | find /I \"N.exe\" >nul || goto gone") in wait until force, s)
             assertTrue(s.indexOf("msiexec").let { it < 0 || it > gone } && s.indexOf("start \"\" \"%EXE%\"") > gone, "it carries on after the wait")
             assertTrue("set \"LOG=l\"" in s, "the line has a log to go to")
         }
         // The line is no outcome: the log's last word stays what the update came to.
         assertNull(Unattended.last("d t " + Unattended.forcedLine(4242)))
         assertEquals(Unattended.INSTALLING, Unattended.last("d t installing 1.2.19 over 1.2.18\nd t " + Unattended.forcedLine(4242))!!.word)
+    }
+
+    /** The review of G2, F: when the operator served before the update, the new build must open it too, in a longer window. */
+    @Test
+    fun theCheckAsksForTheServerWhenItServedBefore() {
+        val plain = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1, "q")
+        val served = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1, "q", server = true)
+        assertTrue("for /L %%i in (1,1,24)" in plain && "serverAt" !in plain, "the version alone, 120 s, as before")
+        assertTrue("for /L %%i in (1,1,36)" in served, "180 s for a slow start")
+        assertTrue("findstr /C:\"\\\"1.2.19\\\"\" \"%ALIVE%\" >nul 2>&1 && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1 && goto ok" in served, served)
+        assertTrue("rolled back 1.2.19 to 1.2.18: its server did not open within 180 s" in served)
+        val mac = MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l",
+            MacInstall.Check("/D/operator/alive.json", "1.2.19", "1.2.18", "/D/operator/update.log", Unattended.aliveSeconds(true), server = true))
+        assertTrue("grep -q '\"1.2.19\"' \"\$ALIVE\" 2>/dev/null && grep -q '\"serverAt\":[1-9]' \"\$ALIVE\" 2>/dev/null; then" in mac, mac)
+        assertTrue("while [ \$i -lt 180 ]" in mac)
+        // Decided from the stamp written before the update: the operator on and its server open.
+        val open = OperatorAlive("1.2.18", 1, 47617, 5)
+        assertTrue(Unattended.needsServer(true, open))
+        assertFalse(Unattended.needsServer(true, open.copy(serverAt = 0)), "on, but its server never opened here: the version alone")
+        assertFalse(Unattended.needsServer(false, open))
+        assertFalse(Unattended.needsServer(true, null))
+        assertEquals("{\"version\":\"1.2.19\",\"at\":1,\"port\":47617,\"serverAt\":0}", OperatorAlive.encode(OperatorAlive("1.2.19", 1, 47617)), "a stamp before the server opens says 0")
     }
 }

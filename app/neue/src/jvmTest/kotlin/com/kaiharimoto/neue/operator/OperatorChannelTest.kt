@@ -59,6 +59,8 @@ class OperatorChannelTest {
         }
         // A conversation Claude opened (the review of S5, finding 4): its first words are Claude's.
         ai.session = AiSession(conversation, turns = listOf(ChatTurn.user(OperatorWords.led("Study Ash and tell me when you are done.")).copy(by = OperatorWords.BY)))
+        // Begun on this desk, as `begin` marks a conversation (the review of G2, C): its outside reads are all written here.
+        withContext(Dispatchers.IO) { ai.crews.reviews.begunHere(conversation) }
     }
 
     /** Ai's word as the panel's own run sends it: the run carries [ClaudeLine] for its conversation, put there by `respond`. */

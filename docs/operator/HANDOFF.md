@@ -337,6 +337,27 @@ The independent review of f47d7ded..b6cc8145, M1–M4 and L5–L13, in one commi
 - Every Windows script's wait for the old process has a ceiling (`WAIT_CEILING`, 60 s): then `taskkill /PID … /F`, a line in
   `operator/update.log` (`forcedLine`, no outcome word), and the script carries on.
 
+## 4⅞++++++++. The review of G2, fixed (successor, 2026-12-08)
+
+The coordinator handed on an independent review of f47d7ded..167473d0 (A–H; not 16, 18, 19, #50). Each item was checked
+before it was fixed; `docs/phases/K.md` §8 "The review of G2" has the rules as they stand. What a successor would otherwise
+rediscover:
+
+- **A1 was partly wrong**: `new_deck` and `import_deck` make a new deck and reverse nothing. The holes were `undo`,
+  `run_action` UNDO/REDO, `delete_deck` and desk_action UNDO/REDO. Every one now asks `OperatorDeckLaw` (in `neue/ai`,
+  because `OperatorLawTest` forbids Ai's code to import `neue.operator`; it only refuses). Undo is checked step by step
+  through `DeckBuilderState.peekHistory`, a step onto another deck skipped.
+- **Trace 13**: `desk_set_prefs` on `ai.active` cannot reach `newChat()` during a run. Only `AiConnections.use()` and
+  `connect()` call it, and nothing listens on `ai.active`. No change.
+- **Unknown taint is taint**, which reads every conversation begun before this build as "not begun on this desk": their
+  messages hold in full and their writes wait for kai. Fail-closed on purpose.
+- **The turn's end is in Ai's store** (`ai_turn_end`), not the app's ring: the lock reads Ai's store alone and keeps reads
+  of Ai's messages alone, so a ring notice would have held a refused turn for ever. Found by the neue test, not the review.
+- **G14 confirmed both halves**: the holder replayed one `connected` line to a joining door, and a drop with no index
+  cleared every link. Both fixed (`TunnelHolder.registered`, `TunnelHealth.next`).
+- **Tests share `<data>`**: a test that operates clears `operator/` first (`@BeforeTest`), or another test's unread hold
+  or kept setting refuses it.
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

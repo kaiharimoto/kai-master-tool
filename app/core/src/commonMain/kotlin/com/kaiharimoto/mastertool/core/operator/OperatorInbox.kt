@@ -49,6 +49,11 @@ data class InboxMessage(
     @EncodeDefault(EncodeDefault.Mode.NEVER) val changes: Long = 0,
     /** An [OperatorInbox.AI_REPLY]'s: the time of Claude's turn it answers (S6, `desk_ai_say` gave it). */
     @EncodeDefault(EncodeDefault.Mode.NEVER) val replyTo: Long = 0,
+    /**
+     * Stamped by the envelope's code: the conversation's thread was opened by Claude ([ChannelThread.claudeOpened]). Only such
+     * an answer may hold less ([OperatorLock.light], the review of G2, C(d)); a message kept before it reads false.
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val opened: Boolean = false,
 ) {
     /** Whether Ai wrote its words (S5), not the app's code. */
     val isAi: Boolean get() = from.startsWith(OperatorInbox.AI_FROM)
@@ -73,6 +78,8 @@ data class InboxMessage(
 class OperatorInbox(
     private val now: () -> Long,
     private val saveAi: (String) -> Unit = {},
+    /** Told, in words, when a message could not be written to its file (G17): it is still kept, and held, in memory. */
+    private val failed: (String) -> Unit = {},
     // Last, so a trailing lambda is still the inbox file's line, as it always was.
     private val append: (String) -> Unit = {},
 ) {
@@ -141,7 +148,59 @@ class OperatorInbox(
             inHour++
             keep(InboxMessage(newest.value + 1, t, kind, words.take(WORDS), about.take(8).map { OneLine.of(it) }, from))
         }
-        runCatching { append(line(m)) }
+        write(m)
+        return m
+    }
+
+    /** [m] appended to the inbox's file; a failure said (G17), the message kept in memory all the same. */
+    private fun write(m: InboxMessage) {
+        runCatching { append(line(m)) }.onFailure { failed("message #${m.id} (${m.kind}) could not be appended to the inbox's file: ${it::class.simpleName}") }
+    }
+
+    /** Ai's store written whole; a failure said (G17), every message of it still kept, and holding, in memory. */
+    private fun writeAi(text: String) {
+        runCatching { saveAi(text) }.onFailure { failed("Ai's store could not be saved: ${it::class.simpleName}; its messages hold from memory until the next save") }
+    }
+
+    /**
+     * The hold Claude's turn leaves (the review of G2, D): a message of kind [AI_TURN], written by code with fixed words, from
+     * the turn's conversation, stamped the moment the turn is accepted — before Ai's answer streams anywhere Claude could read
+     * it. It holds as Ai's messages do until its answer ([AI_REPLY] answering [turnAt]) is read, or, with no answer, until
+     * the app's notice of the run's end (about [turnKey]) is read ([OperatorLock.released]). The governor never judges or
+     * counts it: the app wrote it, not Ai.
+     */
+    suspend fun holdTurn(conversation: String, turnAt: Long, taint: List<String>): InboxMessage =
+        code(AI_TURN, TURN_WORDS, conversation, turnAt, taint)
+
+    /**
+     * The end of a turn that brought no answer Claude can read (the review of G2, D): the session changed, the person spoke,
+     * the governor refused the answer, the run failed or the app closed. Written by code with [words] — the app's, never a
+     * model's — beside the hold in Ai's store, where the target lock looks and a read of it is kept, so reading it lets the
+     * turn's hold go ([OperatorLock.released]). Never counted as Ai's.
+     */
+    suspend fun endTurn(conversation: String, turnAt: Long, words: String): InboxMessage =
+        code(AI_TURN_END, OneLine.flat(words, WORDS), conversation, turnAt, emptyList())
+
+    /** A message of [kind] (one of [CODE_KINDS]) written by code into Ai's store, about [conversation]'s turn at [turnAt]. */
+    private suspend fun code(kind: String, words: String, conversation: String, turnAt: Long, taint: List<String>): InboxMessage {
+        val t = now()
+        var channel: String? = null
+        val m = lock.withLock {
+            pruneAi(t)
+            val m = header(
+                InboxMessage(
+                    newest.value + 1, t, kind, words, listOf("crew:$conversation", turnKey(conversation, turnAt)),
+                    from = "$AI_FROM$conversation/root", taint = taint, replyTo = turnAt,
+                ),
+            )
+            ai.addLast(m)
+            pruneAi(t)
+            newest.value = m.id
+            channel = encodeAi(ai.toList())
+            m
+        }
+        write(m)
+        channel?.let { writeAi(it) }
         return m
     }
 
@@ -179,8 +238,8 @@ class OperatorInbox(
             is Judged.Sent -> out.message
             is Judged.Refused -> out.notice
         }
-        written?.let { runCatching { append(line(it)) } }
-        channel?.let { runCatching { saveAi(it) } }
+        written?.let { write(it) }
+        channel?.let { writeAi(it) }
         return out
     }
 
@@ -255,10 +314,30 @@ class OperatorInbox(
         const val AI_REPLY = "ai_reply"
         val AI_KINDS = setOf(AI_DONE, AI_STUCK, AI_DECISION, AI_DISAGREE, AI_FINDING, AI_REPLY)
 
+        /**
+         * The hold of a turn Claude took ([holdTurn], the review of G2, D): kept with Ai's messages so it holds as they do,
+         * written by code with [TURN_WORDS], never Ai's words, and never one of [AI_KINDS] (Ai cannot send it, the governor
+         * never counts it).
+         */
+        const val AI_TURN = "ai_turn"
+        const val TURN_WORDS = "Your turn is with Ai: this holds until its answer is read, or the app's notice that none came."
+
+        /** The end of a turn that brought no answer ([endTurn]): code's words in Ai's store, so its read lets the hold go. */
+        const val AI_TURN_END = "ai_turn_end"
+
+        /** What code writes into Ai's store about Claude's turns: never Ai's words, never counted as Ai's. */
+        val CODE_KINDS = setOf(AI_TURN, AI_TURN_END)
+
+        /** What a turn's hold and the notice of its end are both about: "turn:<conversation>@<the turn's time>". */
+        fun turnKey(conversation: String, turnAt: Long): String = "turn:$conversation@$turnAt"
+
+        /** Ai's own messages, the code's turn holds and ends left out: what the governor and the digest count. */
+        fun fromAi(m: InboxMessage): Boolean = m.isAi && m.kind !in CODE_KINDS
+
         /** [from] of Ai's messages: "ai:<conversation>/<task>". */
         const val AI_FROM = "ai:"
 
-        val KINDS = APP_KINDS + AI_KINDS
+        val KINDS = APP_KINDS + AI_KINDS + CODE_KINDS
 
         const val KEEP = 500
         const val FILE = "inbox.jsonl"
@@ -304,7 +383,8 @@ class OperatorInbox(
             // own words are one line here as well — a task's end or a tray row can quote what a model wrote.
             val about = m.about.map { OneLine.of(it) }.filter { it.isNotEmpty() }
             val head = "#${m.id} ${OneLine.of(m.kind, 32)}" + (if (about.isNotEmpty()) " [${about.joinToString()}]" else "")
-            if (!m.isAi) return "$head: ${OneLine.flat(m.words, WORDS)}"
+            // The app's own words, a turn's hold among them (its words are code's, never Ai's).
+            if (!m.isAi || m.kind in CODE_KINDS) return "$head: ${OneLine.flat(m.words, WORDS)}"
             val envelope = buildList {
                 add("from ${OneLine.of(m.from)}")
                 OneLine.of(m.model).takeIf { it.isNotEmpty() }?.let { add(it) }

@@ -59,6 +59,7 @@ import java.util.Base64
 class OperatorHost(private val desk: OperatorDesk) {
     suspend fun call(use: Part.ToolUse, who: String = "here"): Part.ToolResult = withContext(Dispatchers.IO) {
         val input = use.input
+        runCatching { seen(reader(input)) }
         val answer = runCatching {
             when (use.name) {
                 in OperatorTools.operateNames -> desk.operate(use.name, input, who).let { Answer(it.text, error = it.error) }
@@ -287,6 +288,8 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     // ---- the inbox (REDTEAM S4a) ---------------------------------------------------------------------------------------
 
+    private val SEEN_WRITE_MS = 60_000L
+
     /** Each reader's cursor and last read, kept in `operator/readers.json` so a restart keeps them (A7: who last listened). */
     private val readers: MutableMap<String, OperatorReader> by lazy {
         runCatching { OperatorReader.read(File(File(desk.data, OperatorLog.FOLDER), OperatorReader.FILE).readText()) }.getOrDefault(emptyMap()).toMutableMap()
@@ -294,6 +297,19 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     private fun reader(input: JsonObject): String =
         (ToolArgs.string(input, "reader")?.trim()?.takeIf { it.isNotEmpty() } ?: OperatorReader.DEFAULT).take(40).filter { it.isLetterOrDigit() || it in "-_." }.ifEmpty { OperatorReader.DEFAULT }
+
+    /**
+     * A call by [name] (the reader its input names, "claude" when it names none): its `at` is when it was last here, whatever
+     * it called (the review of G2, E) — a reader that never reads the inbox, or reads the digest instead, still checks in.
+     * Written at most once a minute.
+     */
+    private fun seen(name: String) = synchronized(readers) {
+        val now = System.currentTimeMillis()
+        val was = readers[name]
+        if (was != null && now - was.at < SEEN_WRITE_MS) return@synchronized
+        readers[name] = (was ?: OperatorReader()).copy(at = now)
+        writeReaders()
+    }
 
     private fun keepReader(name: String, cursor: Long) = synchronized(readers) {
         // Its cadence (G3) stays as it said it.
@@ -358,7 +374,7 @@ class OperatorHost(private val desk: OperatorDesk) {
             appendLine("Operate, as kai (each asks first): " + OperatorTools.operate.joinToString(", ") { it.name })
             appendLine("Limits: pages of ${OperatorPaging.SIZE} characters · desk_wait at most ${OperatorInbox.WAIT_HERE_MS / 1000} s here, ${OperatorInbox.WAIT_TUNNEL_MS / 1000} s through the tunnel · ${OperatorReader.WAITS} waits at once")
             appendLine(
-                "You: last read " + (mine?.at?.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
+                "You: last here " + (mine?.at?.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
                     " · last digest " + (lastDigest.takeIf { it > 0 }?.let { OperatorDigest.hours(now - it) + " ago" } ?: "never") +
                     " · check-in " + (mine?.every?.takeIf { it > 0 }?.let { "every " + OperatorDigest.hours(it) } ?: "not set (check_in_hours)"),
             )

@@ -572,7 +572,8 @@ class AiState(internal val h: NeueHolders) {
      * [send], returning the turn it put in the conversation, or null when nothing was sent. Words of someone else's ([by]:
      * Claude's, S1/S6) never take the person's box: their draft and the pictures they attached stay where they were.
      */
-    internal fun sendTurn(text: String, by: String = ""): ChatTurn? {
+    /** [start] false writes the turn and starts no answer yet: Claude's turn takes its hold first ([answerClaude]). */
+    internal fun sendTurn(text: String, by: String = "", start: Boolean = true): ChatTurn? {
         val words = text.trim()
         val pictures = if (by.isEmpty()) attached else emptyList()
         if ((words.isEmpty() && pictures.isEmpty()) || running) return null
@@ -627,7 +628,7 @@ class AiState(internal val h: NeueHolders) {
             voiceShown = voice,
         ).titled()
         commit(next)
-        respond(next, connection)
+        if (start) respond(next, connection)
         return turn
     }
 
@@ -932,6 +933,8 @@ class AiState(internal val h: NeueHolders) {
             voiceShown = voiceNow,
         )
         session = s
+        // Begun on this desk: its root's outside reads are all written here from now (the review of G2, C).
+        if (crews.here) scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
         return s
     }
 

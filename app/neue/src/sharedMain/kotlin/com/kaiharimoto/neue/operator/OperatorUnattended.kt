@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.neue.perf.restartBlockers
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.Unattended
 import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.mastertool.core.update.NeueUpdateStatus
@@ -120,8 +121,11 @@ class OperatorUnattended(private val h: NeueHolders) {
             // Work begun while it downloaded is never cut unasked (REDTEAM R7): the busy check again, just before.
             if (!force) busy().takeIf { it.isNotEmpty() }?.let { return@withContext Operated("Not installed: work began while it downloaded. " + Unattended.busyWords(it), true) }
             DiagnosticLog.event("Claude at your desk installs $version over $current")
-            DeskLaunch.install(fresh, kept, version, current, alive, log).fold(
-                { Operated("Installing $version: this build closes now. The new one has ${Unattended.ALIVE_SECONDS} s to say it is alive, else $current is put back. Read desk_status or operator/update.log when it answers again.") },
+            // The operator served before the update: the new build must open it too, or it is put back (the review of G2, F).
+            val server = Unattended.needsServer(h.neue.prefs.operator.on, runCatching { OperatorAlive.decode(alive.readText()) }.getOrNull())
+            val seconds = Unattended.aliveSeconds(server)
+            DeskLaunch.install(fresh, kept, version, current, alive, log, server).fold(
+                { Operated("Installing $version: this build closes now. The new one has $seconds s to say it is alive" + (if (server) " and open this server" else "") + ", else $current is put back. Read desk_status or operator/update.log when it answers again.") },
                 { Operated("Not installed: ${it.message}", true) },
             )
         }

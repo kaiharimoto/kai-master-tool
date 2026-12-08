@@ -17,11 +17,23 @@ import kotlinx.coroutines.launch
  * speaking there closes Claude's thread.
  */
 
-/** Claude's [words] said in the panel's conversation (or a new one, [fresh]); the turn written, or null when none was. */
+/**
+ * Claude's [words] written in the panel's conversation (or a new one, [fresh]); the turn, or null when none was. No answer
+ * starts yet: Claude's turn takes its hold first, then [answerClaude] starts Ai's answer (the review of G2, D).
+ */
 internal fun AiState.claudeSays(words: String, fresh: Boolean): ChatTurn? {
     if (running) return null
     if (fresh) newChat()
-    return sendTurn(words, OperatorWords.BY)
+    return sendTurn(words, OperatorWords.BY, start = false)
+}
+
+/** Ai's answer to the turn just written in [conversation] started; false when it cannot be (the person spoke, a run began). */
+internal fun AiState.answerClaude(conversation: String): Boolean {
+    val s = session?.takeIf { it.id == conversation } ?: return false
+    val connection = prefs.connection ?: return false
+    if (running || s.turns.lastOrNull()?.by != OperatorWords.BY) return false
+    respond(s, connection)
+    return true
 }
 
 /**
@@ -38,9 +50,20 @@ internal fun AiState.personSpoke(current: AiSession) {
  * words and where the whole of it is, or why there was none. Judged by the governor as any message of Ai's is.
  */
 internal fun AiState.replyToClaude(runSession: String, stopped: Boolean, why: String?) {
-    val s = session?.takeIf { it.id == runSession } ?: return
+    // A turn of Claude's held there (the review of G2, D): whatever this run comes to, Claude hears of it, so its hold ends.
+    val held = h.operator.pendingTurn(runSession)
+    // The run's own conversation, even when the panel has moved on to another since.
+    val s = session?.takeIf { it.id == runSession } ?: stored(runSession)
+    if (s == null) {
+        held?.let { h.operator.turnEnded(runSession, it, "its conversation could not be read.") }
+        return
+    }
     val asked = s.turns.indexOfLast { it.role == Role.USER && !it.isToolResults && it.text.isNotBlank() }
-    val turn = s.turns.getOrNull(asked)?.takeIf { it.by == OperatorWords.BY } ?: return
+    val turn = s.turns.getOrNull(asked)?.takeIf { it.by == OperatorWords.BY }
+    if (turn == null) {
+        held?.let { h.operator.turnEnded(runSession, it, "the person spoke in the conversation after it, so Ai answered them.") }
+        return
+    }
     val answer = s.turns.drop(asked + 1).lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text?.trim().orEmpty()
     val file = "ai/sessions/${AiMemory.safeId(s.id)}.json"
     val words = when {
@@ -51,7 +74,10 @@ internal fun AiState.replyToClaude(runSession: String, stopped: Boolean, why: St
     }
     scope.launch {
         val (draft, ask) = claudeEnvelope(s, OperatorInbox.AI_REPLY, words, replyTo = turn.at)
-        h.operator.fromAi(draft, ask)
+        val said = h.operator.fromAi(draft, ask)
+        // Refused (or nobody listening): no answer will come, so the app says so, and the turn's hold ends when that is read.
+        if (!said.sent) h.operator.turnEnded(s.id, turn.at, "Ai's answer was not sent (${said.text.take(200)})")
+        else h.operator.turnAnswered(s.id)
     }
 }
 

@@ -309,6 +309,9 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   Start, kai's own moves (`PERSON_ONLY`), an update that installs and a restart are refused while any holds. Stop, hold, undo
   and notes stay open. After the window, a Keep on what a message was about needs Claude's own read of it (`desk_runs` with
   its id, or `desk_read` of its log) logged after the message. A refusal says `[refused_lock]`, and the log keeps the code.
+  `desk_restart`'s reach is `UNATTENDED`, as an update's install is, not `ALWAYS` (the review of G2, H): a restart is the
+  loop's way back with nobody there, so a message nobody reads holds it two hours at most rather than for ever, and a read
+  one for its window as any change.
 - **A write from outside the app is Claude's to keep only when verified (K6, kai, 2026-12-07).** `OperatorKeep` judges a
   tainted crew write or Heavy Swarm draft by code:
   - a guide entry needs every number backed by a CHECKED ledger proof from the app's own tools, on the deck as it is;
@@ -350,3 +353,24 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - `desk_screenshot` takes `crop` (the window's pixels; a small part comes back at its own size), gives every picture an
     id, and `compare_to` an earlier id says what moved, as regions in the window's pixels (`ShotCompare`, 16-pixel cells,
     a tolerance for JPEG's noise). The last six are kept in memory only.
+- **The review of G2 (2026-12-08).**
+  - **The 30-day law reads a deck by card.** Every change Claude's hand makes to the open deck — Ai's `edit_deck`, `undo`
+    and `run_action` UNDO/REDO under an `OperatorRun`, `desk_action` UNDO/REDO, `delete_deck` — is read as the deck before
+    and after against kai's decided proposals (`OperatorDeckLaw`, `DecisionLaw.deckChange`): add, remove, set and move by
+    card identity, never by spelling. `new_deck` and `import_deck` reverse nothing. A decision stamped in the future is none.
+  - **Claude's settings changes are kept as applied** (`operator/settings.json`, `ClaudeSettings`, 30 days by date, device
+    only), and Ai's `set_setting` under an `OperatorRun` goes through the same check as `desk_set_prefs`.
+  - **A model's words in a computed answer are one quoted line** (`OneLine.quoted`): a decision's `what`, the digest's
+    reasons, a crew notice's title.
+  - **Unknown taint is taint.** A root with no record begun on this desk (`@desk` in `outside.json`), a record that cannot be
+    read (left as it is), and a conversation that arrived by sync are tainted; Start fresh carries the last one's. Only an
+    answer in a thread Claude opened (`opened`, stamped by code) holds the lighter way.
+  - **A turn holds from its acceptance.** `desk_ai_say` writes a wordless `ai_turn` by code before Ai answers; it holds
+    until the answer is read, or the code's `ai_turn_end` (refused, failed, the person spoke, the app closed), kept in Ai's
+    store where the lock looks, is read.
+  - **Check-ins.** Any call stamps the reader it names; a missed check-in stays as a note until dismissed, said once a miss
+    across restarts (`operator/checkins.json`).
+  - **The update's check asks for the server.** With the operator on before an update, the script waits up to 180 s for
+    `alive.json` with the new version and `serverAt`; with it off, the version alone. A script waits on the old process by
+    its image and pid, never a pid reused.
+  - **The tunnel.** A door that joins hears every connection up; a drop that names no connection changes nothing.

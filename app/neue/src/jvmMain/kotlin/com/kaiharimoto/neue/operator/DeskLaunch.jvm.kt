@@ -66,25 +66,31 @@ actual object DeskLaunch {
         DiagnosticLog.event("closing for $why")
         Background.thread("closing for $why") {
             Thread.sleep(QUIT_AFTER_MS)
-            closeApp?.let { close -> EventQueue.invokeLater { runCatching { close() } } }
-            if (closeApp != null) Thread.sleep(CLOSE_GRACE_MS)
-            DiagnosticLog.event("closing for $why: the app's close did not end the process; ending it")
+            val close = closeApp
+            if (close != null) {
+                EventQueue.invokeLater { runCatching { close() } }
+                Thread.sleep(CLOSE_GRACE_MS)
+                // Only when the app's own close was asked and its grace ran out (the review of G2, G11).
+                DiagnosticLog.event("closing for $why: the app's close did not end the process; ending it")
+            } else {
+                DiagnosticLog.event("closing for $why: no window to close through; ending the process")
+            }
             exitProcess(0)
         }
         Unit
     }
 
-    actual fun install(installer: File, kept: File?, version: String, from: String, alive: File, log: File): Result<Unit> {
+    actual fun install(installer: File, kept: File?, version: String, from: String, alive: File, log: File, server: Boolean): Result<Unit> {
         log.parentFile?.mkdirs()
         windowsExe?.let { exe ->
             val script = File(updates(), "neue-update.cmd")
-            script.writeText(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath()))
+            script.writeText(Unattended.windows(installer.absolutePath, kept?.absolutePath, exe, alive.absolutePath, version, from, log.absolutePath, pid, quitPath(), server))
             return handOff(script, "the update to $version")
         }
         macBundle?.let { bundle ->
             val script = File(updates(), "neue-update.sh")
             script.writeText(MacInstall.script(installer.absolutePath, bundle, pid, File(updates(), "neue-update.out").absolutePath,
-                MacInstall.Check(alive.absolutePath, version, from, log.absolutePath, Unattended.ALIVE_SECONDS), quit = quitPath()))
+                MacInstall.Check(alive.absolutePath, version, from, log.absolutePath, Unattended.aliveSeconds(server), server), quit = quitPath()))
             return handOff(script, "the update to $version")
         }
         return Result.failure(IllegalStateException("This build cannot install over itself (a development run, or a bundle this user cannot write)"))

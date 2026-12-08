@@ -29,6 +29,9 @@ import com.kaiharimoto.mastertool.core.operator.OperatorReader
 import com.kaiharimoto.mastertool.core.operator.CheckIns
 import com.kaiharimoto.mastertool.core.operator.OperatorAlive
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
+import com.kaiharimoto.mastertool.core.operator.Decision
+import com.kaiharimoto.mastertool.core.operator.SettingChange
+import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefsView
 import com.kaiharimoto.mastertool.core.operator.OperatorProbe
@@ -126,6 +129,8 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                 }
             },
             saveAi = { text -> synchronized(writeLock) { writeWhole(channel, text) } },
+            // A message that could not be written is still held from memory, and said (the review of G2, G17).
+            failed = { words -> DiagnosticLog.event("Claude at your desk: $words") },
         ).also { box ->
             runBlocking {
                 box.restore(
@@ -148,8 +153,8 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     /**
      * When each of Ai's messages was first read (the lock's window runs from it), kept across a restart, by id and time. A file
-     * that is there and cannot be read counts every message of Ai's read at this launch (finding 7): a window from now, never
-     * "read long ago" and never "unread for ever", and it says so.
+     * that is there and cannot be read counts every message of Ai's unread (the second review, L12): each holds until it is
+     * read again — which a refusal's `after:` shows — and an update or a restart two hours at most; it says so in the log.
      */
     private val deliveries: OperatorDeliveries by lazy {
         val ai = runBlocking { inbox.fromAi() }
@@ -170,9 +175,10 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
 
     override fun delivered(messages: List<InboxMessage>) {
         val now = System.currentTimeMillis()
-        // Read outside the lock below: the inbox has a lock of its own, never taken inside this one.
-        val kept = runBlocking { inbox.fromAi() }
         synchronized(deliveries) {
+            // What the inbox keeps, read inside this lock (the review of G2, G10): a list read before it could miss a message
+            // read meanwhile, and prune its read. The inbox's own lock never waits on this one, so the order is safe.
+            val kept = runBlocking { inbox.fromAi() }
             because.read(messages.map { it.id })
             // Reads go with their messages, never before them (the second review, M4).
             val changed = deliveries.read(messages.filter { it.isAi }, now) or deliveries.retain(kept)
@@ -237,6 +243,69 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     /** Every call kept in the operator's log, oldest first: what Claude has read, for the rules that ask (C1.2, K6). */
+    /**
+     * Claude's turn accepted (the review of G2, D): its hold, written by code before Ai's answer streams anywhere Claude could
+     * read it, holding until that answer — or the notice that none came ([turnEnded]) — is read.
+     */
+    suspend fun holdTurn(conversation: String, turnAt: Long, taint: List<String>) {
+        pending[conversation] = turnAt
+        withContext(Dispatchers.IO) { inbox.holdTurn(conversation, turnAt, taint) }
+    }
+
+    /** Turns held now, by conversation: what a run's end answers for. */
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** The turn of Claude's held in [conversation], if one is. */
+    fun pendingTurn(conversation: String): Long? = pending[conversation]
+
+    /** Its answer went to the inbox: the answer's read lets the hold go. */
+    fun turnAnswered(conversation: String) {
+        pending.remove(conversation)
+    }
+
+    /** Claude's turn at [turnAt] in [conversation] came to no answer Claude can read, in [why]'s code words: its hold's end. */
+    fun turnEnded(conversation: String, turnAt: Long, why: String) {
+        pending.remove(conversation, turnAt)
+        if (!available) return
+        // In Ai's store beside the hold, never the app's ring: the lock reads that store, and keeps a read of it (the review of
+        // G2, D). Written whether the operator is on or off: the hold was, and stands until this is read.
+        Background.thread("Claude's inbox") {
+            runBlocking { runCatching { inbox.endTurn(conversation, turnAt, "Your turn in conversation $conversation brought no answer: $why") } }
+        }
+    }
+
+    /** The turns still held with neither an answer nor a notice after them (the app closed mid-run): each told it ended. */
+    private suspend fun endLeftTurns() {
+        val all = inbox.everything()
+        all.filter { it.kind == OperatorInbox.AI_TURN }.forEach { t ->
+            val key = OperatorInbox.turnKey(t.source, t.replyTo)
+            val answered = all.any { r ->
+                r.id > t.id && ((r.kind == OperatorInbox.AI_REPLY && r.replyTo == t.replyTo && r.source == t.source) || ((r.kind == OperatorInbox.AI_TURN_END || !r.isAi) && key in r.about))
+            }
+            if (!answered) inbox.endTurn(t.source, t.replyTo, "Your turn in conversation ${t.source} brought no answer: the app closed before Ai answered it.")
+        }
+    }
+
+    private val settingsLock = Any()
+
+    /**
+     * Claude's settings changes, kept as they are applied (the review of G2, A3): `operator/settings.json`, 30 days by date,
+     * what the 30-day law reads whatever the log has rolled out. A failed write is said in the log.
+     */
+    fun keepSettings(changes: List<SettingChange>) {
+        if (changes.isEmpty()) return
+        synchronized(settingsLock) {
+            val f = File(File(Platform.dataDir, OperatorLog.FOLDER), ClaudeSettings.FILE)
+            runCatching {
+                val kept = ClaudeSettings.read(f.takeIf { it.isFile }?.readText())
+                writeWhole(f, ClaudeSettings.write(kept, changes, System.currentTimeMillis()))
+            }.onFailure { DiagnosticLog.event("the operator: Claude's settings changes could not be kept: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    /** Claude's settings changes the law reads now (the store, and the log for older ones). */
+    suspend fun settingDecisions(): List<Decision> = withContext(Dispatchers.IO) { OperatorDecisions.settings(Platform.dataDir) }
+
     suspend fun calls(): List<OperatorCall> = withContext(Dispatchers.IO) { runCatching { OperatorLog.read(logFile.readText()) }.getOrDefault(emptyList()) }
 
     /** A Keep on [targets]: Claude's own read of them after Ai's message about them, from the log (REDTEAM C1.2), or why not. */
@@ -251,6 +320,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         if (!available || !prefs.on) return
         Background.thread("Claude's inbox at launch") {
             runBlocking {
+                endLeftTurns()
                 val said = inbox.everything().flatMap { it.about }.toSet()
                 val weekAgo = System.currentTimeMillis() - 7 * 24 * 3_600_000L
                 CrashJournalWriter.crashes(Platform.dataDir).filter { it.at > weekAgo && "crash:${it.at}" !in said }.takeLast(5).forEach { c ->
@@ -385,13 +455,22 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     /** Whether Claude called in the last two minutes, at [now]. */
     fun connected(now: Long): Boolean = lastAt > 0 && now - lastAt < CONNECTED_MS
 
-    /** The missed spells already said to kai, by reader and its last read: said once each (G3). */
-    private val saidMissed = HashSet<String>()
     private var watchingCheckIns = false
+
+    private val marksFile get() = File(File(Platform.dataDir, OperatorLog.FOLDER), CheckIns.FILE)
+    private val marksLock = Any()
+
+    private fun marks(): CheckIns.Marks = synchronized(marksLock) { CheckIns.read(runCatching { marksFile.takeIf { it.isFile }?.readText() }.getOrNull()) }
+
+    private fun keepMarks(change: (CheckIns.Marks) -> CheckIns.Marks) = synchronized(marksLock) {
+        runCatching { writeWhole(marksFile, CheckIns.write(change(marks()))) }
+            .onFailure { DiagnosticLog.event("Claude at your desk: the check-ins' marks could not be kept: ${it.javaClass.simpleName}") }
+    }
 
     /**
      * Missed check-ins (REDTEAM G3, R15): at opening and every hour while the operator is on, a reader past the cadence it
-     * declared in desk_hello is said to kai as a note and written down — once a spell, never again until it reads again.
+     * declared in desk_hello is said to kai as a note and written down. The note stays until kai dismisses it, and a miss is
+     * said once and dismissed once, across restarts (`operator/checkins.json`, the review of G2, E).
      */
     private fun watchCheckIns() {
         if (watchingCheckIns) return
@@ -402,10 +481,21 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
                     val readers = withContext(Dispatchers.IO) {
                         runCatching { OperatorReader.read(File(File(Platform.dataDir, OperatorLog.FOLDER), OperatorReader.FILE).readText()) }.getOrDefault(emptyMap())
                     }
-                    CheckIns.missed(readers, System.currentTimeMillis()).filter { saidMissed.add("${it.reader}@${it.last}") }.forEach { m ->
+                    val marks = withContext(Dispatchers.IO) { marks() }
+                    CheckIns.missed(readers, System.currentTimeMillis()).forEach { m ->
+                        val key = CheckIns.key(m)
                         val words = CheckIns.words(m) { STAMP.format(Instant.ofEpochMilli(it)) }
-                        DiagnosticLog.event("Claude at your desk: $words")
-                        h.neue.note = Note(words, lastsMs = 20_000)
+                        if (key !in marks.said) {
+                            DiagnosticLog.event("Claude at your desk: $words")
+                            withContext(Dispatchers.IO) { keepMarks { it.said(key) } }
+                        }
+                        // Until kai dismisses it: put up again on the hour if another note took its place.
+                        if (key !in marks.dismissed && h.neue.note?.message != words) {
+                            h.neue.note = Note(words, action = "Dismiss", lastsMs = Long.MAX_VALUE, onAction = {
+                                h.neue.note = null
+                                Background.thread("Claude at your desk: a missed check-in dismissed") { keepMarks { it.dismissed(key) } }
+                            })
+                        }
                     }
                 }
                 delay(CheckIns.HOUR_MS)

@@ -28,6 +28,15 @@ object Taint {
     const val PROVIDER_WEB = "the provider's own web search"
 
     /**
+     * Unknown is tainted (the review of G2, C): the record of a conversation's outside reads could not be read; its root was
+     * not watched by this desk from its start (begun on another device, or before this build kept the mark); or its file
+     * arrived from another device, where what it read was never written here.
+     */
+    const val UNREADABLE = "unknown: its record of outside reads could not be read"
+    const val NOT_WATCHED = "unknown: not begun on this desk"
+    const val ARRIVED = "unknown: it arrived from another device"
+
+    /**
      * Whether a tool the provider ran on its own side ([name] as the run saw it, `ToolSeen`) read outside the app. Fails closed
      * (the review of S5): every such tool is a read from outside — its web search or fetch, a command-line app's shell, another
      * MCP server's tool, one a newer provider adds — but the few that only keep the model's own notes ([PROVIDER_LOCAL]). The

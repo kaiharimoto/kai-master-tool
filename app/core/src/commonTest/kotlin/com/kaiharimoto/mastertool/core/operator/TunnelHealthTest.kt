@@ -17,8 +17,9 @@ class TunnelHealthTest {
         assertEquals(setOf(0, 1), two)
         // One drops: still connected through the other.
         assertEquals(setOf(1), TunnelHealth.next(two, "WRN Unregistered tunnel connection connIndex=0 event=0"))
-        // A drop that names none is every one of them.
-        assertEquals(emptySet(), TunnelHealth.next(two, "ERR Connection terminated error=context canceled"))
+        // A drop that names none says nothing of which (the review of G2, G14): nothing changes; one that names it, that one.
+        assertNull(TunnelHealth.next(two, "ERR Connection terminated error=context canceled"))
+        assertEquals(setOf(0), TunnelHealth.next(two, "ERR Connection terminated error=\"timeout\" connIndex=1"))
         assertEquals(emptySet(), read("INF Registered tunnel connection connIndex=0", "WRN Unregistered tunnel connection connIndex=0"))
         // Lines about other things change nothing.
         assertNull(TunnelHealth.next(two, "INF Starting metrics server on 127.0.0.1:20241/metrics"))

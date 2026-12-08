@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import androidx.compose.runtime.getValue
@@ -79,20 +80,58 @@ class CrewReviews(private val ai: AiState) {
     // ---- O.4d: what each task read from outside -------------------------------------------------------------------
 
     private val taintJson = Json { ignoreUnknownKeys = true }
+
+    /** The record's key that says this desk watched the conversation from its start ([begunHere]). */
+    private val DESK = "@desk"
     private val taintSer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
     private fun taintPath(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/outside.json"
 
-    private fun taints(conversation: String): Map<String, List<String>> =
-        ai.files.read(taintPath(conversation))?.let { runCatching { taintJson.decodeFromString(taintSer, it) }.getOrNull() }.orEmpty()
+    /**
+     * The file's reading: its map (none when there is no file), or null when it is there and cannot be read — unknown, so
+     * read as tainted (the review of G2, C(c)), never as nothing read.
+     */
+    private fun read(conversation: String): Map<String, List<String>>? {
+        val text = runCatching { ai.files.read(taintPath(conversation)) }.getOrElse { return null } ?: return emptyMap()
+        return runCatching { taintJson.decodeFromString(taintSer, text) }.getOrNull()
+    }
 
-    /** What [task] read from outside the app so far, or nothing. */
-    fun outsideOf(conversation: String, task: String): List<String> = taints(conversation)[task].orEmpty()
+    /**
+     * What [task] read from outside the app so far, or nothing. Unknown is tainted (the review of G2, C): an unreadable record
+     * reads as such for every task; and the root of a conversation this desk did not watch from its start — begun on another
+     * device, before this build, or arrived by sync — reads as such too, since what it read elsewhere was never written here.
+     */
+    fun outsideOf(conversation: String, task: String): List<String> {
+        val all = read(conversation) ?: return listOf(Taint.UNREADABLE)
+        val mine = all[task].orEmpty()
+        return if (task == CrewEntry.ROOT && DESK !in all) Taint.add(mine, listOf(Taint.NOT_WATCHED)) else mine
+    }
+
+    /** [conversation] was begun on this desk: its root's outside reads are all written here from now ([outsideOf]). */
+    fun begunHere(conversation: String) = synchronized(lock) {
+        val all = read(conversation) ?: return@synchronized
+        if (DESK in all) return@synchronized
+        ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (DESK to emptyList())))
+    }
+
+    /**
+     * [to] carries a summary of [from] (Start fresh, `carriedFrom`): what [from]'s root had read from outside is [to]'s root's
+     * too, unknown included (the review of G2, C(b)).
+     */
+    fun carry(from: String, to: String) {
+        taint(to, CrewEntry.ROOT, outsideOf(from, CrewEntry.ROOT))
+    }
+
+    /** [conversation]'s file arrived from another device: what was read there is not known here (the review of G2, C(a)). */
+    fun arrived(conversation: String) {
+        taint(conversation, CrewEntry.ROOT, listOf(Taint.ARRIVED))
+    }
 
     /** [task] read [sources] from outside: every write it makes from now waits for the person's Keep. */
     fun taint(conversation: String, task: String, sources: List<String>) = synchronized(lock) {
         if (sources.isEmpty()) return@synchronized
-        val all = taints(conversation)
+        // An unreadable record is left as it is: everything in it reads as tainted ([outsideOf]); a fresh map would forget it.
+        val all = read(conversation) ?: return@synchronized
         ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all + (task to Taint.add(all[task].orEmpty(), sources))))
         runCatching { onTaint?.invoke(conversation, sources) }
     }
@@ -103,10 +142,9 @@ class CrewReviews(private val ai: AiState) {
      */
     @Volatile var onTaint: ((conversation: String, sources: List<String>) -> Unit)? = null
 
-    /** [task] read the reports of [read] (its own agents): their outside sources are its too. */
+    /** [task] read the reports of [read] (its own agents): their outside sources are its too, unknown included. */
     fun inherit(conversation: String, task: String, read: List<String>) {
-        val all = taints(conversation)
-        taint(conversation, task, read.flatMap { all[it].orEmpty() })
+        taint(conversation, task, read.flatMap { outsideOf(conversation, it) })
     }
 
     /** [task] read a deck's knowledge: the sources of every tainted write still waiting in this conversation are its too. */

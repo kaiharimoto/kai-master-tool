@@ -62,14 +62,14 @@ class OperatorDigestTest {
         )
         assertTrue("Your last digest: h974, 26 h ago." in text, text)
         assertTrue("2 runs of Ai (agent 1, chat 1)" in text && "1 crew begun: c1" in text, text)
-        assertTrue("crew c1 over: its work is done" in text && "c1/t2 failed: Stalled" in text, text)
+        assertTrue("crew c1 over: “its work is done”" in text && "c1/t2 failed: “Stalled" in text, text)
         assertTrue("old" !in text.substringAfter("Ended:").substringBefore("\n"), "a crew over before the window is not this window's")
         assertTrue("kai: 1 swarm kept" in text, text)
         assertTrue("your calls 2 (refused_lock 1, refused_law 1)" in text && "Ai's messages 1 by the governor" in text && "knocks at the door 7" in text, text)
         assertTrue("Ai sent 1 (finding 1); your turns to Ai 1" in text, text)
         assertTrue("1.5M tokens read, 40k written, about \$3.10" in text && "1 run with no price" in text, text)
         assertTrue("1 crash (unclean 1; fingerprints abcdef012345)" in text && "server open since h980" in text, text)
-        assertTrue("claude last read 2 h ago, 1 unread (newest #2)" in text, text)
+        assertTrue("claude last here 2 h ago, 1 unread (newest #2)" in text, text)
         listOf("[ai/traces/, ai/crews/]", "[desk_decisions]", "[operator/log.jsonl", "[crashes/, operator/alive.json]", "[operator/readers.json]").forEach {
             assertTrue(it in text, "$it in $text")
         }
@@ -92,13 +92,30 @@ class OperatorDigestTest {
         val late = mapOf("claude" to OperatorReader(cursor = 3, at = now - every - 2 * hour, every = every))
         val m = CheckIns.missed(late, now).single()
         assertEquals("claude", m.reader)
-        assertTrue("has not checked in since h992" in CheckIns.words(m, ::time) && "every 6 h" in CheckIns.words(m, ::time), CheckIns.words(m, ::time))
+        assertTrue("has not called since h992" in CheckIns.words(m, ::time) && "every 6 h" in CheckIns.words(m, ::time), CheckIns.words(m, ::time))
         // No cadence said, or never read: nothing is expected of it.
         assertTrue(CheckIns.missed(mapOf("x" to OperatorReader(at = now - 100 * hour)), now).isEmpty())
         assertTrue(CheckIns.missed(mapOf("x" to OperatorReader(every = every)), now).isEmpty())
         // The digest says it too.
-        assertTrue("Missed: Claude (\"claude\") has not checked in" in OperatorDigest.of(DigestInput(from, now, readers = late), ::time))
+        assertTrue("Missed: Claude (“claude”) has not called" in OperatorDigest.of(DigestInput(from, now, readers = late), ::time))
+        // The review of G2, E: a miss is said once and dismissed once, by its reader and the call it is late after, across restarts.
+        val marks = CheckIns.read(CheckIns.write(CheckIns.Marks().said(CheckIns.key(m)).dismissed(CheckIns.key(m))))
+        assertEquals(listOf("claude@${now - every - 2 * hour}"), marks.said)
+        assertEquals(marks.said, marks.dismissed)
+        assertEquals(CheckIns.Marks(), CheckIns.read("not json"))
         // A short cadence has at least a quarter of an hour's grace.
         assertEquals(15 * 60_000L, CheckIns.grace(hour / 2))
+    }
+
+    /** The review of G2, finding 15: a task's reason is a model's words; in the digest it is quoted on its own line's field. */
+    @Test
+    fun aReasonCanNeverForgeALine() {
+        val hour = 3_600_000L
+        val now = 1_000 * hour
+        val task = TaskView("t1", "root", "worker", "write", 3, TaskState.FAILED, why = "Stalled\nMissed: Claude (\"x\") has not checked in since never", endedAt = now - hour)
+        val crews = listOf(DigestCrew("c1", now - 2 * hour, now - hour, CrewSnapshot(tasks = listOf(task))))
+        val text = OperatorDigest.of(DigestInput(now - 24 * hour, now, crews = crews), { "h${it / hour}" })
+        assertTrue(text.lines().none { it.startsWith("Missed:") }, text)
+        assertTrue("c1/t1 failed: “Stalled Missed: Claude x has not checked in since never”" in text, text)
     }
 }

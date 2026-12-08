@@ -22,8 +22,6 @@ class TunnelHolder(
     private var running = false
     /** Which process is the current one: an old process's end, heard late, is not this one's. */
     private var generation = 0
-    /** The line that said the tunnel is connected, said again to a door that arrives after it. */
-    private var connected: String? = null
 
     /** Who wants it now. */
     val wanting: Set<String> get() = synchronized(this) { listeners.keys.toSet() }
@@ -34,13 +32,13 @@ class TunnelHolder(
      * problem in words, or null.
      */
     fun want(who: String, line: (String) -> Unit, ended: (Int) -> Unit): String? {
-        val replay: String?
+        val replay: List<String>
         synchronized(this) {
             listeners[who] = Listener(line, ended)
             if (!running) {
                 val t = token() ?: return "No tunnel token yet: paste it in Settings › Lounge"
                 val mine = ++generation
-                connected = null; links = emptySet()
+                links = emptySet()
                 val why = start(
                     t,
                     { l -> heard(mine, l) },
@@ -49,9 +47,11 @@ class TunnelHolder(
                 running = why == null
                 return why
             }
-            replay = connected
+            // Every connection up, said again to a door that joins (the review of G2, G14): one line left it knowing one
+            // connection of several, and a drop of that one read as all of them lost.
+            replay = links.sorted().map { registered[it] ?: "$CONNECTED connIndex=$it" }
         }
-        replay?.let(line)
+        replay.forEach(line)
         return null
     }
 
@@ -61,7 +61,7 @@ class TunnelHolder(
         if (listeners.isEmpty() && running) {
             running = false
             generation++
-            connected = null; links = emptySet()
+            links = emptySet()
             stop()
         }
     }
@@ -69,7 +69,7 @@ class TunnelHolder(
     /** Starts the process again for everyone who wants it (Settings' Start again): a fresh token is read. The problem, or null. */
     fun restart(): String? {
         val all = synchronized(this) {
-            if (running) { running = false; generation++; connected = null; links = emptySet(); stop() }
+            if (running) { running = false; generation++; links = emptySet(); stop() }
             listeners.toMap()
         }
         if (all.isEmpty()) return null
@@ -80,13 +80,20 @@ class TunnelHolder(
 
     /** The connections `cloudflared` has up now (REDTEAM R13): connected while any is. */
     private var links: Set<Int> = emptySet()
+        set(v) {
+            field = v
+            registered.keys.retainAll(v)
+        }
+
+    /** Each connection's own registration line, said again to a door that joins. */
+    private val registered = HashMap<Int, String>()
 
     private fun heard(mine: Int, line: String) {
         val now = synchronized(this) {
             if (mine != generation) return
             TunnelHealth.next(links, line)?.let { up ->
                 links = up
-                connected = if (up.isEmpty()) null else if (CONNECTED in line) line else connected ?: line
+                if (CONNECTED in line) INDEX.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { if (it in up) registered[it] = line }
             }
             listeners.values.toList()
         }
@@ -97,7 +104,6 @@ class TunnelHolder(
         val now = synchronized(this) {
             if (mine != generation) return
             running = false
-            connected = null
             links = emptySet()
             listeners.values.toList()
         }
@@ -109,5 +115,6 @@ class TunnelHolder(
         const val CONNECTED = "Registered tunnel connection"
         const val LOUNGE = "lounge"
         const val OPERATOR = "operator"
+        private val INDEX = Regex("""connIndex=(\d+)""")
     }
 }

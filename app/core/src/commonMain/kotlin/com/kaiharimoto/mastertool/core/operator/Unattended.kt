@@ -12,6 +12,19 @@ import com.kaiharimoto.mastertool.core.update.MacInstall
 object Unattended {
     /** How long a new build has to say it is alive. */
     const val ALIVE_SECONDS = 120
+
+    /**
+     * How long it has when the operator was serving before the update (the review of G2, F): long enough for a slow start,
+     * and it must say its server opened (`serverAt` in `alive.json`), so an update that breaks the operator is put back
+     * rather than leaving Claude locked out with nobody at the desk.
+     */
+    const val SERVER_SECONDS = 180
+
+    /** The check's window: [SERVER_SECONDS] when the server must open, else [ALIVE_SECONDS]. */
+    fun aliveSeconds(server: Boolean): Int = if (server) SERVER_SECONDS else ALIVE_SECONDS
+
+    /** Whether the check asks for the server too: the operator on and its server open before the update ([OperatorAlive]). */
+    fun needsServer(operatorOn: Boolean, before: OperatorAlive?): Boolean = operatorOn && (before?.serverAt ?: 0L) > 0L
     private const val STEP = 5
 
     /** Crashes of a new build within [CRASH_WINDOW_MS] of its first start that roll it back. */
@@ -113,6 +126,9 @@ object Unattended {
     /** The update log's line for a forced end: no outcome word ([outcome] passes it by). */
     fun forcedLine(pid: Long): String = "waited $WAIT_CEILING s for the old process $pid to end: ended it by force"
 
+    /** The program's file name of [exe], as the system's task list names it. */
+    private fun imageOf(exe: String) = exe.substringAfterLast('\\').substringAfterLast('/')
+
     /** Holds the keeper off, unless the person's own quit is there already. */
     private fun holdLine() = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo $HOLD)"
 
@@ -123,17 +139,20 @@ object Unattended {
      * Waits for [pid] to end, a second a turn, at most [WAIT_CEILING] turns; then ends it by force, says so in `%LOG%`, and
      * carries on, so a hung old process can never hold an update back for ever.
      */
-    private fun waitLines(pid: Long) = listOf(
+    private fun waitLines(pid: Long, image: String?) = listOf(
         "set /a WAITED=0",
         ":wait",
-        "tasklist /FI \"PID eq $pid\" /NH | find \"$pid\" >nul || goto gone",
+        // The old process by its id and its program's name together (the review of G2, G12): an id the system gave again to
+        // another program is never waited on, or ended.
+        image?.let { "tasklist /FI \"PID eq $pid\" /FI \"IMAGENAME eq ${cmdValue(it)}\" /NH | find /I \"${cmdValue(it)}\" >nul || goto gone" }
+            ?: "tasklist /FI \"PID eq $pid\" /NH | findstr /R /C:\" $pid \" >nul || goto gone",
         "if %WAITED% GEQ $WAIT_CEILING goto force",
         pause(1),
         "set /a WAITED+=1",
         "goto wait",
         ":force",
         ">>\"%LOG%\" echo %DATE% %TIME% ${forcedLine(pid)}",
-        "taskkill /PID $pid /F >nul 2>&1",
+        image?.let { "taskkill /F /FI \"PID eq $pid\" /FI \"IMAGENAME eq ${cmdValue(it)}\" >nul 2>&1" } ?: "taskkill /PID $pid /F >nul 2>&1",
         pause(1),
         ":gone",
     )
@@ -144,8 +163,15 @@ object Unattended {
      * build is ended, uninstalled, [keptMsi] (the build it replaced, [from]) installed again and started. Every outcome is a
      * line of [log].
      */
-    fun windows(newMsi: String, keptMsi: String?, exe: String, alive: String, version: String, from: String, log: String, pid: Long, quit: String): String = buildString {
+    fun windows(
+        newMsi: String, keptMsi: String?, exe: String, alive: String, version: String, from: String, log: String, pid: Long, quit: String,
+        server: Boolean = false,
+    ): String = buildString {
         val image = exe.substringAfterLast('\\').substringAfterLast('/')
+        val seconds = aliveSeconds(server)
+        // Alive is the version — and, when the server must open, its stamp too (`"serverAt":` above zero).
+        val said = "findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1" + if (server) " && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1" else ""
+        val late = if (server) "its server did not open within $seconds s" else "it did not say it was alive within $seconds s"
         appendLine("@echo off")
         appendLine("setlocal")
         appendLine("set \"NEW=${cmdValue(newMsi)}\"")
@@ -155,7 +181,7 @@ object Unattended {
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
         appendLine(holdLine())
-        waitLines(pid).forEach { appendLine(it) }
+        waitLines(pid, image).forEach { appendLine(it) }
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLING $version over $from")
         appendLine("del /q \"%ALIVE%\" 2>nul")
         appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
@@ -166,20 +192,20 @@ object Unattended {
         appendLine(")")
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $INSTALLED $version, starting it")
         appendLine("start \"\" \"%EXE%\"")
-        appendLine("for /L %%i in (1,1,${ALIVE_SECONDS / STEP}) do (")
+        appendLine("for /L %%i in (1,1,${seconds / STEP}) do (")
         appendLine("  ${pause(STEP)}")
-        appendLine("  findstr /C:\"\\\"$version\\\"\" \"%ALIVE%\" >nul 2>&1 && goto ok")
+        appendLine("  $said && goto ok")
         appendLine(")")
         // The new build deleted the hold as it started: held again before it is ended and the kept one goes back.
         appendLine(holdLine())
         appendLine("taskkill /IM \"$image\" /F >nul 2>&1")
         appendLine("if \"%KEPT%\"==\"\" (")
-        appendLine("  >>\"%LOG%\" echo %DATE% %TIME% $FAILED $version: it did not say it was alive within $ALIVE_SECONDS s, and no installer of $from was kept to put back")
+        appendLine("  >>\"%LOG%\" echo %DATE% %TIME% $FAILED $version: $late, and no installer of $from was kept to put back")
         appendLine("  goto end")
         appendLine(")")
         appendLine("start \"\" /wait msiexec /x \"%NEW%\" /passive /norestart")
         appendLine("start \"\" /wait msiexec /i \"%KEPT%\" /passive /norestart")
-        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $from: it did not say it was alive within $ALIVE_SECONDS s")
+        appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $from: $late")
         appendLine("start \"\" \"%EXE%\"")
         appendLine("goto end")
         appendLine(":ok")
@@ -202,7 +228,7 @@ object Unattended {
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
         appendLine(holdLine())
-        waitLines(pid).forEach { appendLine(it) }
+        waitLines(pid, imageOf(exe)).forEach { appendLine(it) }
         appendLine("start \"\" /wait msiexec /x \"%NEW%\" /passive /norestart")
         appendLine("start \"\" /wait msiexec /i \"%KEPT%\" /passive /norestart")
         appendLine(">>\"%LOG%\" echo %DATE% %TIME% $ROLLED_BACK $version to $to: ${cmdValue(why).replace("&", "and").replace("|", "/").replace(">", "").replace("<", "")}")
@@ -224,7 +250,7 @@ object Unattended {
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
         appendLine(holdLine())
-        waitLines(pid).forEach { appendLine(it) }
+        waitLines(pid, exe?.let(::imageOf)).forEach { appendLine(it) }
         appendLine("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
         if (exe != null) {
             appendLine("set \"EXE=${cmdValue(exe)}\"")
@@ -242,7 +268,7 @@ object Unattended {
         appendLine("set \"LOG=${cmdValue(log)}\"")
         appendLine("set \"QUIT=${cmdValue(quit)}\"")
         appendLine(holdLine())
-        waitLines(pid).forEach { appendLine(it) }
+        waitLines(pid, imageOf(exe)).forEach { appendLine(it) }
         appendLine("start \"\" \"%EXE%\"")
         appendLine(releaseLine())
         appendLine("endlocal")

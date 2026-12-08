@@ -77,7 +77,8 @@ object ChannelGovernor {
     const val PAUSED = "channel:paused"
 
     fun judge(ask: ChannelAsk, kept: List<InboxMessage>, now: Long): ChannelVerdict {
-        val ai = kept.filter { it.isAi }
+        // Ai's own messages: a turn's hold is the app's (the review of G2, D), never counted against Ai.
+        val ai = kept.filter(OperatorInbox::fromAi)
         fun said(about: List<String>) = kept.any { it.kind == OperatorInbox.NOTICE && it.about == about && now - it.at < HOUR_MS }
         fun no(why: String, about: List<String>, pause: Boolean = false) =
             ChannelVerdict(false, code = OperatorCodes.GOVERNOR, why = OperatorCodes.say(OperatorCodes.GOVERNOR, why), notify = !said(about), about = about, pause = pause)

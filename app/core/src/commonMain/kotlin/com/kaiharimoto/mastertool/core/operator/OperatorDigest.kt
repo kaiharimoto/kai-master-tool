@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.operator
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import kotlin.math.round
@@ -51,7 +52,7 @@ object OperatorDigest {
         if (runs.isEmpty() && begun.isEmpty()) append("Ran: nothing.\n") else {
             append("Ran: ${runs.size} run${s(runs.size)} of Ai")
             if (runs.isNotEmpty()) append(" (" + runs.groupingBy { it.mode.ifBlank { "chat" } }.eachCount().entries.sortedByDescending { it.value }.joinToString { "${it.key} ${it.value}" } + ")")
-            if (begun.isNotEmpty()) append("; ${begun.size} crew${s(begun.size)} begun: ${named(begun.map { it.conversation })}")
+            if (begun.isNotEmpty()) append("; ${begun.size} crew${s(begun.size)} begun: ${named(begun.map { OneLine.of(it.conversation) })}")
             append(". [ai/traces/, ai/crews/]\n")
         }
 
@@ -60,9 +61,9 @@ object OperatorDigest {
         val short = d.crews.flatMap { c -> c.snapshot.tasks.filter { it.state.ended && it.state != TaskState.DONE && (it.endedAt ?: 0) in d.from..d.to }.map { c.conversation to it } }
         if (over.isNotEmpty() || short.isNotEmpty()) {
             append("Ended:")
-            over.take(NAMED).forEach { c -> append(" crew ${c.conversation} over" + (c.snapshot.overWhy?.let { ": ${it.take(120)}" } ?: "") + ";") }
+            over.take(NAMED).forEach { c -> append(" crew ${OneLine.of(c.conversation)} over" + (c.snapshot.overWhy?.let { ": ${OneLine.quoted(it, 120)}" } ?: "") + ";") }
             if (over.size > NAMED) append(" ${over.size - NAMED} more crews over;")
-            short.take(NAMED).forEach { (c, t) -> append(" $c/${t.id} ${t.state.word}" + (t.why.takeIf { it.isNotBlank() }?.let { ": ${it.take(120)}" } ?: "") + ";") }
+            short.take(NAMED).forEach { (c, t) -> append(" ${OneLine.of(c)}/${OneLine.of(t.id)} ${t.state.word}" + (t.why.takeIf { it.isNotBlank() }?.let { ": ${OneLine.quoted(it, 120)}" } ?: "") + ";") }
             if (short.size > NAMED) append(" ${short.size - NAMED} more tasks short of done;")
             append(" [ai/crews/]\n")
         }
@@ -90,7 +91,7 @@ object OperatorDigest {
         }
 
         // The channel, apart from the ground truth (REDTEAM A10).
-        val fromAi = d.inbox.filter { it.isAi && inWindow(it.at) }
+        val fromAi = d.inbox.filter { OperatorInbox.fromAi(it) && inWindow(it.at) }
         val turns = calls.count { it.ok && it.tool == OperatorTools.AI_SAY }
         if (fromAi.isNotEmpty() || turns > 0) {
             append("Channel: Ai sent ${fromAi.size}")
@@ -130,7 +131,7 @@ object OperatorDigest {
         if (d.readers.isEmpty()) append("Contact: no reader has read the inbox.\n") else {
             append("Contact: " + d.readers.entries.joinToString("; ") { (name, r) ->
                 val unread = d.inbox.count { it.id > r.cursor }
-                "$name last read ${if (r.at > 0) "${hours(d.to - r.at)} ago" else "never"}, ${if (unread == 0) "nothing unread" else "$unread unread (newest #$newest)"}"
+                "${OneLine.of(name)} last here ${if (r.at > 0) "${hours(d.to - r.at)} ago" else "never"}, ${if (unread == 0) "nothing unread" else "$unread unread (newest #$newest)"}"
             } + ". [operator/readers.json]\n")
         }
     }
@@ -181,7 +182,27 @@ object CheckIns {
         if (late > grace(r.every)) Missed(name, r.at, r.every, late) else null
     }
 
+    /** A miss by its reader and the call it is late after: said once, dismissed once (the review of G2, E). */
+    fun key(m: Missed): String = "${m.reader}@${m.last}"
+
+    /** `operator/checkins.json`: the misses already said in the log, and those kai dismissed — across restarts. */
+    const val FILE = "checkins.json"
+
+    @kotlinx.serialization.Serializable
+    data class Marks(val said: List<String> = emptyList(), val dismissed: List<String> = emptyList()) {
+        /** [key] said; at most [KEEP] of each kept, the newest. */
+        fun said(key: String) = copy(said = (said - key + key).takeLast(KEEP))
+        fun dismissed(key: String) = copy(dismissed = (dismissed - key + key).takeLast(KEEP))
+    }
+
+    private const val KEEP = 200
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    fun read(text: String?): Marks = text?.let { runCatching { json.decodeFromString(Marks.serializer(), it) }.getOrNull() } ?: Marks()
+
+    fun write(marks: Marks): String = json.encodeToString(Marks.serializer(), marks)
+
     /** The line kai reads in the app, and the digest says. */
     fun words(m: Missed, time: (Long) -> String): String =
-        "Claude (\"${m.reader}\") has not checked in since ${time(m.last)}: it said it would every ${OperatorDigest.hours(m.every)}."
+        "Claude (${OneLine.quoted(m.reader, 40)}) has not called since ${time(m.last)}: it said it would check in every ${OperatorDigest.hours(m.every)}."
 }

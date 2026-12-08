@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import kotlin.math.roundToLong
@@ -39,7 +40,8 @@ object RunsBrief {
         }
     }
 
-    private fun one(s: String, max: Int): String = s.replace('\n', ' ').trim().let { if (it.length > max) it.take(max - 1) + "…" else it }
+    /** A reason as a model may have written it: quoted, one line (the review of G2, 15). */
+    private fun one(s: String, max: Int): String = OneLine.quoted(s, max)
 
     private fun minutes(ms: Long): String = (ms.coerceAtLeast(0) / 60_000.0).roundToLong().toString()
 

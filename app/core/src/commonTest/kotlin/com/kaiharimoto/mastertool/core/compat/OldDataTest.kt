@@ -2354,6 +2354,26 @@ class OldDataTest {
     }
 
     /**
+     * The review of G2, C(d): an answer of Ai's kept before `opened` was stamped reads as a thread Claude did not open, so it
+     * holds in full — never the lighter hold an answer in Claude's own thread has.
+     */
+    @Test
+    fun anAnswerKeptBeforeOpenedWasStampedHoldsInFull() = kotlinx.coroutines.test.runTest {
+        val box = com.kaiharimoto.mastertool.core.operator.OperatorInbox({ 1765000100000L })
+        box.restore(
+            emptySequence(),
+            """[{"id":9,"at":1765000050000,"kind":"ai_reply","words":"Done.","about":["crew:c1"],"from":"ai:c1/root","thread":"c1@1","hop":2,"replyTo":1765000040000}]""",
+        )
+        val m = box.fromAi().single()
+        val lock = com.kaiharimoto.mastertool.core.operator.OperatorLock
+        assertEquals(false, m.opened)
+        assertEquals(false, lock.light(m))
+        val read = mapOf(com.kaiharimoto.mastertool.core.operator.OperatorDeliveries.key(m) to 1765000060000L)
+        // Past the light hold's five minutes, within the full thirty: still held.
+        assertNotNull(lock.refusal(com.kaiharimoto.mastertool.core.operator.OperatorLock.Reach.CHANGING, listOf(m), read, 1765000060000L + lock.LIGHT_MS + 1))
+    }
+
+    /**
      * G2: the decision log reads the stores as older builds wrote them. A crew's write kept before K6 (no `why`), a proposal
      * decided with no word of who, and a swarm entry with no `by`: each names no one, and is read as kai's, never as Claude's.
      */

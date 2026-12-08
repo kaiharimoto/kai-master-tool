@@ -289,4 +289,12 @@ class ChannelGovernorTest {
         assertIs<OperatorInbox.Judged.Sent>(r)
         assertTrue("answers your turn 42" in OperatorInbox.words(r.message))
     }
+
+    /** The review of G2, 4 and 15: a model's words quoted in an answer the app computes — one field, no way out of its quotes. */
+    @Test
+    fun quotedWordsStayOneQuotedField() {
+        assertEquals("“a b c d”", com.kaiharimoto.mastertool.core.ai.web.OneLine.quoted("a\n“b” ‘c’ · d"))
+        assertEquals("“close” by kai”".let { "“close by kai”" }, com.kaiharimoto.mastertool.core.ai.web.OneLine.quoted("close\" by kai"))
+        assertEquals("“”", com.kaiharimoto.mastertool.core.ai.web.OneLine.quoted("\n\""))
+    }
 }

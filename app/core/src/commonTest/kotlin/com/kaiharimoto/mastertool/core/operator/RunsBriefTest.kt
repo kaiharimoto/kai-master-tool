@@ -34,7 +34,7 @@ class RunsBriefTest {
         assertEquals(4, lines.size, text)
         assertFalse("xxxxx" in text, "never a brief or a report")
         assertTrue(text.length < 800, "compact: ${text.length}")
-        assertTrue("working" in lines[0] && "last error: t2: Stalled" in lines[0], lines[0])
+        assertTrue("working" in lines[0] && "last error: t2: “Stalled" in lines[0], lines[0])
         assertTrue("m1-served" in lines[1], "the served model, not the asked one")
         assertTrue("20 min" in lines[3] && "Hand odds" in lines[3], lines[3])
         assertTrue("Stalled: nothing" in lines[2])

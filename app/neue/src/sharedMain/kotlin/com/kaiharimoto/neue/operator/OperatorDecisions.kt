@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
+import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.Decision
 import com.kaiharimoto.mastertool.core.operator.DecisionLog
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
@@ -28,12 +29,21 @@ internal object OperatorDecisions {
             val f = File(d, "wrote.json")
             if (f.isFile) addAll(DecisionLog.crew(d.name, CrewReview.read(text(f)), "ai/crews/${d.name}/wrote.json"))
         }
-        if (DecisionLog.SETTING in kinds) {
-            val folder = File(data, OperatorLog.FOLDER)
-            listOf("log.1.jsonl", OperatorLog.FILE).map { File(folder, it) }.filter { it.isFile }.forEach { f ->
-                addAll(DecisionLog.settings(OperatorLog.read(text(f).orEmpty()), "${OperatorLog.FOLDER}/${f.name}"))
-            }
-        }
+        if (DecisionLog.SETTING in kinds) addAll(settings(data))
+    }
+
+    /**
+     * Claude's settings changes: the store kept at apply time ([ClaudeSettings], the review's A3), and before it the operator's
+     * log, for changes the store does not hold (made before it was kept).
+     */
+    fun settings(data: File): List<Decision> {
+        val folder = File(data, OperatorLog.FOLDER)
+        val kept = DecisionLog.settings(ClaudeSettings.read(text(File(folder, ClaudeSettings.FILE))), "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}")
+        val first = kept.minOfOrNull { it.at } ?: Long.MAX_VALUE
+        val logged = listOf("log.1.jsonl", OperatorLog.FILE).map { File(folder, it) }.filter { it.isFile }.flatMap { f ->
+            DecisionLog.settingsFromLog(OperatorLog.read(text(f).orEmpty()), "${OperatorLog.FOLDER}/${f.name}")
+        }.filter { it.at < first }
+        return logged + kept
     }
 
     /** A Heavy Swarm campaign's decisions alone, in journal order: what the law reads for one of its drafts. */

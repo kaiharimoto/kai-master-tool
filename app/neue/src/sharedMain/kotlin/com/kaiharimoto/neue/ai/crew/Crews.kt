@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEnds
 import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
 import com.kaiharimoto.mastertool.core.ai.crew.CrewHistory
@@ -576,14 +577,15 @@ class Crews(private val ai: AiState) {
         val row = TrayRow(agent.crew, agent.task, agent.label, title, detail)
         engine.waiting(agent.task, title)
         withContext(Dispatchers.Main) { tray += row }
-        ai.h.operator.tell(OperatorInbox.QUESTION, "${agent.label} asks: $title (tray row ${row.id})", listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
+        // The question is a model's words: quoted, one line (the review of G2, 15).
+        ai.h.operator.tell(OperatorInbox.QUESTION, "${agent.label} asks: ${OneLine.quoted(title)} (tray row ${row.id})", listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
         var yes = false
         try {
             // Under a profile a question never waits for ever (REDTEAM R5): unanswered for [TRAY_DEADLINE_MS], it is no — the
             // safe answer — and said so, in the log and to Claude at the desk. A crew no one watches never hangs on a question.
             val deadline = if (profileOf(agent.crew) != null) TRAY_DEADLINE_MS else null
             yes = if (deadline == null) row.answer.await() else withTimeoutOrNull(deadline) { row.answer.await() } ?: run {
-                val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question (\"$title\"): taken as no."
+                val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question ${OneLine.quoted(title)}: taken as no."
                 DiagnosticLog.event("crew ${agent.crew}: $words")
                 ai.h.operator.tell(OperatorInbox.NOTICE, words, listOf("crew:${agent.crew}", "task:${agent.crew}/${agent.task}"))
                 false

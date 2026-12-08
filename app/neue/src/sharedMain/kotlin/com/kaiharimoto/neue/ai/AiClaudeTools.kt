@@ -97,6 +97,8 @@ internal suspend fun AiState.claudeEnvelope(session: AiSession, kind: String, wo
         val message = InboxMessage(
             0, 0, kind, words, listOf("crew:$conversation"), from = "${OperatorInbox.AI_FROM}$conversation/${CrewEntry.ROOT}",
             taint = taint, thread = thread, deck = deck.orEmpty(), print = print, model = model, changes = changes, replyTo = replyTo,
+            // Whether Claude opened this thread: only such an answer may hold less (the review of G2, C(d)).
+            opened = ChannelThread.claudeOpened(session.turns),
         )
         // Spend that cannot be read pauses the channel (finding 5): never read as none.
         val ran = runCatching { traces.readKnown(7).getOrThrow() }

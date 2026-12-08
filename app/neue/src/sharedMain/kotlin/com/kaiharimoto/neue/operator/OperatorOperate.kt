@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.neue.ai.OperatorDeckLaw
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
@@ -9,15 +10,13 @@ import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
-import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
-import com.kaiharimoto.mastertool.core.deck.DeckVersions
-import com.kaiharimoto.mastertool.core.operator.Decision
 import com.kaiharimoto.mastertool.core.operator.DecisionLaw
+import com.kaiharimoto.neue.ai.answerClaude
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
+import com.kaiharimoto.neue.Page
+import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.DecisionLog
-import com.kaiharimoto.neue.ai.proposalBook
-import kotlinx.serialization.json.JsonArray
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
 import com.kaiharimoto.mastertool.core.operator.OperatorLock
 import com.kaiharimoto.mastertool.core.operator.OperatorKeep
@@ -146,27 +145,6 @@ class OperatorOperate(private val h: NeueHolders) {
         }
     }
 
-    /**
-     * The 30-day law over the builder's open deck (G2): [check] given the deck's id and its proposals' decisions, read off
-     * `ai/proposals/<deck>.json`. Null when no deck is open.
-     */
-    private suspend fun deckLaw(check: (deck: String, decisions: List<Decision>) -> OperatorLock.Refusal?): OperatorLock.Refusal? {
-        val deck = withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { h.builder.deckId } } ?: return null
-        val decisions = withContext(Dispatchers.IO) {
-            runCatching { DecisionLog.proposals(h.ai.proposalBook(deck).proposals, "ai/${ProposalPaths.of(deck)}") }.getOrDefault(emptyList())
-        }
-        return check(deck, decisions)
-    }
-
-    /** `edit_deck`'s ops as a proposal's ops, so the law reads both the same way. */
-    private fun editOps(args: JsonObject): List<ProposalOp> = (args["ops"] as? JsonArray).orEmpty().mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
-        ProposalOp(
-            ToolArgs.string(o, "op") ?: return@mapNotNull null, ToolArgs.string(o, "card") ?: return@mapNotNull null,
-            ToolArgs.int(o, "count"), ToolArgs.string(o, "section"), ToolArgs.string(o, "to_section"),
-        )
-    }
-
     /** The providers a run started now would use: the panel's connection, and every connection an agent's route names. */
     private fun providersInPlay(): List<String> {
         val ai = h.neue.prefs.ai
@@ -180,10 +158,14 @@ class OperatorOperate(private val h: NeueHolders) {
         val action = DeskAction.entries.firstOrNull { it.name == name }
             ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
-        // The 30-day law (G2): an undo while the deck is as kai's applied proposal left it would take that proposal back.
-        if (action == DeskAction.UNDO) {
-            val print = withTimeoutOrNull(MAIN_MS) { withContext(Dispatchers.Main) { runCatching { DeckVersions.print(h.builder.deck, h.builder.index::byId) }.getOrNull() } }
-            deckLaw { deck, decided -> DecisionLaw.undo(deck, print, decided, System.currentTimeMillis()) }?.let { return Operated(it.said, true) }
+        // The 30-day law (G2; the review's A1): the builder's undo or redo read step by step against kai's decided proposals.
+        if (action == DeskAction.UNDO || action == DeskAction.REDO) {
+            val refused = withTimeoutOrNull(MAIN_MS) {
+                withContext(Dispatchers.Main) {
+                    if (h.neue.page == Page.PRESENT || h.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(h, action == DeskAction.REDO)
+                }
+            }
+            refused?.let { return Operated(it, true) }
         }
         return onMain {
             val python = action == DeskAction.WORLD_RUN && h.worldStarted && h.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
@@ -204,8 +186,7 @@ class OperatorOperate(private val h: NeueHolders) {
         if (!h.neue.prefs.ai.enabled) return Operated("Ai is off in this app: its tools do not run.", true)
         OperatorReach.toolRefusal(tool, args)?.let { return Operated(it, true) }
         OperatorReach.shellRefusal(providersInPlay(), tool)?.let { return Operated(it, true) }
-        // The 30-day law (G2): an edit that does again what kai declined, or takes back what kai applied, is kai's.
-        if (tool == "edit_deck") deckLaw { deck, decided -> DecisionLaw.deckEdit(deck, editOps(args), decided, System.currentTimeMillis()) }?.let { return Operated(it.said, true) }
+        // The 30-day law (G2) is the deck tools' own under OperatorRun (OperatorDeckLaw): every way a deck's cards change.
         // Ai's own host, as the person: OperatorRun in the context is how it knows (only this package makes one).
         // The id first, so the marker answers for this one call and no call a handler makes inside it (the review).
         val id = "operator-${System.nanoTime()}"
@@ -228,8 +209,9 @@ class OperatorOperate(private val h: NeueHolders) {
 
     private suspend fun setPrefs(input: JsonObject): Operated {
         val patch = (input["patch"] as? JsonObject) ?: return Operated("patch must be an object: a JSON merge-patch.", true)
-        // The 30-day law (G2): a value Claude set that someone has changed since is kai's to set again; read off the log.
-        val mine = DecisionLog.settings(h.operator.calls(), "${OperatorLog.FOLDER}/${OperatorLog.FILE}")
+        // The 30-day law (G2): a value Claude set that someone has changed since is kai's to set again; read off the store of
+        // Claude's changes kept at apply time (the review's A3), the log for older ones.
+        val mine = h.operator.settingDecisions()
         return onMain {
             val current = OperatorPatch.json.encodeToJsonElement(NeuePreferences.serializer(), h.neue.prefs).jsonObject
             DecisionLaw.settings(patch, current, mine, System.currentTimeMillis())?.let { return@onMain Operated(it.said, true) }
@@ -243,6 +225,7 @@ class OperatorOperate(private val h: NeueHolders) {
             // The loop never widens Ai (REDTEAM X4, AUTONOMY A5): only toward safety, whatever kai's own hand may do.
             OperatorReach.widening(h.neue.prefs.ai, decoded.ai)?.let { return@onMain Operated("Not applied: $it", true) }
             OperatorActing.asOperator { h.neue.update { decoded.copy(operator = it.operator.let { o -> if (patch["operator"] != null) o.copy(on = false) else o }).sanitised() } }
+            h.operator.keepSettings(ClaudeSettings.changes(current, back, System.currentTimeMillis()))
             // Turning itself off is applied a moment later (REDTEAM R14): this answer gets out before the server stops.
             if (patch["operator"] != null) h.operator.applySoon() else h.operator.apply()
             Operated("Applied." + if (patch["operator"] != null) " Claude at your desk is off: this server closes now." else "")
@@ -412,8 +395,16 @@ class OperatorOperate(private val h: NeueHolders) {
             }
             val turn = ai.claudeSays(words, fresh) ?: return@onMain Operated("Not said: Ai has no connection in the panel, or it began to answer.", true)
             val id = ai.session?.id.orEmpty()
+            // The turn's hold first (the review of G2, D), written by code before Ai's answer can stream anywhere you could
+            // read it: Keep, a crew's Start and kai's own moves wait until its answer, or the notice that none came, is read.
+            val taint = withContext(Dispatchers.IO) { ai.crews.reviews.outsideOf(id, CrewEntry.ROOT) }
+            h.operator.holdTurn(id, turn.at, taint)
+            if (!ai.answerClaude(id)) {
+                h.operator.turnEnded(id, turn.at, "the person spoke in the panel before Ai began.")
+                return@onMain Operated("Said in conversation $id, but Ai did not begin: the person spoke first. Its hold ends with the notice in your inbox.", true)
+            }
             DiagnosticLog.event("Claude at your desk said a turn in conversation $id")
-            Operated("Said in conversation $id as turn ${turn.at}. Ai answers under the person's own tiers; its answer comes to your inbox as ai_reply with replyTo ${turn.at} (desk_wait).")
+            Operated("Said in conversation $id as turn ${turn.at}. Ai answers under the person's own tiers; its answer comes to your inbox as ai_reply with replyTo ${turn.at} (desk_wait). Until you read it, Keep, a crew's Start and kai's own moves wait.")
         }
     }
 
