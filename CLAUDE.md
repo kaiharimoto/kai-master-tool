@@ -1243,7 +1243,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   - **Where the operator is the exception** (K.2, on kai's word of 2026-12-04; never "fix" these back). Claude at your desk
     operates *as kai*, so it may do what this file elsewhere reserves for the person's own hand:
     - **`DeskAction.PERSON_ONLY`**: `desk_action` runs any action, these included (they stay out of `run_action`: Ai is not kai);
-    - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`) and **Keep / Undo / Hold** of a crew's
+    - **a crew's Start** (`desk_crew` `start`, recorded as asker `operator:claude`, its profile read as the dialog reads it,
+      `CrewForm.read`: Study is the deck open in the builder) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
       person's own functions, past every gate the person passes and no other — **and a write that read from outside the app
       only when it is verified** (K6, kai, 2026-12-07: "have claude be the judge on keeping even for outside sources, but they

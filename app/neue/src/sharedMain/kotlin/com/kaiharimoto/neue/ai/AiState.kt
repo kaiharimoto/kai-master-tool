@@ -717,9 +717,13 @@ class AiState(internal val h: NeueHolders) {
         if (parts.isNotEmpty()) todos = CrewCarryOn.seed(parts)
         val plan = if (parts.isEmpty()) "" else " Its parts: " + parts.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString(" ") +
             " Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open."
+        // What it may change, and whose writes are reviewed (the study crew that wrote nothing, 2026-12-08): words only, the
+        // host holds both whatever the brief says.
+        val may = profile.mayChange { d -> h.builder.deckName.takeIf { d == h.builder.deckId } }
         send(
-            brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}: " +
-                "split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.$plan)",
+            brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}. It may change $may; " +
+                "an agent's writes are kept for the person's review (Keep or Undo), your own are not. " +
+                "Split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.$plan)",
             // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.
             by = if (by == null) "" else OperatorWords.BY,
         )

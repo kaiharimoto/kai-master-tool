@@ -106,6 +106,22 @@ data class RunProfile(
         return "This crew may change only what its profile names ($allowed): that change is outside it."
     }
 
+    /**
+     * What this crew may change, in words for its root's brief and the operator's answer (the study crew that wrote nothing,
+     * 2026-12-08): nothing when the scope names nothing, anything its tiers allow under "*", else each target — a deck by
+     * [deckName] where that knows it. Information only: the host holds every change to the scope ([scopeRefusal]).
+     */
+    fun mayChange(deckName: (String) -> String? = { null }): String {
+        val sc = sanitised().scope
+        return when {
+            "*" in sc -> "anything its tiers allow"
+            sc.isEmpty() -> "nothing: it reads only"
+            else -> sc.joinToString { t ->
+                if (t.startsWith("deck:")) deckName(t.removePrefix("deck:"))?.let { "the deck $it" } ?: t else t
+            }
+        }
+    }
+
     /** The rounds the root may take in one answer: [rootSteps], or the panel's own when 0. */
     val rootRounds: Int get() = if (rootSteps > 0) rootSteps else AgentLoop.MAX_STEPS
 

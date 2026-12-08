@@ -367,6 +367,11 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - Cueing stops after a Stop or an error, past the budget, after 3 cues that changed nothing, and at 40 cues. The reason
     goes to the log and the inbox.
   - `desk_crew start` takes `parts` (contract 5).
+  - `desk_crew start` reads its profile as kai's Start reads the dialog (`CrewForm.read`, 2026-12-08): Study is the deck open
+    in the builder and its web's notes, and with no saved deck open it is refused in the dialog's words. A study crew on
+    kai's PC had been given Study with no deck, a scope naming nothing, so every write and even `reader_guide`'s outline were
+    refused. The answer and the root's brief say what it may change (`RunProfile.mayChange`), and that an agent's writes are
+    kept for kai's review while the root's own are not (only an agent's writes reach `CrewReviews.wrote`).
   - A crew taken up after a restart has its root cued again when its conversation is the panel's and idle. Otherwise
     Claude is told.
 - **Seeing the window (S7).**

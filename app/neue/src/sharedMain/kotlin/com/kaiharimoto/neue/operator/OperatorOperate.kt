@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.neue.ai.OperatorDeckLaw
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorEvidence
@@ -260,10 +261,21 @@ class OperatorOperate(private val h: NeueHolders) {
                 if (preset !in RunProfile.PRESETS) return Operated("No preset $preset: ${RunProfile.PRESETS.joinToString()}.", true)
                 val minutes = ToolArgs.int(input, "minutes")
                 val parts = ToolArgs.strings(input, "parts")
-                val profile = RunProfile.preset(preset).let { p -> if (minutes != null) p.copy(budget = RunBudget(RunBudget.CLOCK, minutes = minutes).sanitised()) else p }
-                    .copy(parts = parts).sanitised()
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
+                    // Read as kai's own Start reads its dialog (CrewForm.read, CrewStart): Study's scope is the deck open in the
+                    // builder and its web's notes, and Study with none open is refused in the dialog's words — never a Study
+                    // that may change nothing (the study crew that wrote nothing, 2026-12-08). Its other gates come along.
+                    val deck = h.builder.deckId
+                    val read = CrewForm.read(
+                        CrewForm.Fields(
+                            brief, preset, RunBudget.CLOCK, (minutes ?: RunProfile.preset(preset).budget.minutes).toString(), "",
+                            deck, deck?.let { h.webs.library.webOf(it)?.id },
+                        ),
+                        priced = false, plan = false,
+                    )
+                    val profile = read.profile?.copy(parts = parts)?.sanitised()
+                        ?: return@onMain Operated("Not started: ${read.refusal}" + if (preset == RunProfile.STUDY) " Open the deck in the builder first." else "", true)
                     if (ai.running) return@onMain Operated("Ai is answering in the panel now: start the crew when it has finished.", true)
                     // A new crew's start opens a new conversation, which stops the one in view (REDTEAM R1): never while a crew works.
                     ai.crews.working.takeIf { it.isNotEmpty() }?.let { w ->
@@ -272,7 +284,8 @@ class OperatorOperate(private val h: NeueHolders) {
                     val id = OperatorActing.asOperator { ai.startCrew(brief, profile, by = ASKER) }
                         ?: return@onMain Operated("Not started: Ai has no connection in the panel, or it began to answer. desk_status says which.", true)
                     DiagnosticLog.event("Claude at your desk started a crew ($preset, ${profile.budget.words})")
-                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id. desk_wait tells you when it ends.")
+                    val may = profile.mayChange { d -> h.builder.deckName.takeIf { d == h.builder.deckId } }
+                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id; it may change $may. desk_wait tells you when it ends.")
                 }
             }
             "stop" -> {
