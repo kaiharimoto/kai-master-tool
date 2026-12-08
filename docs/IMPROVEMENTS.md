@@ -587,6 +587,59 @@ word on why, never deleted.
   envelope) and logs that as the read.
 - **Size**: S. **Release**: desktop.
 
+### 69. The studio cannot show a section far down a long page
+- **What happened** (2026-12-08): Neue UI slice 7 converted Settings > The Lounge, section 7 of Settings, and could not
+  photograph it. The studio has no way to scroll a page, and a window tall enough to reach section 7 (7,000 px) ran out
+  of the session's memory. At 4,000 px it reached only section 3. The screen went to kai unseen.
+- **Change**: a studio flag `--scroll-to=<section>` (and `--scroll=<dp>`). Settings and other long pages register each
+  section's anchor (`Modifier.studioAnchor("lounge")`, a no-op outside the studio); the studio scrolls the page's own
+  `ScrollState` to it before the frame is taken. Settings' section titles are the first anchors.
+- **Size**: S. **Release**: none (the studio is in nothing shipped).
+
+### 70. A study crew Claude starts could change nothing (fixed on claude/operator-loop 11f3bb43, 2e181e92; not released)
+- **What happened** (2026-12-08): `desk_crew start` with preset study built its profile with no deck, so its scope was
+  empty and every write was refused, `reader_guide`'s outline included; the crew handed its work back as text. kai's
+  own Start has the deck (`CrewForm.read`). Each failed crew's report then locked Claude's changes for 30 minutes.
+- **Change**: `desk_crew start` reads its profile through `CrewForm.read`; the brief says what the crew may change;
+  `reader_guide`'s reading actions are judged as reads.
+- **Size**: S. **Release**: desktop and APK (core).
+
+### 71. A profiled crew's root writes land at once, outside review (kai's decision)
+- **What**: only an agent's writes are kept in the crew's review; the root's own pass no taint gate, though its taint
+  is recorded.
+- **The risk**: a root that read the web writes the guide, notes or playbook from outside text with no Keep, and kai
+  has no Keep or Undo row for it. An agent doing the same waits ("taint means Keep").
+- **Change**: record the root's writes in the crew's review as the task "root", by the path an agent's take, held for
+  kai's Keep when the root read outside. Conversations with no profile stay as they are.
+- **Size**: S to M. **Release**: desktop and APK. Needs kai's yes.
+
+### 72. The phone walk's take test fails on a 51 ms wait between two camera pictures
+- **What happened** (2026-12-08): on claude/operator-loop 2e181e92 (walk 48131200090, pixel 7),
+  `NeueSmokeTest.aTakeIsRecordedAndRenderedOnTheDevice` failed: 22 pictures in 4,078 ms, the longest wait between two
+  1,051 ms against a bound of 1,000. The camera alone made 4.4 a second just before. Nothing changed since the last
+  green walk touches recording. The tablet passed.
+- **Change**: bound the longest wait against what the camera alone managed in the same run (as the rate already is),
+  not a fixed second; keep a fixed ceiling well above an emulator's stall.
+- **Size**: S. **Release**: none (a test).
+
+### 73. A section cannot be added to a written chapter without rewriting it whole
+
+- **Seen**: 2026-12-08, adding "Changing the count" to a 35-block chapter through `reader_guide`. The only way in is
+  `write_chapter` with every old block sent back, and the "said twice in the chapter" check then refused the chapter
+  for a sentence two of its own older examples shared, written before that check existed.
+- **Change**: an `add_section` action (after a named section, no base needed beyond the chapter's stamp), and the
+  repeated-sentence check passing what the replaced chapter already held, as numbers do (#23).
+- **Size**: S. **Release**: both tracks (core).
+
+### 74. A crew writing the person's own words is tainted by the provider's own web search
+
+- **Seen**: 2026-12-08, crew 1054d497: a worker told to use no web wrote 16 playbook entries from kai's dictated notes.
+  The provider's own web search ran on its connection, so the write is outside-sourced and only kai can keep it; the
+  root also looked up rulings against the brief.
+- **Change**: a start option "no outside reads" that leaves the provider's web and the rulings tool off for the whole
+  crew, held in code, so such a write is reviewable as an inside one.
+- **Size**: M. **Release**: both tracks.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

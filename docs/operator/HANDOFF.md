@@ -360,6 +360,22 @@ rediscover:
 - **Tests share `<data>`**: a test that operates clears `operator/` first (`@BeforeTest`), or another test's unread hold
   or kept setting refuses it.
 
+## 4⅞+++++++++. A stale tool list after an update (successor, 2026-12-08, IMPROVEMENTS 68)
+
+kai's PC was updated 1.2.21 → 1.2.22 under the orchestrator's connected session. Its tool list, fetched on 1.2.21, had no
+`desk_inbox`, `desk_wait`, `desk_tree` or `desk_digest`. A look-only crew left Ai's message #15, and every change as kai was
+then refused "unread, it holds this without end" with no tool to read it. The lock did its job; the dead end was the client.
+
+- **The way through needs no new tool**: a refused operate call hands over Ai's unread messages in their envelopes and keeps
+  them as Claude's read (`OperatorCenter.lockHandingOver`). Chosen over "desk_read of the inbox counts as a read" because
+  that would open a second door to Ai's words beside `desk_inbox`, and `desk_read` shows raw files.
+- **`lockRefusal` must stay pure**: tests (and anything that asks "would this be held?") call it as a question. The handover
+  lives only on the operate path, or a question would read the messages.
+- **The notice is a courtesy**: the server stamps sessions with its list's print and sends `list_changed` on a stale one,
+  but whether Anthropic's connector passes a notice in a POST's event stream on to the client is not documented. Never
+  answer an old session with a 404: nothing documents that the client starts again, and it would cut a stale client off
+  where today it only lacks the new tools.
+
 ## 5. S5 as it was planned
 
 Design: REDTEAM §3b C1 and §5a. How I meant to build it:

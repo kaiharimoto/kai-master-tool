@@ -2,9 +2,11 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import com.sun.management.GarbageCollectorMXBean
 import com.sun.management.OperatingSystemMXBean
 import java.lang.management.BufferPoolMXBean
 import java.lang.management.ManagementFactory
+import java.lang.management.MemoryType
 
 internal actual object DiagnosticSystem {
     private const val MB = 1024 * 1024
@@ -27,16 +29,28 @@ internal actual object DiagnosticSystem {
      * What the JVM holds beside the heap in use (docs/PERFORMANCE.md §2.2d): the heap it has committed (what the system
      * counts, and what G1 grows in a burst and keeps), the rest it has committed (classes, compiled code, its own threads'
      * bookkeeping), direct buffers, and its threads. Private bytes rose 70–90 MB with each crew on kai's PC while the heap in use
-     * stayed flat; these say which part grew. Last on the line, so the words before it read as they always did.
+     * stayed flat; these say which part grew. Last on the line, so the words before it read as they always did. The heap in
+     * use after the newest collection is a cheap stand-in for the live set (§2.2j): committed heap far above it is heap G1
+     * keeps, and it rising from crew to crew is what a leak looks like.
      */
     private fun jvm(): String = runCatching {
         val r = Runtime.getRuntime()
         val nonHeap = ManagementFactory.getMemoryMXBean().nonHeapMemoryUsage.committed / MB
         val direct = ManagementFactory.getPlatformMXBeans(BufferPoolMXBean::class.java).firstOrNull { it.name == "direct" }
         val threads = ManagementFactory.getThreadMXBean().threadCount
-        " · the JVM: heap committed ${r.totalMemory() / MB} MB, non-heap $nonHeap MB, direct buffers ${(direct?.memoryUsed ?: 0L) / MB} MB " +
+        val after = afterLastCollection()?.let { " (after the last collection $it MB)" }.orEmpty()
+        " · the JVM: heap committed ${r.totalMemory() / MB} MB$after, non-heap $nonHeap MB, direct buffers ${(direct?.memoryUsed ?: 0L) / MB} MB " +
             "(${direct?.count ?: 0}), $threads threads"
     }.getOrDefault("")
+
+    /** The heap in use right after the newest collection of any collector, in MB; null before the first. */
+    private fun afterLastCollection(): Long? = runCatching {
+        val heap = ManagementFactory.getMemoryPoolMXBeans().filter { it.type == MemoryType.HEAP }.map { it.name }.toSet()
+        ManagementFactory.getGarbageCollectorMXBeans().filterIsInstance<GarbageCollectorMXBean>()
+            .mapNotNull { it.lastGcInfo }
+            .maxByOrNull { it.endTime }
+            ?.let { last -> last.memoryUsageAfterGc.filterKeys { it in heap }.values.sumOf { it.used } / MB }
+    }.getOrNull()
 
     actual fun process(): String = " · process ${ProcessHandle.current().pid()}"
 

@@ -9,6 +9,9 @@ import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -265,5 +268,27 @@ class ToolTiersTest {
         TierCeiling.PRESETS.forEach { (id, c) -> assertEquals(id, c.preset) }
         val old = Json { ignoreUnknownKeys = true }.decodeFromString(AiConnection.serializer(), """{"id":"a","provider":"anthropic","model":"x"}""")
         assertTrue(old.ceiling.none)
+    }
+
+    @Test
+    fun theGuidesReadingActionsAreReadsAndEveryOtherActionStaysAChange() {
+        // The study crew on kai's PC (2026-12-08) could not read its guide's outline: reader_guide was a change whatever it did.
+        val guide = spec("reader_guide")
+        fun tiers(action: String?) = ToolTiers.tiersOf(guide, buildJsonObject { action?.let { put("action", it) } })
+        val actions = guide.schema["properties"]!!.jsonObject["action"]!!.jsonObject["enum"]!!.jsonArray.map { it.jsonPrimitive.content }
+        val reading = ToolTiers.READING_ACTIONS.getValue("reader_guide")
+        assertEquals(setOf("outline", "read_chapter", "facts"), reading)
+        assertTrue(actions.containsAll(reading), "a reading action the tool does not have: ${reading - actions.toSet()}")
+        actions.forEach { a -> assertEquals(if (a in reading) setOf(ToolTier.READ) else setOf(ToolTier.WRITE), tiers(a), a) }
+        // As offered, with no action or one it does not have: the tool's own tier, a change.
+        assertEquals(setOf(ToolTier.WRITE), ToolTiers.tiersOf(guide))
+        assertEquals(setOf(ToolTier.WRITE), tiers(null))
+        assertEquals(setOf(ToolTier.WRITE), tiers("outline_and_write"))
+        // Every listed tool is a real one, and none of the read-only list's (they read whatever they are asked).
+        ToolTiers.READING_ACTIONS.keys.forEach { n -> assertTrue(AiTools.named(n) != null && n !in AiTools.readOnly, n) }
+        // A person who turned changes off still reads the outline: it is judged by Reading alone.
+        val off = AiPrefs(tiers = AiPrefs().tiers.copy(write = TierPrefs.OFF))
+        assertEquals(TierPrefs.ALLOW, ToolTiers.policyFor(guide, buildJsonObject { put("action", "outline") }, off, null))
+        assertEquals(TierPrefs.OFF, ToolTiers.policyFor(guide, buildJsonObject { put("action", "write_chapter") }, off, null))
     }
 }

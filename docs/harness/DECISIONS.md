@@ -146,3 +146,33 @@ decisions are at the top of each section, each with its date (UTC).
   pieces that make them (Level 8 at 13 cards: 5 + 5 + 3, and 5 + 3; at 12 cards: 4 + 4 + 4, and 4 + 4). Levels 6, 7 and
   8 are the ones that matter now. Colours follow the card type: Fusion purple, Xyz black (slightly translucent), the
   other player's monster brown (an Effect Monster). The three-colour palette of the first samples is dropped.
+- 2026-12-08 17:55Z. main is 5c1e9975 (the World's Files crash fix, code only from neue-ui ca4a1437; build 48119637708
+  and walk 48119649204 green). Every session merges main before its next push. Not released.
+- 2026-12-08 17:55Z. Cannons visual, round three (kai): their monster is "Level or Rank", never "Effect Monster"; the
+  whole range of totals is drawn for Level or Rank 4, 6, 7, 8, 9 and 10 (T+1 to 2T-1, Rank N-T, Fusion 2T-N), the
+  deck's own rows in full colour. kai's range: Xyz pairs at 2, 3, 4, 5, 7; Fusions 1 to 5. Ranks and Levels only in
+  the repository, no card names of kai's list.
+- 2026-12-08 17:55Z. Transaction Rollback in the Graveyard cannot copy The Bright Lights of Raise Moon (kai).
+- 2026-12-08 18:12Z. A dialog's ground over a busy page (Neue UI 04 board, §6.10, §9.2) is kai's decision: the session
+  renders three ways (12 % as specced, 94 % veil, a paper field) as pictures only; no code until kai picks.
+- 2026-12-08 18:40Z. kai: "I want it all to be autonomous." Crews' writes are no longer left waiting for kai: the
+  lead reads each one and keeps or undoes it as the operator (K6: an outside-sourced write only when verified by
+  code), and tells kai what was kept. Improvement 71 is built so a root's writes are in the review too (an Undo row,
+  the same K6 judgment), not as a new wait on kai. kai is asked only for decisions that are kai's by standing rule
+  (design choices, releases that change stored data, the site, anything irreversible).
+- 2026-12-08 18:40Z. Cannons: the Fusion and the two Xyz are picked at resolution from the count then (kai). Labrynth
+  Labyrinth is not a lever (a new chain after Cannons). "Cielo" in kai's notes is the Xyz, No More Bets!.
+- 2026-12-08 18:50Z. main is b1be5a9c: spacing B (976a1a55), the reader's margin-callout fix, the designer's docs and
+  `Lookups.Cannons.splits` (no caller yet). Build 48127692489 and walk 48127692683 green. Not released.
+- 2026-12-08 18:50Z. Correction to 17:55Z: the Cannons range for a target T is T to 2T-1, not T+1. Rank 0 Xyz exist
+  (the guide session checked the pool), so 0 + 0 + T is a real split. The lead's "no Rank 0" order was wrong and is
+  withdrawn.
+- 2026-12-08 18:50Z. Lock options 1 and 2 (a crew Claude started reads as light; a call attempted before the message
+  passes) are NOT built: the operator session's safety check refused the edit and the lead does not work round it.
+  They need kai's explicit word. The crew root's review (efad79d6) and REDTEAM C5 stand.
+- 2026-12-08 18:55Z. kai: a dialog stands on a paper field (opaque, no edge, shadow or radius); NEUE-UI §6.10, §9.2
+  and the 04 boards change to say so.
+- 2026-12-08 18:55Z. kai: the Cannons visual shows only the splits the deck's range pays; no faint rows.
+- 2026-12-08 19:55Z. "Changing the count" is written into kai's Cannons chapter by the lead's own hand (kai's notes only);
+  one older sentence in Example 3 reworded to pass the writer's repeated-sentence check, told to kai. Crew 1054d497's 16
+  playbook entries stay kai's own Keep (outside-sourced, no check): the operator's Keep was refused by law, as it should be.

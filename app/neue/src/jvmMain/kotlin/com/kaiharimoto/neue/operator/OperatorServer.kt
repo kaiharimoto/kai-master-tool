@@ -35,7 +35,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * The operator's server (Phase K, `K.md` §1): Streamable HTTP in [McpServerCore]'s plain form at `/mcp` on 127.0.0.1 —
- * every POST answered with one JSON body, GET 405, DELETE 200 — behind [OperatorDoor] (who may knock), [DoorThrottle] (how
+ * every POST answered with one JSON body (or, for a session whose tool list changed under it, the list's notice then the
+ * answer, as events: IMPROVEMENTS 68), GET 405, DELETE 200 — behind [OperatorDoor] (who may knock), [DoorThrottle] (how
  * often) and [TokenLockout] (five wrong tokens and the address waits). Every request is written down ([OperatorDesk.called]),
  * refusals included. `/probe-neue-desk` answers Settings' Test alone ([OperatorProbe]).
  */
@@ -55,6 +56,8 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
         instructions = OperatorTools.INSTRUCTIONS,
         pictures = true,
         icons = OperatorIcons.all,
+        // IMPROVEMENTS 68: a session stamped with the tool list it began on, told when that list changed under it (an update).
+        sessions = true,
     )
 
     val port: Int get() = server?.address?.port ?: 0
@@ -132,7 +135,11 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
             return answer(ex, McpReply(v.status, null))
         }
         flushRefusals(started)
-        if (ex.requestMethod == "DELETE") return answer(ex, McpReply(200, null))
+        val session = ex.requestHeaders.getFirst(McpServerCore.SESSION_HEADER)?.take(MAX_SESSION)
+        if (ex.requestMethod == "DELETE") {
+            runBlocking { core.forget(session) }
+            return answer(ex, McpReply(200, null))
+        }
         val bytes = ex.requestBody.readNBytes(MAX_BODY + 1)
         if (bytes.size > MAX_BODY) return answer(ex, McpReply(413, null))
         val body = bytes.decodeToString()
@@ -140,7 +147,7 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
         methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }.forEach { m ->
             desk.called(OperatorCall(started, v.way.word, v.address, m, ok = true, client = client))
         }
-        val reply = runBlocking(Dispatchers.IO + Knock(v.way, v.address, client)) { core.handle(body) }
+        val reply = runBlocking(Dispatchers.IO + Knock(v.way, v.address, client)) { core.handle(body, session) }
         answer(ex, reply)
     }
 
@@ -197,7 +204,8 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
 
     private fun answer(ex: HttpExchange, reply: McpReply) {
         val bytes = reply.body?.toByteArray()
-        if (bytes != null) ex.responseHeaders.add("Content-Type", "application/json")
+        reply.headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
+        if (bytes != null) ex.responseHeaders.add("Content-Type", if (reply.events) "text/event-stream" else "application/json")
         ex.sendResponseHeaders(reply.status, bytes?.size?.toLong() ?: -1L)
         bytes?.let { ex.responseBody.use { out -> out.write(it) } }
     }
@@ -219,6 +227,9 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
 
     companion object {
         const val MAX_BODY = 1024 * 1024
+
+        /** The longest session id kept: the core makes ones of at most 33 characters; a longer header is cut, never trusted. */
+        const val MAX_SESSION = 128
         private val json = Json { ignoreUnknownKeys = true }
     }
 }

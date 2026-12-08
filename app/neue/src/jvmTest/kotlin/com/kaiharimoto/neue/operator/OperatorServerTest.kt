@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.operator
 
+import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import com.kaiharimoto.mastertool.core.operator.OperatorProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import kotlinx.serialization.json.Json
@@ -34,9 +35,10 @@ class OperatorServerTest {
     @AfterTest
     fun close() = server.stop()
 
-    private fun post(body: String, auth: String? = "Bearer $token", cf: String? = null, origin: String? = null): HttpResponse<String> {
+    private fun post(body: String, auth: String? = "Bearer $token", cf: String? = null, origin: String? = null, session: String? = null): HttpResponse<String> {
         val b = HttpRequest.newBuilder(URI(url)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body))
         auth?.let { b.header("Authorization", it) }
+        session?.let { b.header(McpServerCore.SESSION_HEADER, it) }
         cf?.let { b.header("CF-Connecting-IP", it) }
         origin?.let { b.header("Origin", it) }
         return http.send(b.build(), HttpResponse.BodyHandlers.ofString())
@@ -264,5 +266,31 @@ class OperatorServerTest {
             assertFalse(FakeDesk.SECRET in r.toString(), id)
         }
         assertEquals("true", call(OperatorTools.RUNS, """{"id":"../../secrets"}""")["isError"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aSessionBegunOnAnotherBuildsToolsHearsTheyChanged() {
+        // IMPROVEMENTS 68: kai's desk updated under a connected client, whose list came from the build before.
+        val init = post(rpc("initialize", """{"protocolVersion":"2025-06-18"}"""))
+        val session = init.headers().firstValue(McpServerCore.SESSION_HEADER).orElse(null)
+        assertTrue(session != null && session.length <= OperatorServer.MAX_SESSION, "a session at initialize: $session")
+        val fresh = post(rpc("tools/call", """{"name":"${OperatorTools.HELLO}","arguments":{}}"""), session = session)
+        assertTrue(fresh.headers().firstValue("Content-Type").orElse("").startsWith("application/json"), "this build's list: answered as before")
+        // A session stamped with another list's print, as one begun on the build before is: the notice, then the answer.
+        val stale = post(rpc("tools/call", """{"name":"${OperatorTools.HELLO}","arguments":{}}"""), session = "0123456789abcdef-1")
+        assertEquals(200, stale.statusCode(), "never refused")
+        assertTrue(stale.headers().firstValue("Content-Type").orElse("").startsWith("text/event-stream"), stale.headers().map().toString())
+        val events = stale.body().split("\n\n").filter { it.isNotBlank() }.map { e ->
+            Json.parseToJsonElement(e.lines().single { it.startsWith("data: ") }.removePrefix("data: ")).jsonObject
+        }
+        assertEquals("notifications/tools/list_changed", events.first()["method"]!!.jsonPrimitive.content)
+        assertTrue("contract v${OperatorTools.CONTRACT}" in text(events.last()["result"]!!.jsonObject))
+        // Its DELETE is answered, and a request without a session as before.
+        val delete = http.send(
+            HttpRequest.newBuilder(URI(url)).header("Authorization", "Bearer $token").header(McpServerCore.SESSION_HEADER, session).DELETE().build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+        assertEquals(200, delete.statusCode())
+        assertTrue(post(rpc("ping")).headers().firstValue("Content-Type").orElse("").startsWith("application/json"))
     }
 }

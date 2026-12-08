@@ -55,15 +55,24 @@ class CrewReviews(private val ai: AiState) {
         resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.read(it) } }.toMap()
 
     /** After [tool] by [agent] wrote: each of [before]'s files compared, and what changed kept for the review. */
-    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = synchronized(lock) {
-        val path = CrewReview.path(agent.crew)
+    fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = wrote(agent.crew, agent.task, agent.role.name, tool, words, before)
+
+    /**
+     * After [tool] by the root of [crew] wrote (kai, 2026-12-08: "I want it all to be autonomous"): kept for the review as the
+     * task [CrewEntry.ROOT], as an agent's write is — a Keep or Undo row, and a write after the root read outside waits for a
+     * Keep ([CrewReview.settle] never keeps it).
+     */
+    fun wroteRoot(crew: String, tool: String, words: String, before: Map<String, String?>) = wrote(crew, CrewEntry.ROOT, CrewEntry.ROOT, tool, words, before)
+
+    private fun wrote(crew: String, task: String, role: String, tool: String, words: String, before: Map<String, String?>) = synchronized(lock) {
+        val path = CrewReview.path(crew)
         var all = CrewReview.read(ai.files.read(path))
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
             val now = ai.files.read(file)
             val base = CrewWrite(
-                (all.maxOfOrNull { it.n } ?: 0) + 1, agent.task, agent.role.name, tool, resource, words.take(300), System.currentTimeMillis(), file, kind,
-                outside = outsideOf(agent.crew, agent.task),
+                (all.maxOfOrNull { it.n } ?: 0) + 1, task, role, tool, resource, words.take(300), System.currentTimeMillis(), file, kind,
+                outside = outsideOf(crew, task),
             )
             val w = when (kind) {
                 CrewWrite.MEMORY -> CrewReview.memory(base, was, now)

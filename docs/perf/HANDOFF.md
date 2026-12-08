@@ -322,6 +322,15 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 - The renderer A/B on kai's desk (software for one restart, two minute lines, then back) splits the ~450 MB. The orchestrator
   holds it until the five-hour flat run is done.
 - Settings builds 6,748 composables at once; F2's composition and text fit; the Compose and Skiko upgrade (§3 item 6).
+- The harness's crew soak (48063425900, `PERFORMANCE.md` §2.2j): its eight crews were two, each carried on three times by the
+  supervisor; minimised a crew's growth is the Java heap G1 committed, and drawn it adds about as much native, flat at rest.
+  G1 gives committed heap back only past `MaxHeapFreeRatio` (70 %), so a periodic collection alone returns nothing (measured
+  here). Built in 8f82ae09 (a crew counted as a crew, the live set behind `"gc"`, NMT behind `"nmt"`, `"as"`, the minute
+  line's heap after the last collection); its soak (48077019605) found the live set flat at 80–81 MB after every crew and the
+  drawn native part freed by a collection. NMT has to be read by the runner's `jcmd`: the app's jlink'd runtime offers only
+  `JFR.configure` through its DiagnosticCommand bean. Read so in 48089193633 (efeffa25): the JVM's own native memory is flat
+  beyond the heap, and what moves is outside the JVM, freed by collections. The proposal for kai (a periodic collection and a
+  lower `MaxHeapFreeRatio` at rest) waits on kai.
 
 ### Things learned in this round
 

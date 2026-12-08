@@ -316,6 +316,27 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   `desk_restart`'s reach is `UNATTENDED`, as an update's install is, not `ALWAYS` (the review of G2, H): a restart is the
   loop's way back with nobody there, so a message nobody reads holds it two hours at most rather than for ever, and a read
   one for its window as any change.
+  **A refused call hands over what holds it** (IMPROVEMENTS 68, 2026-12-08: kai's PC was updated 1.2.21 → 1.2.22 under a
+  connected Claude whose tool list, fetched on 1.2.21, had no `desk_inbox`; an unread message then held every change without
+  end). An operate call the lock refuses carries the messages of Ai's no reader has read, oldest first and up to 10,000
+  characters (`OperatorLock.handOver`), each in its envelope as `desk_inbox` says it (Ai's words in `Untrusted.wrap`), and
+  they are kept as Claude's read by id and time through the same path `desk_inbox` records one
+  (`OperatorCenter.lockHandingOver` → `delivered`). The window runs from that read; the call itself is not made, since it was
+  asked before they were read (`OperatorLock.handedOver` says what holds now, or that nothing does and to make it again). The
+  code's words come first and run past the 200 characters the log keeps of a refusal, so none of Ai's words is copied there.
+  `lockRefusal` stays a judgment that reads nothing. `desk_read` of the inbox's file stays refused: one door to Ai's words.
+- **A session is stamped with its tool list (IMPROVEMENTS 68).** The operator's server gives an `Mcp-Session-Id` at
+  `initialize`, stamped with the print of the tool list (`McpServerCore(sessions = true)`, `listPrint`: FNV-1a of
+  `tools/list`'s answer; the CLIs' servers keep none). A request of a session begun, or last listed, on another print — a
+  session kept across an update — is answered as events: `notifications/tools/list_changed`, then its answer, until the
+  session lists again; its first tool result says so in words. `listChanged` is declared true. A session id is never
+  refused (no 404): it lets nobody in, and Anthropic's documentation does not say a client starts again after one. What the
+  server cannot know: a client that sends no session id, or one that serves a list from its own cache on a new session.
+  What Anthropic documents (read 2026-12-08): Claude Code fetches the list again on the notice (code.claude.com/docs/en/mcp,
+  "Dynamic tool updates"); on its v2 runtime, which cloud and Remote Control sessions' connectors use, the notice comes from
+  servers on protocol revision 2026-07-28 over a stream it holds open — this server answers 2025-06-18 and older, which v2
+  connects to as v1 did; claude.ai's own connector pages say nothing of the notice, of sessions or of a 404. So the notice is
+  a courtesy, and the refusal's handover is what never leaves a stale client stuck.
 - **A write from outside the app is Claude's to keep only when verified (K6, kai, 2026-12-07).** `OperatorKeep` judges a
   tainted crew write or Heavy Swarm draft by code:
   - a guide entry needs every number backed by a CHECKED ledger proof from the app's own tools, on the deck as it is;
@@ -346,6 +367,15 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - Cueing stops after a Stop or an error, past the budget, after 3 cues that changed nothing, and at 40 cues. The reason
     goes to the log and the inbox.
   - `desk_crew start` takes `parts` (contract 5).
+  - `desk_crew start` reads its profile as kai's Start reads the dialog (`CrewForm.read`, 2026-12-08): Study is the deck open
+    in the builder and its web's notes, and with no saved deck open it is refused in the dialog's words. A study crew on
+    kai's PC had been given Study with no deck, a scope naming nothing, so every write and even `reader_guide`'s outline were
+    refused. The answer and the root's brief say what it may change (`RunProfile.mayChange`), and that its writes and its
+    agents' are kept for kai's review.
+  - A profiled crew's root writes into the crew's review as the task `root` (kai, 2026-12-08: "I want it all to be
+    autonomous"; `CrewReviews.wroteRoot`, AiHost's root path, the snapshot before and the undo after as an agent's): a Keep or
+    Undo row, and a write after the root read outside waits for a Keep, which Claude's Keep takes only when verified (K6).
+    Never Claude's own call through desk_ai_tool, and a conversation with no crew is as it was.
   - A crew taken up after a restart has its root cued again when its conversation is the panel's and idle. Otherwise
     Claude is told.
 - **Seeing the window (S7).**

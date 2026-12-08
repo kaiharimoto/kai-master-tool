@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai
 import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import kotlinx.coroutines.test.runTest
 import com.kaiharimoto.mastertool.core.ai.mcp.McpIcon
+import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -100,5 +102,64 @@ class McpServerCoreTest {
             "http://127.0.0.1:99999", "http://127.0.0.1:0", "http://127.0.0.1:", "http://localhost/", "ws://localhost",
             "file://localhost", "null", "", " http://localhost", "http://127.0.0.2", "http://0.0.0.0",
         ).forEach { assertTrue(!McpServerCore.originAllowed(it), "$it should be refused") }
+    }
+
+    /** The JSON-RPC messages a reply carries: its body, or each event's data. */
+    private fun messages(r: McpReply) =
+        if (!r.events) listOf(json(r.body!!))
+        else r.body!!.split("\n\n").filter { it.isNotBlank() }.map { e -> json(e.lines().single { it.startsWith("data: ") }.removePrefix("data: ")) }
+
+    @Test
+    fun aSessionWhoseListChangedUnderItIsToldSoAndNeverRefused() = runTest {
+        // IMPROVEMENTS 68: kai's desk updated under a connected client; its list was fetched from the build before.
+        var tools = listOf(AiTools.appState)
+        val s = McpServerCore(tools = { tools }, call = { c -> Part.ToolResult(c.id, c.name, "state!") }, sessions = true)
+        val init = s.handle("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
+        val session = init.headers[McpServerCore.SESSION_HEADER]!!
+        assertTrue(json(init.body!!)["result"]!!.jsonObject["capabilities"]!!.jsonObject["tools"]!!.jsonObject["listChanged"]!!.jsonPrimitive.boolean)
+        val list = json(s.handle("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", session).body!!)["result"]!!.jsonObject
+        assertEquals(McpServerCore.listPrint(list), session.substringBefore('-'), "stamped with the list it began on")
+        val call = """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"app_state","arguments":{}}}"""
+        // The same list: answered as before.
+        val plain = s.handle(call, session)
+        assertFalse(plain.events)
+        assertTrue(plain.headers.isEmpty())
+        // The list changes (an update): the next request hears the notice first, then its answer; the first result says so.
+        tools = listOf(AiTools.appState, AiTools.deleteDeck)
+        val told = s.handle(call, session)
+        assertEquals(200, told.status)
+        assertTrue(told.events)
+        val (notice, answer) = messages(told)
+        assertEquals("notifications/tools/list_changed", notice["method"]!!.jsonPrimitive.content)
+        assertEquals(null, notice["id"], "a notification")
+        val text = answer["result"]!!.jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertTrue(text.startsWith("state!") && McpServerCore.STALE_WORDS in text, text)
+        // Told again until it lists; said in words once.
+        val again = s.handle(call, session)
+        assertTrue(again.events)
+        assertFalse(McpServerCore.STALE_WORDS in messages(again).last().toString())
+        // A ping is a request too.
+        assertTrue(s.handle("""{"jsonrpc":"2.0","id":4,"method":"ping"}""", session).events)
+        // Listing again: fresh.
+        assertFalse(s.handle("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""", session).events)
+        assertFalse(s.handle(call, session).events)
+        // A session begun on another build's list: told too, never refused (no 404).
+        val older = s.handle(call, "0123456789abcdef-1")
+        assertEquals(200, older.status)
+        assertTrue(older.events)
+        // No session, or a notification: as before.
+        assertFalse(s.handle(call, null).events)
+        assertEquals(202, s.handle("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", "0123456789abcdef-1").status)
+        // Its DELETE lets it go: what it had listed is forgotten, and its stamp is read again.
+        s.forget(session)
+        assertTrue(s.handle(call, session).events, "forgotten: its stamp is read again, and the list changed since")
+    }
+
+    @Test
+    fun theCommandLineAppsServersKeepNoSessions() = runTest {
+        val init = server.handle("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
+        assertTrue(init.headers.isEmpty())
+        assertFalse(json(init.body!!)["result"]!!.jsonObject["capabilities"]!!.jsonObject["tools"]!!.jsonObject["listChanged"]!!.jsonPrimitive.boolean)
+        assertFalse(server.handle("""{"jsonrpc":"2.0","id":2,"method":"ping"}""", "0123456789abcdef-1").events)
     }
 }

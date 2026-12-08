@@ -60,6 +60,23 @@ object ToolTiers {
      */
     val RUNS_PYTHON: Set<String> = setOf("train_start")
 
+    /**
+     * The actions of a changing tool that only read (the study crew that could not read its guide, 2026-12-08): the reader's
+     * guide's outline, a chapter's page and the deck's numbers change nothing ([readsOnly]), so a look-only crew, or one whose
+     * scope names another deck, reads them as it reads any other look. Every other action of these tools stays a change.
+     */
+    val READING_ACTIONS: Map<String, Set<String>> = mapOf("reader_guide" to setOf("outline", "read_chapter", "facts"))
+
+    /**
+     * Whether this call of [spec] only reads ([READING_ACTIONS]): its `action` is one of the tool's reading ones. A call with no
+     * input — the tool as offered — is the tool's own tier ([of]).
+     */
+    fun readsOnly(spec: ToolSpec, input: JsonObject?): Boolean {
+        val reading = READING_ACTIONS[spec.name] ?: return false
+        if (input == null || spec.destructive) return false
+        return ToolArgs.string(input, "action")?.trim() in reading
+    }
+
     /** The tier of [spec]: exactly one, whatever a call asks. */
     fun of(spec: ToolSpec): ToolTier = when {
         spec.destructive -> ToolTier.DESTRUCTIVE
@@ -76,7 +93,7 @@ object ToolTiers {
      * any call: only what holds for every call.
      */
     fun tiersOf(spec: ToolSpec, input: JsonObject? = null): Set<ToolTier> = buildSet {
-        add(of(spec))
+        add(if (readsOnly(spec, input)) ToolTier.READ else of(spec))
         if (spec.name in OUTWARD_CHANGES) add(ToolTier.WRITE)
         if (runsPython(spec, input)) add(ToolTier.OUTWARD)
         if (deletes(spec, input)) add(ToolTier.DESTRUCTIVE)

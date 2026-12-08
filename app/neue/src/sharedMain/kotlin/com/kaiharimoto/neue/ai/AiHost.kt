@@ -249,9 +249,21 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         ai.tool = spec.name
         // Chessy, busy: a copy of her blinks in beside what this tool touches and says what she is doing (kai, 2026-10)
         val copy = if (ai.prefs.persona == AiPrefs.PERSONA_CHESSY) ai.crew.act(spec.name, call.input, line) else null
+        // A profiled crew's root writes into its crew's review (kai, 2026-12-08: "I want it all to be autonomous"), as an
+        // agent's writes do: the files' text before, then what changed with its undo, as the task "root" — a Keep or Undo row,
+        // and a write after the root read outside waits for a Keep. Only where the crew's profile judges the call (the same
+        // test as dispatch's), never a conversation with no crew, and never Claude's own call through desk_ai_tool.
+        val conversation = ai.session?.id
+        val rootNeeds = if (conversation != null && currentCoroutineContext()[OperatorRun] == null && spec.name !in RunProfile.PROOF_TOOLS &&
+            ai.crews.profileOf(conversation) != null && ToolTiers.tiersOf(spec, call.input).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }
+        ) claimNeeds(spec.name, call.input) else null
+        var before = emptyMap<String, String?>()
+        val reviewed: (suspend () -> Unit)? = if (!rootNeeds.isNullOrEmpty()) {
+            { before = withContext(Dispatchers.IO) { ai.crews.reviews.snapshot(spec.name, rootNeeds) } }
+        } else null
         var said: Answer? = null
         val answer = try {
-            dispatch(spec, call.input).also { said = it }
+            dispatch(spec, call.input, beforeRun = reviewed).also { said = it }
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
@@ -267,6 +279,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // What a call the operator made reads (inside desk_ai_tool, a helper it ran) goes to Claude, never into the panel's
         // conversation: it taints nothing there (the review of S5).
         if (!answer.isError && currentCoroutineContext()[OperatorRun] == null) ai.session?.id?.let { rootRead(it, spec.name, call.input) }
+        if (!answer.isError && before.isNotEmpty() && conversation != null) {
+            withContext(Dispatchers.IO) { ai.crews.reviews.wroteRoot(conversation, spec.name, answer.summary, before) }
+        }
         return result(call, answer)
     }
 

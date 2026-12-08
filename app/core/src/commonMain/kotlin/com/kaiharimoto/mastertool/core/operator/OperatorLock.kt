@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
+import com.kaiharimoto.mastertool.core.ai.web.Untrusted
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -258,6 +259,57 @@ object OperatorLock {
                     else -> "once read, for ${WINDOW_MS / 60_000} minutes after. "
                 } + tail
         }
+        return Refusal(OperatorCodes.LOCK, words)
+    }
+
+    /**
+     * The most of messages' words one refusal hands over ([handOver]): with the code's own words before them, a page of the
+     * operator's result stays under its 15,000 characters.
+     */
+    const val HANDOVER_CHARS = 10_000
+
+    /** The messages of [messages] (Ai's store) not yet read by any reader, oldest first: what a refusal hands over. */
+    fun unread(messages: List<InboxMessage>, delivered: Map<String, Long>): List<InboxMessage> =
+        messages.filter { it.isAi && delivered[OperatorDeliveries.key(it)] == null }.sortedBy { it.id }
+
+    /**
+     * Which of [unread] one refusal hands over (IMPROVEMENTS 68): oldest first, as many as fit in [cap] characters of their
+     * words as Claude reads them ([OperatorInbox.words]), and always the first — a message's words are bounded where it is
+     * kept, so none is too long to give.
+     */
+    fun handOver(unread: List<InboxMessage>, cap: Int = HANDOVER_CHARS): List<InboxMessage> {
+        val out = ArrayList<InboxMessage>()
+        var size = 0
+        for (m in unread) {
+            val n = OperatorInbox.words(m).length
+            if (out.isNotEmpty() && size + n > cap) break
+            out += m
+            size += n
+        }
+        return out
+    }
+
+    /**
+     * The refusal of a call that handed [given] over to Claude (IMPROVEMENTS 68). A client whose tool list was fetched from
+     * an older build has no desk_inbox, and an unread message held it without end. So a refused call carries the messages
+     * not yet read, each in its envelope as desk_inbox says it ([OperatorInbox.words]: Ai's words in [Untrusted.wrap]), and
+     * its caller records them read, by id and time, as desk_inbox does — the window runs from that read. The call itself is
+     * never made: it was asked before they were read. [after] is how the call stands now that they are read (null: nothing
+     * holds it), [left] how many unread are still to come. The code's own words come first and run past the 200 characters
+     * the operator's log keeps of a refusal, so no word of Ai's is copied there.
+     */
+    fun handedOver(after: Refusal?, given: List<InboxMessage>, left: Int): Refusal {
+        val ids = given.joinToString(", ") { "#${it.id}" }
+        val words = buildString {
+            append("This call was not made: it was asked before you had read ")
+            append(if (given.size == 1) "Ai's message $ids, which" else "Ai's messages $ids, which")
+            append(" this refusal now hands you below — kept as your read, as desk_inbox keeps one, so your tool list need not ")
+            append("have desk_inbox. ")
+            append(after?.words?.let { "Now: $it" } ?: "Now that you have read it, nothing holds a call like this: make it again if you still mean to.")
+            if (left > 0) append(" $left more of Ai's messages are unread: the next call held by them hands them over, or desk_inbox.")
+            append("\n\n")
+            given.forEach { append(OperatorInbox.words(it)).append("\n\n") }
+        }.trimEnd()
         return Refusal(OperatorCodes.LOCK, words)
     }
 
