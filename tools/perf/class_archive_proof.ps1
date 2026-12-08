@@ -54,7 +54,13 @@ function Run([string]$Label, [string]$Options = '', [int]$Hold = 30, [string]$Un
     if ($WhileOpen) { & $WhileOpen $p }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $closed = $false
-    if (-not $p.HasExited) { $closed = $p.CloseMainWindow() }
+    if (-not $p.HasExited) {
+        $p.Refresh()
+        $closed = $p.CloseMainWindow()
+        # No main window found for it (the launcher's): taskkill without /F asks the process's windows to close, as a person's
+        # close does; never a kill.
+        if (-not $closed) { & taskkill /PID $p.Id | Out-Null; $closed = 'taskkill' }
+    }
     $killedAlive = $null
     if ($Kill -ge 0 -and -not $p.HasExited) {
         $until = (Get-Date).AddSeconds(30)
@@ -170,7 +176,7 @@ Start-Sleep -Seconds 40
 Say "- the update's own log: $((Get-Content $updateLog -ErrorAction SilentlyContinue) -join ' / ')"
 $b = Get-Process -Name 'NeueMasterTool' -ErrorAction SilentlyContinue | Select-Object -First 1
 Say "- B's start: $((@(Lines | Select-Object -Skip $before) | Select-String "started · Neue Master Tool $([regex]::Escape($VersionB))|class archive:|first frame") -join ' / ')"
-if ($b) { $null = $b.CloseMainWindow(); $null = $b.WaitForExit(120000) }
+if ($b) { $b.Refresh(); if (-not $b.CloseMainWindow()) { & taskkill /PID $b.Id | Out-Null }; $null = $b.WaitForExit(120000) }
 Listing "after B's first run"
 Run "B ($VersionB) again" | Out-Null
 Listing 'after it'
