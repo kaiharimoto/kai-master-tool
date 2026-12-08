@@ -44,7 +44,7 @@ jobs:
           mkdir -p proof
           for v in 9.9.1 9.9.2; do
             rm -rf app/neue/build/compose/binaries/main/msi
-            (cd app && ./gradlew :neue:packageMsi -Pmastertool.android=true -Pneue.versionName=$v --stacktrace) | tee "proof/build-$v.log" | grep -E "class archive|BUILD|error:" || true
+            (cd app && ./gradlew :neue:packageMsi -Pmastertool.android=true -Pneue.classArchive=true -Pneue.versionName=$v --stacktrace) | tee "proof/build-$v.log" | grep -E "class archive|BUILD|error:" || true
             grep -q "BUILD SUCCESSFUL" "proof/build-$v.log" || { echo "::error::the installer for $v did not build"; exit 1; }
             cp app/neue/build/compose/binaries/main/msi/*.msi "proof/$([ $v = 9.9.1 ] && echo A || echo B).msi"
           done

@@ -1,22 +1,20 @@
-# Release notes fragment — the class archive (`claude/perf`, checkpoint 3)
+# Release notes fragment — the class archive (`claude/perf`): **not in any release**
 
-*Windows desktop only. No APK. `docs/PERFORMANCE.md` §2.5b. Its proof on Windows: `class-archive.yml`.*
+*Nothing here goes into release notes. Rejected for checkpoint 3 on its proof's numbers (the orchestrator, 2026-12-08);
+`docs/PERFORMANCE.md` §2.5b.*
 
-## Neue opens faster on Windows
+The class archive (Windows: the JVM writes a file of the app's classes beside it as the first run of a version ends, and
+maps it at every start after) is built and proven to work (`class-archive.yml`, run 48017205923), and **stays out**: it is
+off unless a build is asked for it (`-Pneue.classArchive=true`), and no release build asks. On the proof's runner:
 
-- **The second start of each version opens in about half the time.** The first time a new version closes, Windows Neue
-  writes a file of its own classes, about 90 MB, beside the app in its install folder (`neue-<version>.jsa`). Every start
-  after that maps it instead of loading and checking each class again. Measured on Linux: the first frame in 1.7–2.1 s
-  instead of 3.7–4.9 s. The memory used afterwards is the same.
-- **That first close takes a few seconds longer**, once per version, while the file is written: 2–4 seconds measured. An
-  update or a restart waits for it, as it waits for any close.
-- **It looks after itself.** At each start Neue deletes the files of versions it replaced, and its own if it was damaged
-  (by a power cut while it was written, say); the next close writes it again. The log says what it found:
-  "class archive: loaded", "absent, written as this run ends", or "not loaded, deleted".
-- **To turn it off** without a new build, put an empty file named `class-archive-off` in Neue's data folder. From the next
-  start Neue runs as it did before this version; delete the file to turn it back on.
-- Uninstalling leaves the last version's file in the install folder (`%LOCALAPPDATA%\NeueMasterTool\app`); it is safe to
-  delete, and a reinstall replaces it.
+| start | first frame | private |
+|---|---|---|
+| as releases are (no archive) | 6.3–7.0 s | 757–771 MB |
+| the archive loaded | 3.0–4.9 s | 888–905 MB |
+| the start that writes it (the first of every version) | 23.2–23.8 s | 780–915 MB |
 
-Stored data: no preference, schema or deck file changes. The app's data folder gains `updates/class-archive.json` only if
-the install folder cannot be written; it stays on this computer.
+About 2.5 s saved on an ordinary start, against about 16.5 s on the first start after every update and about 140 MB more on
+every run. It comes back only if a variant measures with no memory cost and no slow start.
+
+A release built from this branch changes nothing for anyone: no launcher option, no file beside the app, no preference,
+schema or deck-file change.

@@ -277,20 +277,23 @@ compose.desktop {
     }
 }
 
-// The class archive (docs/PERFORMANCE.md §2.5b), Windows alone: the JVM maps the app's classes from `neue-<version>.jsa` beside
-// the app, written by the JVM itself as the first run of a version ends, under the runtime's own base archive. The per-user
-// installer puts the app in the person's own folder, so the archive can be written there; the app keeps it healthy at every
-// start (`ClassArchiveCare`) and `<data>/class-archive-off` turns it off without a new build. Mac and Linux are left as they
-// were: their launchers name no folder the app may write (`/Applications`, `/opt`).
+// The class archive (docs/PERFORMANCE.md §2.5b): the JVM maps the app's classes from `neue-<version>.jsa` beside the app,
+// written by the JVM itself as the first run of a version ends, under the runtime's own base archive; the app keeps it healthy
+// at every start (`ClassArchiveCare`), and `<data>/class-archive-off` turns it off without a new build.
+// **Off unless the build is asked for it (`-Pneue.classArchive=true`)**: its proof on Windows (48017205923) measured it working
+// and costing more than it saves for kai: about 16.5 s on the first start of every version (the JVM's dynamic-dump mode) and
+// about 140 MB private on every run, against about 2.5 s saved on an ordinary start. Rejected for checkpoint 3 (2026-12-08);
+// the proof's workflow builds with it on. Asked for, the options go on any system's packaged launcher (to read the .cfg on
+// Linux) and the base archive is dumped on a Windows build.
 // The options go on the packaged launcher alone (the package tasks), never on `run`, where `$APPDIR` is no folder (Compose
 // expands it only in the launcher's .cfg). Compose sets the package tasks' `launcherJvmArgs` with `set(…)` in each task's own
 // configuration, which runs after any `configureEach`: an `addAll` there was replaced, and the first proof's installers
 // carried no options at all (47994252740). So they are added once the task graph is ready, after every configuration, and
-// each package task refuses to run without them. `-Pneue.classArchive.launcher` puts them on any system's package too, to see
-// the launcher's .cfg on Linux (the base archive's dump below is Windows's alone).
+// each package task refuses to run without them.
 val windowsBuild = System.getProperty("os.name").orEmpty().startsWith("Windows")
+val classArchive = providers.gradleProperty("neue.classArchive").orNull == "true"
 val classArchiveOptions = listOf("-XX:SharedArchiveFile=\$APPDIR/neue-$neueVersion.jsa", "-XX:+AutoCreateSharedArchive")
-if (windowsBuild || providers.gradleProperty("neue.classArchive.launcher").isPresent) {
+if (classArchive) {
     gradle.taskGraph.whenReady {
         allTasks.filterIsInstance<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>()
             .forEach { it.launcherJvmArgs.addAll(classArchiveOptions) }
@@ -303,7 +306,7 @@ if (windowsBuild || providers.gradleProperty("neue.classArchive.launcher").isPre
         }
     }
 }
-if (windowsBuild) {
+if (classArchive && windowsBuild) {
     // The runtime's base archive, dumped into the image the installer carries. jlink's own --generate-cds-archive needs the
     // `java` launcher the image is stripped of, so the build JDK's launcher (the JDK the image was linked from) goes in for
     // the dump and comes out again. Without the base the app's archive is neither used nor written: the build stops.

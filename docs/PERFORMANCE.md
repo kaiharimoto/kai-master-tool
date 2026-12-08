@@ -655,7 +655,7 @@ uninstall leave.
   configuration, which runs after any `configureEach`, so the `addAll` there was replaced: no `-XX` line in the installed
   `.cfg`, no archive written, no "class archive:" line (the care says nothing with none configured). The base archive was
   dumped (11 MB). Fixed: the options are added once the task graph is ready, and each package task refuses to run without
-  them. Shown on Linux with `-Pneue.classArchive.launcher` (`createDistributable`: both `java-options` lines in the `.cfg`).
+  them. Shown on Linux with `-Pneue.classArchive=true` (`createDistributable`: both `java-options` lines in the `.cfg`).
 - **The proof acted on the launcher, not the app.** jpackage's launcher runs the app as a second process: the launcher read
   1 MB private and had no window; the app's log named another pid (A's update start: the script waited on 17204, the app was
   18032). No close reached an app, each was left after 180 s, and 27 ran side by side writing one log; their timings and
