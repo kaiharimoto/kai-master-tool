@@ -613,6 +613,15 @@ word on why, never deleted.
   kai's Keep when the root read outside. Conversations with no profile stay as they are.
 - **Size**: S to M. **Release**: desktop and APK. Needs kai's yes.
 
+### 72. The phone walk's take test fails on a 51 ms wait between two camera pictures
+- **What happened** (2026-12-08): on claude/operator-loop 2e181e92 (walk 48131200090, pixel 7),
+  `NeueSmokeTest.aTakeIsRecordedAndRenderedOnTheDevice` failed: 22 pictures in 4,078 ms, the longest wait between two
+  1,051 ms against a bound of 1,000. The camera alone made 4.4 a second just before. Nothing changed since the last
+  green walk touches recording. The tablet passed.
+- **Change**: bound the longest wait against what the camera alone managed in the same run (as the rate already is),
+  not a fixed second; keep a fixed ceiling well above an emulator's stall.
+- **Size**: S. **Release**: none (a test).
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
