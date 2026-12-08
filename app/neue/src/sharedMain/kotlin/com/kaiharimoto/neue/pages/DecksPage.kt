@@ -1,5 +1,12 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.theme.NuGrid
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
@@ -248,12 +255,13 @@ fun DecksPage(
         PageHeader(
             numeral = 1,
             title = "Decks",
-            subtitle = decks?.let { "${it.size} saved" } ?: "Loading",
+            // Board `02-decks`: `12 decks` on the edge; `New deck…  Import…` on the right of the bar.
+            subtitle = decks?.let { if (it.size == 1) "1 deck" else "${it.size} decks" } ?: "Loading",
         ) {
-            MuInput(filter, { filter = it }, if (LocalPhone.current) Modifier.fillMaxWidth() else Modifier.width(320.dp), placeholder = "A deck, a card in one, or a tag", imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+            Action("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, goes = true)
             // On a phone or a tablet Import is a menu: a file, or a deck's QR code (v1.3.7).
             var importAt by remember { mutableStateOf(Offset.Zero) }
-            MuButton(
+            Action(
                 "Import",
                 {
                     if (neue.touchFirst) {
@@ -263,12 +271,17 @@ fun DecksPage(
                     }
                 },
                 Modifier.onGloballyPositioned { importAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                variant = BtnVariant.SUBTLE,
-                size = BtnSize.SM,
-                icon = Icons.Import,
+                opens = true,
             )
-            MuButton("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, icon = Icons.Plus)
         }
+        // The page's first line: finding a deck (board `02-decks`), under the bar rather than in it.
+        MuInput(
+            filter,
+            { filter = it },
+            Modifier.fillMaxWidth().padding(horizontal = if (LocalPhone.current) NuGrid.phoneMargin else NuGrid.margin).padding(top = NuGrid.unit * 2),
+            placeholder = "Find a deck, or a card in one",
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+        )
         // Every tag in the library, most used first: one click keeps the decks carrying it.
         if (allTags.isNotEmpty()) {
             val tags: @Composable () -> Unit = {
@@ -286,9 +299,9 @@ fun DecksPage(
                 ) { tags() }
             } else {
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin).padding(bottom = NuGrid.unit * 2),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) { tags() }
             }
         }
@@ -302,7 +315,10 @@ fun DecksPage(
             else -> Box(Modifier.fillMaxSize()) {
                 val list = rememberLazyListState()
                 val now = remember(decks) { System.currentTimeMillis() }
+                val phone = LocalPhone.current
                 LazyColumn(state = list, modifier = Modifier.imePadding()) {
+                    // The columns' heads in Label (board `02-decks`), over the desk's rows; a phone's row says it all itself.
+                    if (!phone) item(key = "heads") { DeckHeads() }
                     itemsIndexed(shown, key = { _, d -> d.first.entry.id }) { i, (stored, match) ->
                         DeckRow(
                             n = i + 1,
@@ -455,122 +471,121 @@ private fun DeckRow(
     // The deck's faces: up to three cards chosen for it, else its most-played main-deck
     // card (DeckCovers). Pictures, so they keep their colour (§17).
     val faces = remember(deck, covers, state.index) { DeckCovers.shown(covers, deck).mapNotNull(state.index::byId) }
-    val actions by animateFloatAsState(if (hovered) 1f else 0f, label = "actions")
-    Inverted(current) {
-        val inner = Mu.colors
+    // Board `02-decks`: no inverted row, no rule between rows. The covers, the deck's name with what it is to the app under
+    // it, its counts, its tags as words, its actions under the pointer, and when it changed.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { rowAt = it.boundsInWindow().topLeft }
+            .hoverable(source)
+            .cursorPointer(caption = "Open")
+            // A hold, or a right-click on the desk, opens everything the row can do.
+            .onContextMenu { local -> onMenu(rowAt + local) }
+            .clickable(interactionSource = source, indication = null, onClick = onOpen)
+            .padding(horizontal = if (phone) NuGrid.phoneMargin else NuGrid.margin, vertical = NuGrid.unit * 2),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else NuGrid.gutter),
+    ) {
+        // Three places, flush like the deck's own mosaic, so every name starts on one line.
+        // On a tablet the covers open the deck like the rest of the row; choosing them is in More.
         Row(
             Modifier
-                .fillMaxWidth()
-                .background(animatedColor(if (current) inner.paper else if (hovered) c.ink06 else Color.Transparent))
-                .onGloballyPositioned { rowAt = it.boundsInWindow().topLeft }
-                .hoverable(source)
-                .cursorPointer(caption = "Open")
-                // A hold, or a right-click on the desk, opens everything the row can do.
-                .onContextMenu { local -> onMenu(rowAt + local) }
-                .clickable(interactionSource = source, indication = null, onClick = onOpen)
-                .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                .padding(horizontal = if (phone) 16.dp else 32.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 16.dp),
+                .width(COVER_W * (if (phone) 1 else DeckCovers.MAX) + (if (phone) 0.dp else NuGrid.unit * 2 * (DeckCovers.MAX - 1)))
+                .then(
+                    if (touch) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .cursorPointer(caption = "Covers")
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onCovers)
+                    },
+                ),
+            horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
         ) {
-            if (!phone) Numeral(n, color = if (current) inner.ink.copy(alpha = 0.6f) else c.ink45)
-            // Three places, flush like the deck's own mosaic, so every name starts on one line.
-            // On a tablet the covers open the deck like the rest of the row; choosing them is in More.
-            Row(
-                Modifier
-                    .width(COVER_W * (if (phone) 1 else DeckCovers.MAX))
-                    .then(
-                        if (touch) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .cursorPointer(caption = "Covers")
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onCovers)
-                        },
-                    ),
-            ) {
-                if (faces.isEmpty()) Box(Modifier.size(COVER_W, COVER_H).background(inner.ink06))
-                faces.take(if (phone) 1 else DeckCovers.MAX).forEach { face -> NeueCard(face, Modifier.size(COVER_W, COVER_H), foil = "off") }
+            faces.take(if (phone) 1 else DeckCovers.MAX).forEach { face -> NeueCard(face, Modifier.size(COVER_W, COVER_H), foil = "off") }
+        }
+        val counts = "${deck.main.size} · ${deck.extra.size} · ${deck.side.size}"
+        val standing = listOfNotNull("On the builder".takeIf { current }, "Default · opens in the Builder".takeIf { default }).joinToString(" · ")
+        Column(Modifier.weight(1f)) {
+            Words(stored.entry.name, medium = current, maxLines = 1)
+            if (standing.isNotEmpty()) Label(standing, quiet = !current)
+            if (phone) {
+                Label("$counts · ${ago(stored.entry.updatedAtEpochMs, now)}", quiet = true)
+                if (tags.isNotEmpty()) TagWords(tags, tagFilter, null)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MuText(stored.entry.name, style = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = inner.ink, maxLines = 1)
-                if (phone) {
-                    Mono(
-                        "${deck.main.size} · ${deck.extra.size} · ${deck.side.size} · ${ago(stored.entry.updatedAtEpochMs, now)}",
-                        color = if (current) inner.ink.copy(alpha = 0.6f) else c.ink45,
-                    )
-                    if (current || default) Small(listOfNotNull("On the builder".takeIf { current }, "Opens first".takeIf { default }).joinToString(" · "), color = inner.ink.copy(alpha = 0.7f))
-                    if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        tags.forEach { tag -> TagChip(tag, tag == tagFilter, null) }
-                    }
-                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Mono(
-                        "${deck.main.size} main · ${deck.extra.size} extra · ${deck.side.size} side · ${ago(stored.entry.updatedAtEpochMs, now)}",
-                        color = if (current) inner.ink.copy(alpha = 0.6f) else c.ink45,
-                    )
-                    // A finger filters by tag from the page's own tag strip; here they are words.
-                    tags.forEach { tag -> TagChip(tag, tag == tagFilter, if (touch) null else ({ onTag(tag) })) }
-                }
-                // Found by a card in it rather than by its name: which ones.
-                if (matched.isNotEmpty()) {
-                    Small(
-                        "With " + matched.take(3).joinToString(", ") + if (matched.size > 3) " and ${matched.size - 3} more" else "",
-                        color = inner.ink.copy(alpha = 0.7f),
-                        maxLines = 1,
-                    )
-                }
+            // Found by a card in it rather than by its name: which ones.
+            if (matched.isNotEmpty()) {
+                Label("With " + matched.take(3).joinToString(", ") + if (matched.size > 3) " and ${matched.size - 3} more" else "", quiet = true, maxLines = 1)
             }
-            if (current && !phone) Small("On the builder", color = inner.ink.copy(alpha = 0.7f))
-            if (default && !phone) Small("Opens first", color = inner.ink.copy(alpha = 0.7f))
-            // A phone's row has no width for five buttons, a mouse plugged in or not: More holds them.
-            if (touch || phone) {
+        }
+        if (!phone) Words(counts, Modifier.width(DECK_COUNTS), maxLines = 1)
+        // The tags' column; the row's actions stand at its end under the pointer (board `02-decks`), so the heads keep
+        // their columns whether the actions are out or not.
+        // A phone's row has no width for five actions, a mouse plugged in or not: More holds them.
+        if (phone) {
+            var moreAt by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                Action("More", { onMenu(moreAt) }, opens = true)
+            }
+        } else Box(Modifier.weight(1f)) {
+            // A finger filters by tag from the page's own tag strip; here they are words.
+            TagWords(tags, tagFilter, if (touch) null else ({ tag -> onTag(tag) }))
+            // On a tablet More holds the actions too.
+            if (touch) {
                 var moreAt by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    if (phone) IconButton(Icons.More, { onMenu(moreAt) }, size = 40.dp, label = "More")
-                    else MuButton("More", { onMenu(moreAt) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.More)
+                Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                    Action("More", { onMenu(moreAt) }, opens = true)
                 }
-            } else Row(Modifier.alpha(actions), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("✕ Delete", onDelete, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton(if (default) "Not default" else "Make default", onDefault, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Duplicate", onDuplicate, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Versions", onVersions, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            } else if (hovered) Row(Modifier.align(Alignment.TopEnd).hold()) {
+                Action("Open", onOpen, goes = true)
+                Action("Duplicate", onDuplicate)
                 var exportAt by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    MuButton("Export", { onExport(exportAt) }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Export)
+                    Action("Export", { onExport(exportAt) }, opens = true)
                 }
-                MuButton("Open", onOpen, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+                Action(if (default) "Not default" else "Make default", onDefault)
+                Action("Versions", onVersions, opens = true)
+                Action("Delete", onDelete, opens = true)
             }
+        }
+        if (!phone) Words(ago(stored.entry.updatedAtEpochMs, now), Modifier.width(DECK_CHANGED), maxLines = 1, align = TextAlign.End)
+    }
+}
+
+/** A deck's tags as words with `·` between them (board `02-decks`); the one filtered by in Medium, each a press that filters. */
+@Composable
+private fun TagWords(tags: List<String>, filter: String?, onTag: ((String) -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        tags.forEachIndexed { i, tag ->
+            if (i > 0) Words(" · ", quiet = true)
+            Words(
+                tag,
+                if (onTag == null) Modifier else Modifier.cursorPointer(caption = if (tag == filter) "Clear" else "Filter", showsWords = true).muClickable { onTag(tag) },
+                medium = tag == filter,
+                maxLines = 1,
+            )
         }
     }
 }
 
-/** A deck's tag in its row: a small ruled word, inverted while it is the filter. */
+/** The heads over the desk's rows, each over its column: `Deck  Main · Extra · Side  Tags  Changed`. */
 @Composable
-private fun TagChip(text: String, on: Boolean, onClick: (() -> Unit)?) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    Box(
-        Modifier
-            .height(18.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .border(1.dp, if (on || hovered) c.ink else c.ink25)
-            .then(
-                if (onClick == null) {
-                    Modifier
-                } else {
-                    Modifier
-                        .hoverable(source)
-                        .cursorPointer(caption = if (on) "Clear" else "Filter")
-                        .clickable(interactionSource = source, indication = null, onClick = onClick)
-                },
-            )
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
+private fun DeckHeads() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin).padding(top = NuGrid.unit * 3, bottom = NuGrid.unit),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
     ) {
-        Micro(text, color = if (on) c.paper else c.ink70)
+        Box(Modifier.width(COVER_W * DeckCovers.MAX + NuGrid.unit * 2 * (DeckCovers.MAX - 1)))
+        Label("Deck", Modifier.weight(1f))
+        Label("Main · Extra · Side", Modifier.width(DECK_COUNTS))
+        Label("Tags", Modifier.weight(1f))
+        Label("Changed", Modifier.width(DECK_CHANGED), align = TextAlign.End)
     }
 }
+
+/** The counts' column and the date's (board `02-decks`: `Main · Extra · Side`, `Changed`). */
+private val DECK_COUNTS = 128.dp
+private val DECK_CHANGED = 96.dp
 
 /** One cover in a library row. */
 private val COVER_W = 44.dp
