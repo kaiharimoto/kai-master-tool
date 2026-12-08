@@ -1,7 +1,7 @@
 # Release notes — neue-v1.2.22 / v1.4.97
 
 *After neue-v1.2.21 / v1.4.96.* Four things: **the reader's guide as a textbook**, **your word on what the loop made, and
-what each release measured**, **the harness lab** (off until you allow it), and **the last of the windows that would not
+what each release measured**, **the harness lab** (off until you allow it), and **more of the windows that would not
 rest**. The guide, the phone's Good and Not good, and the rest fixes reach the APK; the lab and the measures are the
 desktop's alone.
 
@@ -92,7 +92,8 @@ block they do not know. An older build would read the whole book as nothing.
   readable or settable by Ai, refused to Claude at your desk. Older builds ignore it.
 - **New folder** `<data>/lab/` (trials, their drafts, spend): this device only; never synced, backed up or restored.
 - **New file** `<data>/ai/feedback.jsonl`, a line a tap: synced (merged by id) and backed up with Ai's folder. Older builds
-  never read or write it and pass it through sync as an ordinary file.
+  never read or write it, and sync it as an ordinary file where the newer copy wins whole: until every synced device is on
+  this version, taps made on two devices between syncs can lose the older file's lines.
 - **New file** `<data>/operator/hours.json` (how long each version ran): desktop only, this device only.
 - **Conversations**: a fact-check keeps whether it finished (`complete`, `checked`, both defaulting to true). Older builds
   ignore them.
