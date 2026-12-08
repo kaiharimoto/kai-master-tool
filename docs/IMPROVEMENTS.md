@@ -587,6 +587,15 @@ word on why, never deleted.
   envelope) and logs that as the read.
 - **Size**: S. **Release**: desktop.
 
+### 69. The studio cannot show a section far down a long page
+- **What happened** (2026-12-08): Neue UI slice 7 converted Settings > The Lounge, section 7 of Settings, and could not
+  photograph it. The studio has no way to scroll a page, and a window tall enough to reach section 7 (7,000 px) ran out
+  of the session's memory. At 4,000 px it reached only section 3. The screen went to kai unseen.
+- **Change**: a studio flag `--scroll-to=<section>` (and `--scroll=<dp>`). Settings and other long pages register each
+  section's anchor (`Modifier.studioAnchor("lounge")`, a no-op outside the studio); the studio scrolls the page's own
+  `ScrollState` to it before the frame is taken. Settings' section titles are the first anchors.
+- **Size**: S. **Release**: none (the studio is in nothing shipped).
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

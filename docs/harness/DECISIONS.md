@@ -153,3 +153,5 @@ decisions are at the top of each section, each with its date (UTC).
   deck's own rows in full colour. kai's range: Xyz pairs at 2, 3, 4, 5, 7; Fusions 1 to 5. Ranks and Levels only in
   the repository, no card names of kai's list.
 - 2026-12-08 17:55Z. Transaction Rollback in the Graveyard cannot copy The Bright Lights of Raise Moon (kai).
+- 2026-12-08 18:12Z. A dialog's ground over a busy page (Neue UI 04 board, §6.10, §9.2) is kai's decision: the session
+  renders three ways (12 % as specced, 94 % veil, a paper field) as pictures only; no code until kai picks.
