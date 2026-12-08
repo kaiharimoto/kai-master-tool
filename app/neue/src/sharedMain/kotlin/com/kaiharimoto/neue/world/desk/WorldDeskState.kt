@@ -333,6 +333,7 @@ class WorldDeskState(private val worlds: Worlds) {
         val prefs = worlds.prefs()
         val wait = AvatarPilot.arriveWait(prefs.follow, prefs.avatar && shown())
         if (wait > 0 && decision == FocusDecision.RAISE && !desk.isOpen(ref.key)) {
+            // not ambient: Ai's arrival waiting for its avatar to stand there, bounded by the wait; the avatar draws itself
             withTimeoutOrNull(wait) { while (!avatar.standsAt(ref.key)) delay(16) }
         }
         land(ref, decision)

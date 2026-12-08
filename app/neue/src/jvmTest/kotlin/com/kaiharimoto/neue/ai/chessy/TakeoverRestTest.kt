@@ -43,31 +43,40 @@ class TakeoverRestTest {
     }
 
     @Test
-    fun theQuestionWaitsWithoutAskingForFrames() = runBlocking(Dispatchers.Swing) {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
+    fun theQuestionWaitsWithoutAskingForFrames() {
+        // the holders made off the UI thread: making them waits for the card index, which a blocked Swing thread never fills
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val h = TestHolders.make(scope)
+        runBlocking(Dispatchers.Swing) { measure(h, scope) }
+    }
+
+    private suspend fun measure(h: com.kaiharimoto.neue.NeueHolders, scope: CoroutineScope) {
         val ai = h.ai
         // no sound on a test machine; the picture is the same either way
         h.neue.update { it.copy(ai = it.ai.copy(takeoverSound = false)) }
         Ambient.input()
         val clock = longArrayOf(0L)
-        val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext = coroutineContext) {
+        val scene = ImageComposeScene(1280, 800, Density(1f), coroutineContext = kotlin.coroutines.coroutineContext) {
             MuTheme(ink = false) { TakeoverLayer(ai) }
         }
         try {
-            // the last moments of the cinematic: it draws every frame, as before
-            ai.takeovers.start(Takeover.END - 0.6f)
-            val playing = frames(scene, clock, 300)
+            // the last seconds of the cinematic: it draws every frame, as before (the first composition, her pictures and words,
+            // takes a moment of its own first)
+            ai.takeovers.start(Takeover.END - 3f)
+            frames(scene, clock, 1_000)
+            val playing = frames(scene, clock, 500)
+            assertTrue(ai.takeovers.t < Takeover.END, "still playing while counted")
             // its end: the question shown, the clock stopped
-            val until = System.nanoTime() + 3_000_000_000L
+            val until = System.nanoTime() + 5_000_000_000L
             while (ai.takeovers.t < Takeover.END && System.nanoTime() < until) frames(scene, clock, 50)
             assertEquals(Takeover.END, ai.takeovers.t, "the clock reached its end")
             // nobody there: the faces settle and rest as they do overnight; the layer asks for nothing more
             Ambient.restNow()
             frames(scene, clock, 3_500)
             val waiting = frames(scene, clock, 2_000)
-            println("TAKEOVER: $playing frames in 0.3 s before its end, $waiting in 2 s while the question waits at rest (240 Hz)")
-            assertTrue(playing > 30, "the cinematic draws every frame before its end: $playing in 0.3 s")
+            println("TAKEOVER: $playing frames in 0.5 s before its end, $waiting in 2 s while the question waits at rest (240 Hz)")
+            // each of its frames costs about 60 ms in software here: it draws one after another, as fast as they come
+            assertTrue(playing >= 4, "the cinematic draws frame after frame before its end: $playing in 0.5 s")
             assertEquals(0, waiting, "the takeover asked for frames while its question waited")
             assertTrue(ai.takeovers.run != null, "the question still waits for an answer")
         } finally {
