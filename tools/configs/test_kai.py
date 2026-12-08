@@ -272,7 +272,8 @@ class RatioTest(unittest.TestCase):
         self.assertTrue(any("200 ms" in l and "2.00 (1.5)" in l for l in lines))
 
     def test_no_limit_set_reads_and_never_fails(self):
-        reading, lines, breaches = kai.judge_ratios(self.cfg, [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
+        reading, lines, breaches = kai.judge_ratios(self.with_limits(None, []),
+                                                    [{"medianMs": 100, "p95Ms": 110}, {"medianMs": 100, "p95Ms": 110}],
                                                     {"kai-desk-idle": {"medianMs": 900, "p95Ms": 990}})
         self.assertEqual([], breaches)
         self.assertEqual(9.0, reading["entries"]["kai-desk-idle"]["medianMs"])
@@ -283,6 +284,15 @@ class RatioTest(unittest.TestCase):
                                              {"kai-desk-idle": {"medianMs": 130, "p95Ms": 140}})
         self.assertEqual(125.0, reading["reference"]["medianMs"])
         self.assertTrue(any("changed speed inside this job" in l for l in lines))
+
+    def test_the_committed_limit_holds_its_three_readings(self):
+        # Each run's largest median ratio read again against the committed limit: all three pass with room.
+        limit = self.cfg["ratio"]["limits"]["medianMs"]
+        self.assertEqual(3, len(self.cfg["ratio"]["from"]))
+        for ref, worst in ((182.5, 202.3), (143.85, 167.9), (264.55, 289.7)):
+            _, _, breaches = kai.judge_ratios(self.cfg, [{"medianMs": ref}, {"medianMs": ref}], {"kai-desk-idle": {"medianMs": worst}})
+            self.assertEqual([], breaches)
+            self.assertLess(worst / ref * 1.2, limit)
 
     def test_an_unmeasured_reference_is_a_breach(self):
         _, _, breaches = kai.judge_ratios(self.cfg, [None, None], {"kai-desk-idle": {"medianMs": 130, "p95Ms": 140}})

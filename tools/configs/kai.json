@@ -87,10 +87,14 @@
   },
   "ratio": {
     "limits": {
-      "medianMs": null
+      "medianMs": 1.46
     },
-    "from": [],
-    "why": "The median's limit is set from at least three runs' readings (kai-ratios.json in each run's kai-configs artifact), named in from. Until then the job prints every ratio and holds only the absolute budgets, which stay as a loose ceiling. p95 is not a ratio: of 30 frames it is the second-worst, so one stray frame moves it by half (kai-desk-parked, 1.54 times the reference at p95 and 1.11 at the median, run 48040632409); it is held only by the absolute 600 ms."
+    "from": [
+      "48011561490 (8328ce09): reference 182.5 ms, entries 0.97-1.11",
+      "48040632409 (7e9e20da): reference 143.8 ms, entries 1.11-1.17",
+      "48050923439 (b80eec4d): reference 264.5 ms, entries 1.02-1.10"
+    ],
+    "why": "The median's limit is the largest of three runs' readings times 1.25 (the orchestrator, 2026-12-08): kai-pointer-left-card at 1.167 times the reference in run 48040632409, so 1.46. The three runs' references read 143.8 to 264.5 ms, nearly twice apart, and the entries' ratios 0.97 to 1.17: the ratio carries the runner where milliseconds do not. The absolute budgets stay as a loose ceiling. p95 is not a ratio: of 30 frames it is the second-worst, so one stray frame moves it by half (kai-desk-parked, 1.54 times the reference at p95 and 1.11 at the median, run 48040632409); it is held only by the absolute 600 ms."
   },
   "needs": {
     "rest-away": {

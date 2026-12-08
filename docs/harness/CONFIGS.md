@@ -37,9 +37,11 @@ paper theme), first and last, and reads each entry's median as a multiple of the
 kai's configuration costs over the plain page, whatever the runner. p95 is not a ratio: of 30 frames it is the
 second-worst, so one stray frame moves it by half (kai-desk-parked read 1.54 times the reference at p95 and 1.11 at the
 median in run 48040632409); it is held only by the absolute 600 ms. The two shots' distance from each other says
-whether the runner held its speed; past 1.25 times the summary says the ratios are less sure. The median's limit is set
-from at least three runs' readings (`kai-ratios.json` in each run's *kai-configs* artifact), named in `ratio.from`;
-until then the summary prints every ratio and fails none. The absolute budgets above stay as a loose ceiling.
+whether the runner held its speed; past 1.25 times the summary says the ratios are less sure. The median's limit is
+1.46: the largest of three runs' readings times 1.25 (kai-pointer-left-card, 1.167 in run 48040632409; the runs are
+named in `ratio.from`, and each run's reading is `kai-ratios.json` in its *kai-configs* artifact). The three references
+read 143.8 to 264.5 ms and the entries 0.97 to 1.17 times them. `check` refuses a limit set from fewer than three
+readings. The absolute budgets above stay as a loose ceiling.
 
 Where the pointer was maps to the studio as `--park=x,y` (inside, left still: Compose's synthetic moves are not input)
 and `--leave=x,y` (out of the window there, two frames after arriving).
