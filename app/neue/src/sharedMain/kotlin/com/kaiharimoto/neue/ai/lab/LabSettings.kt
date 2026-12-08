@@ -17,6 +17,7 @@ import com.kaiharimoto.neue.kit.BtnSize
 import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.theme.Mu
 
@@ -53,8 +54,17 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
                 runCents = cents(runD) ?: prefs.runCents,
                 dayTokens = (dayM.toLongOrNull() ?: (prefs.dayTokens / 1_000_000)) * 1_000_000,
                 dayCents = cents(dayD) ?: prefs.dayCents,
+                allowed = prefs.allowed,
             ),
         )
+    }
+    // kai's yes: no trial runs on this computer until it is on (the orchestrator, 2026-12-08). Claude at the desk cannot set it.
+    row(
+        "Allow trials",
+        "Lets the lab run trials on this computer, within the budget below. Off, nothing runs, whoever asks.",
+        { labs.setBudget(prefs.copy(allowed = !prefs.allowed)) },
+    ) {
+        MuSwitch(prefs.allowed, { on -> labs.setBudget(prefs.copy(allowed = on)) })
     }
     row(
         "Its budget",

@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.lab.GuideMeasures
 import com.kaiharimoto.mastertool.core.ai.lab.HarnessVariant
 import com.kaiharimoto.mastertool.core.ai.lab.LabBook
 import com.kaiharimoto.mastertool.core.ai.lab.LabBudget
+import com.kaiharimoto.mastertool.core.ai.lab.LabDesk
 import com.kaiharimoto.mastertool.core.ai.lab.LabEvent
 import com.kaiharimoto.mastertool.core.ai.lab.LabJudge
 import com.kaiharimoto.mastertool.core.ai.lab.LabPaths
@@ -447,6 +448,11 @@ class Labs(
 
     // ---- Claude at the desk as a judge (the orchestrator, 2026-12-08) ---------------------------------------------------
 
+    /** Claude at the desk has read [trialId]'s measures: its blind judging of that trial is over (`LabDesk.blindRefusal`). */
+    fun seen(trialId: String) {
+        if (events().none { it.kind == LabDesk.SEEN && it.trial == trialId }) log(LabDesk.SEEN, trialId, words = "Claude at the desk read the measures")
+    }
+
     fun operatorVerdicts(trialId: String): List<LabJudge.OperatorVerdict> =
         read("${LabPaths.trial(trialId)}/judge-operator.json")?.let { runCatching { json.decodeFromString(ListSerializer(LabJudge.OperatorVerdict.serializer()), it) }.getOrNull() }.orEmpty()
 
@@ -564,7 +570,7 @@ class Labs(
 
     /** kai's budget, from Settings › Lab alone (`LabLawTest`): never Ai's, never the operator's (`OperatorReach`). */
     internal fun setBudget(p: LabPrefs) {
-        h.neue.update { it.copy(lab = LabPrefs(p.runTokens.coerceAtLeast(0), p.runCents.coerceAtLeast(0), p.dayTokens.coerceAtLeast(0), p.dayCents.coerceAtLeast(0))) }
+        h.neue.update { it.copy(lab = LabPrefs(p.runTokens.coerceAtLeast(0), p.runCents.coerceAtLeast(0), p.dayTokens.coerceAtLeast(0), p.dayCents.coerceAtLeast(0), p.allowed)) }
     }
 
     /** The lab in a few lines: what runs, the day's spend, each trial and where it stands. */

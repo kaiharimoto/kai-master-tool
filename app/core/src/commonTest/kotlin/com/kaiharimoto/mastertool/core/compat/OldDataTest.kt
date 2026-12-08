@@ -181,6 +181,8 @@ class OldDataTest {
         // The lab's own shape reads back as written; a key a later build adds to it is ignored.
         val lab = prefs.decodeFromString(NeuePreferences.serializer(), """{"lab":{"runTokens":1000,"runCents":5,"dayTokens":9000,"dayCents":50,"later":1}}""").sanitised()
         assertEquals(com.kaiharimoto.mastertool.core.ai.lab.LabPrefs(1000, 5, 9000, 50), lab.lab)
+        // A budget written before kai's yes existed is a budget without it: no trial runs until kai turns it on.
+        assertFalse(lab.lab.allowed)
     }
 
     @Test

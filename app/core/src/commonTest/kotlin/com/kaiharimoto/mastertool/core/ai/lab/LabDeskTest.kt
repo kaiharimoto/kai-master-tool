@@ -1,6 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.lab
 
 import com.kaiharimoto.mastertool.core.ai.AiTools
+import com.kaiharimoto.mastertool.core.operator.OperatorLock
+import com.kaiharimoto.mastertool.core.operator.OperatorTools
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -77,5 +79,29 @@ class LabDeskTest {
         assertTrue("one of" in refused("""{}"""))
         assertTrue("No op pick" in refused("""{"op":"pick"}"""))
         assertTrue("No op budget" in refused("""{"op":"budget"}"""))
+    }
+
+    @Test
+    fun itIsAnOperateToolUnderTheLockAndBlindnessIsKept() {
+        // Listed among the operator's operate tools, retry-safe like each of them.
+        val served = OperatorTools.operate.single { it.name == LabDesk.NAME }
+        assertTrue(served.destructive)
+        assertTrue(OperatorTools.REQUEST_ID in (served.schema["properties"] as JsonObject))
+        // Reads open, a stop narrows, everything that makes, starts, judges or decides is a change the lock holds.
+        listOf(LabDesk.STATUS, LabDesk.VARIANTS, LabDesk.TRIALS, LabDesk.RESULTS, LabDesk.JUDGE_NEXT).forEach {
+            assertEquals(OperatorLock.Reach.OPEN, OperatorLock.reach(OperatorTools.LAB, it), it)
+        }
+        assertEquals(OperatorLock.Reach.NARROWING, OperatorLock.reach(OperatorTools.LAB, LabDesk.STOP))
+        listOf(LabDesk.WRITE_VARIANT, LabDesk.MAKE, LabDesk.START, LabDesk.JUDGE, LabDesk.DECIDE, null).forEach {
+            assertEquals(OperatorLock.Reach.CHANGING, OperatorLock.reach(OperatorTools.LAB, it), "$it")
+        }
+        // Once Claude reads a trial's measures, it judges that trial no more; another trial is untouched.
+        val seen = listOf(LabEvent(1, LabDesk.SEEN, "t1"))
+        assertTrue(LabDesk.blindRefusal(seen, "t1")!!.contains("not be blind"))
+        assertEquals(null, LabDesk.blindRefusal(seen, "t2"))
+        // unblind and offset are read.
+        val r = read("""{"op":"results","trial":"t1","unblind":true,"offset":15000}""").getOrThrow() as LabDesk.Command.Results
+        assertTrue(r.unblind)
+        assertEquals(15_000, r.offset)
     }
 }

@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.operator
 
 import com.kaiharimoto.mastertool.core.ai.ToolGroup
+import com.kaiharimoto.mastertool.core.ai.lab.LabDesk
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.schema
 import kotlinx.serialization.json.put
@@ -29,7 +30,7 @@ object OperatorTools {
     const val DIGEST = "desk_digest"
 
     /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. */
-    const val CONTRACT = 7
+    const val CONTRACT = 8
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -40,6 +41,9 @@ object OperatorTools {
     const val UPDATE = "desk_update"
     const val RESTART = "desk_restart"
     const val AI_SAY = "desk_ai_say"
+
+    /** The harness lab (`docs/harness/LAB.md`): its trials, Claude's blind verdicts, its decisions; never kai's pick or budget. */
+    const val LAB = LabDesk.NAME
 
     private const val PAGE = "Pages at 15,000 characters: the end of a page says what is left and the offset that continues it."
 
@@ -343,6 +347,7 @@ object OperatorTools {
             },
             ToolGroup.APP, destructive = true,
         ),
+        LabDesk.spec,
     ).map(::withRequestId)
 
     val operateNames: Set<String> = operate.map { it.name }.toSet()

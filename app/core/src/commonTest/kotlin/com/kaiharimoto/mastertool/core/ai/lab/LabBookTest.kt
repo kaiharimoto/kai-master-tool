@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.ai.lab
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.report.book.BookCall
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import kotlinx.serialization.json.Json
@@ -106,5 +107,34 @@ class LabBookTest {
         assertFalse(front.result.ok)
         assertEquals(LabBook.CHECK, front.refused)
         assertFalse(LabBook.run(f.obj("""{"action":"replace_everything"}"""), GuideBook("Deck"), f.ctx, emptyList(), emptyList()).result.ok)
+    }
+
+    @Test
+    fun checkpointTwosActionsAreAnsweredAsShipped() {
+        // A written chapter: a whole rewrite needs the base its read's last page gave, as the shipped tool needs it.
+        val written = LabBook.run(write(good), GuideBook("Deck"), f.ctx, f.oddsSaid, emptyList()).result.book
+        val chapter = written.chapters.single()
+        val blind = LabBook.run(write(good), written, f.ctx, f.oddsSaid, emptyList())
+        assertFalse(blind.result.ok)
+        assertEquals(LabBook.CHECK, blind.refused)
+        assertEquals(BookWriter.baseRefusal(written, f.obj(good), null), blind.result.message)
+        // Read to its end, it gives the base, and the rewrite is kept — its old number passing again unchanged (IMPROVEMENTS #23).
+        val read = LabBook.run(f.obj("""{"action":"read_chapter","id":"${chapter.id}"}"""), written, f.ctx, emptyList(), emptyList())
+        assertTrue(read.result.ok, read.result.message)
+        val base = Regex(""""base"\s*:\s*"([^"]+)"""").find(read.result.message)?.groupValues?.get(1)
+        assertTrue(base != null, read.result.message)
+        val again = f.obj("""{"action":"write_chapter","base":"$base","chapter":$good}""")
+        assertTrue(LabBook.run(again, written, f.ctx, emptyList(), emptyList()).result.ok, "carried from the chapter it replaces")
+        // replace_block: its words' numbers are checked like a chapter's.
+        val blockId = chapter.sections.single().blocks.single().let { b -> GuideBook.json.encodeToJsonElement(com.kaiharimoto.mastertool.core.ai.report.book.Block.serializer(), b).jsonObject["id"].toString().trim('"') }
+        val unproven = f.obj("""{"action":"replace_block","id":"${chapter.id}","block":"$blockId","with":{"type":"text","text":"Open it: 91.5 % of hands."}}""")
+        assertEquals(LabBook.NUMBERS, LabBook.run(unproven, written, f.ctx, emptyList(), emptyList()).refused)
+        val plain = f.obj("""{"action":"replace_block","id":"${chapter.id}","block":"$blockId","with":{"type":"text","text":"Open [[Arianna the Labrynth Servant]] first."}}""")
+        val fixed = LabBook.run(plain, written, f.ctx, emptyList(), emptyList())
+        assertEquals(BookCall.run(written, plain, f.ctx).ok, fixed.result.ok, fixed.result.message)
+        // Every action the shipped tool has, and nothing else.
+        assertEquals(BookCall.ACTIONS, LabBook.ACTIONS)
+        assertTrue("replace_block" in LabBook.ACTIONS)
+        assertEquals("Actions: ${BookCall.ACTIONS.joinToString()}.", LabBook.run(f.obj("""{"action":"replace_everything"}"""), GuideBook("Deck"), f.ctx, emptyList(), emptyList()).result.message)
     }
 }

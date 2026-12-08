@@ -33,6 +33,8 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.operator.Operated
+import com.kaiharimoto.neue.operator.OperatorLab
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -128,7 +130,7 @@ class LabTrialTest {
     fun aTrialRunsOnCopiesAndLeavesEveryRealStoreAsItWas() = runBlocking {
         val h = TestHolders.make(scope)
         val deckId = "lab-" + UUID.randomUUID().toString().take(8)
-        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
         val before = seeded(h, deckId)
         assertTrue(before.values.all { it != null }, before.toString())
         val writer = Writer()
@@ -207,7 +209,7 @@ class LabTrialTest {
     fun theBaselineArmIsSentExactlyWhatAShippedWriteRunIsSent() = runBlocking {
         val h = TestHolders.make(scope)
         val deckId = "lab-" + UUID.randomUUID().toString().take(8)
-        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
         seeded(h, deckId)
         val writer = Writer()
         val labs = labs(h, writer)
@@ -259,8 +261,10 @@ class LabTrialTest {
         withContext(Dispatchers.Main) { h.ai.running = true }
         assertTrue(withContext(Dispatchers.Main) { labs.start("wait-1") }!!.contains("Ai is answering"))
         withContext(Dispatchers.Main) { h.ai.running = false }
+        // Nothing runs before kai's yes in Settings, whoever asks.
+        assertEquals(LabBudget.NOT_ALLOWED, withContext(Dispatchers.Main) { labs.start("wait-1") })
         // kai's day spent: refused before a run starts, never during one.
-        withContext(Dispatchers.Main) { h.neue.update { it.copy(lab = LabPrefs(runTokens = 1_000, dayTokens = 1_500)) } }
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(lab = LabPrefs(runTokens = 1_000, dayTokens = 1_500, allowed = true)) } }
         File(labs.root, LabPaths.SPEND).apply { parentFile.mkdirs(); writeText("""{"date":"${java.time.LocalDate.now()}","tokens":1000,"cents":0}""") }
         assertTrue(withContext(Dispatchers.Main) { labs.start("wait-1") }!!.contains("lab's day"))
         assertNotNull(LabBudget.startRefusal(h.neue.prefs.lab, labs.day()))
@@ -272,5 +276,51 @@ class LabTrialTest {
         assertTrue(labs.saveVariant("""{"id":"wide","note":"x","tools":{"add":["web_search"]}}""").isFailure)
         assertTrue(labs.saveVariant("""{"id":"baseline"}""").isFailure)
         assertEquals(LabTools.NOT_HERE, "This tool is not available in this conversation.")
+    }
+
+    @Test
+    fun claudeAtTheDeskRunsTheLabThroughDeskLabAndJudgesBlind() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "lab-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        val desk = OperatorLab(h, { labs }) { it() }
+        suspend fun call(json: String): Operated = desk.run(Json.parseToJsonElement(json).jsonObject)
+
+        assertEquals("Kept variant same.", call("""{"op":"write_variant","text":"{\"id\":\"same\",\"note\":\"The baseline again.\"}"}""").text)
+        val made = call("""{"op":"make","trial":"op-1","deck":"$deckId","connection":"${conn.id}","arms":["baseline","same"],"repeats":1,"why":"A/A"}""")
+        assertFalse(made.error, made.text)
+        assertTrue("once kai allows trials" in made.text, made.text)
+        // Nothing runs before kai's yes, and Claude cannot give it.
+        val early = call("""{"op":"start","trial":"op-1"}""")
+        assertTrue(early.error && early.text == LabBudget.NOT_ALLOWED, early.text)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(lab = it.lab.copy(allowed = true)) } }
+        assertFalse(call("""{"op":"start","trial":"op-1"}""").error)
+        withTimeout(60_000) { while (labs.busyRunning) delay(50) }
+
+        // The measures wait while Claude's blind readings are owed.
+        assertTrue(call("""{"op":"results","trial":"op-1"}""").let { it.error && "still owed" in it.text })
+        // A pair by sides alone: no arm named until the verdict is kept.
+        val first = call("""{"op":"judge_next","trial":"op-1"}""")
+        assertFalse(first.error, first.text)
+        assertTrue("===== LEFT =====" in first.text && "===== RIGHT =====" in first.text && "reading 1 of 2" in first.text)
+        listOf("baseline", "-same", "00-", "01-").forEach { assertFalse(it in first.text, "an arm named before the verdict: $it") }
+        val kept = call("""{"op":"judge","trial":"op-1","pair":0,"ask":1,"teaches":"left","reads":"tie","why":"clearer"}""")
+        assertTrue(!kept.error && "Kept" in kept.text && "baseline" in kept.text && "same" in kept.text, kept.text)
+        assertTrue(call("""{"op":"judge","trial":"op-1","pair":0,"ask":1,"teaches":"right","reads":"tie"}""").error, "a kept verdict never changes")
+        assertTrue("reading 2 of 2" in call("""{"op":"judge_next","trial":"op-1"}""").text)
+        assertFalse(call("""{"op":"judge","trial":"op-1","pair":0,"ask":2,"teaches":"right","reads":"right"}""").error)
+
+        // Nothing owed: the measures, and from then on no blind judging of this trial.
+        val results = call("""{"op":"results","trial":"op-1"}""")
+        assertFalse(results.error, results.text)
+        assertTrue("Runs:" in results.text && "first chapter in round 4" in results.text, results.text)
+        assertTrue(call("""{"op":"judge_next","trial":"op-1"}""").let { it.error && "not be blind" in it.text })
+        // No adoption without kai's own pick, whoever writes it down.
+        assertTrue(call("""{"op":"decide","trial":"op-1","variant":"same","decision":"adopt","evidence":"numbers alone"}""").error)
+        assertTrue("kai allows trials" in call("""{"op":"status"}""").text)
+        assertTrue("op-1" in call("""{"op":"trials"}""").text)
+        assertTrue(call("""{"op":"pick"}""").error)
     }
 }

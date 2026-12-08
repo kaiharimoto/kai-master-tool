@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.ai.lab.LabDesk
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.ToolTier
@@ -128,6 +129,12 @@ object OperatorLock {
         OperatorTools.ACTION -> if (personOnly) Reach.ALWAYS else if (changes) Reach.CHANGING else Reach.OPEN
         OperatorTools.AI_TOOL, OperatorTools.SET_PREFS -> if (changes) Reach.CHANGING else Reach.OPEN
         OperatorTools.NOTE -> Reach.NARROWING
+        // The harness lab: its reads are open, a stop narrows, and making, starting, judging or deciding is a change (a start spends).
+        OperatorTools.LAB -> when {
+            op == LabDesk.STOP -> Reach.NARROWING
+            LabDesk.reads(op) -> Reach.OPEN
+            else -> Reach.CHANGING
+        }
         OperatorTools.CREW -> when (op) {
             "start" -> Reach.ALWAYS
             "keep", "answer", "resume", "open" -> Reach.TARGETED

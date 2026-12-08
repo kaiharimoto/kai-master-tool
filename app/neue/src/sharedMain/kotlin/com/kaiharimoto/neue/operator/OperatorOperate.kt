@@ -57,6 +57,9 @@ class Operated(val text: String, val error: Boolean = false)
 class OperatorOperate(private val h: NeueHolders) {
     private val unattended = OperatorUnattended(h)
 
+    /** The harness lab's door (`desk_lab`): its own file, so the lab is named nowhere else here (`LabLawTest`). */
+    private val lab = OperatorLab(h) { onMain(it) }
+
     /** Long answers kept ten minutes for their next pages (REDTEAM R12), by call id: when, and the whole answer. */
     private val pages = LinkedHashMap<String, Pair<Long, String>>()
 
@@ -112,6 +115,7 @@ class OperatorOperate(private val h: NeueHolders) {
         OperatorTools.UPDATE -> unattended.update(input)
         OperatorTools.RESTART -> unattended.restart(input)
         OperatorTools.AI_SAY -> aiSay(input)
+        OperatorTools.LAB -> lab.run(input)
         else -> Operated("No operate tool named $name", error = true)
     }
 

@@ -21,6 +21,11 @@ data class LabPrefs(
     val dayTokens: Long = DAY_TOKENS,
     /** The most the lab may spend in a day at list price, in US cents. */
     val dayCents: Int = DAY_CENTS,
+    /**
+     * kai's yes to trials on this computer (the orchestrator, 2026-12-08: no trial runs until kai approves the budget). Off by
+     * default: no run starts without it ([LabBudget.startRefusal]), and only Settings › The harness lab turns it on.
+     */
+    val allowed: Boolean = false,
 ) {
     companion object {
         const val RUN_TOKENS = 8_000_000L
@@ -37,6 +42,9 @@ object LabBudget {
     /** Every token a usage counts. */
     fun tokens(u: Usage): Long = u.input + u.output + u.cacheRead + u.cacheWrite
 
+    /** Why nothing runs before kai's yes ([LabPrefs.allowed]). */
+    const val NOT_ALLOWED = "kai has not allowed trials on this computer yet: Settings › The harness lab › Allow trials. Nothing runs before that."
+
     /** A day's spend so far, kept in `lab/spend.json` by local date. */
     @Serializable
     data class Day(val date: String = "", val tokens: Long = 0, val cents: Double = 0.0)
@@ -46,6 +54,7 @@ object LabBudget {
      * judged whole before it starts, so a day never ends over its cap by more than what was already spent.
      */
     fun startRefusal(prefs: LabPrefs, day: Day): String? = when {
+        !prefs.allowed -> NOT_ALLOWED
         day.tokens + prefs.runTokens > prefs.dayTokens ->
             "The lab's day: ${grouped(day.tokens)} of ${grouped(prefs.dayTokens)} tokens spent, and a run may take ${grouped(prefs.runTokens)}. It waits for tomorrow, or kai's Settings."
         day.cents + prefs.runCents > prefs.dayCents ->

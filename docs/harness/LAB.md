@@ -51,8 +51,9 @@ shipped prompt for every long-writing mode, so a variant removes or rewords it l
   it (`lab` is `AiSettings.INTERNAL`). A run is told nothing of the lab: a tool it does not answer says only "This tool is not
   available in this conversation."
 - **kai's pick is kai's tap**, in the pick view alone; never Claude's, never Ai's.
-- **The budget is kai's**: `NeuePreferences.lab` (`LabPrefs`), device-only, internal, changed only in Settings › The harness
-  lab; the operator's `desk_set_prefs` refuses any change to it (`OperatorReach.REFUSED_PREFS`).
+- **The budget is kai's, and so is the yes**: `NeuePreferences.lab` (`LabPrefs`), device-only, internal, changed only in
+  Settings › The harness lab; the operator's `desk_set_prefs` refuses any change to it (`OperatorReach.REFUSED_PREFS`). No run
+  starts until kai turns on **Allow trials** there (`LabPrefs.allowed`, off by default; `LabBudget.NOT_ALLOWED`).
 - **The folder never travels**: `<data>/lab/` is in `InboundPath.DEVICE_FOLDERS` — never synced, backed up or restored.
 - **The real stores are never written.** A trial reads the deck and Ai's stores once, into its snapshot; every run writes only
   its own folder. `LabTrialTest` hashes the deck's guide notes, its book (kai's is live on his site), the reader's marks, its
@@ -66,6 +67,11 @@ shipped prompt for every long-writing mode, so a variant removes or rewords it l
 with the arm's edits; the shipped first message (`WriteBrief`, shared with `AiTuning`) behind the same `<app_context>`; the
 shipped tool list under kai's tiers, edited; `AgentLoop` with the arm's numbers on a backend of its own (`newBackend`, closed
 after); traced (`tracedFor`, mode `lab`).
+
+Its `reader_guide` runs as the shipped handler does (`BookCall`: checkpoint 2's actions, `read_chapter`'s pages,
+`replace_block`, the base a rewrite needs, the numbers a replaced chapter lends). `BookCall` is a stand-in with the signature of
+`claude/guide-textbook`'s `ReaderGuideTool.run`: at checkpoint 3 the lab calls `ReaderGuideTool.run`, the one home of that
+logic, and `BookCall` is deleted.
 
 Its tools are answered by `LabHost`, deny by default — never `AiHost.run`, whose policy reads the panel's conversation, face
 and crews:
@@ -156,9 +162,11 @@ until a run measures it.
 
 1. Done: the variant, the run, the host, the measures, the reading, kai's pick, the laws; the briefs, the two judges, the
    textbook and style measures, the round of the first chapter, `steps_left`.
-2. After checkpoint 2 lands on `main` (the operator branch): `desk_lab` for Claude (list, write a variant, make, start, stop,
-   status, results), and the shipped `reader_guide` moved onto the lab's `LabBook` so one handler serves both (checkpoint 2
-   changes `BookWriter`'s `read_chapter` and adds `replace_block`).
+2. Done after checkpoint 2: `desk_lab`, the operator's one door (`neue/operator/OperatorLab.kt`, its input read by core's
+   `LabDesk`): status, variants, write_variant, trials, make, start, stop, results, judge_next, judge, decide. Under the
+   operator's lock its reads are open, a stop narrows, the rest are changes. Claude judges blind: a pair by sides alone, the
+   arms named once the verdict is kept, and once Claude reads a trial's measures (`results`, which asks `unblind` while
+   readings are owed) it judges that trial no more. It has no op for kai's pick, the budget or the yes.
 3. No trial runs until the orchestrator has told kai the budget and the release carrying the lab is installed on kai's PC.
 4. The first trial: an A/A (baseline against a copy of itself) to measure the noise, then H1 and H2, then style with and
    without, one axis a trial (`AI-HARNESS.md` §4); kai's own runs (§6 there) put reading the whole book before writing next.

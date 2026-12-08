@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
+import com.kaiharimoto.mastertool.core.ai.report.book.BookCall
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import kotlinx.serialization.json.JsonArray
@@ -26,7 +27,8 @@ object LabBook {
 
     class Outcome(val result: BookWriter.Result, val refused: String? = null, val keptSections: Int = 0, val sentSections: Int = 0)
 
-    val ACTIONS = listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts")
+    /** The shipped tool's actions ([BookCall]): a lab run is handed the very tool a shipped run is. */
+    val ACTIONS = BookCall.ACTIONS
 
     /**
      * One `reader_guide` call: [input] as the model sent it, on [book], judged with [ctx] (the run's deck, its print and its
@@ -43,33 +45,25 @@ object LabBook {
         /** Numbers the app itself put in the run's first message (H7, [LabFacts]): computed by the app, so they prove. */
         appFacts: List<String> = emptyList(),
     ): Outcome {
-        val w = BookWriter
         val action = ToolArgs.string(input, "action")
-        if (action == "write_chapter") {
-            val chapter = ToolArgs.element(input, "chapter")
-            val proven = proofs(book, ctx, transcript, notes, appFacts)
-            val unsourced = unsourced(chapter, proven)
-            if (!partial || unsourced.isEmpty()) {
-                if (unsourced.isNotEmpty()) return Outcome(BookWriter.Result(book, refusal(unsourced.map { it.written }), false), NUMBERS)
-                val r = w.writeChapter(book, chapter, ctx)
-                return Outcome(r, if (r.ok) null else CHECK, sentSections = sections(chapter).size, keptSections = if (r.ok) sections(chapter).size else 0)
-            }
-            return partially(book, chapter as? JsonObject, ctx, proven)
+        val proven = proofs(book, ctx, transcript, notes, appFacts)
+        // The shipped tool (`BookCall`, until checkpoint 3 makes it `ReaderGuideTool.run`): its base check, its number check,
+        // its action. The lab's own part is only what it is handed: the run's proofs, never the person's words.
+        val r = BookCall.run(book, input, ctx, { proven.sources }, { proven.calculated })
+        val numbers = !r.ok && r.message.startsWith(BookCall.NUMBERS_REFUSAL)
+        // H5: a chapter refused for its numbers keeps the sections that pass.
+        if (action == "write_chapter" && partial && numbers) return partially(book, ToolArgs.element(input, "chapter") as? JsonObject, ctx, proven)
+        val sent = if (action == "write_chapter") sections(ToolArgs.element(input, "chapter")).size else 0
+        val refused = when {
+            r.ok || action !in WRITES -> null
+            numbers -> NUMBERS
+            else -> CHECK
         }
-        val r = when (action) {
-            "outline" -> BookWriter.Result(book, w.outline(book, ctx))
-            "set_outline" -> w.setOutline(book, ToolArgs.objects(input, "chapters"))
-            "set_front" -> w.setFront(book, input, ctx)
-            "read_chapter" -> w.readChapter(book, ToolArgs.string(input, "id").orEmpty())
-            "remove_chapter" -> w.removeChapter(book, ToolArgs.string(input, "id").orEmpty())
-            "facts" -> BookWriter.Result(book, w.facts(book, ctx))
-            else -> BookWriter.Result(book, "Actions: ${ACTIONS.joinToString()}.", false)
-        }
-        return Outcome(r, if (r.ok || action !in WRITES) null else CHECK)
+        return Outcome(r, refused, keptSections = if (r.ok) sent else 0, sentSections = sent)
     }
 
     /** The actions that change the book. */
-    val WRITES = setOf("set_outline", "set_front", "write_chapter", "remove_chapter")
+    val WRITES = BookCall.WRITES
 
     /** What a number in the book may be proven by in this run: tools' answers (never the lab's own first message), the facts, the notes. */
     class Proofs(val sources: List<String>, val calculated: List<String>)
@@ -84,7 +78,7 @@ object LabBook {
 
     /** The numbers in [chapter] nothing computed, estimates left alone: the shipped check. */
     fun unsourced(chapter: JsonElement?, p: Proofs): List<Numbers.Claimed> =
-        textsOf(chapter).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, p.sources, p.calculated) }
+        BookCall.textsOf(chapter).filter { !Numbers.isEstimate(it) }.flatMap { Numbers.unsourced(it, p.sources, p.calculated) }
 
     private fun refusal(written: List<String>) =
         "Not written: the book's numbers are the deck's facts (the facts action) or a check's, and nothing computed " +
@@ -129,10 +123,5 @@ object LabBook {
     private fun titleOf(s: JsonElement): String = ((s as? JsonObject)?.get("title") as? JsonPrimitive)?.content.orEmpty().ifBlank { "untitled" }
 
     /** Every string in [e], for the number check (as the shipped tool reads a chapter). */
-    fun textsOf(e: JsonElement?): List<String> = when (e) {
-        null -> emptyList()
-        is JsonObject -> e.values.flatMap { textsOf(it) }
-        is JsonArray -> e.flatMap { textsOf(it) }
-        is JsonPrimitive -> if (e.isString) listOf(e.content) else emptyList()
-    }
+    fun textsOf(e: JsonElement?): List<String> = BookCall.textsOf(e)
 }

@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.ai.Usage
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -51,7 +52,10 @@ class LabToolsTest {
 
     @Test
     fun theBudgetIsJudgedWholeBeforeARunAndHeldDuringIt() {
-        val prefs = LabPrefs(runTokens = 1_000, runCents = 50, dayTokens = 3_000, dayCents = 100)
+        // Nothing runs before kai's yes, whatever the budget.
+        assertEquals(LabBudget.NOT_ALLOWED, LabBudget.startRefusal(LabPrefs(), LabBudget.Day("2026-12-08")))
+        assertFalse(LabPrefs().allowed)
+        val prefs = LabPrefs(runTokens = 1_000, runCents = 50, dayTokens = 3_000, dayCents = 100, allowed = true)
         assertNull(LabBudget.startRefusal(prefs, LabBudget.Day("2026-12-08", 1_999, 0.0)))
         assertNotNull(LabBudget.startRefusal(prefs, LabBudget.Day("2026-12-08", 2_001, 0.0)))
         assertNotNull(LabBudget.startRefusal(prefs, LabBudget.Day("2026-12-08", 0, 51.0)))
