@@ -596,6 +596,23 @@ word on why, never deleted.
   `ScrollState` to it before the frame is taken. Settings' section titles are the first anchors.
 - **Size**: S. **Release**: none (the studio is in nothing shipped).
 
+### 70. A study crew Claude starts could change nothing (fixed on claude/operator-loop 11f3bb43, 2e181e92; not released)
+- **What happened** (2026-12-08): `desk_crew start` with preset study built its profile with no deck, so its scope was
+  empty and every write was refused, `reader_guide`'s outline included; the crew handed its work back as text. kai's
+  own Start has the deck (`CrewForm.read`). Each failed crew's report then locked Claude's changes for 30 minutes.
+- **Change**: `desk_crew start` reads its profile through `CrewForm.read`; the brief says what the crew may change;
+  `reader_guide`'s reading actions are judged as reads.
+- **Size**: S. **Release**: desktop and APK (core).
+
+### 71. A profiled crew's root writes land at once, outside review (kai's decision)
+- **What**: only an agent's writes are kept in the crew's review; the root's own pass no taint gate, though its taint
+  is recorded.
+- **The risk**: a root that read the web writes the guide, notes or playbook from outside text with no Keep, and kai
+  has no Keep or Undo row for it. An agent doing the same waits ("taint means Keep").
+- **Change**: record the root's writes in the crew's review as the task "root", by the path an agent's take, held for
+  kai's Keep when the root read outside. Conversations with no profile stay as they are.
+- **Size**: S to M. **Release**: desktop and APK. Needs kai's yes.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
