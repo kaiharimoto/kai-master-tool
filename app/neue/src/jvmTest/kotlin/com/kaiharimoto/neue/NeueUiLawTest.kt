@@ -35,6 +35,14 @@ class NeueUiLawTest {
     /** The marks on cards and play surfaces (§12): lines allowed, in these files alone. */
     private val playMarks = setOf("Pieces.kt", "GroupMarkers.kt", "DuelTable.kt", "WindowFrame.kt", "WorldPaint.kt")
 
+    /**
+     * The marks on a card the duel draws (§12, `22-play-marks`), named, never a directory (the coordinator, 2026-12-08):
+     * `cards/CardMarks.kt` may draw a monster's ATK/DEF plate (an ink plate, paper numerals, the one that does not battle at
+     * quiet's strength), Set, a card's counts, a token's face (paper with an ink edge) and the selected line for what has no
+     * face. Lines, fills, paper and that one alpha there alone; every other law still reads it.
+     */
+    private val cardMarks = setOf("CardMarks.kt")
+
     /** The kit's grounds (§6.9, §6.10): the only `.background(` chrome has. */
     private val grounds = setOf("Grounds.kt")
 
@@ -42,23 +50,23 @@ class NeueUiLawTest {
     private val theme = setOf("MuType.kt", "Nu.kt", "NuWidths.kt", "Mu.kt")
 
     private val File.unit: String get() = name.substringBefore('.') + ".kt"
-    private val File.isContent: Boolean get() = content.containsMatchIn(invariantSeparatorsPath)
+    private val File.isContent: Boolean get() = content.containsMatchIn(invariantSeparatorsPath) && unit !in cardMarks
     /** A file's name in the ratchet: its path from `app/`, `neue/src/…`, `table/src/…`, `guest/src/…`. */
     private val File.key: String get() = canonicalFile.invariantSeparatorsPath.substringAfterLast("/app/")
 
     private class Law(val name: String, val pattern: Regex, val allowed: (File) -> Boolean = { false })
 
     private val laws: List<Law> = listOf(
-        Law("boxes and lines", Regex("""\.border\(|\bBorderStroke\(|\bdrawRect\(|\bdrawLine\(|\bdrawOutline\(|\bdrawPath\(|\bdrawRoundRect\(|\bdrawCircle\(|\bdrawArc\(|\bHRule\(|\bVRule\(""")) { it.unit in playMarks },
-        Law("fills", Regex("""\.background\(""")) { it.unit in grounds },
+        Law("boxes and lines", Regex("""\.border\(|\bBorderStroke\(|\bdrawRect\(|\bdrawLine\(|\bdrawOutline\(|\bdrawPath\(|\bdrawRoundRect\(|\bdrawCircle\(|\bdrawArc\(|\bHRule\(|\bVRule\(""")) { it.unit in playMarks || it.unit in cardMarks },
+        Law("fills", Regex("""\.background\(""")) { it.unit in grounds || it.unit in cardMarks },
         // Paper painted straight onto the page: on Material it hides the ground. A surface stands on `hold()` or `recede()`,
         // or on nothing (the coordinator, 2026-12-08; MATERIAL.md §10). The screenshot's picture and Chessy's layers are content.
-        Law("paper on the page", Regex("""\.background\(\s*(?:\w+\.)*\w*\.?paper\b""")) { it.unit in grounds },
+        Law("paper on the page", Regex("""\.background\(\s*(?:\w+\.)*\w*\.?paper\b""")) { it.unit in grounds || it.unit in cardMarks },
         Law("icons", Regex("""\bImageVector\b|\bIcons\.[A-Z]|\bMuIcon\(|\bpainterResource\(|\bIcon\(|\bIconButton\(""")),
         Law("one family", Regex("""FontFamily\.Monospace|\bjetbrainsmono_|\bMuType\.mono\(|\bMono\(|\.mono\b""")) { it.unit in theme },
         Law("two weights", Regex("""FontWeight\.(Bold|SemiBold|ExtraBold|Black|Thin|ExtraLight|Light|W[0-9]00)\b""")) { it.unit in theme },
         Law("three sizes", Regex("""\b(?!(?:12|14|20)\.sp\b)\d+(?:\.\d+)?f?\.sp\b|\bTextStyle\(""")) { it.unit in theme },
-        Law("two fills, one quiet", Regex("""\.ink(25|12|06)\b|\.copy\(\s*alpha\s*=|\bInverted\(""")) { it.unit in theme || it.unit in grounds },
+        Law("two fills, one quiet", Regex("""\.ink(25|12|06)\b|\.copy\(\s*alpha\s*=|\bInverted\(""")) { it.unit in theme || it.unit in grounds || it.unit in cardMarks },
         Law("no capitals", Regex("""\.uppercase\(\)|MicroCaps\.of\(""")),
         Law("Master UI's kit", Regex("""\b(MuButton|MicroLink|MuInput|MuSelect|Segmented|WordToggle|MuSwitch|MuCheckbox|MuSlider|Stepper|MuTabs|MuDialog|MuDrawer|ToastBox|Kbd|Badge|Progress|Meter|Hatch|Breathe|Micro|MenuColumn)\(""")),
     )
