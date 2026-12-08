@@ -2056,24 +2056,29 @@ The long reasons sit under the first table only where they must; the third is to
                 val book = if (sample == "textbook") BookSample.textbook else BookSample.labrynth
                 h.ai.files.write(path, GuideBook.write(book))
                 // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows); with
-                // --reader-at=<kind>, the first block of that kind (the textbook's sheets, 2026-12-08).
-                val kindAt = readerAt?.let { k ->
-                    book.withIds().chapters.flatMap { it.sections }.flatMap { it.blocks }.firstOrNull { b ->
-                        (GuideBook.json.encodeToJsonElement(com.kaiharimoto.mastertool.core.ai.report.book.Block.serializer(), b) as? kotlinx.serialization.json.JsonObject)
-                            ?.get("type")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content } == k
+                // --reader-at=<kind> or <kind>:<of>, the first block of that kind ("lookup:cannons" the Cannons table, not
+                // Small World's, which comes first in the sample). Ids as the reader gives them (withIds).
+                val ided = book.withIds()
+                val kindAt = readerAt?.let { at ->
+                    val (k, of) = at.split(':', limit = 2).let { it[0] to it.getOrNull(1) }
+                    ided.chapters.flatMap { it.sections }.flatMap { it.blocks }.firstOrNull { b ->
+                        val j = GuideBook.json.encodeToJsonElement(com.kaiharimoto.mastertool.core.ai.report.book.Block.serializer(), b) as? kotlinx.serialization.json.JsonObject
+                        fun field(name: String) = (j?.get(name) as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        field("type") == k && (of == null || field("of") == of)
                     }?.id
                 }
                 val target = kindAt ?: when (mode) {
-                    "reader-lessons" -> book.chapters.firstOrNull { it.title == "Lessons" }?.id
-                    "reader-roles" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+                    "reader-lessons" -> ided.chapters.firstOrNull { it.title == "Lessons" }?.id
+                    "reader-roles" -> ided.chapters.flatMap { it.sections }.flatMap { it.blocks }
                         .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.CardNotes }?.id
-                    "reader-lines" -> book.chapters.flatMap { it.sections }.flatMap { it.blocks }
+                    "reader-lines" -> ided.chapters.flatMap { it.sections }.flatMap { it.blocks }
                         .firstOrNull { it is com.kaiharimoto.mastertool.core.ai.report.book.Block.Line && it.frames }?.id
                     else -> null
                 }
-                val faces = com.kaiharimoto.mastertool.core.ai.report.book.Faces.of(kotlinx.coroutines.runBlocking { com.kaiharimoto.neue.ai.AiDocs.bookType() })
-                val landed = target?.let { com.kaiharimoto.neue.ai.reader.readerRowOf(com.kaiharimoto.mastertool.core.ai.report.book.BookFlow.of(faces, book.withIds()), it) } ?: 0
-                h.ai.bookPlaces[deckId] = landed
+                // The reader finds it in its own rows, laid out with the deck, its marks and the window's grid: a row worked out
+                // here, on a flow with none of them, landed two blocks early on a phone (2026-12-08).
+                h.ai.bookPlaces.remove(deckId)
+                if (target != null) h.ai.bookLanding[deckId] = target
             }
             h.ai.bookChanged()
             h.neue.reading = deckId

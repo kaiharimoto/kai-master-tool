@@ -225,14 +225,16 @@ object BookPdf {
             if (chapters.isEmpty()) return
             val back = flow.back(::pageOf)
             val fits = GRID.lines - free
-            if (chapters.size + back.size <= fits) {
-                paper.place(flow.contents(chapters, back) { pageOf(it.id) }, GRID.lines - chapters.size - back.size, faces)
+            // Measured, since a long title wraps: the whole contents at the cover's foot when it fits.
+            val whole = flow.contents(chapters, back) { pageOf(it.id) }
+            if (whole.lines <= fits) {
+                paper.place(whole, GRID.lines - whole.lines, faces)
             } else {
                 // More than fit: a page of their own after the cover, as many pages as they take; the back matter on the last.
-                val parts = chapters.chunked(GRID.lines)
+                val (parts, backFits) = flow.contentsParts(chapters, back, GRID.lines)
                 parts.forEachIndexed { k, part ->
                     paper.page(null, "Contents")
-                    paper.place(flow.contents(part, if (k == parts.lastIndex && part.size + back.size <= GRID.lines) back else emptyList()) { pageOf(it.id) }, 1, faces)
+                    paper.place(flow.contents(part, if (k == parts.lastIndex && backFits) back else emptyList()) { pageOf(it.id) }, 1, faces)
                 }
             }
         }

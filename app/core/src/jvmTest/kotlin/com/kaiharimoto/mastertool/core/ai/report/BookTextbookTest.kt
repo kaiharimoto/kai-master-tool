@@ -217,6 +217,23 @@ class BookTextbookTest {
     }
 
     @Test
+    fun theContentsShowEveryTitleWholeAndRunOverPagesByMeasure() {
+        val flow = BookFlow.of(faces, book)
+        val piece = flow.contents(book.chapters, flow.back { "" }) { "9" }
+        val words = piece.drawing.flat().filterIsInstance<Drawing.Text>().joinToString(" ") { it.text }
+        // A long title wraps; nothing of it is cut (the reader's rail read "Why it is good, and where it is", 2026-12-08).
+        assertTrue("weak" in words && "zero" in words, words)
+        assertTrue(piece.lines > book.chapters.size, "a wrapped title takes its lines: ${piece.lines}")
+        // Each entry is a link as tall as its title, and the entries follow one another without overlapping.
+        val tags = piece.drawing.tags().filter { it.tag.startsWith("chapter:") }
+        tags.zipWithNext().forEach { (a, b) -> assertTrue(b.top >= a.top + a.h - 0.5f, "${a.tag} then ${b.tag}") }
+        // Split by measure: each part within its room, every chapter once, in order.
+        val (parts, _) = flow.contentsParts(book.chapters, emptyList(), 6)
+        assertEquals(book.chapters, parts.flatten())
+        parts.forEach { part -> assertTrue(flow.contents(part) { "" }.lines <= 6 || part.size == 1, part.joinToString { it.title }) }
+    }
+
+    @Test
     fun aRunningHeadIsCutWhereItStillReadsWhole() {
         fun cut(name: String, room: Int) = BookFlow.whole(name) { it.length <= room }
         assertEquals("Simultaneous Equation Cannons", cut("Simultaneous Equation Cannons, from zero", 36))

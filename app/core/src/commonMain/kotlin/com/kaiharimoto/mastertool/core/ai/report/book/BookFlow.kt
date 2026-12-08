@@ -195,21 +195,45 @@ class BookFlow(
     }
 
     /** The contents: a line a chapter — its number (Medium) in column 1, its title in columns 2–5, its page right in column 6. */
+    /**
+     * The contents: each chapter's number, its whole title (wrapped, never cut — "Why it is good, and where it is" was, on
+     * 2026-12-08) and its page on its first line, the whole entry a link; then the back matter. As tall as it takes: the
+     * PDF and the slides measure it ([Piece.lines]).
+     */
     fun contents(chapters: List<GuideBook.Chapter>, back: List<Back> = emptyList(), page: (GuideBook.Chapter) -> String): Piece = piece {
+        var y = 0f
         chapters.forEachIndexed { i, ch ->
-            set(two(book.chapters.indexOf(ch).let { if (it < 0) i else it } + 1), c(1), i * L, w(1, 1), T.body, faces.medium)
-            set(ch.title, c(2), i * L, w(2, 5), T.body, max = 1)
-            right(page(ch), width, i * L, T.body)
-            ink.tag("chapter:${ch.id}", 0f, i * L, width, L)
+            set(two(book.chapters.indexOf(ch).let { if (it < 0) i else it } + 1), c(1), y, w(1, 1), T.body, faces.medium)
+            val h = maxOf(L, set(ch.title, c(2), y, w(2, 5), T.body))
+            right(page(ch), width, y, T.body)
+            ink.tag("chapter:${ch.id}", 0f, y, width, h)
+            y += h
         }
         // The back matter (TEXTBOOK.md §3.9): no number, its title and its page, a link like a chapter's.
-        back.forEachIndexed { k, b ->
-            val y = (chapters.size + k) * L
-            set(b.title, c(2), y, w(2, 5), T.body, max = 1)
+        back.forEach { b ->
+            val h = maxOf(L, set(b.title, c(2), y, w(2, 5), T.body))
             right(b.page, width, y, T.body)
-            ink.tag("chapter:${b.id}", 0f, y, width, L)
+            ink.tag("chapter:${b.id}", 0f, y, width, h)
+            y += h
         }
-        (chapters.size + back.size) * L
+        y
+    }
+
+    /**
+     * [chapters] cut into runs whose contents each take at most [room] lines, in order — at least one chapter a run — and
+     * whether the back matter fits after the last: for a contents that runs over pages or slides.
+     */
+    fun contentsParts(chapters: List<GuideBook.Chapter>, back: List<Back>, room: Int): Pair<List<List<GuideBook.Chapter>>, Boolean> {
+        val parts = mutableListOf<List<GuideBook.Chapter>>()
+        var rest = chapters
+        while (rest.isNotEmpty()) {
+            var n = rest.size
+            while (n > 1 && contents(rest.take(n)) { "" }.lines > room) n--
+            parts += rest.take(n)
+            rest = rest.drop(n)
+        }
+        val backFits = parts.isNotEmpty() && back.isNotEmpty() && contents(parts.last(), back) { "" }.lines <= room
+        return parts to backFits
     }
 
     /** A line of the contents after the chapters: the glossary. */

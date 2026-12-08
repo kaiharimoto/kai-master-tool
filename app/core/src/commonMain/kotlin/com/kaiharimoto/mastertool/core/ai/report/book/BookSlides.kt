@@ -184,7 +184,7 @@ object BookSlides {
         private fun contents() {
             val chapters = book.chapters
             if (chapters.isEmpty()) return
-            chapters.chunked(GRID.lines - 2).forEach { part ->
+            flow.contentsParts(chapters, emptyList(), GRID.lines - 2).first.forEach { part ->
                 deck.slide(null, "Contents")
                 place(flow.labelPiece("Contents", 1), 1)
                 place(flow.contents(part) { pageOf(it.id) }, 3)

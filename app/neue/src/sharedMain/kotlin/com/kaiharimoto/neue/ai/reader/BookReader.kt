@@ -34,6 +34,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +121,7 @@ import com.kaiharimoto.neue.theme.MuMotion
 import com.kaiharimoto.neue.theme.MuType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
@@ -208,20 +211,28 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
         val rows = remember(flow, orphans.isNotEmpty()) { flow?.let { rowsOf(it) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
-        // The rows come once the faces are read: then go to the place kept for this deck.
+        // How tall the running head stands over the scroll, in pixels: set where it is laid out. A row gone to (a landing, a
+        // contents line, a reference) is put under it, never beneath it — a formula's top line was lost there (2026-12-08).
+        var headPx by remember { mutableIntStateOf(0) }
+        fun under(at: Int): Int = rows.getOrNull(at)?.let { r -> if (r.chapter in 0 until (book?.chapters?.size ?: 0) && !r.opener) -headPx else 0 } ?: 0
+        // The rows come once the faces are read: then go to the block asked for once, else the place kept for this deck.
         var placed by remember(deckId) { mutableStateOf(false) }
         LaunchedEffect(rows.isNotEmpty()) {
             if (rows.isNotEmpty() && !placed) {
                 placed = true
-                val at = (ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
-                if (at > 0 && list.firstVisibleItemIndex == 0) list.scrollToItem(at)
+                val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.indexOfFirst { it.id == id || it.item?.block?.id == id }.takeIf { it >= 0 } }
+                val at = (asked ?: ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
+                if (at > 0) {
+                    snapshotFlow { headPx }.first { it > 0 }
+                    list.scrollToItem(at, under(at))
+                }
             }
         }
         DisposableEffect(deckId) { onDispose { if (placed) ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
         val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE - 1 } ?: -1 } }
         val jump: (String) -> Unit = { id ->
             val at = rows.indexOfFirst { it.id == id }
-            if (at >= 0) scope.launch { list.scrollToItem(at) }
+            if (at >= 0) scope.launch { list.scrollToItem(at, under(at)) }
             if (!wide) contents = false
         }
 
@@ -280,6 +291,9 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 val z = minOf(1f, (room.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f)
                 val column = (f.width * z).dp
                 val page = column + (2 * BookGrid.PHONE.margin * z).dp
+                // The running head's height below: its line, then a line under it (the Box over the scroll).
+                val headHeight = with(LocalDensity.current) { ((BookGrid.PHONE.headLine + 2 * BookGrid.LINE) * z).dp.roundToPx() }
+                SideEffect { headPx = headHeight }
                 // The chapter whose head stands at the top: once its opener has gone under it (§8: an opener's head is its folio).
                 val headOf by remember(rows) {
                     derivedStateOf {
@@ -348,8 +362,6 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
 
 private fun two(n: Int) = n.toString().padStart(2, '0')
 
-/** The reader's row a chapter, section or block [id] begins on: where to open the book (the studio's `--ai=reader-lines`). */
-fun readerRowOf(f: BookFlow, id: String): Int = rowsOf(f).indexOfFirst { it.id == id || it.item?.block?.id == id }.coerceAtLeast(0)
 
 private const val SOURCES = "sources"
 private const val ORPHANS = "orphans"
