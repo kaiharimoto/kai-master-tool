@@ -229,7 +229,7 @@ twice the phone), and what code checks. The slides set a block as the desk does,
 | Kind | JSON | Drawn |
 |---|---|---|
 | `abstract` | `{"type": "abstract", "text": "…"}` | As the first block of a chapter's first section, on the opener under the summary: "In this chapter" as a label at column 2, the words at 16/24. Elsewhere, where written. |
-| `objectives` | `{"type": "objectives", "items": ["Work out the odds of …"]}` | "You should now be able to" as a label, each item numbered as the checklist's; at a chapter's end. |
+| `objectives` | `{"type": "objectives", "items": ["Work out the odds of …"]}` | "You should now be able to" as a label, each item numbered as the checklist's; at a chapter's end. In the reader each can be ticked (`Mark.ticks`, as the checklist). |
 | `term` | `{"type": "term", "term": "Rank", "definition": "…", "also": ["Ranks"]}` | Where written: "Term" as a label, the term in Medium, its definition at 16/24. Gathered in the glossary at the back. |
 | `caption` | `{"type": "caption", "ref": "fig-traps", "text": "…"}` | Under the block before it: "Figure 4.2" (or "Table 4.2" for a table, matrix or lookup) as a label at column 2, the words at 16/24. |
 | `note` | `{"type": "note", "ref": "qa-1", "text": "…", "source": "…"}` | Gathered at the end of its section under "Notes": the number in column 1 (16/24 Medium), the words at column 2, the source under them. |
@@ -339,8 +339,8 @@ web page and the reader (the reader's stepper one frame at a time, Back a step /
   phone, the desk and the slides' words), `BookWriterTest`, `OldDataTest`.
 
 Since: the prose pass (`reader_guide` revise_prose, `BookProse`: words only, every number, card, reference, quote, id and
-non-prose field held by code; `BookProseTest`), and `small-world`. Not yet: links on references and first uses, ticks on
-objectives, style measures on the pass (they come with `claude/ai-lab`'s `WritingStyle` once it is on `main`).
+non-prose field held by code; `BookProseTest`), and `small-world`. Ticks on objectives are in the reader. Not yet: links on
+references and first uses, style measures on the pass (they come with `claude/ai-lab`'s `WritingStyle` once it is on `main`).
 
 ## 9. Questions for kai (through the orchestrator)
 

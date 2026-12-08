@@ -766,9 +766,10 @@ fun neueMain(args: Array<String>) {
                 println("[neue-studio] sync: ${decks.size} decks here: ${decks.joinToString { it.entry.name }}")
                 println("[neue-studio] sync: theme ${h.neue.prefs.theme}, ${h.webs.library.webs.size} webs, ai files ${java.io.File(com.kaiharimoto.neue.platform.Platform.dataDir, "ai").walkTopDown().count { it.isFile }}")
             }
-            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67).
+            // --book=pdf|slides|json|all: the sample reader's guide (the Las Vegas Labrynth as a book) written to shots/ (1.0.67);
+            // --book-sample=textbook: the sample with the textbook's chapters (docs/guide/TEXTBOOK.md).
             map["book"]?.let { which ->
-                val book = BookSample.labrynth
+                val book = if (map["book-sample"] == "textbook") BookSample.textbook else BookSample.labrynth
                 val dir = java.io.File(map["out"] ?: "shots").also { it.mkdirs() }
                 if (which == "pdf" || which == "all") {
                     val bytes = kotlinx.coroutines.runBlocking { AiDocs.bookBytes(h, book) }

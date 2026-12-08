@@ -37,6 +37,8 @@ class BookTextbookTest {
         val pdf = BookPdf.render(book, type, { pictures[it] }, null, "8 December 2026", marks = marks, extra = BookSample.cannonsExtra)
         File("build/report-samples").apply { mkdirs() }.resolve("textbook.pdf").writeBytes(pdf)
         assertTrue(String(pdf, Charsets.ISO_8859_1).startsWith("%PDF-"))
+        val slides = com.kaiharimoto.mastertool.core.ai.report.book.BookSlides.render(book, type, { pictures[it] }, null, "8 December 2026", marks = marks, extra = BookSample.cannonsExtra)
+        File("build/report-samples").resolve("textbook-slides.pdf").writeBytes(slides)
         val html = BookHtml.render(book, GuideTestType.raw, faces, { null }, "8 December 2026", marks = marks, fallback = GuideTestType.fallback, extra = BookSample.cannonsExtra)
         File("build/report-samples").resolve("textbook.html").writeText(html)
         assertTrue("class=\"figure\"" in html && "class=\"math\"" in html, "the charts' marks and the formulas' bars are groups of their own")

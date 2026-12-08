@@ -466,6 +466,15 @@ private fun ItemView(
                     if (i != null) keep(notes.tick(b.id, i, i !in ticks, System.currentTimeMillis())) else openTag(tag)
                 })
             }
+            // What a reader can now do (TEXTBOOK.md §3.9), ticked as the checklist is: the person's marks, by block id.
+            b is Block.Objectives -> {
+                val ticks = notes.of(b.id)?.ticks.orEmpty().toSet()
+                val d = remember(f, b, ticks) { f.objectives(b, ticks).pieces.first().drawing }
+                DrawingView(d, z, cards, onTag = { tag ->
+                    val i = tag.takeIf { it.startsWith("check:") }?.substringAfter(':')?.toIntOrNull()
+                    if (i != null) keep(notes.tick(b.id, i, i !in ticks, System.currentTimeMillis())) else openTag(tag)
+                })
+            }
             b is Block.Hands && b.hands.isNotEmpty() -> {
                 val hand = b.hands.getOrNull(row.part)
                 if (hand != null) PuzzleHand(f, b, row.part, hand, z, cards, openTag, notes, keep) else Pieces(item.pieces, z, cards, openTag)

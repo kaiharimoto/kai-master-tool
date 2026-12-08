@@ -323,12 +323,17 @@ class BookFlow(
         return out
     }
 
-    /** "You should now be able to" (or its title), each item numbered in column 1 as the checklist's, its words at column 2. */
-    private fun objectives(b: Block.Objectives): Item = Item(listOf(piece {
+    /**
+     * "You should now be able to" (or its title), each item numbered in column 1 as the checklist's (Done once the reader
+     * ticks it, [ticks]), its words at column 2.
+     */
+    fun objectives(b: Block.Objectives, ticks: Set<Int> = emptySet()): Item = Item(listOf(piece {
         var y = label(b.title.ifBlank { "You should now be able to" }, c(2), 0f, w(2))
         b.items.forEachIndexed { i, item ->
-            set((i + 1).toString(), c(1), y, w(1, 1), T.body, faces.medium)
-            y += set(prose(item), c(2), y, w(2), T.body) + if (i < b.items.lastIndex) L else 0f
+            if (i in ticks) label("Done", c(1), y, w(1, 1)) else set((i + 1).toString(), c(1), y, w(1, 1), T.body, faces.medium)
+            val h = set(prose(item), c(2), y, w(2), T.body)
+            ink.tag("check:$i", 0f, y, width, h)
+            y += h + if (i < b.items.lastIndex) L else 0f
         }
         y
     }), block = b, id = b.id)
