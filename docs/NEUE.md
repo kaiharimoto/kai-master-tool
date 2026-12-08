@@ -6725,7 +6725,7 @@ hand):
   `hold` (a swarm draft);
 - `desk_note`: "Claude: …" as an ordinary note.
 
-**What it refuses** (`OperatorReach`, law 5): its own switches but `{"operator":{"on":false}}`; `world` (Python),
+**What it refuses** (`OperatorReach`, law 5): its own switches but `{"operator":{"on":false}}` and Keep Neue running either way (kai, 2026-12-08); `world` (Python),
 `mapperTrain`, `ai.connections`, `ai.courseBrowser` and sync's service and addresses (`sync.service`, `folder`, `webdavUrl`,
 `webdavUser`, `account`: where a key is sent), a parent reset whole (`{"ai":null}`) counting as touching them; a World's Python (`world_run` in Python, `WORLD_RUN` on a `.py`) and the
 trainer (`train_start`, `train_gate`); and any run of Ai's — a tool, an Ai action, a crew's start or resume — while the panel's
