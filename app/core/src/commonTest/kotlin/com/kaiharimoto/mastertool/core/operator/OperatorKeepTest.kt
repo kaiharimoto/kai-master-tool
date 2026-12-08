@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.operator
 
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
+import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import com.kaiharimoto.mastertool.core.ai.evidence.Proof
 import com.kaiharimoto.mastertool.core.ai.evidence.Proven
 import com.kaiharimoto.mastertool.core.ai.playbook.Check
@@ -55,6 +56,27 @@ class OperatorKeepTest {
         val p = OperatorKeep.crewWrite(playbook(ran(line)), emptyList(), now)
         assertTrue(p.ok, p.why)
         assertTrue("line-7: engine check" in p.journal, p.journal)
+    }
+
+    /**
+     * The review of G2, C, decided as (b): a write with no read from outside, in a conversation this desk did not begin or that
+     * arrived from another device, is Claude's to keep only when verified — the unknown is weighed here, beside its real reads.
+     */
+    @Test
+    fun whatTheDeskDoesNotKnowIsWeighedAsTaintForClaudesKeep() {
+        val prose = guide(listOf("The deck loves the long game."), outside = emptyList())
+        assertTrue(OperatorKeep.crewWrite(prose, emptyList(), now).ok, "known and untainted: Claude's as ever")
+        listOf(Unwatched.NOT_BEGUN_HERE, Unwatched.ARRIVED).forEach { u ->
+            val v = OperatorKeep.crewWrite(prose, emptyList(), now, setOf(u))
+            assertFalse(v.ok, u.name)
+            assertTrue(u.words in v.why && "kai's own Keep" in v.why, v.why)
+        }
+        // Verified, it keeps as a tainted write does.
+        assertTrue(OperatorKeep.crewWrite(guide(listOf(entry), outside = emptyList()), checked(), now, setOf(Unwatched.NOT_BEGUN_HERE)).ok)
+        // The two values meet in one place, real reads first.
+        assertEquals(outside + Unwatched.ARRIVED.words, Unwatched.forClaude(outside, setOf(Unwatched.ARRIVED)))
+        assertEquals(Unwatched.NOT_BEGUN_HERE, Unwatched.named("NOT_BEGUN_HERE"))
+        assertNull(Unwatched.named("A_NEWER_BUILDS_WORD"))
     }
 
     @Test

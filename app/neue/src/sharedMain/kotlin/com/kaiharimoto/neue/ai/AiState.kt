@@ -934,7 +934,11 @@ class AiState(internal val h: NeueHolders) {
         )
         session = s
         // Begun on this desk: its root's outside reads are all written here from now (the review of G2, C).
-        if (crews.here) scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
+        // Marked at once, so a spawn that follows sees it; its record's mark is written off the frame thread.
+        if (crews.here) {
+            crews.reviews.markHere(s.id)
+            scope.launch(Dispatchers.IO) { runCatching { crews.reviews.begunHere(s.id) } }
+        }
         return s
     }
 

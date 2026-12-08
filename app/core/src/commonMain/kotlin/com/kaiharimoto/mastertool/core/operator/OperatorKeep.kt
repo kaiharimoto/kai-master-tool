@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.operator
 
+import com.kaiharimoto.mastertool.core.ai.crew.Unwatched
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
@@ -45,35 +46,39 @@ object OperatorKeep {
 
     /**
      * [w], a crew's write: untainted, Claude's to keep as ever; tainted, kept only when verified. [ledger] is the evidence
-     * ledger of its deck, [prints] the deck's prints as it is now (empty when it could not be read: nothing is then current).
+     * ledger of its deck, [prints] the deck's prints as it is now (empty when it could not be read: nothing is then current),
+     * [unknown] what this desk does not know of the write's conversation ([Unwatched]): judged as taint here, and only here.
      */
-    fun crewWrite(w: CrewWrite, ledger: List<Proven>, prints: Set<String>): Verdict {
-        if (!w.tainted) return ok
+    fun crewWrite(w: CrewWrite, ledger: List<Proven>, prints: Set<String>, unknown: Set<Unwatched> = emptySet()): Verdict {
+        // What Claude judges is the write's real taint and what this desk does not know of its conversation (the review of
+        // G2, C (b)): a write in a conversation begun before this build, or arrived from another device, is verified first.
+        val sources = Unwatched.forClaude(w.outside, unknown)
+        if (sources.isEmpty()) return ok
         val kind = w.resource.substringBefore(':')
         return when (w.kind) {
             CrewWrite.MEMORY -> when {
-                kind != "guide" -> no(w.outside, "${w.resource}'s entries are not judged by the evidence ledger: nothing a check attaches to")
-                w.removed.isNotEmpty() -> no(w.outside, "it takes guide entries out: a removal has nothing a check attaches to")
-                w.added.isEmpty() -> no(w.outside, "it adds nothing a check attaches to")
+                kind != "guide" -> no(sources, "${w.resource}'s entries are not judged by the evidence ledger: nothing a check attaches to")
+                w.removed.isNotEmpty() -> no(sources, "it takes guide entries out: a removal has nothing a check attaches to")
+                w.added.isEmpty() -> no(sources, "it adds nothing a check attaches to")
                 else -> {
                     val proofs = ArrayList<String>()
-                    w.added.forEach { e -> entry(e, ledger, prints)?.let { return no(w.outside, it) } ?: proofs.addAll(proofsOf(e, ledger)) }
+                    w.added.forEach { e -> entry(e, ledger, prints)?.let { return no(sources, it) } ?: proofs.addAll(proofsOf(e, ledger)) }
                     Verdict(true, proofs = proofs.distinct())
                 }
             }
             CrewWrite.PLAYBOOK -> {
-                if (w.entries.isEmpty()) return no(w.outside, "it changes no entry a check attaches to")
+                if (w.entries.isEmpty()) return no(sources, "it changes no entry a check attaches to")
                 val proofs = ArrayList<String>()
                 w.entries.forEach { c ->
-                    val after = c.after ?: return no(w.outside, "it takes playbook entry ${c.id} out: a removal has nothing a check attaches to")
+                    val after = c.after ?: return no(sources, "it takes playbook entry ${c.id} out: a removal has nothing a check attaches to")
                     val play = runCatching { json.decodeFromString(Play.serializer(), after) }.getOrNull()
-                        ?: return no(w.outside, "playbook entry ${c.id} could not be read")
-                    play(play, prints)?.let { return no(w.outside, it) }
+                        ?: return no(sources, "playbook entry ${c.id} could not be read")
+                    play(play, prints)?.let { return no(sources, it) }
                     proofs += checkOf(play)
                 }
                 Verdict(true, proofs = proofs)
             }
-            else -> no(w.outside, "it writes ${w.resource} whole: nothing a check attaches to")
+            else -> no(sources, "it writes ${w.resource} whole: nothing a check attaches to")
         }
     }
 

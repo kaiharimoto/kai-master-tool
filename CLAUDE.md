@@ -1354,9 +1354,12 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
       logged (`OperatorCall.reach`); `because` goes only on a call that acts. A new operate tool takes its place in
       `OperatorLock.reach`; a new action that only looks joins `LOOKS`, held to it by `OperatorLooksTest`.
     - **The crew's root is a task in the taint** (`outside.json` under `root`): its outside reads, the reports it reads and
-      the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver. **Unknown is tainted**
-      (`CrewReviews.outsideOf`): a root with no record begun on this desk (`@desk`, `begunHere`), a record that cannot be read
-      (never written over), a conversation that arrived by sync (`arrived`); Start fresh carries the last one's (`carry`).
+      the provider's own web it ran; a spawn and a note carry the sender's taint to the receiver. **What the desk does not
+      know is Claude's alone** (`Unwatched`, decided as (b), 2026-12-08): a conversation not begun here (`@desk`,
+      `markHere`/`begunHere`) or arrived by sync (`arrived`) is a value of its own, never a taint source, read only through
+      `CrewReviews.forClaude` and `OperatorKeep.crewWrite`'s `unknown` (the envelope, a turn's hold, the operator's Keep);
+      crew review and Heavy Swarm read real reads alone, as on 1.2.20, and an unreadable record is tainted for every reader.
+      A new place that makes a conversation on this desk marks it before anything in it can spawn.
     - **Turns between them** (S6, `desk_ai_say`): Claude's turn goes in only through `claudeSays` → `sendTurn(…, BY)`, which
       never takes the person's draft or pictures; Ai answers under the person's own tiers (never an `OperatorRun`), and its
       answer goes to the inbox as `ai_reply` (`replyToClaude`), governed like any message of Ai's. One speaker at a time

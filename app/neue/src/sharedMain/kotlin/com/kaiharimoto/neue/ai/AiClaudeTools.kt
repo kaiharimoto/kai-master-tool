@@ -91,7 +91,8 @@ internal suspend fun AiState.claudeEnvelope(session: AiSession, kind: String, wo
     val model = listOfNotNull(connection?.label?.ifBlank { null } ?: connection?.provider, servedBy.ifBlank { null } ?: connection?.model?.ifBlank { null }).joinToString(" · ")
     return withContext(Dispatchers.IO) {
         // What the conversation had read from outside: its own reads, the reports it read, the provider's web it ran.
-        val taint = crews.reviews.outsideOf(conversation, CrewEntry.ROOT)
+        // Its real reads and what this desk does not know of it (the review of G2, C (b)): Claude reads both.
+        val taint = crews.reviews.forClaude(conversation)
         // What changed: its crew's writes kept (the no-change stop asks it to rise; the second review, L9).
         val changes = keptWork(session)
         val message = InboxMessage(

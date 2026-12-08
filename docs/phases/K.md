@@ -362,9 +362,14 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     only), and Ai's `set_setting` under an `OperatorRun` goes through the same check as `desk_set_prefs`.
   - **A model's words in a computed answer are one quoted line** (`OneLine.quoted`): a decision's `what`, the digest's
     reasons, a crew notice's title.
-  - **Unknown taint is taint.** A root with no record begun on this desk (`@desk` in `outside.json`), a record that cannot be
-    read (left as it is), and a conversation that arrived by sync are tainted; Start fresh carries the last one's. Only an
-    answer in a thread Claude opened (`opened`, stamped by code) holds the lighter way.
+  - **What the desk does not know is Claude's to weigh** (decided as (b), 2026-12-08). A conversation not begun on this desk
+    (no `@desk` in `outside.json`, or begun before this build) or one that arrived by sync is `Unwatched`, a value of its own,
+    never one of the taint's sources. Only Claude reads it, beside the real reads (`CrewReviews.forClaude`): the envelope of
+    Ai's messages, a turn's hold, the operator's Keep (`OperatorKeep.crewWrite`'s `unknown`). Crew review and Heavy Swarm
+    read real reads alone, as on 1.2.20. A record that cannot be read is tainted for every reader, left as it is. Start fresh
+    carries both, each as itself. Every conversation the app makes here is marked at once, before anything can spawn:
+    `AiState.begin` (in memory, then the record), a Heavy Swarm unit, a schedule. Only an answer in a thread Claude opened
+    (`opened`, stamped by code) holds the lighter way.
   - **A turn holds from its acceptance.** `desk_ai_say` writes a wordless `ai_turn` by code before Ai answers; it holds
     until the answer is read, or the code's `ai_turn_end` (refused, failed, the person spoke, the app closed), kept in Ai's
     store where the lock looks, is read.
