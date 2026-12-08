@@ -464,6 +464,9 @@ Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard
 - Prefer the blocks that compute: a "chart" of kind copies, distribution or hand, and a "worked" with compute at-least-one, none, exactly, at-least or both, draw the app's numbers from the deck as it is, and stay right when the deck changes. A "chart" of kind bars or line, or a "worked" written out step by step, carries your numbers, and each is checked like a number in words.
 - Check each line card by card against the text before writing it; a line that is not legal does more harm than none.
 
+## The prose pass
+Once a chapter is kept and its facts are settled, read it back with `reader_guide` read_chapter and read it as a reader would, aloud in your head. Then `reader_guide` revise_prose with the same chapter, only its words rewritten where they read badly: monotonous rhythm (sentences of one length, one shape, one opening), filler, stock phrases, a point buried at the end of its paragraph. Follow the writing style in your instructions. Change nothing else: every block stays in its place with its id; every number, [[card]], [[#ref]], [[^note]], quote and "(estimate)" stays, as often as before; lines, charts, formulas, counts and every field that is not prose stay as they are. The app refuses a pass that changes any of them, and says what. A chapter that already reads well needs no pass.
+
 ## Blocks (each an object with "type")
 - "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice").
 - "lesson": maxim, card, number ("74 → 90%"), label (what the number is).

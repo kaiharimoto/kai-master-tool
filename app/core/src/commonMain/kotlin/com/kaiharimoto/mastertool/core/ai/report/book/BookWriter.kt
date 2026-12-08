@@ -109,6 +109,27 @@ object BookWriter {
         )
     }
 
+    /**
+     * The prose pass (DECISIONS 2026-12-08, [BookProse]): a written chapter again with its words rewritten for how they read.
+     * Kept only when every block, id, number, card, reference, quote and non-prose field is as it was; its stamps stay the
+     * chapter's, since its facts did not change.
+     */
+    fun reviseProse(book: GuideBook, chapter: JsonElement?, ctx: Context): Result {
+        val obj = chapter as? JsonObject ?: return Result(book, "revise_prose needs chapter: the whole chapter as read_chapter gave it, its words rewritten.", false)
+        val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Chapter.serializer(), obj) }.getOrElse {
+            return Result(book, "The chapter did not read: ${it.message?.take(400)}.", false)
+        }
+        val at = book.chapters.indexOfFirst { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
+        val was = book.chapters.getOrNull(at)?.takeIf { it.written }
+            ?: return Result(book, "revise_prose rewrites the words of a chapter already written: write_chapter first, then read_chapter, then this.", false)
+        val problems = BookProse.check(was, read) + repeated(read).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
+        if (problems.isNotEmpty()) return Result(book, "Not kept — the pass may change words only:\n" + problems.joinToString("\n") { "- $it" }, false)
+        val kept = BookProse.kept(was, read)
+        val changed = was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
+        val next = book.copy(chapters = book.chapters.toMutableList().also { it[at] = kept }, updatedAt = ctx.now)
+        return Result(next, "Kept the rewritten words of \"${was.title}\": $changed of its blocks and titles reworded, every number, card, reference and quote as before.")
+    }
+
     fun readChapter(book: GuideBook, id: String): Result {
         val c = book.chapters.firstOrNull { it.id == id || it.title.equals(id, ignoreCase = true) } ?: return Result(book, "No chapter $id. ${outline(book)}", false)
         return Result(book, GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), c))

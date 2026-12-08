@@ -392,7 +392,9 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "read_chapter" -> w.readChapter(book, ToolArgs.string(i, "id").orEmpty())
             "remove_chapter" -> w.removeChapter(book, ToolArgs.string(i, "id").orEmpty())
             "facts" -> BookWriter.Result(book, w.facts(book, ctx))
-            else -> return fail("Actions: outline, set_outline, set_front, write_chapter, read_chapter, remove_chapter, facts.")
+            // The prose pass (DECISIONS 2026-12-08): the words only; every number, card and proof held as it was (BookProse).
+            "revise_prose" -> w.reviseProse(book, ToolArgs.element(i, "chapter"), ctx)
+            else -> return fail("Actions: outline, set_outline, set_front, write_chapter, read_chapter, remove_chapter, facts, revise_prose.")
         }
         if (!result.ok) return fail(result.message)
         if (result.book != book) {
@@ -416,6 +418,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         val summary = when (ToolArgs.string(i, "action")) {
             "write_chapter" -> "Wrote a chapter of the guide"
+            "revise_prose" -> "Reworded a chapter of the guide"
             "set_outline" -> "Planned the guide's chapters"
             "set_front" -> "Set the guide's front"
             "facts" -> "Read the deck's numbers"
@@ -469,7 +472,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 }
 
 /** `reader_guide`'s actions that write the book. */
-private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "remove_chapter")
+private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "remove_chapter", "revise_prose")
 
 /**
  * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last

@@ -1017,13 +1017,13 @@ object AiTools {
             "that is not a card, a claim without its mechanism or evidence, a card choice without the reason for its count, a sentence " +
             "said twice or a reference to nothing is not kept, with what to fix.",
         schema {
-            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts"), required = true)
+            enum("action", "What to do", listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "remove_chapter", "facts", "revise_prose"), required = true)
             objects("chapters", "set_outline: the chapters in order") {
                 string("title", "The chapter's title", required = true)
                 string("summary", "What it will hold, in a sentence")
                 string("id", "Keep an existing chapter's id")
             }
-            any("chapter", "write_chapter: the whole chapter, as an object")
+            any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: a written chapter as read_chapter gave it, only its words rewritten")
             string("id", "read_chapter, remove_chapter: the chapter's id or title")
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
