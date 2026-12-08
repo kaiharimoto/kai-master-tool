@@ -538,6 +538,13 @@ word on why, never deleted.
 - **Change**: prove the stop on the OpenGL path where it cannot deadlock (a Windows runner), and give every job a timeout.
 - **Size**: S. **Release**: none (CI).
 
+### 63. The phone walk's two-finger undo flakes on the CI emulator
+- **What happened** (2026-12-08): `NeueSmokeTest.aPhoneHeldUpright` failed on pixel_7 ("a two-finger tap did not undo
+  expected:<40> but was:<39>", run 48063415653) on a commit that changed nothing under `app/`; the same app and walk passed
+  on `main` an hour earlier (48063066794). The cause is not known: the walk reads the deck's count once after the tap.
+- **Change**: poll for the count to settle, as the walk does elsewhere, and log what `MultiTap` saw when it does not.
+- **Size**: S. **Release**: none (CI).
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
