@@ -213,6 +213,14 @@ each tool's run, through a crew's night. A standing copy is drawn the same whate
 while one blinks in or out, and rests with Ambient. Every loop that sleeps now either waits on Ambient or says on the line
 above it why it is not ambient (`// not ambient: …`, 68 of them), and `AmbientLoopLawTest` holds every new loop to that.
 
+The studio's rest measure found one more, not a loop: **a gift with a picture** (a card, a photo, a note), in the drawer or
+out in her room, redrew the whole window at every vsync. Its picture is recorded into a layer in its own draw, which bumps a
+count the gift reads. The bump read the count, so the drawing observed what it wrote; and the gift redrawn for it shared the
+picture's layer, so redrawing the gift drew the picture again. **Fixed (4f5306d):** the bump is unobserved and the picture
+draws in a layer of its own; the drawer's picture is identical, and it asks only a one-off transition's frames as rest
+begins (4 in 12 s). On World, while Ai's turn lasts, the taskbar counts the turn's seconds: content, a frame a second for as
+long as the turn, an unanswered question included.
+
 **Wake-ups at rest, the whole process** (the packaged app under Xvfb on Linux, a settled install, the builder open, past
 Ambient's minute; every thread's voluntary context switches over 60 s, read from `/proc`):
 
@@ -272,9 +280,15 @@ inherent to showing a new card. The rest can go by making the controls skip, and
 
 - **23,308 engine moves a second, 44 KB allocated each**, about a gigabyte a second. That is memory bandwidth and the
   collector's work on every core while the Mapper, a Search seat, Ai vs Ai or a Shootout fit runs.
-- **45 % of the time and 56 % of the allocation is the memo key**: `TableKey` writes each table as a text of every card's
-  name, place and state, sorts the cards' texts and hashes the result. Built from the same fields without any text, the key
-  is many times cheaper (`LANGUAGE.md` §3).
+- **45 % of the time and 56 % of the allocation was the memo key**: `TableKey` wrote each table as a text of every card's
+  name, place and state, sorted the cards' texts and hashed the result. **Fixed (1fb9a04):** the key is built field by field
+  into two 64-bit lanes, each list the text sorted kept as a multiset; the text's hash stays for the one key written to a
+  file (the trainer's positions, `TableKey.stored`). The same 24 searches, each pair held to the same engine moves, tables
+  and answer: 32,357 engine moves a second on the text, 50,524 on the structure, the median search 1,536 → 992 ms, 43,870 →
+  21,677 bytes a move. `TableKeyTest` proves one partition: 22,840 distinct texts and 22,840 distinct keys over the 11,959
+  engine moves of the trace read both ways, and 18 maps, 4 turn searches and 24 stress searches the same with either key.
+  The key is now about 17 % of a search; the profile leads with the interpreter's and the physics' copies of maps and
+  lists. G1 made 34 pauses in the 24 searches instead of 67, but the worst is still 40 ms.
 - **The collector stops every thread, the window's too**: G1's pauses during a search have a median of 22.9 ms and reach
   39.6 ms. The window drops two or three frames at a time while a search runs. Generational ZGC removes them (worst
   0.05 ms) for about 5 % of the engine's speed and a larger heap while it runs (§2.4a).
@@ -362,10 +376,12 @@ Settings page building everything at once, and the first opening of each page pa
 | Zen's float | Fixed (f1ddc82): holds unfocused or away, floats on with no jump; the same pixels |
 | Ambient loops in Chessy's room, the gift drawer and World's waiting ring | Fixed (e388d22): they rest with Ambient |
 | Chessy's copies asked for every frame while a tool ran | Fixed (e388d22): frames only while one blinks |
+| A gift with a picture (drawer, her room) redrew the window at every vsync | Fixed (4f5306d): the picture's own layer, its count bumped unobserved; the same pixels |
+| Her room and World's waiting ring held at 0 at rest by the studio | `chessy-room`, `world-waiting` in `tools/budgets.json` (4f5306d) |
 | A rule for every loop that sleeps | `AmbientLoopLawTest` (999ba1e), the 68 reasons in cdfdae6 |
 | Ai's face asked for frames as the pointer moved (IMPROVEMENTS #41) | Fixed (069ae00) |
 | The inspector's rebuild on hover (F2) | Measured; remains |
-| The engine's text key and its allocation | Measured; a structural key proposed (`LANGUAGE.md` §3) |
+| The engine's text key and its allocation | Fixed (1fb9a04): searches 1.56 times as fast, half the allocation, the same partition proven |
 | G1's pauses during searches | Measured; ZGC is an option with a memory cost, not a default (§2.4a) |
 
 ## 3. The language question
