@@ -46,7 +46,12 @@ internal object SoakCrews {
             h.neue.update {
                 it.copy(
                     start = it.start.copy(seen = Platform.version),
-                    ai = it.ai.copy(enabled = true, persona = AiPrefs.PERSONA_CHESSY, connections = listOf(connection), active = connection.id, panelOpen = true),
+                    // kai's PC has seen Chessy's takeover: unseen, the fifth crew's reply started it, and with nobody to answer
+                    // its question it held 270 MB and drew all night (the crew soak 47980790413).
+                    ai = it.ai.copy(
+                        enabled = true, persona = AiPrefs.PERSONA_CHESSY, connections = listOf(connection), active = connection.id, panelOpen = true,
+                        takeover = AiPrefs.TAKEOVER_SEEN,
+                    ),
                 )
             }
             h.neue.startSteps = emptyList()
@@ -55,6 +60,7 @@ internal object SoakCrews {
         // The pool and the art settle before the first crew: their memory is not a crew's.
         delay(60_000)
         DiagnosticLog.event("soak: settled")
+        // not ambient: the soak's crews one after another, only under -Dneue.soak.crews; it draws nothing and ends with them
         for (n in 1..crews) {
             withContext(Dispatchers.Main) {
                 h.ai.startCrew(
