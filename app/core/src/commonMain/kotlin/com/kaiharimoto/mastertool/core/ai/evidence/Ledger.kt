@@ -146,12 +146,16 @@ object Ledger {
         null -> null
         // Ai's own code is said apart, never "checked" (W.4d; the red team): a device that never admitted it reads it so too.
         Proven.Status.CHECKED -> if (p.proofs.any { it.code.isNotEmpty() }) "computed by Ai's code (" + p.proofs.filter { it.code.isNotEmpty() }.joinToString { it.code.substringBefore('#') } + "), not checked by the app"
+        // A record from before a World script was set apart (X5) is kept as it was, and said with its kind.
+        else if (p.proofs.isNotEmpty() && p.proofs.all { it.tool in Evidence.SCRIPT_TOOLS }) "computed by a World script, not checked by the app"
+        else if (p.proofs.any { it.tool in Evidence.SCRIPT_TOOLS }) "checked by ${p.proofs.map { it.tool }.filter { it !in Evidence.SCRIPT_TOOLS }.distinct().joinToString()}; a World script's numbers not checked by the app"
         else "checked by ${p.proofs.map { it.tool }.distinct().joinToString()}"
         Proven.Status.STALE -> if (p.note == LIBRARY_MOVED) "stale: $LIBRARY_MOVED — run the goldfish again before relying on it"
         else "stale: the deck changed since this was computed — check it again before relying on it"
         Proven.Status.CONTRADICTED -> "contradicted: checked again, it no longer holds${p.note.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()}"
         Proven.Status.ESTIMATE -> "estimate, not computed"
-        Proven.Status.QUOTED -> "quoted from ${p.proofs.map { it.tool }.distinct().joinToString()}, not computed"
+        Proven.Status.QUOTED -> if (p.proofs.isNotEmpty() && p.proofs.all { it.tool in Evidence.SCRIPT_TOOLS }) "per a World script, not checked by the app"
+        else "quoted from ${p.proofs.map { it.tool }.distinct().joinToString()}, not computed"
     }
 
     /** The guide's entries with their marks, for the prompt: what Ai reads knows which of its numbers hold. */

@@ -260,3 +260,122 @@ Android: the section is not shown, and there is no server.
 4. kai adds the connector at claude.ai › Customize › Connectors.
 5. kai starts a **new** session. Connectors are read when a session starts, so a session that is already running never
    sees one. Whether a session made by `create_session` inherits a claude.ai connector is to be tried, not assumed.
+
+## 8. The loop's connection (`docs/operator/REDTEAM.md`, 2026-12-07)
+
+kai: "Claude should be able to also let Ai message Claude back autonomously … proper turns between them." The red team is
+`docs/operator/REDTEAM.md`. What it has built so far:
+
+- **Claude's words are Claude's (S1).** A turn Claude sends into one of Ai's conversations is marked:
+  - `ChatTurn.by = OperatorWords.BY`, and its words are led by `OperatorWords.LEAD`.
+  - It is never `personWords`, so it is never evidence, never reflected into memory, and never "Person:" in a summary.
+  - An agent's brief is marked `agent:<parent>` the same way.
+  - A slash command in Claude's words is never run.
+- **An operator write is judged on its own evidence (S1).** `desk_ai_tool`'s `scope` names a scope. Ai's tools answered
+  under that scope in the last six hours prove its numbers (`OperatorEvidence`, `OperatorRun.evidence`), and nothing else
+  does. One reader, `ownProofTurns`, serves every caller.
+- **Cheap reads (S2, S3).**
+  - `desk_runs brief:true` gives one line per task.
+  - `desk_guide` reads the guide as words, a page of whole blocks at a time.
+  - `reader_guide read_chapter` pages too. A written chapter is rewritten whole only with the `base` its read's last page
+    gave. `replace_block` changes one block.
+  - A long `desk_ai_tool` answer is paged (`page_of`), never cut in the middle.
+- **The inbox (S4a).**
+  - The app's own code says what Claude must hear: a crew's end, a task ended short of done, a tray question, a crash or
+    an update found at launch.
+  - It is kept in `operator/inbox.jsonl` (`OperatorInbox`).
+  - `desk_inbox` reads it after a cursor. `desk_wait` is the long poll: 240 s here, 50 s through the tunnel, under
+    Cloudflare's 100 s.
+  - `desk_hello` names the contract's version (`OperatorTools.CONTRACT`) and the limits.
+- **Retries and hangs (S4b).**
+  - Every operate tool takes `request_id`, and the same id within a day runs nothing again (`OperatorRequests`).
+  - `desk_update confirm` is a job, one at a time, that checks again before installing.
+  - Operate calls wait at most 20 s for the window.
+  - `desk_crew start` is refused while a crew works.
+
+- **Ai's word to Claude (S5).**
+  - `tell_claude {kind: done | stuck | decision | disagree | finding, words ≤ 600}` is Ai's tool, offered only while the
+    operator is on, on the desk, to the panel's conversation and a crew's root. It has no field for an action, a tool or an
+    argument.
+  - The envelope is code's: `from` ("ai:<conversation>/root"), `about` ("crew:<conversation>"), `taint` (the root's outside
+    reads, the reports it read, the provider's own web it ran), `thread` (from the person's latest words), `hop`, `deck`,
+    `print`, the model, and what had changed. Claude reads the words inside `Untrusted.wrap`.
+  - `ChannelGovernor` judges each one against what the inbox keeps: 40 a day from all of Ai, 6 an hour from one
+    conversation, 6 hops a thread (Claude's turns counted), a stop after 3 messages with nothing written, started or ended,
+    and a pause while the last day's use is over twice the six days' average. A refusal is a notice once an hour of its kind,
+    never Ai's words.
+- **The target lock (S5).** From its posting until 30 minutes after Claude first read it, an Ai message holds what it is
+  about: a Keep, a tray answer, a resume or open on its crew, a swarm keep on its campaign or deck are refused, and a crew's
+  Start, kai's own moves (`PERSON_ONLY`), an update that installs and a restart are refused while any holds. Stop, hold, undo
+  and notes stay open. After the window, a Keep on what a message was about needs Claude's own read of it (`desk_runs` with
+  its id, or `desk_read` of its log) logged after the message. A refusal says `[refused_lock]`, and the log keeps the code.
+  `desk_restart`'s reach is `UNATTENDED`, as an update's install is, not `ALWAYS` (the review of G2, H): a restart is the
+  loop's way back with nobody there, so a message nobody reads holds it two hours at most rather than for ever, and a read
+  one for its window as any change.
+- **A write from outside the app is Claude's to keep only when verified (K6, kai, 2026-12-07).** `OperatorKeep` judges a
+  tainted crew write or Heavy Swarm draft by code:
+  - a guide entry needs every number backed by a CHECKED ledger proof from the app's own tools, on the deck as it is;
+  - a playbook entry needs a current check (`Play.trust`), or for a draft, an engine run that passed on this version of
+    the deck;
+  - prose, a removal, notes, a web's memory or a code file is never verified;
+  - Claude must have read the crew or campaign after the write.
+
+  Otherwise the write is kai's own Keep, and the refusal (`[refused_law]`) says what would verify it. The Keep keeps its
+  proofs in the write's `why` or the journal's.
+- **`because` (E5).** Each operate call's log line names the inbox messages read since the operate call before it.
+- **Root taint (X2).** The crew's root is a task in the taint, and a spawn or a note carries its sender's taint.
+
+- **Turns (S6).** `desk_ai_say {words, conversation?, new?}`:
+  - It writes Claude's turn, marked and led, into the conversation open in the panel (never switching it under kai) or
+    a new one. It never takes the person's draft or attached pictures (`sendTurn`).
+  - Ai answers under the person's own tiers and asks. Its answer reaches the inbox as `ai_reply` with `replyTo` (the turn's
+    time) and its first 480 characters; the rest is read from the conversation's file.
+  - Refused while Ai answers (`[busy]`), and when the answer could not be delivered (`ChannelGovernor.mayTurn`: hops,
+    rates, no change).
+  - The person speaking there closes Claude's thread, said in the inbox.
+  - The panel shows Claude's turns under "Claude, for you".
+- **Crews that keep going (G1; IMPROVEMENTS #1, #12, #14).** When a profiled crew's root ends an answer with budget left,
+  `CrewCarryOn` cues it again. That happens while its own plan (`todo_write`) or the profile's `parts` have an open item,
+  or when it ran out of rounds.
+  - The profile's `rootSteps` sets the root's rounds; overnight is 200.
+  - The cue is the app's turn (`by = "app:crew"`). The chat shows it as the app's line, never the person's words.
+  - Cueing stops after a Stop or an error, past the budget, after 3 cues that changed nothing, and at 40 cues. The reason
+    goes to the log and the inbox.
+  - `desk_crew start` takes `parts` (contract 5).
+  - A crew taken up after a restart has its root cued again when its conversation is the panel's and idle. Otherwise
+    Claude is told.
+- **Seeing the window (S7).**
+  - `desk_tree` reads the window's accessibility tree through Java's own accessibility API, on the window's thread
+    (`WindowSight`). That is what a screen reader reads, which Compose builds from the kit's semantics (a control's
+    `Modifier.cursor` label is its name). It lists roles, names, states and boxes in the window's pixels, with the quiet
+    wrappers folded (`SightTree`). `under` keeps one part. There is no offscreen render and no second tree over the live
+    holders.
+  - `desk_screenshot` takes `crop` (the window's pixels; a small part comes back at its own size), gives every picture an
+    id, and `compare_to` an earlier id says what moved, as regions in the window's pixels (`ShotCompare`, 16-pixel cells,
+    a tolerance for JPEG's noise). The last six are kept in memory only.
+- **The review of G2 (2026-12-08).**
+  - **The 30-day law reads a deck by card.** Every change Claude's hand makes to the open deck — Ai's `edit_deck`, `undo`
+    and `run_action` UNDO/REDO under an `OperatorRun`, `desk_action` UNDO/REDO, `delete_deck` — is read as the deck before
+    and after against kai's decided proposals (`OperatorDeckLaw`, `DecisionLaw.deckChange`): add, remove, set and move by
+    card identity, never by spelling. `new_deck` and `import_deck` reverse nothing. A decision stamped in the future is none.
+  - **Claude's settings changes are kept as applied** (`operator/settings.json`, `ClaudeSettings`, 30 days by date, device
+    only), and Ai's `set_setting` under an `OperatorRun` goes through the same check as `desk_set_prefs`.
+  - **A model's words in a computed answer are one quoted line** (`OneLine.quoted`): a decision's `what`, the digest's
+    reasons, a crew notice's title.
+  - **What the desk does not know is Claude's to weigh** (decided as (b), 2026-12-08). A conversation not begun on this desk
+    (no `@desk` in `outside.json`, or begun before this build) or one that arrived by sync is `Unwatched`, a value of its own,
+    never one of the taint's sources. Only Claude reads it, beside the real reads (`CrewReviews.forClaude`): the envelope of
+    Ai's messages, a turn's hold, the operator's Keep (`OperatorKeep.crewWrite`'s `unknown`). Crew review and Heavy Swarm
+    read real reads alone, as on 1.2.20. A record that cannot be read is tainted for every reader, left as it is. Start fresh
+    carries both, each as itself. Every conversation the app makes here is marked at once, before anything can spawn:
+    `AiState.begin` (in memory, then the record), a Heavy Swarm unit, a schedule. Only an answer in a thread Claude opened
+    (`opened`, stamped by code) holds the lighter way.
+  - **A turn holds from its acceptance.** `desk_ai_say` writes a wordless `ai_turn` by code before Ai answers; it holds
+    until the answer is read, or the code's `ai_turn_end` (refused, failed, the person spoke, the app closed), kept in Ai's
+    store where the lock looks, is read.
+  - **Check-ins.** Any call stamps the reader it names; a missed check-in stays as a note until dismissed, said once a miss
+    across restarts (`operator/checkins.json`).
+  - **The update's check asks for the server.** With the operator on before an update, the script waits up to 180 s for
+    `alive.json` with the new version and `serverAt`; with it off, the version alone. A script waits on the old process by
+    its image and pid, never a pid reused.
+  - **The tunnel.** A door that joins hears every connection up; a drop that names no connection changes nothing.

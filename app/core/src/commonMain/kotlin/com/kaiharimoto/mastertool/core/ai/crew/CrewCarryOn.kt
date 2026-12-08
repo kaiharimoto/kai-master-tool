@@ -1,0 +1,98 @@
+package com.kaiharimoto.mastertool.core.ai.crew
+
+/**
+ * A crew that keeps going until its work is done, not until its root says so (`docs/operator/REDTEAM.md` G1;
+ * IMPROVEMENTS #1, #12, #14). When a profiled crew's root ends an answer with budget left, the supervisor — the app's code —
+ * decides whether to cue it again: when it ran out of rounds mid-work (#12), or when its own plan (`todo_write`) or the
+ * profile's parts still have something open (#1). The cue is the app's words, marked as the app's ([BY]), never the person's.
+ *
+ * Bounded (AUTONOMY A6): never after the person's Stop or an error; never past the budget; a stop after [NO_CHANGE] cues in
+ * a row that changed nothing (no write, no agent started or ended); and at most [CUES_MAX] cues a run. A part is done only
+ * when the plan marks it [x]: the model saying "done" elsewhere changes nothing, and marking one done can only end a run
+ * sooner. Pure.
+ */
+object CrewCarryOn {
+    /** [com.kaiharimoto.mastertool.core.ai.ChatTurn.by] for the supervisor's cue: the app's words, never the person's. */
+    const val BY = "app:crew"
+
+    /** At the front of the cue: who speaks, for the model and for an older build that does not know [BY]. */
+    const val LEAD = "The app (the crew's supervisor): "
+
+    const val NO_CHANGE = 3
+    const val CUES_MAX = 40
+
+    // Why a root's run ended, as its crew's log keeps it (the coordinator, G1): each a sentence, read by kai and by Claude.
+    const val DONE = "its work is done: every part and item of its plan is marked done"
+    const val STOPPED = "the person stopped it"
+    const val FAILED = "its answer ended in an error"
+    const val SPENT = "its budget is spent"
+
+    /** What the supervisor remembers of a run's cues: how many, and the work counted at the last one. */
+    data class Memo(val cues: Int = 0, val unchanged: Int = 0, val changes: Long = -1)
+
+    sealed interface Next {
+        /**
+         * Let the run end; [why] says why it ended short when it did (said to Claude as a notice), null when it did not;
+         * [reason] is why it ended, always, as the crew's log keeps it ([CrewEntry.why]).
+         */
+        data class End(val why: String? = null, val reason: String = DONE) : Next
+
+        /** Cue the root again with [words]. */
+        data class Cue(val words: String, val memo: Memo) : Next
+    }
+
+    /**
+     * What follows a root's answer. [plan] is the root's own checklist as it last sent it ("[ ] …", "[>] …", "[x] …");
+     * [parts] the profile's; [changes] the work counted now (writes, agents started and ended).
+     */
+    fun next(
+        parts: List<String>,
+        plan: List<String>,
+        outOfSteps: Boolean,
+        budgetLeft: Boolean,
+        stopped: Boolean,
+        failed: Boolean,
+        changes: Long,
+        memo: Memo,
+    ): Next {
+        if (stopped) return Next.End(reason = STOPPED)
+        if (failed) return Next.End(reason = FAILED)
+        if (!budgetLeft) return Next.End(reason = SPENT)
+        val open = open(parts, plan)
+        if (!outOfSteps && open.isEmpty()) return Next.End()
+        // A strict rise over the last cue (the second review, L9): an undo and a write back again are no change.
+        val unchanged = if (changes <= memo.changes) memo.unchanged + 1 else 0
+        if (unchanged >= NO_CHANGE) {
+            val why = "the supervisor stopped cueing: $NO_CHANGE cues in a row changed nothing" + if (outOfSteps) " (out of rounds)" else ""
+            return Next.End(why, why)
+        }
+        if (memo.cues >= CUES_MAX) "the supervisor stopped cueing after $CUES_MAX cues".let { return Next.End(it, it) }
+        // The most it has been: an undo and the same write again never count as a rise.
+        val next = Memo(memo.cues + 1, unchanged, maxOf(memo.changes, changes))
+        val todo = open.take(3).joinToString("; ")
+        val words = when {
+            outOfSteps -> "You ran out of rounds mid-work and the crew's budget is not spent: carry on where you were." +
+                if (open.isNotEmpty()) " Still open: $todo." else ""
+            else -> "Not done yet — still open: $todo. Carry on, and mark each part [x] in your plan (todo_write) once it is done."
+        }
+        return Next.Cue(lead(words), next)
+    }
+
+    /** The profile's parts not marked done in [plan], then the plan's own open items, each once. */
+    fun open(parts: List<String>, plan: List<String>): List<String> {
+        val done = plan.filter { done(it) }.map { body(it).lowercase() }
+        val partsOpen = parts.map { it.trim() }.filter { it.isNotEmpty() }.filter { p -> done.none { d -> p.lowercase() in d } }
+        val planOpen = plan.filter { !done(it) }.map { body(it) }.filter { it.isNotEmpty() }
+        return (partsOpen + planOpen).distinctBy { it.lowercase() }
+    }
+
+    /** The plan a run begins with when its profile has parts: each part to do. */
+    fun seed(parts: List<String>): List<String> = parts.map { it.trim() }.filter { it.isNotEmpty() }.map { "[ ] $it" }
+
+    private fun done(item: String): Boolean = item.trimStart().let { it.startsWith("[x]", ignoreCase = true) }
+
+    private fun body(item: String): String = item.trim().removePrefix("[ ]").removePrefix("[>]").removePrefix("[x]").removePrefix("[X]").trim()
+
+    /** [words] as the cue is kept: led by [LEAD], once. */
+    fun lead(words: String): String = if (words.startsWith(LEAD)) words else LEAD + words
+}

@@ -102,6 +102,7 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
     var note by remember { mutableStateOf("") }
     // Playback: a step every 700 ms at 1×, either way, stopping at the end it is playing toward.
     LaunchedEffect(replay.playing, replay.speed) {
+        // not ambient: replay playback, a step each 700 ms at 1x, while the person plays it
         while (duels.replay?.playing?.let { it != 0 } == true) {
             delay((700f / replay.speed).toLong())
             if (!duels.tick()) break

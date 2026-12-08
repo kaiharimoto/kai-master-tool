@@ -6,6 +6,9 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
 import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,5 +103,27 @@ class BookProseTest {
         assertTrue(r.ok, r.message)
         assertTrue("Style measures" in r.message, r.message)
         if (BookStyle.measure(paragraphs) != null) assertTrue("style v${BookStyle.version}" in r.message, r.message)
+    }
+
+    @Test
+    fun throughTheToolAPassNamesTheBaseItsReadGave() {
+        // REDTEAM S3 on main: a whole chapter is rewritten only from a read to its end. The prose pass rewrites a whole
+        // chapter's words, so it names the base too.
+        val reworded = withMechanism("Each trap that resolves brings the next: [[Lady Labrynth of the Silver Castle]] sets one from the Deck whenever a Normal Trap leaves the field.")
+        fun call(base: String?) = ReaderGuideTool.run(
+            book,
+            JsonObject(buildMap {
+                put("action", JsonPrimitive("revise_prose"))
+                put("chapter", json(reworded))
+                if (base != null) put("base", JsonPrimitive(base))
+            }),
+            ctx,
+        )
+        val none = call(null)
+        assertFalse(none.ok)
+        assertTrue("base" in none.message, none.message)
+        assertFalse(call("0000000000000000").ok)
+        val kept = call(GuidePages.stamp(chapter))
+        assertTrue(kept.ok, kept.message)
     }
 }

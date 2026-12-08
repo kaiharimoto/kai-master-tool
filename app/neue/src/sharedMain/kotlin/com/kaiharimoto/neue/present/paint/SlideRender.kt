@@ -67,6 +67,7 @@ class SlideShot internal constructor(internal val layer: GraphicsLayer) {
     suspend fun capture(timeoutMs: Long = 10_000, settleMs: Long = 300): ImageBitmap {
         val start = withFrameMillis { it }
         var readySince = -1L
+        // not ambient: a slide drawn to a picture, bounded by timeoutMs
         while (true) {
             val now = withFrameMillis { it }
             val ready = drawnFor != null && drawnFor === wanted && waits.pending == 0 && picturesReady()

@@ -146,6 +146,13 @@ data class ChatTurn(
     val reasoning: String? = null,
     /** Keys the provider put on the message beyond the standard ones, sent back verbatim to it alone. */
     val extra: JsonObject? = null,
+    /**
+     * Who spoke a user turn when it was not the person (`docs/operator/REDTEAM.md`, S1): [OperatorWords.BY] for Claude at the
+     * desk, working for the person from outside the app. Empty for the person, and for every turn written before this build.
+     * Such a turn's words are never [personWords]: never "the person said", never evidence. Never written when empty, and an
+     * older build ignores the key (its words then carry [OperatorWords.LEAD], so any reader still sees who spoke).
+     */
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val by: String = "",
 ) {
     /** The words of the turn, context and tool traffic left out. */
     val text: String get() = parts.filterIsInstance<Part.Text>().joinToString("\n\n") { it.text }
@@ -164,9 +171,9 @@ data class ChatTurn(
      * stripped). Context, tool answers and Ai's words are never here. The one reader of "what the person said" in a turn.
      */
     val personWords: List<String>
-        get() = if (role != Role.USER) emptyList() else parts.flatMap { p ->
+        get() = if (role != Role.USER || by.isNotEmpty()) emptyList() else parts.flatMap { p ->
             when (p) {
-                is Part.Text -> listOf(QueuedWords.of(p) ?: p.text)
+                is Part.Text -> if (OperatorWords.isLed(p.text)) emptyList() else listOf(QueuedWords.of(p) ?: p.text)
                 is Part.ToolResult -> p.queued
                 else -> emptyList()
             }

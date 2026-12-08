@@ -508,6 +508,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
         manifest(slug) ?: error("There is no app “$slug”.")
         val h = host(slug)
         val deadline = System.currentTimeMillis() + AppLimits.INIT_MS + AppLimits.VIEW_MS + 2_000
+        // not ambient: Ai's call waiting for the app to start, bounded by its deadline; it draws nothing
         while (h.code == null && !h.missing && h.failure == null && System.currentTimeMillis() < deadline) delay(20)
         if (h.missing) error("There is no app “$slug”.")
         h.failure?.takeIf { h.code == null || h.tree == null }?.let { error("The app could not start: ${it.words}") }
@@ -515,6 +516,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
         val failedBefore = h.failure
         send(h, id, type, value, WorldEvent.AI)
         val until = System.currentTimeMillis() + AppLimits.ON_MS + AppLimits.VIEW_MS + 2_000
+        // not ambient: Ai's press waiting for the app's answer, bounded by its deadline; it draws nothing
         while ((!h.idle || h.answered == before && h.failure === failedBefore) && System.currentTimeMillis() < until) delay(20)
         h.failure?.takeIf { it !== failedBefore }?.let { return@runCatching "It went wrong: ${it.words}. The state is as it was before the call that failed." }
         "Pressed. The screen now:\n" + (h.tree?.let { UiWords.describe(it.root) } ?: "(nothing drawn yet)")
@@ -524,6 +526,7 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
     suspend fun screenNow(slug: String): String {
         val h = host(slug)
         val until = System.currentTimeMillis() + AppLimits.INIT_MS + AppLimits.VIEW_MS + 3_000
+        // not ambient: Ai's look waiting for the app's first screen, bounded by its deadline; it draws nothing
         while (h.tree == null && h.failure == null && !h.missing && System.currentTimeMillis() < until) delay(20)
         return when {
             h.missing -> "There is no app “$slug”."

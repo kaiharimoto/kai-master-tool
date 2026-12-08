@@ -425,6 +425,7 @@ class CourseStudies(private val ai: AiState) {
     }
 
     private suspend fun loop(id: String) {
+        // not ambient: off the frame thread: a course study's loop, waiting out the time to try again
         while (true) {
             // A course begun before 1.1.43 draws its exam once, from the replays it has not studied.
             val course = load(id)?.let { c -> if (c.examDrawn) c else c.drawExam(studiedIds(c)).also(::save) } ?: return
@@ -636,6 +637,7 @@ class CourseStudies(private val ai: AiState) {
             val limit = System.currentTimeMillis() + (seconds / WATCH_RATE * 1000).toLong() + 60_000
             var lastShot = 0L
             var still = System.currentTimeMillis()
+            // not ambient: a chapter's video watched in the study's browser, bounded by its length and a stall
             while (System.currentTimeMillis() < limit) {
                 val now = s.video() ?: break
                 if (now.ended) { ended = true; break }

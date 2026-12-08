@@ -2,6 +2,8 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.MacInstall
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.neue.operator.DeskLaunch
 import java.io.File
 import java.net.ProxySelector
 import java.net.URI
@@ -56,15 +58,13 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
     DesktopOs.WINDOWS -> {
         // The launcher that started this process is the one the new build replaces.
         val exe = ProcessHandle.current().info().command().orElse(null)
+            ?.takeIf { it.endsWith(".exe", ignoreCase = true) && !it.contains("java", ignoreCase = true) }
+        // The script waits for this process to end before it installs (the review of R9): the build it starts must find the
+        // data folder's lock free, and the installer the files no longer in use.
         val script = File(installer.parentFile, "neue-update.cmd")
+        // The keeper is held off meanwhile (the quit file, Unattended.HOLD), and a hung old process is ended after a minute.
         script.writeText(
-            buildString {
-                appendLine("@echo off")
-                appendLine("start \"\" /wait msiexec /i \"${installer.absolutePath}\" /passive /norestart")
-                if (exe != null && exe.endsWith(".exe", ignoreCase = true) && !exe.contains("java", ignoreCase = true)) {
-                    appendLine("start \"\" \"$exe\"")
-                }
-            },
+            Unattended.windowsManual(installer.absolutePath, exe, ProcessHandle.current().pid(), DeskLaunch.updateLog().absolutePath, DeskLaunch.quitPath()),
         )
         ProcessBuilder("cmd", "/c", script.absolutePath).start()
         exitProcess(0)
@@ -84,6 +84,7 @@ internal actual fun handOffInstaller(installer: File): String? = when (Platform.
                     bundle = bundle,
                     pid = ProcessHandle.current().pid(),
                     log = File(installer.parentFile, "neue-update.log").absolutePath,
+                    quit = DeskLaunch.quitPath(),
                 ),
             )
             script.setExecutable(true)

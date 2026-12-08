@@ -64,7 +64,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 
     private suspend fun stored(id: String): StoredDeck? = h.deps.deckRepository.byId(id)
 
-    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, currentCoroutineContext()[CrewRun]?.evidence?.invoke())
+    suspend fun run(name: String, i: JsonObject, study: StudyRun? = null): MetaAnswer? = runWith(name, i, study, ownProofTurns())
 
     /** [agent]: an agent's own transcript, whose numbers are its own — never the panel's conversation (the review of 7e31419e). */
     private fun said(study: StudyRun?, agent: List<ChatTurn>?): List<ChatTurn> = study?.evidence() ?: agent ?: ai.session?.turns.orEmpty()
@@ -401,6 +401,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val summary = when (ToolArgs.string(i, "action")) {
             "write_chapter" -> "Wrote a chapter of the guide"
             "revise_prose" -> "Reworded a chapter of the guide"
+            "replace_block" -> "Fixed a block of the guide"
             "set_outline" -> "Planned the guide's chapters"
             "set_front" -> "Set the guide's front"
             "facts" -> "Read the deck's numbers"
@@ -455,7 +456,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
 }
 
 /** `reader_guide`'s actions that write the book. */
-private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "remove_chapter", "revise_prose")
+private val BOOK_WRITES = setOf("set_outline", "set_front", "write_chapter", "replace_block", "remove_chapter", "revise_prose")
 
 /**
  * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last

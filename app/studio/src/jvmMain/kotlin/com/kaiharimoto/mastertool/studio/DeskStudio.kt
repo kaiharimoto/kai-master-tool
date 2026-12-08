@@ -26,7 +26,8 @@ import kotlinx.coroutines.swing.Swing
  * - `working`: Ai at work — a run in the Terminal, then a file typed into the Editor; the Terminal recedes. With
  *   `--world-avatar=icon|travel|caret|terminal|home` the avatar is frozen on its way (`--world-avatar-t=0.5` of a hop
  *   from home to the Editor's icon by default), as the frame clock is advanced by hand. With
- *   `--world-status=writing|running|instrument|reading|thinking|pleased|worried|waiting` the avatar stands where that
+ *   `--world-status=writing|running|instrument|reading|thinking|pleased|worried|waiting` (`--world-turn-clock=off`: the taskbar
+ *   without the turn's seconds, for the rest measure) the avatar stands where that
  *   work is and wears its status (§5.7): its plate, its face, its sign, and the waiting ring;
  * - `launcher`, `notices`, `switcher`: the launcher open, a toast and the tray's count, the strip of windows.
  */
@@ -143,6 +144,16 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
                 }
                 // The pulse at its widest, so the picture shows the ring breathed out.
                 if (posed == "waiting") Thread.sleep(AvatarStatus.BREATH_MS / 2)
+                // --world-turn-clock=off: the taskbar's clock without the turn's seconds and the typing done, so the rest measure
+                // reads the ring alone (docs/PERFORMANCE.md §2.2); the turn's seconds are content, a frame a second while a turn
+                // lasts, and the typing runs to its end.
+                if (map["world-turn-clock"] == "off") {
+                    // And the code Ai is typing put in whole (the editor's Skip): content that runs to its end, not the ring.
+                    world.skipTyping = true
+                    @Suppress("UNCHECKED_CAST")
+                    val since = desk.javaClass.getDeclaredField("turnSince\$delegate").apply { isAccessible = true }.get(desk) as androidx.compose.runtime.MutableState<Long>
+                    since.value = 0L
+                }
             }
             clock.run(6)
             println("[neue-studio] caret: ${avatar.targets.rect(BuiltInApp.EDITOR.id, Anchor.CARET)} body ${avatar.targets.rect(BuiltInApp.EDITOR.id, Anchor.BODY)} typed ${world.editorText.length} typing ${world.typing} density ${desk.density} origin ${desk.origin}")

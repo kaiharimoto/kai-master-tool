@@ -234,6 +234,43 @@ class BanlistsTest {
     private val lookup: (String) -> Card? = { byName[TextMatching.normalize(it)] }
     private val byId: (CardId) -> Card? = { id -> pool.firstOrNull { id in it.passcodes } }
 
+    /**
+     * A card the pool names another way is reached through the lookup on every list, as the history always read it, now
+     * from each list's names resolved once (F2): held to the old reading, list by list, asked twice.
+     */
+    @Test
+    fun aCardReachedThroughThePoolReadsAsItAlwaysDid() {
+        val h = BanlistHistory(Format.TCG, tcg)
+        val renamed = maxx.copy(name = "Maxx C, as the pool spells it")
+        val alt = renamed.copy(id = CardId(23434539), alternateIds = listOf(maxx.id))
+        val reach: (String) -> Card? = { n -> if (TextMatching.normalize(n) == TextMatching.normalize(maxx.name)) renamed else lookup(n) }
+        fun oldStatus(list: LimitationList, card: Card): BanStatus {
+            if (list.names(card.name)) return list.statusOf(card.name)
+            for ((name, st) in list.statuses) {
+                val c = reach(name) ?: continue
+                if (c.id == card.id || card.id in c.passcodes) return st
+            }
+            return BanStatus.UNLIMITED
+        }
+        fun oldNamed(list: LimitationList, card: Card): Boolean =
+            list.names(card.name) || list.statuses.keys.any { n -> reach(n)?.let { c -> c.id == card.id || card.id in c.passcodes } == true }
+        for (card in pool + renamed + alt) repeat(2) {
+            for (list in h.lists) assertEquals(oldStatus(h.asOf(list.start)!!, card), h.statusOf(card, list.start, reach), "${card.name} on ${list.title}")
+            val first = h.lists.indexOfFirst { oldNamed(it, card) }
+            val spells = h.historyOf(card, reach)
+            if (first < 0) {
+                assertTrue(spells.isEmpty(), card.name)
+            } else {
+                assertEquals(h.lists[first].start, spells.first().from, card.name)
+                assertEquals(oldStatus(h.lists.last(), card), spells.last().status, card.name)
+                assertEquals(h.lists.size - first, spells.sumOf { it.lists.size }, card.name)
+            }
+        }
+        assertEquals(BanStatus.FORBIDDEN, h.statusOf(renamed, "2025-05-01", reach))
+        assertEquals(BanStatus.FORBIDDEN, h.statusOf(alt, "2025-05-01", reach), "a printing of it too")
+        assertEquals("2020-04-01", h.historyOf(renamed, reach).first().from)
+    }
+
     @Test
     fun aListMatchedToThePoolKeepsWhatItCouldNotMatch() {
         val m = april2025.match(lookup)

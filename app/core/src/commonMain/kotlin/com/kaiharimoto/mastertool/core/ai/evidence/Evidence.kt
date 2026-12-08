@@ -59,7 +59,21 @@ object Evidence {
     )
 
     /** Whether [s] is someone else's words read from outside: a number it holds is theirs to vouch for. */
-    fun quoted(s: Source): Boolean = s.tool in QUOTED_TOOLS
+    fun quoted(s: Source): Boolean = s.tool in QUOTED_TOOLS || scripted(s)
+
+    /**
+     * A script Ai wrote and ran free in a World (`docs/operator/REDTEAM.md` X5): its output is Ai's own code's say-so — a
+     * `print("96.0%")` vouched as a deck tool before. A number found only there is a tier, never a check: written "(per a
+     * World script)" and kept as [Proven.Status.QUOTED]. The app's instruments (`world_tool`, `run_instrument`) and Ai's
+     * admitted packages (`code_run`) stay proofs.
+     */
+    val SCRIPT_TOOLS = setOf("world_run")
+
+    /** Whether [s] is a free World script's output ([SCRIPT_TOOLS]). */
+    fun scripted(s: Source): Boolean = s.tool in SCRIPT_TOOLS
+
+    /** How an entry names a World script as the source of its number. */
+    const val PER_SCRIPT = "(per a World script)"
 
     /**
      * The guide as it was before a write, as a source of the numbers the new entries keep from it (passed by the guide's
@@ -296,8 +310,13 @@ object Evidence {
     private fun refusedQuoted(proofs: List<Proof>): String {
         val outside = proofs.filter { it.tool in QUOTED_TOOLS }.map { it.tool }.distinct()
         val back = proofs.filter { it.tool in REREAD_TOOLS || it.tool == CARRIED }.map { it.tool }.distinct()
+        val script = proofs.filter { it.tool in SCRIPT_TOOLS }.map { it.tool }.distinct()
         val why = listOfNotNull(
             outside.takeIf { it.isNotEmpty() }?.let { it.joinToString() + " only read that number in someone else's words — it is their claim, not a check of ours" },
+            script.takeIf { it.isNotEmpty() }?.let {
+                it.joinToString() + " only printed that number from a script written in a World — the app has not checked it; " +
+                    "write it “$PER_SCRIPT”, or compute it with an instrument (world_tool, run_instrument) or hand_odds"
+            },
             back.takeIf { it.isNotEmpty() }?.let {
                 it.joinToString() + " only read that number back from what was written before — " +
                     "a number of the guide's own that no check of ours computed, or someone else's written down"

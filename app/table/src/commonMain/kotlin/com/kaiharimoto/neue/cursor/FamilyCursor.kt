@@ -400,21 +400,32 @@ fun CursorLayer(cursor: FamilyCursor, modifier: Modifier = Modifier) {
     val captionText = remember { CaptionText() }
 
     // A frame clock only while something is moving on its own: a snap, a caption
-    // fading, or busy. Following the pointer needs none — every move redraws.
+    // fading, or busy. Following the pointer needs none — every move redraws. Never while
+    // the pointer is out of the window: nothing of the cursor is drawn then, and a snap the
+    // pointer left the window in the middle of asked for every frame until it came back
+    // (kai's PC, 1.2.20: every vsync for half an hour, minimised too; docs/PERFORMANCE.md §2.2b).
     var now by remember { mutableLongStateOf(0L) }
     LaunchedEffect(cursor) {
-        snapshotFlow { motion.animating || cursor.busy != null }.collect { running ->
-            while (running && (motion.animating || cursor.busy != null)) {
+        snapshotFlow { cursor.position != null && (motion.animating || cursor.busy != null) }.collect { running ->
+            // not ambient: frames only while the cursor snaps, a caption fades, or an update or export runs, the pointer in the window
+            while (running && cursor.position != null && (motion.animating || cursor.busy != null)) {
                 withFrameNanos { now = it / 1_000_000 }
+                // The clock's own end: the motion settles by its timestamps here as well as in the draw, so a draw that stops
+                // happening can never strand it (the coordinator's rule after 1.2.20).
+                motion.settleNow()
             }
         }
     }
 
     Canvas(modifier.fillMaxSize()) {
         now // read, so the clock redraws the layer
-        val at = cursor.position ?: return@Canvas
+        val at = cursor.position
         val (mode, hook) = cursor.resolve()
-        if (mode == CursorMode.NATIVE) return@Canvas
+        // Nothing of the family cursor is drawn: nothing of it is moving either (its motion settles only as it is drawn).
+        if (at == null || mode == CursorMode.NATIVE) {
+            motion.rest()
+            return@Canvas
+        }
         // The spec's numbers are CSS pixels, which are dp here: everything is worked in dp and drawn at × density.
         val target = hook?.target()?.let { t ->
             val b = t.bounds
@@ -631,6 +642,14 @@ private class CursorMotion {
         val to = if (captionOn) 1f else 0f
         return captionFrom + (to - captionFrom) * CropCaption.ease(t)
     }
+
+    /** Nothing of the cursor is drawn (the pointer out of the window, or the system's own in its place): nothing is moving. */
+    fun rest() {
+        if (animating) animating = false
+    }
+
+    /** Settled by the clock alone, as the draw settles it: what the frame loop reads to end. */
+    fun settleNow() = settle(CursorClock.millis())
 
     private fun settle(now: Long) {
         val moving = ticking || now - snapAt < CropCaption.SNAP_MS + 20 || now - armAt < CropCaption.SNAP_MS + 20 || now - captionAt < CropCaption.FADE_MS + 20

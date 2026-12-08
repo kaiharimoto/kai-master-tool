@@ -163,19 +163,57 @@ object BookWriter {
     }
 
     /**
-     * A chapter as JSON, to rewrite. With [forProse] (the prose pass's read), the style it writes to follows the chapter —
-     * Ai's one style ([BookStyle.full]), never a second text — and how its words measure now.
+     * A page of the chapter (`GuidePages`, REDTEAM S3): whole blocks from [from], never cut; the last page gives `base`, the
+     * stamp a whole rewrite of it names. With [forProse] (the prose pass's read), the last page is followed by what to do
+     * and the style it writes to — Ai's one style ([BookStyle.full]), never a second text.
      */
-    fun readChapter(book: GuideBook, id: String, forProse: Boolean = false): Result {
-        val c = book.chapters.firstOrNull { it.id == id || it.title.equals(id, ignoreCase = true) } ?: return Result(book, "No chapter $id. ${outline(book)}", false)
-        val json = GuideBook.json.encodeToString(GuideBook.Chapter.serializer(), c)
-        if (!forProse) return Result(book, json)
+    fun readChapter(book: GuideBook, id: String, from: Int = 0, forProse: Boolean = false): Result {
+        val c = GuidePages.find(book, id) ?: return Result(book, "No chapter $id. ${outline(book)}", false)
+        val page = GuidePages.json(c, from)
+        if (!forProse || page.next != null) return Result(book, page.text)
         val style = BookStyle.full()
         return Result(
             book,
-            json + "\n\nRewrite its words for how they read, then revise_prose with the whole chapter: every block, id, number, card, " +
-                "reference and quote as it is here." + (if (style.isBlank()) "" else "\n\nThe style (v${BookStyle.version}):\n$style"),
+            page.text + "\n\nRewrite its words for how they read, then revise_prose with the whole chapter (every page's sections, " +
+                "joined) and this base: every block, id, number, card, reference and quote as it is here." +
+                (if (style.isBlank()) "" else "\n\nThe style (v${BookStyle.version}):\n$style"),
         )
+    }
+
+    /**
+     * Why writing [chapter] over the stored one needs reading first, or null (REDTEAM S3, IMPROVEMENTS #17): a written
+     * chapter is replaced whole only by a writer that read it to its end — the stamp its last page gave, as [base] — so a
+     * rewrite is never made from a read that stopped short, nor over a chapter that changed since.
+     */
+    fun baseRefusal(book: GuideBook, chapter: JsonElement?, base: String?): String? {
+        val o = chapter as? JsonObject ?: return null
+        val id = o["id"]?.jsonPrimitive?.content.orEmpty()
+        val title = o["title"]?.jsonPrimitive?.content.orEmpty()
+        val had = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
+            ?.takeIf { it.written } ?: return null
+        val now = GuidePages.stamp(had)
+        return when {
+            base.isNullOrBlank() -> "Not kept: \"${had.title}\" is written, and a whole rewrite names the base its read's last page gave. " +
+                "read_chapter ${had.id} to its end (from=next_from until a page gives base), then write it again with base — " +
+                "or fix one block with replace_block."
+            base.trim() != now -> "Not kept: \"${had.title}\" changed since that read (its base is no longer $base). Read it again to its end, then write."
+            else -> null
+        }
+    }
+
+    /** One block of a chapter replaced (REDTEAM S3): checked as a chapter write is, every other block as it was. */
+    fun replaceBlock(book: GuideBook, chapterId: String, blockId: String, with: JsonElement?, ctx: Context): Result {
+        val c = GuidePages.find(book, chapterId) ?: return Result(book, "No chapter $chapterId.", false)
+        val block = runCatching { GuideBook.json.decodeFromJsonElement(Block.serializer(), with as? JsonObject ?: error("with must be a block object")) }.getOrElse {
+            return Result(book, "The block did not read: ${it.message?.take(300)}. It needs \"type\": one of ${TYPES.joinToString()}.", false)
+        }
+        val (next, words) = GuidePages.replaceBlock(c, blockId, block)
+        next ?: return Result(book, words, false)
+        // A block of the textbook's kinds is refused on a build that would drop it, as a whole chapter is (versionGuard).
+        val problems = versionGuard(next, ctx) + check(next, ctx)
+        if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and replace it again:\n" + problems.joinToString("\n") { "- $it" }, false)
+        val kept = canonical(next, ctx).copy(id = c.id, deckPrint = ctx.deckPrint, notesHash = ctx.notesHash)
+        return Result(book.copy(chapters = book.chapters.map { if (it === c) kept else it }, updatedAt = ctx.now).withIds(), words + mismatch(book, ctx))
     }
 
     fun removeChapter(book: GuideBook, id: String): Result {
