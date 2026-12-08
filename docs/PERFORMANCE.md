@@ -583,6 +583,17 @@ kai-crews-chessy-builder; three crews of four legs each; `gc` on; read from the 
   953, 945 against 876, 965, 1,014, 926). In this run the forced collection after crew 3 gave back only 8 MB (953 → 945),
   because collections during the crew had already freed most of it.
 
+**The give-back, built behind a switch** (the lead's go of 2026-12-08, on kai's handing over; measuring only until its soak
+says so). `perf/RestGiveBack.kt` (desktop) waits for Ambient's rest. Once the rest has held two minutes
+(`RestGiveBackPlan.HOLD_MS`), it sets the JVM's own `MinHeapFreeRatio` 10, `MaxHeapFreeRatio` 30 and `G1PeriodicGCInterval`
+five minutes through `HotSpotDiagnosticMXBean`, in the order the JVM accepts (`RestGiveBackPlan.steps`, held by
+`RestGiveBackPlanTest` over every pair of settings). On the next input it puts back what the JVM started with. G1 alone. It
+is on only with `-Dneue.restGiveBack=true` (the soak's `"giveBack"`), and says each change in the log ("rest give-back: at
+rest … / awake, as started"). The soak's `"wake"` reads the rest, then wakes the app with one more crew and says the first
+minute's cost: its frames' drawing (`WindowFrames.drawingSince`: Compose's own work and the recording, not the GPU's) and the
+collections in it. The lead's rule for shipping it: on by default at a checkpoint, with a preference to turn it off, only if
+private bytes come back at rest with no frame-time cost on waking and the same pixels.
+
 **What the soak adds** (measuring only; built 2026-12-08 on the orchestrator's word, the give-back variant left to kai):
 - **A crew is counted as a crew** (`perf/SoakCrews.kt`): it is over when its crew is (`CrewSnapshot.over`, or a limit), each
   leg's end and the crew's are said with the crew's id ("soak: crew 1 leg 2 ended · crew <id> · …", "soak: crew 1 ended ·

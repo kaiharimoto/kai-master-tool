@@ -71,7 +71,7 @@ def main(argv):
     crews = []
     for log in sorted(soak.glob("neue*.log")):
         for line in log.read_text(errors="replace").splitlines():
-            if " soak: " in line:
+            if " soak: " in line or " rest give-back: " in line:
                 crews.append(line)
     if crews:
         print("\nThe crews (private bytes after each, and what the JVM holds: heap committed, non-heap, direct, threads):\n\n```")
