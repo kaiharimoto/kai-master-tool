@@ -30,7 +30,7 @@ REPO = pathlib.Path(__file__).resolve().parents[2]
 LIST = REPO / "tools" / "configs" / "kai.json"
 STUDIO = REPO / "app" / "studio" / "src"
 BUDGET_KEYS = {"medianMs", "p95Ms", "heapMb", "awakeFps", "restFps", "restFramesPerMinute", "restWhy"}
-SOAK_BUDGET_KEYS = {"growthMbPerS", "framesPerMinute", "faces", "page"}
+SOAK_BUDGET_KEYS = {"growthMbPerS", "framesPerMinute", "framesPerMinuteMost", "faces", "page"}
 WINDOWS = {"normal", "unfocused", "minimized"}
 STALE_DAYS = 14
 # Flags shoot.sh or this runner adds, which the studio reads under these names.
@@ -41,6 +41,25 @@ READ = re.compile(r'(?:map|args)\[\s*"([a-z0-9-]+)"\s*\]|map\.(?:get|containsKey
 
 def load():
     return json.loads(LIST.read_text())
+
+
+class Sources:
+    """What the list is checked against: the studio's sources, and any file of the repository by glob. A test hands in
+    its own ([studio] text, [files] {path: text})."""
+
+    def __init__(self, studio=None, files=None):
+        self.files = files
+        self.studio = studio if studio is not None else "\n".join(p.read_text(errors="replace") for p in sorted(STUDIO.rglob("*.kt")))
+        self._globbed = {}
+
+    def glob(self, pattern):
+        if pattern not in self._globbed:
+            if self.files is not None:
+                import fnmatch
+                self._globbed[pattern] = [(k, v) for k, v in self.files.items() if fnmatch.fnmatch(k, pattern)]
+            else:
+                self._globbed[pattern] = [(str(p.relative_to(REPO)), p.read_text(errors="replace")) for p in sorted(REPO.glob(pattern)) if p.is_file()]
+        return self._globbed[pattern]
 
 
 def studio_text(root=STUDIO):
@@ -62,21 +81,63 @@ def flag_value(flags, name):
     return None
 
 
-def met(need, text):
-    return bool(need.get("met")) and re.search(need["met"], text) is not None
+def as_sources(src):
+    return src if isinstance(src, Sources) else Sources(studio=src, files={})
 
 
-def waiting(names, needs, text):
+def met(need, src):
+    """A need is met when its pattern is in the studio's sources (a string), or in (or, with absent, gone from) the files
+    of a glob. A glob that matches no file is never met: a moved file must not read as a removed line."""
+    m, src = need.get("met"), as_sources(src)
+    if not m:
+        return False
+    if isinstance(m, str):
+        return re.search(m, src.studio) is not None
+    files = src.glob(m["in"])
+    if not files:
+        return False
+    found = any(re.search(m["pattern"], text) for _, text in files)
+    return not found if m.get("absent") else found
+
+
+def waiting(names, needs, src):
     """The needs among [names] that block and are not met yet."""
-    return [n for n in names if needs.get(n, {}).get("blocks", True) and not met(needs.get(n, {}), text)]
+    return [n for n in names if needs.get(n, {}).get("blocks", True) and not met(needs.get(n, {}), src)]
 
 
-def check(cfg, text):
+def pointer_flags(pointer):
+    """Where the pointer was last, as studio flags: resting inside at x,y, or gone out of the window there."""
+    if "inside" in pointer:
+        return ["--hover=%g,%g" % tuple(pointer["inside"])]
+    if "leftVia" in pointer:
+        return ["--leave=%g,%g" % tuple(pointer["leftVia"])]
+    return []
+
+
+def pointer_word(pointer):
+    if "inside" in pointer:
+        return "inside@%g,%g" % tuple(pointer["inside"])
+    if "leftVia" in pointer:
+        return "left@%g,%g" % tuple(pointer["leftVia"])
+    return "never"
+
+
+def test_declared(name, src):
+    """The test source files that declare class [name] (any module's jvmTest, commonTest or androidTest)."""
+    return [(path, text) for path, text in as_sources(src).glob("app/*/src/*Test/**/*.kt") if re.search(rf"\bclass\s+{re.escape(name)}\b", text)]
+
+
+def check(cfg, src):
     """Errors (the list is wrong) and warnings (the list may be out of date)."""
+    src = as_sources(src)
     errors, warnings = [], []
     needs = cfg.get("needs", {})
-    reads = studio_reads(text) | OWN_FLAGS
+    reads = studio_reads(src.studio) | OWN_FLAGS
     base = cfg.get("base", {}).get("studio", [])
+    base_needs = cfg.get("base", {}).get("needs", [])
+    for n in base_needs:
+        if n not in needs:
+            errors.append(f"the base needs {n!r}, which the list does not describe")
     seen = set()
     for c in cfg.get("configs", []):
         i = c.get("id", "?")
@@ -88,9 +149,14 @@ def check(cfg, text):
         for k in ("state", "seen"):
             if not c.get(k):
                 errors.append(f"{i}: says no {k} (A8: every state names where it was seen)")
-        studio, soak = c.get("studio"), c.get("soak")
-        if studio is None and soak is None:
-            errors.append(f"{i}: neither a studio form nor a soak form, so nothing runs it")
+        ptr = c.get("pointer")
+        if not isinstance(ptr, dict) or sum(k in ptr for k in ("never", "inside", "leftVia")) != 1:
+            errors.append(f"{i}: says no pointer (never, inside [x, y] or leftVia [x, y]): a state is where the pointer was last too")
+        elif any(not (0 <= v <= 1) for k in ("inside", "leftVia") for v in ptr.get(k, [])):
+            errors.append(f"{i}: a pointer's x and y are fractions of the window")
+        studio, soak, tests = c.get("studio"), c.get("soak"), c.get("tests")
+        if studio is None and soak is None and tests is None:
+            errors.append(f"{i}: no studio, soak or test form, so nothing holds it")
         if studio is not None:
             b = c.get("budget")
             if not isinstance(b, dict) or "restFps" not in b:
@@ -101,15 +167,27 @@ def check(cfg, text):
                 errors.append(f"{i}: frames allowed at rest need their reason (restWhy)")
             if not c.get("budgetWhy"):
                 errors.append(f"{i}: a budget with no reason (budgetWhy)")
-            covered = {f for n in studio.get("needs", []) for f in needs.get(n, {}).get("flags", []) if not met(needs.get(n, {}), text)}
-            for f in base + studio.get("flags", []):
+            covered = {f for n in studio.get("needs", []) + base_needs for f in needs.get(n, {}).get("flags", []) if not met(needs.get(n, {}), src)}
+            for f in base + studio.get("flags", []) + (pointer_flags(ptr) if isinstance(ptr, dict) else []):
                 n = flag_name(f)
                 if n not in reads and n not in covered:
                     errors.append(f"{i}: the studio does not read --{n}, so it would be ignored; name the need it waits on")
-        for form, block in (("studio", studio), ("soak", soak)):
+        if tests is not None:
+            names = tests.get("names", [])
+            if not names:
+                errors.append(f"{i}: a test form names no test")
+            covered = {t for n in tests.get("needs", []) for t in needs.get(n, {}).get("tests", []) if not met(needs.get(n, {}), src)}
+            for t in names:
+                found = test_declared(t, src)
+                if not found and t not in covered:
+                    errors.append(f"{i}: no test class {t} in any module's tests, and no need it waits on names it")
+                for path, text in found:
+                    if re.search(r"@(Ignore|Disabled)\b", text):
+                        errors.append(f"{i}: {t} ({path}) is switched off with an annotation: a test that does not run holds nothing")
+        for form, block in (("studio", studio), ("soak", soak), ("tests", tests)):
             for n in (block or {}).get("needs", []):
                 if n not in needs:
-                    errors.append(f"{i}: its {form} needs {n!r}, which the list does not describe")
+                    errors.append(f"{i}: its {form} form needs {n!r}, which the list does not describe")
         if soak is not None:
             sb = soak.get("budget")
             if not isinstance(sb, dict) or not {"growthMbPerS", "framesPerMinute"} <= set(sb):
@@ -123,15 +201,19 @@ def check(cfg, text):
     for n, need in needs.items():
         if not need.get("what") or not need.get("who"):
             errors.append(f"need {n}: says what it is and who would make it")
-        if need.get("met"):
+        m = need.get("met")
+        if isinstance(m, dict) and not {"pattern", "in"} <= set(m):
+            errors.append(f"need {n}: a pattern in files names its pattern and its files (in)")
+        for pattern in ([m] if isinstance(m, str) else [m.get("pattern", "")] if isinstance(m, dict) else []):
             try:
-                re.compile(need["met"])
+                re.compile(pattern)
             except re.error as e:
                 errors.append(f"need {n}: its pattern does not compile ({e})")
-    # The list photographs kai's desk as it was last read (A10: ground truth from outside the loop).
+    # The list shoots kai's desk as it was last read (A10: ground truth from outside the loop).
     obs = cfg.get("observed", {})
-    for key, flag, word in (("persona", "persona", lambda v: v), ("theme", "theme", str.lower), ("groupArrangement", "arrange", str.lower)):
-        if key in obs and flag_value(base, flag) not in (None, word(str(obs[key]))):
+    for key, flag, word in (("persona", "persona", str), ("theme", "theme", lambda v: str(v).lower()),
+                            ("groupArrangement", "arrange", lambda v: str(v).lower()), ("scale", "scale", lambda v: "%g" % float(v))):
+        if key in obs and flag_value(base, flag) not in (None, word(obs[key])):
             errors.append(f"kai's desk reads {key} {obs[key]}, but the list shoots --{flag}={flag_value(base, flag)}")
     if obs.get("panelOpen") and flag_value(base, "ai") is None:
         errors.append("kai's desk has Ai's panel docked, but the list shoots no --ai panel")
@@ -144,25 +226,27 @@ def check(cfg, text):
     return errors, warnings
 
 
-def plan(cfg, text):
-    """Each entry's studio command and soak run, or what each waits on."""
+def plan(cfg, src):
+    """Each entry's studio command, soak run and tests, or what each waits on."""
+    src = as_sources(src)
     needs = cfg.get("needs", {})
-    hz = cfg.get("observed", {}).get("displayHz")
+    base_needs = cfg.get("base", {}).get("needs", [])
     rows = []
     for c in cfg["configs"]:
         row = {"id": c["id"], "state": c["state"]}
         s = c.get("studio")
         if s is not None:
-            w = waiting(s.get("needs", []), needs, text)
-            flags = cfg["base"]["studio"] + s.get("flags", [])
-            if hz and "hz" in s.get("needs", []) and met(needs.get("hz", {}), text):
-                flags = flags + [f"--hz={hz}"]
-            row["studio"] = {"flags": flags, "waits": w}
-            soft = [n for n in s.get("needs", []) if not needs.get(n, {}).get("blocks", True) and not met(needs[n], text)]
-            row["studio"]["unmetSoft"] = soft
+            names = base_needs + s.get("needs", [])
+            flags = cfg["base"]["studio"] + pointer_flags(c.get("pointer", {})) + s.get("flags", [])
+            flags += [f for n in names if met(needs.get(n, {}), src) for f in needs[n].get("adds", [])]
+            row["studio"] = {"flags": flags, "waits": waiting(names, needs, src),
+                             "unmetSoft": [n for n in names if not needs.get(n, {}).get("blocks", True) and not met(needs[n], src)]}
         k = c.get("soak")
         if k is not None:
-            row["soak"] = {"waits": waiting(k.get("needs", []), needs, text)}
+            row["soak"] = {"waits": waiting(k.get("needs", []), needs, src)}
+        t = c.get("tests")
+        if t is not None:
+            row["tests"] = {"names": t.get("names", []), "waits": waiting(t.get("needs", []), needs, src)}
         rows.append(row)
     return rows
 
@@ -171,25 +255,29 @@ def describe_waits(cfg, names):
     return ", ".join(f"`{n}`" for n in names)
 
 
-def cmd_check(cfg, text, out=sys.stdout):
-    errors, warnings = check(cfg, text)
-    rows = plan(cfg, text)
+def cmd_check(cfg, src, out=sys.stdout):
+    src = as_sources(src)
+    errors, warnings = check(cfg, src)
+    rows = plan(cfg, src)
+    o = cfg["observed"]
     print("### kai's configurations: the list\n", file=out)
-    print(f"kai's desk as last read ({cfg['observed']['on']}): {cfg['observed'].get('os')}, {cfg['observed'].get('renderer')}, "
-          f"{cfg['observed'].get('displayHz')} Hz, {cfg['observed'].get('persona')} docked on the {cfg['observed'].get('page')}.\n", file=out)
-    print("| entry | studio | soak |", file=out)
-    print("|---|---|---|", file=out)
-    for r in rows:
+    print(f"kai's desk as last read ({o['on']}): {o.get('os')}, {o.get('renderer')}, {o.get('displayHz')} Hz, {o.get('display')}, "
+          f"interface scale {o.get('scale')}, {o.get('persona')} docked on the {o.get('page')}.\n", file=out)
+    print("| entry | pointer | studio | tests | soak |", file=out)
+    print("|---|---|---|---|---|", file=out)
+    for r, c in zip(rows, cfg["configs"]):
         s = r.get("studio")
         st = "—" if s is None else ("waits on " + describe_waits(cfg, s["waits"]) if s["waits"] else "runs")
         if s is not None and s["unmetSoft"] and not s["waits"]:
             st += " (without " + describe_waits(cfg, s["unmetSoft"]) + ")"
+        t = r.get("tests")
+        ts = "—" if t is None else ("waits on " + describe_waits(cfg, t["waits"]) if t["waits"] else "held by " + ", ".join(t["names"]) + " (its module's test job)")
         k = r.get("soak")
         sk = "—" if k is None else ("waits on " + describe_waits(cfg, k["waits"]) if k["waits"] else "runs when soak=kai is dispatched")
-        print(f"| {r['id']} | {st} | {sk} |", file=out)
-    unmet = [(n, x) for n, x in cfg.get("needs", {}).items() if not met(x, text)]
+        print(f"| {r['id']} | {pointer_word(c.get('pointer', {}))} | {st} | {ts} | {sk} |", file=out)
+    unmet = [(n, x) for n, x in cfg.get("needs", {}).items() if not met(x, src)]
     if unmet:
-        print("\nWhat the waiting entries need:\n", file=out)
+        print("\nWhat the waiting forms need:\n", file=out)
         for n, x in unmet:
             print(f"- `{n}`: {x['what']}. Who: {x['who']}.", file=out)
     for w in warnings:
@@ -203,16 +291,16 @@ def cmd_check(cfg, text, out=sys.stdout):
     return 0
 
 
-def cmd_shoot(cfg, text, argv):
+def cmd_shoot(cfg, src, argv):
     outdir = pathlib.Path(opt(argv, "--out") or sys.exit("shoot needs --out DIR"))
     summary = opt(argv, "--summary")
     outdir.mkdir(parents=True, exist_ok=True)
     sink = open(summary, "a") if summary else sys.stdout
-    status = cmd_check(cfg, text, sink)
+    status = cmd_check(cfg, src, sink)
     if status:
         return status
     budgets, failed = {"about": "Written by tools/configs/kai.py from tools/configs/kai.json: each ready entry's budget.", "pages": {}}, []
-    for r in plan(cfg, text):
+    for r in plan(cfg, src):
         s = r.get("studio")
         if s is None or s["waits"]:
             continue
@@ -238,15 +326,16 @@ def cmd_shoot(cfg, text, argv):
     return 1 if failed or held.returncode else 0
 
 
-def cmd_soaks(cfg, text):
+def cmd_soaks(cfg, src):
     runs = []
-    for r in plan(cfg, text):
+    for r in plan(cfg, src):
         k = r.get("soak")
         if k is None or k["waits"]:
             continue
         soak = next(c["soak"] for c in cfg["configs"] if c["id"] == r["id"])
         runs.append({"id": r["id"], "renderer": soak.get("renderer", "auto"), "minutes": str(soak.get("minutes", 25)),
-                     "motion": soak.get("motion", "rest"), "ambient": "normal", "window": soak.get("window", "normal")})
+                     "motion": soak.get("motion", "rest"), "ambient": "normal", "window": soak.get("window", "normal"),
+                     "pointer": pointer_word(next(c for c in cfg["configs"] if c["id"] == r["id"]).get("pointer", {}))})
     print(json.dumps(runs))
     return 0 if runs else 1
 
@@ -350,6 +439,8 @@ def cmd_soak_verdict(cfg, argv):
             breaches.append("ran under three minutes, so nothing was measured at rest")
         elif median > budget["framesPerMinute"]:
             breaches.append(f"{median} frames a minute at rest (median), over {budget['framesPerMinute']}")
+        if rest and "framesPerMinuteMost" in budget and max(rest) > budget["framesPerMinuteMost"]:
+            breaches.append(f"{max(rest)} frames in a minute at rest (the most), over {budget['framesPerMinuteMost']}")
         # The state was the one claimed: the app's own words for what it showed (the minute line's notes).
         tail = " ".join(r[3] for r in rows[-5:])
         for key, word in (("faces", "live faces"), ("page", "page")):
@@ -409,7 +500,8 @@ def cmd_observe(cfg, argv):
     if prefs:
         p = json.loads(pathlib.Path(prefs).read_text())
         p = p.get("neue.ui", p)
-        for key, path in (("theme", ("theme",)), ("groupArrangement", ("groupArrangement",)), ("persona", ("ai", "persona")), ("panelOpen", ("ai", "panelOpen"))):
+        for key, path in (("theme", ("theme",)), ("scale", ("scale",)), ("foil", ("foil",)), ("groupArrangement", ("groupArrangement",)),
+                          ("groupsPanel", ("groupsPanel",)), ("persona", ("ai", "persona")), ("panelOpen", ("ai", "panelOpen"))):
             v = p
             for k in path:
                 v = v.get(k) if isinstance(v, dict) else None
@@ -439,14 +531,14 @@ def main(argv):
     if len(argv) < 2:
         print(__doc__)
         return 2
-    cfg, text = load(), studio_text()
+    cfg, src = load(), Sources()
     cmd, rest = argv[1], argv[2:]
     if cmd == "check":
-        return cmd_check(cfg, text)
+        return cmd_check(cfg, src)
     if cmd == "shoot":
-        return cmd_shoot(cfg, text, rest)
+        return cmd_shoot(cfg, src, rest)
     if cmd == "soaks":
-        return cmd_soaks(cfg, text)
+        return cmd_soaks(cfg, src)
     if cmd == "seed":
         return cmd_seed(cfg, rest)
     if cmd == "soak-verdict":

@@ -126,15 +126,16 @@ jobs:
           MOTION: ${{ matrix.motion }}
           RENDERER: ${{ matrix.renderer }}
           WINDOW: ${{ matrix.window || 'normal' }}
+          POINTER: ${{ matrix.pointer || 'never' }}
         run: |
           . tools/configs/windows.ps1
           $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
           if ($env:RENDERER -ne 'auto') { $env:SKIKO_RENDER_API = $env:RENDERER }
           $p = Start-Process -FilePath $exe.FullName -PassThru
           Add-Type -AssemblyName System.Windows.Forms
-          # The window as the run asks: minimised to the taskbar, or on screen behind another window (kai's states).
           $w = Wait-AppWindow $p 180
-          if ($w) { Set-WindowState $w $env:WINDOW } else { Write-Host "::warning::no window found for the app" }
+          # Where the pointer was last and how it left, then the window's state (kai's configurations' pointer and window).
+          if ($w) { Set-PointerState $w $env:POINTER; Set-WindowState $w $env:WINDOW } else { Write-Host "::warning::no window found for the app" }
           $out = "$env:RUNNER_TEMP/samples.csv"
           "seconds,privateMb,workingSetMb,foreground,iconic" | Out-File $out -Encoding ascii
           $start = Get-Date

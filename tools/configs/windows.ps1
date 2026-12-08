@@ -17,6 +17,12 @@ public static class KaiWin {
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    public struct RECT { public int Left, Top, Right, Bottom; }
+    public struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
     // The first visible, titled top-level window owned by one of these processes.
     public static IntPtr Find(uint[] pids) {
         IntPtr found = IntPtr.Zero;
@@ -78,6 +84,39 @@ function Set-WindowState($h, [string] $state) {
     }
     $fg, $ic = Get-WindowState $h
     Write-Host "window state '$state': foreground $fg, minimised $ic"
+}
+
+# Where the pointer was last (kai's configurations' `pointer`): "never", "inside@x,y" (resting on that point of the window),
+# or "left@x,y" (arrived there, then out of the window through the nearest edge at a hand's speed, as kai's pointer left
+# mid-snap on 1.2.20). The real cursor, so the app hears real moves and a real exit.
+function Set-PointerState($h, [string] $pointer) {
+    if (-not $h -or -not $pointer -or $pointer -eq 'never') { return }
+    $kind, $at = $pointer.Split('@')
+    $fx, $fy = $at.Split(',') | ForEach-Object { [double]$_ }
+    $r = New-Object KaiWin+RECT
+    [void][KaiWin]::GetWindowRect($h, [ref]$r)
+    $x = [int]($r.Left + ($r.Right - $r.Left) * $fx)
+    $y = [int]($r.Top + ($r.Bottom - $r.Top) * $fy)
+    for ($i = 6; $i -ge 0; $i--) { [void][KaiWin]::SetCursorPos($x - $i * 30, $y); Start-Sleep -Milliseconds 16 }
+    Start-Sleep -Milliseconds 150
+    if ($kind -eq 'left') {
+        $sw, $shh = [KaiWin]::GetSystemMetrics(0), [KaiWin]::GetSystemMetrics(1)
+        # Out through the nearest edge that has screen beyond it; a window over the whole screen is left for the taskbar.
+        $ways = @(@(
+            @{ d = $y - $r.Top; ok = $r.Top -gt 8; to = @($x, ($r.Top - 30)) },
+            @{ d = $r.Bottom - $y; ok = $r.Bottom -lt ($shh - 8); to = @($x, ($r.Bottom + 30)) },
+            @{ d = $x - $r.Left; ok = $r.Left -gt 8; to = @(($r.Left - 30), $y) },
+            @{ d = $r.Right - $x; ok = $r.Right -lt ($sw - 8); to = @(($r.Right + 30), $y) }
+        ) | Where-Object { $_.ok } | Sort-Object { $_.d })
+        $to = if ($ways.Count -gt 0) { $ways[0].to } else { @($x, ($shh - 2)) }
+        for ($i = 1; $i -le 8; $i++) {
+            [void][KaiWin]::SetCursorPos([int]($x + ($to[0] - $x) * $i / 8), [int]($y + ($to[1] - $y) * $i / 8))
+            Start-Sleep -Milliseconds 8
+        }
+    }
+    $c = New-Object KaiWin+POINT
+    [void][KaiWin]::GetCursorPos([ref]$c)
+    Write-Host "pointer '$pointer': the window $($r.Left),$($r.Top) to $($r.Right),$($r.Bottom); the cursor now at $($c.X),$($c.Y)"
 }
 
 # "1"/"0" for whether the app's window is in front and whether it is minimised; empty when there is no window.
