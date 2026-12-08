@@ -545,6 +545,22 @@ word on why, never deleted.
 - **Change**: poll for the count to settle, as the walk does elsewhere, and log what `MultiTap` saw when it does not.
 - **Size**: S. **Release**: none (CI).
 
+### 64. The keyboard can stay up over no field
+- **What happened** (2026-12-08): on a slow emulator the keyboard took 6.1 s to show; a tap on the deck 4.7 s in released
+  the field, Android cancelled the hide mid-show, and the keyboard finished showing over nothing (run 48080496229's
+  logcat, the Neue UI session's reading).
+- **Change**: when the IME finishes showing and no field has focus, hide it.
+- **Size**: S. **Release**: both tracks.
+
+### 65. Give unused heap back when the app rests
+- **What happened** (2026-12-08): on the Windows crew soaks (48063425900, 48072537680) private bytes stayed where two
+  crews left them through 13 minutes at rest; more than half the committed heap was unused. G1 returns committed heap only
+  when more than `MaxHeapFreeRatio` (70 %) is free after a collection, so a periodic collection alone returns nothing
+  (measured on JDK 21, `docs/PERFORMANCE.md` §2.2j).
+- **Change**: once `Ambient` has rested a few minutes, a periodic collection **with `MaxHeapFreeRatio` lowered** (30 was
+  measured: about 100 MB less at rest, more collections while working). kai's call, after a soak before and after.
+- **Size**: S. **Release**: desktop.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

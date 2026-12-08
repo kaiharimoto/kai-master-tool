@@ -62,6 +62,15 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-07 · Captions sit on a paper halo shaped by the glyphs, never a rectangle.
 - 2026-12-07 · Material rests with `Ambient`. The shader path is primary.
 - 2026-12-08: kai's copy-set rule for Fitted stands (sets whole, blocks at most four rows) and outranks LAYOUT.md §6's "never below 90 %". Groups-on is held to "never above the table + 0.5" and "never below the figure in tools/budgets.json"; the share of the plain card is printed, not required.
+- 2026-12-08 14:50Z · **Merge main now.** `main` is e97da760 (neue-v1.2.22 / v1.4.97 built from it). Before any other
+  work: `git fetch origin main && git merge origin/main`, never rebase; push the merge alone; wait for both runs; report the
+  SHA, the conflicts (expect `OperatorTools.CONTRACT = 11` and `CLAUDE.md`) and Studio's chessy-room at rest. Standing
+  rule from here: whenever this file or a message of mine says main moved, the next push carries the merge.
+- 2026-12-08 · One push per finished CI run: no push while the last push's build or emulator walk is still running.
+- 2026-12-08 · The keyboard left up over no field (a quick tap away while the IME is still showing) is written down as
+  IMPROVEMENTS 64, not fixed in this branch. The walk's wait for the keyboard stays.
+- 2026-12-08 · Slice 5 is done when 8a73be2's runs and the merge's runs are read. Then slice 6. The tablet's double-tap
+  stays tracing-only until a red names where the second press went.
 - A value that can be typed into must be told apart at rest from one that cannot, in type and spacing only. The model's name in the Ai panel's head is never cut with an ellipsis.
 
 ## Harness (`claude/harness`)
