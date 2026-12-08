@@ -495,6 +495,17 @@ events' own times are 60 ms apart), cancelled, or read as a scroll. The trace no
   which draws board 05 since slice 2 (paper ground with no edge, entries a line, groups half a line apart, keys right in
   Label quiet; shots `slice-2/settings-menu-*`); their words were read, not changed.
 - Next: slice 6, per the plan.
+- **Slices 6 and 7** are in their commits and reports (shots `slice-6/`, `slice-7/`); writing them up here is slice 9's.
+- **Slice 8, the law switched over** (2026-12-08). Every page's chrome is on the kit (part one, 145 files). Master UI's
+  kit, its theme files and `MasterUiLawTest` are gone, with their rules ported into `NeueUiLawTest` (part two). A dialog
+  stands on a paper field (kai, 18:55Z). The law then refuses: the ratchet is deleted (§4). Content left in chrome's tree
+  moved into files of its own, each named in the law with exactly the laws its drawing needs (the lead's ruling,
+  2026-12-08; NEUE-UI §13's table; the app's mark, `shell/NeueMark.kt`, the eighteenth). Three came out split rather than named whole, because each held chrome: the chat's chart
+  (`ChartMarks.kt` holds its marks; the title and the legend's words stay in `ChatBlocks.kt`), `Main.kt` (`CrashReport.kt`
+  and `WindowIcons.kt`) and the deck's drop marks (in `Pieces.kt`, the bar drawn as a rect, a line). The one rule made
+  precise rather than excused is `.copy(alpha =` on a receiver the file declares with a non-colour type (`val built:
+  ElementState`). `theCrashReportIsThemeFree` holds the crash report to CLAUDE.md, and `namedAllowancesAreExact` fails an
+  allowance a file no longer needs.
 
 ## 3. What is decided, and why
 
@@ -542,7 +553,12 @@ to follow. After slice 2 (with main merged): boxes and lines 630, fills 318, ico
 three sizes 145, two fills one quiet 435, no capitals 63, Master UI's kit 1,965 (its names, the forwarders' own
 definitions included), glyphs the family lacks 111. Lower it with `-Dneue.ratchet.write=true` on `:neue:jvmTest` (the
 test task hands the property on since slice 5; before, it never reached the test), or by hand. The write puts the laws in
-the test's own order, so a hand edit that adds a law keeps that order or the next write moves its block. Slice 8 sets every count to zero and it refuses. `MasterUiLawTest` keeps running until then.
+the test's own order, so a hand edit that adds a law keeps that order or the next write moves its block. Slice 8 set every count to zero and it refuses.
+
+**Gone in slice 8.** `tools/neue-ui/ratchet.json`, the test's writer and the Gradle property are deleted. `NeueUiLawTest`
+now refuses any breach in chrome (`chromeKeepsEveryLaw`, a line a breach), and content left in chrome's tree lives in files
+named in its `named` map, each with exactly the laws its drawing needs (`namedAllowancesAreExact` fails one it no longer
+needs). `MasterUiLawTest` is deleted; its rules run in `NeueUiLawTest`.
 
 ## 5. How the boards are made
 

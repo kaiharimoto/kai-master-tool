@@ -16,10 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -88,12 +84,6 @@ internal class Axis(val half: Double) {
     }
 }
 
-/** The plot's rule at zero, the whole height of the cell — rows stack into one column, so it never breaks. */
-private fun DrawScope.zeroRule(axis: Axis, zero: androidx.compose.ui.graphics.Color) {
-    val x = axis.x(0.0) * size.width
-    drawLine(zero, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
-}
-
 /**
  * One cell of the plot: the rules, [open] (the opening hand: a filled square, the 80 % range thick, the 95 % thin) and
  * [drawn] (as the turn's draw: a hollow square on its 95 % range) below it. A press on the upper half opens [onOpen]'s
@@ -112,24 +102,7 @@ internal fun PlotCell(
 ) {
     val c = Nu.colors
     Column(
-        modifier.drawBehind {
-            zeroRule(axis, c.quiet)
-            val w = size.width
-            val d = 7.dp.toPx()
-            open?.let { e ->
-                val y = if (drawn != null) size.height * 0.36f else size.height / 2
-                drawLine(c.quiet, Offset(axis.x(e.range95.start) * w, y), Offset(axis.x(e.range95.endInclusive) * w, y), 1.dp.toPx())
-                drawLine(c.ink, Offset(axis.x(e.range80.start) * w, y), Offset(axis.x(e.range80.endInclusive) * w, y), 3.dp.toPx())
-                drawRect(c.ink, Offset(axis.x(e.value) * w - d / 2, y - d / 2), Size(d, d))
-            }
-            drawn?.let { e ->
-                val y = if (open != null) size.height * 0.74f else size.height / 2
-                drawLine(c.quiet, Offset(axis.x(e.range95.start) * w, y), Offset(axis.x(e.range95.endInclusive) * w, y), 1.dp.toPx())
-                val at = Offset(axis.x(e.value) * w - d / 2, y - d / 2)
-                drawRect(c.paper, at, Size(d, d))
-                drawRect(c.ink, at, Size(d, d), style = Stroke(1.5.dp.toPx()))
-            }
-        },
+        modifier.drawBehind { drawPlotCell(axis, open, drawn, c.ink, c.quiet, c.paper) },
     ) {
         val top = if (onOpen != null) Modifier.cursorPointer(caption = openCaption ?: "Its hands", showsWords = true).muClickable(onClick = onOpen) else Modifier
         Box(Modifier.weight(1f).fillMaxWidth().then(top))

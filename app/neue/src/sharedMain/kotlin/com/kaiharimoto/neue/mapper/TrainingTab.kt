@@ -22,10 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishWords
 import com.kaiharimoto.mastertool.core.duel.mapper.train.Elo
@@ -259,21 +255,7 @@ private fun Curves(curves: TrainCurves) {
         // The key in words, where a sample of each mark stood.
         Words("The line is the training loss; the squares, the held-out objective.", quiet = true)
         Canvas(Modifier.fillMaxWidth().height(160.dp).padding(8.dp)) {
-            fun x(step: Int) = size.width * step / last
-            fun y(v: Double) = (size.height * (1 - (v - lo) / (hi - lo).coerceAtLeast(1e-9))).toFloat()
-            if (steps.size >= 2) {
-                val path = Path()
-                steps.forEachIndexed { i, s -> if (i == 0) path.moveTo(x(s.step), y(s.loss)) else path.lineTo(x(s.step), y(s.loss)) }
-                drawPath(path, c.ink, style = Stroke(1.5.dp.toPx()))
-            } else {
-                steps.forEach { s -> drawRect(c.ink, Offset(x(s.step) - 2.dp.toPx(), y(s.loss) - 2.dp.toPx()), Size(4.dp.toPx(), 4.dp.toPx())) }
-            }
-            val side = 7.dp.toPx()
-            evals.forEach { e ->
-                val tl = Offset(x(e.step) - side / 2, y(e.objective) - side / 2)
-                drawRect(c.paper, tl, Size(side, side))
-                drawRect(c.ink, tl, Size(side, side), style = Stroke(1.5.dp.toPx()))
-            }
+            drawTrainingCurves(steps.map { it.step to it.loss }, evals.map { it.step to it.objective }, lo, hi, last, c.ink, c.paper)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Label("step 0", quiet = true)

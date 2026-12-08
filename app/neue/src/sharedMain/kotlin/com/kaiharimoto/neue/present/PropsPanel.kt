@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.present
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,12 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +39,7 @@ import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.Fill
 import com.kaiharimoto.mastertool.core.present.Geometry
 import com.kaiharimoto.mastertool.core.present.Para
+import com.kaiharimoto.mastertool.core.present.Placeholders
 import com.kaiharimoto.mastertool.core.present.PresentIds
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.RunStyle
@@ -52,12 +53,11 @@ import com.kaiharimoto.mastertool.core.present.Theme
 import com.kaiharimoto.mastertool.core.present.ThemeOverride
 import com.kaiharimoto.mastertool.core.present.Themes
 import com.kaiharimoto.mastertool.core.present.Transition
-import com.kaiharimoto.mastertool.core.present.Placeholders
 import com.kaiharimoto.mastertool.core.present.edit.Align
 import com.kaiharimoto.mastertool.core.present.edit.EditorEdits
 import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
-import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
+import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.mastertool.core.present.stage.WebcamLayout
 import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import com.kaiharimoto.neue.NeueHolders
@@ -83,10 +83,11 @@ import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.present.paint.ColorField
 import com.kaiharimoto.neue.present.paint.SlideContext
+import com.kaiharimoto.neue.present.paint.StyleDiagram
 import com.kaiharimoto.neue.present.paint.ThemeSwatch
 import com.kaiharimoto.neue.theme.NuGrid
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * The right of the editor (1.0.70): the slide (layout, background, transition, camera), the

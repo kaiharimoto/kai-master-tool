@@ -17,9 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
@@ -27,7 +24,6 @@ import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutTrustWords
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.bench.TrustReport
 import com.kaiharimoto.mastertool.core.shootout.teach.KindTrust
-import com.kaiharimoto.mastertool.core.shootout.teach.Range
 import com.kaiharimoto.mastertool.core.shootout.teach.RubricNotes
 import com.kaiharimoto.mastertool.core.shootout.teach.Trust
 import com.kaiharimoto.neue.NeueHolders
@@ -44,7 +40,6 @@ import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 
 // The trust panel and the rubric (Phase S stage 3, S.md §6½ "What the person sees"). Every number opens its trials.
@@ -219,27 +214,6 @@ private fun KindRow(h: NeueHolders, k: KindTrust, bar: Double, phone: Boolean) {
         }
         if (k.audits > 0) Action("${k.audits} audit${if (k.audits == 1) "" else "s"} · ${k.misses} missed", { s.behind = Behind.Kind(k.kind.key, audits = true) }, Modifier.flushStart(), goes = true)
     }
-}
-
-/**
- * Agreement, a chart's marks (NEUE-UI §6.19), as the shared axis draws a card: 50% to 100% across (the scale's head names
- * both ends and the bar's tick); the range thin and quiet, the range on the hands Ai was sure of thick in ink, the person's
- * bar a tick that the thick range's left end must clear. The faint rule across was a wash and is gone.
- */
-@Composable
-private fun AgreementBar(all: Range, sure: Range, bar: Double) {
-    val c = Nu.colors
-    Box(
-        Modifier.fillMaxWidth().height(14.dp).drawBehind {
-            val w = size.width
-            val mid = size.height / 2
-            fun x(v: Double) = (((v - 0.5) / 0.5).coerceIn(0.0, 1.0) * w).toFloat()
-            drawLine(c.quiet, Offset(x(all.lower), mid), Offset(x(all.upper), mid), 1.dp.toPx())
-            if (sure.upper > sure.lower) drawLine(c.ink, Offset(x(sure.lower), mid), Offset(x(sure.upper), mid), 3.dp.toPx())
-            val b = x(bar)
-            drawRect(c.ink, Offset(b - 0.5.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
-        },
-    )
 }
 
 /** What Ai's answers moved: each card's worth with them and without, the largest first; a large change is flagged. */

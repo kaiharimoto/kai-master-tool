@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.qr
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,9 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.ydk.DeckQr
@@ -107,31 +103,3 @@ fun QrDialog(shown: QrShown, onCopy: () -> Unit, onDismiss: () -> Unit) {
 /** "a, b and c". */
 private fun inWords(items: List<String>): String =
     if (items.size < 2) items.joinToString() else items.dropLast(1).joinToString(", ") + " and " + items.last()
-
-/**
- * The modules on white, each a whole number of pixels so no edge is blurred by
- * antialiasing, with the quiet zone round them, centred in the square it is given.
- */
-@Composable
-fun QrPicture(matrix: QrMatrix, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        drawRect(Color.White)
-        val span = matrix.size + QrMatrix.QUIET * 2
-        val module = kotlin.math.floor(minOf(size.width, size.height) / span).coerceAtLeast(1f)
-        val left = kotlin.math.floor((size.width - module * span) / 2) + module * QrMatrix.QUIET
-        val top = kotlin.math.floor((size.height - module * span) / 2) + module * QrMatrix.QUIET
-        for (y in 0 until matrix.size) {
-            var x = 0
-            while (x < matrix.size) {
-                if (!matrix[x, y]) {
-                    x++
-                    continue
-                }
-                // A run of dark modules along the row is one rectangle.
-                val start = x
-                while (x < matrix.size && matrix[x, y]) x++
-                drawRect(Color.Black, Offset(left + start * module, top + y * module), Size((x - start) * module, module))
-            }
-        }
-    }
-}

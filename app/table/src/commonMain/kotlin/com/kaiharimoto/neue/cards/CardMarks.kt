@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.cards
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -8,26 +9,38 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.duel.text.PositionGlyphs
 import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
 import com.kaiharimoto.neue.theme.widthOf
+import kotlin.math.floor
 
 /*
  * The marks on a card the duel's table draws (NEUE-UI §12, `22-play-marks`): they stay, redrawn to sit quietly in the
- * Neue type. A mark on a card is the card's, drawn here beside its face and its selected line, never in chrome.
+ * Neue type. A mark on a card is the card's, drawn here beside its face and its selected line, never in chrome. Two more
+ * live here by the lead's ruling (2026-12-08): a card position's line drawing, and an empty zone's outline on a board Ai
+ * draws in a reply.
  */
 
 /**
@@ -124,3 +137,27 @@ private val SMALL_FACE = 72.dp
 
 /** The number that does not battle, on the ink plate: paper at the quiet token's strength. */
 private const val QUIET_ON_INK = 0.6f
+
+/**
+ * A card position as a small line drawing (D.md §5¾.9, kai: "small visual graphics"): Attack stands up, Defense and Set lie
+ * across; the hollow window is face-up, the solid fill the back. One `Canvas` of rectangles on whole pixels
+ * ([PositionGlyphs.pixels]), no image assets, no colour — ink, or paper on an inverted chip. A glyph never stands alone:
+ * its word goes beside it.
+ */
+@Composable
+fun PositionGlyph(pos: CardPosition, size: Dp = 20.dp, color: Color = Nu.colors.ink, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val px = floor(this.size.minDimension)
+        PositionGlyphs.pixels(pos, px).forEach { m -> drawRect(color, Offset(m.l, m.t), Size(m.w, m.h)) }
+    }
+}
+
+/**
+ * A card's place left empty on a board Ai draws in a reply (`CardLayouts.kt`, ```board): the card's size outlined in ink12,
+ * or in ink06 for the Field Zone, so an empty board still shows its shape and a card on it stands out.
+ */
+@Composable
+fun EmptyZone(width: Dp, height: Dp, field: Boolean = false) {
+    val c = Nu.colors
+    Box(Modifier.width(width).height(height).border(1.dp, if (field) c.ink06 else c.ink12))
+}

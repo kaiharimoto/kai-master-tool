@@ -31,7 +31,6 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
@@ -39,7 +38,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -81,13 +79,13 @@ import com.kaiharimoto.neue.platform.encodePng
 import com.kaiharimoto.neue.platform.mayBePicture
 import com.kaiharimoto.neue.platform.pastedPicture
 import com.kaiharimoto.neue.theme.Nu
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** YGOPRODeck's render, which every art window is measured against. */
 private const val RENDER_WIDTH = 813f
@@ -442,19 +440,7 @@ private fun CropEditor(picture: ImageBitmap, box: CropBox, onBox: (CropBox) -> U
         drawFitted(picture)
         val (x0, y0) = f.toView(box.x, box.y)
         val (x1, y1) = f.toView(box.right, box.bottom)
-        val veil = c.paper.copy(alpha = 0.72f)
-        drawRect(veil, Offset.Zero, Size(size.width, y0))
-        drawRect(veil, Offset(0f, y1), Size(size.width, size.height - y1))
-        drawRect(veil, Offset(0f, y0), Size(x0, y1 - y0))
-        drawRect(veil, Offset(x1, y0), Size(size.width - x1, y1 - y0))
-        val line = 2.dp.toPx()
-        drawRect(c.ink, Offset(x0 - line / 2, y0 - line / 2), Size(x1 - x0 + line, y1 - y0 + line), style = Stroke(line))
-        val inner = 1.dp.toPx()
-        drawRect(c.paper, Offset(x0 + inner / 2 + line / 2, y0 + inner / 2 + line / 2), Size(x1 - x0 - inner - line, y1 - y0 - inner - line), style = Stroke(inner))
-        listOf(x0 to y0, x1 to y0, x1 to y1, x0 to y1).forEach { (x, y) ->
-            drawRect(c.ink, Offset(x - handle / 2, y - handle / 2), Size(handle, handle))
-            drawRect(c.paper, Offset(x - handle / 2 + inner, y - handle / 2 + inner), Size(handle - 2 * inner, handle - 2 * inner))
-        }
+        drawCropMarks(x0, y0, x1, y1, handle, c.ink, c.paper)
     }
 }
 

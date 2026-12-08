@@ -8,8 +8,8 @@ import com.kaiharimoto.mastertool.core.board.CardPosition
  * is face-up; the solid fill is the back**: that is the one difference to learn. A glyph never stands alone: its word
  * ([word]) stands beside it or under it.
  *
- * The geometry is here, in grid units, so every painter draws the same marks (`neue/duel/PositionGlyph.kt` in Compose)
- * and a test holds the strokes to whole pixels at 16, 20 and 24 dp.
+ * The geometry is here, in grid units, so every painter draws the same marks (`PositionGlyph` in `neue/cards/CardMarks.kt`
+ * in Compose) and a test holds the strokes to whole pixels at 16, 20 and 24 dp.
  */
 object PositionGlyphs {
     /** The grid a glyph is drawn on, and its stroke, in grid units. */

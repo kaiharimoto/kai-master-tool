@@ -28,9 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
 import com.kaiharimoto.mastertool.core.shootout.bench.Call
@@ -40,7 +37,6 @@ import com.kaiharimoto.mastertool.core.shootout.bench.Reasons
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
-import com.kaiharimoto.mastertool.core.shootout.model.Estimate
 import com.kaiharimoto.mastertool.core.shootout.model.Stratum
 import com.kaiharimoto.mastertool.core.shootout.store.StoredTrial
 import com.kaiharimoto.mastertool.core.shootout.teach.HandKind
@@ -58,7 +54,6 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import java.time.Instant
 import java.time.ZoneId
@@ -323,28 +318,6 @@ private fun StratumCell(h: NeueHolders, r: ShootoutResults, stratum: Stratum, mo
             }
         }
     }
-}
-
-/**
- * A win rate on 0–100 %, as the shared axis draws a card (`ShootoutAxis.kt`): a chart's marks, data drawn for reading
- * (NEUE-UI §6.19), in the two inks words have — the tick at 50 and the 95 % range thin and quiet, the 80 % thick in ink,
- * the value a square. The faint rule across was a wash and is gone: the cell's width is the 0 to 100.
- */
-@Composable
-private fun RateBar(e: Estimate, modifier: Modifier) {
-    val c = Nu.colors
-    Box(
-        modifier.drawBehind {
-            val w = size.width
-            val mid = size.height / 2
-            fun x(v: Double) = (v / 100).coerceIn(0.0, 1.0).toFloat() * w
-            drawLine(c.quiet, Offset(x(50.0), 0f), Offset(x(50.0), size.height), 1.dp.toPx())
-            drawLine(c.quiet, Offset(x(e.range95.start), mid), Offset(x(e.range95.endInclusive), mid), 1.dp.toPx())
-            drawLine(c.ink, Offset(x(e.range80.start), mid), Offset(x(e.range80.endInclusive), mid), 3.dp.toPx())
-            val d = 6.dp.toPx()
-            drawRect(c.ink, Offset(x(e.value) - d / 2, mid - d / 2), Size(d, d))
-        },
-    )
 }
 
 /** The pairs whose 95 % range excludes zero, on the cards' own axis: beside the cards when the window is wide, else under them. */

@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.present.play
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,15 +25,15 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.present.Ease
 import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.Geometry
@@ -49,26 +48,27 @@ import com.kaiharimoto.mastertool.core.present.play.StageTween
 import com.kaiharimoto.mastertool.core.present.stage.DeckStage
 import com.kaiharimoto.mastertool.core.present.stage.StageFrame
 import com.kaiharimoto.mastertool.core.present.stage.WebcamLayout
-import com.kaiharimoto.neue.cursor.NeueCursor
-import com.kaiharimoto.neue.cursor.LocalCursor
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.update.DesktopOs
-import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.neue.cursor.LocalCursor
+import com.kaiharimoto.neue.cursor.NeueCursor
+import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.present.Playing
 import com.kaiharimoto.neue.present.Presentations
+import com.kaiharimoto.neue.present.paint.BlankedStage
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
 import com.kaiharimoto.neue.present.paint.drawInk
 import com.kaiharimoto.neue.present.paint.drawLaser
 import com.kaiharimoto.neue.present.paint.drawThemeBackground
+import com.kaiharimoto.neue.present.paint.presentingGround
+import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlin.math.min
-import com.kaiharimoto.neue.kit.Label
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.holdOver
 
 /** How long the whole-deck view takes to come and go. */
 private const val OVERVIEW_MS = 650
@@ -121,7 +121,7 @@ fun PresentStage(present: Presentations, ctx: SlideContext, modifier: Modifier =
 
 
     BoxWithConstraints(
-        modifier.fillMaxSize().background(Color.Black)
+        modifier.fillMaxSize().presentingGround()
             .cursor(if (pl.laser || pl.pen) CursorMode.NATIVE else CursorMode.DEFAULT)
             // Where the window's own pointer is the system's (a second window), hidden as the family cursor is.
             .pointerHoverIcon(if (idle) NeueCursor.BLANK else PointerIcon.Default)
@@ -286,7 +286,7 @@ fun StageView(pl: Playing, ctx: SlideContext, camera: (@Composable () -> Unit)?,
             deck = if (slide.deck != null || fromSlide?.deck != null) deckFrame else null,
             deckKeys = allKeys,
             state = if (!morph) state else ({ e ->
-                val built = state(e)
+                val built: ElementState = state(e)
                 val m = travelling[e.id]
                 if (m == null) {
                     built.copy(alpha = built.alpha * arrived())
@@ -317,7 +317,7 @@ fun StageView(pl: Playing, ctx: SlideContext, camera: (@Composable () -> Unit)?,
                 if (pl.laser && l != null) drawLaser(ctx, l.x, l.y, s)
             }
         }
-        pl.blank?.let { b -> Box(Modifier.fillMaxSize().background(if (b == "W") Color.White else Color.Black)) }
+        pl.blank?.let { b -> BlankedStage(white = b == "W") }
     }
 }
 

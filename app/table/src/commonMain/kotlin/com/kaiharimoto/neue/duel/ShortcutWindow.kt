@@ -61,6 +61,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cards.PositionGlyph
 import com.kaiharimoto.neue.cards.TokenFace
 import com.kaiharimoto.neue.cards.selectedLine
 import com.kaiharimoto.neue.cursor.FocusMark

@@ -19,9 +19,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
@@ -41,7 +38,6 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.theme.Nu
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,28 +166,6 @@ private fun PatternCellView(h: NeueHolders, row: PatternRow, stratum: Stratum, c
         )
         Box(Modifier.width(34.dp), contentAlignment = Alignment.CenterEnd) { Label(ShootoutWords.percent(cell.share), quiet = true) }
     }
-}
-
-/**
- * A rate on 0–100 % with its situation's [base] as a tick, as the shared axis draws a card (`ShootoutAxis.kt`): a chart's
- * marks (NEUE-UI §6.19) in the two inks words have — the tick and the 95 % range thin and quiet, the 80 % thick in ink, the
- * value a square. The faint rule across was a wash and is gone.
- */
-@Composable
-private fun RangeBar(e: Estimate, base: Double, modifier: Modifier) {
-    val c = Nu.colors
-    Box(
-        modifier.drawBehind {
-            val w = size.width
-            val mid = size.height / 2
-            fun x(v: Double) = (v / 100).coerceIn(0.0, 1.0).toFloat() * w
-            drawLine(c.quiet, Offset(x(base), 0f), Offset(x(base), size.height), 1.dp.toPx())
-            drawLine(c.quiet, Offset(x(e.range95.start), mid), Offset(x(e.range95.endInclusive), mid), 1.dp.toPx())
-            drawLine(c.ink, Offset(x(e.range80.start), mid), Offset(x(e.range80.endInclusive), mid), 3.dp.toPx())
-            val d = 6.dp.toPx()
-            drawRect(c.ink, Offset(x(e.value) - d / 2, mid - d / 2), Size(d, d))
-        },
-    )
 }
 
 /**

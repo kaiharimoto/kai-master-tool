@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.neue.theme.ink25
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,8 +22,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
@@ -534,7 +530,6 @@ private fun Details(ai: AiState, set: EvalSet, last: EvalRun?, provider: String)
  */
 @Composable
 private fun PuzzleScale(score: Int?) {
-    val c = Nu.colors
     val (nothing, greedy, solved) = PUZZLE_BOUNDS
     val searched by produceState(PUZZLE_SEARCHED) { if (value == null) value = puzzleSearchBound() }
     val n = PUZZLE_COUNT.coerceAtLeast(1)
@@ -546,19 +541,7 @@ private fun PuzzleScale(score: Int?) {
                 val left = (x(v) - 8.dp).coerceIn(0.dp, w - 16.dp)
                 Label("$v", Modifier.offset(x = left).width(16.dp), quiet = true, align = TextAlign.Center)
             }
-            Canvas(Modifier.fillMaxWidth().height(14.dp).offset(y = 16.dp)) {
-                val y = size.height / 2
-                drawLine(c.ink, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-                listOf(nothing, greedy, solved).forEach { v ->
-                    val tx = (size.width * v / n).coerceIn(0.5f, size.width - 0.5f)
-                    drawLine(c.ink, Offset(tx, y - 4.dp.toPx()), Offset(tx, y + 4.dp.toPx()), 1.dp.toPx())
-                }
-                if (score != null) {
-                    val s = 6.dp.toPx()
-                    val sx = (size.width * score / n).coerceIn(s / 2, size.width - s / 2)
-                    drawRect(c.ink, Offset(sx - s / 2, y - s / 2), Size(s, s))
-                }
-            }
+            PuzzleTrack(listOf(nothing, greedy, solved), n, score, Modifier.fillMaxWidth().height(14.dp).offset(y = 16.dp))
         }
         Words(
             quiet = true,
@@ -569,7 +552,7 @@ private fun PuzzleScale(score: Int?) {
     }
 }
 
-/** The score that matters most, large and in mono: right first time of all, or for the checker, mistakes caught. */
+/** The score that matters most, large: right first time of all, or for the checker, mistakes caught. */
 private fun headline(set: EvalSet, run: EvalRun): String {
     if (set.checker) {
         val (caught, planted) = TrustWords.checker(set, run)
@@ -737,23 +720,6 @@ private fun LadderRows(ratings: List<LadderRating>, roster: LadderRoster, phone:
                 if (phone) bar(Modifier.fillMaxWidth())
             }
         }
-    }
-}
-
-/** One rating on the shared axis [lo]–[hi]: a 1px track, its range in 2px ink, a 6px square at the rating, 1,000 ticked. */
-@Composable
-private fun LadderBar(r: LadderRating, lo: Double, hi: Double, modifier: Modifier) {
-    val c = Nu.colors
-    Canvas(modifier.height(12.dp)) {
-        val y = size.height / 2
-        fun x(v: Double) = (size.width * ((v - lo) / (hi - lo))).toFloat().coerceIn(0f, size.width)
-        drawLine(c.ink25, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-        val base = x(Elo.BASE)
-        drawLine(c.quiet, Offset(base, y - 5.dp.toPx()), Offset(base, y + 5.dp.toPx()), 1.dp.toPx())
-        drawLine(c.ink, Offset(x(r.low), y), Offset(x(r.high), y), 2.dp.toPx())
-        val s = 6.dp.toPx()
-        val sx = x(r.elo).coerceIn(s / 2, size.width - s / 2)
-        drawRect(c.ink, Offset(sx - s / 2, y - s / 2), Size(s, s))
     }
 }
 

@@ -1,10 +1,8 @@
 package com.kaiharimoto.neue.present
 
-import com.kaiharimoto.neue.kit.LocalPhone
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -12,10 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +53,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
@@ -87,9 +86,14 @@ import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.mastertool.core.present.stage.WebcamLayout
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.releasesTyping
 import com.kaiharimoto.neue.kit.reportsTextFocus
@@ -97,20 +101,16 @@ import com.kaiharimoto.neue.platform.droppedPicture
 import com.kaiharimoto.neue.platform.mayBePicture
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
+import com.kaiharimoto.neue.present.paint.editingStyle
 import com.kaiharimoto.neue.present.paint.editingText
 import com.kaiharimoto.neue.present.paint.fitOf
 import com.kaiharimoto.neue.present.paint.roleLook
 import com.kaiharimoto.neue.present.paint.styledText
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.theme.Nu
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
-import com.kaiharimoto.neue.kit.Action
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Words
-import com.kaiharimoto.neue.kit.Toggle
-import com.kaiharimoto.neue.theme.Nu
-import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.launch
 
 /** What a press on the canvas turned into. */
 private sealed interface Drag {
@@ -764,12 +764,7 @@ private fun TextEditLayer(h: NeueHolders, slide: Slide, e: Element, ctx: SlideCo
                 }
             },
             modifier = Modifier.fillMaxSize().focusRequester(focus).reportsTextFocus(),
-            textStyle = TextStyle(
-                color = ctx.color(look.color, "#000000"),
-                fontSize = with(density) { (look.size * s * fit).toSp() },
-                fontFamily = ctx.fonts.of(look.font),
-                textAlign = align,
-            ),
+            textStyle = editingStyle(ctx, look, with(density) { (look.size * s * fit).toSp() }, align),
             cursorBrush = SolidColor(ctx.color("@accent", "#000000")),
             visualTransformation = transformation,
         )

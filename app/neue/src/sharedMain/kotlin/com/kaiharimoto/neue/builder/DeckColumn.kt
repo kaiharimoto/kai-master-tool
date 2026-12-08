@@ -5,14 +5,8 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,7 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -108,13 +101,10 @@ import com.kaiharimoto.neue.Selection
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.neue.arrangementWords
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.FoilGlyph
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.cards.Marker
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.selectedLine
-import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Label
@@ -125,8 +115,6 @@ import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.byFinger
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.kit.releasesTypingOnFinger
 import com.kaiharimoto.neue.shell.barEdge
@@ -1093,7 +1081,7 @@ private fun DeckSectionPane(
                         publish()
                     }
                     // The side deck the pool adds to on a tablet is ringed, as its name was inverted (rec 17).
-                    .let { if (hover?.accepted == true) it.border(1.dp, c.ink) else if (aimed) it.border(1.dp, c.quiet) else it },
+                    .landingRing(accepted = hover?.accepted == true, aimed = aimed, ink = c.ink, quiet = c.quiet),
             ) {
                 // Zen: every card's shadow on the table, under all of them.
                 Canvas(Modifier.matchParentSize()) {
@@ -1208,11 +1196,11 @@ private fun DeckSectionPane(
                         by in ids.indices -> restPlaces[by] + Offset(if (after) fit.cardWidth else 0f, 0f)
                         else -> restPlaces[ids.size - 1] + Offset(fit.cardWidth, 0f)
                     }
-                    Box(
+                    DropBar(
                         Modifier
                             .offset { IntOffset((mark.x - 1.dp.toPx()).roundToInt(), mark.y.roundToInt()) }
-                            .size(2.dp, cardH)
-                            .background(c.ink),
+                            .size(2.dp, cardH),
+                        c.ink,
                     )
                 }
 

@@ -180,14 +180,27 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   the card foil — moved with its `ui.*` packages intact. No Material, no
   `MasterToolPalette`. Its own data folder and its own settings document
   (`NeuePreferences`, key `neue.ui`).
-- **Master UI is enforced by a test**, `MasterUiLawTest`: a radius, a shadow, a
-  gradient, a colour literal, a Material import, weight 600 or a spring in
-  `neue/` fails CI. Read `MASTER-UI.md` before drawing anything there.
+- **Neue UI is enforced by a test**, `NeueUiLawTest` (`docs/neue-ui/NEUE-UI.md` §13), and it refuses (slice 8; the
+  counting ratchet is gone): chrome in `neue/`, `table/` and `guest/` keeps one family, two weights and three sizes, no
+  icons and no capitals, ink and quiet, its lines only in the files named for marks and its fills only on the kit's grounds;
+  and for every file, content's too, a radius, a shadow, a gradient, a colour literal, a Material import, weight 600 or a
+  spring fails CI. Read `NEUE-UI.md` before drawing anything there.
 - **Colour is allowed in exactly two places**, on kai's instruction: the foil
   on a card's face (`cards/Foil.kt`, `cards/Holo.kt` — the holographic shader
   kai chose from the Blender mockups) and the group markers the user draws on
   their deck (`cards/GroupMarkers.kt`). Card art keeps its colour as content, and so does the card back: kai's
   own artwork from the classic app, `composeResources/drawable/card_back.png` drawn as it is (1.0.88, `cards/CardBackArt.kt`).
+  **Content inside chrome's tree is named file by file** (the lead's ruling, 2026-12-08, `NeueUiLawTest.named`): each
+  file may break only the laws its drawing needs, says what it draws, and holds nothing else (`namedAllowancesAreExact`
+  fails an allowance it no longer needs). The charts are `shootout/ShootoutCharts.kt`, `mapper/MapperCharts.kt`,
+  `ai/ChartMarks.kt`, `ai/ScoreCharts.kt` and `duel/ReplayCharts.kt`. The pictures are `ai/EvalPictures.kt`,
+  `ai/reader/DrawingView.kt`, `shot/ShotDesigns.kt`, `qr/QrCode.kt` and `art/CropMarks.kt`. The PDFs' JetBrains Mono is in
+  `prep/DecklistPdf.kt`, `pages/GuideExport.kt` and `ai/AiDocs.kt`. The crash report is `CrashReport.kt` (held free of the
+  kit and the theme by `theCrashReportIsThemeFree`), the windows' icons are `WindowIcons.kt`, and the app's basic mark is
+  `shell/NeueMark.kt`. The marks on cards are `cards/CardMarks.kt` (a position's glyph and an empty zone too). The deck's
+  marks are `builder/Pieces.kt` (the landing ring and the drop bar too), a slide's editor marks are
+  `present/SlideMarks.kt`, and the presenting stage's ground is `present/paint/SlidePaint.kt`. New content goes in a file
+  named for it with an exact allowance, never into a page.
 - **Cards may move, and nothing else may.** kai asked for the deck to lean
   toward the pointer and for a carried card to tilt and lift; that is
   `core/motion/DeskLean.kt`, read inside each card's `graphicsLayer` from one
@@ -213,7 +226,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   disabled for a reason that is not obvious. **Its `label` is also its
   screen-reader name** (I.3: the cursor node is a semantics node), and the kit's
   controls say their role (`muClickable(role = …)`, `toggleable`); `ScreenReaderTest`
-  holds the kit to it and `MasterUiLawTest` holds the ramp's contrast and refuses
+  holds the kit to it and `NeueUiLawTest` holds the ramp's contrast and refuses
   words in `ink25` or fainter. Menus open in the window's own
   layer (`AnchoredBox`), never a `Popup`, or they draw over the cursor.
   `docs/master-ui/CURSOR.md` is the spec; `NEUE.md` §2d.
@@ -799,7 +812,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `Launcher.kt`, `WorldPhone` (one app at a time, a dock), `IconPaint` — and `neue/world/system/` the shell's own Files,
   Editor (Take over) and Terminal (`TerminalCommand`). **What runs inside a window is asked of `DeskApps`, the one seam**
   for the app host (Browser, Thoughts, Instruments, Library, Ai's apps). **Ai's avatar moves in `DeskAvatar.kt` alone**
-  (kai's waiver; `MasterUiLawTest.movementIsNamed` refuses animated offsets and translation anywhere else in
+  (kai's waiver; `NeueUiLawTest.movementIsNamed` refuses animated offsets and translation anywhere else in
   `neue/world/`): its pose a plain array read in `offset {}`/`graphicsLayer {}`, its loop only while unsettled, asleep the
   still `AiMark`. The desktop's arrows and Enter are `worldDeskKey`, never `DeskShortcuts`. `--world-desk=…`,
   `--world-avatar=…` photograph it. **It shows what it is doing, on itself** (`DESKTOP.md` §5.7): a plate of a sign and
@@ -1352,7 +1365,7 @@ The plan, phased, one shipped release per phase:
    for each desktop-only API — AWT clipboard and file dialogs, `onPointerEvent`,
    `TooltipArea`, the desktop scrollbar, the AWT cursor, `java.net.http`, Skia
    in the name masks, zen's blur and the screenshot, classpath fonts.
-   `MasterUiLawTest` scans every source set.
+   `NeueUiLawTest` scans every source set.
 4. **The Mac, faithfully** (1.0.21, done) — still unsigned, on kai's word: Apple
    silicon and Intel `.dmg`s, the native menu bar read off the tables
    (`DeskMenuBar`, with `ActionEcho` so an accelerator and the window never both

@@ -1,50 +1,20 @@
 package com.kaiharimoto.neue
 
-import com.kaiharimoto.mastertool.core.operator.Unattended
-import com.kaiharimoto.neue.operator.DeskLaunch
-import com.kaiharimoto.neue.operator.OperatorUnattended
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import com.kaiharimoto.neue.operator.WindowGrab
-import com.kaiharimoto.mastertool.core.prefs.NeueTheme
-import com.kaiharimoto.mastertool.core.update.CpuArch
-import com.kaiharimoto.mastertool.core.update.DesktopOs
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import com.kaiharimoto.neue.present.play.PresentAudience
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.LocalWindowExceptionHandlerFactory
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowExceptionHandler
@@ -54,13 +24,20 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.mastertool.core.operator.Unattended
+import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.mastertool.core.prefs.Renderer
 import com.kaiharimoto.mastertool.core.prefs.WindowBounds
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
+import com.kaiharimoto.mastertool.core.update.CpuArch
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.NeueUpdateChecker
 import com.kaiharimoto.mastertool.core.update.Release
@@ -68,37 +45,41 @@ import com.kaiharimoto.mastertool.core.update.UpdateChecker
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.update.AppUpdater
 import com.kaiharimoto.mastertool.ui.update.InstallOutcome
-import com.kaiharimoto.neue.platform.NeueFileAccess
-import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.operator.DeskLaunch
+import com.kaiharimoto.neue.operator.OperatorUnattended
+import com.kaiharimoto.neue.operator.WindowGrab
+import com.kaiharimoto.neue.platform.ClassArchiveCare
+import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.MinimisedStop
-import com.kaiharimoto.neue.platform.WindowFrames
-import com.kaiharimoto.neue.platform.SessionRest
-import com.kaiharimoto.neue.platform.CrashJournalWriter
-import com.kaiharimoto.neue.platform.ClassArchiveCare
+import com.kaiharimoto.neue.platform.NeueFileAccess
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
-import com.kaiharimoto.mastertool.core.async.Background
-import com.kaiharimoto.mastertool.core.async.thread
+import com.kaiharimoto.neue.platform.SessionRest
+import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.crashFile
-import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.neue.platform.writeCrash
+import com.kaiharimoto.neue.present.play.PresentAudience
 import com.kaiharimoto.neue.update.NeueUpdates
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import com.kaiharimoto.mastertool.core.prefs.Renderer
-import com.kaiharimoto.neue.kit.Ambient
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import java.awt.Dimension
-import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import java.awt.Taskbar
-import javax.imageio.ImageIO
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Neue Master Tool.
@@ -204,40 +185,6 @@ private fun crashLoopTrace(): String? = runCatching {
     if (!Unattended.crashLoop(runs, DiagnosticLog.previous?.session?.let(::ms))) return null
     entries.maxByOrNull { it.at }?.let { e -> e.trace.ifBlank { e.headline } }
 }.getOrNull()
-
-/**
- * Drawn before and without the theme, so it renders when the theme cannot: plain Compose, black on white, the trace in the
- * platform's monospace (it is code). In Neue UI's sizes and with no frames, but never through the kit.
- */
-@Composable
-private fun CrashReport(trace: String, onContinue: () -> Unit) {
-    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
-    val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
-    Column(Modifier.fillMaxSize().background(Color.White).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        BasicText("Neue Master Tool closed unexpectedly last time.", style = sans.copy(fontSize = 20.sp))
-        BasicText("This is what it was doing. Copy it, or report it with the version already filled in.", style = sans)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
-            SelectionContainer {
-                BasicText(trace, Modifier.verticalScroll(rememberScrollState()), style = mono)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PlainButton("Copy", sans) {
-                runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(trace), null) }
-            }
-            PlainButton("Report →", sans) { Platform.reportIssue("Neue crash", trace) }
-            PlainButton("Continue →", sans, onContinue)
-        }
-    }
-}
-
-/** A verb in words, as the kit's actions are, with no frame. */
-@Composable
-private fun PlainButton(label: String, style: TextStyle, onClick: () -> Unit) {
-    Box(Modifier.clickable(onClick = onClick).padding(vertical = 10.dp)) {
-        BasicText(label, style = style)
-    }
-}
 
 /** The note a crash last time leaves: its headline, with the trace to copy. */
 private fun crashNote(trace: String): Note {
@@ -430,7 +377,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         Window(
             onCloseRequest = { h.present.output.slidesWindow = false },
             title = "Neue Master Tool · Slides",
-            icon = painterResource("icons/neue.png"),
+            icon = basicWindowIcon(),
             state = slidesState,
             onPreviewKeyEvent = h::onKey,
         ) {
@@ -449,7 +396,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         Window(
             onCloseRequest = { h.present.audience = false },
             title = "Neue Master Tool · Presentation",
-            icon = painterResource("icons/neue.png"),
+            icon = basicWindowIcon(),
             state = audienceState,
             undecorated = true,
             resizable = false,
@@ -485,7 +432,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             },
             title = "Neue Master Tool",
             // The app's logo (NEUE-UI §16): Ai's mark or the basic one, live — the window's icon, and with it the taskbar's.
-            icon = painterResource(windowIcon(h.neue.prefs.logoInForce())),
+            icon = logoWindowIcon(h.neue.prefs.logoInForce()),
             state = shownState,
             undecorated = full != null,
             // A borderless window that is resizable gets Compose's own resize border — an
@@ -562,10 +509,6 @@ private object ReleasePageUpdater : AppUpdater {
     }
     override fun openReleasePage(url: String) = Platform.browse(url)
 }
-
-/** The window's icon for [logo] (NEUE-UI §16): Ai's mark, drawn by `docs/neue-ui/mark/make_mark.py --app`, or the basic one. */
-private fun windowIcon(logo: String): String =
-    if (logo == NeuePreferences.LOGO_AI) "icons/neue-ai.png" else "icons/neue.png"
 
 /**
  * The Dock's icon while the app runs, where the system lets an app set it (macOS's Dock; elsewhere the window's icon is the

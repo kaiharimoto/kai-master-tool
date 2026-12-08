@@ -23,6 +23,7 @@ option**: at the end there is one look, in Light and Dark, and Material — the 
 - **A ratchet** from slice 2: `NeueUiLawTest` runs from the start in *counting* mode — it reports each law's breaches by
   file and fails if any count **rises** over the number committed in `tools/neue-ui/ratchet.json`. Each slice lowers the
   numbers; slice 8 sets them all to zero and the test refuses for good. `MasterUiLawTest` keeps running until then.
+  (Done in slice 8: the ratchet, its file and `MasterUiLawTest` are deleted, and the test refuses.)
 
 ## 2. The slices, in dependency order
 

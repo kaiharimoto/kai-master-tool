@@ -20,9 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.coach.Judged
@@ -30,30 +27,30 @@ import com.kaiharimoto.mastertool.core.duel.coach.Mark
 import com.kaiharimoto.mastertool.core.duel.coach.MarkCount
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayLessons
 import com.kaiharimoto.mastertool.core.duel.coach.MisplayRate
-import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.replay.Replays
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.ai.avatar.AiName
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
-import com.kaiharimoto.neue.kit.Glyph
-import com.kaiharimoto.neue.kit.Working
-import com.kaiharimoto.neue.kit.Choice
-import com.kaiharimoto.neue.theme.Nu
 
 private fun kbd(a: DeskAction) = DeskShortcuts.chordFor(a)?.let(DeskShortcuts::kbd)
 
@@ -245,7 +242,7 @@ private fun fmt(x: Double): String = if (x == x.toInt().toDouble()) "${x.toInt()
 
 @Composable
 private fun Timeline(duels: Duels, replay: Replay, modifier: Modifier, review: Map<Int, Mark> = emptyMap()) {
-    // A chart of the replay's steps (data, NEUE-UI §6.19): ink for what is played and the marks, quiet for the rest.
+    // A chart of the replay's steps (`ReplayCharts.kt`); a press or a drag along it goes there.
     val c = Nu.colors
     val e = replay.record.entries
     val marks = remember(replay.record) { Replays.marks(e) }
@@ -256,40 +253,7 @@ private fun Timeline(duels: Duels, replay: Replay, modifier: Modifier, review: M
             .cursor(CursorMode.POINTER, caption = "Go here")
             .pointerInput(e.size) { detectTapGestures { p -> duels.seek(at(p.x, size.width.toFloat())) } }
             .pointerInput(e.size) { detectDragGestures { change, _ -> duels.seek(at(change.position.x, size.width.toFloat())) } },
-    ) {
-        val n = maxOf(e.size, 1)
-        val step = size.width / n
-        val base = size.height
-        drawLine(c.quiet, Offset(0f, base - 0.5f), Offset(size.width, base - 0.5f), 1.dp.toPx())
-        // Played steps in ink, the rest in grey; a struck step a short tick.
-        e.forEachIndexed { i, entry ->
-            if (entry.seat == null) return@forEachIndexed
-            val x = i * step + step / 2f
-            val h = if (i in refused) base * 0.2f else base * 0.35f
-            drawLine(if (i < replay.at) c.ink else c.quiet, Offset(x, base), Offset(x, base - h), 1.dp.toPx())
-        }
-        marks.forEach { m ->
-            val x = m.at * step
-            when (m.kind) {
-                Replays.Mark.TURN -> drawLine(c.ink, Offset(x, 0f), Offset(x, base), 2.dp.toPx())
-                Replays.Mark.PHASE -> drawLine(c.quiet, Offset(x, base * 0.3f), Offset(x, base), 1.dp.toPx())
-                Replays.Mark.NOTE -> drawRect(c.ink, Offset(x - 3.dp.toPx(), 0f), androidx.compose.ui.geometry.Size(6.dp.toPx(), 6.dp.toPx()))
-            }
-        }
-        // The review's marks (F.1): a blunder a filled square, a mistake an open one, an inaccuracy a short bar, over its step.
-        review.forEach { (i, m) ->
-            val mx = i * step + step / 2f
-            val r = 3.dp.toPx()
-            when (m) {
-                Mark.BLUNDER -> drawRect(c.ink, Offset(mx - r, 0f), androidx.compose.ui.geometry.Size(2 * r, 2 * r))
-                Mark.MISTAKE -> drawRect(c.ink, Offset(mx - r, 0f), androidx.compose.ui.geometry.Size(2 * r, 2 * r), style = Stroke(1.dp.toPx()))
-                Mark.INACCURACY -> drawLine(c.ink, Offset(mx, 0f), Offset(mx, 2 * r), 2.dp.toPx())
-            }
-        }
-        // Where the replay stands.
-        val x = replay.at * step
-        drawLine(c.ink, Offset(x, 0f), Offset(x, base), 3.dp.toPx())
-    }
+    ) { drawTimeline(e, replay.at, refused, marks, review, c.ink, c.quiet) }
 }
 
 /** The tally's columns: who Ai played, how it went, what Ai saw, what they saw, who went first. */
@@ -418,7 +382,6 @@ internal fun ReplayLibrary(duels: Duels, aiName: String = "Ai", coach: Reviews? 
  */
 @Composable
 private fun MisplayChart(months: List<MisplayRate.Month>) {
-    val c = Nu.colors
     val shown = months.takeLast(MAX_MONTHS)
     val top = maxOf(10.0, shown.maxOf { it.range.second })
     // A chart of data stays a chart (§6.19); its name in Medium over it.
@@ -429,19 +392,7 @@ private fun MisplayChart(months: List<MisplayRate.Month>) {
             shown.forEach { m ->
                 Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Label(fmt(m.rate))
-                    Box(
-                        Modifier.width(52.dp).height(72.dp).drawBehind {
-                            val h = size.height
-                            fun y(v: Double) = (h - (v / top) * h).toFloat()
-                            val bw = size.width * 0.5f
-                            val x0 = (size.width - bw) / 2f
-                            drawRect(c.ink, Offset(x0, y(m.rate)), androidx.compose.ui.geometry.Size(bw, h - y(m.rate)))
-                            val cx = size.width / 2f
-                            val (lo, hi) = m.range
-                            drawLine(c.quiet, Offset(cx + bw / 2f + 4.dp.toPx(), y(lo)), Offset(cx + bw / 2f + 4.dp.toPx(), y(hi)), 1.dp.toPx())
-                            drawLine(c.quiet, Offset(0f, h), Offset(size.width, h), 1.dp.toPx())
-                        },
-                    )
+                    MisplayBar(m, top, Modifier.width(52.dp).height(72.dp))
                     Label(m.label)
                     Label("${m.misplays}/${m.decisions}", quiet = true)
                 }

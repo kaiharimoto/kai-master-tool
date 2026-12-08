@@ -519,13 +519,38 @@ files named for content (§11; the allow-lists are the content files by name, as
 | one family | a `FontFamily` that is not the kit's; `FontFamily.Monospace`; JetBrains Mono |
 | two weights | any `FontWeight` but `Normal` and `Medium` |
 | three sizes | a `fontSize =` or `.sp` literal that is not 12, 14 or 20; a `TextStyle(` outside `NuType` |
-| two fills, one quiet | any colour but the `NuColors` tokens; `ink.copy(alpha` and `.copy(alpha =` on a token in chrome |
+| two fills, one quiet | any colour but the `NuColors` tokens; `ink.copy(alpha` and `.copy(alpha =` on a token in chrome (a receiver the file declares with a type that is not a colour, a slide element's state, is no colour) |
 | no capitals for emphasis | `.uppercase()` on words the kit draws (`Micro` is gone) |
 | the old law, kept | radius, shadow, blur (but `ZenShadows`), gradient, colour literal, Material, `spring(`, animated movement in chrome and in `world/` (but `DeskAvatar`), `Thread(` |
 | contrast | every token over its ground's band, every look and High contrast: ink ≥ 7 : 1, quiet ≥ 4.5 : 1; no words in a fainter token |
 | Material's two exceptions | motion and colour in the ground only in `MaterialGround` (or its shader); its declared frame rate and its `still` are read by a test |
 | the cursor | the triangle and its caption drawn only in `neue/cursor/`; no `drawRect` or box round a caption there |
 | play marks (§12) | lines only in the named files: the deck's piece outlines and tabs (`builder/Pieces.kt`, `GroupMarkers.kt`), the selected card's line, the duel's zones (`DuelTable.kt`), World's windows (`WindowFrame.kt`, `WorldPaint.kt`) |
+| content in chrome's tree | each in a file of its own, named with the laws its drawing needs and no other (the lead's ruling, 2026-12-08); a named file holds nothing else, and an allowance it no longer needs fails |
+
+Since slice 8 the test refuses outright; the ratchet that counted breaches through slices 2 to 7 is gone. The content
+named in chrome's tree, with what each may break:
+
+| File | Draws | May break |
+|---|---|---|
+| `shootout/ShootoutCharts.kt` | the rule at zero or the base rate, an estimate's square and its 80 % and 95 % ranges, the turn's draw hollow, the agreement bar | boxes and lines |
+| `mapper/MapperCharts.kt` | the boards' points by count, the training curves | boxes and lines |
+| `ai/ChartMarks.kt` | a reply's chart: bars, lines, points, hatching, ink12 rules, the legend's swatches | boxes and lines, fills, alphas |
+| `ai/ScoreCharts.kt` | Test scores' puzzle scale, the ladder's bar, the living doc's session bars and swatches | boxes and lines, fills, alphas |
+| `duel/ReplayCharts.kt` | the replay's timeline and marks, the misplays' monthly bar | boxes and lines |
+| `ai/EvalPictures.kt` | the decklist pictures Test scores shows a model, as a person's notes, photo or screenshot would be | boxes and lines, alphas, family, weights, sizes, capitals |
+| `ai/reader/DrawingView.kt` | the reader's guide's pictures, painted from the book's drawings | boxes and lines, alphas, sizes |
+| `prep/DecklistPdf.kt`, `pages/GuideExport.kt`, `ai/AiDocs.kt` | the PDFs, in the PDFs' fonts (JetBrains Mono for code) | family |
+| `shot/ShotDesigns.kt` | the screenshot's picture: its filled planes | fills |
+| `qr/QrCode.kt` | a QR code, black on white | boxes and lines |
+| `art/CropMarks.kt` | the crop box, its veil and handles | boxes and lines, alphas |
+| `CrashReport.kt` | the crash report, before and without the theme (held free of the kit and theme) | fills, family, sizes |
+| `WindowIcons.kt` | the windows' icons for the system | icons |
+| `shell/NeueMark.kt` | the app's basic mark, its logo, from `mark.py`'s numbers | boxes and lines |
+
+The cards' marks (`cards/CardMarks.kt`) also draw a position's glyph and an empty zone on a board Ai draws; the deck's
+(`builder/Pieces.kt`) also the landing ring and the drop bar; Present's stage ground and blank screens, its style
+diagram and its in-place text style are the slides' own paint (`present/paint/SlidePaint.kt`).
 
 `ScreenReaderTest` moves to the new kit unchanged in what it asks. The guide's own laws (`BookFrameATest`,
 `BookLayoutLawTest`) are untouched.

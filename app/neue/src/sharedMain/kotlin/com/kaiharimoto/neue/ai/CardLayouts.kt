@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.neue.theme.ink06
-import com.kaiharimoto.neue.theme.ink12
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -36,6 +33,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.CountMark
+import com.kaiharimoto.neue.cards.EmptyZone
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.SetTag
 import com.kaiharimoto.neue.cursor.cursorPointer
@@ -216,7 +214,6 @@ internal fun LineBlock(ai: AiState, block: Block.Line) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BoardBlock(ai: AiState, block: Block.Board) {
-    val c = Nu.colors
     val b = block.board
     BoxWithConstraints(Modifier.fillMaxWidth().padding(10.dp)) {
         // Six columns: the Field Zone, then the five zones of each row.
@@ -225,7 +222,7 @@ internal fun BoardBlock(ai: AiState, block: Block.Board) {
         @Composable
         fun zone(slot: ChatBoard.Slot?) {
             if (slot == null) {
-                Box(Modifier.width(w).height(h).border(1.dp, c.ink12))
+                EmptyZone(w, h)
             } else {
                 ChatCard(ai, slot.name, w, set = slot.set)
             }
@@ -248,7 +245,7 @@ internal fun BoardBlock(ai: AiState, block: Block.Board) {
                 b.monsters.forEach { zone(it) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (b.field != null) zone(b.field) else Box(Modifier.width(w).height(h).border(1.dp, c.ink06))
+                if (b.field != null) zone(b.field) else EmptyZone(w, h, field = true)
                 b.spells.forEach { zone(it) }
             }
             listOf("Hand" to b.hand, "GY" to b.graveyard, "Banished" to b.banished).forEach { (label, pile) ->

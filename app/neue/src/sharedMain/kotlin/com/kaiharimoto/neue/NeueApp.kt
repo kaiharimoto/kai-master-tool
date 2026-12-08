@@ -3,7 +3,6 @@ package com.kaiharimoto.neue
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -183,6 +181,7 @@ import com.kaiharimoto.neue.world.WorldBarItems
 import com.kaiharimoto.neue.world.WorldPage
 import com.kaiharimoto.neue.world.desk.WorldPhoneTitle
 import com.kaiharimoto.neue.zen.LocalZen
+import com.kaiharimoto.neue.zen.ZenMarquee
 import com.kaiharimoto.neue.zen.ZenReset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -654,12 +653,8 @@ private fun ShellIn(h: NeueHolders) {
                         onLeaveFullScreen = if (neue.touchFirst) ({ h.wake(); h.run(DeskAction.IMMERSIVE) }) else null,
                     )
                 }
-                // The box being dragged over the cards in deep zen: a hairline on the play surface (a mark among the cards, §12).
-                h.zen.marquee?.let { box ->
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawRect(c.ink, box.topLeft, box.size, style = Stroke(1.dp.toPx()))
-                    }
-                }
+                // The box being dragged over the cards in deep zen (`ZenMarquee.kt`).
+                h.zen.marquee?.let { box -> ZenMarquee(box) }
                 SearchStudio(state, neue)
                 CardViewer(state, neue)
                 // The question being written (Phase G, G.3): over the builder, under the viewer's own windows.

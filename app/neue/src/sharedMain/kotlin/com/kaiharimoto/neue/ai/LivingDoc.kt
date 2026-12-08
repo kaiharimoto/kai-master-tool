@@ -1,9 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.neue.theme.ink12
-import com.kaiharimoto.neue.theme.ink25
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.evidence.Evidence
@@ -213,31 +207,16 @@ internal fun ScoresRow(r: SessionReport, log: List<SessionReport>) {
     }
 }
 
-/** The scores session by session, three bars a session in the ink ramp. */
+/** The scores session by session, three bars a session (`ScoreCharts.kt`), with their legend and count. */
 @Composable
 private fun HistoryBars(reports: List<SessionReport>) {
-    val c = Nu.colors
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Label("Session by session")
-        Canvas(Modifier.fillMaxWidth().height(72.dp)) {
-            val slot = size.width / reports.size
-            val bar = minOf(14.dp.toPx(), (slot - 16.dp.toPx()) / 3)
-            listOf(0f, 0.5f, 1f).forEach { v ->
-                val y = size.height * (1 - v)
-                drawLine(if (v == 0f) c.ink else c.ink12, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-            }
-            reports.forEachIndexed { i, r ->
-                val x0 = i * slot + (slot - 3 * bar - 4.dp.toPx()) / 2
-                listOf(r.understanding to c.ink, r.playing to c.quiet, r.mirror to c.ink25).forEachIndexed { k, (v, g) ->
-                    val hgt = size.height * v / 100f
-                    drawRect(g, Offset(x0 + k * (bar + 2.dp.toPx()), size.height - hgt), Size(bar, hgt))
-                }
-            }
-        }
+        HistoryMarks(reports, Modifier.fillMaxWidth().height(72.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("Understanding" to c.ink, "Playing it" to c.quiet, "Mirror match" to c.ink25).forEach { (name, g) ->
+            listOf("Understanding", "Playing it", "Mirror match").forEachIndexed { k, name ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).background(g))
+                    HistorySwatch(k)
                     Words(name)
                 }
             }

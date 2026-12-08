@@ -38,8 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -52,6 +50,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardQuery
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardTraits
 import com.kaiharimoto.mastertool.core.duel.mapper.MapLine
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperView
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperView.Moment
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperWords
@@ -65,6 +64,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.builder.TapSurface
 import com.kaiharimoto.neue.builder.surfaceTaps
 import com.kaiharimoto.neue.cards.CARD_RATIO
@@ -77,31 +77,28 @@ import com.kaiharimoto.neue.effects.goldfishKit
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Amount
 import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.EmptyState
+import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.holdOver
-import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.Field
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.pages.PageHeader
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.max
-import kotlin.math.sqrt
-import com.kaiharimoto.neue.ai.AiLearn
-import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 
 /**
  * 10 Gameplay Mapper (Phase M step M1, `docs/phases/M.md` §6; kai: "it would find optimized endboards from a library that
@@ -964,15 +961,7 @@ private fun BoardPlot(h: NeueHolders, ranked: List<BoardQuery.Ranked>) {
                             }
                         },
                 ) {
-                    val cw = size.width / (maxX + 1)
-                    val ch = size.height / (maxY + 1)
-                    points.forEach { (xy, boards) ->
-                        val side = (8.dp.toPx() + 18.dp.toPx() * sqrt(boards.size.toFloat() / most)).coerceAtMost(minOf(cw, ch) * 0.8f)
-                        val center = Offset(cw * (xy.first + 0.5f), size.height - ch * (xy.second + 0.5f))
-                        val tl = center - Offset(side / 2, side / 2)
-                        if (boards.any { it.front }) drawRect(ink, tl, Size(side, side)) else drawRect(ink, tl, Size(side, side), style = Stroke(1.dp.toPx()))
-                        if (xy == at) drawRect(ink, tl - Offset(4.dp.toPx(), 4.dp.toPx()), Size(side + 8.dp.toPx(), side + 8.dp.toPx()), style = Stroke(2.dp.toPx()))
-                    }
+                    drawBoardPoints(points.map { (xy, boards) -> PlotPoint(xy.first, xy.second, boards.size, boards.any { it.front }) }, maxX, maxY, most, at, ink)
                 }
             }
         }

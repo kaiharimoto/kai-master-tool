@@ -54,19 +54,19 @@ import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
+import com.kaiharimoto.neue.present.paint.StyleDiagram
 import com.kaiharimoto.neue.present.paint.ThemeSwatch
 import com.kaiharimoto.neue.present.paint.rememberSlideFonts
 import com.kaiharimoto.neue.theme.NuGrid
 import java.text.SimpleDateFormat
 import java.util.Date
-import com.kaiharimoto.neue.kit.Title
-import com.kaiharimoto.neue.theme.Nu
 
 /** The drawing context for [p], from the window's holders: its cards, pictures, faces and foil. */
 @Composable
@@ -330,38 +330,3 @@ private fun StyleChoice(style: String, selected: Boolean, onClick: () -> Unit, m
     }
 }
 
-/**
- * A style drawn as a tiny diagram of what it does: the deck's cards as blocks, those talked about in ink and the rest in
- * quiet (a picture of content, as a chart is; NEUE-UI §6.19). No well under it: the blocks are the picture.
- */
-@Composable
-internal fun StyleDiagram(style: String, modifier: Modifier) {
-    val c = Nu.colors
-    androidx.compose.foundation.Canvas(modifier) {
-        val cols = 10
-        val rows = 4
-        val pad = size.width * 0.08f
-        val cw = (size.width - pad * 2) / cols
-        val ch = (size.height - pad * 2) / rows
-        when (style) {
-            Presentation.STYLE_SLIDES -> {
-                val h = size.height * 0.7f
-                val w = h * 0.69f
-                drawRect(c.ink, androidx.compose.ui.geometry.Offset((size.width - w) / 2f, (size.height - h) / 2f), androidx.compose.ui.geometry.Size(w, h))
-            }
-            Presentation.STYLE_BUILD_UP -> {
-                for (i in 0 until 14) {
-                    val x = pad * 2 + (i % 7) * cw * 1.3f
-                    val y = pad * 2 + (i / 7) * ch * 1.3f
-                    drawRect(if (i >= 10) c.quiet else c.ink, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(cw * 1.1f, ch * 1.1f))
-                }
-            }
-            else -> {
-                for (r in 0 until rows) for (k in 0 until cols) {
-                    val lit = r == 1 && k in 2..5
-                    drawRect(if (lit) c.ink else c.quiet, androidx.compose.ui.geometry.Offset(pad + k * cw + 1f, pad + r * ch + 1f), androidx.compose.ui.geometry.Size(cw - 2f, ch - 2f))
-                }
-            }
-        }
-    }
-}
