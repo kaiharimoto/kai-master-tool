@@ -294,8 +294,9 @@ kai's PC drew 63 frames a second minimised on 1.2.20, and nobody can see one of 
   the air, slide export and a window's hand-over do, and none of those runs minimised). The minute line counts 0 frames.
 - **What comes back.** The first frame after the window comes up holds everything that changed while it was down.
 - **The operator's screenshot** (`WindowGrab`) lifts the stop for the frames it waits on (`MinimisedStop.drawing`).
-- **The Mac.** Its Metal redrawer does not ask `isShowing`; macOS stops a minimised window's display link itself, which this
-  session could not measure. Linux follows the same path as Windows (OpenGL or software).
+- **The Mac: not measured.** Its Metal redrawer does not ask `isShowing`, so the stop does nothing there; whether macOS
+  stops a minimised window's display link by itself is a reading of Skiko's code, not a measurement. Linux follows the same
+  path as Windows (OpenGL or software).
 - **Where Skiko keeps no such cache** (a Skiko that changed), nothing is stopped and the log says so once.
 
 `MinimisedStopTest`, a real window under Xvfb (`NEUE_WINDOW_TESTS=1`; CI's Neue job runs it and fails if it was skipped): 0

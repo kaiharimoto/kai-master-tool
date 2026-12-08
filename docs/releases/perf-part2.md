@@ -10,7 +10,7 @@
   mouse is out. Fixes the "Chessy never rests" report of 1.2.20; it was never her.
 - **A minimised Neue draws nothing.** While the window is down in the taskbar it no longer draws at all, whatever is going
   on; Ai's work, a crew or a study carry on, and the window shows everything that happened the moment it comes back up.
-  (Windows and Linux; the Mac stops a minimised window itself.)
+  (Windows and Linux. On the Mac: not measured.)
 - **Ai's work no longer keeps the faces moving with nobody there.** Ai and Chessy hold still a minute after you last touch
   the app, or as soon as the window is in the background, even while Ai works through a crew or a study overnight. The work
   itself still shows as it happens: words, tool lines and status. Before, work kept them moving for ten minutes more.
