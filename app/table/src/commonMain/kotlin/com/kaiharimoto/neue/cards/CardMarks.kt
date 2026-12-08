@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,20 +102,25 @@ fun CountMark(text: String, modifier: Modifier = Modifier, outline: Boolean = fa
     }
 }
 
-/** A token with no picture: its face is paper with an ink edge, "Token" in Label quiet and its name in Text. */
+/**
+ * A token with no picture: its face is paper with an ink edge, "Token" in Label quiet and its name in Text — in Label on a
+ * card smaller than a pick's thumbnail is wide, where Text breaks a word in two.
+ */
 @Composable
 fun TokenFace(name: String, modifier: Modifier, token: Boolean = true) {
     val c = Nu.colors
     val f = LocalMuFonts.current
-    Column(
-        modifier.background(c.paper).border(1.dp, c.ink).padding(4.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (token) MuText("Token", style = NuType.label(f), color = c.quiet, maxLines = 1)
-        MuText(name, style = NuType.text(f), color = c.ink, maxLines = 3, align = TextAlign.Center)
+    BoxWithConstraints(modifier.background(c.paper).border(1.dp, c.ink).padding(4.dp), contentAlignment = Alignment.Center) {
+        val small = maxWidth < SMALL_FACE
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (token && !small) MuText("Token", style = NuType.label(f), color = c.quiet, maxLines = 1)
+            MuText(name, style = if (small) NuType.label(f) else NuType.text(f), color = c.ink, maxLines = if (small) 4 else 3, align = TextAlign.Center)
+        }
     }
 }
+
+/** A face narrower than this sets its name in Label. */
+private val SMALL_FACE = 72.dp
 
 /** The number that does not battle, on the ink plate: paper at the quiet token's strength. */
 private const val QUIET_ON_INK = 0.6f

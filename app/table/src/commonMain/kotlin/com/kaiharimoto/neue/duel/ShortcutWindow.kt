@@ -519,7 +519,8 @@ private fun Cell(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards, in
     val coord = ShortcutWindow.coord(s, uid, seat, duels.shown?.header?.seed ?: 0L) ?: ""
     val w = if (phone) 40.dp else 46.dp
     Column(
-        Modifier.width(w + 14.dp)
+        // Wide enough for a name's longest word in Label ("Gatekeeper"), so a name breaks between words, never inside one.
+        Modifier.width(w + CELL_ROOM.dp)
             .cursorPointer(caption = "${if (q.purpose == Purpose.TARGET) "Target" else "Pick"} · $coord", emphasis = true)
             .muClickable {
                 // A hidden pile's copies are one cell: a click takes the next copy, or lets the last go.
@@ -545,6 +546,9 @@ private fun Cell(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards, in
         Label(coord, quiet = true)
     }
 }
+
+/** A pick cell's room beside its card: the card's padding and the name's longest word under it. */
+private const val CELL_ROOM = 30
 
 /** The picking strip (option B, §5¾.4): every candidate in one row, grouped by place in the effect's order. */
 @OptIn(ExperimentalLayoutApi::class)
