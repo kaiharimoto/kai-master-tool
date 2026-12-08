@@ -525,6 +525,36 @@ The ratios also hold the heap smaller while working (286 against 466 here), so t
 minutes, with no launcher change. It changes no pixels. It is a JVM behaviour for kai's PC to decide, after a soak before and
 after.
 
+**The soak's answer, with crews counted as crews** (48077019605 on 8f82ae09, 2026-12-08; `windows-latest`, so WARP; seeded as
+kai-crews-chessy-builder; three crews of four legs each; `gc` on; read from the app's own lines):
+
+| MB | a minute in | after crew 1 | after crew 2 | after crew 3 | 10 min at rest |
+|---|---|---|---|---|---|
+| **minimised**: private | 733 | 792 | 807 | 825 | 825 |
+| — the live set (after a full collection) | — | 80 | 80 | 81 | 81 |
+| — heap committed | 160 | 230 | 254 | 256 | 256 |
+| — non-heap | 120 | 126 | 127 | 128 | 128 |
+| — the rest | 453 | 436 | 426 | 441 | 441 |
+| **window normal**: private | 707 | 876 | 965 | 1,014 | 926 |
+| — the live set | — | 81 | 81 | 81 | 81 |
+| — heap committed | 144 | 232 | 288 | 294 | 294 |
+| — non-heap | 121 | 133 | 136 | 138 | 138 |
+| — the rest | 442 | 511 | 541 | 582 | 494 |
+
+- **No leak in the Java heap.** The live set is 80–81 MB after every crew and at rest, in both runs.
+- **What grows is committed heap G1 keeps.** It ends at 256 and 294 MB over a live set of 81, about 3.2 and 3.6 times it, near
+  the 3.3 times that `MaxHeapFreeRatio`'s 70 % allows. Each crew adds less than the one before: private bytes at each crew's
+  end rose 52, 38 and 2 MB minimised, and 169, 90 and 49 MB with the window. The heap is reaching the size the crews' garbage
+  asks of it, not growing by a crew's share for ever.
+- **Drawn, the native part is memory dead Java objects held.** It rose with each crew (511 → 541 → 582). Within a minute of
+  the last crew's forced collection it fell 88 MB (582 → 494; private bytes 1,014 → 926), with the heap committed and
+  non-heap unchanged. In the harness's run, with no collection at rest, it stayed at 577–579 for 13 minutes. The likely holders
+  are Skia's wrappers (the paragraphs, pictures and images laid out as answers stream into the panel), whose native memory goes
+  only when the collector finds them dead; G1 does not collect at rest. **A collection alone frees that part**, whatever the
+  free ratio, so a periodic collection while idle would give back the drawn native memory even with the default ratios. The
+  committed heap needs `MaxHeapFreeRatio` lowered as well. Minimised, the native part stays flat (453 → 441). One more drop of
+  19 MB came there at 14:57 with nothing running, unexplained.
+
 **What the soak adds** (measuring only; built 2026-12-08 on the orchestrator's word, the give-back variant left to kai):
 - **A crew is counted as a crew** (`perf/SoakCrews.kt`): it is over when its crew is (`CrewSnapshot.over`, or a limit), each
   leg's end and the crew's are said with the crew's id ("soak: crew 1 leg 2 ended · crew <id> · …", "soak: crew 1 ended ·
@@ -532,11 +562,12 @@ after.
 - **The live set**: a run's `"gc": "true"` puts `-Dneue.soak.gc=true` in the soak's `.cfg` alone. One full collection follows
   each crew's minute-after line, and another follows ten minutes of rest after the last crew, each with its line ("soak: the
   live set after crew 1, after a full collection · …"). The minute line's heap after the last collection is then the live set.
-- **The rest, split**: a run's `"nmt": "summary"` puts `-XX:NativeMemoryTracking=summary` in the soak's `.cfg` alone, and after
-  each of those points the soak reads NMT's summary from inside through the DiagnosticCommand MBean (`vmNativeMemory`), with no
-  `jcmd`: the JVM's own committed total and each kind of it ("soak: NMT after crew 1 · the JVM's own N MB committed: Java Heap
-  …, Class …, GC … · NMT itself K KB"). Private bytes less that total is what is not the JVM's. NMT's own line is what tracking
-  costs.
+- **The rest, split**: a run's `"nmt": "summary"` puts `-XX:NativeMemoryTracking=summary` in the soak's `.cfg` alone. At each
+  of those points the app says "soak: NMT read here, <point>" and holds still 15 s, and the runner's own `jcmd` reads NMT's
+  summary from the app's JVM into `nmt.txt`. The app cannot read it from inside: its jlink'd runtime's DiagnosticCommand bean
+  offers `JFR.configure` alone (measured on a runtime of the same modules: one operation, against 49 in the JDK), so the first
+  run (48077019605) read none. The summary gives the JVM's own committed total and its kinds; private bytes less that total is
+  what is not the JVM's, and NMT's own kind is what tracking costs.
 - **A run named apart**: `"as"` names the artifact and the job, and skips the entry's verdict, so one entry's state (`"id"`,
   seeded as kai's) can be measured with another window or another flag without being held to that entry's budget.
 - **The give-back variant** (`G1PeriodicGCInterval` with `MaxHeapFreeRatio=30`) is kai's to decide; the table above goes to kai.

@@ -325,8 +325,10 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
 - The harness's crew soak (48063425900, `PERFORMANCE.md` §2.2j): its eight crews were two, each carried on three times by the
   supervisor; minimised a crew's growth is the Java heap G1 committed, and drawn it adds about as much native, flat at rest.
   G1 gives committed heap back only past `MaxHeapFreeRatio` (70 %), so a periodic collection alone returns nothing (measured
-  here). What the soak should add: a crew counted as a crew, the live set after a forced collection, NMT read from inside,
-  and a give-back variant.
+  here). Built in 8f82ae09 (a crew counted as a crew, the live set behind `"gc"`, NMT behind `"nmt"`, `"as"`, the minute
+  line's heap after the last collection); its soak (48077019605) found the live set flat at 80–81 MB after every crew and the
+  drawn native part freed by a collection. NMT has to be read by the runner's `jcmd`: the app's jlink'd runtime offers only
+  `JFR.configure` through its DiagnosticCommand bean.
 
 ### Things learned in this round
 

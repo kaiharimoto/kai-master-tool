@@ -17,7 +17,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.management.ManagementFactory
 import java.net.URI
-import javax.management.ObjectName
 
 /**
  * A soak's crews (`docs/PERFORMANCE.md` §2.2d; memory-soak.yml's `crews`), measuring only, as `-Dneue.ambient=always` is.
@@ -36,8 +35,8 @@ import javax.management.ObjectName
  * So a crew is over when its crew is (`CrewSnapshot.over`, or a limit), each leg and each crew is said with the crew's id,
  * and a refused start is said and waited out. With `-Dneue.soak.gc=true` (the soak's own, never a shipped start) one full
  * collection follows each crew's minute-after line and the rest at the end, so the minute line's heap after the last
- * collection is the live set. With `-XX:NativeMemoryTracking=summary` in the soak's `.cfg`, each of those lines is followed by
- * NMT's summary, read from inside through the DiagnosticCommand MBean: the JVM's own native memory by kind.
+ * collection is the live set. With `-XX:NativeMemoryTracking=summary` in the soak's `.cfg`, each of those points says "soak:
+ * NMT read here" and holds still while the runner's jcmd reads NMT's summary: the JVM's own native memory by kind.
  */
 internal object SoakCrews {
     private val crews: Int = System.getProperty("neue.soak.crews")?.toIntOrNull()?.coerceIn(0, 50) ?: 0
@@ -45,6 +44,11 @@ internal object SoakCrews {
         ?.takeIf { url -> runCatching { URI(url).let { it.scheme == "http" && it.host in setOf("127.0.0.1", "localhost") } }.getOrDefault(false) }
 
     private val gc: Boolean = System.getProperty("neue.soak.gc") == "true"
+
+    /** Native Memory Tracking is on in this JVM (the soak's `.cfg` alone turns it on). */
+    private val nmt: Boolean = runCatching {
+        ManagementFactory.getRuntimeMXBean().inputArguments.any { it.startsWith("-XX:NativeMemoryTracking=") && !it.endsWith("=off") }
+    }.getOrDefault(false)
 
     /** Whether this start was asked to run a soak's crews. */
     val asked: Boolean get() = crews > 0 && server != null
@@ -144,36 +148,19 @@ internal object SoakCrews {
             withContext(Dispatchers.Default) { System.gc() }
             DiagnosticLog.event("soak: the live set $at, after a full collection · ${DiagnosticSystem.memory()}")
         }
-        nmt()?.let { DiagnosticLog.event("soak: NMT $at · $it") }
-    }
-
-    /**
-     * NMT's summary through the DiagnosticCommand MBean (no jcmd), in MB: the JVM's own committed native memory and each kind
-     * of it at 1 MB or more. Private bytes less the total is what is not the JVM's (Skia, WARP or the driver, fonts, the C
-     * runtime). Its own kind, "Native Memory Tracking", is what tracking costs. Null when NMT is off.
-     */
-    private suspend fun nmt(): String? = withContext(Dispatchers.Default) {
-        runCatching {
-            val out = ManagementFactory.getPlatformMBeanServer().invoke(
-                ObjectName("com.sun.management:type=DiagnosticCommand"), "vmNativeMemory",
-                arrayOf<Any>(arrayOf("summary")), arrayOf(Array<String>::class.java.name),
-            ) as String
-            val total = Regex("""Total: reserved=(\d+)KB, committed=(\d+)KB""").find(out)?.groupValues?.get(2)?.toLong()
-            total?.let { kb ->
-                val kinds = Regex("""-\s+(.+?) \(reserved=(\d+)KB, committed=(\d+)KB""").findAll(out)
-                    .map { it.groupValues[1].trim() to it.groupValues[3].toLong() / 1024 }
-                    .filter { it.second >= 1 }
-                    .sortedByDescending { it.second }
-                // NMT's own bookkeeping, said in KB whatever its size: what tracking costs the process.
-                val own = Regex("""-\s+Native Memory Tracking \(reserved=\d+KB, committed=(\d+)KB""").find(out)?.groupValues?.get(1)
-                "the JVM's own ${kb / 1024} MB committed: " + kinds.joinToString(", ") { "${it.first} ${it.second}" } +
-                    " · NMT itself ${own ?: "0"} KB"
-            }
-        }.getOrNull()
+        if (nmt) {
+            // The packaged runtime's DiagnosticCommand bean offers JFR.configure alone (its jlink'd modules; measured
+            // 2026-12-08), so NMT is read from outside by the runner's own jcmd: this line asks, and the app holds still.
+            DiagnosticLog.event("soak: NMT read here, $at")
+            delay(NMT_HOLD_MS)
+        }
     }
 
     /** At most this many legs a crew: CrewCarryOn's own ceiling is 40 cues. */
     private const val LEGS_MOST = 41
+
+    /** How long the app holds still after asking for NMT, for the runner's jcmd to read it. */
+    private const val NMT_HOLD_MS = 15_000L
 
     /** How long the soak lets the app stand after its last crew before reading the rest. */
     private const val REST_MS = 10 * 60_000L

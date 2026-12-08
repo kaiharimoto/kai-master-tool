@@ -150,6 +150,7 @@ jobs:
           CREWS: ${{ matrix.crews || '0' }}
           WINDOW: ${{ matrix.window || 'normal' }}
           POINTER: ${{ matrix.pointer || 'never' }}
+          NMT: ${{ matrix.nmt || 'off' }}
         run: |
           . tools/configs/windows.ps1
           $exe = Get-ChildItem app/neue/build/compose/binaries/main/app/*/*.exe | Select-Object -First 1
@@ -171,8 +172,32 @@ jobs:
           $next = $start
           $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $i = 0
+          # NMT at each point the soak asks for it (docs/PERFORMANCE.md §2.2j): the app's runtime is jlink'd, and its
+          # DiagnosticCommand bean offers JFR.configure alone, so this JDK's jcmd reads the app's own JVM (the second process,
+          # its pid in its log) from outside while the app holds still.
+          $nmtOut = "$env:RUNNER_TEMP/nmt.txt"
+          $appLog = "$env:APPDATA/NeueMasterTool/logs/neue.log"
+          $nmtSeen = 0
+          $nmtNext = Get-Date
+          $appPid = $null
           while ((Get-Date) -lt $end) {
             if ($p.HasExited) { Write-Host "::error::the app ended after $(((Get-Date) - $start).TotalSeconds) s"; break }
+            if ($env:NMT -eq 'summary' -and (Get-Date) -ge $nmtNext -and (Test-Path $appLog)) {
+              $nmtNext = (Get-Date).AddSeconds(2)
+              $asked = @(Select-String -Path $appLog -Pattern 'soak: NMT read here, (.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+              if ($asked.Count -gt $nmtSeen) {
+                if (-not $appPid) {
+                  $m = Select-String -Path $appLog -Pattern 'started .*? process (\d+) ' | Select-Object -First 1
+                  if ($m) { $appPid = $m.Matches[0].Groups[1].Value }
+                }
+                foreach ($at in $asked[$nmtSeen..($asked.Count - 1)]) {
+                  "=== $at ===" | Out-File $nmtOut -Append -Encoding utf8
+                  if ($appPid) { & "$env:JAVA_HOME/bin/jcmd.exe" $appPid VM.native_memory summary 2>&1 | Out-File $nmtOut -Append -Encoding utf8 }
+                  else { "(no process in the app's log)" | Out-File $nmtOut -Append -Encoding utf8 }
+                }
+                $nmtSeen = $asked.Count
+              }
+            }
             if ($env:MOTION -eq 'moving') {
               $i++
               $x = [int]($screen.Width * (0.2 + 0.6 * (($i % 200) / 200.0)))
@@ -196,6 +221,7 @@ jobs:
           if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/soak" | Out-Null
           Copy-Item $out "$env:RUNNER_TEMP/soak/"
+          if (Test-Path $nmtOut) { Copy-Item $nmtOut "$env:RUNNER_TEMP/soak/" }
           Copy-Item "$env:APPDATA/NeueMasterTool/logs/*" "$env:RUNNER_TEMP/soak/" -ErrorAction SilentlyContinue
           if (Test-Path "$env:RUNNER_TEMP/first-start") { Copy-Item "$env:RUNNER_TEMP/first-start" "$env:RUNNER_TEMP/soak/first-start" -Recurse }
           Get-ChildItem "$env:APPDATA/NeueMasterTool" -Filter "hs_err*" -Recurse -ErrorAction SilentlyContinue | Copy-Item -Destination "$env:RUNNER_TEMP/soak/"

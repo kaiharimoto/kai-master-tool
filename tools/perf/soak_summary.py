@@ -98,9 +98,22 @@ def main(argv):
             m = re.search(r"soak: the live set (.+?), after a full collection ·.*?process (?:private|resident) (\d+) MB.*?heap committed (\d+) MB \(after the last collection (\d+) MB\), non-heap (\d+) MB", l)
             if m:
                 points.setdefault(m.group(1), {}).update(private=int(m.group(2)), committed=int(m.group(3)), live=int(m.group(4)), nonheap=int(m.group(5)))
-            m = re.search(r"soak: NMT (.+?) · the JVM's own (\d+) MB committed: (.*?) · NMT itself (\d+) KB", l)
-            if m:
-                points.setdefault(m.group(1), {}).update(nmt=int(m.group(2)), kinds=m.group(3), nmtOwn=int(m.group(4)))
+        # NMT, read by the runner's jcmd at each point the app asked for it (nmt.txt: "=== <point> ===", then its summary).
+        nmt = soak / "nmt.txt"
+        if nmt.exists():
+            text = nmt.read_text(encoding="utf-8-sig", errors="replace")
+            for block in re.split(r"^=== ", text, flags=re.M)[1:]:
+                at, _, body = block.partition(" ===")
+                total = re.search(r"Total: reserved=\d+KB, committed=(\d+)KB", body)
+                if not total:
+                    continue
+                kinds = [(k.strip(), int(c) // 1024) for k, c in re.findall(r"-\s+(.+?) \(reserved=\d+KB, committed=(\d+)KB", body)]
+                own = re.search(r"-\s+Native Memory Tracking \(reserved=\d+KB, committed=(\d+)KB", body)
+                points.setdefault(at.strip(), {}).update(
+                    nmt=int(total.group(1)) // 1024,
+                    kinds=", ".join(f"{k} {c}" for k, c in sorted(kinds, key=lambda kc: -kc[1]) if c >= 1),
+                    nmtOwn=int(own.group(1)) if own else 0,
+                )
         if points:
             print("\nThe live set (the heap in use after a full collection) and NMT's split, MB:\n")
             print("| when | private | heap committed | live set | non-heap | the JVM's own (NMT) | not the JVM's | NMT itself, KB |")
