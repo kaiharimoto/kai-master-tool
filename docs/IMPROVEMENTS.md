@@ -672,6 +672,17 @@ word on why, never deleted.
 - **Change**: add the switch to the phone's start, signed with the rest of the start.
 - **Size**: S. **Release**: both tracks.
 
+### 79. The soft keyboard put away let go of fields it never served
+
+- **Seen**: 2026-12-08 and 09, neue-ui's focus trace (NeueApp.kt:369 both times): the touch swarm's "keyboard put away,
+  field lets go" rule read any fall of the keyboard's inset as the person putting it away. On a tablet walk the first show
+  failed and the pool's search let go before the second show finished; on a phone walk a close seen late let go of a field
+  taken 0.36 s after it. It is in every shipped APK since the touch swarm.
+- **Change**: let go only of the typing session the keyboard served, once it stood up and is put away (`KeyboardLetGo`,
+  `softKeyboardState`: settled up, settled down, sliding); keep the trace until a walk proves it. Built as f554866 on
+  claude/neue-ui, after neue-v1.2.24.
+- **Size**: S. **Release**: both tracks.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
