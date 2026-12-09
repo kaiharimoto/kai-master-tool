@@ -452,7 +452,11 @@ class NeueHolders(
     internal val holding = mutableMapOf<androidx.compose.ui.input.key.Key, DeskAction>()
 
     /** Every kit text field's focus, reported by the fields themselves (touch swarm, rec 6). */
-    val textFocus = TextFocus()
+    val textFocus = TextFocus().also { focus ->
+        // On Android, every text field's focus taken or let go goes to the logcat with who moved it (the tablet walk of
+        // d396821, 2026-12-09: the pool's search let go by itself with no input, and nothing said who). The walk keeps it.
+        if (Platform.os == DesktopOs.ANDROID) focus.trace = { line -> println("NeueFocus $line") }
+    }
 
     internal val echo = ActionEcho()
 
