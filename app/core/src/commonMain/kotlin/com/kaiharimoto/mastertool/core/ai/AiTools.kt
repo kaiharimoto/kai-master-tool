@@ -1006,18 +1006,17 @@ object AiTools {
 
     val readerGuide = ToolSpec(
         "reader_guide",
-        "Writes the open deck's guide for people: a book of chapters the person reads in the app and shares as a PDF (your notes " +
-            "stay in memory scope guide). outline: what is written and planned. set_outline: the chapters, each a title and summary. " +
-            "set_front: title, subtitle, big_idea, roles (the deck by job, every card with copies). write_chapter: one whole chapter as " +
-            "JSON {title, summary, sections: [{title, blocks}]}, each block with a \"type\" (text, lesson, odds, cells, engine, line, " +
-            "lanes, board, ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, " +
-            "stepper, abstract, objectives, term, caption, note; the write-guide skill has their fields). read_chapter by id: a page " +
-            "of whole blocks from `from`, the last giving `base`; a written chapter is rewritten whole (write_chapter, revise_prose) " +
-            "only with that base. replace_block: one block (id, block, with), no base. add_section: a section (id, section, after, " +
-            "base), nothing else sent. plan_upgrade: what the textbook's blocks would add to older chapters. facts: the deck's " +
-            "odds and counts; quote these, never your own sums. What is not kept says what to fix. suggestions: the person's Editor " +
-            "Suggestions, a pass (`pass`, else the latest), only when they ask; answer_suggestion done after changing the guide, or " +
-            "declined with why; comment_suggestion.",
+        "Writes the open deck's guide: a book the person reads in the app and shares as a PDF (your notes stay in memory scope " +
+            "guide). outline: what is written and planned. set_outline: chapters, each a title and summary. set_front: title, " +
+            "subtitle, big_idea, roles (the deck by job, every card with copies). write_chapter: a whole chapter as JSON {title, " +
+            "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
+            "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
+            "abstract, objectives, term, caption, note; fields in the write-guide skill). read_chapter: whole blocks from `from`, " +
+            "the last giving `base`; write_chapter and revise_prose rewrite a chapter only with that base. replace_block: one " +
+            "block (id, block, with). add_section: a section (id, section, after, base). plan_upgrade: what newer blocks would add. " +
+            "facts: the deck's odds and counts; quote these, never your own sums. suggestions: the person's Editor Suggestions " +
+            "(`pass`, else the latest), only when asked; answer_suggestion done after the change, or declined with why; " +
+            "comment_suggestion.",
         schema {
             enum(
                 "action", "What to do",
