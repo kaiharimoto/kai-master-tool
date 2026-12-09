@@ -222,7 +222,11 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   main deck (the boxed Groups button, the name, the lens), and **no names or counts
   on the extra and side decks** (1.0.41, kai: players know them on sight, and both
   hold fifteen) — their room is the cards', and 28 dp of paper stays under the last
-  section. On the builder the bar drops the wordmark, a legal deck is a ✓ (its words in
+  section. Their counts stand on the main deck's row instead, one line of live counts
+  with no range (kai, 2026-12-08: "Main 40 · Extra 15 · Side 15", `DeckCounts`; the longest
+  form that fits, words always to a screen reader). A deck card is laid out at its fitted
+  size and never squashed (`DeckAspectTest`). The corner is the page's numeral and name
+  alone, no logo; the app's icon is Ai's mark. On the builder the bar drops the wordmark, a legal deck is a ✓ (its words in
   the tip; issues and notes counted) and Import, Export and Screenshot are icons, so the
   deck's name has room. A selected card stands up out of the page, framed outside its
   edge in paper and ink, above its neighbours. The wheel's notch is 5 %. The lens tabs are
@@ -374,7 +378,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   reply, on `/takeover` and from Settings (`/chessy` just switches, 1.1.31); Skip and Sound in its corner, Esc/Back skip; `takeoverSound`
   turns its sound off; `--takeover=<s>,…` photographs it. 1.1.31: once held she faces you; **her gifts** at full hearts (`core/ai/chessy/gifts`: `GiftCatalog`, `GiftCollection` in `AiPrefs.chessyGifts`, `GiftMeshes` real 3D solids, `GiftBody`, `GiftPlay`, the chest and its drawer `GiftDrawer`; drawn by `GiftInk.kt`, the gifts' colour exception), and a hand held still she rubs against, purring (`PlayState.SNUGGLE`). 1.1.33: toy play warms her hearts (`ChessyAmie.played`), and a gift picked up or brought out of the drawer is talked about (`ChessyAmie.admired`). 1.1.30 (kai's notes): red warning windows pile up (`Takeover.WARNINGS`), her lines leave 0.8 s to read, her voice is her nya's (`LINE_VOICES`), Ai holds her in a glitching frame she shoves against looking up (`TakeoverInk.contained`, `PUSHES`), and it lets go of the keyboard (`focusTaken`).
 - **The pages are `01` Builder (home), `02` Decks, `03` Siding, `04` Format, `05` Prep, `06` Present, `07` Duel, `08` World, `09` Shootout, `10` Mapper** (1.0.40, kai:
-  Odds and Stats removed; Builder first since 1.0.89, the logo opens the index (`NeueState.railHeld`); the siding editor its own page, `SidingPage`, opened by
+  Odds and Stats removed; Builder first since 1.0.89, the corner's title opens the index (`NeueState.railHeld`; no logo since 2026-12-08); the siding editor its own page, `SidingPage`, opened by
   anything that asks `Webs.side`). Siding sides the deck asked for, else the builder's;
   a deck in no web is sided against opponents made there — a name and three cards
   (`OpponentDialog`, `Matchup.covers`), a library decklist linked later (1.0.42).
