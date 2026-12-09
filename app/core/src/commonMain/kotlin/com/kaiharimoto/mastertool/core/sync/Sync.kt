@@ -133,6 +133,12 @@ enum class ConflictRule {
 
     /** The person's one-tap feedback (AUTONOMY §3): every tap either side was given, once each by id ([SyncMerges.feedback]). */
     FEEDBACK,
+
+    /**
+     * A guide's Editor Suggestions (2026-12-08): three ways by suggestion, every answer and reply either side kept
+     * ([SyncMerges.suggestions], `BookSuggestions.merge`).
+     */
+    SUGGESTIONS,
 }
 
 /** This device's side of a sync: what it holds, and how it takes in what others changed. */
@@ -170,6 +176,7 @@ object Sync {
         path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
         path == "ai/" + Schedules.PATH -> ConflictRule.SCHEDULES
         path == "ai/" + Feedback.FILE -> ConflictRule.FEEDBACK
+        path.startsWith("ai/guides/") && path.endsWith(".suggestions.json") -> ConflictRule.SUGGESTIONS
         // The remote's letters and the desk's answers (2026-12): each file written by one device alone, so the newer is the one.
         path.startsWith("ai/mail/") -> ConflictRule.NEWER
         path.startsWith("ai/brain/") && path.endsWith("/items.json") -> ConflictRule.BRAIN_MARKS

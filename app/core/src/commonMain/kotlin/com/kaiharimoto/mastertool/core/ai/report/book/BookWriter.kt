@@ -320,6 +320,7 @@ object BookWriter {
     private val TYPES = listOf(
         "text", "lesson", "odds", "cells", "engine", "line", "lanes", "board", "ledger", "hands", "checklist", "table", "cards", "callout",
         "chart", "formula", "worked", "matrix", "lookup", "stepper", "claim", "choice", "abstract", "objectives", "term", "caption", "note",
+        "visual",
     )
 
     private fun kind(b: Block) = when (b) {
@@ -350,6 +351,7 @@ object BookWriter {
         is Block.Term -> "term"
         is Block.Caption -> "caption"
         is Block.Note -> "note"
+        is Block.Visual -> "visual"
         is Block.Unknown -> b.kind
     }
 
@@ -377,6 +379,7 @@ object BookWriter {
                     is Block.Term -> if (b.term.isBlank() || b.definition.isBlank()) add("Section \"${s.title}\": a term needs the term and its definition.")
                     is Block.Caption -> if (b.text.isBlank()) add("Section \"${s.title}\": a caption needs its words.")
                     is Block.Note -> if (b.text.isBlank()) add("Section \"${s.title}\": a note needs its words.")
+                    is Block.Visual -> visual(b, c).forEach { add("Section \"${s.title}\": $it") }
                     // Kept when read from a later version's file; never written new (2026-12).
                     is Block.Unknown -> add("Section \"${s.title}\": a block's \"type\" is one of ${TYPES.joinToString()}, with its fields — \"${b.kind}\" is not, or its fields are not that type's.")
                     else -> Unit
@@ -448,6 +451,18 @@ object BookWriter {
     }
 
     /** Why a lookup cannot be drawn for this deck, or null when it can (or the deck is not known here). */
+    /**
+     * What is wrong with a designer's visual (DESIGNER.md §2, §4): a composer this build does not have, a block it explains
+     * that is not in the chapter, or a target no monster has. Its numbers are never the writer's: the composer reads them.
+     */
+    fun visual(b: Block.Visual, chapter: GuideBook.Chapter): List<String> = buildList {
+        if (b.of !in BookVisuals.KNOWN) add("a visual's \"of\" is one of ${BookVisuals.KNOWN.joinToString()}, not \"${b.of}\".")
+        if (b.explains.isNotBlank() && chapter.sections.flatMap { it.blocks }.none { it.id == b.explains })
+            add("a visual's \"for\" names the block it explains, in this chapter: \"${b.explains}\" is not one.")
+        val off = b.targets.filter { it !in 1..13 }
+        if (off.isNotEmpty()) add("a visual's targets are Levels or Ranks from 1 to 13, not ${off.joinToString()}.")
+    }
+
     fun lookup(b: Block.Lookup, ctx: Context): String? {
         if (b.of !in Lookups.NAMES) return "a lookup is one of ${Lookups.NAMES.joinToString()}, not \"${b.of}\"."
         if (b.of == Lookups.SMALL_WORLD) {
@@ -534,6 +549,7 @@ object BookWriter {
     /** The kinds this textbook added (TEXTBOOK.md §2): an older build reads each as Unknown, and keeps it from [KEEPS_SINCE]. */
     val TEXTBOOK_KINDS: Set<String> = setOf(
         "chart", "formula", "worked", "matrix", "lookup", "stepper", "claim", "choice", "abstract", "objectives", "term", "caption", "note",
+        "visual",
     )
 
     /** The first releases that keep a block kind they do not know (`BlockList`): the desktop's and the APK's. */

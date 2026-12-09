@@ -1015,11 +1015,14 @@ object AiTools {
             "of whole blocks from `from`, the last giving `base`; a written chapter is rewritten whole (write_chapter, revise_prose) " +
             "only with that base. replace_block: one block (id, block, with), no base. add_section: a section (id, section, after, " +
             "base), nothing else sent. plan_upgrade: what the textbook's blocks would add to older chapters. facts: the deck's " +
-            "odds and counts; quote these, never your own sums. What is not kept says what to fix.",
+            "odds and counts; quote these, never your own sums. What is not kept says what to fix. suggestions: the person's Editor " +
+            "Suggestions, a pass (`pass`, else the latest), only when they ask; answer_suggestion done after changing the guide, or " +
+            "declined with why; comment_suggestion.",
         schema {
             enum(
                 "action", "What to do",
-                listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade"),
+                listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade",
+                    "suggestions", "answer_suggestion", "comment_suggestion"),
                 required = true,
             )
             objects("chapters", "set_outline: the chapters in order") {
@@ -1040,6 +1043,12 @@ object AiTools {
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
             any("roles", "set_front: [{name, cards: [{card, copies, note}]}], the first role the starters")
+            string("pass", "suggestions: the pass's name, as the person called it (none: the latest)")
+            string("suggestion", "answer_suggestion, comment_suggestion: the suggestion's id, as suggestions lists it")
+            enum("answer", "answer_suggestion: done (the change is in the guide; the app checks) or declined (you will not, and why)", listOf("done", "declined"))
+            string("why", "answer_suggestion: in your words, what you did or why not; a decline needs it")
+            string("changed", "answer_suggestion, done: the id of the chapter, section or block you changed")
+            string("text", "comment_suggestion: your words in its thread, to ask the person or explain")
         },
         ToolGroup.MEMORY,
         phase = 3,

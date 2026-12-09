@@ -2640,6 +2640,11 @@ and extensive, which is good, and why we need Ai").
   beside its words; space is lines (`gapLines`: one, two at a break, two before a section, four before a chapter). The wide
   desk's ids carry `WIDE_ID`. Measured on the sample: the page is 78 % of what it was at 1920, 81 % at 1366, 90 % on a phone;
   `BookSpacingTest` holds the rules and `BookLayoutLawTest` all three layouts. The PDF and the slides keep their spacing.
+- **The designer's first visual** (the lead's pick, 2026-12-08; `docs/guide/DESIGNER.md` §7): a `visual` block after the
+  Cannons table draws, from the deck's Extra Deck as the guide opens, the totals it pays by their monster's Level or Rank — a
+  table with each total's R·F, then a panel a target with the cards as lengths — in card-type colours (`BookVisuals.Palette`)
+  that each painter resolves: the PDF light, the page's `--v-*` properties, the reader by its theme (`GuideInk.paint`).
+  Three panels a row on a desk, one under another on a phone and in the PDF.
 - **Marks in the words** (`FORMAT.md` §6a, §7): a `[[Name]]` is resolved when drawn by `BookMarks` — a card the pool knows (its
   thumbnail, its frame from the pool: `BookMarks.frame`), then a deck (its cover's thumbnail twice, a 16 × 19 stack), then a term of
   `BookGlossary` (kai's sixteen ink symbols; Set's is the card back) — and set before its name, never ending a line apart from it

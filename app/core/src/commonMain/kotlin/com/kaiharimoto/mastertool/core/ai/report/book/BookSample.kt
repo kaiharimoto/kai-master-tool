@@ -162,7 +162,15 @@ object BookSample {
                 ),
                 GuideBook.Section(
                     title = "The table for this Extra Deck",
-                    blocks = listOf(Block.Lookup(Lookups.CANNONS)),
+                    blocks = listOf(
+                        Block.Lookup(Lookups.CANNONS, id = "cannons-table"),
+                        // The designer's visual of the same table (DESIGNER.md §6¾): by the Level or Rank you hit, the totals
+                        // this Extra Deck pays, a panel a target. The six targets kai chose to show (2026-12-08).
+                        Block.Visual(
+                            BookVisuals.CANNONS, explains = "cannons-table", targets = listOf(4, 6, 7, 8, 9, 10),
+                            desk = "panels-across", phone = "panels-down", checked = listOf("desk", "phone"),
+                        ),
+                    ),
                 ),
                 GuideBook.Section(
                     title = "One board, worked through",

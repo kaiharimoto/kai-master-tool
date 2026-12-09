@@ -401,6 +401,18 @@ jobs:
           # across at 1366 (the rail beside them leaves the desk's six columns).
           shoot --page=builder --name=reader-textbook-margin --ai=reader --book-sample=textbook --reader-at=callout
           shoot --page=builder --name=reader-textbook-1366 --width=1366 --height=768 --ai=reader --book-sample=textbook --reader-at=cards
+          # The designer's Cannons visual (DESIGNER.md §6¾, the lead's pick of 2026-12-08): the desktop's six panels at 1920 and
+          # 1366, the phone's own composition on a phone, each in the reader's theme.
+          shoot --page=builder --name=reader-textbook-visual --ai=reader --book-sample=textbook --reader-at=visual
+          shoot --page=builder --name=reader-textbook-visual-1366 --width=1366 --height=768 --ai=reader --book-sample=textbook --reader-at=visual
+          shoot --page=builder --name=reader-textbook-visual-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=visual
+          # Editor Suggestions (2026-12-08): the outline in the contents' place and a block's suggestions in the wide desk's margin
+          # at 1920, under it at 1366 and on a phone (a round sent and answered, a second drafted: the studio's sample).
+          shoot --page=builder --name=reader-suggest --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=true
+          shoot --page=builder --name=reader-suggest-1366 --width=1366 --height=768 --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=true
+          shoot --page=builder --name=reader-suggest-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=true
+          shoot --page=builder --name=reader-suggest-move --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=move
+          shoot --page=builder --name=reader-suggest-move-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=move
           ls -l "$out"
 
       # The contact sheet's "moved" means something only if one commit shot twice matches: the Groups panel's slides turned

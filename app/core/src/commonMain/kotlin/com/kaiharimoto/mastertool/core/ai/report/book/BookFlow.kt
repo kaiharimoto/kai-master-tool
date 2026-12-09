@@ -422,6 +422,7 @@ class BookFlow(
         is Block.Term -> listOf(term(b))
         is Block.Caption -> listOf(caption(b))
         is Block.Note -> emptyList()
+        is Block.Visual -> visual(b)
     }
 
     // ---- the argument and the apparatus (TEXTBOOK.md §3.7–§3.9) ---------------------------------------------------------
@@ -643,6 +644,21 @@ class BookFlow(
         val heads = listOf(b.title, b.cols.label).filter { it.isNotBlank() }
         val head = if (heads.isEmpty()) emptyList() else listOf(piece { heads.fold(0f) { y, h -> y + label(h, c(body), y, ww(body)) } })
         return listOf(Item(head + table(t).pieces, block = b, id = b.id))
+    }
+
+    /**
+     * A designer's visual (DESIGNER.md §2) in this grid's composition — the phone's under 600 points, else the desktop's —
+     * its parts each a piece a page may break after. Nothing when its composer is not this build's or the deck is not known:
+     * the block it explains is there.
+     */
+    private fun visual(b: Block.Visual): List<Item> {
+        if (b.of != BookVisuals.CANNONS) return emptyList()
+        val ed = extra ?: return emptyList()
+        val c = Lookups.Cannons.of(ed, marks::statsOf)
+        if (c.ranks.isEmpty() || c.levels.isEmpty()) return emptyList()
+        val parts = BookVisuals.cannons(c, b.targets, width)
+        if (parts.isEmpty()) return emptyList()
+        return listOf(Item(parts.map { part -> piece { part() } }, block = b, id = b.id))
     }
 
     /** The table [b] works out from the deck as it is drawn, or null without the Extra Deck or the cards' stats. */

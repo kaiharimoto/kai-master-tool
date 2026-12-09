@@ -80,7 +80,7 @@ class SyncEngine(
                     val mine = snapshot.getValue(step.path).bytes()
                     val theirs = fetch(step.remote)
                     when (local.rule(step.path)) {
-                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK -> {
+                        ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS -> {
                             val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { runCatching { fetch(it) }.getOrNull() }
                             val result = when (local.rule(step.path)) {
                                 ConflictRule.ENTRIES -> SyncMerges.entries(base, mine, theirs, step.localWins)
@@ -92,6 +92,7 @@ class SyncEngine(
                                 ConflictRule.BRAIN_MARKS -> SyncMerges.brainMarks(base, mine, theirs)
                                 ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
                                 ConflictRule.FEEDBACK -> SyncMerges.feedback(mine, theirs)
+                                ConflictRule.SUGGESTIONS -> SyncMerges.suggestions(base, mine, theirs)
                                 else -> merge(base, mine, theirs, step.localWins)
                             }
                             if (result == null) {

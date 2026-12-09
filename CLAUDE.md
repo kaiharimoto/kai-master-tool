@@ -590,6 +590,24 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   (`BookGrid.MARGIN`, `Item.side`) and card entries, the deck and a too-wide table lie across ten columns (`Item.wide`); space
   is lines (`BookFlow.gapLines`). A page (the PDF, the slides) keeps its own spacing. A new block decides its scroll form
   there, and `BookSpacingTest` and `BookLayoutLawTest` hold the three scroll layouts.
+  **The designer's visual** (2026-12-08, `docs/guide/DESIGNER.md`): a new kind, `visual`, names a composer in `BookVisuals`
+  (`cannons.panels`, the lead's pick: the totals the deck's Extra Deck pays by the Level or Rank hit, a panel a target), laid
+  out when drawn from the deck (`Lookups.Cannons.splits`), nothing of it stored; the phone's composition under 600 points, the
+  desktop's above. Inside `Ink.group("visual")` only boxes in a palette role (`Ink.paint`, `Drawing.Paint`) and ink words, every
+  role named in type; each painter resolves a role (the PDF its light step, the page `--v-<role>`, the reader
+  `GuideInk.paint` by its theme), the colours named in `BookVisuals.Palette` alone. A new composer joins `BookVisuals.KNOWN`
+  and `BookVisualsTest`.
+  **Editor Suggestions** (kai, 2026-12-08, `docs/formats/SUGGESTIONS.md`): the person marks the guide up as its editor, in
+  named passes saved as they work; **nothing notifies or cues anyone**: the writer reads a pass only when the person asks. **A
+  suggestion is never an edit**: `guides/<deck>.suggestions.json` (`BookSuggestions`, by id; synced by entry,
+  `ConflictRule.SUGGESTIONS`; in `DeckLearning`; never in the site or an export). Only the person's controls in the reader
+  (`BookSuggestionsUi`) write a pass, a suggestion, a comment, a reopen or a withdrawal; `GUIDE_EDITOR` only turns the mode on.
+  **A suggestion clears only when code sees its change in the guide** (`BookSuggestions.Change`: content hash, title, order,
+  gone), never on the writer's word; a declined one stays open; a cleared one waits in its pass's record. The writer only
+  appends answers and comments, through `reader_guide` (`SuggestionsTool`: `suggestions`, a read; `answer_suggestion`;
+  `comment_suggestion`), **signed by code** (who, the model in `ModelNames.label`'s words, the connection), never from its
+  input. In the ledger only the person's own lines of a `suggestions` read are their words (`Evidence.sources`); a writer's
+  line begins with the app's words, so it can never read as theirs. `SuggestionsLawTest` holds who writes what.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or

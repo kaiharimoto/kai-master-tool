@@ -168,6 +168,8 @@ class BookLayoutLawTest {
             is Drawing.Card -> Box("card ${o.name}", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.Artwork -> Box("art ${o.name}", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.FillRgb -> Box("a mark", o.x, o.top, o.x + o.w, o.top + o.h)
+            // A designer's visual's boxes (DESIGNER.md §4): never under a word, never past the piece.
+            is Drawing.Paint -> Box("a visual's box", o.x, o.top, o.x + o.w, o.top + o.h)
             // A chart's bars and whiskers, a formula's bar (TEXTBOOK.md): inside the piece like everything else.
             is Drawing.FillRect -> Box("a box", o.x, o.top, o.x + o.w, o.top + o.h)
             is Drawing.StrokeRect -> Box("a box", o.x, o.top, o.x + o.w, o.top + o.h)
