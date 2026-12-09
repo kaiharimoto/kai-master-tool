@@ -41,7 +41,6 @@ import com.kaiharimoto.mastertool.core.ai.avatar.MarkInk
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkList
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkShape
 import com.kaiharimoto.neue.kit.Micro
-import kotlinx.coroutines.delay
 
 /**
  * Ai's face (1.0.52), the approved mockup drawn live: a magatama head in flat colour
@@ -88,6 +87,8 @@ fun AiAvatar(
     val look by rememberUpdatedState(pointer)
     // The avatar's middle in window pixels, and its width: plain, read by the loop alone.
     val centre = remember { FloatArray(3) }
+    // The time and the sleep between steps: the system's in the app, a test's own in FaceCadenceTest.
+    val clock = LocalFaceClock.current
     LaunchedEffect(rig) {
         var last = 0L
         var owed = 0f
@@ -107,8 +108,8 @@ fun AiAvatar(
             // the frame it last drew and asks for nothing until it wakes (docs/PERFORMANCE.md §1).
             // It finishes settling first (falling asleep as rest begins), for at most REST_SETTLE_NS.
             if (!Ambient.awake) {
-                if (restAt == 0L) restAt = System.nanoTime()
-                if (!rig.lively || System.nanoTime() - restAt > REST_SETTLE_NS) {
+                if (restAt == 0L) restAt = clock.now()
+                if (!rig.lively || clock.now() - restAt > REST_SETTLE_NS) {
                     Ambient.awaitAwake()
                     last = 0L
                     owed = 0f
@@ -122,7 +123,7 @@ fun AiAvatar(
             // enough to ask for the same vsync the step fell on before, so the face moves as it did.
             backToBack = true
             if (last != 0L) {
-                val since = System.nanoTime() - last
+                val since = clock.now() - last
                 // When the step falls due, from the last frame drawn.
                 val due = ((every - STEP_SLACK) * 1e9f).toLong() - (owed * 1e9f).toLong()
                 // Wake just after the vsync before the one the step falls on, counted from the last frame in the display's
@@ -136,7 +137,7 @@ fun AiAvatar(
                 val wait = wake - since.coerceAtLeast(0L)
                 if (since in 0L until 1_000_000_000L && wait > 1_000_000L) {
                     // whole milliseconds, rounded up, never before the wake
-                    delay((wait + 999_999L) / 1_000_000L)
+                    clock.sleep((wait + 999_999L) / 1_000_000L)
                     backToBack = false
                 }
             }

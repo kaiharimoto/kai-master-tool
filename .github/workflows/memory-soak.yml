@@ -139,6 +139,15 @@ jobs:
           if [ "${{ matrix.nmt || 'off' }}" = "summary" ]; then
             sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-XX:NativeMemoryTracking=summary|" "$cfg"
           fi
+          # Giving memory back at rest (docs/PERFORMANCE.md §2.2j), measuring only: a run's "giveBack" turns it on, and its
+          # "wake" reads the rest, then wakes the app with one more crew and says what the first minute's frames and
+          # collections cost.
+          if [ "${{ matrix.giveBack || 'false' }}" = "true" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.restGiveBack=true|" "$cfg"
+          fi
+          if [ "${{ matrix.wake || 'false' }}" = "true" ]; then
+            sed -i "s|^\[JavaOptions\]$|[JavaOptions]\njava-options=-Dneue.soak.wake=true|" "$cfg"
+          fi
           cat "$cfg"
 
       - name: Run and sample
