@@ -13,23 +13,39 @@ enum class KeyboardState { SHOWN, HIDDEN, MOVING }
  * it stands up (a field switched to with the keyboard up is served too); a close lets go only if that same session still
  * holds; a slide changes nothing; and a close with nothing served, or with another session now, lets go of nothing.
  *
+ * A keyboard seen standing while no field of the app's has the typing is not the app's (the system's PIN prompt, the phone
+ * walk of f554866: a field tapped as that keyboard's inset was still going down was let go of 0.8 s later), or is left over
+ * from typing that ended. It serves nobody until it has gone down: only a keyboard that stands up again serves a field.
+ *
  * [session] is the text-focus session in force, from the app's registry of text fields: a number each new focus takes,
  * null while no field has focus.
  */
 class KeyboardLetGo {
     private var served: Long? = null
 
+    /** A keyboard seen standing with no typing of the app's: it serves nobody until it has gone down. */
+    private var foreign = false
+
     /** The keyboard is [state] and [session] is in force: true when the field should let go now. */
     fun next(state: KeyboardState, session: Long?): Boolean = when (state) {
         KeyboardState.SHOWN -> {
-            served = session
+            if (session == null) foreign = true
+            served = if (foreign) null else session
             false
         }
         KeyboardState.HIDDEN -> {
             val letGo = served != null && served == session
             served = null
+            foreign = false
             letGo
         }
         KeyboardState.MOVING -> false
+    }
+
+    /** What the rule holds, for the focus trace: the session served, or why none. */
+    fun words(): String = when {
+        foreign -> "serves nobody (it stood with no typing)"
+        served != null -> "serves typing $served"
+        else -> "serves nobody"
     }
 }

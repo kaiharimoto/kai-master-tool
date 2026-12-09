@@ -373,7 +373,13 @@ private fun ShellIn(h: NeueHolders) {
     val letGo = remember { KeyboardLetGo() }
     val typing = h.textFocus.session
     LaunchedEffect(keyboard, typing) {
-        if (letGo.next(keyboard, h.textFocus.session) && neue.touchFirst) h.focus?.clearFocus()
+        val session = h.textFocus.session
+        val letsGo = letGo.next(keyboard, session)
+        // The focus trace (Android's logcat): what the keyboard is and serves, beside the focus it moves.
+        h.textFocus.trace?.invoke(
+            "keyboard ${keyboard.name.lowercase()}, typing ${session ?: "none"}, ${letGo.words()}${if (letsGo) ", lets go" else ""}",
+        )
+        if (letsGo && neue.touchFirst) h.focus?.clearFocus()
     }
 
     // The tablet's first run (touch swarm, rec 20): the three things a finger does to a

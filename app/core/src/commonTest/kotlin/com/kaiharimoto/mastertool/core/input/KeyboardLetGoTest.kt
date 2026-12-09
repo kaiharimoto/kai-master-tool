@@ -47,6 +47,31 @@ class KeyboardLetGoTest {
     }
 
     @Test
+    fun aKeyboardStandingWithNoTypingServesNoFieldTakenUnderIt() {
+        // The phone walk of f554866: the system's PIN prompt had its keyboard up, the app had no text focus, and a field was
+        // tapped while that keyboard's inset still stood; it went down and the field was let go of. Now it keeps its focus.
+        assertEquals(listOf(false, false, false), run(SHOWN to null, SHOWN to 4L, HIDDEN to 4L))
+        // Once that keyboard has gone down, the field's own keyboard serves it as any other.
+        assertEquals(
+            listOf(false, false, false, false, false, true),
+            run(SHOWN to null, SHOWN to 4L, HIDDEN to 4L, MOVING to 4L, SHOWN to 4L, HIDDEN to 4L),
+        )
+        // A keyboard left up after typing ended (Done, then a field tapped before it went down) serves the new field nothing.
+        assertEquals(listOf(false, false, false, false), run(SHOWN to 1L, SHOWN to null, SHOWN to 2L, HIDDEN to 2L))
+    }
+
+    @Test
+    fun theTraceSaysWhatItServes() {
+        val rule = KeyboardLetGo()
+        rule.next(SHOWN, 5L)
+        assertEquals("serves typing 5", rule.words())
+        rule.next(SHOWN, null)
+        assertEquals("serves nobody (it stood with no typing)", rule.words())
+        rule.next(HIDDEN, null)
+        assertEquals("serves nobody", rule.words())
+    }
+
+    @Test
     fun aCloseIsAnsweredOnce() {
         // Two settled closes in a row (a recomposition, a second read): the field lets go once.
         assertEquals(listOf(false, true, false), run(SHOWN to 3L, HIDDEN to 3L, HIDDEN to 3L))
