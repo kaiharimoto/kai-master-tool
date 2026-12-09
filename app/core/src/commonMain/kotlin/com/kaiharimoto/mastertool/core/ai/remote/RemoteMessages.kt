@@ -44,6 +44,12 @@ sealed interface RemoteMessage {
          */
         val deck: String = "",
         val deckName: String = "",
+        /**
+         * Nothing from outside the app (IMPROVEMENTS #74, #78): the desk dialog's switch, from the phone. Said on the prompt and
+         * signed when on ([approves]), so a desk that cannot read it refuses the signature rather than start a crew that reads
+         * outside; off, the signed id is as it always was.
+         */
+        val insideOnly: Boolean = false,
     ) : RemoteMessage
 
     /**
@@ -143,6 +149,12 @@ object RemoteMessages {
     /** The most a message may be, in characters: a brief is short; anything longer is refused unread. */
     const val MOST = 8_000
 
+    /**
+     * What a Start that reads nothing from outside adds to the id it signs (#78): after the deck's hash, which is fixed in
+     * shape, so it is never read as part of another id.
+     */
+    const val INSIDE_ONLY = "/inside"
+
     private val JSON = Json { ignoreUnknownKeys = true; classDiscriminator = "type" }
 
     fun encode(m: RemoteMessage): String = JSON.encodeToString(RemoteMessage.serializer(), m)
@@ -159,7 +171,8 @@ object RemoteMessages {
         is RemoteMessage.Answer -> if (m.reply == YES) asked.ifBlank { "Say yes to $name's question" }.trim().take(200).let { if (it.endsWith("?")) it else "$it?" } else null
         is RemoteMessage.Stop -> null
         is RemoteMessage.Start -> "Start a crew under '${m.profile}' for ${m.minutes} minutes" +
-            (if (m.deckName.isBlank()) "" else " on ${m.deckName.trim().take(80)}") + ": ${m.brief.trim()}?"
+            (if (m.deckName.isBlank()) "" else " on ${m.deckName.trim().take(80)}") +
+            (if (m.insideOnly) ", reading nothing from outside the app" else "") + ": ${m.brief.trim()}?"
         // What the change is goes on the prompt (2026-12): the person signs the change they read, one at a time.
         is RemoteMessage.Review -> (if (m.keep) "Keep this change of $name's" else "Undo this change of $name's") +
             asked.trim().take(160).let { if (it.isBlank()) "?" else ": $it?" }
@@ -210,7 +223,7 @@ object RemoteMessages {
         is RemoteMessage.Answer -> if (m.reply == YES) "answer" to "${m.conversation}/${m.question}/${m.print}" else null
         is RemoteMessage.Stop -> null
         // What the prompt shows is what is signed (the review of 4759b373): the brief too, by its hash.
-        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}/${Sha256.hex(m.deck)}"
+        is RemoteMessage.Start -> "start" to "${m.profile}/${m.minutes}/${Sha256.hex(m.brief)}/${Sha256.hex(m.deck)}" + if (m.insideOnly) INSIDE_ONLY else ""
         // The change as the phone showed it is signed with its number (the review of slice 10).
         is RemoteMessage.Review -> "review" to "${m.conversation}/${m.change}/${if (m.keep) "keep" else "undo"}/${m.print}"
         is RemoteMessage.Feedback -> "feedback" to "${m.conversation}/${m.change}/${m.kind}/${m.print}"

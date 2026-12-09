@@ -12,7 +12,8 @@ import kotlinx.serialization.json.put
  * The guide read a page at a time, never cut (`docs/operator/REDTEAM.md` S3, IMPROVEMENTS #10, #17). A chapter is read in
  * pages of whole blocks, each page under [PAGE] characters, and the chapter's [stamp] is given only on the last one: a whole
  * chapter is rewritten only with that stamp as its `base`, so a rewrite is never made from a read that stopped short — and
- * never over a chapter that changed since it was read. A one-block fix is `replace_block`, which needs no stamp.
+ * never over a chapter that changed since it was read. A one-block fix is `replace_block`, which needs no stamp; a section
+ * added (`add_section`, IMPROVEMENTS #73) names the stamp and sends nothing else of the chapter back.
  *
  * Pure: the tool (`reader_guide`) and the operator's `desk_guide` both page through it.
  */

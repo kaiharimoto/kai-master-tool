@@ -103,7 +103,8 @@ class RemoteDesk(private val ai: AiState) {
             // The deck the phone showed and signed is the deck it works on (the red team on 680dbe9c).
             RemoteMessages.deckRefusal(m, deck.orEmpty())?.let { error(it) }
             val read = CrewForm.read(
-                CrewForm.Fields(m.brief, m.profile, RunBudget.CLOCK, m.minutes.toString(), "", deck, deck?.let { ai.h.webs.library.webOf(it)?.id }),
+                // Nothing from outside the app as the phone signed it (#78): read as the dialog's switch is.
+                CrewForm.Fields(m.brief, m.profile, RunBudget.CLOCK, m.minutes.toString(), "", deck, deck?.let { ai.h.webs.library.webOf(it)?.id }, insideOnly = m.insideOnly),
                 priced = false,
                 plan = false,
             )
@@ -112,7 +113,7 @@ class RemoteDesk(private val ai: AiState) {
                 if (ai.running) error("The desk is answering something now; try again when it is done.")
                 ai.startCrew(m.brief, profile)
             }
-            "Started under '${m.profile}', for ${m.minutes} minutes."
+            "Started under '${m.profile}', for ${m.minutes} minutes" + (if (profile.insideOnly) ", reading nothing from outside the app." else ".")
         }
         // Review from the phone (2026-12): one change, signed on the phone after its owner read it, kept or undone by the
         // review's own means — an undo never writes over what changed since, and said in words when it cannot.

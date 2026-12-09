@@ -402,6 +402,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "write_chapter" -> "Wrote a chapter of the guide"
             "revise_prose" -> "Reworded a chapter of the guide"
             "replace_block" -> "Fixed a block of the guide"
+            "add_section" -> "Added a section to the guide"
             "set_outline" -> "Planned the guide's chapters"
             "set_front" -> "Set the guide's front"
             "facts" -> "Read the deck's numbers"

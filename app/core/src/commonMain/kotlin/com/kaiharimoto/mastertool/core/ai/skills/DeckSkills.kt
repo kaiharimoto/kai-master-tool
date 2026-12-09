@@ -448,7 +448,7 @@ The person reads this in the app and shares it with players who want to learn th
 Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard**: all but the full card-by-card of 5 and the rulings. **Deep**: everything, every card, every line, every matchup in the field.
 
 ## Writing a chapter
-- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block.
+- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
 - Card names exactly as printed; in words, write them as [[Card Name]]. Use `resolve_cards` when unsure.
 
 ## A chapter is a chapter of a textbook

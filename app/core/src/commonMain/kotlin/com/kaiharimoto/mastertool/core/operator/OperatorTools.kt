@@ -32,8 +32,8 @@ object OperatorTools {
     const val MEASURES = "desk_measures"
     const val FEEDBACK = "desk_feedback"
 
-    /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. 11: `desk_lab`. */
-    const val CONTRACT = 11
+    /** The contract's version (REDTEAM E1): rises when a tool's shape changes. Tools are added, never renamed. 12: desk_crew's `inside_only`. */
+    const val CONTRACT = 12
 
     // K.2a, operate as kai: each carries destructiveHint, so a client asks before it runs one.
     const val ACTION = "desk_action"
@@ -93,7 +93,8 @@ object OperatorTools {
             "A deck's guide book (ai/guides/<deck>.book.json) read as words, never raw JSON. No deck: the decks that have a book. " +
                 "A deck: its chapters with each one's size. A deck and a chapter (id or title): that chapter a page at a time, whole " +
                 "blocks, each with its kind and id; the last page gives the chapter's base. To change it, use desk_ai_tool " +
-                "reader_guide (replace_block for one block, or write_chapter with that base) with the deck open.",
+                "reader_guide (replace_block for one block, add_section with that base for a new section, or write_chapter with that " +
+                "base) with the deck open.",
             schema {
                 string("deck", "The deck's id (desk_guide with none lists them).")
                 string("chapter", "A chapter's id or title.")
@@ -304,7 +305,7 @@ object OperatorTools {
         ToolSpec(
             CREW,
             "Ai's crews, through kai's own buttons. op start: a new crew with `brief` under a `preset` (look-only, study, " +
-                "free-hand, overnight), an optional `minutes` budget and its `parts` (the app keeps the root going while one is open); refused while another crew works, since starting one would stop it. " +
+                "free-hand, overnight), an optional `minutes` budget and its `parts` (the app keeps the root going while one is open), and `inside_only` for a crew that reads nothing from outside the app; refused while another crew works, since starting one would stop it. " +
                 "stop: a crew (`conversation`). open: a crew the app closed under, taken up again from its log without changing " +
                 "the panel (`conversation`); crews begun in the last day are taken up at launch by themselves. resume: a stopped task " +
                 "(`conversation`, `task`). answer: a question in the Questions tray (`row` from desk_status, `yes`). keep / " +
@@ -316,6 +317,7 @@ object OperatorTools {
                 enum("preset", "start: the run profile.", listOf("look-only", "study", "free-hand", "overnight"))
                 integer("minutes", "start: a clock budget in minutes.", min = 1)
                 strings("parts", "start: the parts the work is made of; the app cues the crew's root to carry on while one is not marked done in its plan and budget remains.")
+                boolean("inside_only", "start: nothing from outside the app for the root and every agent (no web, rulings, community lists, course pages or provider search), so what it writes from the app and kai's words is kept as an inside write. Only narrows.")
                 string("conversation", "The crew's conversation id.")
                 string("task", "resume: the task's id.")
                 string("row", "answer: the tray row's id.")
