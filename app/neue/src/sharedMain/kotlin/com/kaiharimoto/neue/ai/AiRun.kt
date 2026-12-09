@@ -126,6 +126,9 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
             // What the mode closes is never offered (`AiTools.barredIn`): the decks while Ai learns one or the person,
             // and from first principles (1.0.54) the web and the community's lists too.
             // A tier the person turned off is never offered either (H.4, `ToolTiers`).
+            // A crew's root is offered what its profile lets it reach (IMPROVEMENTS #74): nothing outward where the outward tier
+            // is off, nothing that brings outside words in where it reads inside only. The host refuses the rest besides.
+            val profile = if (crews.here) crews.profileOf(start.id) else null
             val offered = ToolTiers.offered(
                 when (start.mode) {
                     // At the table, the table's tools only (1.0.85): the rest cost every round thousands of tokens.
@@ -134,7 +137,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 }.filter { line || it.name !in ClaudeTools.names },
                 prefs,
                 connection,
-            )
+            ).filter { spec -> profile == null || profile.offersOutward(spec, prefs, connection) }
             // The pictures' bytes, read from their files just now: they are never kept in the conversation.
             // The provider's own web search and fetch only when the outside is allowed without asking (the red team, 2026-10).
             // Anthropic's advisor (O.3b): the connection's choice on a valid, priced pair — never at the table, where a seat's
@@ -143,7 +146,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
             if (advisor != null && start.advisor != advisor) session?.takeIf { it.id == start.id }?.let { commit(it.copy(advisor = advisor)) }
             val request = TurnRequest(
                 ready.system, files.hydrate(ready.sent), offered, connection.model, effort, ready.resume,
-                serverWeb = ToolTiers.serverWeb(prefs, connection),
+                serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),
                 advisor = advisor,
             )
             AgentLoop(model, runner, maxSteps = steps + matchupRounds, now = System::currentTimeMillis, budget = budget, inbox = { takeQueued(runSession) }).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->

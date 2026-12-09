@@ -603,6 +603,24 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   (`BookGrid.MARGIN`, `Item.side`) and card entries, the deck and a too-wide table lie across ten columns (`Item.wide`); space
   is lines (`BookFlow.gapLines`). A page (the PDF, the slides) keeps its own spacing. A new block decides its scroll form
   there, and `BookSpacingTest` and `BookLayoutLawTest` hold the three scroll layouts.
+  **The designer's visual** (2026-12-08, `docs/guide/DESIGNER.md`): a new kind, `visual`, names a composer in `BookVisuals`
+  (`cannons.panels`, the lead's pick: the totals the deck's Extra Deck pays by the Level or Rank hit, a panel a target), laid
+  out when drawn from the deck (`Lookups.Cannons.splits`), nothing of it stored; the phone's composition under 600 points, the
+  desktop's above. Inside `Ink.group("visual")` only boxes in a palette role (`Ink.paint`, `Drawing.Paint`) and ink words, every
+  role named in type; each painter resolves a role (the PDF its light step, the page `--v-<role>`, the reader
+  `GuideInk.paint` by its theme), the colours named in `BookVisuals.Palette` alone. A new composer joins `BookVisuals.KNOWN`
+  and `BookVisualsTest`.
+  **Editor Suggestions** (kai, 2026-12-08, `docs/formats/SUGGESTIONS.md`): the person marks the guide up as its editor, in
+  named passes saved as they work; **nothing notifies or cues anyone**: the writer reads a pass only when the person asks. **A
+  suggestion is never an edit**: `guides/<deck>.suggestions.json` (`BookSuggestions`, by id; synced by entry,
+  `ConflictRule.SUGGESTIONS`; in `DeckLearning`; never in the site or an export). Only the person's controls in the reader
+  (`BookSuggestionsUi`) write a pass, a suggestion, a comment, a reopen or a withdrawal; `GUIDE_EDITOR` only turns the mode on.
+  **A suggestion clears only when code sees its change in the guide** (`BookSuggestions.Change`: content hash, title, order,
+  gone), never on the writer's word; a declined one stays open; a cleared one waits in its pass's record. The writer only
+  appends answers and comments, through `reader_guide` (`SuggestionsTool`: `suggestions`, a read; `answer_suggestion`;
+  `comment_suggestion`), **signed by code** (who, the model in `ModelNames.label`'s words, the connection), never from its
+  input. In the ledger only the person's own lines of a `suggestions` read are their words (`Evidence.sources`); a writer's
+  line begins with the app's words, so it can never read as theirs. `SuggestionsLawTest` holds who writes what.
 
 - **Sync: bring your cloud** (1.0.68, `docs/SYNC.md`, `NEUE.md` §4m): Settings › Sync meets the other
   devices in a synced **folder** (desk path, or an Android `OpenDocumentTree` grant), **WebDAV**, or
@@ -1050,7 +1068,10 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   - **A crew the person starts runs under a `RunProfile` and its budget, held by `CrewEngine` in code** (O.2a): never
     looser than the person's tiers, failing closed when the budget cannot be measured. Only the person's Start begins
     one (`profile_propose` fills the dialog). A plan's own meter (`PlanUsage`) gets a reader only from a real capture of
-    kai's plan.
+    kai's plan. **Its outward tier holds the provider's own search too** (`RunProfile.serverWeb`, for the root, agents
+    and helpers alike), and **Nothing from outside the app** (`RunProfile.insideOnly`, IMPROVEMENTS #74) closes every
+    tool `Taint.readsOutside` names, in what is offered and in the host. A new tool that brings outside words in joins
+    `Taint.readsOutside`.
   - **Every task's end and the crew's own go to `DiagnosticLog.event` with their reasons** (`CrewEnds`, 2026-12), and a crew
     that stops short puts a note up; names and reasons only. The Orchestrator row has the `ModelPicker`.
   - **Routes mix providers** (2026-12): scouts, workers and advisors each take any connection and a model from its live
@@ -1191,14 +1212,13 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
       the governor's counts and the lock never reset, and desk_ai_say is judged on `everything()` with the envelope's own ask;
       spend that cannot be read (`AiTraces.readKnown`, strict, runs under way counted) pauses the channel, and so does a day
       past `DAY_CEILING`; only crew writes kept, rising strictly, count as change.
-    - **The target lock** (`OperatorLock`): while any Ai message holds — from its posting until 30 minutes after Claude first
-      read it, whatever it names — no exception call (a crew's Start, Keep, answer, resume or open, `PERSON_ONLY`) and no
+    - **The target lock** (`OperatorLock`): while any Ai message holds — from its posting until Claude reads it (kai, 2026-12-08:
+      the hold ends at the read, with no wait after it), whatever it names — no exception call (a crew's Start, Keep, answer, resume or open, `PERSON_ONLY`) and no
       change as kai (`Reach.CHANGING`: Ai's tools of Changes or Deleting, an action not in `OperatorLock.LOOKS`, a settings
       patch but turning the operator off); an unread one holds kai's unattended update and restart two hours at most
-      (`UNREAD_MS`). A Keep after that needs Claude's own read logged after it (`OperatorCall.reads`). Through desk_ai_tool
+      (`UNREAD_MS`). A Keep after the read needs Claude's own read logged after it (`OperatorCall.reads`). Through desk_ai_tool
       only a plain read is open (`aiToolChanges`: a look-only tool, Reading alone). Ai's answer to Claude's own turn from an
-      untainted root in a thread Claude opened (`InboxMessage.opened`, stamped by code) holds less (`OperatorLock.light`: the
-      exceptions until 5 minutes after it is read, changes until read). **Claude's turn holds from its acceptance**: a wordless
+      untainted root in a thread Claude opened (`InboxMessage.opened`, stamped by code) is `OperatorLock.light`, a word for the log only: every message opens at its read. **Claude's turn holds from its acceptance**: a wordless
       `ai_turn` written by code (`OperatorInbox.holdTurn`) until its answer is read, or the code's `ai_turn_end` (`endTurn`:
       refused, failed, the person spoke, the app closed), kept in Ai's store where the lock looks; neither is ever counted as
       Ai's (`OperatorInbox.CODE_KINDS`). **A refused call hands over what holds it** (IMPROVEMENTS 68): its refusal carries
@@ -1268,11 +1288,12 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
       `CrewForm.read`: Study is the deck open in the builder) and **Keep / Undo / Hold** of a crew's
       writes and Heavy Swarm's drafts (journalled `DecidedBy.OPERATOR`, said "Claude, for you at the desk"), through the
       person's own functions, past every gate the person passes and no other — **and a write that read from outside the app
-      only when it is verified** (K6, kai, 2026-12-07: "have claude be the judge on keeping even for outside sources, but they
-      must be verified"): `OperatorKeep` judges it by code alone — every number a CHECKED ledger proof of the app's own tools
-      on the deck as it is, every playbook entry a current check (`Play.trust`) or, for a swarm draft, a passing run on this
-      version of the deck — and Claude must have read it first; anything else is kai's own Keep. The Keep is journalled with
-      the proofs it rested on. Ai itself never keeps a tainted write. None of these while the target lock holds;
+      once Claude has read it** (K6, kai, 2026-12-07, widened 2026-12-08: "change both"): `OperatorKeep` judges it by code
+      alone — verified (every number a CHECKED ledger proof of the app's own tools on the deck as it is, every playbook entry
+      a current check, `Play.trust`) it is journalled with its proofs; a crew's write of words that is not is kept all the same (never Ai's code, `CrewWrite.FILE`: kai's own Keep),
+      journalled "read, not verified", resting on no proof, setting no check and raising no trust. **Still verified-only**:
+      a Heavy Swarm draft (a passing run on this version of the deck) and a write in a conversation the desk does not know
+      (`Unwatched`); those are kai's own Keep otherwise. Ai itself never keeps a tainted write. None of these while the target lock holds;
     - **Ai's tools as the person** (`desk_ai_tool`, under `OperatorRun`: tiers read as Allow, no ask-first) — for **the one
       call its `callId` names**, never a loop a handler runs inside it — and only `neue/operator/` makes an `OperatorRun`
       (`OperatorLawTest`);

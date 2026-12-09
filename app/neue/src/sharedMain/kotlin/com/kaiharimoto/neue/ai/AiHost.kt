@@ -361,6 +361,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             else -> null
         }
         val policy = profile?.let { p -> ToolTiers.tiersOf(spec, i).fold(person) { a, t -> TierCeiling.stricter(a, p.policy(t, ai.prefs, on)) } } ?: person
+        // Nothing from outside the app (IMPROVEMENTS #74): a crew started so reads nothing that brings outside words in — the
+        // course's kept pages and replays too, which no tier names.
+        if (profile != null && profile.barsOutside(spec.name)) return fail(RunProfile.INSIDE_ONLY_REFUSAL)
         // Under a crew a change to a deck's cards is the person's to apply (O.4b, G.9): the conversation's own included.
         if (profile != null && spec.name in ClaimScope.DECK_CARDS) return fail(ClaimScope.PROPOSE)
         // Undo, redo and the app's own actions move cards too: under a crew they are the person's (the red team).

@@ -122,7 +122,9 @@ object BookWriter {
         val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Chapter.serializer(), obj) }.getOrElse {
             return Result(book, "The chapter did not read: ${it.message?.take(400)}. Each block needs \"type\": one of ${TYPES.joinToString()}.", false)
         }
-        val problems = versionGuard(read, ctx) + check(read, ctx) + repeated(read).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
+        // What the chapter it replaces already said twice passes again (IMPROVEMENTS #73).
+        val had = book.chapters.firstOrNull { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
+        val problems = versionGuard(read, ctx) + check(read, ctx) + repeated(read, had).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
             dangling(book, read).map { "$it names nothing: a reference is a caption's or a formula's ref, a note's ref, or a chapter's id." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and write it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         // Written on this deck, from these notes: the app's stamp, whatever the chapter Ai sent says.
@@ -152,7 +154,7 @@ object BookWriter {
         val at = book.chapters.indexOfFirst { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
         val was = book.chapters.getOrNull(at)?.takeIf { it.written }
             ?: return Result(book, "revise_prose rewrites the words of a chapter already written: write_chapter first, then read_chapter, then this.", false)
-        val problems = BookProse.check(was, read) + repeated(read).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
+        val problems = BookProse.check(was, read) + repeated(read, was).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — the pass may change words only:\n" + problems.joinToString("\n") { "- $it" }, false)
         val kept = BookProse.kept(was, read)
         val changed = was.sections.zip(kept.sections).sumOf { (a, b) -> a.blocks.zip(b.blocks).count { (x, y) -> x != y } + if (a.title != b.title) 1 else 0 }
@@ -216,6 +218,70 @@ object BookWriter {
         return Result(book.copy(chapters = book.chapters.map { if (it === c) kept else it }, updatedAt = ctx.now).withIds(), words + mismatch(book, ctx))
     }
 
+    /**
+     * Why adding a section to the chapter [id] needs reading first, or null (IMPROVEMENTS #73): the chapter's stamp, the base
+     * its read's last page gave, and nothing more — no block of it is sent back. A section is added by a writer who read what
+     * the chapter says, over the chapter as it was read.
+     */
+    fun addBaseRefusal(book: GuideBook, id: String, base: String?): String? {
+        val c = GuidePages.find(book, id)?.takeIf { it.written } ?: return null
+        val now = GuidePages.stamp(c)
+        return when {
+            base.isNullOrBlank() -> "Not kept: a section is added to \"${c.title}\" with the base its read's last page gave. " +
+                "read_chapter ${c.id} to its end (from=next_from until a page gives base), then add_section with that base."
+            base.trim() != now -> "Not kept: \"${c.title}\" changed since that read (its base is no longer $base). Read it again to its end, then add the section."
+            else -> null
+        }
+    }
+
+    /**
+     * A section added to a written chapter (IMPROVEMENTS #73): after the section [after] names (its id or title; none, at the
+     * end), every other section and block as it was. Checked as a chapter write is, on the chapter it makes — a problem the
+     * chapter already had, a reference that already named nothing or a sentence it already said twice passes again, as its
+     * numbers do (#23); what the new section gets wrong, or says that the chapter already says, is refused.
+     */
+    fun addSection(book: GuideBook, chapterId: String, after: String?, section: JsonElement?, ctx: Context): Result {
+        val c = GuidePages.find(book, chapterId) ?: return Result(book, "No chapter $chapterId. ${outline(book)}", false)
+        if (!c.written) return Result(book, "\"${c.title}\" is not written yet: write_chapter writes it whole.", false)
+        val obj = section as? JsonObject ?: return Result(book, "add_section needs section: {\"title\", \"blocks\": [...]}.", false)
+        val read = runCatching { GuideBook.json.decodeFromJsonElement(GuideBook.Section.serializer(), obj) }.getOrElse {
+            return Result(book, "The section did not read: ${it.message?.take(400)}. It needs a \"title\" and \"blocks\", each with \"type\": one of ${TYPES.joinToString()}.", false)
+        }
+        fun sections() = c.sections.joinToString { "[${it.id}] ${it.title}" }
+        if (read.title.isBlank()) return Result(book, "A section needs its title.", false)
+        if (c.sections.any { it.title.equals(read.title, ignoreCase = true) }) {
+            return Result(book, "\"${c.title}\" already has a section \"${read.title}\": give this one its own title, or replace_block that one's blocks.", false)
+        }
+        val at = if (after.isNullOrBlank()) c.sections.size else {
+            val i = c.sections.indexOfFirst { it.id == after.trim() || it.title.equals(after.trim(), ignoreCase = true) }
+            if (i < 0) return Result(book, "No section $after in \"${c.title}\": its sections are ${sections()}.", false)
+            i + 1
+        }
+        // Ids of its own, never one the book has: an id Ai sent could name another section or block, and the person's marks
+        // and replace_block find blocks by id.
+        val ids = book.chapters.flatMap { ch -> ch.sections.flatMap { s -> listOf(s.id) + s.blocks.map { it.id } } }.toSet()
+        val stem = "${c.id}/${GuideBook.slug(read.title).ifBlank { "s${c.sections.size + 1}" }}"
+        val sid = generateSequence(1) { it + 1 }.map { if (it == 1) stem else "$stem-$it" }
+            .first { id -> id !in ids && ids.none { it.startsWith("$id/") } }
+        val fresh = read.copy(id = sid, blocks = read.blocks.map { it.withId("") })
+        val next = c.copy(sections = c.sections.toMutableList().also { it.add(at, fresh) })
+        val hadProblems = check(c, ctx).toSet()
+        val hadDangling = dangling(book, c).toSet()
+        val problems = versionGuard(next, ctx) + check(next, ctx).filter { it !in hadProblems } +
+            repeated(next, c).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
+            dangling(book, next).filter { it !in hadDangling }.map { "$it names nothing: a reference is a caption's or a formula's ref, a note's ref, or a chapter's id." }
+        if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and add it again:\n" + problems.joinToString("\n") { "- $it" }, false)
+        val kept = canonical(next, ctx).copy(id = c.id, deckPrint = ctx.deckPrint, notesHash = ctx.notesHash)
+        val book2 = book.copy(chapters = book.chapters.map { if (it === c) kept else it }, updatedAt = ctx.now).withIds()
+        val added = book2.chapters.first { it.id == c.id }.sections[at]
+        val place = c.sections.getOrNull(at - 1)?.let { "after \"${it.title}\"" } ?: "first"
+        return Result(
+            book2,
+            "Added \"${added.title}\" [${added.id}] to \"${c.title}\", $place: ${added.blocks.size} blocks. The chapter now has ${c.sections.size + 1} sections, " +
+                "every other block as it was." + mismatch(book2, ctx),
+        )
+    }
+
     fun removeChapter(book: GuideBook, id: String): Result {
         val c = book.chapters.firstOrNull { it.id == id || it.title.equals(id, ignoreCase = true) } ?: return Result(book, "No chapter $id.", false)
         return Result(book.copy(chapters = book.chapters - c), "Removed \"${c.title}\".")
@@ -254,6 +320,7 @@ object BookWriter {
     private val TYPES = listOf(
         "text", "lesson", "odds", "cells", "engine", "line", "lanes", "board", "ledger", "hands", "checklist", "table", "cards", "callout",
         "chart", "formula", "worked", "matrix", "lookup", "stepper", "claim", "choice", "abstract", "objectives", "term", "caption", "note",
+        "visual",
     )
 
     private fun kind(b: Block) = when (b) {
@@ -284,6 +351,7 @@ object BookWriter {
         is Block.Term -> "term"
         is Block.Caption -> "caption"
         is Block.Note -> "note"
+        is Block.Visual -> "visual"
         is Block.Unknown -> b.kind
     }
 
@@ -311,6 +379,7 @@ object BookWriter {
                     is Block.Term -> if (b.term.isBlank() || b.definition.isBlank()) add("Section \"${s.title}\": a term needs the term and its definition.")
                     is Block.Caption -> if (b.text.isBlank()) add("Section \"${s.title}\": a caption needs its words.")
                     is Block.Note -> if (b.text.isBlank()) add("Section \"${s.title}\": a note needs its words.")
+                    is Block.Visual -> visual(b, c).forEach { add("Section \"${s.title}\": $it") }
                     // Kept when read from a later version's file; never written new (2026-12).
                     is Block.Unknown -> add("Section \"${s.title}\": a block's \"type\" is one of ${TYPES.joinToString()}, with its fields — \"${b.kind}\" is not, or its fields are not that type's.")
                     else -> Unit
@@ -382,6 +451,18 @@ object BookWriter {
     }
 
     /** Why a lookup cannot be drawn for this deck, or null when it can (or the deck is not known here). */
+    /**
+     * What is wrong with a designer's visual (DESIGNER.md §2, §4): a composer this build does not have, a block it explains
+     * that is not in the chapter, or a target no monster has. Its numbers are never the writer's: the composer reads them.
+     */
+    fun visual(b: Block.Visual, chapter: GuideBook.Chapter): List<String> = buildList {
+        if (b.of !in BookVisuals.KNOWN) add("a visual's \"of\" is one of ${BookVisuals.KNOWN.joinToString()}, not \"${b.of}\".")
+        if (b.explains.isNotBlank() && chapter.sections.flatMap { it.blocks }.none { it.id == b.explains })
+            add("a visual's \"for\" names the block it explains, in this chapter: \"${b.explains}\" is not one.")
+        val off = b.targets.filter { it !in 1..13 }
+        if (off.isNotEmpty()) add("a visual's targets are Levels or Ranks from 1 to 13, not ${off.joinToString()}.")
+    }
+
     fun lookup(b: Block.Lookup, ctx: Context): String? {
         if (b.of !in Lookups.NAMES) return "a lookup is one of ${Lookups.NAMES.joinToString()}, not \"${b.of}\"."
         if (b.of == Lookups.SMALL_WORLD) {
@@ -468,6 +549,7 @@ object BookWriter {
     /** The kinds this textbook added (TEXTBOOK.md §2): an older build reads each as Unknown, and keeps it from [KEEPS_SINCE]. */
     val TEXTBOOK_KINDS: Set<String> = setOf(
         "chart", "formula", "worked", "matrix", "lookup", "stepper", "claim", "choice", "abstract", "objectives", "term", "caption", "note",
+        "visual",
     )
 
     /** The first releases that keep a block kind they do not know (`BlockList`): the desktop's and the APK's. */
@@ -565,18 +647,36 @@ object BookWriter {
     /**
      * The sentences [c] says more than once (eight words or more, the same words in the same order, inside another sentence
      * or alone): repetition is not depth.
+     *
+     * [held] is the chapter [c] replaces or adds to (IMPROVEMENTS #73): a repetition it already held was there before this
+     * write — often from before this check existed — and passes again, as its numbers do (#23), so long as neither sentence
+     * is said more often than it was. A repetition this write makes, inside its own words or of the chapter's, is refused.
      */
-    fun repeated(c: GuideBook.Chapter): List<String> {
+    fun repeated(c: GuideBook.Chapter, held: GuideBook.Chapter? = null): List<String> {
+        val now = sentences(c)
+        val before = held?.let(::sentences).orEmpty()
+        val heldPairs = pairs(before).map { (_, a, b) -> a to b }.toSet()
+        val heldCount = before.groupingBy { it.second }.eachCount()
+        val nowCount = now.groupingBy { it.second }.eachCount()
+        fun carried(a: String, b: String) = ((a to b) in heldPairs || (b to a) in heldPairs) &&
+            (nowCount[a] ?: 0) <= (heldCount[a] ?: 0) && (nowCount[b] ?: 0) <= (heldCount[b] ?: 0)
+        return pairs(now).filterNot { (_, a, b) -> carried(a, b) }.map { it.first }.distinct()
+    }
+
+    /** A chapter's sentences of eight words or more: each as written, and as its bare words for comparing. */
+    private fun sentences(c: GuideBook.Chapter): List<Pair<String, String>> {
         fun words(t: String): String = buildString {
             Pen.clean(t).lowercase().forEach { ch -> if (ch.isLetterOrDigit()) append(ch) else if (isNotEmpty() && last() != ' ') append(' ') }
         }.trim()
-        val sentences = c.sections.flatMap { it.blocks }.flatMap { prose(it) }.flatMap { t -> Pen.clean(t).split(Regex("""(?<=[.!?])\s+""")) }
+        return c.sections.flatMap { it.blocks }.flatMap { prose(it) }.flatMap { t -> Pen.clean(t).split(Regex("""(?<=[.!?])\s+""")) }
             .map { it.trim() to words(it) }.filter { it.second.split(' ').size >= 8 }
-        val out = LinkedHashSet<String>()
+    }
+
+    /** Every two sentences of which one says the other (the same words in the same order): the first as written, and both bare. */
+    private fun pairs(sentences: List<Pair<String, String>>): List<Triple<String, String, String>> = buildList {
         sentences.forEachIndexed { i, (said, a) ->
-            sentences.forEachIndexed { j, (_, b) -> if (i < j && (" $b ".contains(" $a ") || " $a ".contains(" $b "))) out += said }
+            sentences.forEachIndexed { j, (_, b) -> if (i < j && (" $b ".contains(" $a ") || " $a ".contains(" $b "))) add(Triple(said, a, b)) }
         }
-        return out.toList()
     }
 
     /** The prose a block holds, for the repetition check. */

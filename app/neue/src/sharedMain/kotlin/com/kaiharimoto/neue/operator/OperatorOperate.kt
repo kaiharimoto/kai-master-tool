@@ -261,6 +261,8 @@ class OperatorOperate(private val h: NeueHolders) {
                 if (preset !in RunProfile.PRESETS) return Operated("No preset $preset: ${RunProfile.PRESETS.joinToString()}.", true)
                 val minutes = ToolArgs.int(input, "minutes")
                 val parts = ToolArgs.strings(input, "parts")
+                // Nothing from outside the app (IMPROVEMENTS #74): the dialog's switch, held in code; it only narrows.
+                val insideOnly = ToolArgs.bool(input, "inside_only") == true
                 onMain {
                     if (!ai.crews.here) return@onMain Operated("Crews run on the desktop app only.", true)
                     // Read as kai's own Start reads its dialog (CrewForm.read, CrewStart): Study's scope is the deck open in the
@@ -270,7 +272,7 @@ class OperatorOperate(private val h: NeueHolders) {
                     val read = CrewForm.read(
                         CrewForm.Fields(
                             brief, preset, RunBudget.CLOCK, (minutes ?: RunProfile.preset(preset).budget.minutes).toString(), "",
-                            deck, deck?.let { h.webs.library.webOf(it)?.id },
+                            deck, deck?.let { h.webs.library.webOf(it)?.id }, insideOnly = insideOnly,
                         ),
                         priced = false, plan = false,
                     )
@@ -285,7 +287,8 @@ class OperatorOperate(private val h: NeueHolders) {
                         ?: return@onMain Operated("Not started: Ai has no connection in the panel, or it began to answer. desk_status says which.", true)
                     DiagnosticLog.event("Claude at your desk started a crew ($preset, ${profile.budget.words})")
                     val may = profile.mayChange { d -> h.builder.deckName.takeIf { d == h.builder.deckId } }
-                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id; it may change $may. desk_wait tells you when it ends.")
+                    val reads = if (profile.insideOnly) " It reads nothing from outside the app." else ""
+                    Operated("Started a crew under '$preset' with a budget of ${profile.budget.words}, in conversation $id; it may change $may.$reads desk_wait tells you when it ends.")
                 }
             }
             "stop" -> {
@@ -353,8 +356,9 @@ class OperatorOperate(private val h: NeueHolders) {
                     }
                     op == "hold" -> Operated("hold is for a Heavy Swarm draft: it needs a campaign.", true)
                     conversation != null -> {
-                        // K6 (kai, 2026-12-07): a write that read from outside the app is Claude's to keep only when the app has
-                        // verified it, and Claude has read it; else it is kai's own Keep. What it rested on is kept with it.
+                        // K6 (kai, 2026-12-07; widened 2026-12-08): a crew's write that read from outside the app is Claude's to
+                        // keep once Claude has read it — on its proofs when the app has verified it, else journalled "read, not
+                        // verified". What the desk does not know of its conversation stays verified-only.
                         var why = "Claude, for you at the desk"
                         if (op == "keep") {
                             val write = withContext(Dispatchers.IO) { ai.crews.reviews.of(conversation).firstOrNull { it.n == n } }
@@ -384,7 +388,7 @@ class OperatorOperate(private val h: NeueHolders) {
         val reviews = h.ai.crews.reviews
         return if (op == "keep") {
             reviews.keep(conversation, n, why)
-            Operated("Kept write $n of $conversation.")
+            Operated("Kept write $n of $conversation" + if ("read, not verified" in why) ": read, not verified — no check stands behind it." else ".")
         } else {
             reviews.undo(conversation, n)?.let { Operated(it, true) } ?: Operated("Undid write $n of $conversation.")
         }

@@ -74,6 +74,7 @@ object LabJudge {
         is Block.Matrix -> (if (b.title.isNotBlank()) "${b.title} " else "") + "(${b.rows.label} × ${b.cols.label}):\n" +
             (listOf(listOf("") + b.cols.heads) + b.cells.mapIndexed { i, row -> listOf(b.rows.heads.getOrElse(i) { "" }) + row }).joinToString("\n") { it.joinToString(" | ") }
         is Block.Lookup -> "[A table the app works out from the deck: ${b.of}" + (if (b.cards.isNotEmpty()) " for ${b.cards.joinToString()}" else "") + "]"
+        is Block.Visual -> "[A visual the app draws from the deck: ${b.of}" + (if (b.targets.isNotEmpty()) " for Levels or Ranks ${b.targets.joinToString()}" else "") + "]"
         is Block.Stepper -> if (b.frames.isEmpty()) "[A board the app walks through ${b.of.ifBlank { "the method" }}" + (if (b.target.isNotBlank()) " to ${b.target}" else "") + "]" else
             "Step by step" + (if (b.title.isNotBlank()) " “${b.title}”" else "") + ":" + b.frames.mapIndexed { i, f ->
                 "\n  ${i + 1}. ${f.words}" + (if (f.math.isNotBlank()) " [${f.math}]" else "") +

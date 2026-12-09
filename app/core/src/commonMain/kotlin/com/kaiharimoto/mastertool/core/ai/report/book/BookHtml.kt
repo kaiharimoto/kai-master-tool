@@ -372,7 +372,7 @@ object BookHtml {
         val w = BookGrid.WIDE
         val main = w.content
         """
-        :root{color-scheme:light}
+        :root{color-scheme:light;${BookVisuals.Palette.ROLES.joinToString(";") { "--v-$it:${BookVisuals.Palette.hex(BookVisuals.Palette.light(it))}" }}}
         *{box-sizing:border-box}
         [hidden]{display:none!important}
         body{margin:0;background:#fff;color:#000;font-family:${SvgInk.FAMILY},${SvgInk.FALLBACK},sans-serif}
@@ -513,6 +513,10 @@ object SvgInk {
                     }
                     is Drawing.FillRgb -> append("<rect x=\"").append(n(o.x)).append("\" y=\"").append(n(o.top)).append("\" width=\"").append(n(o.w))
                         .append("\" height=\"").append(n(o.h)).append("\" fill=\"#").append((o.rgb and 0xFFFFFF).toString(16).padStart(6, '0')).append("\"/>")
+                    // A visual's role as a custom property of the page (its light step the fallback): a dark page sets them anew.
+                    is Drawing.Paint -> append("<rect x=\"").append(n(o.x)).append("\" y=\"").append(n(o.top)).append("\" width=\"").append(n(o.w))
+                        .append("\" height=\"").append(n(o.h)).append("\" fill=\"var(--v-").append(o.role).append(",")
+                        .append(BookVisuals.Palette.hex(BookVisuals.Palette.light(o.role))).append(")\"/>")
                     is Drawing.Group -> {
                         append("<g class=\"").append(o.kind).append("\">")
                         ops(o.ops)

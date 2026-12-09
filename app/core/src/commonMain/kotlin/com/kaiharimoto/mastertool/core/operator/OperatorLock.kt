@@ -17,9 +17,10 @@ import kotlinx.serialization.json.booleanOrNull
 
 /**
  * The target lock (`docs/operator/REDTEAM.md` C1.2, S5): a message of Ai's is information, never a permission, so nothing is
- * done *because Ai asked*. From the moment a message of Ai's is posted until [WINDOW_MS] after Claude first read it, the
- * operator refuses what Ai could have asked for — whatever the message names, since its words can ask about anything and code
- * stamps only where it came from (the review of S5, finding 2):
+ * done *because Ai asked*. From the moment a message of Ai's is posted until Claude first reads it, the operator refuses
+ * what Ai could have asked for — whatever the message names, since its words can ask about anything and code stamps only
+ * where it came from (the review of S5, finding 2). The hold ends at the read (kai, 2026-12-08: "change both"; it ran 30
+ * minutes past it, and 5 for a [light] one, and every crew's report cost the loop half an hour):
  * - every exception call ([Reach.TARGETED], [Reach.ALWAYS]: a crew's Start or Keep, a tray answer, taking a task or a crew up
  *   again, kai's own moves);
  * - every change as kai ([Reach.CHANGING], finding 3): Ai's tools of Changes or Deleting through desk_ai_tool, an action that
@@ -28,12 +29,10 @@ import kotlinx.serialization.json.booleanOrNull
  *   posting (finding 6), so a message nobody reads can never keep kai's computer from updating.
  *
  * An unread message holds the rest without end: Claude reads it first. What narrows stays open — stop, hold, undo, a note —
- * and so do reads, and turning the operator off. After the window, a Keep still needs Claude's own read of what it keeps,
+ * and so do reads, and turning the operator off. Once read, a Keep still needs Claude's own read of what it keeps,
  * logged after the latest message of Ai's Claude read ([keepNeedsRead]), so a Keep is never taken on Ai's word. Pure.
  */
 object OperatorLock {
-    const val WINDOW_MS = 30 * 60_000L
-
     /** The longest an unread message holds an update or a restart (finding 6). */
     const val UNREAD_MS = 2 * 60 * 60_000L
 
@@ -54,7 +53,7 @@ object OperatorLock {
         /** An exception on everything: held while any message of Ai's holds. */
         ALWAYS,
 
-        /** Kai's unattended update and restart: held while a read message's window runs, and an unread one at most [UNREAD_MS]. */
+        /** Kai's unattended update and restart: held by an unread message at most [UNREAD_MS] from its posting. */
         UNATTENDED,
     }
 
@@ -62,15 +61,11 @@ object OperatorLock {
     fun targets(m: InboxMessage): Set<String> =
         if (!m.isAi) emptySet() else (m.about + listOfNotNull(m.deck.takeIf { it.isNotEmpty() }?.let { "deck:$it" })).toSet()
 
-    /** How long a light message ([light]) holds the exceptions after it is read (the second review's L5, its decision). */
-    const val LIGHT_MS = 5 * 60_000L
-
     /**
      * A light message (the second review, L5): Ai's answer to a turn Claude itself took ([OperatorInbox.AI_REPLY] with its
-     * `replyTo`), from a conversation whose root read nothing from outside. It holds only the exceptions — a Keep, a tray
-     * answer, a resume or open, a crew's Start, kai's own moves — and only until [LIGHT_MS] after it is read; changes as kai
-     * and an update or a restart only while it is unread. Anything Ai sent of its own accord, or any message from a tainted
-     * root, holds everything for the full window.
+     * `replyTo`), from a conversation whose root read nothing from outside. It held less while a read message
+     * still held for a time; since every hold ends at the read (2026-12-08) it holds as any other does, and this only says
+     * which a message is.
      */
     fun light(m: InboxMessage): Boolean = m.kind == OperatorInbox.AI_REPLY && m.replyTo > 0 && m.taint.isEmpty() && m.opened
 
@@ -98,8 +93,8 @@ object OperatorLock {
     }
 
     /**
-     * Whether [m] holds a call of [reach] at [now]: from its posting until [WINDOW_MS] after it was first read ([deliveredAt]);
-     * unread, without end — but an update or a restart at most [UNREAD_MS] from its posting. A [light] message holds less.
+     * Whether [m] holds a call of [reach] at [now]: from its posting until it is first read ([deliveredAt]); unread,
+     * without end — but an update or a restart at most [UNREAD_MS] from its posting.
      */
     fun holds(m: InboxMessage, deliveredAt: Long?, now: Long, reach: Reach = Reach.ALWAYS): Boolean {
         if (!m.isAi || reach == Reach.OPEN || reach == Reach.NARROWING) return false
@@ -107,13 +102,8 @@ object OperatorLock {
         if (m.kind == OperatorInbox.AI_TURN) return turnHolds(m, now, reach)
         // A turn's end holds nothing itself: its read lets its turn go.
         if (m.kind == OperatorInbox.AI_TURN_END) return false
-        if (light(m)) return when (reach) {
-            Reach.TARGETED, Reach.ALWAYS -> deliveredAt == null || now - deliveredAt < LIGHT_MS
-            Reach.UNATTENDED -> deliveredAt == null && now - m.at < UNREAD_MS
-            else -> deliveredAt == null
-        }
         return when {
-            deliveredAt != null -> now - deliveredAt < WINDOW_MS
+            deliveredAt != null -> false
             reach == Reach.UNATTENDED -> now - m.at < UNREAD_MS
             else -> true
         }
@@ -239,7 +229,6 @@ object OperatorLock {
             )
         }
         val about = targets(hit).joinToString().ifEmpty { "its conversation" }
-        val read = delivered[OperatorDeliveries.key(hit)]
         val what = when (reach) {
             Reach.CHANGING -> "Changes as kai wait"
             Reach.UNATTENDED -> "An update or a restart waits"
@@ -247,17 +236,11 @@ object OperatorLock {
         }
         val tail = "What Ai asks is never done because Ai asked. Reads, stop, hold, undo, notes and turning this server off stay open."
         val words = when {
-            read != null -> "$what: Ai's message #${hit.id} (from ${hit.source}, about $about) was read ${(now - read) / 60_000} " +
-                "minutes ago, and this opens ${(read + (if (light(hit)) LIGHT_MS else WINDOW_MS) - now + 59_999) / 60_000} minutes from now. $tail"
             reach == Reach.UNATTENDED -> "$what: Ai's message #${hit.id} (from ${hit.source}, about $about) has not been read. Read " +
                 "it first (desk_inbox with after: ${hit.id - 1}); unread, it holds an update or a restart for at most ${UNREAD_MS / 60_000} minutes from " +
                 "its posting, ${(hit.at + UNREAD_MS - now + 59_999) / 60_000} minutes from now. $tail"
             else -> "$what: Ai's message #${hit.id} (from ${hit.source}, about $about) has not been read. Read it first " +
-                "(desk_inbox with after: ${hit.id - 1}): unread, it holds this without end; " + when {
-                    light(hit) && reach == Reach.CHANGING -> "once read, it opens (an answer to your own turn). "
-                    light(hit) -> "once read, for ${LIGHT_MS / 60_000} minutes after (an answer to your own turn). "
-                    else -> "once read, for ${WINDOW_MS / 60_000} minutes after. "
-                } + tail
+                "(desk_inbox with after: ${hit.id - 1}): unread, it holds this without end; once read, it opens. " + tail
         }
         return Refusal(OperatorCodes.LOCK, words)
     }
@@ -293,7 +276,7 @@ object OperatorLock {
      * The refusal of a call that handed [given] over to Claude (IMPROVEMENTS 68). A client whose tool list was fetched from
      * an older build has no desk_inbox, and an unread message held it without end. So a refused call carries the messages
      * not yet read, each in its envelope as desk_inbox says it ([OperatorInbox.words]: Ai's words in [Untrusted.wrap]), and
-     * its caller records them read, by id and time, as desk_inbox does — the window runs from that read. The call itself is
+     * its caller records them read, by id and time, as desk_inbox does — the hold ends at that read. The call itself is
      * never made: it was asked before they were read. [after] is how the call stands now that they are read (null: nothing
      * holds it), [left] how many unread are still to come. The code's own words come first and run past the 200 characters
      * the operator's log keeps of a refusal, so no word of Ai's is copied there.
@@ -314,7 +297,7 @@ object OperatorLock {
     }
 
     /**
-     * After the window, a Keep on [targets]: the latest message of Ai's Claude read — whatever it was about, since its words
+     * Once read, a Keep on [targets]: the latest message of Ai's Claude read — whatever it was about, since its words
      * can name anything (finding 2) — needs a read of Claude's own of [targets] ([OperatorCall.reads]) in [calls] made after
      * it, or the Keep is refused. Null when Claude read none, or the read is there.
      */
@@ -357,8 +340,8 @@ object OperatorLock {
 }
 
 /**
- * When each message of Ai's was first read by any reader (S5): what the lock's window runs from. Keyed by the message's id
- * and time ([key]), so an inbox begun again — ids from 1 — can never find an old message's read and open a window early. Kept
+ * When each message of Ai's was first read by any reader (S5): what ends the lock's hold. Keyed by the message's id
+ * and time ([key]), so an inbox begun again — ids from 1 — can never find an old message's read and open the lock early. Kept
  * in `operator/delivered.json`, written whole and moved into place, and pruned only with its messages ([retain]). A file that
  * cannot be read is [decode]d as null, and its caller reads every message as unread (the second review, L12): held until
  * read again — `after:` in the refusal shows it — and an update or a restart at most two hours. Pure; its caller holds a lock.

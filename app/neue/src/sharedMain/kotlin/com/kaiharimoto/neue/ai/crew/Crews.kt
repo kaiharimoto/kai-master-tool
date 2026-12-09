@@ -748,10 +748,13 @@ class Crews(private val ai: AiState) {
         // Judged on the stricter of its route's ceiling and its run's (O.3c's review): offered and answered alike.
         val offered: List<ToolSpec> = ToolTiers.offered(ai.tools.filter { it.name in w.role.tools && it.name !in barred }, ai.prefs, judgedOn)
             .filter { spec -> profile == null || ToolTiers.tiersOf(spec, null).none { t -> profile.policy(t, ai.prefs, judgedOn) == TierPrefs.OFF } }
+            // Nothing from outside the app (IMPROVEMENTS #74): no tool that brings outside words in, whatever its tier.
+            .filter { spec -> profile?.barsOutside(spec.name) != true }
         val names = offered.map { it.name }.toSet()
         val system = PromptBuilder.helper(ai.name, ai.files.soul(ai.name)) + "\n\n" + w.role.instructions
-        // The provider's own web only where the mode allows the web at all (first principles never).
-        val serverWeb = ToolTiers.serverWeb(ai.prefs, judgedOn) && "web_search" !in barred && "web_fetch" !in barred
+        // The provider's own web only where the mode allows the web at all (first principles never), and under a profile only
+        // where its outward tier allows it without asking (IMPROVEMENTS #74): a look-only or inside-only crew has none.
+        val serverWeb = (profile?.serverWeb(ai.prefs, judgedOn) ?: ToolTiers.serverWeb(ai.prefs, judgedOn)) && "web_search" !in barred && "web_fetch" !in barred
         // The provider's own web never passes through the app (the red team of O.4d): a task offered it is tainted from its start.
         if (serverWeb) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))
         // Going round in circles ends the run, said as a tool's answer: a throw is caught by the loop as a tool's failure,

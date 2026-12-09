@@ -255,6 +255,8 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     NeueEffects(h)
     // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
     if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }
+    // Measuring only (docs/PERFORMANCE.md §2.2j): the JVM gives memory back at rest, with -Dneue.restGiveBack=true.
+    if (com.kaiharimoto.neue.perf.RestGiveBack.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.RestGiveBack.run() }
 
     // Immersive mode is full screen, reached two ways.
     //

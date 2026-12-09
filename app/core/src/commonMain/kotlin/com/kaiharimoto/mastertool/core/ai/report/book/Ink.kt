@@ -38,6 +38,13 @@ interface Ink {
     fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) = fillRect(x, top, w, h, 0f)
 
     /**
+     * A box filled in a palette [role] of a designer's visual ([BookVisuals.Palette]: "xyz", "fusion", "theirs"), never a
+     * colour (docs/guide/DESIGNER.md §2): each painter resolves the role in its own theme — the PDF its light step, the page
+     * a CSS custom property, the reader its paper or ink. An ink that knows no roles fills it in ink.
+     */
+    fun paint(x: Float, top: Float, w: Float, h: Float, role: String) = fillRect(x, top, w, h, 0f)
+
+    /**
      * What [draw] puts down, as one thing of a [kind]: "mark" (a thumbnail, a deck's stack, a term's symbol), "card" (a card
      * and its Set fade), "edges" (the engine graph's arrows). Frame A draws nothing else (§5): a test holds every line, box
      * and fill to one of these.
@@ -159,6 +166,9 @@ class PdfInk(
 ) : Ink {
     override fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) = page.fillRgb(x, top, w, h, rgb)
 
+    /** A visual's role in its light step: the PDF is paper and ink, printed or read on white. */
+    override fun paint(x: Float, top: Float, w: Float, h: Float, role: String) = page.fillRgb(x, top, w, h, BookVisuals.Palette.light(role))
+
     override fun back(x: Float, top: Float, w: Float, h: Float) {
         if (cardBack != null) page.image(cardBack, x, top, w, h) else page.fillRect(x, top, w, h, 0.2f)
     }
@@ -234,6 +244,9 @@ data class Drawing(val width: Float, val height: Float, val ops: List<Op>) {
     data class Artwork(val name: String, val x: Float, val top: Float, val w: Float, val h: Float) : Op
     data class Back(val x: Float, val top: Float, val w: Float, val h: Float) : Op
     data class FillRgb(val x: Float, val top: Float, val w: Float, val h: Float, val rgb: Int) : Op
+
+    /** A box filled in a visual's palette [role] (DESIGNER.md §2), which each painter resolves in its own theme. */
+    data class Paint(val x: Float, val top: Float, val w: Float, val h: Float, val role: String) : Op
     data class Group(val kind: String, val ops: List<Op>) : Op
     data class Clip(val x: Float, val top: Float, val w: Float, val h: Float, val ops: List<Op>) : Op
     data class Faded(val alpha: Float, val ops: List<Op>) : Op
@@ -262,6 +275,7 @@ data class Drawing(val width: Float, val height: Float, val ops: List<Op>) {
                     is Artwork -> ink.artwork(o.name, o.x + dx, o.top + dy, o.w, o.h)
                     is Back -> ink.back(o.x + dx, o.top + dy, o.w, o.h)
                     is FillRgb -> ink.fillRgb(o.x + dx, o.top + dy, o.w, o.h, o.rgb)
+                    is Paint -> ink.paint(o.x + dx, o.top + dy, o.w, o.h, o.role)
                     is Group -> ink.group(o.kind) { go(o.ops) }
                     is Clip -> ink.clip(o.x + dx, o.top + dy, o.w, o.h) { go(o.ops) }
                     is Faded -> ink.faded(o.alpha) { go(o.ops) }
@@ -292,6 +306,7 @@ class RecordingInk : Ink {
     override fun artwork(name: String, x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Artwork(name, x, top, w, h) }
     override fun back(x: Float, top: Float, w: Float, h: Float) { ops += Drawing.Back(x, top, w, h) }
     override fun fillRgb(x: Float, top: Float, w: Float, h: Float, rgb: Int) { ops += Drawing.FillRgb(x, top, w, h, rgb) }
+    override fun paint(x: Float, top: Float, w: Float, h: Float, role: String) { ops += Drawing.Paint(x, top, w, h, role) }
     override fun group(kind: String, draw: () -> Unit) {
         stack.addLast(mutableListOf())
         draw()

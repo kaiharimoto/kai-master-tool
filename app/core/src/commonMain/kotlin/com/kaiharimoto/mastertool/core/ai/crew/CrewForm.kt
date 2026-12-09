@@ -26,6 +26,8 @@ object CrewForm {
         val writeEffects: String = TierPrefs.ASK,
         /** O.4e: with Allow, how many cards' effects the crew may have written, as typed. */
         val effectsCards: String = "",
+        /** IMPROVEMENTS #74: nothing from outside the app, for the root and every agent ([RunProfile.insideOnly]). */
+        val insideOnly: Boolean = false,
     )
 
     /** What the form reads as: a [profile] to start, or a [refusal] in words. */
@@ -69,7 +71,10 @@ object CrewForm {
             if (n > MAX_EFFECT_CARDS) return Read(refusal = "At most $MAX_EFFECT_CARDS cards' effects a crew.")
             n
         } else 0
-        return Read(profile = RunProfile.preset(f.preset, writeEffects = effects, deck = f.deck, deckWeb = f.deckWeb).copy(budget = budget, effectsBudget = cards).sanitised())
+        return Read(
+            profile = RunProfile.preset(f.preset, writeEffects = effects, deck = f.deck, deckWeb = f.deckWeb)
+                .copy(budget = budget, effectsBudget = cards, insideOnly = f.insideOnly).sanitised(),
+        )
     }
 
     const val MAX_MINUTES = 24 * 60

@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.kit.NuDialog
@@ -54,6 +55,8 @@ fun CrewStartDialog(ai: AiState) {
     var dollars by remember(p) { mutableStateOf(p?.dollars?.toString() ?: "2") }
     var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
     var effectCards by remember(p) { mutableStateOf("") }
+    // Nothing from outside the app (IMPROVEMENTS #74): the person's, never a preset's or a proposal's; off by default.
+    var insideOnly by remember(p) { mutableStateOf(false) }
     // The form read by core (CrewForm): a profile the engine can hold, or why not — never a quiet default.
     val connection = ai.prefs.connection
     // Each agent's model as its route resolves now (O.3c): said, priced or "price unknown", before the person starts.
@@ -64,7 +67,7 @@ fun CrewStartDialog(ai: AiState) {
     // A budget in dollars needs every model priced, and no plan's app anywhere in the crew (O.3c's review).
     val (priced, plan) = connection?.let { Routes.budgetable(it, routes.orEmpty().values.toList()) } ?: (false to false)
     val read = CrewForm.read(
-        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }, effects, effectCards),
+        CrewForm.Fields(brief, preset, kind, minutes, dollars, ai.h.builder.deckId, ai.h.builder.deckId?.let { ai.h.webs.library.webOf(it)?.id }, effects, effectCards, insideOnly),
         priced = priced,
         plan = plan,
     )
@@ -173,6 +176,20 @@ fun CrewStartDialog(ai: AiState) {
                         Words("Changed since you last started this: ${role}s now run on ${was.second}, not ${was.first}.", medium = true)
                     }
                 }
+            }
+            // Nothing from outside the app (IMPROVEMENTS #74): held in code for the root and every agent, whatever the brief says.
+            Labelled("Nothing from outside the app") {
+                Toggle(insideOnly, { insideOnly = it }, Modifier.flushStart(), name = "Nothing from outside the app")
+                Words(
+                    quiet = true,
+                    text = if (insideOnly) {
+                        "No web, no rulings or community lists, no course pages, no provider's own search, for the crew and every " +
+                            "agent. What it writes from your own words and the app's stays an inside write: kept by the review, never " +
+                            "waiting on your Keep for an outside source."
+                    } else {
+                        "Off: it may read outside as its preset and Settings › Ai allow, and a write made after that waits for your Keep."
+                    },
+                )
             }
             // Card effects under this crew (O.4e): the person's choice in every preset, Ask by default.
             Labelled("Card effects") {

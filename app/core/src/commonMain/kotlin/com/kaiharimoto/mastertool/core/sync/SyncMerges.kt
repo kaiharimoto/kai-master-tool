@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Archived
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.BrainMarks
@@ -109,6 +110,10 @@ object SyncMerges {
      * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
      */
     /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
+    /** A guide's Editor Suggestions three ways, by suggestion; null when a side will not read ([BookSuggestions.merge]). */
+    fun suggestions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? =
+        BookSuggestions.merge(base?.decodeToString(), mine.decodeToString(), theirs.decodeToString())?.encodeToByteArray()
+
     fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray =
         Feedback.write(Feedback.merge(Feedback.read(mine.decodeToString()), Feedback.read(theirs.decodeToString()))).encodeToByteArray()
 

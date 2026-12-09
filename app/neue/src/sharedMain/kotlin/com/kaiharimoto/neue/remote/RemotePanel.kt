@@ -42,6 +42,7 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Toggle
 import kotlinx.coroutines.launch
 
 /**
@@ -197,6 +198,8 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
     var profile by remember { mutableStateOf(feed.profiles.first()) }
     var minutes by remember(profile) { mutableStateOf(profile.minutes.toString()) }
     var brief by remember { mutableStateOf("") }
+    // Nothing from outside the app (#78): the desk dialog's switch, signed with the rest of the start.
+    var insideOnly by remember { mutableStateOf(false) }
     val m = minutes.toIntOrNull()
     val why = when {
         brief.isBlank() -> "Say what to do."
@@ -208,9 +211,12 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         Words(if (feed.deckName.isBlank()) "No deck is open on your desk." else "On ${feed.deckName}, the deck open on your desk.")
         Choice.menu(profile, feed.profiles, { it.name }, { profile = it }, name = "Profile")
         Field(brief, { brief = it.take(RemoteMessages.MOST / 2) }, Modifier.fillMaxWidth(), label = "What to do")
+        // Nothing from outside the app (IMPROVEMENTS #74): the desk holds it in code for the crew and every agent. A word that
+        // stays on (NEUE-UI §6.5), Medium while on.
+        Toggle(insideOnly, { insideOnly = it }, Modifier.flushStart(), name = "Nothing from outside the app", bar = true)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             Field(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.width(96.dp), label = "Minutes")
-            Action("Start the crew", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName), ""); brief = "" }, primary = true, enabled = !busy && why == null, reason = why)
+            Action("Start the crew", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName, insideOnly = insideOnly), ""); brief = "" }, primary = true, enabled = !busy && why == null, reason = why)
         }
         why?.let { Words(it, quiet = true) }
     }

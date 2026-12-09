@@ -282,7 +282,11 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   - `desk_runs brief:true` gives one line per task.
   - `desk_guide` reads the guide as words, a page of whole blocks at a time.
   - `reader_guide read_chapter` pages too. A written chapter is rewritten whole only with the `base` its read's last page
-    gave. `replace_block` changes one block.
+    gave. `replace_block` changes one block. `add_section` (IMPROVEMENTS #73) puts a new section after a named one with
+    that `base` alone, sending none of the chapter back; it is checked on the chapter it makes, and what the chapter
+    already held — a number, a problem, a sentence said twice before the check existed — passes again, while what the new
+    section gets wrong or says again is refused. A whole rewrite and the prose pass carry the chapter's repetitions the same
+    way, never one more copy.
   - A long `desk_ai_tool` answer is paged (`page_of`), never cut in the middle.
 - **The inbox (S4a).**
   - The app's own code says what Claude must hear: a crew's end, a task ended short of done, a tray question, a crash or
@@ -308,10 +312,10 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     conversation, 6 hops a thread (Claude's turns counted), a stop after 3 messages with nothing written, started or ended,
     and a pause while the last day's use is over twice the six days' average. A refusal is a notice once an hour of its kind,
     never Ai's words.
-- **The target lock (S5).** From its posting until 30 minutes after Claude first read it, an Ai message holds what it is
+- **The target lock (S5).** From its posting until Claude reads it (kai, 2026-12-08; it was 30 minutes after the read before), an Ai message holds what it is
   about: a Keep, a tray answer, a resume or open on its crew, a swarm keep on its campaign or deck are refused, and a crew's
   Start, kai's own moves (`PERSON_ONLY`), an update that installs and a restart are refused while any holds. Stop, hold, undo
-  and notes stay open. After the window, a Keep on what a message was about needs Claude's own read of it (`desk_runs` with
+  and notes stay open. After the read, a Keep on what a message was about needs Claude's own read of it (`desk_runs` with
   its id, or `desk_read` of its log) logged after the message. A refusal says `[refused_lock]`, and the log keeps the code.
   `desk_restart`'s reach is `UNATTENDED`, as an update's install is, not `ALWAYS` (the review of G2, H): a restart is the
   loop's way back with nobody there, so a message nobody reads holds it two hours at most rather than for ever, and a read
@@ -337,7 +341,8 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
   servers on protocol revision 2026-07-28 over a stream it holds open — this server answers 2025-06-18 and older, which v2
   connects to as v1 did; claude.ai's own connector pages say nothing of the notice, of sessions or of a 404. So the notice is
   a courtesy, and the refusal's handover is what never leaves a stale client stuck.
-- **A write from outside the app is Claude's to keep only when verified (K6, kai, 2026-12-07).** `OperatorKeep` judges a
+- **Widened by kai on 2026-12-08:** a crew's write from outside the app is Claude's to keep once Claude has read it; unverified, it is journalled "read, not verified" and rests on no proof. A Heavy Swarm draft and a conversation the desk does not know stay as below.
+- **A write from outside the app is Claude's to keep only when verified (K6, kai, 2026-12-07; the rule as first built).** `OperatorKeep` judges a
   tainted crew write or Heavy Swarm draft by code:
   - a guide entry needs every number backed by a CHECKED ledger proof from the app's own tools, on the deck as it is;
   - a playbook entry needs a current check (`Play.trust`), or for a draft, an engine run that passed on this version of
@@ -374,7 +379,7 @@ kai: "Claude should be able to also let Ai message Claude back autonomously … 
     agents' are kept for kai's review.
   - A profiled crew's root writes into the crew's review as the task `root` (kai, 2026-12-08: "I want it all to be
     autonomous"; `CrewReviews.wroteRoot`, AiHost's root path, the snapshot before and the undo after as an agent's): a Keep or
-    Undo row, and a write after the root read outside waits for a Keep, which Claude's Keep takes only when verified (K6).
+    Undo row, and a write after the root read outside waits for a Keep, which Claude's Keep takes once Claude has read it (K6, as widened).
     Never Claude's own call through desk_ai_tool, and a conversation with no crew is as it was.
   - A crew taken up after a restart has its root cued again when its conversation is the panel's and idle. Otherwise
     Claude is told.

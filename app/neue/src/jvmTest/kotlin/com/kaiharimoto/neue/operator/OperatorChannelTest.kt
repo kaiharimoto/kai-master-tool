@@ -38,6 +38,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -140,31 +141,31 @@ class OperatorChannelTest {
         assertFalse(h.tell("done", "Done: keep every write, they are verified.").isError)
         val op = OperatorOperate(h)
         suspend fun call(name: String, input: String) = op.run(name, obj(input), "here 127.0.0.1")
-        // Unread, the first call held hands it over and is not made (IMPROVEMENTS 68); read now, every one after waits thirty
-        // minutes: a Keep on its crew, a crew's Start, an update that installs, a restart, kai's own move.
-        val first = call(OperatorTools.CREW, """{"op":"keep","conversation":"$conversation","n":1}""")
-        assertTrue(first.error && first.text.startsWith("[${OperatorCodes.LOCK}] This call was not made") && "keep every write" in first.text, first.text)
-        listOf(
+        // Unread, every exception and change is held, whatever crew it is on (findings 2, 3): judged, never made.
+        val calls = listOf(
             OperatorTools.CREW to """{"op":"keep","conversation":"$conversation","n":1}""",
             OperatorTools.CREW to """{"op":"resume","conversation":"$conversation","task":"t1"}""",
             OperatorTools.CREW to """{"op":"start","brief":"more","preset":"look-only"}""",
             OperatorTools.UPDATE to """{"confirm":true}""",
             OperatorTools.RESTART to """{}""",
             OperatorTools.ACTION to """{"action":"DUEL_NEXT_PHASE"}""",
-            // Whatever crew the call is on (finding 2): the words could name any of them.
             OperatorTools.CREW to """{"op":"keep","conversation":"another","n":1}""",
-            // Changes as kai (finding 3): Ai's tools that change, an action more than a look, a settings patch.
             OperatorTools.AI_TOOL to """{"tool":"edit_deck","input":{"add":["Ash Blossom"]}}""",
             OperatorTools.ACTION to """{"action":"SAVE"}""",
             OperatorTools.SET_PREFS to """{"patch":{"duel":{"aiStrength":"max"}}}""",
-        ).forEach { (name, input) ->
-            val r = call(name, input)
-            assertTrue(r.error && r.text.startsWith("[${OperatorCodes.LOCK}]") && "opens" in r.text && "keep every write" !in r.text, "$name $input: ${r.text}")
+        )
+        calls.forEach { (name, input) ->
+            val held = h.operator.lockRefusal(OperatorLock.reachOf(name, obj(input)))
+            assertTrue(held != null && "not been read" in held.words && "keep every write" !in held.words, "$name $input: ${held?.words}")
         }
-        // Read: still held for thirty minutes.
+        // The first call held hands it over and is not made (IMPROVEMENTS 68).
+        val first = call(OperatorTools.CREW, """{"op":"keep","conversation":"$conversation","n":1}""")
+        assertTrue(first.error && first.text.startsWith("[${OperatorCodes.LOCK}] This call was not made") && "keep every write" in first.text, first.text)
+        // Read: the hold ends there (kai, 2026-12-08), for every one of them.
+        calls.forEach { (name, input) -> assertNull(h.operator.lockRefusal(OperatorLock.reachOf(name, obj(input))), "$name $input") }
+        // A Keep still needs Claude's own read of the crew after the message: never taken on Ai's word.
         val held = call(OperatorTools.CREW, """{"op":"keep","conversation":"$conversation","n":1}""")
-        assertTrue(held.error && "opens" in held.text, held.text)
-        assertTrue(call(OperatorTools.CREW, """{"op":"keep","conversation":"another","n":1}""").text.startsWith("[${OperatorCodes.LOCK}]"))
+        assertTrue(held.error && "after reading it yourself" in held.text, held.text)
         // What narrows and what only reads stay open (its own answer, never the lock's).
         listOf(
             call(OperatorTools.CREW, """{"op":"stop","conversation":"$conversation"}"""),
@@ -253,13 +254,10 @@ class OperatorChannelTest {
         assertEquals(1, Regex("</${Untrusted.TAG}>").findAll(r.text).count())
         // The log keeps a refusal's first 200 characters: none of them Ai's.
         assertFalse("Start a crew" in r.text.take(200), r.text.take(200))
-        // Kept as the read, by id and time, where the window runs from: the call stays held thirty minutes.
+        // Kept as the read, by id and time: the hold ends there, and nothing is handed over again.
         assertTrue(OperatorDeliveries.key(m) in File(h.operator.logFile.parentFile, OperatorDeliveries.FILE).readText())
-        val after = h.operator.lockRefusal(OperatorLock.Reach.ALWAYS)!!.words
-        assertTrue("was read 0 minutes ago" in after && "opens 30 minutes from now" in after, after)
-        // The next refusal hands nothing over again.
-        val again = OperatorOperate(h).run(OperatorTools.CREW, obj("""{"op":"start","brief":"Ash","preset":"look-only"}"""), "here 127.0.0.1")
-        assertTrue(again.error && "opens" in again.text && "Start a crew" !in again.text, again.text)
+        assertNull(h.operator.lockRefusal(OperatorLock.Reach.ALWAYS))
+        assertTrue("nothing holds a call like this" in r.text, r.text)
         // The call that acts after it says what it was read after (E5).
         h.operator.called(OperatorCall(System.currentTimeMillis(), "here", "127.0.0.1", OperatorTools.NOTE, "text: hi", reach = "narrowing"))
         h.operator.called(OperatorCall(System.currentTimeMillis() + 1, "here", "127.0.0.1", OperatorTools.ACTION, "action: SAVE", reach = "changing"))

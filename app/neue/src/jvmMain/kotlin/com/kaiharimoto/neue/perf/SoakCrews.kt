@@ -7,8 +7,10 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.DiagnosticSystem
+import com.kaiharimoto.neue.platform.WindowFrames
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -36,7 +38,9 @@ import java.net.URI
  * and a refused start is said and waited out. With `-Dneue.soak.gc=true` (the soak's own, never a shipped start) one full
  * collection follows each crew's minute-after line and the rest at the end, so the minute line's heap after the last
  * collection is the live set. With `-XX:NativeMemoryTracking=summary` in the soak's `.cfg`, each of those points says "soak:
- * NMT read here" and holds still while the runner's jcmd reads NMT's summary: the JVM's own native memory by kind.
+ * NMT read here" and holds still while the runner's jcmd reads NMT's summary: the JVM's own native memory by kind. With
+ * `-Dneue.soak.wake=true` the rest is read, then the app is woken as if someone came back, and one more crew runs: the first
+ * minute's drawing and collections are said, which is what giving memory back at rest could cost (`RestGiveBack`).
  */
 internal object SoakCrews {
     private val crews: Int = System.getProperty("neue.soak.crews")?.toIntOrNull()?.coerceIn(0, 50) ?: 0
@@ -44,6 +48,9 @@ internal object SoakCrews {
         ?.takeIf { url -> runCatching { URI(url).let { it.scheme == "http" && it.host in setOf("127.0.0.1", "localhost") } }.getOrDefault(false) }
 
     private val gc: Boolean = System.getProperty("neue.soak.gc") == "true"
+
+    /** After the rest, input as if someone came back, and one more crew: the first minute's drawing and collections said. */
+    private val wake: Boolean = System.getProperty("neue.soak.wake") == "true"
 
     /** Native Memory Tracking is on in this JVM (the soak's `.cfg` alone turns it on). */
     private val nmt: Boolean = runCatching {
@@ -99,21 +106,61 @@ internal object SoakCrews {
                     over(h, id) -> "ended"
                     else -> "ended (its crew not over, nothing under way)"
                 }
-                DiagnosticLog.event("soak: crew $n $how · crew $id, $leg ${if (leg == 1) "leg" else "legs"} · ${DiagnosticSystem.memory()}")
+                DiagnosticLog.event("soak: crew $n $how · crew $id, $leg ${if (leg == 1) "leg" else "legs"} · ${DiagnosticSystem.memory()} · ${collector()}")
                 break
             }
             delay(60_000)
-            DiagnosticLog.event("soak: a minute after crew $n · crew $id · ${DiagnosticSystem.memory()}")
+            DiagnosticLog.event("soak: a minute after crew $n · crew $id · ${DiagnosticSystem.memory()} · ${collector()}")
             measure("after crew $n")
         }
         DiagnosticLog.event("soak: every crew ended")
-        if (gc) {
+        if (gc || wake) {
             // The rest: what stays with nothing to do, read again once it has stood a while.
             delay(REST_MS)
-            DiagnosticLog.event("soak: at rest, ${REST_MS / 60_000} minutes after the last crew · ${DiagnosticSystem.memory()}")
+            DiagnosticLog.event("soak: at rest, ${REST_MS / 60_000} minutes after the last crew · ${DiagnosticSystem.memory()} · ${collector()}")
             measure("at rest")
         }
+        if (wake) woken(h, crews + 1)
     }
+
+    /**
+     * Someone comes back: input, and a crew to work on, as after a night. What the first minute costs is said: its frames'
+     * drawing (WindowFrames: Compose's own work and the recording, not the GPU's) and the collections in it, which a heap given
+     * back at rest has to grow again through (docs/PERFORMANCE.md §2.2j).
+     */
+    private suspend fun woken(h: NeueHolders, n: Int) {
+        withContext(Dispatchers.Main) { Ambient.input() }
+        val since = System.nanoTime()
+        val before = collections()
+        DiagnosticLog.event("soak: woken · ${DiagnosticSystem.memory()} · ${collector()}")
+        val id = start(h, n)
+        if (id != null) DiagnosticLog.event("soak: crew $n started, awake · crew $id")
+        delay(60_000)
+        val after = collections()
+        val drawn = WindowFrames.drawingSince(since)?.let {
+            "drawing: ${it.frames} frames, median ${"%.1f".format(it.medianMs)} ms, p95 ${"%.1f".format(it.p95Ms)} ms, worst ${"%.1f".format(it.worstMs)} ms"
+        } ?: "drawing: no frames"
+        DiagnosticLog.event(
+            "soak: a minute after waking · ${DiagnosticSystem.memory()} · $drawn · " +
+                "in that minute ${after.first - before.first} collections, ${after.second - before.second} ms",
+        )
+        withTimeoutOrNull(15 * 60_000L) { snapshotFlow { h.ai.running }.first { !it } }
+        DiagnosticLog.event("soak: the awake crew's run ended · ${DiagnosticSystem.memory()} · ${collector()}")
+    }
+
+    /** Every collector's collections and their time so far, the JVM's own count. */
+    private fun collections(): Pair<Long, Long> = runCatching {
+        ManagementFactory.getGarbageCollectorMXBeans().fold(0L to 0L) { (n, ms), b ->
+            (n + b.collectionCount.coerceAtLeast(0)) to (ms + b.collectionTime.coerceAtLeast(0))
+        }
+    }.getOrDefault(0L to 0L)
+
+    /** The collectors in words: each one's collections and time so far. */
+    private fun collector(): String = runCatching {
+        "the collector: " + ManagementFactory.getGarbageCollectorMXBeans().joinToString(", ") {
+            "${it.name} ${it.collectionCount} (${it.collectionTime} ms)"
+        }
+    }.getOrDefault("the collector: unread")
 
     /** Starts crew [n], waiting out a run under way (startCrew refuses one); its conversation, or null when it never started. */
     private suspend fun start(h: NeueHolders, n: Int): String? {

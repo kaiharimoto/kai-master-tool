@@ -178,6 +178,8 @@ fun NeueHolders.run(action: DeskAction) {
     val state = builder
     when (action) {
         DeskAction.PALETTE -> neue.paletteOpen = !neue.paletteOpen
+        // Editor Suggestions on the open reader's guide: the mode only; the reader's own controls write suggestions.
+        DeskAction.GUIDE_EDITOR -> if (neue.reading != null) neue.suggesting = !neue.suggesting
         DeskAction.GO_DECKS -> neue.go(Page.DECKS)
         DeskAction.GO_BUILDER -> neue.go(Page.BUILDER)
         DeskAction.GO_SIDING -> neue.go(Page.SIDING)

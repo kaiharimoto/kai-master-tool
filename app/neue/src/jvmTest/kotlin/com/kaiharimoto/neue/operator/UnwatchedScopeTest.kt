@@ -225,7 +225,8 @@ class UnwatchedScopeTest {
         assertEquals(listOf(Unwatched.NOT_BEGUN_HERE.words), reply.taint)
         assertFalse(OperatorLock.light(reply))
         h.operator.delivered(h.operator.inbox.everything())
-        assertNotNull(h.operator.lockRefusal(OperatorLock.Reach.CHANGING), "read, an old conversation's answer still holds changes")
+        // Read, it opens as every message does (kai, 2026-12-08); the unknown still weighs on Claude's Keep (OperatorKeep).
+        assertNull(h.operator.lockRefusal(OperatorLock.Reach.CHANGING), "read: the hold ends at the read")
         // A conversation that arrived from another device: Ai's word from it carries that, for Claude.
         val synced = "s-synced-hold-" + System.nanoTime()
         reviews.begunHere(synced)

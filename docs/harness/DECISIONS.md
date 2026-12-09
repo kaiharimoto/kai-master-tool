@@ -176,3 +176,30 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 19:55Z. "Changing the count" is written into kai's Cannons chapter by the lead's own hand (kai's notes only);
   one older sentence in Example 3 reworded to pass the writer's repeated-sentence check, told to kai. Crew 1054d497's 16
   playbook entries stay kai's own Keep (outside-sourced, no check): the operator's Keep was refused by law, as it should be.
+- 2026-12-08 21:10Z. Released neue-v1.2.23 / v1.4.98 from main 7661d589 (checkpoint: double-tap, Files crash, spacing B,
+  operator-loop b8459b61, perf a11cd7a1, guide boards). Sessions merge main before their next push.
+- 2026-12-08 21:15Z. kai: "lets have it so that you can approve everything and have power -- seek to change anything that
+  would halt our run". The lead decides what waited on kai (design choices among shown options, checkpoints, reviews) and
+  tells kai after. Taken under it: the Cannons visual is the six panels; a legal deck stays in words ("Legal in TCG").
+  NOT taken under it without kai's specific yes: loosening the app's own safety rules (the target lock's options 1 and 2,
+  the operator keeping unverified outside-sourced writes, K6), the site, and anything irreversible.
+- 2026-12-08 21:40Z. kai: "change both", to the lead's question of 21:28Z. Supersedes 18:50Z and the "NOT taken" part
+  of 21:15Z for these two only. (1) The target lock: a message of Ai's holds until Claude reads it, and no longer for 30
+  (or 5) minutes after; an unread one still holds, an update or a restart at most two hours, a turn until its answer is
+  read, and a Keep still needs Claude's own read. (2) K6: Claude may keep a crew's write that read from outside the app
+  after reading it, verified or not; such a Keep is journalled "read, not verified", sets no check and raises no trust.
+  Heavy Swarm's drafts and a conversation this desk does not know stay verified-only. The lead builds both on its own
+  branch. The older "options 1 and 2" (18:50Z) are a different pair and stay unbuilt.
+- 2026-12-08 ~21:45Z — kai asked for **Editor Suggestions** in the guide (retitle, comment, move, delete, change a snippet; rounds between editor and writer; Ai and Claude both read them). Ordered to guide-textbook after its Cannons block, with the lead's decisions: suggestions are never edits, kept in `guides/<deck>.suggestions.json`; only kai's own controls write a suggestion, the writer writes answers alone through `reader_guide`; Send to the writer / Ready for review rounds; never on the site.
+- 2026-12-08 ~21:50Z — "change both", one exception the lead made: Ai's own code (the code library's manifest, `CrewWrite.FILE`) that read from outside is never Claude's on a read alone; it stays kai's own Keep. Said to kai.
+- 2026-12-08 ~22:00Z — kai corrected Editor Suggestions: no Send to the writer, no hand-off. Suggestions sit, saved as kai works, in named passes kai can continue; the writer reads them only when kai says (Ai told in the app, or Claude through the operator). Nothing notifies or cues anyone.
+- 2026-12-08 ~22:05Z — kai: "once changes are made to the guide the suggestions are cleared one by one". A suggestion clears from its pass as soon as the writer's change is in the guide, checked by code (the target changed since: content hash, title, order, gone). Declined ones stay until kai acts. Cleared ones are kept folded in the pass's record, so a wrong clear can be reopened.
+- 2026-12-08 ~22:10Z — kai: comment threads on each suggestion between kai and the writer; the writer may comment; each writer comment and answer says which model wrote it. The signature (Ai or Claude, the served model, the time) is stamped by code, never from the model's input; kai's comments are the person's words; nothing cues the writer.
+- 2026-12-08 ~22:15Z — Spend: kai saw each session's cost and the weekly limit warning; "lets continue as we are" (effort stays extra high). The perf session ends after the give-back soak report; its F2, Settings and upgrade survey are dropped for now.
+- 2026-12-08 ~22:35Z — Rest give-back (perf 5bd92396): about 130 MB back at rest, but the wake minute's worst frame was twice as long in one pair of runs. The lead's decision: it ships off (behind its switch) at the next checkpoint, no preference yet; IMPROVEMENTS 76 holds what would turn it on. The perf session stops.
+
+- 2026-12-08 ~23:02Z — The tablet drifting double-tap failure was two real faults (neue-ui). (1) A second tap in the 11 dp gap between cards reached no card: fixed by 5885770 and bbb5e53 on claude/neue-ui; lands on main with that branch at the checkpoint, not cherry-picked. (2) The selected card's raise took presses past its edge: fixed by b536ed4, already on main as e8865fd. Until the checkpoint, a "39 vs 40" tablet red on a branch without the gap fix is counted as cause 1.
+
+- 2026-12-08 ~23:05Z — kai: "top left corner doesnt need the logo. just 01 builder title is good, otherwise its redundant with the ai icon. the app icon itself though should be Ai". The corner logo is gone on every page and form, and the title opens the index. The app icon (window, installers, APK launcher) is Ai's mark. Built by neue-ui for the checkpoint. The old logo toggle's stored field is kept and read.
+
+- 2026-12-08 ~23:10Z — kai: one line of counts over the main deck, "Main 40 · Extra 15 · Side 15": the live counts separated by dots, with no 40–60 range. The extra and side sections still carry no labels of their own. Built by neue-ui for the checkpoint; CLAUDE.md's 1.0.41 line to be updated when it lands.

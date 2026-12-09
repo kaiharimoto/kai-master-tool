@@ -26,6 +26,9 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.SessionQuestions
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
+import com.kaiharimoto.mastertool.core.ai.report.book.SuggestionsTool
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
@@ -354,6 +357,9 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         val book = GuideBook.read(text) ?: if (!text.isNullOrBlank()) {
             return fail("This deck's guide book cannot be read by this version: it may have been written by a newer one, or be damaged. Nothing is written over it. Update Neue on this device, or restore the book from a backup.")
         } else GuideBook(aboutName)
+        // Editor Suggestions (2026-12-08): a pass read when the person asks, a suggestion answered or commented on. Nothing here
+        // writes the book: a suggestion is done by the chapter actions below first, and `done` is taken only when code sees it.
+        if (ToolArgs.string(i, "action") in SuggestionsTool.ACTIONS) return suggestions(deckId, book, i)
         // Heavy Swarm (Phase X, the X.3 review): while a campaign runs on the desk the desk is the book's one writer; a phone
         // or tablet that knows it from the desk's feed reads the book and writes nothing.
         if (ToolArgs.string(i, "action") in BOOK_WRITES && swarmWritesOnDesk(ai, deckId)) {
@@ -402,6 +408,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "write_chapter" -> "Wrote a chapter of the guide"
             "revise_prose" -> "Reworded a chapter of the guide"
             "replace_block" -> "Fixed a block of the guide"
+            "add_section" -> "Added a section to the guide"
             "set_outline" -> "Planned the guide's chapters"
             "set_front" -> "Set the guide's front"
             "facts" -> "Read the deck's numbers"
@@ -410,6 +417,59 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             else -> "Read the guide"
         }
         return ok(if (marks.isBlank()) result.message else result.message + "\n\n" + marks, summary)
+    }
+
+    /**
+     * The writer's side of Editor Suggestions (`SuggestionsTool`, `docs/formats/SUGGESTIONS.md`): only answers and comments are
+     * written, under the deck's lock and only over the file as it was read; the person's own words are never written here
+     * (`SuggestionsLawTest`). Who wrote is stamped here, by code ([signed]); nothing is notified.
+     */
+    private suspend fun suggestions(deckId: String, book: GuideBook, i: JsonObject): MetaAnswer {
+        val path = BookSuggestions.path(deckId)
+        val text = ai.files.read(path)
+        if (text == null && ai.files.file(path).isFile) return fail("This deck's Editor Suggestions could not be read from the disk just now: nothing is written. Try again.")
+        val doc = BookSuggestions.read(text)
+        if (doc.whole) return fail("This deck's Editor Suggestions cannot be read by this version: they may have been written by a newer one. Nothing is written over them.")
+        val r = SuggestionsTool.run(doc, book.withIds(), i, signed())
+        if (!r.ok) return fail(r.message)
+        if (r.changed) {
+            val wrote = BookLocks.with(deckId) {
+                if (ai.files.read(path) != text) false else {
+                    ai.files.write(path, BookSuggestions.write(r.doc))
+                    true
+                }
+            }
+            if (!wrote) return fail("The person changed their suggestions while this was being written: read them again (action suggestions), then answer.")
+            ai.bookChanged()
+        }
+        val summary = when (ToolArgs.string(i, "action")) {
+            SuggestionsTool.ANSWER -> "Answered a suggestion on the guide"
+            SuggestionsTool.COMMENT -> "Commented on a suggestion on the guide"
+            else -> "Read the person's suggestions on the guide"
+        }
+        return ok(r.message, summary)
+    }
+
+    /**
+     * Who is writing, by code and never from the call's input (the lead, 2026-12-08): Claude through the operator, with no
+     * model (the operator's record names none); else Ai by its name now (Chessy while she is the assistant), the model the
+     * provider said answered — or the one asked for, said so — and its connection's label.
+     */
+    private suspend fun signed(): BookSuggestions.Signed {
+        val now = System.currentTimeMillis()
+        if (OperatorDeckLaw.operating()) return BookSuggestions.Signed(BookSuggestions.CLAUDE, "Claude (operator)", at = now)
+        val crew = currentCoroutineContext()[CrewRun]
+        val connection = crew?.connection ?: ai.runConnection ?: ai.prefs.connection
+        // The provider's own word is the panel's run's: a crew's task answers on a connection of its own, so its model is the asked one.
+        val served = if (crew == null) ai.served?.takeIf { it.first == connection?.id }?.third.orEmpty() else ""
+        val model = served.ifBlank { connection?.model.orEmpty() }
+        return BookSuggestions.Signed(
+            BookSuggestions.AI, ai.name,
+            model = if (model.isBlank()) "" else ModelNames.label(model, connection?.provider.orEmpty()),
+            connection = connection?.label?.ifBlank { null } ?: connection?.provider.orEmpty(),
+            asked = served.isBlank() && model.isNotBlank(),
+            at = now,
+        )
     }
 
     private suspend fun sessionReport(i: JsonObject): MetaAnswer {

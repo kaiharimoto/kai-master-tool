@@ -203,6 +203,12 @@ enum class DeskAction {
     /** The takes recorded of the open presentation: render, play, chapters. */
     PRESENT_TAKES,
 
+    /**
+     * Editor Suggestions on the open reader's guide (2026-12-08): the mode on or off, nothing more. What the person suggests
+     * is written by the reader's own controls alone (`SuggestionsLawTest`), never by an action.
+     */
+    GUIDE_EDITOR,
+
     /** Duel (1.0.74): the duel simulator — a table, two seats, every card moved by hand. */
     GO_DUEL,
     DUEL_NEW,
@@ -646,6 +652,8 @@ object DeskShortcuts {
     val all: List<DeskShortcut> = listOf(
         DeskShortcut(KeyChord("escape"), DeskAction.DISMISS, DeskScope.ANYWHERE, "Close whatever is on top", allowedInTextInput = true),
         DeskShortcut(ctrl("k"), DeskAction.PALETTE, DeskScope.ANYWHERE, "Command palette", allowedInTextInput = true),
+        // The reader is over the window (a top layer), so its one key is live anywhere; it does nothing with no guide open.
+        DeskShortcut(ctrl("e", shift = true), DeskAction.GUIDE_EDITOR, DeskScope.ANYWHERE, "Suggest on the reader's guide (Editor Suggestions)"),
 
         DeskShortcut(ctrl("1"), DeskAction.GO_BUILDER, DeskScope.APP, "Builder", allowedInTextInput = true, yieldsToTabs = true),
         DeskShortcut(ctrl("2"), DeskAction.GO_DECKS, DeskScope.APP, "Decks", allowedInTextInput = true, yieldsToTabs = true),

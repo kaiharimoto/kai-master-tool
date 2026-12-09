@@ -337,7 +337,40 @@ screen is the whole lesson.
 **Not decided here:** whether N counts Cannons itself, face-up on the field as it resolves. Settling that is a ruling, and the
 visual says only what kai's method says.
 
-## 7. What building it would take (when kai says so)
+## 7. Built: the Cannons visual (the lead's decision, 2026-12-08)
+
+kai left the choice to the lead, who chose the six panels. Built on `claude/guide-textbook`:
+
+- **The block.** `Block.Visual` (`visual`; `of`, `for`, `targets`, `desk`, `phone`, `checked`) is a new kind. An older build
+  keeps it as Unknown and writes it back as it came, and `OldDataTest` holds its JSON. `targets` is the writer's choice of
+  Levels or Ranks, as a lookup's `from` and `to` are. Nothing worked out is stored.
+- **The composer.** `BookVisuals.cannons` (`cannons.panels`) reads `Lookups.Cannons.splits` from the deck's Extra Deck,
+  through `BookMarks.stats`, and draws only the splits it pays (kai, 18:55Z):
+  - the rule in one sentence, the key, and the table of totals with R·F under each mark;
+  - the panels, at one square size;
+  - what else the Extra Deck pays, and its pieces.
+
+  A target nothing pays says so in one line. The phone's composition is under 600 points (the PDF, the page under 800 px, the
+  reader on a phone): a panel a piece. The desktop's is above (the slides, the page and the reader at a desk): three panels a
+  row. Each part is a piece a page may break after.
+- **The op and the palette.** `Ink.paint` and `Drawing.Paint` fill a box in a role, never a colour. `BookVisuals.Palette`
+  names the colours (§5), in one place.
+- **The painters.**
+  - `PdfInk` paints the light step.
+  - The page writes `fill="var(--v-role,#light)"`, with the properties on `:root`.
+  - The reader's `DrawingView` paints `GuideInk.paint(role, dark)`, dark when its paper is: on the ink paper the Xyz is white
+    at 38 %.
+- **The checks.** `BookWriter.visual` refuses a composer this build lacks, a `for` not in the chapter, or a target outside 1
+  to 13. Frame A allows `visual` as a group set by its own rules, holding its words to the three sizes and the grid, and its
+  marks to boxes in a role and words. `BookLayoutLawTest` counts its boxes, and `BookVisualsTest` holds the rest: the
+  numbers against `splits`, both widths, the roles named, the old build, the writer, the page's properties.
+- **Shots.** The sample book's Cannons chapter carries the visual after its table (targets 4, 6, 7, 8, 9 and 10). CI shoots
+  it in the reader at 1920 and 1366 and on a phone (`reader-textbook-visual*`).
+
+Not built yet: the arrangement kind (§3), the other composers, and Ai's `design` mode, which would choose a visual through
+`reader_guide` (§7 below).
+
+## 7½. What building the rest would take (when kai says so)
 
 Core: `Block.Visual` and `Block.Arrangement` (new kinds, `OldDataTest` gains their JSON), `BookVisuals` (the composers, each a
 desk and a phone composition, tested at 352 and 704), `BookArrangements`, `Drawing.Paint` and the palette, the checks of §4

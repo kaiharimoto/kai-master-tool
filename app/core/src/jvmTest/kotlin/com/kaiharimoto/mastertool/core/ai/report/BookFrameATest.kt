@@ -118,6 +118,7 @@ class BookFrameATest {
                         assertTrue(o.kind in setOf("card", "mark", "edges") + SET_BY_THEIR_OWN, "page ${i + 1}: a ${o.kind}")
                         // A chart's and a formula's marks are ink: lines, boxes and shapes of ink, words — never art or grey.
                         if (o.kind in SET_BY_THEIR_OWN) Drawing(0f, 0f, o.ops).flat().forEach { m ->
+                            if (o.kind == "visual") assertTrue(m is Drawing.Text || m is Drawing.Paint, "page ${i + 1}: ${m::class.simpleName} in a visual: boxes in a role and words only")
                             when (m) {
                                 is Drawing.Text -> assertEquals(0f, m.gray, "page ${i + 1}: grey words in a ${o.kind}")
                                 is Drawing.FillRect -> assertEquals(0f, m.gray, "page ${i + 1}: a grey fill in a ${o.kind}")
@@ -125,6 +126,8 @@ class BookFrameATest {
                                 is Drawing.Line -> assertEquals(0f, m.gray)
                                 is Drawing.Stroke -> assertEquals(0f, m.gray)
                                 is Drawing.Fill -> assertTrue(m.gray == 0f || m.gray == 1f, "page ${i + 1}: ink or paper only")
+                                // A visual's only marks are boxes in a palette role (DESIGNER.md §4); nothing else is.
+                                is Drawing.Paint -> assertEquals("visual", o.kind, "page ${i + 1}: a role painted in a ${o.kind}")
                                 else -> fail("page ${i + 1}: ${m::class.simpleName} inside a ${o.kind}")
                             }
                         }
@@ -287,7 +290,10 @@ class BookFrameATest {
     }
 
     private companion object {
-        /** The groups whose words are placed by their own rules: a chart's (`figure`) and a formula's (`math`), TEXTBOOK.md §1. */
-        val SET_BY_THEIR_OWN = setOf("figure", "math")
+        /**
+         * The groups whose words are placed by their own rules: a chart's (`figure`), a formula's (`math`), TEXTBOOK.md §1,
+         * and a designer's visual (`visual`, DESIGNER.md §2).
+         */
+        val SET_BY_THEIR_OWN = setOf("figure", "math", "visual")
     }
 }

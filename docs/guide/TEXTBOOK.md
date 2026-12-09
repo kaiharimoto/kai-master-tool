@@ -302,7 +302,8 @@ Refused, with what to fix:
 - a `claim` missing a part; a mechanism with no card, term or reference in it; evidence with no proved number,
   reference or note; two parts that are the same sentence (most of their words shared);
 - a `choice` with no `why` or no `count`, or `count` that repeats `why`; `copies` not what the deck runs;
-- the same sentence twice in a chapter (padding by repetition);
+- the same sentence twice in a chapter (padding by repetition) — a repetition the chapter being rewritten or added to
+  already held passes again, never one more copy of it (IMPROVEMENTS #73);
 - a reference to a figure, table, equation, note or chapter that does not exist;
 - a `formula` that does not parse;
 - a written `chart` or `worked` number with no proof — the number check reads a chart's values as percentages, not only

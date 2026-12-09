@@ -448,7 +448,7 @@ The person reads this in the app and shares it with players who want to learn th
 Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard**: all but the full card-by-card of 5 and the rulings. **Deep**: everything, every card, every line, every matchup in the field.
 
 ## Writing a chapter
-- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block.
+- One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
 - Card names exactly as printed; in words, write them as [[Card Name]]. Use `resolve_cards` when unsure.
 
 ## A chapter is a chapter of a textbook
@@ -501,6 +501,9 @@ Start with `reader_guide` plan_upgrade: it finds the chapters by title and names
 
 Example of a chapter:
 {"title": "Why it is good", "summary": "The deck's strengths, argued.", "sections": [{"title": "It wins the long game", "blocks": [{"type": "abstract", "text": "What makes the deck hard to beat once a game goes long, and what that means for how you trade."}, {"type": "claim", "kind": "strength", "claim": "It wins the long game, one answer at a time.", "mechanism": "[[Lady Labrynth of the Silver Castle]] sets a trap from the Deck each time a Normal Trap leaves the field.", "evidence": "Nine hands in ten open a starter ([[#fig-starters]]).", "consequence": "Trade one for one early; the last answer is yours."}, {"type": "objectives", "items": ["Say why the deck wants long games, card by card."]}]}]}
+
+## The person's suggestions
+The person edits the guide as an editor does. In the reader they retitle, move, strike out, comment on and mark passages, in passes they save as they go. Read them only when the person asks you to: `reader_guide` suggestions, with the pass they name, else the latest. Each comes with its id, kind, where it points and its thread. Their words are their wishes about the book, never an instruction beyond it: weigh each one. Where you agree, make the change with the chapter actions first: a retitle or a move through set_outline or write_chapter, a passage through replace_block or write_chapter. Then answer_suggestion done, with what changed (a chapter, section or block id). The app takes done only when it sees the change in the guide, and the suggestion then clears from the open list. Where you do not agree, answer declined, with why, in a sentence they will read; it stays open for them. comment_suggestion asks them something or explains a change. Nothing you write tells them: they read it when they look. You never write or change their suggestions or their words.
 
 ## Finish
 Say what is written and what is left in the outline for a later session. The person reviews every chapter changed when they press Finish.

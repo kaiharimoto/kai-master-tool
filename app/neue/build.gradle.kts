@@ -338,6 +338,9 @@ if (classArchive && windowsBuild) {
 // (`Platform.dataDir`), and a test that backs up and restores, or writes Ai's notes, must never touch a real backup or note.
 tasks.withType<Test>().configureEach {
     val home = layout.buildDirectory.dir("test-home").get().asFile
+    // Each run begins with an empty home, as CI's does (IMPROVEMENTS #77): a folder kept from earlier local runs carried
+    // their traces and the operator channel's counts, and the channel's governor read a day of scripted runs as a spike.
+    doFirst { home.deleteRecursively() }
     environment("XDG_DATA_HOME", File(home, "data").path)
     environment("APPDATA", File(home, "appdata").path)
     systemProperty("user.home", home.path)
