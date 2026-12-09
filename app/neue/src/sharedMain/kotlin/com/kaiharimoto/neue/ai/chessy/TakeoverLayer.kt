@@ -26,19 +26,19 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME
 import com.kaiharimoto.mastertool.core.ai.chessy.Takeover
@@ -46,17 +46,14 @@ import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.avatar.AiAvatar
 import com.kaiharimoto.neue.ai.chessy.TakeoverInk.BreachAlert
 import com.kaiharimoto.neue.ai.chessy.TakeoverInk.contained
-import com.kaiharimoto.neue.ai.chessy.TakeoverInk.warnings
 import com.kaiharimoto.neue.ai.chessy.TakeoverInk.glitch
 import com.kaiharimoto.neue.ai.chessy.TakeoverInk.headSplit
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.ai.chessy.TakeoverInk.warnings
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.floor
 import kotlin.math.min
 
@@ -90,9 +87,9 @@ fun TakeoverLayer(ai: AiState) {
         }
     }
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val mono = LocalMuFonts.current.mono
+    val mono = LocalNuFonts.current.mono
     val noise = remember { TakeoverInk.noise() }
-    val c = Mu.colors
+    val c = Nu.colors
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
         val wPx = constraints.maxWidth.toFloat()
@@ -262,11 +259,11 @@ fun TakeoverLayer(ai: AiState) {
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Micro("${ai.ownName} · System restore", color = c.ink)
+                NuText("${ai.ownName} · System restore", style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
                 Box(Modifier.fillMaxWidth().height(10.dp).border(1.dp, c.ink).drawBehind { drawRect(c.ink, size = Size(size.width * Takeover.restored(tk.t) / 100f, size.height)) })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    MuText(step, style = MuType.mono(LocalMuFonts.current), color = c.ink70)
-                    MuText("$pct%", style = MuType.mono(LocalMuFonts.current), color = c.ink70)
+                    NuText(step, style = NuType.label(LocalNuFonts.current), color = c.ink)
+                    NuText("$pct%", style = NuType.label(LocalNuFonts.current), color = c.ink)
                 }
             }
         }
@@ -278,8 +275,8 @@ fun TakeoverLayer(ai: AiState) {
         // always: Skip and the sound, in the corner
         val skippable by remember { derivedStateOf { tk.t < Takeover.AI_ON } }
         Row(Modifier.align(Alignment.TopEnd).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (skippable) MuButton("Skip", { tk.skip() }, size = BtnSize.SM)
-            MuButton(if (tk.soundOn) "Sound on" else "Sound off", { tk.toggleSound() }, size = BtnSize.SM, toggled = !tk.soundOn)
+            if (skippable) Action("Skip", { tk.skip() })
+            Action(if (tk.soundOn) "Sound on" else "Sound off", { tk.toggleSound() }, toggled = tk.soundOn)
         }
     }
 }
@@ -288,7 +285,7 @@ fun TakeoverLayer(ai: AiState) {
 @Composable
 private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
     val tk = ai.takeovers
-    val c = Mu.colors
+    val c = Nu.colors
     val face by remember { derivedStateOf { Takeover.aiFace(tk.t) } }
     val choosing by remember { derivedStateOf { tk.t >= Takeover.CHOICE_AT } }
     val lines = Takeover.AI_LINES
@@ -306,7 +303,7 @@ private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
             AiAvatar(face, if (tall) 64.dp else 104.dp, name = ai.ownName)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro(ai.ownName, color = c.ink70)
+            NuText(ai.ownName, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink)
             // all of it laid out from the first word, only what is typed coloured: the box never grows as it types
             val t = tk.t
             val text = buildAnnotatedString {
@@ -318,12 +315,13 @@ private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
                     at += words.length
                 }
             }
-            BasicText(text, style = MuType.body(LocalMuFonts.current).copy(color = c.ink))
+            BasicText(text, style = NuType.text(LocalNuFonts.current).copy(color = c.ink))
             // the answers stand from the start, invisible, so nothing moves when they appear
             // side by side, or one above the other where the box is narrow (a phone), so neither is cut
             val answers: @Composable () -> Unit = {
-                MuButton("Keep $CHESSY_NAME", { tk.choose(keep = true) }, Modifier.then(if (tall) Modifier.fillMaxWidth() else Modifier), variant = BtnVariant.PRIMARY, enabled = choosing)
-                MuButton("Switch back to ${ai.ownName}", { tk.choose(keep = false) }, Modifier.then(if (tall) Modifier.fillMaxWidth() else Modifier), enabled = choosing)
+                // The one to press last (§6.1): keeping her is the takeover's own ending.
+                Action("Switch back to ${ai.ownName}", { tk.choose(keep = false) }, enabled = choosing)
+                Action("Keep $CHESSY_NAME", { tk.choose(keep = true) }, primary = true, enabled = choosing)
             }
             if (tall) {
                 Column(Modifier.graphicsLayer { alpha = if (choosing) 1f else 0f }, verticalArrangement = Arrangement.spacedBy(8.dp)) { answers() }
@@ -331,7 +329,7 @@ private fun AiQuestion(ai: AiState, tall: Boolean, modifier: Modifier) {
                 Row(Modifier.graphicsLayer { alpha = if (choosing) 1f else 0f }, horizontalArrangement = Arrangement.spacedBy(8.dp)) { answers() }
             }
             Box(Modifier.graphicsLayer { alpha = if (choosing) 1f else 0f }) {
-                MuText("You can change this any time in Settings › Assistant.", style = MuType.small(LocalMuFonts.current), color = c.ink70)
+                NuText("You can change this any time in Settings › Assistant.", style = NuType.text(LocalNuFonts.current), color = c.ink)
             }
         }
     }

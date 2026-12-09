@@ -6,9 +6,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.kaiharimoto.mastertool.core.ai.report.book.BookVisuals
-import com.kaiharimoto.neue.res.Res
-import com.kaiharimoto.neue.res.guide_instrumentsans_medium
-import com.kaiharimoto.neue.res.guide_instrumentsans_regular
+import com.kaiharimoto.table.res.Res
+import com.kaiharimoto.table.res.guide_instrumentsans_medium
+import com.kaiharimoto.table.res.guide_instrumentsans_regular
 import org.jetbrains.compose.resources.Font
 
 /**

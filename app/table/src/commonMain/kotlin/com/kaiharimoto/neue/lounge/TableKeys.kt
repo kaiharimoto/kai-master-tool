@@ -31,11 +31,7 @@ class TableKeys(private val host: TableHost) {
         val duel = host.duel
         // Typed fast after the Spotlight opened, the letters go into it, never to the duel's keys.
         if (duel.spotlight != null && !duel.spotlightTyping && !textFocused && !overlayOpen && !chord.ctrl && !chord.alt) {
-            val typed = when {
-                chord.key.length == 1 && (chord.key[0] in 'a'..'z' || chord.key[0] in '0'..'9') -> if (chord.shift) chord.key.uppercase() else chord.key
-                chord.key == "space" -> " "
-                else -> null
-            }
+            val typed = DeskKeys.typed(event, chord)
             if (typed != null) { duel.typeIntoSpotlight(typed); return true }
         }
         val context = DeskContext(

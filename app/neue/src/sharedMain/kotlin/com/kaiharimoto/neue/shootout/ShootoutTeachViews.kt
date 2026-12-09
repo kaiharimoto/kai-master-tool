@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.shootout
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,30 +32,19 @@ import com.kaiharimoto.mastertool.core.shootout.teach.TeachStep
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.avatar.AiName
 import com.kaiharimoto.neue.ai.startRubricInterview
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Kbd
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Numeral
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.Nu
 
 // Teaching Ai on Shootout (Phase S stage 3, S.md §6½): the setup's choice of how, the line over a trial, Ai's answer in
-// supervised mode, its one question in apprentice mode, and the calibration set's exam. Ink only; nothing moves.
+// supervised mode, its one question in apprentice mode, and the calibration set's exam. Words only; nothing moves.
 
 /** The keys a row names, read from the table so the words can never drift from the keys. */
 private fun key(action: DeskAction, fallback: String) = DeskShortcuts.chordFor(action)?.let(DeskShortcuts::kbd) ?: fallback
@@ -74,44 +61,40 @@ private fun key(action: DeskAction, fallback: String) = DeskShortcuts.chordFor(a
 internal fun TeachSetup(h: NeueHolders) {
     val s = h.shootout
     val t = s.teach
-    val c = Mu.colors
     if (!h.ai.enabled) return
     val progress = t.progress
     val next = progress?.next
     val busy = s.thinking || t.examRunning
     Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("Teach", color = c.ink45)
-            AiName(h.ai.name, c.ink)
+            Label("Teach")
+            AiName(h.ai.name, Nu.colors.ink)
         }
-        Body("Four steps, in order. ${h.ai.name} learns from your answers and is measured against them; you stay the judge.", color = c.ink70)
+        Words("Four steps, in order. ${h.ai.name} learns from your answers and is measured against them; you stay the judge.")
         if (progress == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Breathe()
-                Small("Reading what ${h.ai.name} has learned")
-            }
+            Working("Reading what ${h.ai.name} has learned")
         } else {
+            // The steps on lines, no rules between them (§6.13).
             Column(Modifier.fillMaxWidth()) {
-                HRule()
                 progress.steps.forEach { step ->
                     key(step.number) {
                         StepRow(step, isNext = step === next, enabled = !busy, reason = if (t.examRunning) "${h.ai.name} is sitting its exam" else null) {
                             // The fourth step's own button is always the trust panel, where judging alone is switched on.
                             t.act(if (step.number == 4) TeachAction.TRUST else step.action)
                         }
-                        HRule()
                     }
                 }
             }
         }
-        t.problem?.let { Small(it, color = c.ink) }
+        t.problem?.let { Words(it, medium = true) }
         FlowRow(
+            Modifier.flushStart(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            MicroLink("Tell ${h.ai.name} how you judge (interview)", { h.ai.startRubricInterview() }, color = c.ink70)
-            MicroLink("The rubric", { t.rubricOpen = true }, color = c.ink70)
+            Action("Tell ${h.ai.name} how you judge (interview)", { h.ai.startRubricInterview() }, goes = true)
+            Action("The rubric", { t.rubricOpen = true }, opens = true)
         }
     }
 }
@@ -122,26 +105,22 @@ internal fun TeachSetup(h: NeueHolders) {
  */
 @Composable
 private fun StepRow(step: TeachStep, isNext: Boolean, enabled: Boolean, reason: String?, onAct: () -> Unit) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     Row(
         Modifier.fillMaxWidth().padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 16.dp),
     ) {
-        Numeral(step.number, color = if (isNext) c.ink else c.ink45)
+        Label(step.number.toString().padStart(2, '0'), quiet = !isNext)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RowText(step.name, Modifier.weight(1f, fill = false), color = c.ink)
-                if (isNext) {
-                    Box(Modifier.background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) { Micro("Next", color = c.paper) }
-                } else {
-                    Micro(step.status, color = if (step.state == StepState.NOT_STARTED) c.ink45 else c.ink)
-                }
+                // The next step is "this one": its name in Medium and "Next" in ink, no inverted tag.
+                Words(step.name, Modifier.weight(1f, fill = false), medium = isNext, maxLines = 1)
+                if (isNext) Label("Next") else Label(step.status, quiet = step.state == StepState.NOT_STARTED)
             }
-            Small(step.words, color = c.ink70, maxLines = 2)
+            Words(step.words, maxLines = 2)
         }
-        if (!isNext) MuButton(shortLabel(step), onAct, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = enabled, reason = reason)
+        if (!isNext) Action(shortLabel(step), onAct, enabled = enabled, reason = reason)
     }
 }
 
@@ -167,21 +146,23 @@ internal fun SetupActions(h: NeueHolders, teaching: Boolean) {
     val exam = t.examRunning
     val next = if (teaching && h.ai.enabled) t.progress?.next else null
     val reason = if (exam) "${h.ai.name} is sitting its exam" else null
+    // The one to press stands last (§6.2): the next step's action while there is one, else Begin a session.
     FlowRow(
+        Modifier.flushStart(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (next != null) {
-            MuButton(next.label, { t.act(next.action) }, variant = BtnVariant.PRIMARY, arrow = true, enabled = !s.thinking && !exam, reason = reason)
-        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuButton(
+            Action(
                 "Begin a session", { t.begin(ShootoutTeach.Mode.JUDGE) },
-                variant = if (next != null) BtnVariant.SECONDARY else BtnVariant.PRIMARY, arrow = next == null,
+                primary = next == null,
                 enabled = !s.thinking && !exam, reason = reason,
             )
             KeyCap(keyOf(DeskAction.SHOOTOUT_START, "Enter"))
+        }
+        if (next != null) {
+            Action(next.label, { t.act(next.action) }, primary = true, enabled = !s.thinking && !exam, reason = reason)
         }
     }
 }
@@ -191,7 +172,6 @@ internal fun SetupActions(h: NeueHolders, teaching: Boolean) {
 internal fun TeachBanner(h: NeueHolders) {
     val s = h.shootout
     val t = s.teach
-    val c = Mu.colors
     if (!h.ai.enabled) return
     val parts = mutableListOf<String>()
     // The calibration set's progress is the progress line's own (design review, 1.1.6); here only that it is blind.
@@ -203,9 +183,8 @@ internal fun TeachBanner(h: NeueHolders) {
     if (s.proposal != null && s.teach.modeFor(s.proposal!!) == TeachModes.AUDIT) parts += "An audit: ${h.ai.name} judged this hand; you judge it blind"
     if (parts.isEmpty() && t.lastAnswered == null) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (t.routing) Breathe()
-        Small(parts.joinToString(" · "), Modifier.weight(1f), color = c.ink45, maxLines = 2)
-        if (t.lastAnswered != null && t.ask == null) MicroLink("Note on the last hand", t::noteOnLast)
+        Words(parts.joinToString(" · "), Modifier.weight(1f), quiet = true, maxLines = 2)
+        if (t.lastAnswered != null && t.ask == null) Action("Note on the last hand", t::noteOnLast, opens = true)
     }
 }
 
@@ -217,11 +196,11 @@ internal fun TeachBanner(h: NeueHolders) {
 @Composable
 internal fun VerdictBox(h: NeueHolders, alone: Boolean) {
     val t = h.shootout.teach
-    val c = Mu.colors
     if (t.mode != ShootoutTeach.Mode.SUPERVISED || !h.ai.enabled) return
     val phone = LocalPhone.current
     val v = t.verdict
-    Box(Modifier.fillMaxWidth().height(if (phone) VERDICT_PHONE else VERDICT_DESK).border(1.dp, c.ink).padding(horizontal = 12.dp, vertical = 8.dp)) {
+    // One fixed height, no box round it: Ai's name heads it, its answer in Medium.
+    Box(Modifier.fillMaxWidth().height(if (phone) VERDICT_PHONE else VERDICT_DESK).padding(vertical = 8.dp)) {
         when {
             v != null -> {
                 val said = v.answer?.let { "${if (phone) "" else "${ShootoutWords.keyOf(it)} · "}${ShootoutWords.label(it, alone)}" }
@@ -229,23 +208,22 @@ internal fun VerdictBox(h: NeueHolders, alone: Boolean) {
                 val sure = v.verdict.sure?.let(ShootoutWords::certainty)
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AiName(h.ai.name, c.ink)
+                        AiName(h.ai.name, Nu.colors.ink)
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Micro("says $said", Modifier.weight(1f, fill = false), color = c.ink)
-                            sure?.let { Small(it, color = c.ink45, maxLines = 1) }
+                            Words("says $said", Modifier.weight(1f, fill = false), medium = true, maxLines = 1)
+                            sure?.let { Words(it, quiet = true, maxLines = 1) }
                         }
-                        MuButton("Accept", t::accept, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-                        if (!phone) Kbd(key(DeskAction.SHOOTOUT_ACCEPT, "Space"))
+                        Action("Accept", t::accept, primary = true)
+                        if (!phone) Keys(key(DeskAction.SHOOTOUT_ACCEPT, "Space"))
                     }
-                    v.verdict.why?.let { Small("“$it”", color = c.ink70, maxLines = 2) }
+                    v.verdict.why?.let { Words("“$it”", maxLines = 2) }
                 }
             }
-            t.judging -> Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Breathe()
-                Small("${h.ai.name} is judging this hand. Answer whenever you like: an answer before it lands is blind.", Modifier.weight(1f), maxLines = 3)
+            t.judging -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                Words("${h.ai.name} is judging this hand. Answer whenever you like: an answer before it lands is blind.", Modifier.weight(1f), maxLines = 3)
             }
             else -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Small(t.trouble ?: "${h.ai.name} has no answer for this hand.", Modifier.weight(1f), color = c.ink45, maxLines = 3)
+                Words(t.trouble ?: "${h.ai.name} has no answer for this hand.", Modifier.weight(1f), quiet = true, maxLines = 3)
             }
         }
     }
@@ -260,29 +238,29 @@ private val VERDICT_PHONE = 92.dp
 internal fun AskCard(h: NeueHolders) {
     val t = h.shootout.teach
     val a = t.ask ?: return
-    val c = Mu.colors
+    // A question asked of the person: its words in Medium, its field and presses under it; no box round it.
     Column(
-        Modifier.fillMaxWidth().border(1.dp, c.ink).padding(12.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (a.question != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AiName(h.ai.name, c.ink)
-                Micro("asks about the hand you just answered", Modifier.weight(1f, fill = false), color = c.ink45)
+                AiName(h.ai.name, Nu.colors.ink)
+                Label("asks about the hand you just answered", Modifier.weight(1f, fill = false), quiet = true)
             }
             a.shown?.let { AskedHand(h, it) }
-            if (a.aiSaid != null && a.youSaid != null) Small("It said ${a.aiSaid}; you said ${a.youSaid}.", color = c.ink70)
-            Body(a.question)
+            if (a.aiSaid != null && a.youSaid != null) Words("It said ${a.aiSaid}; you said ${a.youSaid}.")
+            Words(a.question, medium = true)
         } else {
-            Micro("A note on the hand you just answered", color = c.ink45)
+            Label("A note on the hand you just answered")
             a.shown?.let { AskedHand(h, it) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuInput(t.draft, { t.draft = it }, Modifier.weight(1f), placeholder = if (a.question != null) "Your answer, in a line" else "What decided it", onSubmit = t::sendNote)
-            MuButton("Keep", t::sendNote, size = BtnSize.SM, variant = BtnVariant.PRIMARY, enabled = t.draft.isNotBlank())
-            MuButton(if (a.question != null) "Skip" else "Cancel", t::skipAsk, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            Field(t.draft, { t.draft = it }, Modifier.weight(1f), placeholder = if (a.question != null) "Your answer, in a line" else "What decided it", onSubmit = t::sendNote)
+            Action(if (a.question != null) "Skip" else "Cancel", t::skipAsk)
+            Action("Keep", t::sendNote, primary = true, enabled = t.draft.isNotBlank(), reason = "Write a line first")
         }
-        Help("It goes with that hand into the examples ${h.ai.name} is shown; notes that keep coming back are offered for the rubric.")
+        Words("It goes with that hand into the examples ${h.ai.name} is shown; notes that keep coming back are offered for the rubric.", quiet = true)
     }
 }
 
@@ -295,7 +273,6 @@ internal fun AskCard(h: NeueHolders) {
 @Composable
 private fun AskedHand(h: NeueHolders, t: StoredTrial) {
     val s = h.shootout
-    val c = Mu.colors
     val phone = LocalPhone.current
     val width = if (phone) ASKED_PHONE else ASKED_DESK
     val stratum = Stratum.entries.firstOrNull { it.name == t.stratum }
@@ -309,7 +286,7 @@ private fun AskedHand(h: NeueHolders, t: StoredTrial) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        stratum?.let { Small(ShootoutWords.situation(it, s.bench?.opponentName), color = c.ink) }
+        stratum?.let { Words(ShootoutWords.situation(it, s.bench?.opponentName)) }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -317,7 +294,7 @@ private fun AskedHand(h: NeueHolders, t: StoredTrial) {
             strips.forEach { (words, hand) ->
                 key(words) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Micro(words, color = c.ink45)
+                        Label(words)
                         Row(horizontalArrangement = Arrangement.spacedBy(if (phone) 3.dp else 4.dp)) {
                             asked(hand.first, hand.second).forEachIndexed { i, (id, draw) ->
                                 key(i, id) { HandCard(h, id, width, if (draw) "Draw" else null) }
@@ -351,7 +328,6 @@ private val ASKED_PHONE = 26.dp
 internal fun ExamView(h: NeueHolders) {
     val s = h.shootout
     val t = s.teach
-    val c = Mu.colors
     val e = t.exam
     val phone = LocalPhone.current
     Column(
@@ -360,55 +336,52 @@ internal fun ExamView(h: NeueHolders) {
     ) {
         Column(Modifier.widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AiName(h.ai.name, c.ink)
-                H2("The first exam")
+                AiName(h.ai.name, Nu.colors.ink)
+                Title("The first exam")
             }
-            Body("${h.ai.name} answers the calibration set you just judged, each hand blind: shown only the hands you had answered before it, your rubric and the model as it stood before the set. Agreement is counted within one step of your answer.", color = c.ink70)
+            Words("${h.ai.name} answers the calibration set you just judged, each hand blind: shown only the hands you had answered before it, your rubric and the model as it stood before the set. Agreement is counted within one step of your answer.")
         }
         when {
-            e == null -> Small("No calibration set to answer.")
-            e.problem != null -> Small(e.problem, color = c.ink)
-            !e.finished -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Breathe()
-                Small(
-                    listOfNotNull(
-                        "${e.done} of ${e.of} answered",
-                        e.leftMs?.let(::timeLeft),
-                        if (e.failed > 0) "${e.failed} not judged" else null,
-                    ).joinToString(" · "),
-                    color = c.ink,
-                )
-            }
+            e == null -> Words("No calibration set to answer.")
+            e.problem != null -> Words(e.problem, medium = true)
+            !e.finished -> Working(
+                listOfNotNull(
+                    "${e.done} of ${e.of} answered",
+                    e.leftMs?.let(::timeLeft),
+                    if (e.failed > 0) "${e.failed} not judged" else null,
+                ).joinToString(" · "),
+            )
             else -> {
                 if (e.of > 0) {
-                    MuText("${e.agreed} of ${e.of} · ${ShootoutTrustWords.pct(e.agreed.toDouble() / e.of)}", style = MuType.display(LocalMuFonts.current), color = c.ink)
-                    Small("hands agreed with you, within one step" + if (e.failed > 0) " · ${e.failed} not judged" else "", color = c.ink70)
+                    // The page's one figure, in Title.
+                    Title("${e.agreed} of ${e.of} · ${ShootoutTrustWords.pct(e.agreed.toDouble() / e.of)}")
+                    Words("hands agreed with you, within one step" + if (e.failed > 0) " · ${e.failed} not judged" else "")
                 } else {
-                    Small(t.trouble ?: "No hand was judged.", color = c.ink)
+                    Words(t.trouble ?: "No hand was judged.", medium = true)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     e.byKind.forEach { (kind, agreed, n) ->
                         key(kind) {
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Small(HandKind.parse(kind)?.words?.replaceFirstChar { it.uppercase() } ?: kind, Modifier.widthIn(min = if (phone) 220.dp else 360.dp))
-                                Mono("$agreed of $n", color = c.ink)
+                                Words(HandKind.parse(kind)?.sentence ?: kind, Modifier.widthIn(min = if (phone) 220.dp else 360.dp))
+                                Words("$agreed of $n", maxLines = 1)
                             }
                         }
                     }
                 }
-                Help("One exam is a first reading, not a verdict: a kind opens only once enough hands agree that the bottom of its range clears your bar. Apprentice sessions add to it without asking anything of you.")
+                Words("One exam is a first reading, not a verdict: a kind opens only once enough hands agree that the bottom of its range clears your bar. Apprentice sessions add to it without asking anything of you.", quiet = true)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             val done = e?.finished == true
-            MuButton(
+            Action("Back", { s.view = Shootouts.View.SETUP })
+            Action("Trust panel", t::openTrust, opens = true, enabled = done, reason = if (!done) "${h.ai.name} is sitting its exam" else null)
+            Action(
                 "Begin an apprentice session",
                 { t.begin(ShootoutTeach.Mode.APPRENTICE) },
-                variant = BtnVariant.PRIMARY, arrow = true, enabled = done && !s.thinking,
+                primary = true, enabled = done && !s.thinking,
                 reason = if (!done) "${h.ai.name} is sitting its exam" else null,
             )
-            MuButton("Trust panel", t::openTrust, variant = BtnVariant.SECONDARY, enabled = done, reason = if (!done) "${h.ai.name} is sitting its exam" else null)
-            MuButton("Back", { s.view = Shootouts.View.SETUP }, variant = BtnVariant.GHOST)
         }
     }
 }
@@ -422,3 +395,9 @@ private fun timeLeft(ms: Long): String {
         else -> "about $minutes minutes left"
     }
 }
+
+/**
+ * A hand's kind as a line starts with it: "Going first with a starter, interaction from them". [HandKind.words] is the
+ * phrase for inside a sentence, always "going …"; this one leads a row.
+ */
+internal val HandKind.sentence: String get() = "Going " + words.removePrefix("going ")

@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai.chessy
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -183,12 +184,13 @@ private const val SLEEP_STEP_MS = 100L
 
 /**
  * Where Chessy has no room to be read (a 28 dp spot in a bar): kai wants her face never drawn too small to read, so a
- * small spot shows her ears mark instead, centred in it.
+ * small spot writes her line instead (NEUE-UI §15: the ears mark is gone from chrome) — as wide as its words, as tall as
+ * the spot. [name] stays for the callers; the line says `chessy` whatever she is called in prose.
  */
 @Composable
-fun ChessyTag(name: String, size: Dp, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.layout.Box(modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
-        ChessyMark(size * .62f, name = name)
+fun ChessyTag(@Suppress("UNUSED_PARAMETER") name: String, size: Dp, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.Box(modifier.heightIn(min = size), contentAlignment = androidx.compose.ui.Alignment.Center) {
+        ChessyLineText()
     }
 }
 
@@ -197,7 +199,12 @@ fun ChessyTag(name: String, size: Dp, modifier: Modifier = Modifier) {
  * with whether she is talking (a reply streaming) and what she is saying (the reply so far, which her Flap follows).
  * Ai's live face reads it and draws her instead; null is Ai.
  */
-class ChessyLook(val talking: () -> Boolean, val spoken: () -> String = { "" })
+class ChessyLook(
+    val talking: () -> Boolean,
+    val spoken: () -> String = { "" },
+    /** Her mood now ([com.kaiharimoto.neue.ai.AiState.face]): the emoticon her line in chrome wears (NEUE-UI §15). */
+    val mood: () -> com.kaiharimoto.mastertool.core.ai.avatar.Expression = { com.kaiharimoto.mastertool.core.ai.avatar.Expression.IDLE },
+)
 
 val LocalChessy = androidx.compose.runtime.staticCompositionLocalOf<ChessyLook?> { null }
 

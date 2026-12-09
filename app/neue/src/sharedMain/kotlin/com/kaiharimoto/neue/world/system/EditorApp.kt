@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.world.system
 
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -31,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -41,7 +37,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
@@ -51,33 +46,28 @@ import com.kaiharimoto.mastertool.core.world.desk.DeskRect
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.world.type.Help
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.world.type.MicroLink
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.world.type.Small
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 
 /*
  * The Editor (`docs/world/DESKTOP.md` §3, `Alt 2`): one file at a time — 1.0.97's pane in a window. Its bar: Run, the
  * language, the file (a menu of the world's files), and the state — Ai typing with Skip and Take over, the person's edit
  * with Save, or Saved. Ai's caret is reported to the avatar, which rides 8 dp to its right as the code types in. A file
  * over [IN_PLACE] opens read-only, its lines drawn lazily, with Open as page.
+ *
+ * The code is set in Words (NEUE-UI §3): Instrument Sans with its tabular figures, as the rest of the chrome, since only a
+ * file named for content may keep a code face. Its bar is words — Run the one to press, the file's name with `…` for the
+ * world's other files, the state in quiet — with no rule under it.
  */
 
 /** Up to this many characters edit in place (§11). */
@@ -104,7 +94,7 @@ internal fun EditorApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
         EditorBar(h, phone)
         val path = world.editorPath
         when {
-            path == null -> Help("No file open: pick one in Files, or ask Ai to write one.", Modifier.padding(12.dp))
+            path == null -> Words("No file open: pick one in Files, or ask Ai to write one.", Modifier.padding(12.dp), quiet = true)
             (world.sizeOf(path) ?: 0L) > IN_PLACE -> LargeFile(h, path)
             else -> CodeField(h)
         }
@@ -114,54 +104,44 @@ internal fun EditorApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
 @Composable
 private fun EditorBar(h: NeueHolders, phone: Boolean) {
     val world = h.world
-    val c = Mu.colors
     val path = world.editorPath
     val at = remember { arrayOf(Offset.Zero) }
     Row(
         Modifier
             .fillMaxWidth()
             .height(if (phone) 44.dp else 36.dp)
-            .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Tip("Run the file", kbd = kbd(DeskAction.WORLD_RUN)) {
-            MuButton("Run", { world.runEditor() }, size = BtnSize.SM, variant = BtnVariant.PRIMARY, enabled = world.runBlocked == null, reason = world.runBlocked, arrow = true)
+            Action("Run", { world.runEditor() }, primary = true, enabled = world.runBlocked == null, reason = world.runBlocked)
         }
-        if (path != null) Mono(languageOf(path), color = c.ink45)
+        if (path != null) Label(languageOf(path), quiet = true)
         if (path != null && !phone) {
             // The file's name is a menu of the world's files (§3).
-            val source = remember { MutableInteractionSource() }
-            val hot by source.collectIsHotAsState()
-            Row(
-                Modifier
-                    .onGloballyPositioned { at[0] = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }
-                    .hoverable(source)
-                    .cursorPointer(caption = "Files")
-                    .muClickable(interactionSource = source) {
-                        h.neue.menu = MenuSpec(at[0], world.files.map { f -> MenuEntry(f, enabled = f != path, reason = "Open now") { openFile(h, f) } })
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Mono(path, Modifier.widthIn(max = 240.dp), color = animatedColor(if (hot) c.ink else c.ink70))
-                Mono("▾", color = c.ink45)
+            Box(Modifier.onGloballyPositioned { at[0] = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                Action(
+                    path,
+                    { h.neue.menu = MenuSpec(at[0], world.files.map { f -> MenuEntry(f, enabled = f != path, reason = "Open now") { openFile(h, f) } }) },
+                    Modifier.widthIn(max = 260.dp),
+                    opens = true,
+                    caption = "Files",
+                )
             }
         }
         Spacer(Modifier.weight(1f))
         when {
-            world.typing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Breathe()
-                Small(if (phone) "Typing" else "${h.ai.name} is typing", color = c.ink70, maxLines = 1)
-                Tip("Finish the typing at once", kbd = kbd(DeskAction.WORLD_SKIP)) { MicroLink("Skip", { world.skip() }, color = c.ink) }
-                if (!phone) Tip("The editor is yours: Ai's typing ends, and it may not overwrite your change") { MicroLink("Take over", { world.takeOver() }, color = c.ink) }
+            world.typing -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Words(if (phone) "Typing" else "${h.ai.name} is typing", Modifier.padding(end = 4.dp), quiet = true, maxLines = 1)
+                Tip("Finish the typing at once", kbd = kbd(DeskAction.WORLD_SKIP)) { Action("Skip", { world.skip() }) }
+                if (!phone) Tip("The editor is yours: Ai's typing ends, and it may not overwrite your change") { Action("Take over", { world.takeOver() }) }
             }
-            world.edited -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Small("Edited", color = c.ink70, maxLines = 1)
-                MicroLink("Save", { world.saveEditor() }, color = c.ink)
+            world.edited -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Words("Edited", Modifier.padding(end = 4.dp), quiet = true, maxLines = 1)
+                Action("Save", { world.saveEditor() }, primary = true)
             }
-            path != null -> Small("Saved", color = c.ink70, maxLines = 1)
+            path != null -> Words("Saved", Modifier.padding(end = 8.dp), quiet = true, maxLines = 1)
         }
     }
 }
@@ -170,9 +150,9 @@ private fun EditorBar(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun CodeField(h: NeueHolders) {
     val world = h.world
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    val style = WorldType.code(f, LocalPhone.current).copy(color = c.ink)
+    val c = Nu.colors
+    val f = LocalNuFonts.current
+    val style = NuType.text(f).copy(color = c.ink)
     val text = world.editorText
     val lines = remember(text) { text.count { it == '\n' } + 1 }
     val numbers = remember(lines) { (1..lines).joinToString("\n") }
@@ -204,7 +184,7 @@ private fun CodeField(h: NeueHolders) {
         BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(vertical)) {
             val room = maxWidth
             Row(Modifier.padding(vertical = 10.dp)) {
-                MuText(numbers, Modifier.width(gutter).padding(end = 14.dp), style = style.copy(color = c.ink45, textAlign = TextAlign.End))
+                NuText(numbers, Modifier.width(gutter).padding(end = 14.dp), style = style.copy(color = c.quiet, textAlign = TextAlign.End))
                 Box(Modifier.weight(1f).horizontalScroll(horizontal)) {
                     BasicTextField(
                         value = text,
@@ -232,22 +212,22 @@ private fun CodeField(h: NeueHolders) {
 /** A file too large to edit in place: its lines, read-only and drawn as they scroll into view, and Open as page. */
 @Composable
 private fun LargeFile(h: NeueHolders, path: String) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val lines = remember(h.world.editorText) { h.world.editorText.lines() }
-    val code = WorldType.code(f, LocalPhone.current)
+    val code = NuType.text(f)
     val list = rememberLazyListState()
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Small("Over a megabyte: read-only here.", color = c.ink70, maxLines = 1)
-            MicroLink("Open as page", { openAddress(h, WorldAddress.File(path)) }, color = c.ink)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words("Over a megabyte: read-only here.", quiet = true, maxLines = 1)
+            Action("Open as page", { openAddress(h, WorldAddress.File(path)) }, goes = true)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = list) {
                 itemsIndexed(lines) { i, line ->
                     Row {
-                        MuText((i + 1).toString(), Modifier.width(64.dp).padding(end = 14.dp), style = code.copy(color = c.ink45, textAlign = TextAlign.End), maxLines = 1)
-                        MuText(line, style = code, color = c.ink, maxLines = 1)
+                        NuText((i + 1).toString(), Modifier.width(64.dp).padding(end = 14.dp), style = code.copy(color = c.quiet, textAlign = TextAlign.End), maxLines = 1)
+                        NuText(line, style = code, color = c.ink, maxLines = 1)
                     }
                 }
             }

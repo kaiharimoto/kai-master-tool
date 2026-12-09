@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.ai.chessy
 
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
+import com.kaiharimoto.neue.theme.ink25
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -17,7 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.chessy.toys.TOY_LIGHT
 import com.kaiharimoto.mastertool.core.ai.chessy.toys.toyShade
 import com.kaiharimoto.mastertool.core.duel.dice.Quat
 import com.kaiharimoto.mastertool.core.duel.dice.V3
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.theme.NuColors
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -40,7 +43,7 @@ internal object PetToysInk {
     /** Where the yarn's loose end leaves it, in its body: the same point `Yarn.anchor` turns. */
     private val ANCHOR = V3(0.3, 0.95, 0.1).normalized()
 
-    private fun shadeOf(n: V3, c: MuColors): Color? = when (toyShade(n dot TOY_LIGHT)) {
+    private fun shadeOf(n: V3, c: NuColors): Color? = when (toyShade(n dot TOY_LIGHT)) {
         0 -> null
         1 -> c.ink06
         2 -> c.ink12
@@ -51,7 +54,7 @@ internal object PetToysInk {
      * A ball of yarn [r] pixels across its middle at ([x], [y]), turned [q]: a sphere in the dice's steps of shade, wound
      * round with bands of strands that turn with it (only the near halves drawn), and its loose end along [strand].
      */
-    fun DrawScope.yarn(x: Float, y: Float, r: Float, q: Quat, c: MuColors, strand: Rope?, s: Float) {
+    fun DrawScope.yarn(x: Float, y: Float, r: Float, q: Quat, c: NuColors, strand: Rope?, s: Float) {
         val anchor = q.rotate(ANCHOR)
         val line = Stroke(width = maxOf(1f, r * .07f), cap = StrokeCap.Round, join = StrokeJoin.Round)
         if (strand != null && anchor.z < 0) drawPath(ropePath(strand), c.ink, style = line)
@@ -125,7 +128,7 @@ internal object PetToysInk {
      * shade, its outline where the body turns away, ears, an eye, a nose, whiskers, its key turned [key], and its tail
      * along [tail].
      */
-    fun DrawScope.mouse(x: Float, y: Float, length: Float, q: Quat, key: Float, c: MuColors, tail: Rope?, s: Float) {
+    fun DrawScope.mouse(x: Float, y: Float, length: Float, q: Quat, key: Float, c: NuColors, tail: Rope?, s: Float) {
         val a = length * .5
         val b = length * .21
         val cz = length * .24
@@ -240,7 +243,7 @@ internal object PetToysInk {
      * The feather wand: a dowel from ([hx], [hy]) to ([tx], [ty]) with a grip at the handle and a ribbon wound round
      * it, its string along [string], and the feather at the string's end, along its last link, fluttering with [speed].
      */
-    fun DrawScope.wand(hx: Float, hy: Float, tx: Float, ty: Float, string: Rope?, speed: Float, featherLen: Float, c: MuColors, s: Float) {
+    fun DrawScope.wand(hx: Float, hy: Float, tx: Float, ty: Float, string: Rope?, speed: Float, featherLen: Float, c: NuColors, s: Float) {
         val len = hypot(tx - hx, ty - hy)
         val thick = maxOf(3f * s, len * .045f)
         // the string first, behind the feather
@@ -277,7 +280,7 @@ internal object PetToysInk {
     }
 
     /** A feather from ([x], [y]) along ([ax], [ay]), [len] long: its vane in paper with one side shaded, barbs, the quill. */
-    fun DrawScope.feather(x: Float, y: Float, ax: Float, ay: Float, len: Float, speed: Float, c: MuColors, s: Float) {
+    fun DrawScope.feather(x: Float, y: Float, ax: Float, ay: Float, len: Float, speed: Float, c: NuColors, s: Float) {
         val nx = -ay
         val ny = ax
         val flutter = (speed / 900f).coerceIn(0f, 1f)
@@ -328,7 +331,7 @@ internal object PetToysInk {
      * mouth open and dark when it tips, a few flakes at the rim while [fill] holds any, and a catnip leaf printed on it.
      * [faded] is a bag she has had and that is filling again.
      */
-    fun DrawScope.catnip(x: Float, y: Float, size: Float, c: MuColors, s: Float, angle: Float = 0f, fill: Float = 1f, faded: Boolean = false) {
+    fun DrawScope.catnip(x: Float, y: Float, size: Float, c: NuColors, s: Float, angle: Float = 0f, fill: Float = 1f, faded: Boolean = false) {
         val alpha = if (faded) .35f else 1f
         withTransform({ rotate(angle, Offset(x, y)) }) {
             val top = y - size * .55f
@@ -358,7 +361,7 @@ internal object PetToysInk {
                 for (k in 0 until n) {
                     val fx = x - tw * .7f + tw * 1.4f * (k + .5f) / n
                     val fy = top - mh * .25f + (if (k % 2 == 0) -1f else 1f) * mh * .15f
-                    drawLine(c.ink70.copy(alpha = c.ink70.alpha * alpha), Offset(fx - size * .025f, fy), Offset(fx + size * .025f, fy - size * .012f), strokeWidth = 1.6f * s, cap = StrokeCap.Round)
+                    drawLine(c.ink.copy(alpha = c.ink.alpha * alpha), Offset(fx - size * .025f, fy), Offset(fx + size * .025f, fy - size * .012f), strokeWidth = 1.6f * s, cap = StrokeCap.Round)
                 }
             }
         // the leaf printed on it: a catnip leaf, toothed, with its veins
@@ -400,7 +403,7 @@ internal object PetToysInk {
      * Catnip flakes ([Flakes]), in the air and on the floor: each a short dark fleck turned its own way, two shades of
      * ink, fading as it goes.
      */
-    fun DrawScope.flakes(f: com.kaiharimoto.mastertool.core.ai.chessy.toys.Flakes, c: MuColors, s: Float) {
+    fun DrawScope.flakes(f: com.kaiharimoto.mastertool.core.ai.chessy.toys.Flakes, c: NuColors, s: Float) {
         val len = 3.2f * s
         for (i in 0 until f.count) {
             val a = f.alpha(i)
@@ -408,7 +411,7 @@ internal object PetToysInk {
             val r = f.turn[i] * (PI.toFloat() / 180f)
             val dx = cos(r) * len
             val dy = sin(r) * len * (if (f.down[i]) .35f else 1f)
-            val ink = if (i % 3 == 0) c.ink45 else c.ink70
+            val ink = if (i % 3 == 0) c.quiet else c.ink
             drawLine(ink.copy(alpha = ink.alpha * a), Offset(f.x[i] - dx, f.y[i] - dy), Offset(f.x[i] + dx, f.y[i] + dy), strokeWidth = 1.7f * s, cap = StrokeCap.Round)
         }
     }

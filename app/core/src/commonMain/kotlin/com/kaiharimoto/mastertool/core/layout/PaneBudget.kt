@@ -1,112 +1,169 @@
 package com.kaiharimoto.mastertool.core.layout
 
 /**
- * How the builder's width is shared between the index, the pool, the deck and
- * the inspector (touch swarm, rec 1).
+ * How the builder's page is shared between the pool, the deck and the side column: kai's layout 2, One side column
+ * (`docs/neue-ui/LAYOUT.md`, 2026-12-08), on the grid of `NEUE-UI.md` — margins of 24, modules of 104 with gutters of 16
+ * (a pane of n modules is `120n − 16`), panes 32 apart.
  *
- * On a 1280dp tablet the desktop's widths — a 232 index forced out, a 440 pool,
- * a 400 inspector and two 7 rules — left the deck **194dp**: cards three
- * millimetres wide under a finger, and with Groups on (a fixed 288 panel in the
- * deck's own row) no deck at all. "Every pixel of chrome is a pixel off every
- * card" (NEUE.md §3) is the rule this restores, on touch, without touching the
- * desk:
+ * At full width the pool is 3 modules at the left margin, the column 3 at the right (4 with Ai docked, which replaces both
+ * of its parts), and the deck everything between. **The deck keeps [DECK_FLOOR]**: below it these give way, in this order,
+ * each only while the deck still needs it — (1) the pool narrows to 2 modules; (2) the column narrows: Ai to 3 modules,
+ * Groups and the card to Groups alone at 2 (the card part goes: reading a card is then the viewer's); the card alone does
+ * not narrow; (3) the pool becomes a layer; (4) the column becomes a layer. A step depends on the width alone, and between
+ * steps the panes keep whole modules while the deck takes every pixel of change. A layer comes out over the deck when it is
+ * asked for and never re-fits it. A pane the person hid stays hidden at any width, and the steps skip it.
  *
- * - the index is a strip of numerals, [TOUCH_RAIL] wide;
- * - the pool and the inspector default to [TOUCH_PANE];
- * - with Groups on, the Groups panel takes the inspector's place — on touch,
- *   reading a card is the hold's job (the viewer);
- * - the deck keeps at least [DECK_FLOOR]: the inspector yields first, then the
- *   pool narrows toward [POOL_MIN];
- * - where even that leaves the deck under its floor with Groups on (a tablet upright,
- *   split screen), the Groups panel leaves the deck's row for a tab of the pool's, as
- *   on a phone ([Panes.groupsInPool]; the red team, 2026-10: it left the deck 0–170dp).
+ * Every width here is **physical**: dp at an interface scale of one. The screen divides by the scale when it lays them out,
+ * so the interface scale grows what is inside the panes and never the panes themselves. `LayoutWidthsTest` holds it to the
+ * spec's table.
  *
- * Every width here is **physical**: dp at an interface scale of one. The screen
- * divides by the scale when it lays them out, so the interface scale grows what
- * is inside the panes and never the panes themselves — which is what
- * `NeuePreferences` already says of its widths, and what the code did not do.
+ * A phone upright is `TallBuilder`'s; a phone lying down keeps its own arithmetic ([phone]).
  */
 object PaneBudget {
-    const val DESK_RAIL = 232f
-    const val TOUCH_RAIL = 56f
-    const val TOUCH_PANE = 320f
-    const val RULE = 7f
-    const val GROUPS = 288f
-    const val DECK_FLOOR = 520f
-    const val POOL_MIN = 280f
-    /** A phone lying down (v1.3.5): the pool's share of the width, and its least. */
-    const val PHONE_POOL_SHARE = 0.4f
-    const val PHONE_POOL_MIN = 240f
-    /** The least a phone's deck keeps: under it the pool gives way, since a deck is the point. */
-    const val PHONE_DECK_MIN = 280f
+    const val MARGIN = 24
+    const val PANE_GAP = 32
+
+    /** A pane of [n] modules: 2 → 224, 3 → 344, 4 → 464. */
+    fun modules(n: Int): Int = 120 * n - 16
+
+    val POOL = modules(3)
+    val POOL_NARROW = modules(2)
+    val COLUMN = modules(3)
+    val AI = modules(4)
+    val AI_NARROW = modules(3)
+    val GROUPS_ALONE = modules(2)
+
+    /** The least the deck keeps beside the panes. */
+    const val DECK_FLOOR = 520
+
+    /** The deck's row over it: a line and a gap on the desk, a touch row and a gap on a tablet. */
+    const val ROW = 24 + 8
+    const val TOUCH_ROW = 48 + 8
+
+    /** Paper kept under the deck's last section. */
+    const val FOOT = 24
+
+    /** What the side column holds. */
+    enum class Holds {
+        /** Groups on top and the card being read under it: the default with groups on. */
+        GROUPS_AND_CARD,
+
+        /** Groups alone, the card part given up to the deck's floor (step 2). */
+        GROUPS,
+
+        /** The card alone: groups off. */
+        CARD,
+
+        /** Ai, docked, in place of both parts. */
+        AI,
+
+        /** Nothing: the person hid it. */
+        NONE,
+    }
 
     data class Panes(
-        /** The index when it takes room from the page; zero when it folds away or comes out over it. */
-        val rail: Float,
-        /** Zero when hidden. */
-        val pool: Float,
-        /** Zero when hidden, or when it yielded — to the Groups panel, or to the deck's floor. */
-        val inspector: Float,
-        /** The Groups panel, when it is out; on the desk it stands in the deck's own row. */
-        val groups: Float,
-        /** The deck's own width: what is left, the Groups panel already taken out. */
-        val deck: Float,
-        /** The inspector was asked for and gave its room up — the screen should say where it went. */
-        val inspectorYielded: Boolean,
-        /** On touch, the Groups panel is a tab of the pool's rather than a pane in the deck's row ([groups] is zero). */
-        val groupsInPool: Boolean = false,
-    )
+        /** The pool's width beside the deck; zero when hidden or a layer. */
+        val pool: Int,
+        /** The width hid the pool: it comes out over the deck as a layer when asked for. */
+        val poolLayer: Boolean,
+        /** The side column's width beside the deck; zero when hidden or a layer. */
+        val column: Int,
+        /** The width hid the column: it comes out over the deck as a layer when asked for. */
+        val columnLayer: Boolean,
+        val holds: Holds,
+        /** The deck's box: its width between the panes, and its height under its row and over the foot. */
+        val deck: Int,
+        val deckHeight: Int,
+        /** The last of §2's steps the width took, 0 to 4. */
+        val step: Int,
+    ) {
+        /** How wide the pool stands when it comes out as a layer. */
+        val poolLayerWidth: Int get() = POOL
 
-    fun solve(
-        window: Float,
-        touch: Boolean,
-        railOut: Boolean,
-        groupsOn: Boolean,
-        poolVisible: Boolean,
-        inspectorVisible: Boolean,
-        poolPref: Float,
-        inspectorPref: Float,
-        phone: Boolean = false,
-    ): Panes {
-        if (phone) return phone(window, railOut, poolVisible)
-        val rail = if (!railOut) 0f else if (touch) TOUCH_RAIL else DESK_RAIL
-        var pool = if (!poolVisible) 0f else if (touch) TOUCH_PANE else poolPref
-        var inspector = if (!inspectorVisible) 0f else if (touch) TOUCH_PANE else inspectorPref
-        var groups = if (groupsOn) GROUPS else 0f
-        var yielded = false
-        var groupsInPool = false
-        // On touch the Groups panel takes the inspector's slot.
-        if (touch && groupsOn && inspector > 0f) {
-            inspector = 0f
-            yielded = true
-        }
-        fun deck() = window - rail - rules(pool, inspector) - pool - inspector - groups
-        if (touch) {
-            if (deck() < DECK_FLOOR && inspector > 0f) {
-                inspector = 0f
-                yielded = true
-            }
-            // The panel moves into the pool when the deck cannot keep its floor beside it even
-            // with the pool at its least. Only with a pool to hold it: hidden, the panel stays.
-            if (groups > 0f && pool > 0f && deck() + (pool - minOf(pool, POOL_MIN)) < DECK_FLOOR) {
-                groups = 0f
-                groupsInPool = true
-            }
-            if (deck() < DECK_FLOOR && pool > POOL_MIN) {
-                pool = (pool - (DECK_FLOOR - deck())).coerceAtLeast(POOL_MIN)
-            }
-        }
-        return Panes(rail, pool, inspector, groups, deck().coerceAtLeast(0f), yielded, groupsInPool)
+        /** How wide the column stands when it comes out as a layer. */
+        val columnLayerWidth: Int get() = if (holds == Holds.AI) AI else COLUMN
     }
 
     /**
-     * A phone lying down (v1.3.5): the index strip, the pool at [PHONE_POOL_SHARE]
-     * of the width, and the deck the rest. No inspector — a tap opens the card
-     * large — and no Groups panel in the row: on a phone it is a sheet over the
-     * page. There is no [DECK_FLOOR]; a phone is narrower than it. The pool gives
-     * way before the deck falls under [PHONE_DECK_MIN].
+     * The panes for a page [width] × [height] dp (the window under its bar). [groupsOn] is the builder's Groups; [aiDocked]
+     * puts Ai in the column; [poolHidden] and [columnHidden] are the person's own Hide (Ctrl B, Ctrl J).
      */
-    private fun phone(window: Float, railOut: Boolean, poolVisible: Boolean): Panes {
+    fun solve(
+        width: Int,
+        height: Int,
+        touch: Boolean,
+        groupsOn: Boolean,
+        aiDocked: Boolean,
+        poolHidden: Boolean,
+        columnHidden: Boolean,
+    ): Panes {
+        var holds = when {
+            aiDocked -> Holds.AI
+            columnHidden -> Holds.NONE
+            groupsOn -> Holds.GROUPS_AND_CARD
+            else -> Holds.CARD
+        }
+        var pool = if (poolHidden) 0 else POOL
+        var column = when (holds) {
+            Holds.AI -> AI
+            Holds.NONE -> 0
+            else -> COLUMN
+        }
+        var poolLayer = false
+        var columnLayer = false
+        var step = 0
+        fun deck() = width - 2 * MARGIN - pool - column - PANE_GAP * ((if (pool > 0) 1 else 0) + (if (column > 0) 1 else 0))
+        if (deck() < DECK_FLOOR && pool == POOL) {
+            pool = POOL_NARROW
+            step = 1
+        }
+        if (deck() < DECK_FLOOR) {
+            when (holds) {
+                Holds.AI -> if (column == AI) {
+                    column = AI_NARROW
+                    step = 2
+                }
+                Holds.GROUPS_AND_CARD -> {
+                    holds = Holds.GROUPS
+                    column = GROUPS_ALONE
+                    step = 2
+                }
+                else -> Unit
+            }
+        }
+        if (deck() < DECK_FLOOR && pool > 0) {
+            pool = 0
+            poolLayer = true
+            step = 3
+        }
+        if (deck() < DECK_FLOOR && column > 0) {
+            column = 0
+            columnLayer = true
+            step = 4
+        }
+        val deckHeight = height - (if (touch) TOUCH_ROW else ROW) - FOOT
+        return Panes(pool, poolLayer, column, columnLayer, holds, deck().coerceAtLeast(0), deckHeight.coerceAtLeast(0), step)
+    }
+
+    /** A phone lying down: the index strip, the pool and the deck. */
+    data class PhonePanes(val rail: Float, val pool: Float, val deck: Float)
+
+    const val TOUCH_RAIL = 56f
+    const val RULE = 7f
+
+    /** A phone lying down (v1.3.5): the pool's share of the width, and its least. */
+    const val PHONE_POOL_SHARE = 0.4f
+    const val PHONE_POOL_MIN = 240f
+
+    /** The least a phone's deck keeps: under it the pool gives way, since a deck is the point. */
+    const val PHONE_DECK_MIN = 280f
+
+    /**
+     * A phone lying down (v1.3.5): the index strip, the pool at [PHONE_POOL_SHARE] of the width, and the deck the rest.
+     * No column — a tap opens the card large — and the groups a tab of the pool's. There is no [DECK_FLOOR]; a phone is
+     * narrower than it. The pool gives way before the deck falls under [PHONE_DECK_MIN].
+     */
+    fun phone(window: Float, railOut: Boolean, poolVisible: Boolean): PhonePanes {
         val rail = if (railOut) TOUCH_RAIL else 0f
         val room = (window - rail).coerceAtLeast(0f)
         val pool = if (!poolVisible) {
@@ -116,9 +173,17 @@ object PaneBudget {
                 .coerceAtMost((room - RULE - PHONE_DECK_MIN).coerceAtLeast(0f))
         }
         val deck = (room - pool - (if (pool > 0f) RULE else 0f)).coerceAtLeast(0f)
-        return Panes(rail, pool, 0f, 0f, deck, inspectorYielded = false)
+        return PhonePanes(rail, pool, deck)
     }
 
-    private fun rules(pool: Float, inspector: Float) =
-        (if (pool > 0f) RULE else 0f) + (if (inspector > 0f) RULE else 0f)
+    /** A phone upright (board 09): the deck at the width less two margins of 16, held to half the height its row leaves. */
+    data class TallPanes(val deck: Int, val deckHeight: Int)
+
+    const val PHONE_MARGIN = 16
+    const val PHONE_BAR = 48
+    const val PHONE_TABS = 56
+
+    /** The deck of a phone upright [width] × [height] dp (the whole window): the dock under it keeps the other half. */
+    fun tall(width: Int, height: Int): TallPanes =
+        TallPanes(width - 2 * PHONE_MARGIN, (height - PHONE_BAR - ROW - PHONE_TABS) / 2)
 }

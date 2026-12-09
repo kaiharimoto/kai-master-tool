@@ -1,14 +1,11 @@
 package com.kaiharimoto.neue.ai
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -24,18 +21,13 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiDemo
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.neue.ai.avatar.AiName
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * "What can you do?" (1.0.46, kai: "teach the user the capabilities of Ai with an animated
@@ -46,7 +38,7 @@ import com.kaiharimoto.neue.theme.MuType
  */
 @Composable
 internal fun AiDemoView(ai: AiState, modifier: Modifier = Modifier) {
-    val c = Mu.colors
+    val c = Nu.colors
     val scenes = AiDemo.scenes
     var at by remember { mutableIntStateOf(ai.demoStill ?: 0) }
     val scene = scenes[at.coerceIn(0, scenes.lastIndex)]
@@ -82,47 +74,36 @@ internal fun AiDemoView(ai: AiState, modifier: Modifier = Modifier) {
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Where it is, in words (no dots along the foot): `3 of 8`.
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Mono("${(at + 1).toString().padStart(2, '0')} / ${scenes.size.toString().padStart(2, '0')}", color = c.ink45, modifier = Modifier.weight(1f))
-                MicroLink("Skip", { ai.demoOpen = false })
+                Label("${at + 1} of ${scenes.size}", Modifier.weight(1f), quiet = true)
+                Action("Skip", { ai.demoOpen = false })
             }
-            MuText(scene.title, style = MuType.h2(LocalMuFonts.current), color = c.ink)
-            Help(scene.caption, color = c.ink70)
-            Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.fillMaxWidth(0.88f).background(c.ink06).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Small(scene.person, color = c.ink)
-                }
+            Title(scene.title, maxLines = 2)
+            Words(scene.caption)
+            // The person's line as the conversation sets it (board `06-ai`): `You` over the words, no grey box.
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(NuGrid.unit)) {
+                Label("You")
+                Words(scene.person)
             }
-            scene.activity.take(lines).forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Mono("→", color = c.ink45)
-                    Mono(line, color = c.ink70)
-                }
-            }
+            scene.activity.take(lines).forEach { line -> ActivityLine(line, isError = false) }
             if (shown > 0) {
                 val text = reply.take(shown)
                 val blocks = remember(text, done) { ChatMarkdown.parse(text, streaming = !done) }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiName(ai.name, c.ink45)
+                    AiName(ai.name, c.quiet)
                     blocks.forEach { MarkdownBlock(ai, it) }
                 }
             }
         }
-        // The steps along the foot, and the way on.
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                scenes.indices.forEach { i ->
-                    Box(Modifier.width(18.dp).height(3.dp).background(if (i <= at) c.ink else c.ink12))
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (at > 0) MuButton("Back", { at -= 1 }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                Box(Modifier.weight(1f))
-                if (at < scenes.lastIndex) {
-                    MuButton("Next", { at += 1 }, variant = if (done) BtnVariant.PRIMARY else BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
-                } else {
-                    MuButton("Start chatting", { ai.demoOpen = false; ai.focusTick++ }, variant = BtnVariant.PRIMARY, size = BtnSize.SM, arrow = true)
-                }
+        // The way on, at the foot: the one to press last, in Medium.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (at > 0) Action("Back", { at -= 1 }, Modifier.flushStart())
+            Box(Modifier.weight(1f))
+            if (at < scenes.lastIndex) {
+                Action("Next", { at += 1 }, primary = done, goes = true)
+            } else {
+                Action("Start chatting", { ai.demoOpen = false; ai.focusTick++ }, primary = true, goes = true)
             }
         }
     }

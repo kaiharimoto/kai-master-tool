@@ -13,13 +13,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 
 /**
  * Settings › The harness lab (`docs/harness/LAB.md`): what the lab is doing, its budget — kai's alone, changed here and nowhere
@@ -27,7 +26,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, help: String, onToggle: (() -> Unit)?, control: @Composable () -> Unit) -> Unit) {
-    val c = Mu.colors
     var picking by remember { mutableStateOf<String?>(null) }
 
     row(
@@ -37,9 +35,9 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
         null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Small(labs.running?.let { "Running ${it.first}, run ${it.second}" } ?: "Nothing running", color = c.ink)
-            if (labs.said.isNotBlank()) Small(labs.said, color = c.ink70)
-            if (labs.busyRunning) MuButton("Stop", { labs.stop() }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            Words(labs.running?.let { "Running ${it.first}, run ${it.second}" } ?: "Nothing running")
+            if (labs.said.isNotBlank()) Words(labs.said)
+            if (labs.busyRunning) Action("Stop", { labs.stop() }, Modifier.flushStart())
         }
     }
 
@@ -66,7 +64,7 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
         "Lets the lab run trials on this computer, within the budget below. Off, nothing runs, whoever asks.",
         { labs.setBudget(prefs.copy(allowed = !prefs.allowed)) },
     ) {
-        MuSwitch(prefs.allowed, { on -> labs.setBudget(prefs.copy(allowed = on)) })
+        Toggle(prefs.allowed, { on -> labs.setBudget(prefs.copy(allowed = on)) }, name = "Allow trials")
     }
     row(
         "Its budget",
@@ -77,24 +75,25 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("A run", color = c.ink70)
-                MuInput(runM, { runM = it.filter(Char::isDigit).take(4) }, Modifier.widthIn(min = 40.dp, max = 64.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
-                Small("M tokens, dollars", color = c.ink70)
-                MuInput(runD, { runD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Words("A run")
+                Field(runM, { runM = it.filter(Char::isDigit).take(4) }, Modifier.widthIn(min = 40.dp, max = 64.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Words("M tokens, dollars")
+                Field(runD, { runD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("A day", color = c.ink70)
-                MuInput(dayM, { dayM = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 40.dp, max = 64.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
-                Small("M tokens, dollars", color = c.ink70)
-                MuInput(dayD, { dayD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Words("A day")
+                Field(dayM, { dayM = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 40.dp, max = 64.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Words("M tokens, dollars")
+                Field(dayD, { dayD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("In all, dollars", color = c.ink70)
-                MuInput(allD, { allD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), mono = true, dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Words("In all, dollars")
+                Field(allD, { allD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             val d = labs.day()
-            Small("Spent today: ${d.tokens / 1_000_000.0} M tokens, " + dollars(d.cents.toInt()) + " dollars", color = c.ink70)
-            Small("Spent in all: " + dollars(d.allCents.toInt()) + " of " + dollars(prefs.totalCents) + " dollars", color = c.ink70)
+            // What is only shown, set in Label in its row (NEUE-UI §6.11).
+            Label("Spent today: ${d.tokens / 1_000_000.0} M tokens, " + dollars(d.cents.toInt()) + " dollars", quiet = true)
+            Label("Spent in all: " + dollars(d.allCents.toInt()) + " of " + dollars(prefs.totalCents) + " dollars", quiet = true)
         }
     }
 
@@ -102,7 +101,7 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
         val open = labs.toPick(t.id).size
         if (open > 0) {
             row("Trial ${t.id}", "${t.arms.joinToString(" and ")}: $open pairs of books for you to compare. ${t.why}".trim(), null) {
-                MuButton("Compare", { picking = t.id }, size = BtnSize.SM, arrow = true)
+                Action("Compare", { picking = t.id }, Modifier.flushStart(), opens = true)
             }
         }
     }

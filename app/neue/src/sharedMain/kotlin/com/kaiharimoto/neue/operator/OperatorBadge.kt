@@ -23,9 +23,8 @@ import com.kaiharimoto.neue.ai.avatar.AiMark
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.delay
 
 /**
@@ -48,7 +47,6 @@ fun OperatorBadge(h: NeueHolders) {
     }
     if (!op.prefs.on || !op.connected(now)) return
     var at by remember { mutableStateOf(Offset.Zero) }
-    val c = Mu.colors
     Row(
         Modifier
             .height(28.dp)
@@ -60,7 +58,7 @@ fun OperatorBadge(h: NeueHolders) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         AiMark(16.dp, name = "Claude")
-        Micro("Claude", color = c.ink)
+        Label("Claude")
     }
 }
 

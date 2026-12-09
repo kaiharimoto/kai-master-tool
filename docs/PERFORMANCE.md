@@ -588,8 +588,13 @@ says so). `perf/RestGiveBack.kt` (desktop) waits for Ambient's rest. Once the re
 (`RestGiveBackPlan.HOLD_MS`), it sets the JVM's own `MinHeapFreeRatio` 10, `MaxHeapFreeRatio` 30 and `G1PeriodicGCInterval`
 five minutes through `HotSpotDiagnosticMXBean`, in the order the JVM accepts (`RestGiveBackPlan.steps`, held by
 `RestGiveBackPlanTest` over every pair of settings). On the next input it puts back what the JVM started with. G1 alone. It
-is on only with `-Dneue.restGiveBack=true` (the soak's `"giveBack"`), and says each change in the log ("rest give-back: at
-rest … / awake, as started"). The soak's `"wake"` reads the rest, then wakes the app with one more crew and says the first
+was on only with `-Dneue.restGiveBack=true` (the soak's `"giveBack"`) when it was built; **since kai's word of 2026-12-09
+it is on by default**, turned off by the device-only preference `restGiveBack` (Settings › Diagnostics › Memory at rest),
+and turned off at rest it puts back what the JVM started with at once. A soak's `"giveBack"` of `"true"` or `"false"`
+decides it for the whole run over the preference (`-Dneue.restGiveBack=…`); left out, the app's own default stands. It
+says each change in the log ("rest give-back: at
+rest … / awake, as started", and "off (Settings › Diagnostics)" or "turned off at rest, as started" when the switch turns it
+off). The soak's `"wake"` reads the rest, then wakes the app with one more crew and says the first
 minute's cost: its frames' drawing (`WindowFrames.drawingSince`: Compose's own work and the recording, not the GPU's) and the
 collections in it. The lead's rule for shipping it: on by default at a checkpoint, with a preference to turn it off, only if
 private bytes come back at rest with no frame-time cost on waking and the same pixels.

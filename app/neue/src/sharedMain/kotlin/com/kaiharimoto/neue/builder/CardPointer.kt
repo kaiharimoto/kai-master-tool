@@ -92,6 +92,12 @@ fun rememberPress(): Press {
 class TapSurface(repeats: Boolean) {
     internal val burst = TapBurst(repeats)
 
+    /**
+     * Where a surface says how each finger's tap was counted, for a trace (the tablet's walk, 2026-12-08): the burst it
+     * found, the event times and place of the press, the burst it left, and which surface counted it. Plain; null is silent.
+     */
+    var trace: ((String) -> Unit)? = null
+
     /** The first card's own answer to the burst, run again for its double-tap and repeats. */
     internal var anchor: ((TouchGesture) -> Unit)? = null
 }
@@ -205,6 +211,8 @@ fun Modifier.cardPointer(
                 zenKey in zen.selection && zen.selection.size > 1 -> "Move ${zen.selection.size}"
                 else -> "Move"
             },
+            // Its name to a screen reader (I.3); the caption stays the verb.
+            label = card.name,
             emphasis = true,
             holdOnPress = zenKey != null && neue.zen == ZenPhase.DEEP,
         )
@@ -214,6 +222,8 @@ fun Modifier.cardPointer(
             awaitEachGesture {
                 // A press something above has already spent (the click that wakes zen) is not a card's.
                 val down = awaitAnyDown()
+                // Every press a deck card hears, before it is read as a tap or a hold (the tablet's drifting double-tap,
+                // 2026-12-08: its second press left no line, so the next red says whether any card heard it at all).
                 val buttons = currentEvent.buttons
                 val shift = currentEvent.keyboardModifiers.isShiftPressed
                 // Deep zen: the cards are the garden. A press picks one up — or every card
@@ -481,11 +491,20 @@ private suspend fun AwaitPointerEventScope.touch(
     } finally {
         press.down = false
     }
+    // Every other end said too (the tablet's walk, 2026-12-08): a second tap the burst never counted ended some other way.
+    if (end != TouchEnd.UP) {
+        taps.trace?.invoke("touch $end down ${down.uptimeMillis % 100_000} at ${((origin.x + down.position.x) / density).toInt()},${((origin.y + down.position.y) / density).toInt()} surface ${taps.hashCode()}")
+    }
     when (end) {
         TouchEnd.UP -> {
             val at = (origin + down.position) / density
+            val was = if (taps.trace != null) taps.burst.toString() else ""
             taps.burst.press(down.uptimeMillis, at.x, at.y, 0)
             val result = taps.burst.release(upAt)
+            taps.trace?.invoke(
+                "tap ${result.kind} down ${down.uptimeMillis % 100_000} up ${upAt % 100_000} at ${at.x.toInt()},${at.y.toInt()} " +
+                    "card at ${(origin.x / density).toInt()},${(origin.y / density).toInt()} was $was now ${taps.burst} surface ${taps.hashCode()}",
+            )
             if (result.kind == TapBurst.Kind.TAP) {
                 val first: (TouchGesture) -> Unit = { gesture -> onGesture(gesture, down.position) }
                 taps.anchor = first
@@ -562,6 +581,48 @@ private suspend fun AwaitPointerEventScope.spend() {
         val event = awaitPointerEvent()
         event.changes.forEach { it.consume() }
     } while (event.changes.any { it.pressed })
+}
+
+/**
+ * A finger's tap in the gaps between a section's cards, counted with the section's taps ([TapSurface]): a double-tap whose
+ * second tap drifts lands in the 11 dp between two cards as often as on the neighbour, and no card's box reaches there, so
+ * it was lost (the tablet's emulator walk, 2026-12-08: the first tap read the card, the second reached nothing). A second
+ * tap there is the first card's double-tap; a first tap there is nobody's, and leaves no card to answer the next. Only a
+ * finger: a mouse's click in a gap stays nothing, and nothing here is consumed, so the deck's pinch still sees it.
+ */
+fun Modifier.gapTaps(taps: TapSurface, trace: ((String) -> Unit)? = null): Modifier = composed {
+    val at = remember { FloatArray(2) }
+    this
+        .onGloballyPositioned {
+            val p = it.positionInWindow()
+            at[0] = p.x
+            at[1] = p.y
+        }
+        .pointerInput(taps) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                if (!down.byFinger) return@awaitEachGesture
+                val p = (Offset(at[0], at[1]) + down.position) / density
+                // What the gap heard, for the emulator's walk to say when a double-tap is lost (the tablet, 2026-12-08).
+                trace?.invoke("gap down ${p.x.toInt()},${p.y.toInt()} at ${down.uptimeMillis % 100_000}")
+                val up = waitForUpOrCancellation()
+                if (up == null) {
+                    trace?.invoke("gap cancelled")
+                    taps.burst.reset()
+                    return@awaitEachGesture
+                }
+                trace?.invoke("gap up at ${up.uptimeMillis % 100_000}, ${taps.burst}")
+                taps.burst.press(down.uptimeMillis, p.x, p.y, 0)
+                val kind = taps.burst.release(up.uptimeMillis).kind
+                trace?.invoke("gap $kind anchor=${taps.anchor != null}")
+                if (kind == TapBurst.Kind.TAP) {
+                    taps.anchor = null
+                } else {
+                    LateTap.clear()
+                    taps.anchor?.invoke(TouchGesture.DOUBLE_TAP)
+                }
+            }
+        }
 }
 
 /**

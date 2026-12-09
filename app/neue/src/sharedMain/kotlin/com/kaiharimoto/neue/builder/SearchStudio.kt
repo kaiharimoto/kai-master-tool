@@ -1,10 +1,8 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.neue.kit.Icons
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import com.kaiharimoto.mastertool.core.input.DeskTouch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -38,13 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.onPointer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.DeskTouch
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardCategory
@@ -55,29 +50,27 @@ import com.kaiharimoto.mastertool.core.search.SearchOutcome
 import com.kaiharimoto.mastertool.core.search.SearchScope
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.cards.CARD_RATIO
+import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Micro
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.VRule
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -106,7 +99,6 @@ import kotlinx.coroutines.withContext
 @Composable
 fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
     val studio = neue.studio ?: return
-    val c = Mu.colors
     val list = neue.list(studio.listId)
     val memory = neue.studioMemory
     var query by remember { mutableStateOf(memory?.query ?: state.query) }
@@ -144,7 +136,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(c.paper)
+            .hold()
             // The page under it hears nothing while this is up.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
@@ -156,17 +148,8 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MuInput(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = if (list != null) "Add to ${list.name}" else "A name, or text:",
-                        focusRequester = focus,
-                        onFocusChange = { neue.searchFocused = it },
-                        onSubmit = { outcome.cards.firstOrNull()?.let(::primary) },
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                    )
-                    MuButton("Done", { neue.studio = null }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
+                    Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = if (list != null) "Add to ${list.name}" else "A name, or text:", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+                    Action("Done", { neue.studio = null }, primary = true)
                 }
                 FlowRow(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -174,18 +157,12 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Mono(
-                        if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount),
-                        color = c.ink70,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Micro("Text", color = c.ink45)
-                        MuSwitch(state.searchEffects, state::onSearchEffectsChange)
-                    }
+                    Label(if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount))
+                    Toggle(state.searchEffects, state::onSearchEffectsChange, name = "Text", bar = true)
                     val facets = filter.activeFacetCount
-                    MuButton(if (facets > 0) "Filters ($facets)" else "Filters", { filtersOut = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.Filters)
+                    Action(if (facets > 0) "Filters ($facets)" else "Filters", { filtersOut = true })
                     if (list != null) {
-                        Segmented(onlyList, listOf(false, true), { if (it) "On the list · ${list.ids.size}" else "Every card" }, { onlyList = it }, small = true)
+                        Choice.row(onlyList, listOf(false, true), { if (it) "On the list · ${list.ids.size}" else "Every card" }, { onlyList = it })
                     }
                 }
             } else Row(
@@ -193,34 +170,18 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Micro(if (list != null) "Adding to ${list.name}" else "Search", color = c.ink45)
-                MuInput(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = "A name, or words from the text — name: and text: choose one",
-                    focusRequester = focus,
-                    onFocusChange = { neue.searchFocused = it },
-                    onSubmit = { outcome.cards.firstOrNull()?.let(::primary) },
-                    textStyle = MuType.h2(LocalMuFonts.current),
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                )
-                Mono(
-                    if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount),
-                    color = c.ink70,
-                )
+                Label(if (list != null) "Adding to ${list.name}" else "Search")
+                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, textStyle = NuType.title(LocalNuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+                Label(if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount))
                 Tip("Also match the words printed on the card") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Micro("Text", color = c.ink45)
-                        MuSwitch(state.searchEffects, state::onSearchEffectsChange)
-                    }
+                    Toggle(state.searchEffects, state::onSearchEffectsChange, name = "Text", bar = true)
                 }
                 if (list != null) {
-                    Segmented(onlyList, listOf(false, true), { if (it) "On the list · ${list.ids.size}" else "Every card" }, { onlyList = it }, small = true)
+                    Choice.row(onlyList, listOf(false, true), { if (it) "On the list · ${list.ids.size}" else "Every card" }, { onlyList = it })
                 }
-                MuButton("Done", { neue.studio = null }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
+                Action("Done", { neue.studio = null }, primary = true)
             }
-            HRule(strong = true)
+            // No rule under the bar: the space under it says where the page begins (§6.13).
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 // The filters, always open.
                 val filterScroll = rememberScrollState()
@@ -229,7 +190,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                         FilterPanel(state.withRules(filter), { filter = it.copy(rules = null, today = "", banSource = null) }, state.index, Modifier.verticalScroll(filterScroll).padding(24.dp))
                         ScrollbarFor(filterScroll)
                     }
-                    VRule(color = c.ink12)
+                    Space(width = NuGrid.pane)
                 }
                 // The results.
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -237,8 +198,8 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     LaunchedEffect(query, filter, onlyList) { grid.scrollToItem(0) }
                     if (outcome.cards.isEmpty()) {
                         Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MuText(if (onlyList) "Nothing on it yet." else "No matches.", style = MuType.h1(LocalMuFonts.current))
-                            Small(if (onlyList) "Show every card, find one, and double-click it to put it on the list." else "Try fewer words, or turn off a filter.", color = c.ink70)
+                            Title(if (onlyList) "Nothing on it yet." else "No matches.", maxLines = 2)
+                            Words(if (onlyList) "Show every card, find one, and double-click it to put it on the list." else "Try fewer words, or turn off a filter.")
                         }
                     } else {
                         val taps = rememberTapSurface(repeats = false)
@@ -286,12 +247,8 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                                         dimmed = list == null && state.remaining(card) <= 0,
                                         foil = neue.prefs.foil,
                                     )
-                                    // On the list: an inverted tick in the corner, the way a chosen cover is numbered.
-                                    if (onList) {
-                                        Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                            Mono("✓", color = c.paper)
-                                        }
-                                    }
+                                    // On the list: a mark in the card's corner (NEUE-UI §12), in words where a tick stood.
+                                    if (onList) CountMark("On list", Modifier.align(Alignment.TopStart).padding(6.dp))
                                 }
                             }
                         }
@@ -299,7 +256,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     }
                 }
                 if (!narrow) {
-                    VRule(color = c.ink12)
+                    Space(width = NuGrid.pane)
                     // The card, read large.
                     Box(Modifier.width(420.dp).fillMaxHeight()) {
                         reading?.let { card -> Reading(card, state, neue, list?.id, { filter = it }, filter) }
@@ -309,16 +266,15 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
         }
         // Narrow: the filters and the card read each come up as a sheet over the results.
         if (narrow && (filtersOut || readingOut && picked != null)) {
-            Column(Modifier.fillMaxSize().background(c.paper)) {
+            Column(Modifier.fillMaxSize().hold()) {
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Micro(if (filtersOut) "Filters" else "Card", Modifier.weight(1f), color = c.ink45)
-                    MuButton("Results", { filtersOut = false; readingOut = false }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
+                    Label(if (filtersOut) "Filters" else "Card", Modifier.weight(1f), quiet = true)
+                    Action("Results", { filtersOut = false; readingOut = false }, primary = true)
                 }
-                HRule(strong = true)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (filtersOut) {
                         val sheetScroll = rememberScrollState()
@@ -343,14 +299,13 @@ private const val STUDIO_LIMIT = 1000
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId: String?, onFilter: (CardFilter) -> Unit, filter: CardFilter) {
-    val c = Mu.colors
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             NeueCard(card, Modifier.fillMaxWidth().aspectRatio(CARD_RATIO), format = state.format, foil = neue.prefs.foil, marks = state.marks)
             ArtSwitch(card, neue)
             CardHeading(card, standing = state.standingOf(card))
-            SelectionContainer { Body(card.description.ifBlank { "No card text." }, color = c.ink) }
+            SelectionContainer { Words(card.description.ifBlank { "No card text." }) }
             // The actions, the add first — or the list's, when the pop-out is adding to one.
             val home = card.requiredSection()
             val left = state.remaining(card)
@@ -358,60 +313,42 @@ private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val onList = list != null && card.id.value in list.ids
                 if (listId != null && list != null) {
-                    MuButton(if (onList) "Take off ${list.name}" else "Put on ${list.name}", { neue.toggleOnList(card, list.id) }, variant = BtnVariant.PRIMARY, size = BtnSize.SM)
+                    Action(if (onList) "Take off ${list.name}" else "Put on ${list.name}", { neue.toggleOnList(card, list.id) }, primary = true)
                 }
-                MuButton(
-                    "Add to ${home.displayName.lowercase()} deck",
-                    { CardActions.add(state, card) },
-                    variant = if (listId == null) BtnVariant.PRIMARY else BtnVariant.SECONDARY,
-                    size = BtnSize.SM,
-                    enabled = left > 0 && state.canDrop(card, null, home),
-                    reason = if (left <= 0) "No copies left" else "${home.displayName} deck is full",
-                )
-                MuButton(
-                    "Add to side",
-                    { CardActions.add(state, card, toSide = true) },
-                    size = BtnSize.SM,
-                    enabled = left > 0 && state.canDrop(card, null, DeckSection.SIDE),
-                    reason = if (left <= 0) "No copies left" else "Side deck is full",
-                )
+                Action("Add to ${home.displayName.lowercase()} deck", { CardActions.add(state, card) }, primary = true, enabled = left > 0 && state.canDrop(card, null, home), reason = if (left <= 0) "No copies left" else "${home.displayName} deck is full")
+                Action("Add to side", { CardActions.add(state, card, toSide = true) }, enabled = left > 0 && state.canDrop(card, null, DeckSection.SIDE), reason = if (left <= 0) "No copies left" else "Side deck is full")
                 if (listId == null) {
-                    MuButton(
-                        if (list == null) "Put on a new list" else if (onList) "Take off ${list.name}" else "Put on ${list.name}",
-                        { neue.toggleOnList(card, list?.id) },
-                        variant = BtnVariant.GHOST,
-                        size = BtnSize.SM,
-                    )
+                    Action(if (list == null) "Put on a new list" else if (onList) "Take off ${list.name}" else "Put on ${list.name}", { neue.toggleOnList(card, list?.id) })
                 }
             }
             // What it is filed under: a click narrows the results to it, here.
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Micro("Filed under", color = c.ink45)
+                Label("Filed under", quiet = true)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     card.race?.let { race ->
                         if (card.category == CardCategory.MONSTER) {
-                            Tag(race, race in filter.races, { onFilter(filter.copy(races = filter.races + race)) }, Modifier.height(24.dp), caption = "Filter")
+                            Action(race, { onFilter(filter.copy(races = filter.races + race)) }, Modifier.height(24.dp), toggled = race in filter.races, caption = "Filter")
                         } else {
-                            Tag(race, race in filter.properties, { onFilter(filter.copy(properties = filter.properties + race)) }, Modifier.height(24.dp), caption = "Filter")
+                            Action(race, { onFilter(filter.copy(properties = filter.properties + race)) }, Modifier.height(24.dp), toggled = race in filter.properties, caption = "Filter")
                         }
                     }
                     if (card.category == CardCategory.MONSTER && card.attribute != Attribute.UNKNOWN) {
                         val a = card.attribute
-                        Tag(a.name.lowercase().replaceFirstChar { it.uppercase() }, a in filter.attributes, { onFilter(filter.copy(attributes = filter.attributes + a)) }, Modifier.height(24.dp), caption = "Filter")
+                        Action(attributeWords(a), { onFilter(filter.copy(attributes = filter.attributes + a)) }, Modifier.height(24.dp), toggled = a in filter.attributes, caption = "Filter")
                     }
-                    card.archetype?.let { a -> Tag(a, a in filter.archetypes, { onFilter(filter.copy(archetypes = filter.archetypes + a)) }, Modifier.height(24.dp), caption = "Filter") }
+                    card.archetype?.let { a -> Action(a, { onFilter(filter.copy(archetypes = filter.archetypes + a)) }, Modifier.height(24.dp), toggled = a in filter.archetypes, caption = "Filter") }
                 }
             }
             val kinds = remember(card) { EffectKinds.of(card) }
             if (kinds.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Micro("What it does", color = c.ink45)
+                    Label("What it does", quiet = true)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        kinds.forEach { kind -> Tag(kind.label, kind in filter.effects, { onFilter(filter.copy(effects = filter.effects + kind)) }, Modifier.height(24.dp), caption = "Filter") }
+                        kinds.forEach { kind -> Action(kind.label, { onFilter(filter.copy(effects = filter.effects + kind)) }, Modifier.height(24.dp), toggled = kind in filter.effects, caption = "Filter") }
                     }
                 }
             }
-            HRule(color = c.ink25)
+            Space(height = NuGrid.line)
             Copies(card, state)
         }
         ScrollbarFor(scroll)

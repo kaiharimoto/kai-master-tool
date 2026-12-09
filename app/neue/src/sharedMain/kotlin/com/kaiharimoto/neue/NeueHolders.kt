@@ -49,7 +49,7 @@ import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.builder.NeueDrag
 import com.kaiharimoto.neue.site.SitePublisher
 import com.kaiharimoto.neue.cards.Foils
-import com.kaiharimoto.neue.cursor.FamilyCursor
+import com.kaiharimoto.neue.cursor.NeueCursor
 import com.kaiharimoto.neue.mapper.dismissMapper
 import com.kaiharimoto.neue.duel.DuelVoice
 import com.kaiharimoto.neue.duel.Ladders
@@ -394,7 +394,7 @@ class NeueHolders(
     val ai: AiState by lazy { AiState(this) }
 
     /** The family pointer, Crop caption: one per window. */
-    val cursor = FamilyCursor()
+    val cursor = NeueCursor()
 
     /** Anchored surfaces in the window's own layer (a select's list), under the cursor. */
     val overlays = Overlays()
@@ -452,7 +452,11 @@ class NeueHolders(
     internal val holding = mutableMapOf<androidx.compose.ui.input.key.Key, DeskAction>()
 
     /** Every kit text field's focus, reported by the fields themselves (touch swarm, rec 6). */
-    val textFocus = TextFocus()
+    val textFocus = TextFocus().also { focus ->
+        // On Android, every text field's focus taken or let go goes to the logcat with who moved it (the tablet walk of
+        // d396821, 2026-12-09: the pool's search let go by itself with no input, and nothing said who). The walk keeps it.
+        if (Platform.os == DesktopOs.ANDROID) focus.trace = { line -> println("NeueFocus $line") }
+    }
 
     internal val echo = ActionEcho()
 
@@ -527,6 +531,9 @@ class NeueHolders(
         if (amieOpen) { ai.closeAmie(); return }
         // A dialog closes before the page under it (the red team, 2026-10), unless a menu or list opened over it.
         if (closesDialog()) return
+        // Groups' shares and a builder pane out as a layer go first (LAYOUT.md §2, §3).
+        if (neue.sharesAt != null) { neue.sharesAt = null; return }
+        if (neue.poolOut || neue.columnOut) { neue.poolOut = false; neue.columnOut = false; return }
         if (com.kaiharimoto.neue.present.dismissPresent(this, esc = true)) return
         // The Spotlight closes first, its field with it (1.0.87).
         if (neue.page == Page.DUEL && duel.spotlight != null && com.kaiharimoto.neue.duel.dismissDuel(table)) return
@@ -553,7 +560,7 @@ class NeueHolders(
     /** The newest dialog on screen, closed, when no menu or anchored list stands over it. */
     private fun closesDialog(): Boolean = neue.menu == null && !overlays.isOpen && overlays.dismissDialog()
 
-    fun canGoBack(): Boolean = takeoverPlaying || amieOpen || overlays.dialogOpen || present.playing != null || (neue.page == Page.PRESENT && present.open != null) || BackChain.back(backFlags()) != null
+    fun canGoBack(): Boolean = takeoverPlaying || amieOpen || overlays.dialogOpen || neue.sharesAt != null || neue.poolOut || neue.columnOut || present.playing != null || (neue.page == Page.PRESENT && present.open != null) || BackChain.back(backFlags()) != null
 
     /** Android's Back: one layer, as Esc — never focus or the selection. Returns false when there was nothing. */
     fun back(): Boolean {
@@ -562,6 +569,9 @@ class NeueHolders(
         if (amieOpen && ai.giftDrawer) { ai.giftDrawer = false; return true }
         if (amieOpen) { ai.closeAmie(); return true }
         if (closesDialog()) return true
+        // Groups' shares and a builder pane out as a layer go first (LAYOUT.md §2, §3).
+        if (neue.sharesAt != null) { neue.sharesAt = null; return true }
+        if (neue.poolOut || neue.columnOut) { neue.poolOut = false; neue.columnOut = false; return true }
         if (com.kaiharimoto.neue.present.dismissPresent(this, esc = false)) return true
         if (com.kaiharimoto.neue.duel.dismissDuel(table)) return true
         if (com.kaiharimoto.neue.world.dismissWorld(this)) return true

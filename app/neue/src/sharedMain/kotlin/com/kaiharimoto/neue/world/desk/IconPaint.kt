@@ -28,8 +28,8 @@ import com.kaiharimoto.mastertool.core.world.desk.Icon
 import com.kaiharimoto.mastertool.core.world.desk.IconShape
 import com.kaiharimoto.mastertool.core.world.desk.Tile
 import com.kaiharimoto.mastertool.core.world.desk.WorldIcons
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
 
 /*
  * The World's icons (1.1.x, `docs/world/DESKTOP.md` §7): data in core (`WorldIcons`, a 32-unit grid), painted here by one
@@ -39,7 +39,7 @@ import com.kaiharimoto.neue.theme.Mu
 
 /** [icon] at [size], in [color]. */
 @Composable
-fun IconView(icon: Icon, size: Dp, modifier: Modifier = Modifier, color: Color = Mu.colors.ink) {
+fun IconView(icon: Icon, size: Dp, modifier: Modifier = Modifier, color: Color = Nu.colors.ink) {
     Canvas(modifier.size(size).semantics { contentDescription = icon.name }) { drawIcon(icon, color) }
 }
 
@@ -48,9 +48,9 @@ fun IconView(icon: Icon, size: Dp, modifier: Modifier = Modifier, color: Color =
  * at 10 units right-aligned at 28 on a baseline at 28. A frame and letters mean *made by Ai*.
  */
 @Composable
-fun TileView(tile: Tile, size: Dp, modifier: Modifier = Modifier, color: Color = Mu.colors.ink) {
+fun TileView(tile: Tile, size: Dp, modifier: Modifier = Modifier, color: Color = Nu.colors.ink) {
     val measurer = rememberTextMeasurer(cacheSize = 4)
-    val mono = LocalMuFonts.current.mono
+    val mono = LocalNuFonts.current.mono
     Canvas(modifier.size(size).semantics { contentDescription = tile.monogram }) {
         val k = this.size.width / WorldIcons.GRID
         drawShape(WorldIcons.TILE_FRAME, k, color)
@@ -70,7 +70,7 @@ fun TileView(tile: Tile, size: Dp, modifier: Modifier = Modifier, color: Color =
 
 /** An app's own picture, whichever kind: a built-in's icon, or an Ai app's framed tile. */
 @Composable
-fun AppIcon(ref: AppRef, size: Dp, apps: List<AppManifest>, modifier: Modifier = Modifier, color: Color = Mu.colors.ink) {
+fun AppIcon(ref: AppRef, size: Dp, apps: List<AppManifest>, modifier: Modifier = Modifier, color: Color = Nu.colors.ink) {
     when (ref) {
         is AppRef.BuiltIn -> IconView(WorldIcons.builtIn(ref.kind), size, modifier, color)
         is AppRef.Made -> {

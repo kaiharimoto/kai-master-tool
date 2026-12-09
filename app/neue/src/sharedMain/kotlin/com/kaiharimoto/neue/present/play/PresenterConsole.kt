@@ -1,24 +1,12 @@
 package com.kaiharimoto.neue.present.play
 
-import com.kaiharimoto.neue.cards.LocalArtSource
-import com.kaiharimoto.neue.cards.LocalCustomPictures
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.present.Presentation
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.present.paint.drawInk
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,29 +25,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.neue.NeueHolders
-import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.art.LocalArt
+import com.kaiharimoto.neue.art.LocalCustomArt
+import com.kaiharimoto.neue.cards.LocalArtSource
 import com.kaiharimoto.neue.cards.LocalArts
+import com.kaiharimoto.neue.cards.LocalCustomPictures
 import com.kaiharimoto.neue.cards.LocalLimitMarks
 import com.kaiharimoto.neue.cards.LocalNameStyle
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuSlider
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.recede
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuTheme
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.present.paint.drawInk
+import com.kaiharimoto.neue.present.slideEdge
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import com.kaiharimoto.neue.theme.NuType
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
@@ -74,7 +75,7 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
     val present = h.present
     val pl = present.playing ?: return
     val show = pl.show
-    val c = Mu.colors
+    val c = Nu.colors
     var tick by remember { mutableLongStateOf(0L) }
     // not ambient: the presenter's elapsed and slide times, real content, while presenting
     LaunchedEffect(pl) { while (true) { delay(500); tick = System.nanoTime() } }
@@ -84,13 +85,15 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
     val nextCursor = show.next(cursor)
     val elapsed = (tick.coerceAtLeast(pl.startedAt) - pl.startedAt) / 1_000_000_000
     val onSlide = (tick.coerceAtLeast(pl.slideStartedAt) - pl.slideStartedAt) / 1_000_000_000
-    Column(Modifier.fillMaxSize().background(c.paper).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // The console holds the whole window over the page (a pane's ground, §6.9); the slides in it are content.
+    Column(Modifier.fillMaxSize().hold().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Micro(if (present.output.slidesWindow) "Presenter view · slides in a window" else "Presenter view", color = c.ink70)
-            Micro("Slide ${cursor.slide + 1} of ${show.slides.size} · click ${cursor.step + 1} of ${show.builds[cursor.slide].count}", Modifier.weight(1f), color = c.ink)
-            Mono("%d:%02d".format(elapsed / 60, elapsed % 60), color = c.ink, size = 28.sp)
-            Mono("this slide %d:%02d".format(onSlide / 60, onSlide % 60), color = c.ink45)
-            slide.durationMs?.let { d -> Mono("rehearsed %d:%02d".format(d / 60000, d / 1000 % 60), color = c.ink45) }
+            Label(if (present.output.slidesWindow) "Presenter view · slides in a window" else "Presenter view", quiet = true)
+            Label("Slide ${cursor.slide + 1} of ${show.slides.size} · click ${cursor.step + 1} of ${show.builds[cursor.slide].count}", Modifier.weight(1f))
+            // The time spent is the one figure here, in Title (§3); the slide's own times beside it in Label quiet.
+            Title("%d:%02d".format(elapsed / 60, elapsed % 60))
+            Label("this slide %d:%02d".format(onSlide / 60, onSlide % 60), quiet = true)
+            slide.durationMs?.let { d -> Label("rehearsed %d:%02d".format(d / 60000, d / 1000 % 60), quiet = true) }
         }
         // Recording a take (1.1.13): the bar lives here, on the presenter's screen, never the audience's.
         com.kaiharimoto.neue.present.record.RecordBar(present)
@@ -98,7 +101,7 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).border(1.dp, c.ink)
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f).slideEdge(chosen = true)
                         .then(if (pl.pen) Modifier.cursor(CursorMode.NATIVE) else Modifier)
                         .pointerInput(pl, pl.pen) {
                             if (!pl.pen) return@pointerInput
@@ -126,39 +129,43 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
                     )
                     Canvas(Modifier.fillMaxSize()) { drawInk(ctx, pl.ink, size.width / Presentation.WIDTH) }
                     pl.blank?.let { b ->
-                        Box(Modifier.fillMaxSize().background(c.ink.copy(alpha = 0.72f)), contentAlignment = Alignment.Center) {
-                            Micro(if (b == "W") "The audience sees a white screen" else "The audience sees a black screen", color = c.paper)
+                        // The presenter's copy recedes (the veil, §6.10) and says what the audience sees.
+                        Box(Modifier.fillMaxSize().recede(), contentAlignment = Alignment.Center) {
+                            Words(if (b == "W") "The audience sees a white screen" else "The audience sees a black screen", medium = true)
                         }
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuButton("Back", { present.previous() }, size = BtnSize.SM)
-                    MuButton("Next", { present.next() }, size = BtnSize.SM, variant = BtnVariant.PRIMARY, arrow = true)
-                    MuButton(if (pl.overview) "Back to the slide" else "Whole deck", { present.toggleOverview() }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = show.presentation.deck != null, reason = "This presentation has no deck")
-                    MuButton(if (pl.blank == "B") "Show the slide" else "Black screen", { present.blank("B") }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                    MuButton(if (pl.blank == "W") "Show the slide" else "White screen", { present.blank("W") }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                    MuButton(if (pl.laser) "Laser off" else "Laser", { present.toggleLaser() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                    MuButton(if (pl.pen) "Pen off" else "Pen", { present.togglePen() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                    if (pl.ink.isNotEmpty()) MuButton("Clear the pen", { present.clearInk() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                    MuSelect(
-                        cursor.slide, show.slides.indices.filter { !show.slides[it].hidden },
-                        { i -> "Go to ${i + 1}. ${show.slides[i].title.ifBlank { "Untitled" }}" },
-                        { i -> present.goToSlide(i) }, Modifier.width(260.dp), small = true,
-                    )
-                    MuButton("End", { present.stop() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                // Back and Next on a line of their own, Next the one to press and last (§6.2); the rest a row of words, the
+                // screens, the laser and the pen staying on while they are (Medium on, quiet off).
+                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+                    Action("Back", { present.previous() })
+                    Action("Next", { present.next() }, primary = true, goes = true)
                 }
-                if (pl.pen) Help("Draw on the slide here: the audience sees the same strokes.")
+                FlowRow(Modifier.flushStart()) {
+                    Action("Whole deck", { present.toggleOverview() }, toggled = pl.overview, enabled = show.presentation.deck != null, reason = "This presentation has no deck")
+                    Action("Black screen", { present.blank("B") }, toggled = pl.blank == "B")
+                    Action("White screen", { present.blank("W") }, toggled = pl.blank == "W")
+                    Action("Laser", { present.toggleLaser() }, toggled = pl.laser)
+                    Action("Pen", { present.togglePen() }, toggled = pl.pen)
+                    if (pl.ink.isNotEmpty()) Action("Clear the pen", { present.clearInk() })
+                    Action("End", { present.stop() })
+                }
+                Choice.menu(
+                    cursor.slide, show.slides.indices.filter { !show.slides[it].hidden },
+                    { i -> "Go to ${i + 1}. ${show.slides[i].title.ifBlank { "Untitled" }}" },
+                    { i -> present.goToSlide(i) }, Modifier.width(260.dp), name = "Slide to go to",
+                )
+                if (pl.pen) Words("Draw on the slide here: the audience sees the same strokes.", quiet = true)
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Micro(
+                Label(
                     when {
                         nextCursor == null -> "Next"
                         nextCursor.slide == cursor.slide -> "Next click: this slide's next build"
                         else -> "Next: slide ${nextCursor.slide + 1}"
                     },
-                    color = c.ink70,
                 )
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).border(1.dp, c.ink25)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).slideEdge()) {
                     if (nextCursor != null) {
                         // What the next click shows: the next slide as it arrives, or this slide with its next build
                         // done — never a blank box (the audit's I1).
@@ -173,23 +180,25 @@ fun PresenterConsole(h: NeueHolders, ctx: SlideContext) {
                             )
                         }
                     } else {
-                        Small("The end.", Modifier.align(Alignment.Center), color = c.ink45)
+                        Words("The end.", Modifier.align(Alignment.Center), quiet = true)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Micro("Notes", Modifier.weight(1f), color = c.ink70)
-                    MuSlider(notesSize, { notesSize = it }, Modifier.width(120.dp), 16f..48f, name = "Text size")
+                    Label("Notes", Modifier.weight(1f))
+                    // The notes' size steps by two, read from a step back while presenting.
+                    Amount(notesSize, { notesSize = it }, range = 16f..48f, steps = 15, name = "Text size", valueText = "${notesSize.roundToInt()}")
                 }
                 Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    MuText(
+                    // The presenter's own notes at the size they chose to read from a step back: the family's Text, larger.
+                    NuText(
                         slide.notes.ifBlank { slide.deck?.note?.ifBlank { null } ?: "No notes on this slide." },
-                        style = MuType.body(LocalMuFonts.current).copy(fontSize = notesSize.sp, lineHeight = (notesSize * 1.4f).sp),
-                        color = if (slide.notes.isBlank()) c.ink45 else c.ink,
+                        style = NuType.text(LocalNuFonts.current).copy(fontSize = notesSize.sp, lineHeight = (notesSize * 1.4f).sp),
+                        color = if (slide.notes.isBlank()) c.quiet else c.ink,
                     )
                 }
                 // The next slide's first words, so the step to it is never a surprise.
                 show.slides.getOrNull(nextCursor?.slide ?: -1)?.takeIf { nextCursor?.slide != cursor.slide }?.notes?.takeIf { it.isNotBlank() }?.let { n ->
-                    Small("Then: ${n.lineSequence().first().take(140)}", color = c.ink45, maxLines = 2)
+                    Words("Then: ${n.lineSequence().first().take(140)}", quiet = true, maxLines = 2)
                 }
             }
         }
@@ -212,7 +221,7 @@ fun PresentAudience(h: NeueHolders, ctx: SlideContext) {
         LocalNameStyle provides neue.prefs.foilNames,
         LocalLimitMarks provides neue.prefs.limitMarks,
     ) {
-        MuTheme(ink = neue.prefs.theme == NeueTheme.INK) {
+        NuTheme(if (neue.prefs.theme == NeueTheme.INK) NuLook.DARK else NuLook.LIGHT) {
             val pl = h.present.playing
             val camera = com.kaiharimoto.neue.present.record.liveCamera(h.present.takes.camera, pl?.show?.presentation?.webcam?.mirror ?: true)
             PresentStage(h.present, ctx, camera = camera, audience = true)

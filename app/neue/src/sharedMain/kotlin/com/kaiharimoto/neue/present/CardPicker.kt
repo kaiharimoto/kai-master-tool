@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.present
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -28,14 +28,13 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -50,7 +49,6 @@ internal fun CardPicker(h: NeueHolders) {
     val target = present.pickingCards ?: return
     val p = present.open ?: return
     val index = h.builder.index
-    val c = Mu.colors
     val existing = present.slide?.elements?.firstOrNull { it.id in present.selection && (it.type == Element.CARD || it.type == Element.CARDS) }
     var picked by remember(target) { mutableStateOf(if (target == PickTarget.REPLACE) existing?.cards.orEmpty() else emptyList()) }
     var query by remember { mutableStateOf("") }
@@ -89,27 +87,29 @@ internal fun CardPicker(h: NeueHolders) {
         }
         present.pickingCards = null
     }
-    MuDialog(
+    NuDialog(
         if (target == PickTarget.REPLACE) "Choose the cards" else if (target == PickTarget.NEW) "Add a card" else "Add cards",
         { present.pickingCards = null },
         width = 860.dp,
         scrolls = false,
         description = if (single) "Pick one, or several for a row." else "Pick them in the order they should stand.",
         footer = {
-            Small(if (picked.isEmpty()) "None picked" else "${picked.size} picked", color = c.ink70)
-            MuButton("Clear", { picked = emptyList() }, variant = BtnVariant.GHOST, enabled = picked.isNotEmpty())
-            MuButton(if (target == PickTarget.REPLACE) "Use these" else "Add", ::done, variant = BtnVariant.PRIMARY, enabled = picked.isNotEmpty(), reason = "Pick a card")
+            // A count is shown, never typed: Label, in its row (§6.11).
+            Label(if (picked.isEmpty()) "None picked" else "${picked.size} picked", Modifier.align(Alignment.CenterVertically), quiet = picked.isEmpty())
+            Action("Clear", { picked = emptyList() }, enabled = picked.isNotEmpty(), reason = "Nothing picked")
+            Action(if (target == PickTarget.REPLACE) "Use these" else if (single) "Add the card" else "Add the cards", ::done, primary = true, enabled = picked.isNotEmpty(), reason = "Pick a card")
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            MuInput(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Search by name, or text: what it says")
-            if (results.isEmpty()) Help(if (query.isBlank()) "Type a card's name." else "No card matches.")
+        Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
+            Column {
+                Field(query, { query = it }, Modifier.fillMaxWidth(), label = "Search the pool", placeholder = "A card's name, or text: what it says")
+                if (results.isEmpty()) Words(if (query.isBlank()) "Type a card's name." else "No card matches.", quiet = true)
+            }
             LazyVerticalGrid(GridCells.Adaptive(96.dp), Modifier.fillMaxWidth().height(420.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(results, key = { it.id.value }) { card ->
                     val at = picked.indexOf(card.id.value)
                     Box(
                         Modifier.fillMaxWidth().aspectRatio(CARD_RATIO)
-                            .border(if (at >= 0) 3.dp else 0.dp, if (at >= 0) c.ink else c.ink12)
                             .cursorPointer(label = card.name)
                             .muClickable {
                                 picked = if (at >= 0) picked - card.id.value else picked + card.id.value

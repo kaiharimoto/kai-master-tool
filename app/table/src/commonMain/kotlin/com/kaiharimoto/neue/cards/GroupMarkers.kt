@@ -1,8 +1,16 @@
 package com.kaiharimoto.neue.cards
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.deck.KeyPaint
 import com.kaiharimoto.mastertool.core.deck.KeyTone
 import com.kaiharimoto.mastertool.core.model.Hsb
@@ -106,3 +114,19 @@ object GroupMarkers {
         )
     }
 }
+
+/**
+ * A group's colour as a square [size] wide: the colour exception's own swatch (kai: the markers the user draws on their
+ * deck), drawn here so the Groups panel's picker, a group's square and a palette's row keep their colour in this file.
+ * [chosen] is ringed in [ring], 2 dp inside the square.
+ */
+@Composable
+fun GroupSwatch(color: Color, size: Dp, modifier: Modifier = Modifier, chosen: Boolean = false, ring: Color = Color.Transparent) {
+    Box(
+        modifier
+            .size(size)
+            .background(color)
+            .border(if (chosen) 2.dp else 0.dp, if (chosen) ring else Color.Transparent),
+    )
+}
+

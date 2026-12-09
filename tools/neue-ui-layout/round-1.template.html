@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Builder layouts</title>
+<style>
+@font-face { font-family: "IS"; font-weight: 400; src: url(data:font/ttf;base64,__FONT_R__) format("truetype"); }
+@font-face { font-family: "IS"; font-weight: 500; src: url(data:font/ttf;base64,__FONT_M__) format("truetype"); }
+:root { --page: #161616; --pink: #ecebe7; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--page); color: var(--pink); font-family: "IS", system-ui, sans-serif; font-size: 14px; line-height: 20px;
+  -webkit-font-smoothing: antialiased; overflow: hidden; font-variant-numeric: tabular-nums; }
+.m { font-weight: 500; font-size: 12px; line-height: 16px; }
+/* the page's frame: the stage and the panel have fixed places, and nothing in the panel changes size as you work */
+#app { display: grid; grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: 72px minmax(0, 1fr); height: 100%; }
+header { grid-column: 1 / 3; padding: 14px 24px 0 24px; display: grid; grid-template-columns: 248px minmax(0, 1fr); column-gap: 24px; overflow: hidden; }
+header .big { font-size: 20px; line-height: 28px; letter-spacing: -0.01em; }
+.nav { display: flex; gap: 6px 22px; flex-wrap: wrap; align-items: baseline; padding-top: 14px; }
+.nav button { all: unset; cursor: pointer; font-size: 20px; line-height: 28px; letter-spacing: -0.01em; opacity: .5; white-space: nowrap; }
+.nav button span { font-size: 12px; font-weight: 500; margin-right: 6px; vertical-align: top; line-height: 16px; }
+.nav button.on { opacity: 1; }
+.nav button.pick::after { content: " ·"; opacity: .7; }
+button:focus-visible, textarea:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+#stagewrap { margin: 8px 0 16px 24px; min-height: 0; position: relative; }
+#stagebox { position: absolute; inset: 0; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; overflow: hidden; }
+aside { padding: 8px 20px 24px 24px; overflow-y: auto; scrollbar-gutter: stable; overflow-anchor: none; }
+aside section { margin-bottom: 20px; }
+aside h2 { font-size: 20px; line-height: 28px; font-weight: 400; letter-spacing: -0.01em; height: 28px; overflow: hidden; }
+.ctl { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 10px; align-items: center; height: 28px; }
+.seg { display: flex; gap: 0 14px; white-space: nowrap; overflow: hidden; }
+.seg button { all: unset; cursor: pointer; opacity: .55; }
+.seg button.on { opacity: 1; font-weight: 500; }
+.lay { all: unset; cursor: pointer; display: grid; grid-template-columns: 22px minmax(0, 1fr); height: 40px; opacity: .6; width: 100%; }
+.lay.on { opacity: 1; }
+.lay .n { font-size: 12px; font-weight: 500; line-height: 20px; }
+.lay .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lay.on .t b { font-weight: 500; }
+.lay .s { font-size: 12px; line-height: 16px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.w { border-collapse: collapse; width: 100%; }
+table.w td, table.w th { height: 24px; padding: 0; text-align: right; font-weight: 400; white-space: nowrap; }
+table.w th { font-size: 12px; font-weight: 500; }
+table.w td:first-child, table.w th:first-child { text-align: left; }
+table.w tr.on td { font-weight: 500; }
+#line { font-size: 12px; line-height: 16px; font-weight: 500; user-select: all; -webkit-user-select: all; word-break: break-word; height: 176px; overflow: hidden; }
+.copy { all: unset; cursor: pointer; font-weight: 500; }
+#copied { display: inline-block; width: 220px; }
+#where { height: 340px; overflow: hidden; }
+#where .r { display: grid; grid-template-columns: 104px minmax(0, 1fr); column-gap: 10px; min-height: 20px; margin-bottom: 6px; }
+#why { height: 180px; overflow: hidden; }
+#notes { width: 100%; height: 96px; resize: none; background: transparent; color: inherit; border: 0; outline: 1px solid rgba(236,235,231,.3); font: inherit; padding: 6px 8px; }
+.hint { font-size: 12px; line-height: 16px; opacity: .7; }
+body.shot #app { display: block; }
+body.shot header, body.shot aside { display: none; }
+body.shot #stagewrap { margin: 0; position: static; }
+body.shot #stagebox { position: absolute; left: 0; top: 0; inset: auto; }
+@media (max-width: 900px) {
+  body { overflow: auto; }
+  #app { display: block; height: auto; }
+  header { grid-template-columns: 1fr; padding: 16px 16px 0 16px; }
+  .nav button { font-size: 16px; line-height: 24px; }
+  #stagewrap { margin: 8px 16px; height: 80vh; }
+  aside { padding: 16px; overflow: visible; }
+}
+
+/* ── the screen: Neue UI (NEUE-UI.md), drawn at the window's size and scaled to fit ── */
+.scr { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; color: var(--ink); background: var(--paper);
+  font-family: "IS", sans-serif; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.scr.light { --paper: #fff; --ink: #000; --quiet: rgba(0,0,0,.62); --layer: #fff; }
+.scr.dark { --paper: #000; --ink: #fff; --quiet: rgba(255,255,255,.62); --layer: #000; }
+.scr.material { --paper: transparent; --ink: #fff; --quiet: rgba(255,255,255,.62); }
+.scr canvas.ground { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
+.scr .a { position: absolute; }
+.scr .ln { position: absolute; height: 24px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; }
+.scr .lab { font-size: 12px; line-height: 16px; font-weight: 500; }
+.scr .ttl { font-size: 20px; line-height: 28px; letter-spacing: -0.01em; }
+.scr .md { font-weight: 500; }
+.scr .q { color: var(--quiet); }
+.scr .g { flex: 1; min-width: 0; overflow: hidden; }
+.scr .r { text-align: right; flex: none; }
+.scr .sw { display: inline-block; width: 12px; height: 12px; flex: none; margin-right: 8px; }
+.scr .card { position: absolute; background-size: cover; background-position: center; }
+.scr .lay2 { position: absolute; background: var(--layer); }
+.scr .txt { position: absolute; overflow: hidden; }
+.scr .sp { display: inline-block; flex: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div><div class="m">Neue UI · the builder · round one</div><div class="big">Where everything goes</div></div>
+    <nav class="nav" id="layouts"></nav>
+  </header>
+  <div id="stagewrap"><div id="stagebox"><div id="stage"></div></div></div>
+  <aside>
+    <section>
+      <div class="m" style="margin-bottom:4px">Layout · keys 1–5</div>
+      <div id="laylist"></div>
+    </section>
+    <section>
+      <div class="m" style="margin-bottom:4px">Show</div>
+      <div id="ctls"></div>
+    </section>
+    <section>
+      <div class="m" style="margin-bottom:4px">The main deck's card, measured in px (dp on the phone) · today in the first row</div>
+      <table class="w" id="widths"></table>
+      <div class="hint" style="margin-top:6px;height:32px;overflow:hidden">Extra and Side Deck cards are two thirds of these where they show. Measured live with the switches above.</div>
+    </section>
+    <section>
+      <div class="m" style="margin-bottom:4px">This layout</div>
+      <h2 id="lname"></h2>
+      <p id="why"></p>
+      <div id="where"></div>
+    </section>
+    <section>
+      <div class="m" style="margin-bottom:4px">Notes for kai's choice</div>
+      <textarea id="notes" aria-label="Notes" placeholder="Anything to say about this layout"></textarea>
+    </section>
+    <section>
+      <div class="m">Your settings <button class="copy" id="copy" style="margin-left:12px">Copy</button> <span class="m" id="copied" style="opacity:.62"></span></div>
+      <div id="line"></div>
+    </section>
+    <section>
+      <div class="m">How to read it</div>
+      <p class="hint">Every screen is drawn on NEUE-UI.md's grid at the window's real size (modules of 104 with gutters of 16, margins 24, panes 32 apart, the bar 48) and scaled to fit here. The deck is fitted as the app fits it: one width for all its sections, the main deck's rows and the Groups' bands solved so the whole deck is on screen, the arrangement that draws the largest card chosen. Groups on uses Fitted. The card widths are what that arithmetic gives: today's layout at 1920 × 1080 measures 82 here against the slice-2 shot's 80.</p>
+    </section>
+  </aside>
+</div>
+<script>
+"use strict";
+const D = /*__DATA__*/null;
+/*__MATERIAL__*/
+const Q = new URLSearchParams(location.search);
+const SHOT = Q.get("shot");
+if (SHOT) document.body.classList.add("shot");
+
+/* ───────────────────────────── the lab deck and its groups (board 01's) ───────────────────────────── */
+const A = 813 / 1185;                                    // a card's width over its height
+const PRISM = ["#FF4D6A", "#FFB020", "#2CE08B", "#35E0FF", "#8A7CFF", "#FF5FD2"];
+const ARIAS = 73602965, BACKJACK = 60990740, ARIANNA = 1225009, FUWALOS = 42141493, PURULIA = 84192580, CHANDRA = 37629703, STOVIE = 74018812,
+  COOCLOCK = 2511, ROLLBACK = 6351147, LADY = 81497285, LOVELY = 2347656, SIMUL = 25096909, DARUMA = 30748475, DOGMATIKA = 82956214,
+  TRAPTRICK = 80101899, BIGWELCOME = 92714517, WELCOME = 5380979, DOMINUS = 40366667;
+const rep = (id, n) => Array(n).fill(id);
+const GROUPS = [
+  { name: "Labrynth engine", col: PRISM[2], ids: [...rep(ARIAS, 3), ...rep(ARIANNA, 2), ...rep(CHANDRA, 3), ...rep(STOVIE, 3), COOCLOCK, LADY, LOVELY, ...rep(BIGWELCOME, 3), ...rep(WELCOME, 2), ...rep(TRAPTRICK, 3)],
+    shapes: [[6, 4], [8, 3], [11, 2], [5, 5]], stat: ["22", "99", "99"], share: "55%" },
+  { name: "Handtraps", col: PRISM[3], ids: [...rep(FUWALOS, 3), ...rep(PURULIA, 3)], shapes: [[3, 2], [6, 1], [2, 3]], stat: ["6", "58", "65"], share: "15%" },
+  { name: "Breakers", col: PRISM[4], ids: [...rep(DOGMATIKA, 2), ...rep(DARUMA, 2), ...rep(SIMUL, 2), ...rep(DOMINUS, 2)], shapes: [[4, 2], [8, 1], [2, 4]], stat: ["8", "67", "74"], share: "20%" },
+  { name: "Rollback", col: PRISM[5], ids: [...rep(BACKJACK, 3), ROLLBACK], shapes: [[2, 2], [4, 1], [1, 4]], stat: ["4", "44", "51"], share: "10%" },
+];
+const img = id => D.cards[id] ? `url(data:image/jpeg;base64,${D.cards[id].img})` : "none";
+
+/* ───────────────────────────── windows, layouts ───────────────────────────── */
+const WINDOWS = {
+  desk: { W: 1920, H: 1080, form: "desk", name: "Desk 1920 × 1080" },
+  laptop: { W: 1366, H: 768, form: "desk", name: "Laptop 1366 × 768" },
+  phone: { W: 412, H: 916, form: "phone", name: "Phone 412 × 916, upright" },
+};
+const LAYOUTS = [
+  { id: "columns", name: "Columns", short: "today, on the grid",
+    why: "Today's builder drawn to Neue UI: four panes side by side, each a whole number of modules. Everything is in view at once, and the deck gets what the panes leave. The reference every other layout is measured against.",
+    where: { Pool: "left, 3 modules; hides to its word", "Groups panel": "its own column, 2 modules, beside the inspector", Inspector: "right, 3 modules", Ai: "takes the inspector's place, 4 modules", "Extra and Side": "below the main deck, 15 across", "Deck's row": "its own line over the deck", Phone: "today's: the deck on top, the dock below with Cards · Groups" } },
+  { id: "column", name: "One side column", short: "Groups and the card share a column",
+    why: "The Groups panel and the inspector stand in one column, the groups on top and the card under them, so the deck gains the Groups column's two modules and a gutter: 256 px at every size. Nothing becomes a layer, and nothing moves when you point at a card.",
+    where: { Pool: "left, 3 modules", "Groups panel": "the top of the right column: questions and groups; its shares and palette in Groups' menu", Inspector: "the bottom of the same column, the card beside its words", Ai: "the whole right column, 4 modules", "Extra and Side": "below the main deck", "Deck's row": "its own line over the deck", Phone: "the dock gains a third tab: Cards · Groups · Card" } },
+  { id: "deck", name: "The deck first", short: "panes are layers over the deck",
+    why: "The deck takes the window from margin to margin and never re-fits. The pool, the Groups panel, the inspector and Ai come out over it as layers, from the edges or their keys, as the rail does. Extra and Side stand beside the main deck as a decklist sheet, and the deck's row goes up into the bar where it fits. The largest cards by far, paid for by covering cards while you search.",
+    where: { Pool: "a layer from the left edge (or Ctrl F), over the deck", "Groups panel": "a layer from the right, beside the inspector", Inspector: "a layer at the right edge while a card is chosen", Ai: "a layer from the right, 4 modules", "Extra and Side": "beside the main deck, three across and five down, like a decklist sheet", "Deck's row": "in the bar beside the deck's name (its own line where the bar is full)", Phone: "the deck fills the screen, six across; Extra and Side behind a switch; everything else a sheet from the bottom" } },
+  { id: "shelf", name: "The pool as a shelf", short: "search along the bottom",
+    why: "The pool lies along the bottom as a shelf of cards, one row high and scrolling sideways, like a hand being dealt into the deck above it. The deck takes the full width above, Extra and Side wait behind a switch so the main deck can be large, and the groups and the card share a column at the right.",
+    where: { Pool: "a shelf along the bottom: its search line, then one row of cards", "Groups panel": "the top of the right column", Inspector: "the bottom of the right column", Ai: "the whole right column", "Extra and Side": "behind a switch in the deck's row: Main · Extra · Side", "Deck's row": "its own line, with the switch", Phone: "the deck, then the shelf under it, then the groups" } },
+  { id: "dock", name: "One dock", short: "the phone's dock, on the desk",
+    why: "One column at the left holds the pool, the groups, the card and Ai as tabs, one at a time, the phone's dock brought to the desk. The deck gets the rest of the window, Extra and Side below it. The pane you need is a key or a word away, and the deck is larger than in any layout that keeps everything in view.",
+    where: { Pool: "the dock's first tab, Cards", "Groups panel": "the dock's Groups tab", Inspector: "the dock's Card tab, taking it while a card is chosen", Ai: "the dock's Ai tab, the column at 4 modules", "Extra and Side": "below the main deck", "Deck's row": "its own line over the deck", Phone: "the dock with four tabs: Cards · Groups · Card · Ai" } },
+];
+const PICK = "column";
+
+/* ───────────────────────────── the grid ───────────────────────────── */
+const MOD = n => n * 104 + (n - 1) * 16;
+const BAR = 48, PG = 32, G = 24, TAB = 20, SG = 24;   // the bar, panes' gap, groups' gap, a band's name, sections' gap
+
+/* ───────────────────────────── the deck, fitted ─────────────────────────────
+   One content width for every section; rows decided by the deck; the card width solved so the whole deck fits its box.
+   Groups on is Fitted: each group a block (at most four rows), blocks in bands a whole gap apart, a name over each band;
+   every shape and every way of breaking the groups into bands is tried and the largest card wins.                    */
+function arrangements(groups, colsChoices) {
+  if (!groups) return colsChoices.map(c => ({ bands: [[{ g: -1, c, r: Math.ceil(40 / c) }]] }));
+  const out = [], shapes = GROUPS.map(g => g.shapes);
+  const pick = (i, acc) => {
+    if (i === GROUPS.length) { for (let mask = 0; mask < 1 << (GROUPS.length - 1); mask++) { const bands = [[acc[0]]];
+        for (let k = 1; k < acc.length; k++) { if (mask & (1 << (k - 1))) bands.push([acc[k]]); else bands[bands.length - 1].push(acc[k]); } out.push({ bands }); } return; }
+    for (const [c, r] of shapes[i]) pick(i + 1, acc.concat([{ g: i, c, r }]));
+  };
+  pick(0, []); return out;
+}
+function measure(ar, cm, extras, groups) {
+  const ch = cm / A, bw = ar.bands.map(b => b.reduce((s, x) => s + x.c * cm, 0) + (b.length - 1) * G), mainW = Math.max(...bw);
+  const mainH = ar.bands.reduce((s, b) => s + Math.max(...b.map(x => x.r)) * ch, 0) + (ar.bands.length - 1) * G + (groups ? ar.bands.length * TAB : 0);
+  if (extras === "below") { const ce = mainW / 15; return { W: mainW, H: mainH + 2 * (SG + ce / A), ce, mainW, mainH }; }
+  if (extras === "beside") { const ce = cm * 2 / 3; return { W: mainW + 2 * (SG + 3 * ce), H: Math.max(mainH, 5 * ce / A), ce, mainW, mainH }; }
+  return { W: mainW, H: mainH, ce: 0, mainW, mainH };
+}
+function fitDeck(Wd, Hd, extras, groups, colsChoices = [10]) {
+  let best = null;
+  for (const ar of arrangements(groups, colsChoices)) {
+    let lo = 4, hi = 600;
+    for (let it = 0; it < 32; it++) { const mid = (lo + hi) / 2, m = measure(ar, mid, extras, groups); if (m.W <= Wd && m.H <= Hd) lo = mid; else hi = mid; }
+    if (!best || lo > best.cm + 1e-6) best = { ar, cm: lo, ...measure(ar, lo, extras, groups) };
+  }
+  return best;
+}
+
+/* ───────────────────────────── where the panes go ───────────────────────────── */
+function plan(lid, wk, st) {
+  const win = WINDOWS[wk], W = win.W, H = win.H, P = { W, H, form: win.form, panes: [], deck: null, bar: {} };
+  if (win.form === "phone") return planPhone(lid === "today" ? "columns" : lid, win, st);
+  const M = 24, ROW = 32;
+  let x = M, right = W - M, top = BAR, bottom = H - 24, extras = "below", rowIn = "own";
+  const col = (ai) => ai ? MOD(4) : MOD(3);
+  if (lid === "today") {                                   // the builder as the app has it: PaneBudget's desk widths, not yet on the grid
+    let xx = 0, rr = W;
+    if (st.pool) { P.panes.push({ k: "pool", x: 24, y: top, w: 440 - 48, h: H - top }); xx = 440 + 7; }
+    if (st.ai || st.inspector) { P.panes.push({ k: st.ai ? "ai" : "inspector", x: W - 400 + 24, y: top, w: 400 - 48, h: H - top }); rr = W - 400 - 7; }
+    if (st.groups) { P.panes.push({ k: "groups", x: rr - 288 + 16, y: top, w: 288 - 32, h: H - top }); rr -= 288; }
+    const dx = xx + 12, dw = rr - 12 - dx, dy = top + 40, fit = fitDeck(dw, H - 28 - dy, "below", st.groups);
+    P.deck = { x: dx, y: dy, w: dw, h: H - 28 - dy, rowY: top + 8, rowIn: "own", extras: "below", fit };
+    return P;
+  }
+  if (lid === "columns") {
+    if (st.pool) { P.panes.push({ k: "pool", x, y: top, w: MOD(3), h: H - top }); x += MOD(3) + PG; }
+    if (st.ai) { const w = MOD(4); P.panes.push({ k: "ai", x: right - w, y: top, w, h: H - top }); right -= w + PG; }
+    else if (st.inspector) { const w = MOD(3); P.panes.push({ k: "inspector", x: right - w, y: top, w, h: H - top }); right -= w + PG; }
+    if (st.groups) { const w = MOD(2); P.panes.push({ k: "groups", x: right - w, y: top, w, h: H - top }); right -= w + PG; }
+  } else if (lid === "column" || lid === "shelf") {
+    if (lid === "column" && st.pool) { P.panes.push({ k: "pool", x, y: top, w: MOD(3), h: H - top }); x += MOD(3) + PG; }
+    if (st.ai) { const w = col(true); P.panes.push({ k: "ai", x: right - w, y: top, w, h: H - top }); right -= w + PG; }
+    else if (st.groups || st.inspector) { const w = MOD(3); P.panes.push({ k: "column", x: right - w, y: top, w, h: H - top, groups: st.groups, inspector: st.inspector }); right -= w + PG; }
+    if (lid === "shelf") { extras = "switch"; if (st.pool) { const sh = 24 + 8 + Math.round(88 / A) + 24; P.panes.push({ k: "shelf", x: M, y: H - sh, w: right - M, h: sh }); bottom = H - sh - 8; } }
+  } else if (lid === "deck") {
+    extras = "beside"; rowIn = W >= 1700 ? "bar" : "own";
+    if (st.pool) P.panes.push({ k: "pool", x: M, y: top, w: MOD(3), h: H - top, layer: true });
+    let rx = W - M;
+    if (st.ai) { const w = MOD(4); P.panes.push({ k: "ai", x: rx - w, y: top, w, h: H - top, layer: true }); rx -= w; }
+    else if (st.inspector) { const w = MOD(3); P.panes.push({ k: "inspector", x: rx - w, y: top, w, h: H - top, layer: true }); rx -= w; }
+    if (st.groups && (st.inspector || st.ai || st.pool)) { const w = MOD(2) + 2 * PG; P.panes.push({ k: "groups", x: rx - w, y: top, w, h: H - top, layer: true, pad: PG }); }
+  } else if (lid === "dock") {
+    if (st.pool || st.inspector || st.ai) { const w = col(st.ai), tab = st.ai ? "Ai" : st.inspector ? "Card" : "Cards";
+      P.panes.push({ k: "dock", x, y: top, w, h: H - top, tab, tabs: ["Cards", ...(st.groups ? ["Groups"] : []), "Card", "Ai"] }); x += w + PG; }
+  }
+  const dy = rowIn === "own" ? top + ROW : top + 8;
+  const fit = fitDeck(right - x, bottom - dy, extras, st.groups);
+  P.deck = { x, y: dy, w: right - x, h: bottom - dy, rowY: top, rowIn, extras, fit };
+  return P;
+}
+function planPhone(lid, win, st) {
+  const W = win.W, H = win.H, M = 16, ROW = 32, TABS = 56, P = { W, H, form: "phone", panes: [], deck: null };
+  const top = BAR + ROW, avail = H - top - TABS;
+  let extras = "below", Hd = avail * 0.5, cols = [10], sheet = false;
+  if (lid === "deck") { extras = "switch"; Hd = avail - 8; cols = [5, 6, 8, 10]; sheet = st.pool || st.inspector || st.ai || st.groups; }
+  if (lid === "shelf") { extras = "switch"; Hd = avail * 0.45; }
+  const fit = fitDeck(W - 2 * M, Hd, extras, st.groups, cols);
+  P.deck = { x: M, y: top, w: W - 2 * M, h: Hd, rowY: BAR, rowIn: "own", extras, fit };
+  const below = top + Math.ceil(fit.H) + 16;
+  const tabs = lid === "columns" ? ["Cards", "Groups"] : lid === "column" ? ["Cards", "Groups", "Card"] : lid === "dock" ? ["Cards", "Groups", "Card", "Ai"] : ["Cards", "Groups", "Card", "Ai"];
+  const tab = st.ai && tabs.includes("Ai") ? "Ai" : st.inspector && tabs.includes("Card") ? "Card" : st.pool ? "Cards" : "Groups";
+  if (lid === "deck") { if (sheet) { const sh = Math.round(H * 0.46); P.panes.push({ k: "dock", x: 0, y: H - TABS - sh, w: W, h: sh, tab, tabs, layer: true, pad: M }); } }
+  else if (lid === "shelf") { const sh = 24 + 8 + Math.round(64 / A) + 16; P.panes.push({ k: "shelf", x: M, y: below, w: W - 2 * M, h: sh, cw: 64 });
+    if (st.groups) P.panes.push({ k: "groups", x: M, y: below + sh + 8, w: W - 2 * M, h: H - TABS - below - sh - 8 }); }
+  else P.panes.push({ k: "dock", x: M, y: below, w: W - 2 * M, h: H - TABS - below, tab, tabs });
+  P.tabs = true;
+  return P;
+}
+
+/* ───────────────────────────── drawing ───────────────────────────── */
+let OUT = [];
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const ln = (x, y, w, inner, cls = "") => OUT.push(`<div class="ln ${cls}" style="left:${x}px;top:${y}px;width:${w}px">${inner}</div>`);
+const at = (x, y, w, inner, cls = "", style = "") => OUT.push(`<div class="a ${cls}" style="left:${x}px;top:${y}px;${w ? `width:${w}px;` : ""}${style}">${inner}</div>`);
+const card = (x, y, w, id, extra = "") => OUT.push(`<div class="card" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;width:${w.toFixed(1)}px;height:${(w / A).toFixed(1)}px;background-image:${img(id)};${extra}"></div>`);
+const words = (parts, gap = 16) => `<span style="display:flex;gap:${gap}px;align-items:center">${parts.map(p => typeof p === "string" ? `<span>${esc(p)}</span>` : `<span class="${p[1]}">${esc(p[0])}</span>`).join("")}</span>`;
+const sp = w => `<span class="sp" style="width:${w}px"></span>`;
+
+function deckRowWords(st, extras, compact) {
+  const ex = extras === "switch" ? [["Main", "md"], ["Extra", "q"], ["Side", "q"]] : [["Extra", "md"], ["Side", "md"]];
+  const phone = compact === "phone";
+  return words([["Groups", st.groups ? "md" : "q"], ...(phone && extras === "switch" ? [] : ["Set 1…"]), ["Foil", "md"], ...ex]) + sp(phone ? 16 : 24) +
+    `<span class="lab">${phone && extras === "switch" ? "40 · opens 99%" : "40 cards · opens 99%"}</span>` + (compact ? "" : sp(24) + words([["As is", "q"], ["Fitted", st.groups ? "md" : "q"], ["Separate", "q"]]));
+}
+function drawBar(P, st) {
+  const W = P.W, d = P.deck;
+  if (P.form === "phone") {
+    ln(16, 12, W - 32, `<span class="ttl g">lab</span>` + words(["Undo", ["Redo", "q"], "More"]));
+    return;
+  }
+  const right = words(["Undo", ["Redo", "q"], "History"]) + sp(32) + words([["TCG", "md"], ["OCG", "q"], ["Genesys", "q"]]) + sp(32) +
+    words(["Import…", "Export…", "Picture…"]) + sp(32) + words([["Auto save", "md"], ["Saved", "q"]]) + sp(32) + words(["Full screen"]);
+  const narrow = W < 1600;
+  ln(24, 12, 200, words([["01", "lab"], "Builder"], 12));
+  const tx = Math.max(d.x, 200);
+  if (d.rowIn === "bar") ln(tx, 10, 1100, `<span class="ttl">lab</span>${sp(12)}<span class="lab">Legal in TCG</span>${sp(40)}` + deckRowWords(st, d.extras, true), "");
+  else ln(tx, 10, 400, `<span class="ttl">lab</span>${sp(12)}<span class="lab">Legal in TCG</span>`);
+  ln(W - 24 - 1000, 12, 1000, `<span class="g"></span>` + (narrow ? words(["Undo", ["Redo", "q"], "History"]) + sp(24) + words(["Import…", "Export…", "More…"]) + sp(24) + words([["Saved", "q"], "Full screen"]) : right));
+}
+function drawDeck(P, st) {
+  const d = P.deck, f = d.fit, cm = f.cm, ch = cm / A;
+  if (d.rowIn === "own") ln(d.x, d.rowY, d.w, deckRowWords(st, d.extras, P.form === "phone" ? "phone" : false) + `<span class="g"></span>`);
+  let y = d.y; const x0 = d.x + (st.groups && f.ar.bands.length ? 3 : 0);
+  for (const band of f.ar.bands) {
+    let x = x0; const rows = Math.max(...band.map(b => b.r));
+    if (st.groups) y += TAB;
+    for (const b of band) {
+      if (b.g < 0) { D.main.forEach((id, i) => card(x + (i % b.c) * cm, y + Math.floor(i / b.c) * ch, cm, id)); x += b.c * cm + G; continue; }
+      const g = GROUPS[b.g], n = g.ids.length, full = Math.floor(n / b.c), last = n - full * b.c, t = 3;
+      // the group's outline (kai's, NEUE-UI §12: 3 px hugging the piece) and its name tab: content, in the group's colour
+      const lum = 0.2126 * parseInt(g.col.slice(1, 3), 16) + 0.7152 * parseInt(g.col.slice(3, 5), 16) + 0.0722 * parseInt(g.col.slice(5, 7), 16), fg = lum > 140 ? "#000" : "#fff";
+      OUT.push(`<div class="a" style="left:${x - t}px;top:${y - t}px;width:${b.c * cm + 2 * t}px;height:${full * ch + 2 * t}px;outline:${t}px solid ${g.col};outline-offset:-${t}px"></div>`);
+      if (last) OUT.push(`<div class="a" style="left:${x - t}px;top:${y + full * ch - t}px;width:${last * cm + 2 * t}px;height:${ch + 2 * t}px;outline:${t}px solid ${g.col};outline-offset:-${t}px;clip-path:inset(${t}px -${t}px -${t}px -${t}px)"></div>`);
+      at(x - t, y - t - 16, 0, `<span class="lab" style="padding:0 6px;line-height:16px;display:inline-block;background:${g.col};color:${fg};white-space:nowrap">${esc(g.name)}</span>`);
+      g.ids.forEach((id, i) => card(x + (i % b.c) * cm, y + Math.floor(i / b.c) * ch, cm, id));
+      x += b.c * cm + G;
+    }
+    y += rows * ch + G;
+  }
+  const mainBottom = y - G, ce = f.ce;
+  if (d.extras === "below") {
+    const ey = mainBottom + SG; D.extra.forEach((id, i) => card(d.x + i * ce, ey, ce, id));
+    const sy = ey + ce / A + SG; D.side.forEach((id, i) => card(d.x + i * ce, sy, ce, id));
+  } else if (d.extras === "beside") {
+    const ex = d.x + f.mainW + SG; D.extra.forEach((id, i) => card(ex + (i % 3) * ce, d.y + Math.floor(i / 3) * ce / A, ce, id));
+    const sx = ex + 3 * ce + SG; D.side.forEach((id, i) => card(sx + (i % 3) * ce, d.y + Math.floor(i / 3) * ce / A, ce, id));
+  }
+}
+function layerUnder(p) { if (p.layer) OUT.push(`<div class="lay2" style="left:${p.k === "groups" || p.k === "dock" ? p.x : p.x - (p.k === "pool" ? 24 : 0)}px;top:${p.y}px;width:${p.w + (p.k === "pool" ? 24 + PG : p.k === "inspector" || p.k === "ai" ? 24 : 0)}px;height:${p.h}px"></div>`); }
+function drawPool(x, y, w, h, cols) {
+  ln(x, y, w, `<span class="q g">Search 14,709 cards</span>` + words(["Filters…", "Hide"]));
+  ln(x, y + 24, w, `<span class="g">${words([["All cards", "md"], "New list…"])}</span>` + words([["Text", "md"], ["Side", "q"]]));
+  ln(x, y + 48, w, `<span class="lab">1–60 of 150</span>`);
+  cols = cols || (w >= 300 ? 5 : 4); const gap = 4, cw = (w - gap * (cols - 1)) / cols, chh = cw / A;
+  for (let r = 0, i = 0; y + 72 + r * (chh + gap) < y + h; r++) for (let c = 0; c < cols; c++, i++) card(x + c * (cw + gap), y + 72 + r * (chh + gap), cw, D.pool[i % D.pool.length]);
+}
+function drawGroups(x, y, w, h, compact) {
+  const nums = (a, b) => `<span class="r" style="width:32px">${a}</span><span class="r" style="width:32px">${b}</span>`;
+  let yy = y;
+  const L = (inner, cls) => { if (yy + 24 <= y + h) ln(x, yy, w, inner, cls); yy += 24; };
+  L(`<span class="lab g">Questions</span><span class="lab r" style="width:32px">1st</span><span class="lab r" style="width:32px">2nd</span>`);
+  L(`<span class="g">Opens</span>${nums(99, 99)}`); L(`<span class="g">Opens with interaction</span>${nums(57, 65)}`);
+  if (!compact) L("New question…");
+  yy += compact ? 8 : 24;
+  L(`<span class="lab g">Groups</span><span class="lab r" style="width:32px">1st</span><span class="lab r" style="width:32px">2nd</span>`);
+  GROUPS.forEach((g, i) => { L(`<span class="sw" style="background:${g.col}"></span><span class="g">${esc(g.name)}</span><span class="r q" style="width:24px">${g.stat[0]}</span>${nums(g.stat[1], g.stat[2])}`);
+    if (i === 0 && !compact) L(`${sp(20)}${words(["Edit cards", "↑", "↓", "Delete"])}`); });
+  L("New group…");
+  if (compact) return yy;
+  yy += 24;
+  L(`<span class="lab g">Share of the deck</span>${words([["1 / 4", "lab"], "‹", "›", ["Auto", "md"]], 12)}`);
+  for (const g of GROUPS) L(`<span class="g">${esc(g.name)}</span><span class="r q" style="width:24px">${g.stat[0]}</span><span class="r" style="width:48px">${g.share}</span>`);
+  L(`<span class="g">Ungrouped</span><span class="r q" style="width:24px">0</span><span class="r" style="width:48px">0%</span>`);
+  yy += 24;
+  L(`<span class="lab" style="margin-right:12px">Palette</span><span class="g">Prism…</span><span style="display:flex;gap:4px">${PRISM.map(c => `<span class="sw" style="background:${c};margin:0"></span>`).join("")}</span>`);
+  return yy;
+}
+function drawInspector(x, y, w, h, small) {
+  const I = D.inspect, pw = small ? Math.min(140, w * 0.42) : Math.min(232, w * 0.67), ph = pw / A;
+  OUT.push(`<div class="card" style="left:${x}px;top:${y + 8}px;width:${pw}px;height:${ph}px;background-image:url(data:image/jpeg;base64,${I.card})"></div>`);
+  at(x + pw + 16, y + 8, w - pw - 16, `<div class="lab">Copies in the deck</div><div>1 of 1</div><div style="height:16px"></div><div class="lab">Artwork</div><div>1 / 2</div>` +
+    (small ? "" : `<div style="height:16px"></div><div class="lab">Limit</div><div>Unlimited</div>`), "txt", `max-height:${ph}px`);
+  let yy = y + 8 + ph + 16;
+  at(x, yy, w, `<div class="${small ? "" : "ttl"}" style="white-space:nowrap;overflow:hidden">${esc(I.name)}</div>`, "txt"); yy += small ? 24 : 40;
+  at(x, yy, w, `<div class="lab">Fiend · Dark · Level 8</div><div>ATK ${I.atk}${sp(16)}DEF ${I.def}</div>`, "txt"); yy += 48;
+  if (yy < y + h - 20) at(x, yy, w, `<div>${esc(I.desc)}</div>`, "txt", `height:${Math.max(0, y + h - yy - 8)}px`);
+}
+function drawAi(x, y, w, h) {
+  ln(x, y, w, `<span class="md g">Ai</span>` + words(["Tune…", "History", "Brain"]));
+  at(x, y + 40, w, `<div class="lab">You</div><div>Which hand traps should I side against Snake-Eye?</div><div style="height:16px"></div><div class="lab">Ai</div>` +
+    `<div>Bring in the third Mulcharmy Fuwalos and two Droll &amp; Lock Bird for Dominus Impulse and Simultaneous Equation Cannons: Snake-Eye's opener runs through two searches before it commits, so Droll lands on more of its hands than Ash does (34 of 50 in the goldfish, against 27).</div>`, "txt", `height:${h - 120}px`);
+  ln(x, y + h - 56, w, `<span class="q g">Ask Ai anything about this deck</span>` + words(["Send"]));
+}
+function drawShelf(x, y, w, h, cw) {
+  if (w < 600) ln(x, y, w, `<span class="q g">Search 14,709 cards</span>` + words(["Filters…", ["1–6 of 150", "lab"]]));
+  else ln(x, y, w, `<span class="q" style="width:240px">Search 14,709 cards</span>` + words(["Filters…", ["All cards", "md"], "New list…", ["Text", "md"]]) + `<span class="g"></span><span class="lab">1–18 of 150</span>${sp(16)}` + words(["‹", "›", "Hide"]));
+  cw = cw || 88; const gap = 4;
+  for (let i = 0, cx = x; cx < x + w; i++, cx += cw + gap) card(cx, y + 32, Math.min(cw, x + w - cx), D.pool[i % D.pool.length], `background-position:left center;width:${Math.min(cw, x + w - cx)}px`);
+}
+function drawDock(p) {
+  const pad = p.pad || 0, x = p.x + pad, w = p.w - 2 * pad;
+  ln(x, p.y + (p.layer ? 8 : 0), w, words(p.tabs.map(t => [t, t === p.tab ? "md" : "q"]), 24) + `<span class="g"></span>` + (p.layer ? words(["Close"]) : ""));
+  const y = p.y + 32 + (p.layer ? 8 : 0), h = p.h - 32 - (p.layer ? 8 : 0);
+  if (p.tab === "Cards") drawPool(x, y, w, h, P_.form === "phone" ? 5 : null);
+  else if (p.tab === "Groups") drawGroups(x, y, w, h);
+  else if (p.tab === "Card") drawInspector(x, y, w, h, P_.form === "phone");
+  else drawAi(x, y, w, h);
+}
+let P_ = null;
+function draw(st) {
+  const P = plan(st.layout, st.window, st); P_ = P; OUT = [];
+  drawBar(P, st); drawDeck(P, st);
+  for (const p of P.panes) {
+    layerUnder(p);
+    if (p.k === "pool") drawPool(p.x, p.y, p.w, p.h);
+    else if (p.k === "groups") drawGroups(p.x + (p.pad || 0), p.y + 8, p.w - 2 * (p.pad || 0), p.h - 8);
+    else if (p.k === "inspector") drawInspector(p.x, p.y, p.w, p.h);
+    else if (p.k === "ai") drawAi(p.x, p.y, p.w, p.h);
+    else if (p.k === "column") { let y = p.y; if (p.groups) y = drawGroups(p.x, y, p.w, p.h, true) + 16; if (p.inspector) drawInspector(p.x, y, p.w, p.y + p.h - y, true); }
+    else if (p.k === "shelf") drawShelf(p.x, p.y, p.w, p.h, p.cw);
+    else if (p.k === "dock") drawDock(p);
+  }
+  if (P.tabs) { if (P.form === "phone") OUT.push(`<div class="lay2" style="left:0;top:${P.H - 56}px;width:${P.W}px;height:56px;background:var(--layer)"></div>`);
+    ln(16, P.H - 44, P.W - 32, words([["Builder", "md"], ["Decks", "q"], ["Duel", "q"], ["Prep", "q"], ["More", "q"]], 0).replace('gap:0px', 'gap:0;justify-content:space-between;width:100%')); }
+  return { P, html: OUT.join("") };
+}
+
+/* ───────────────────────────── Material's ground: kai's, from material.js, drawn once per window size ───────────────────────────── */
+const groundCache = {};
+function groundFor(W, H) {
+  const key = W + "x" + H; if (groundCache[key]) return groundCache[key];
+  const g = new Material.Ground({ W, H, k: 1 }); g.step(0, 0); g.step(9, 0);
+  const c = document.createElement("canvas"); c.width = g.cols; c.height = g.rows; const x = c.getContext("2d"), im = x.createImageData(g.cols, g.rows);
+  new Uint32Array(im.data.buffer).set(g.tile); x.putImageData(im, 0, 0);
+  const mid = g.LUT[24 * Material.LUT_L + Math.round(0.14 * 159 / 0.32)], css = `rgb(${mid & 255},${(mid >>> 8) & 255},${(mid >>> 16) & 255})`;
+  return (groundCache[key] = { url: c.toDataURL(), layer: css });
+}
+
+/* ───────────────────────────── state, the panel, the settings line ───────────────────────────── */
+const S = { layout: PICK, window: SHOT ? (Q.get("window") || "desk") : (innerWidth < 700 ? "phone" : "desk"), groups: true, pool: true, inspector: true, ai: false, ground: "light", notes: "", edited: false };
+for (const k of ["layout", "window", "ground"]) if (Q.get(k)) S[k] = Q.get(k);
+for (const k of ["groups", "pool", "inspector", "ai"]) if (Q.get(k)) S[k] = Q.get(k) === "1" || Q.get(k) === "true";
+const LAY = () => LAYOUTS.find(l => l.id === S.layout) || LAYOUTS[0];
+let scale = 1, lastFit = null;
+function render() {
+  const { P, html } = draw(S), win = WINDOWS[S.window], stage = document.getElementById("stage"), box = document.getElementById("stagebox");
+  let s = 1; if (!SHOT) { const r = box.getBoundingClientRect(); s = Math.min(r.width / win.W, r.height / win.H); }
+  scale = s; lastFit = P.deck.fit;
+  let ground = "", layerCss = "";
+  if (S.ground === "material") { const gr = groundFor(win.W, win.H); ground = `<img class="ground" src="${gr.url}" style="position:absolute;left:0;top:0;width:${win.W}px;height:${win.H}px;image-rendering:pixelated">`; layerCss = `--layer:${gr.layer};`; }
+  stage.style.width = win.W * s + "px"; stage.style.height = win.H * s + "px";
+  if (!SHOT) { const r = box.getBoundingClientRect(); stage.style.left = Math.max(0, (r.width - win.W * s) / 2) + "px"; }
+  else { box.style.width = win.W + "px"; box.style.height = win.H + "px"; }
+  stage.innerHTML = `<div class="scr ${S.ground}" style="width:${win.W}px;height:${win.H}px;transform:scale(${s});${layerCss}">${ground}${html}</div>`;
+}
+function widthsTable() {
+  const rows = [["Today, as the app is", "today", { ...S, pool: true, inspector: true, ai: false }]].concat(LAYOUTS.map((l, i) => [`${i + 1} ${l.name}`, l.id, S]));
+  const cell = (lid, wk, st) => { const f = plan(lid, wk, st).deck.fit; return Math.round(f.cm); };
+  const today = {}; for (const wk of Object.keys(WINDOWS)) today[wk] = cell("today", wk, { ...S, pool: true, inspector: true, ai: false });
+  let h = `<tr><th></th><th>Desk</th><th>Laptop</th><th>Phone</th></tr>`;
+  rows.forEach(([name, lid, st], i) => { h += `<tr class="${i && lid === S.layout ? "on" : ""}"><td>${esc(name)}</td>` + Object.keys(WINDOWS).map(wk => { const v = cell(lid, wk, st);
+    return `<td>${v}${i ? `<span style="opacity:.6;display:inline-block;width:52px">${v === today[wk] ? "" : (v > today[wk] ? " +" : " −") + Math.round(Math.abs(v / today[wk] - 1) * 100) + "%"}</span>` : `<span style="display:inline-block;width:52px"></span>`}</td>`; }).join("") + `</tr>`; });
+  document.getElementById("widths").innerHTML = h;
+}
+const sync = [];
+function seg(host, label, opts, get, set) {
+  const d = document.createElement("div"); d.className = "ctl"; d.innerHTML = `<div class="m">${label}</div><div class="seg"></div>`;
+  const sg = d.querySelector(".seg"), bs = opts.map(([v, n]) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { set(v); S.edited = true; changed(); }; sg.appendChild(b); return [v, b]; });
+  sync.push(() => bs.forEach(([v, b]) => b.classList.toggle("on", get() === v))); host.append(d);
+}
+function buildPanel() {
+  const nav = document.getElementById("layouts"), list = document.getElementById("laylist");
+  LAYOUTS.forEach((l, i) => {
+    const b = document.createElement("button"); b.innerHTML = `<span>${i + 1}</span>${l.name}`; if (l.id === PICK) b.classList.add("pick");
+    b.onclick = () => { S.layout = l.id; S.edited = true; changed(); }; nav.appendChild(b); sync.push(() => b.classList.toggle("on", S.layout === l.id));
+    const r = document.createElement("button"); r.className = "lay"; r.innerHTML = `<div class="n">${i + 1}</div><div><div class="t"><b>${l.name}</b>${l.id === PICK ? " · my pick" : ""}</div><div class="s">${l.short}</div></div>`;
+    r.onclick = () => { S.layout = l.id; S.edited = true; changed(); }; list.appendChild(r); sync.push(() => r.classList.toggle("on", S.layout === l.id));
+  });
+  const c = document.getElementById("ctls");
+  seg(c, "Window", [["desk", "Desk"], ["laptop", "Laptop"], ["phone", "Phone"]], () => S.window, v => S.window = v);
+  seg(c, "Groups", [[true, "On"], [false, "Off"]], () => S.groups, v => S.groups = v);
+  seg(c, "Pool", [[true, "Shown"], [false, "Hidden"]], () => S.pool, v => S.pool = v);
+  seg(c, "Inspector", [[true, "Shown"], [false, "Hidden"]], () => S.inspector, v => S.inspector = v);
+  seg(c, "Ai", [[true, "Docked"], [false, "Off"]], () => S.ai, v => S.ai = v);
+  seg(c, "Ground", [["light", "Light"], ["dark", "Dark"], ["material", "Material"]], () => S.ground, v => S.ground = v);
+  const notes = document.getElementById("notes");
+  let nt = 0; notes.addEventListener("input", () => { S.notes = notes.value.slice(0, 2000); S.edited = true; clearTimeout(nt); nt = setTimeout(() => changed(false), 300); });
+  sync.push(() => { if (document.activeElement !== notes && notes.value !== S.notes) notes.value = S.notes; });
+}
+function describe() {
+  const l = LAY(); document.getElementById("lname").textContent = l.name + (l.id === PICK ? " · my pick" : "");
+  document.getElementById("why").textContent = l.why;
+  document.getElementById("where").innerHTML = Object.entries(l.where).map(([k, v]) => `<div class="r"><div class="m">${esc(k)}</div><div>${esc(v)}</div></div>`).join("");
+}
+function stateObj() {
+  const f = plan(S.layout, S.window, S).deck.fit, t = plan("today", S.window, { ...S, pool: true, inspector: true, ai: false }).deck.fit;
+  return { round: 1, kind: "builder-layout", layout: S.layout, window: S.window, groups: S.groups, pool: S.pool, inspector: S.inspector, ai: S.ai, ground: S.ground,
+    card: Math.round(f.cm), today: Math.round(t.cm), notes: S.notes, edited: S.edited };
+}
+function line() {
+  const o = stateObj(), l = LAY();
+  return `Layout r1 · ${l.name} · ${WINDOWS[S.window].name.split(",")[0]} · groups ${S.groups ? "on" : "off"} · pool ${S.pool ? "shown" : "hidden"} · inspector ${S.inspector ? "shown" : "hidden"} · Ai ${S.ai ? "docked" : "off"} · ground ${S.ground[0].toUpperCase() + S.ground.slice(1)} · main card ${o.card} (today ${o.today})${S.notes ? ` · notes: ${S.notes.replace(/\s+/g, " ").slice(0, 400)}` : ""}`;
+}
+const listeners = [];
+function changed(redraw = true) {
+  for (const f of sync) f();
+  if (redraw) { render(); widthsTable(); describe(); }
+  document.getElementById("line").textContent = line();
+  const o = stateObj(); for (const f of listeners) { try { f(o); } catch (e) { } }
+}
+function setState(o) {
+  if (!o || typeof o !== "object") return;
+  const before = JSON.stringify(stateObj());
+  if (LAYOUTS.some(l => l.id === o.layout)) S.layout = o.layout;
+  if (WINDOWS[o.window]) S.window = o.window;
+  for (const k of ["groups", "pool", "inspector", "ai", "edited"]) if (typeof o[k] === "boolean") S[k] = o[k];
+  if (["light", "dark", "material"].includes(o.ground)) S.ground = o.ground;
+  if (typeof o.notes === "string") S.notes = o.notes.slice(0, 2000);
+  if (JSON.stringify(stateObj()) === before) return;          // the same settings: nothing redraws
+  changed();
+}
+window.layoutState = { get: stateObj, set: setState, onChange(fn) { if (typeof fn === "function") listeners.push(fn); return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); }; } };
+window.materialState = window.layoutState;                     // the same shape and name the Material rounds used
+document.getElementById("copy").addEventListener("click", () => {
+  const text = line(), say = t => { document.getElementById("copied").textContent = t; setTimeout(() => document.getElementById("copied").textContent = "", 4000); };
+  const select = () => { const r = document.createRange(); r.selectNodeContents(document.getElementById("line")); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e) { } say(ok ? "Copied" : "Selected: press Ctrl C or Cmd C"); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => say("Copied"), select); else select(); } catch (e) { select(); }
+});
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const dg = /^Digit([1-5])$/.exec(e.code); if (dg) { S.layout = LAYOUTS[+dg[1] - 1].id; S.edited = true; changed(); }
+});
+document.fonts.ready.then(() => {
+  buildPanel(); changed();
+  window.__ready = true;
+  if (!SHOT) { let rt = 0; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); }); }
+});
+</script>
+</body>
+</html>

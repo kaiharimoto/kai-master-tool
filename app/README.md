@@ -1,7 +1,7 @@
 # kai's master tool — the app
 
 One Kotlin codebase, one app: **Neue Master Tool** (`neue`), the deck builder in
-Master UI, on Windows, macOS and Linux and — from v1.3.0 — as the Android APK.
+Neue UI, on Windows, macOS and Linux and — from v1.3.0 — as the Android APK.
 The tablet app that came before it (`ui`, with its play stage) is *classic* and
 retired: it is at commit `c2fc8d8` (`neue-v1.0.19`) and in `docs/classic/`.
 
@@ -15,8 +15,8 @@ how to install it. This file is how it is put together.
 |---|---|---|
 | `core` | Pure Kotlin: models, YDK/YDKX codec, deck rules, search and filters, hand odds, layout, the keyboard and mouse tables, API client, SQLite | No |
 | `builder` | What the builder is, not how it looks: `DeckBuilderState`, `AppDependencies`, the updater seam, the image loader, the shader seam, the card foil. Files keep the `ui.*` packages they had in the old `ui` module | Yes |
-| `table` | The duel table and what it draws with (Master UI's theme and kit, the cursor, the card face), for Neue and — compiled to WebAssembly — the Lounge's browser table | Yes |
-| `neue` | **Neue Master Tool**: every screen, in Master UI; packaged as `.msi` / `.dmg` / `.deb` | Yes |
+| `table` | The duel table and what it draws with (Neue UI's theme and kit, the cursor, the card face), for Neue and — compiled to WebAssembly — the Lounge's browser table | Yes |
+| `neue` | **Neue Master Tool**: every screen, in Neue UI; packaged as `.msi` / `.dmg` / `.deb` | Yes |
 | `androidApp` | The APK: hosts `neue` in one activity, with the crash reporter and the emulator smoke test | Yes |
 | `studio` | Draws the app to PNG headlessly (`tools/shoot.sh --neue`). Opt-in with `-Pmastertool.studio=true`, ships in nothing | Yes |
 
@@ -54,7 +54,7 @@ need a Mac and are enabled with `-Pmastertool.ios=true`.
 `.github/workflows/build-app.yml` runs on every push to `main` or a `claude/**`
 branch that touches `app/`. Three jobs: `:core` tests with Android switched off
 (so a failure there is the rules, not the SDK), the debug APK, and Neue — its
-tests, the Master UI law among them, and a `.deb`. The APK and the `.deb` are
+tests, Neue UI's law among them, and a `.deb`. The APK and the `.deb` are
 uploaded as run artifacts. `.github/workflows/android-smoke.yml` boots a tablet
 emulator and runs `NeueSmokeTest` against the APK, uploading its screenshot.
 

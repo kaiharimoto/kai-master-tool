@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.duel
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,18 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -45,9 +32,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.DuelSight
@@ -57,14 +44,14 @@ import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ShortcutAsking
 import com.kaiharimoto.mastertool.core.duel.ShortcutStep
-import com.kaiharimoto.mastertool.core.duel.ZoneKind
-import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
+import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.Purpose
 import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.text.PositionGlyphs
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutWindow
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.layout.CardFrame
@@ -72,21 +59,28 @@ import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.cards.CARD_RATIO
+import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.neue.cards.PositionGlyph
+import com.kaiharimoto.neue.cards.TokenFace
+import com.kaiharimoto.neue.cards.selectedLine
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.RequestFocusOnce
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.roundToInt
 
 // ---- The Shortcut window (Phase D §5¾): the table's `Chooser`, drawn from the Decision alone ------------------------------
@@ -180,66 +174,32 @@ private fun nameFor(duels: Duels, s: DuelState, uid: Int?, seat: Int): String {
 
 @Composable
 private fun ShortcutMarks(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>, step: ShortcutStep.Asking, a: ShortcutAsking, lit: Lit) {
-    val c = Mu.colors
+    val c = Nu.colors
     val part = duels.shortcutPart
     val q = step.decision
     val picks = part.picks
     val phone = LocalPhone.current
     val placed = a.placed(step.asked)
     val targetsFrom = lit.source
+    // The dim, the rings and the arrows are play marks, drawn by the table's own file (NEUE-UI §12).
+    val focusedZone = if (q is Decision.Zone) lit.zones.getOrNull(part.cursor)?.second else null
+    val arrows = if (q is Decision.Cards && q.purpose == Purpose.TARGET && targetsFrom != null) {
+        picks.mapNotNull { i -> lit.cards.firstOrNull { it.first == q.among.getOrNull(i) }?.second }.map { targetsFrom to it }
+    } else emptyList()
+    val placedSlots = placed.mapNotNull { l.zone(it.zone) }
     Canvas(Modifier.fillMaxSize().zIndex(DIM_Z)) {
-        val d = density
-        fun Slot.rect(grow: Float) = Rect((left - grow) * d, (top - grow) * d, (right + grow) * d, (bottom + grow) * d)
-        val holes = Path().apply { lit.all.forEach { addRect(it.rect(4f)) } }
-        clipPath(holes, clipOp = ClipOp.Difference) { drawRect(c.paper.copy(alpha = 0.82f)) }
-        val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
-        val dots = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
-        // Candidates: ink outside, paper inside, so the ring reads on any art (the Spotlight's).
-        lit.cards.forEach { (_, b) ->
-            val outer = b.rect(4f)
-            drawRect(c.ink, outer.topLeft, outer.size, style = Stroke(2.dp.toPx()))
-            val inner = b.rect(2f)
-            drawRect(c.paper, inner.topLeft, inner.size, style = Stroke(2.dp.toPx()))
-        }
-        lit.piles.forEach { (_, b, _) ->
-            val r = b.rect(3f)
-            drawRect(c.ink, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
-        }
-        lit.zones.forEach { (_, b) ->
-            val r = b.rect(2f)
-            drawRect(c.paper, r.topLeft, r.size)
-            drawRect(c.ink, r.topLeft, r.size, style = Stroke(2.dp.toPx(), pathEffect = dash))
-        }
-        lit.closed.forEach { (_, b) ->
-            val r = b.rect(0f)
-            drawRect(c.ink25, r.topLeft, r.size, style = Stroke(1.dp.toPx(), pathEffect = dots))
-        }
-        // The card using the effect: ringed twice.
-        lit.source?.let { b ->
-            val r = b.rect(6f)
-            drawRect(c.ink, r.topLeft, r.size, style = Stroke(1.dp.toPx()))
-        }
-        // A target's arrow from the card using the effect (§5¾.6): both players see what is aimed at.
-        if (q is Decision.Cards && q.purpose == Purpose.TARGET && targetsFrom != null) {
-            picks.mapNotNull { i -> lit.cards.firstOrNull { it.first == q.among.getOrNull(i) }?.second }.forEach { t ->
-                drawLine(c.ink, Offset(targetsFrom.centerX * d, targetsFrom.centerY * d), Offset(t.centerX * d, t.centerY * d), 2.dp.toPx(), StrokeCap.Square)
-            }
-        }
-        // The cards placed so far in this use, dashed in their zones until the last is placed (§5¾.5).
-        placed.forEach { p ->
-            val z = l.zone(p.zone) ?: return@forEach
-            val r = z.rect(1f)
-            drawRect(c.ink, r.topLeft, r.size, style = Stroke(1.5.dp.toPx(), pathEffect = dash))
-        }
+        shortcutMarks(
+            c.ink, c.veil, c.paper, c.quiet,
+            all = lit.all, cards = lit.cards.map { it.second }, piles = lit.piles.map { it.second }, zones = lit.zones.map { it.second },
+            closed = lit.closed.map { it.second }, source = lit.source, focused = focusedZone, arrows = arrows, placed = placedSlots,
+        )
     }
     // The picks' numbers, on the cards as they lie.
     if (q is Decision.Cards) {
         val badges = picks.mapIndexedNotNull { k, i -> lit.cards.firstOrNull { it.first == q.among.getOrNull(i) }?.let { Triple(k, it.first, it.second) } }
         badges.forEach { (k, uid, b) ->
             key(uid) {
-                Box(Modifier.zIndex(MARK_Z).offset((b.left - 3).dp, (b.top - 3).dp).background(c.ink).border(1.dp, c.paper).padding(horizontal = 4.dp)) {
-                    Mono("${k + 1}", color = c.paper, size = 11.sp)
-                }
+                CountMark("${k + 1}", Modifier.zIndex(MARK_Z).offset((b.left - 3).dp, (b.top - 3).dp))
             }
         }
         // What a lit card on the table answers to the pointer: its caption, never a click of its own (the arbiter's).
@@ -267,9 +227,7 @@ private fun ShortcutMarks(duels: Duels, s: DuelState, l: DuelLayout, frames: Lis
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     // At the pile's head, clear of its own count at the foot.
-                    Box(Modifier.padding(top = 3.dp).background(c.paper).border(1.dp, c.ink).padding(horizontal = 3.dp)) {
-                        Micro("$n $word", color = c.ink, size = 8.sp)
-                    }
+                    Label("$n $word", Modifier.padding(top = 3.dp).holdOver().padding(horizontal = 4.dp))
                 }
             }
         }
@@ -282,15 +240,12 @@ private fun ShortcutMarks(duels: Duels, s: DuelState, l: DuelLayout, frames: Lis
                 val focused = i == part.cursor
                 Box(
                     Modifier.zIndex(MARK_Z).offset(b.left.dp, b.top.dp).size(b.width.dp, b.height.dp)
-                        .then(if (focused) Modifier.border(2.dp, c.ink) else Modifier)
                         .cursorPointer(caption = "Place · ${ShortcutWindow.zoneLabel(z, a.seat)} · ${PositionGlyphs.word(pos)}"),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         PositionGlyph(pos, if (phone) 20.dp else 30.dp)
-                        Box(Modifier.background(if (focused) c.ink else c.paper).border(1.dp, c.ink).padding(horizontal = 5.dp)) {
-                            Mono(ShortcutWindow.zoneKey(z), color = if (focused) c.paper else c.ink)
-                        }
+                        Label(ShortcutWindow.zoneKey(z), Modifier.holdOver().padding(horizontal = 5.dp), quiet = !focused)
                     }
                 }
             }
@@ -308,7 +263,7 @@ private fun ShortcutMarks(duels: Duels, s: DuelState, l: DuelLayout, frames: Lis
             Box(Modifier.zIndex(MARK_Z).offset(b.left.dp, b.top.dp).size(b.width.dp, b.height.dp).padding(3.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     p.position?.let { PositionGlyph(it, 16.dp) }
-                    Micro(nameFor(duels, s, p.card, a.seat), color = c.ink, size = 8.sp, maxLines = 2)
+                    Label(nameFor(duels, s, p.card, a.seat), Modifier.holdOver().padding(horizontal = 2.dp), maxLines = 2, align = TextAlign.Center)
                 }
             }
         }
@@ -323,7 +278,6 @@ private fun ShortcutPrompt(
     h: TableHost, duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>, viewers: Set<Int>,
     step: ShortcutStep.Asking, a: ShortcutAsking, lit: Lit, source: Int?,
 ) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val q = step.decision
     val body = ShortcutWindow.body(step)
@@ -339,11 +293,10 @@ private fun ShortcutPrompt(
     val inHand = source?.let { s.placeOf(it) }.let { it is Place.Pile && it.kind == PileKind.HAND }
     androidx.compose.ui.layout.Layout(
         content = {
+            // On the ground held for it over the dimmed table, with no edge (NEUE-UI §6.9): the head, the body, the foot.
             Column(
-                Modifier.width(width.dp).background(c.paper)
-                    .then(if (phone) Modifier.drawBehind { drawLine(c.ink, Offset(0f, 0f), Offset(size.width, 0f), 2.dp.toPx()) } else Modifier.border(2.dp, c.ink))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                Modifier.width(width.dp).holdOver().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Head(h, duels, s, step, a, source)
                 when (body) {
@@ -374,7 +327,6 @@ private fun ShortcutPrompt(
 /** The frame's head (§5¾.2): the card, who and which, the sentence; the step, its crumbs and the count. */
 @Composable
 private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: ShortcutAsking, source: Int?) {
-    val c = Mu.colors
     val q = step.decision
     val part = duels.shortcutPart
     val inst = source?.let { s.cards[it] }
@@ -395,29 +347,25 @@ private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.As
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
         if (source != null) Thumb(h, duels, s, source, 30.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Micro(ShortcutWindow.who(name, if (step.which) null else label), Modifier.weight(1f, fill = false), color = c.ink70, size = 10.sp)
-                if (!verified) Box(Modifier.dashedBorder(c.ink).padding(horizontal = 4.dp)) { Micro("Unverified", color = c.ink, size = 9.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label(ShortcutWindow.who(name, if (step.which) null else label), Modifier.weight(1f, fill = false))
+                if (!verified) Label("Unverified", quiet = true)
             }
-            MuText(ShortcutWindow.sentence(q, s, a.seat, duels.catalog), style = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = c.ink, maxLines = 3)
+            Words(ShortcutWindow.sentence(q, s, a.seat, duels.catalog), medium = true, maxLines = 3)
         }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            ShortcutWindow.step(q)?.let { Micro(it, color = c.ink70, size = 10.sp) }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(horizontalAlignment = Alignment.End) {
+            ShortcutWindow.step(q)?.let { Label(it, quiet = true) }
+            // The steps in words, the one now in ink, the others quiet (no boxes, no ticks: the family has no ✓).
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ShortcutWindow.crumbs(step).forEach { cr ->
-                    val on = cr.state == ShortcutWindow.Crumb.State.NOW
-                    val done = cr.state == ShortcutWindow.Crumb.State.DONE
-                    Box(
-                        Modifier.background(if (on) c.ink else c.paper).border(1.dp, if (on) c.ink else if (done) c.ink70 else c.ink25)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) { Micro((if (done) "✓ " else "") + cr.word, color = if (on) c.paper else if (done) c.ink70 else c.ink45, size = 9.sp) }
+                    Label(cr.word, quiet = cr.state != ShortcutWindow.Crumb.State.NOW)
                 }
             }
             val count = when (q) {
                 is Decision.Cards -> ShortcutWindow.count(q, part.picks.size)
                 else -> ""
             }
-            if (count.isNotEmpty()) Mono(count, color = c.ink, size = 18.sp)
+            if (count.isNotEmpty()) Title(count)
         }
     }
 }
@@ -425,7 +373,6 @@ private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.As
 /** The frame's foot (§5¾.2): Esc's words, Enter's chip — the answer said exactly — and this body's keys. */
 @Composable
 private fun Foot(duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: ShortcutAsking, body: ShortcutWindow.Body, phone: Boolean) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val q = step.decision
     val back = ShortcutWindow.back(a, ShortcutWindow.lastWords(a, step.asked, s, a.seat, duels.catalog))
@@ -441,44 +388,29 @@ private fun Foot(duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: Short
         is Decision.Order -> ShortcutWindow.enter(q, emptyList()) to null
         is Decision.Declare -> "Declare" to "Choose a row"
     }
-    part.hint?.let { Small(it, color = c.ink) }
+    part.hint?.let { Words(it) }
     // An answer typed (/, or any letter that is not a key here): a coordinate, a label, yes or no — the line's own words.
     val typed = part.typed
     if (typed != null && body != ShortcutWindow.Body.DECLARE) {
         val focus = remember { FocusRequester() }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mono("Type", color = c.ink45, size = 10.sp)
-            MuInput(typed, { part.typed = it }, Modifier.weight(1f), placeholder = "gy1, om2, m3, yes, 2", mono = true, dense = true, focusRequester = focus, onSubmit = { part.typedAnswer(part.typed ?: "") })
+            Label("Type")
+            Field(typed, { part.typed = it }, Modifier.weight(1f), placeholder = "gy1, om2, m3, yes, 2", dense = true, focusRequester = focus, onSubmit = { part.typedAnswer(part.typed ?: "") })
         }
         RequestFocusOnce(focus, step)
     }
-    val buttonH = if (phone) 44.dp else 28.dp
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.height(buttonH).border(1.dp, c.ink).cursorPointer(caption = back, showsWords = true).muClickable { part.back() }.padding(horizontal = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            // A phone keeps Back short, so the inverted Enter fills the rest of the row (§5¾.11); its words are the cursor's.
-            Micro(if (phone) back.substringBefore(":") else back, color = c.ink, maxLines = 1)
-        }
-        if (body != ShortcutWindow.Body.DECLARE && body != ShortcutWindow.Body.YES_NO) {
-            val ready = waits == null
-            Box(
-                Modifier.then(if (phone) Modifier.weight(1f) else Modifier).height(buttonH)
-                    .background(if (ready) c.ink else c.paper).then(if (ready) Modifier else Modifier.dashedBorder(c.ink45))
-                    .cursorPointer(caption = enter, showsWords = true, enabled = ready, reason = waits)
-                    .muClickable(enabled = ready) { part.confirm() }.padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Micro(enter, color = if (ready) c.paper else c.ink45, maxLines = 1)
-                    if (!phone) Mono("Enter", color = if (ready) c.paper else c.ink45, size = 10.sp)
-                }
-            }
-        }
+    // Back, then the answer said exactly as the primary action, last on its line (NEUE-UI §6.2), its key beside it.
+    Row(Modifier.fillMaxWidth().flushStart(), verticalAlignment = Alignment.CenterVertically) {
+        // A phone keeps Back short (§5¾.11); its words are the cursor's.
+        Action(if (phone) back.substringBefore(":") else back, { part.back() }, caption = back)
         if (!phone) {
             Spacer(Modifier.weight(1f))
-            Mono(ShortcutWindow.keys(body), color = c.ink45, size = 10.sp)
+            Keys(ShortcutWindow.keys(body))
+        } else Spacer(Modifier.weight(1f))
+        if (body != ShortcutWindow.Body.DECLARE && body != ShortcutWindow.Body.YES_NO) {
+            val ready = waits == null
+            Action(enter, { part.confirm() }, primary = true, enabled = ready, reason = waits)
+            Keys("Enter")
         }
     }
 }
@@ -500,100 +432,83 @@ private fun Thumb(h: TableHost, duels: Duels, s: DuelState, uid: Int, width: Dp,
     }
 }
 
-/** A dashed ink outline, 1 dp: what is not offered, or not verified. */
-private fun Modifier.dashedBorder(color: Color, width: Dp = 1.dp): Modifier = drawBehind {
-    val w = width.toPx()
-    drawRect(color, Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-}
-
 // ---- the bodies ---------------------------------------------------------------------------------------------------
 
-/** Which Shortcut (§5¾.3): every one of the card's, numbered; those the engine refuses now greyed with their rule. */
+/**
+ * Which Shortcut (§5¾.3): every one of the card's, numbered, as a menu's entries (05-menu): the keys' one with the small
+ * triangle and in Medium; those the engine refuses now quiet, with their rule.
+ */
 @Composable
 private fun WhichBody(duels: Duels, a: ShortcutAsking) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val uid = a.uid ?: return
     val opts = part.options(uid)
     val legal = opts.filter { it.legal }
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12)) {
+    Column(Modifier.fillMaxWidth()) {
         opts.forEach { o ->
             val k = legal.indexOf(o)
             val on = o.legal && k == part.cursor
             Row(
-                Modifier.fillMaxWidth().background(if (on) c.ink else c.paper)
+                Modifier.fillMaxWidth()
                     .then(if (o.legal) Modifier.cursorPointer(caption = "Use ${o.label}").muClickable { part.cursor = k; part.answer(listOf(k)) }
                     else Modifier.cursor(CursorMode.NO, reason = o.why ?: "Not now"))
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                val ink = if (on) c.paper else if (o.legal) c.ink else c.ink45
-                Box(Modifier.size(20.dp).then(if (o.legal) Modifier.border(1.dp, if (on) c.paper else c.ink) else Modifier.dashedBorder(c.ink25)), contentAlignment = Alignment.Center) {
-                    Mono(if (o.legal) "${k + 1}" else "–", color = ink)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                FocusMark(on, Modifier.padding(top = 5.dp))
+                Box(Modifier.width(16.dp)) { Label(if (o.legal) "${k + 1}" else "", quiet = true) }
+                Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        MuText(o.label, style = MuType.row(LocalMuFonts.current).copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = ink, maxLines = 1)
-                        if (!o.verified) Micro("Unverified", color = ink, size = 8.sp)
+                        Words(o.label, medium = on, quiet = !o.legal, maxLines = 1)
+                        if (!o.verified) Label("Unverified", quiet = true)
                     }
-                    if (o.needs.isNotBlank()) Mono(o.needs, color = if (on) c.paper else c.ink70, size = 10.sp)
-                    if (!o.legal) Small("${o.why ?: "Not now"} · by hand: Activate", color = c.ink45, maxLines = 2)
+                    if (o.needs.isNotBlank()) Label(o.needs, quiet = true, maxLines = 2)
+                    if (!o.legal) Words("${o.why ?: "Not now"} · by hand: Activate", quiet = true, maxLines = 2)
                 }
             }
         }
     }
 }
 
-/** An option of the effect's own (§5¾.3): rows, numbered. */
+/** An option of the effect's own (§5¾.3): numbered entries, the keys' one with the triangle and in Medium. */
 @Composable
 private fun OptionBody(duels: Duels, q: Decision.Option) {
-    val c = Mu.colors
     val part = duels.shortcutPart
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12)) {
+    Column(Modifier.fillMaxWidth()) {
         q.among.forEachIndexed { i, o ->
             val on = i == part.cursor
             Row(
-                Modifier.fillMaxWidth().background(if (on) c.ink else c.paper).cursorPointer(caption = o).muClickable { part.cursor = i; part.answer(listOf(i)) }
-                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().heightIn(min = NuGrid.line).cursorPointer(caption = o).muClickable { part.cursor = i; part.answer(listOf(i)) }
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(20.dp).border(1.dp, if (on) c.paper else c.ink), contentAlignment = Alignment.Center) { Mono("${i + 1}", color = if (on) c.paper else c.ink) }
-                MuText(o, style = MuType.row(LocalMuFonts.current), color = if (on) c.paper else c.ink, maxLines = 2)
+                FocusMark(on)
+                Box(Modifier.width(16.dp)) { Label("${i + 1}", quiet = true) }
+                Words(o, medium = on, maxLines = 2)
             }
         }
     }
 }
 
-/** Yes or no (§5¾.3); a waiting trigger's is Use or Skip (§5¾.7). */
+/** Yes or no (§5¾.3); a waiting trigger's is Use or Skip (§5¾.7): two actions, the yes last and primary, each with its key. */
 @Composable
 private fun YesNoBody(duels: Duels, q: Decision.YesNo) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val trigger = q.by != null
-    val phone = LocalPhone.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(1 to (if (trigger) "Use" else "Yes"), 0 to (if (trigger) "Skip" else "No")).forEach { (v, word) ->
-            val strong = v == 1
-            Box(
-                Modifier.weight(1f).height(if (phone) 44.dp else 34.dp).background(if (strong) c.ink else c.paper).border(1.dp, c.ink)
-                    .cursorPointer(caption = word, showsWords = true).muClickable { part.answer(listOf(v)) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Micro(word, color = if (strong) c.paper else c.ink)
-                    Mono(if (strong) "Y" else "N", color = if (strong) c.paper else c.ink45, size = 10.sp)
-                }
-            }
-        }
+    Row(Modifier.fillMaxWidth().flushStart(), verticalAlignment = Alignment.CenterVertically) {
+        Action(if (trigger) "Skip" else "No", { part.answer(listOf(0)) })
+        Keys("N")
+        Spacer(Modifier.width(16.dp))
+        Action(if (trigger) "Use" else "Yes", { part.answer(listOf(1)) }, primary = true)
+        Keys("Y")
     }
 }
 
 /** One candidate cell of the picking strip: the card, its pick number, its name and coordinate (§5¾.4). */
 @Composable
 private fun Cell(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards, indices: List<Int>, seat: Int, phone: Boolean) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val first = indices.first()
     val uid = q.among[first]
@@ -605,7 +520,8 @@ private fun Cell(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards, in
     val coord = ShortcutWindow.coord(s, uid, seat, duels.shown?.header?.seed ?: 0L) ?: ""
     val w = if (phone) 40.dp else 46.dp
     Column(
-        Modifier.width(w + 14.dp)
+        // Wide enough for a name's longest word in Label ("Gatekeeper"), so a name breaks between words, never inside one.
+        Modifier.width(w + CELL_ROOM.dp)
             .cursorPointer(caption = "${if (q.purpose == Purpose.TARGET) "Target" else "Pick"} · $coord", emphasis = true)
             .muClickable {
                 // A hidden pile's copies are one cell: a click takes the next copy, or lets the last go.
@@ -615,54 +531,51 @@ private fun Cell(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards, in
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // A pick carries the selected line (NEUE-UI §12) and its number; the keys' cell has the focus triangle at its corner
+        // (§6.6).
         Box(
-            Modifier.padding(3.dp).then(if (n != null) Modifier.border(2.dp, c.ink) else if (focus) Modifier.dashedBorder(c.ink, 2.dp) else Modifier)
+            Modifier.padding(6.dp).selectedLine(n != null)
                 .graphicsLayer { alpha = if (offered) 1f else 0.3f },
         ) {
-            Thumb(h, duels, s, uid, w, seat, Modifier.padding(if (n != null || focus) 3.dp else 0.dp))
-            if (n != null) Box(Modifier.align(Alignment.TopStart).background(c.ink).border(1.dp, c.paper).padding(horizontal = 4.dp)) { Mono("$n", color = c.paper, size = 11.sp) }
-            if (indices.size > 1) Box(Modifier.align(Alignment.BottomEnd).background(c.paper).border(1.dp, c.ink).padding(horizontal = 3.dp)) { Mono("×${indices.size}", color = c.ink, size = 10.sp) }
+            Thumb(h, duels, s, uid, w, seat)
+            if (n != null) CountMark("$n", Modifier.align(Alignment.TopStart))
+            if (indices.size > 1) CountMark("×${indices.size}", Modifier.align(Alignment.BottomEnd), outline = true)
+            if (focus) FocusMark(true, Modifier.align(Alignment.TopStart).offset((-10).dp, 2.dp), onCard = true)
         }
         // On a phone the card's face names it; the cell keeps its coordinate.
-        if (!phone) Micro(nameFor(duels, s, uid, seat), color = if (offered) c.ink else c.ink45, size = 8.sp, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
-        Mono(coord, color = c.ink45, size = 9.sp)
+        if (!phone) Label(nameFor(duels, s, uid, seat), quiet = !offered, maxLines = 2, align = TextAlign.Center)
+        Label(coord, quiet = true)
     }
 }
+
+/** A pick cell's room beside its card: the card's padding and the name's longest word under it. */
+private const val CELL_ROOM = 30
 
 /** The picking strip (option B, §5¾.4): every candidate in one row, grouped by place in the effect's order. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards, a: ShortcutAsking, phone: Boolean) {
-    val c = Mu.colors
     val seat = q.by ?: a.seat
     val groups = remember(q, s) { ShortcutWindow.groups(q, s, seat) }
     // A search through a hidden pile is the chooser's to see: across a table, the other player sees only that it happens.
     val hidden = q.hidden && duels.eyes.viewers.isNotEmpty() && seat !in duels.eyes.viewers
     if (hidden) {
-        Small("${duels.shown?.header?.seats?.getOrNull(seat)?.name ?: "They"} ${if (q.purpose == Purpose.TARGET) "are choosing" else "are searching"} · ${q.among.size} to choose from", color = c.ink70)
+        Words("${duels.shown?.header?.seats?.getOrNull(seat)?.name ?: "They"} ${if (q.purpose == Purpose.TARGET) "are choosing" else "are searching"} · ${q.among.size} to choose from")
         return
     }
     val empty = groups.filter { it.indices.isEmpty() }
-    if (phone && empty.isNotEmpty()) Small(empty.joinToString(" · ") { "${it.head} · ${it.none}" }, color = c.ink45, maxLines = 2)
+    if (phone && empty.isNotEmpty()) Words(empty.joinToString(" · ") { "${it.head} · ${it.none}" }, quiet = true, maxLines = 2)
     val content: @Composable () -> Unit = {
         groups.filter { it.indices.isNotEmpty() || !phone }.forEachIndexed { gi, gr ->
             key(gr.head) {
-                Column(
-                    Modifier.padding(start = if (gi == 0) 0.dp else 10.dp).then(if (gi == 0) Modifier else Modifier.drawBehind { drawLine(c.ink12, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx()) })
-                        .padding(start = if (gi == 0) 0.dp else 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Row(
-                        Modifier.then(if (gr.indices.isEmpty()) Modifier.dashedBorder(c.ink25) else Modifier.drawBehind { drawLine(c.ink, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) })
-                            .padding(bottom = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Micro(gr.head, color = if (gr.indices.isEmpty()) c.ink45 else c.ink, size = 10.sp)
-                        gr.coord?.let { Mono(it, color = c.ink45, size = 10.sp) }
-                        Mono("${gr.indices.size}", color = c.ink45, size = 10.sp)
+                // Each place a group of its own, apart by space where a rule stood (NEUE-UI §6.13); its head in Label.
+                Column(Modifier.padding(start = if (gi == 0) 0.dp else 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Label(gr.head, quiet = gr.indices.isEmpty())
+                        gr.coord?.let { Label(it, quiet = true) }
+                        Label("${gr.indices.size}", quiet = true)
                     }
-                    if (gr.indices.isEmpty()) Small(gr.none ?: "none", color = c.ink45, maxLines = 2)
+                    if (gr.indices.isEmpty()) Words(gr.none ?: "none", quiet = true, maxLines = 2)
                     else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // Identical copies in a hidden pile are one card, ×2 (§5¾.4); elsewhere each copy stands, so the copy is chosen.
                         val hiddenPile = (gr.place as? Place.Pile)?.kind.let { it == PileKind.DECK || it == PileKind.EXTRA }
@@ -681,47 +594,48 @@ private fun PickBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             part.picks.forEachIndexed { k, i ->
                 val uid = q.among.getOrNull(i)
+                // A pick in words, its press lets it go: the number, the name, where it is, and × that says so.
                 Row(
-                    Modifier.border(1.dp, c.ink25).cursorPointer(caption = "Let it go").muClickable { part.togglePick(i) }.padding(horizontal = 6.dp, vertical = 3.dp),
+                    Modifier.heightIn(min = NuGrid.line).cursorPointer(caption = "Let it go").muClickable { part.togglePick(i) }.padding(end = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Mono("${k + 1}", color = c.ink)
-                    Micro(nameFor(duels, s, uid, seat), color = c.ink, size = 9.sp)
-                    Mono(uid?.let { ShortcutWindow.coord(s, it, seat) } ?: "", color = c.ink45, size = 9.sp)
-                    Mono("×", color = c.ink)
+                    Label("${k + 1}")
+                    Words(nameFor(duels, s, uid, seat), maxLines = 1)
+                    Label(uid?.let { ShortcutWindow.coord(s, it, seat) } ?: "", quiet = true)
+                    Words("×")
                 }
             }
         }
     }
 }
 
-/** The position chips (§5¾.5, §5¾.9): a glyph and its word each, the chosen inverted, one the rules forbid dashed with why. */
+/**
+ * The positions (§5¾.5, §5¾.9): a glyph and its word each, the chosen in Medium, one the rules forbid quiet with why — a
+ * choice's options in words (NEUE-UI §6.5), no boxes.
+ */
 @Composable
 private fun PositionChips(duels: Duels, allowed: List<CardPosition>, link: Boolean, big: Boolean) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val chips = ShortcutWindow.chips(allowed, link)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    val c = Nu.colors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         chips.forEach { chip ->
             val on = chip.allowed && chip.position == part.position
             Row(
-                Modifier.then(if (big) Modifier.weight(1f).height(44.dp) else Modifier)
-                    .background(if (on) c.ink else c.paper)
-                    .then(if (chip.allowed) Modifier.border(1.dp, if (on) c.ink else c.ink25) else Modifier.dashedBorder(c.ink45))
+                Modifier.then(if (big) Modifier.weight(1f).heightIn(min = 44.dp) else Modifier.heightIn(min = NuGrid.line))
                     .cursorPointer(caption = chip.word, showsWords = true, enabled = chip.allowed, reason = chip.why)
                     .muClickable(enabled = chip.allowed) { part.choosePosition(chip.position) }
-                    .padding(start = 6.dp, end = 9.dp, top = 4.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp, if (big) Alignment.CenterHorizontally else Alignment.Start),
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, if (big) Alignment.CenterHorizontally else Alignment.Start),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val ink = if (on) c.paper else if (chip.allowed) c.ink else c.ink45
-                PositionGlyph(chip.position, if (big) 24.dp else 20.dp, ink)
+                PositionGlyph(chip.position, if (big) 24.dp else 20.dp, if (chip.allowed) c.ink else c.quiet)
                 Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Micro(chip.word, color = ink, size = 10.sp)
-                        Mono(chip.key, color = if (on) c.paper else c.ink45, size = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Words(chip.word, medium = on, quiet = !chip.allowed, maxLines = 1)
+                        Keys(chip.key)
                     }
-                    chip.why?.let { Small(it, color = c.ink70, maxLines = 1) }
+                    chip.why?.let { Label(it, quiet = true) }
                 }
             }
         }
@@ -734,7 +648,6 @@ private fun PositionChips(duels: Duels, allowed: List<CardPosition>, link: Boole
  */
 @Composable
 private fun PlaceBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Zone, step: ShortcutStep.Asking, a: ShortcutAsking, phone: Boolean) {
-    val c = Mu.colors
     // The cards picked for this summon, in the order they will be placed.
     val pickedIdx = step.asked.indexOfLast { it is Decision.Cards && it.purpose == Purpose.SUMMON }
     val queue = (step.asked.getOrNull(pickedIdx) as? Decision.Cards)?.let { d ->
@@ -746,30 +659,28 @@ private fun PlaceBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Zone
             queue.forEachIndexed { i, uid ->
                 val done = placed.firstOrNull { it.card == uid }
                 val now = uid == q.card && done == null
-                Row(
-                    Modifier.border(if (now) 2.dp else 1.dp, if (now) c.ink else c.ink25).padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // The queue in words: the card placing now in ink and Medium, the others quiet.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Thumb(h, duels, s, uid, 22.dp, a.seat)
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Micro(nameFor(duels, s, uid, a.seat), color = c.ink, size = 9.sp)
+                    Column {
+                        Words(nameFor(duels, s, uid, a.seat), medium = now, quiet = !now, maxLines = 1)
                         when {
                             done != null -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Micro("✓ Placed · ${ShortcutWindow.zoneLabel(done.zone, a.seat)}", color = c.ink70, size = 8.sp)
-                                done.position?.let { PositionGlyph(it, 12.dp, c.ink70) }
+                                Label("Placed · ${ShortcutWindow.zoneLabel(done.zone, a.seat)}", quiet = true)
+                                done.position?.let { PositionGlyph(it, 12.dp, Nu.colors.quiet) }
                             }
-                            now -> Box(Modifier.background(c.ink).padding(horizontal = 5.dp)) { Micro("Placing now", color = c.paper, size = 8.sp) }
-                            else -> Micro("Next", color = c.ink45, size = 8.sp)
+                            now -> Label("Placing now")
+                            else -> Label("Next", quiet = true)
                         }
                     }
                 }
-                if (i < queue.size - 1) Mono("→", color = c.ink45)
+                if (i < queue.size - 1) Label("→", quiet = true)
             }
         }
     }
     val link = q.card?.let { s.cards[it] }?.let { duels.catalog.info(it.code)?.link } == true
     PositionChips(duels, q.positions, link, big = phone)
-    Small(if (phone) "Tap a lit zone" else "Click a lit zone, or press its number: ${q.among.joinToString(" · ") { ShortcutWindow.zoneKey(it) }}", color = c.ink70, maxLines = 2)
+    Words(if (phone) "Tap a lit zone" else "Click a lit zone, or press its number: ${q.among.joinToString(" · ") { ShortcutWindow.zoneKey(it) }}", quiet = true, maxLines = 2)
 }
 
 /** A position asked alone (§5¾.3): the three chips, large. */
@@ -783,24 +694,23 @@ private fun PositionBody(duels: Duels, q: Decision.Position, phone: Boolean) {
 /** Several Shortcuts waiting (§5¾.7): their order on the chain, L1 first; ↑↓ choose, Alt ↑↓ or the arrows move. */
 @Composable
 private fun OrderBody(duels: Duels, q: Decision.Order) {
-    val c = Mu.colors
     val part = duels.shortcutPart
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12)) {
+    Column(Modifier.fillMaxWidth()) {
         part.order.forEachIndexed { k, i ->
             val on = k == part.cursor
             Row(
-                Modifier.fillMaxWidth().then(if (on) Modifier.border(2.dp, c.ink) else Modifier).cursorPointer(caption = "Choose it").muClickable { part.cursor = k }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                Modifier.fillMaxWidth().cursorPointer(caption = "Choose it").muClickable { part.cursor = k },
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(34.dp).border(1.dp, c.ink), contentAlignment = Alignment.Center) { Mono("L${(duels.shown?.state?.chain?.size ?: 0) + k + 1}", color = c.ink) }
-                MuText(q.labels.getOrNull(i) ?: "Trigger ${i + 1}", Modifier.weight(1f), style = MuType.row(LocalMuFonts.current), color = c.ink, maxLines = 1)
-                Box(Modifier.border(1.dp, c.ink25).cursorPointer(caption = "Earlier").muClickable { part.cursor = k; part.moveOrder(-1) }.padding(horizontal = 6.dp)) { Mono("↑", color = c.ink) }
-                Box(Modifier.border(1.dp, c.ink25).cursorPointer(caption = "Later").muClickable { part.cursor = k; part.moveOrder(1) }.padding(horizontal = 6.dp)) { Mono("↓", color = c.ink) }
+                FocusMark(on)
+                Box(Modifier.width(34.dp)) { Label("L${(duels.shown?.state?.chain?.size ?: 0) + k + 1}", quiet = !on) }
+                Words(q.labels.getOrNull(i) ?: "Trigger ${i + 1}", Modifier.weight(1f), medium = on, maxLines = 1)
+                Glyph("↑", { part.cursor = k; part.moveOrder(-1) }, label = "Earlier")
+                Glyph("↓", { part.cursor = k; part.moveOrder(1) }, label = "Later")
             }
         }
     }
-    Small("They go on the chain in this order: the last resolves first.", color = c.ink70)
+    Words("They go on the chain in this order: the last resolves first.", quiet = true)
 }
 
 /** One row of a declaration's results: a name on the table (by its index) or any card of the pool (by its passcode). */
@@ -810,7 +720,6 @@ private data class DeclareRow(val name: String, val kind: String, val index: Int
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeclareBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Declare) {
-    val c = Mu.colors
     val part = duels.shortcutPart
     val query = part.typed ?: ""
     val focus = remember { FocusRequester() }
@@ -820,11 +729,11 @@ private fun DeclareBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.De
             val onTable = q.among.mapIndexed { i, n -> DeclareRow(n, "Seen", index = i) }.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
             val pool = if (!q.open || query.isBlank()) emptyList() else h.cards.search(query, limit = 12).cards
                 .filter { card -> onTable.none { it.name.equals(card.name, ignoreCase = true) } }
-                .map { card -> DeclareRow(card.name, listOfNotNull(card.frameType.substringBefore('_').replaceFirstChar { it.uppercase() }, card.level?.let { "Level $it" }).joinToString(" · "), code = card.id.value) }
+                .map { card -> DeclareRow(card.name, listOfNotNull(card.frameType.substringBefore('_').replaceFirstChar(Char::titlecase), card.level?.let { "Level $it" }).joinToString(" · "), code = card.id.value) }
             if (pool.isEmpty()) onTable.take(9) else onTable.take(4) + pool.take(9 - minOf(4, onTable.size))
         }
         fun choose(r: DeclareRow) { if (r.code != null) part.named(r.code) else r.index?.let { part.answer(listOf(it)) } }
-        MuInput(
+        Field(
             query, { part.typed = it; part.cursor = 0 },
             Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -834,36 +743,31 @@ private fun DeclareBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.De
                     else -> false
                 }
             },
-            placeholder = "Any card's name", mono = true, focusRequester = focus,
+            placeholder = "Any card's name", focusRequester = focus,
             onSubmit = { rows.getOrNull(part.cursor)?.let(::choose) },
         )
         RequestFocusOnce(focus, q)
-        Mono(if (q.open) "Any card that exists may be named · ${q.among.size} on the table" else "${rows.size} of ${q.among.size} you can name", color = c.ink45, size = 10.sp)
+        Label(if (q.open) "Any card that exists may be named · ${q.among.size} on the table" else "${rows.size} of ${q.among.size} you can name", quiet = true)
         Column(Modifier.fillMaxWidth()) {
             rows.forEachIndexed { i, r ->
                 val on = i == part.cursor
                 Row(
-                    Modifier.fillMaxWidth().background(if (on) c.ink else c.paper).cursorPointer(caption = "Declare ${r.name}").muClickable { choose(r) }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().heightIn(min = NuGrid.line).cursorPointer(caption = "Declare ${r.name}").muClickable { choose(r) },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Mono("${i + 1}", color = if (on) c.paper else c.ink45)
-                    MuText(r.name, Modifier.weight(1f), style = MuType.row(LocalMuFonts.current), color = if (on) c.paper else c.ink, maxLines = 1)
-                    Mono(r.kind, color = if (on) c.paper else c.ink45, size = 10.sp)
+                    FocusMark(on)
+                    Box(Modifier.width(16.dp)) { Label("${i + 1}", quiet = true) }
+                    Words(r.name, Modifier.weight(1f), medium = on, maxLines = 1)
+                    Label(r.kind, quiet = true)
                 }
             }
         }
     } else {
         val shown = q.among.withIndex().filter { query.isBlank() || it.value.contains(query, ignoreCase = true) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // A choice's options in words (NEUE-UI §6.5), the keys' one in Medium.
+        FlowRow(Modifier.flushStart()) {
             shown.forEach { (i, w) ->
-                val on = i == part.cursor
-                Box(
-                    Modifier.background(if (on) c.ink else c.paper).border(1.dp, if (on) c.ink else c.ink25).cursorPointer(caption = "Declare $w").muClickable { part.answer(listOf(i)) }
-                        .padding(horizontal = 7.dp, vertical = 4.dp),
-                ) {
-                    if (q.kind == DeclareKind.LEVEL) Mono(w.padStart(2, '0'), color = if (on) c.paper else c.ink) else Micro(w, color = if (on) c.paper else c.ink, size = 10.sp)
-                }
+                Action(w, { part.answer(listOf(i)) }, primary = i == part.cursor, caption = "Declare $w")
             }
         }
     }
@@ -874,18 +778,18 @@ private fun DeclareBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.De
 /** Shift Q while a written link stands: By hand (Enter), as before, or By Shortcut (U), each written link as written. */
 @Composable
 fun ResolveStrip(duels: Duels, s: DuelState, l: DuelLayout) {
-    val c = Mu.colors
     if (!duels.shortcutPart.resolveStrip || s.chain.isEmpty()) return
     val phone = LocalPhone.current
     val u = DeskShortcuts.all.firstOrNull { it.action == DeskAction.DUEL_SHORTCUT }?.chord?.let(DeskShortcuts::kbd) ?: "U"
     val hand = l.pile(l.bottom, PileKind.HAND) ?: l.field
     Row(
+        // Over the near hand on the ground held for it, with no edge (NEUE-UI §6.9).
         Modifier.zIndex(WINDOW_Z).offset(l.field.left.dp, (hand.top - (if (phone) 64 else 48)).coerceAtLeast(0f).dp).width(l.field.width.dp)
-            .background(c.paper).border(2.dp, c.ink).padding(8.dp),
+            .holdOver().padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Micro("Resolve the whole chain (${s.chain.size})", Modifier.weight(1f), color = c.ink)
+        Label("Resolve the whole chain (${s.chain.size})", Modifier.weight(1f))
         VerbChip("By hand", "Enter", strong = true) { duels.byHandAll() }
         VerbChip("By Shortcut", u) { duels.resolveByShortcut(all = true) }
         VerbChip("Cancel", "Esc") { duels.shortcutPart.resolveStrip = false }

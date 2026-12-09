@@ -58,7 +58,8 @@ class BookHtmlTest {
     fun theFallbackTravelsOnlyWhenAPageNeedsIt() {
         val plain = BookHtml.render(book, raw, faces, art, fallback = GuideTestType.fallback)
         assertTrue("BookFallback;font-weight" !in plain, "the sample needs no fallback")
-        val starred = GuideBook("Stars", chapters = listOf(GuideBook.Chapter(title = "One", sections = listOf(GuideBook.Section(title = "A", blocks = listOf(Block.Text("Evil★Twin Ki-sikil")))))))
+        // A bullet, which the family lacks (the stars are its own since Neue UI's slice 2).
+        val starred = GuideBook("Bullets", chapters = listOf(GuideBook.Chapter(title = "One", sections = listOf(GuideBook.Section(title = "A", blocks = listOf(Block.Text("● Once per turn")))))))
         val html = BookHtml.render(starred.withIds(), raw, faces, { null }, fallback = GuideTestType.fallback)
         assertEquals(2, Regex("@font-face\\{font-family:BookFallback").findAll(html).count())
     }

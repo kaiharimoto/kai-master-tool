@@ -17,6 +17,14 @@ package com.kaiharimoto.mastertool.core.input
  *   copy is, and the side deck.
  * - **A drag moves the card.** In the pool, which scrolls, only a drag *across* it
  *   picks a card up; up and down is the pool scrolling, as a finger expects.
+ * - **A double-tap's second tap may drift** (touch swarm, rec 11; the tablet's walk,
+ *   2026-12-08): onto the neighbour, or into the gap between two cards of the same
+ *   deck section, where no card's box reaches (`gapTaps`). Within [TapBurst.SLOP_DP]
+ *   of the first tap and [DOUBLE_TAP_MS] of its lift it is the **first** card's
+ *   double-tap, and never another's; past either, or in another section, it is
+ *   nothing. A gap is no card's: a first tap there starts nothing, and a mouse's
+ *   click there is nothing. In Fitted and Separate the gaps between groups' pieces
+ *   are gaps like any other; the Siding board takes single taps only, so has none.
  *
  * `DeskTouchTest` holds the table to the mouse's: nothing a mouse can do to a
  * card is out of a finger's reach.

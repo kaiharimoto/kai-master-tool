@@ -105,7 +105,7 @@ internal class CodeLibrary(
         val text = CodeCodec.write(p)
         write(CodePaths.version(deck, name, version), text)
         val a = admit(deck, p, text)
-        val gates = a.gates.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + it.name + if (it.words.isNotBlank()) ": " + it.words else "" }
+        val gates = a.gates.joinToString("\n") { (if (it.ok) "Passed: " else "Failed: ") + it.name + if (it.words.isNotBlank()) ": " + it.words else "" }
         val mutants = if (a.mutants > 0) "\nMutants caught: ${a.killed} of ${a.mutants}" + (if (a.survivors.isNotEmpty()) "; missed: " + a.survivors.take(5).joinToString() else "") else ""
         val flags = if (a.flags.isNotEmpty()) "\nNoticed: " + a.flags.joinToString() else ""
         if (!a.passed) {

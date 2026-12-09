@@ -71,6 +71,13 @@ expect object Platform {
     val picksDays: Boolean
 
     /**
+     * Whether Material's ground may draw by its shader (`docs/neue-ui/MATERIAL.md` §4.3): on the desk unless Skia draws in
+     * software (the studio, or the renderer setting's Software), where the CPU path is the cheaper rung; on Android always,
+     * since the shader itself is null below API 33 and the CPU path is drawn there instead.
+     */
+    val groundShader: Boolean
+
+    /**
      * The platform's date picker, open on [initial] (`yyyy-MM-dd`; today when null), drawn [dark] or light to match
      * the app: the day chosen as `yyyy-MM-dd`, or null when it was put away.
      */

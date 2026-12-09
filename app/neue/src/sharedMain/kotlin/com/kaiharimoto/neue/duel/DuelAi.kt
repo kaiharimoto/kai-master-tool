@@ -1,5 +1,14 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.operator.OperatorActing
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepCodec
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepPaths
@@ -53,19 +62,8 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.effects.ComboWriteButton
 import com.kaiharimoto.neue.ai.guideForPrompt
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.launch
 
 /** Asks Ai to play its seat's turn now, in the duel's log (1.0.80; before, the side panel). */
@@ -333,7 +331,6 @@ internal fun cueQueued(h: NeueHolders) {
  */
 @Composable
 internal fun DuelAiDialog(h: NeueHolders) {
-    val c = Mu.colors
     val duels = h.duel
     val neue = h.neue
     val d = neue.prefs.duel
@@ -346,167 +343,129 @@ internal fun DuelAiDialog(h: NeueHolders) {
     LaunchedEffect(deckId) { if (deckId != null) book = duels.combos(deckId) }
     fun update(f: (DuelPrefs) -> DuelPrefs) = neue.update { it.copy(duel = f(it.duel)) }
 
-    MuDialog("Ai and combos", { duels.combosOpen = false }, width = 600.dp) {
-        if (neue.prefs.ai.enabled && g != null) {
-            FieldLabel("${h.ai.name} at the table")
-            if (!g.state.solo) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Small("Plays", color = c.ink70)
-                    Segmented(d.aiSeat, listOf(0, 1), { DuelWords.seatName(g.state, it) }, { v -> update { it.copy(aiSeat = v) } }, small = true)
-                }
-                // Who plays it (Phase E, E.3b): Ai's connection, or the app's own search.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Small("Player", color = c.ink70)
-                    Segmented(
-                        d.aiPlayer, listOf(DuelPrefs.MODEL, DuelPrefs.SEARCH), { if (it == DuelPrefs.SEARCH) "Search" else h.ai.name },
-                        { v -> update { it.copy(aiPlayer = v) } }, small = true,
-                    )
-                }
-                if (d.aiPlayer == DuelPrefs.SEARCH) {
-                    val st = SearchPlayer.Strength.of(d.aiStrength)
-                    Help(
-                        "The app's own search plays the seat: no key and no tokens. It searches every line the written effects allow — " +
-                            "${st.label}: ${"%,d".format(st.moves)} engine moves over ${st.worlds} guesses at your hand a decision — and a card " +
-                            "with no written effect plays only by its printed facts. A choice its effect gives you is asked in the Shortcut window.",
-                    )
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("Knows", color = c.ink70)
-                Segmented(
-                    d.aiKnowledge, listOf(DuelBrief.SELF, DuelBrief.AUTO, DuelBrief.FULL),
-                    { when (it) { DuelBrief.SELF -> "Its seat's eyes"; DuelBrief.AUTO -> "Auto"; else -> "Everything" } },
-                    { v -> update { it.copy(aiKnowledge = v) } }, small = true,
-                )
-            }
-            Help(
-                when (d.aiKnowledge) {
-                    DuelBrief.SELF -> "Only what that player could see: the honest opponent."
-                    DuelBrief.AUTO -> "Its own seat's eyes, and a peek when it judges a hidden card would change its play — every peek written in the log with its reason."
-                    else -> "Every card, the decks' order aside: for testing a line, not for a fair duel."
-                },
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("Strength", color = c.ink70)
-                Segmented(
-                    d.aiStrength, listOf(DuelPrefs.FAST, DuelPrefs.STRONG, DuelPrefs.MAX),
-                    { when (it) { DuelPrefs.FAST -> "Fast"; DuelPrefs.MAX -> "Max"; else -> "Strong" } },
-                    { v -> update { it.copy(aiStrength = v) } }, small = true,
-                )
-            }
-            Help(
-                when (d.aiStrength) {
-                    DuelPrefs.FAST -> "Answers quickly, thinking lightly: for casual play."
-                    DuelPrefs.MAX -> "Thinks as hard as the model can and reads more before each move: slowest, costs the most."
-                    else -> "Thinks hard and checks its playbook before moving: turns take longer, and it plays its best."
-                },
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("Pace", color = c.ink70)
-                Segmented(d.aiPace, listOf(0, 250, 450, 900), { when (it) { 0 -> "At once"; 250 -> "Quick"; 450 -> "Watchable"; else -> "Slow" } }, { v -> update { it.copy(aiPace = v) } }, small = true)
-            }
-            if (!g.state.solo) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuSwitch(d.aiPlays, { v -> update { it.copy(aiPlays = v) } })
-                    Small("Takes its seat's turns by itself", color = c.ink)
-                }
-                if (d.aiPlayer != DuelPrefs.SEARCH) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuSwitch(d.aiBothSeats, { v -> update { it.copy(aiBothSeats = v) } })
-                    Small("May move your cards too", color = c.ink)
-                }
-                if (d.aiPlayer != DuelPrefs.SEARCH) {
-                    Help(if (d.aiBothSeats) "${h.ai.name} may move either seat's cards, when you ask it to." else "${h.ai.name} moves only its own seat's cards; on your turn it asks you to move the phase on.")
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuSwitch(d.aiTriggers, { v -> update { it.copy(aiTriggers = v) } })
-                        Small("Responds by itself", color = c.ink)
-                    }
-                    Help(
-                        if (d.aiTriggers) "${h.ai.name} leaves watches for what its hand could answer — a Summon, an activation, leaving a phase — and the table wakes it on those alone; your move waits for its answer."
-                        else "${h.ai.name} reads the table only when you cue it.",
-                    )
-                }
-                // Behind Thinking, as in the log: what Ai waits for tells what it holds (1.0.85).
-                val live = DuelTriggers.alive(duels.watches, g?.state?.turn ?: 0)
-                if (d.aiTriggers && d.aiThinking && live.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Small("Watching for ${com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers.kindsWords(live).lowercase()}", Modifier.weight(1f), color = c.ink70)
-                        MuButton("Clear", { duels.unwatch(null) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+    NuDialog("Ai and combos", { duels.combosOpen = false }, width = 600.dp) {
+        Form {
+            if (neue.prefs.ai.enabled && g != null) {
+                // Three blocks, two lines apart where the rules stood (§6.13), each led by its name in Medium.
+                Words("${h.ai.name} at the table", medium = true)
+                if (!g.state.solo) {
+                    Labelled("Plays") { Choice.row(d.aiSeat, listOf(0, 1), { DuelWords.seatName(g.state, it) }, { v -> update { it.copy(aiSeat = v) } }, Modifier.flushStart()) }
+                    // Who plays it (Phase E, E.3b): Ai's connection, or the app's own search.
+                    Labelled("Player") { Choice.row(d.aiPlayer, listOf(DuelPrefs.MODEL, DuelPrefs.SEARCH), { if (it == DuelPrefs.SEARCH) "Search" else h.ai.name }, { v -> update { it.copy(aiPlayer = v) } }, Modifier.flushStart()) }
+                    if (d.aiPlayer == DuelPrefs.SEARCH) {
+                        val st = SearchPlayer.Strength.of(d.aiStrength)
+                        Words("The app's own search plays the seat: no key and no tokens. It searches every line the written effects allow — " +
+                                "${st.label}: ${"%,d".format(st.moves)} engine moves over ${st.worlds} guesses at your hand a decision — and a card " +
+                                "with no written effect plays only by its printed facts. A choice its effect gives you is asked in the Shortcut window.", quiet = true)
                     }
                 }
+                Labelled("Knows") {
+                    Choice.row(d.aiKnowledge, listOf(DuelBrief.SELF, DuelBrief.AUTO, DuelBrief.FULL), { when (it) { DuelBrief.SELF -> "Its seat's eyes"; DuelBrief.AUTO -> "Auto"; else -> "Everything" } }, { v -> update { it.copy(aiKnowledge = v) } }, Modifier.flushStart())
+                    Words(when (d.aiKnowledge) {
+                        DuelBrief.SELF -> "Only what that player could see: the honest opponent."
+                        DuelBrief.AUTO -> "Its own seat's eyes, and a peek when it judges a hidden card would change its play — every peek written in the log with its reason."
+                        else -> "Every card, the decks' order aside: for testing a line, not for a fair duel."
+                    }, quiet = true)
+                }
+                Labelled("Strength") {
+                    Choice.row(d.aiStrength, listOf(DuelPrefs.FAST, DuelPrefs.STRONG, DuelPrefs.MAX), { when (it) { DuelPrefs.FAST -> "Fast"; DuelPrefs.MAX -> "Max"; else -> "Strong" } }, { v -> update { it.copy(aiStrength = v) } }, Modifier.flushStart())
+                    Words(when (d.aiStrength) {
+                        DuelPrefs.FAST -> "Answers quickly, thinking lightly: for casual play."
+                        DuelPrefs.MAX -> "Thinks as hard as the model can and reads more before each move: slowest, costs the most."
+                        else -> "Thinks hard and checks its playbook before moving: turns take longer, and it plays its best."
+                    }, quiet = true)
+                }
+                Labelled("Pace") { Choice.row(d.aiPace, listOf(0, 250, 450, 900), { when (it) { 0 -> "At once"; 250 -> "Quick"; 450 -> "Watchable"; else -> "Slow" } }, { v -> update { it.copy(aiPace = v) } }, Modifier.flushStart()) }
+                if (!g.state.solo) {
+                    Labelled("Takes its seat's turns by itself") { Toggle(d.aiPlays, { v -> update { it.copy(aiPlays = v) } }, Modifier.flushStart(), name = "Takes its seat's turns by itself") }
+                    if (d.aiPlayer != DuelPrefs.SEARCH) {
+                        Labelled("May move your cards too") {
+                            Toggle(d.aiBothSeats, { v -> update { it.copy(aiBothSeats = v) } }, Modifier.flushStart(), name = "May move your cards too")
+                            Words(if (d.aiBothSeats) "${h.ai.name} may move either seat's cards, when you ask it to." else "${h.ai.name} moves only its own seat's cards; on your turn it asks you to move the phase on.", quiet = true)
+                        }
+                        Labelled("Responds by itself") {
+                            Toggle(d.aiTriggers, { v -> update { it.copy(aiTriggers = v) } }, Modifier.flushStart(), name = "Responds by itself")
+                            Words(if (d.aiTriggers) "${h.ai.name} leaves watches for what its hand could answer — a Summon, an activation, leaving a phase — and the table wakes it on those alone; your move waits for its answer."
+                            else "${h.ai.name} reads the table only when you cue it.", quiet = true)
+                        }
+                    }
+                    // Behind Thinking, as in the log: what Ai waits for tells what it holds (1.0.85).
+                    val live = DuelTriggers.alive(duels.watches, g?.state?.turn ?: 0)
+                    if (d.aiTriggers && d.aiThinking && live.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Words("Watching for ${com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers.kindsWords(live).lowercase()}", Modifier.weight(1f))
+                            Action("Clear", { duels.unwatch(null) })
+                        }
+                    }
+                }
+                if (d.aiPlayer == DuelPrefs.SEARCH) Action("Play this turn, Search", { duels.combosOpen = false; h.searchSeat.poke(force = true) }, Modifier.flushStart(), primary = true)
+                else Action("Play this turn, ${h.ai.name}", { duels.combosOpen = false; askAiToPlay(h) }, Modifier.flushStart(), primary = true)
+                Space()
             }
-            if (d.aiPlayer == DuelPrefs.SEARCH) MuButton("Play this turn, Search", { duels.combosOpen = false; h.searchSeat.poke(force = true) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-            else MuButton("Play this turn, ${h.ai.name}", { duels.combosOpen = false; askAiToPlay(h) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-            HRule()
-        }
-        // The table draws for each turn (1.0.86; the draw alone from 1.0.93): a table setting, here beside Ai because it decides
-        // who draws for Ai.
-        FieldLabel("Turns")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuSwitch(d.autoDraw, { v -> update { it.copy(autoDraw = v) } })
-            Small("Draw for each turn's player", color = c.ink)
-        }
-        Help(
-            if (d.autoDraw) {
-                "After End Turn the table draws one card for the next player — never on the first turn — and the turn waits in the " +
-                    "Draw Phase: move on (N) through the Standby Phase to Main Phase 1 yourself." +
-                    if (neue.prefs.ai.enabled) " A response ${h.ai.name} is watching for in the Draw Phase pauses the draw until ${h.ai.name} has answered." else ""
+            // The table draws for each turn (1.0.86; the draw alone from 1.0.93): a table setting, here beside Ai because it decides
+            // who draws for Ai.
+            Words("Turns", medium = true)
+            Labelled("Draw for each turn's player") {
+                Toggle(d.autoDraw, { v -> update { it.copy(autoDraw = v) } }, Modifier.flushStart(), name = "Draw for each turn's player")
+                Words(if (d.autoDraw) {
+                    "After End Turn the table draws one card for the next player — never on the first turn — and the turn waits in the " +
+                        "Draw Phase: move on (N) through the Standby Phase to Main Phase 1 yourself." +
+                        if (neue.prefs.ai.enabled) " A response ${h.ai.name} is watching for in the Draw Phase pauses the draw until ${h.ai.name} has answered." else ""
+                } else {
+                    "Each turn starts in the Draw Phase with nothing drawn: draw (D) and move on (N) yourself."
+                }, quiet = true)
+            }
+            Space()
+            Words("Combos", medium = true)
+            if (deckId == null) {
+                Words("Combos are kept with a deck from the library: start a duel with a saved deck to keep one.", quiet = true)
             } else {
-                "Each turn starts in the Draw Phase with nothing drawn: draw (D) and move on (N) yourself."
-            },
-        )
-        HRule()
-        FieldLabel("Combos")
-        if (deckId == null) {
-            Help("Combos are kept with a deck from the library: start a duel with a saved deck to keep one.")
-        } else {
-            if (book.combos.isEmpty()) Help("None kept for this deck yet. Play a line, then record it here — it plays again against any shuffle.")
-            book.combos.forEach { combo ->
-                val missing = g?.let { ComboRunner.missing(it.state, seat, combo, duels.catalog) }.orEmpty()
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        RowText(combo.name, color = c.ink)
-                        Small(
-                            "${combo.steps.size} steps · needs ${combo.needs.joinToString().ifBlank { "nothing" }}" +
-                                if (missing.isNotEmpty()) " · not in hand: ${missing.joinToString()}" else "",
-                            color = c.ink45, maxLines = 2,
-                        )
+                if (book.combos.isEmpty()) Words("None kept for this deck yet. Play a line, then record it here — it plays again against any shuffle.", quiet = true)
+                // The kept lines a row each, together (no rule between): a list is one part.
+                if (book.combos.isNotEmpty()) Column { book.combos.forEach { combo ->
+                    val missing = g?.let { ComboRunner.missing(it.state, seat, combo, duels.catalog) }.orEmpty()
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Words(combo.name)
+                            Words("${combo.steps.size} steps · needs ${combo.needs.joinToString().ifBlank { "nothing" }}" +
+                                    if (missing.isNotEmpty()) " · not in hand: ${missing.joinToString()}" else "", quiet = true, maxLines = 2)
+                        }
+                        Action("Run", {
+                            duels.combosOpen = false
+                            scope.launch { neue.note = Note("${combo.name}: ${duels.playOut(combo.steps, seat, d.aiPace.toLong().coerceAtLeast(250)).text.lineSequence().first()}") }
+                        }, enabled = g != null && missing.isEmpty() && !duels.playing, reason = if (missing.isNotEmpty()) "Not in hand: ${missing.joinToString()}" else null)
+                        // Phase D step 2: the person's go for the cards this line uses.
+                        ComboWriteButton(h, combo, deckId) { duels.combosOpen = false }
+                        Action("Delete", {
+                            scope.launch {
+                                val next = book.copy(combos = book.combos - combo)
+                                duels.saveCombos(deckId, next)
+                                book = next
+                            }
+                        })
                     }
-                    MuButton("Run", {
-                        duels.combosOpen = false
-                        scope.launch { neue.note = Note("${combo.name}: ${duels.playOut(combo.steps, seat, d.aiPace.toLong().coerceAtLeast(250)).text.lineSequence().first()}") }
-                    }, size = BtnSize.SM, enabled = g != null && missing.isEmpty() && !duels.playing, reason = if (missing.isNotEmpty()) "Not in hand: ${missing.joinToString()}" else null)
-                    // Phase D step 2: the person's go for the cards this line uses.
-                    ComboWriteButton(h, combo, deckId) { duels.combosOpen = false }
-                    MuButton("Delete", {
-                        scope.launch {
-                            val next = book.copy(combos = book.combos - combo)
-                            duels.saveCombos(deckId, next)
-                            book = next
-                        }
-                    }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-                }
-                HRule()
-            }
-            if (g != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MuInput(name, { name = it }, Modifier.weight(1f), placeholder = "Name the line played this turn", dense = true)
-                    MuButton("Record this turn", {
-                        // From the start of this turn (the last End Turn), past its draw and phases (1.0.86), the bottom seat's own moves.
-                        val turnFrom = g.entries.subList(0, g.cursor).indexOfLast { it.action == DuelAction.EndTurn }.let { if (it < 0) g.floor else it + 1 }
-                        val from = TurnStart.afterOpening(g.entries, turnFrom, g.cursor)
-                        val start = g.stateAt(from)
-                        val span = g.entries.subList(from, g.cursor).filter { it.seat == seat }
-                        val steps = ComboRecorder.steps(start, span, duels.catalog, seat, g.header.seed)
-                        if (steps.isEmpty()) { neue.note = Note("Nothing played this turn to record."); return@MuButton }
-                        val combo = Combo("c${System.currentTimeMillis()}", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
-                        scope.launch {
-                            val next = book.copy(combos = book.combos + combo)
-                            duels.saveCombos(deckId, next)
-                            book = next
-                            name = ""
-                            neue.note = Note("Kept “${combo.name}”: ${steps.size} steps")
-                        }
-                    }, size = BtnSize.SM)
+                } }
+                if (g != null) {
+                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                        Field(name, { name = it }, Modifier.weight(1f), label = "A line of this turn's", placeholder = "Its name")
+                        Action("Record this turn", {
+                            // From the start of this turn (the last End Turn), past its draw and phases (1.0.86), the bottom seat's own moves.
+                            val turnFrom = g.entries.subList(0, g.cursor).indexOfLast { it.action == DuelAction.EndTurn }.let { if (it < 0) g.floor else it + 1 }
+                            val from = TurnStart.afterOpening(g.entries, turnFrom, g.cursor)
+                            val start = g.stateAt(from)
+                            val span = g.entries.subList(from, g.cursor).filter { it.seat == seat }
+                            val steps = ComboRecorder.steps(start, span, duels.catalog, seat, g.header.seed)
+                            if (steps.isEmpty()) { neue.note = Note("Nothing played this turn to record."); return@Action }
+                            val combo = Combo("c${System.currentTimeMillis()}", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
+                            scope.launch {
+                                val next = book.copy(combos = book.combos + combo)
+                                duels.saveCombos(deckId, next)
+                                book = next
+                                name = ""
+                                neue.note = Note("Kept “${combo.name}”: ${steps.size} steps")
+                            }
+                        })
+                    }
                 }
             }
         }

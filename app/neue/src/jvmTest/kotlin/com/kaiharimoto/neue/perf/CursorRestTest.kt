@@ -14,7 +14,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.cursor.CursorLayer
-import com.kaiharimoto.neue.cursor.FamilyCursor
+import com.kaiharimoto.neue.cursor.NeueCursor
 import com.kaiharimoto.neue.cursor.LocalCursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import kotlinx.coroutines.Dispatchers
@@ -25,10 +25,10 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * The family cursor asks for frames only while it is drawn moving (kai's PC on 1.2.20: every vsync of a 240 Hz display for
- * half an hour with nobody there, and every frame minimised). Its snap and caption settle only as it draws, and it draws
- * nothing once the pointer has left the window: a pointer that left in the middle of a snap kept its frame clock running
- * until it came back. Frames are counted as a 240 Hz display draws them.
+ * The cursor asks for frames only while it is drawn moving (kai's PC on 1.2.20: the family cursor drew every vsync of a 240 Hz
+ * display for half an hour with nobody there, and every frame minimised, because a snap the pointer left the window in the
+ * middle of kept its frame clock running). Neue UI's triangle (`NeueCursor`, CURSOR.md) has no snap and no clock of its own:
+ * a move draws it, and nothing else does. Held the same way, frames counted as a 240 Hz display draws them.
  */
 class CursorRestTest {
     /** Frames the scene asks for over [ms] real milliseconds on a 240 Hz grid (at most one a vsync, when asked). */
@@ -50,7 +50,7 @@ class CursorRestTest {
     }
 
     /** Two targets side by side, the cursor's layer over them, and the window's watcher reporting to the cursor. */
-    private fun scene(cursor: FamilyCursor, context: kotlin.coroutines.CoroutineContext) =
+    private fun scene(cursor: NeueCursor, context: kotlin.coroutines.CoroutineContext) =
         ImageComposeScene(320, 120, Density(1f), coroutineContext = context) {
             CompositionLocalProvider(LocalCursor provides cursor) {
                 Box(
@@ -72,7 +72,7 @@ class CursorRestTest {
 
     @Test
     fun aPointerThatLeavesMidSnapLeavesNothingAsking() = runBlocking(Dispatchers.Swing) {
-        val cursor = FamilyCursor()
+        val cursor = NeueCursor()
         val clock = longArrayOf(0L)
         val scene = scene(cursor, coroutineContext)
         try {
@@ -93,8 +93,8 @@ class CursorRestTest {
     }
 
     @Test
-    fun aSnapInTheWindowStillPlaysAndThenRests() = runBlocking(Dispatchers.Swing) {
-        val cursor = FamilyCursor()
+    fun aMoveInTheWindowDrawsAndThenRests() = runBlocking(Dispatchers.Swing) {
+        val cursor = NeueCursor()
         val clock = longArrayOf(0L)
         val scene = scene(cursor, coroutineContext)
         try {
@@ -102,12 +102,12 @@ class CursorRestTest {
             scene.sendPointerEvent(PointerEventType.Move, Offset(70f, 55f))
             frames(scene, clock, 500)
             scene.sendPointerEvent(PointerEventType.Move, Offset(230f, 55f))
-            // The snap is 180 ms and the caption's fade 120: a 240 Hz display draws about 45 frames of it, then none.
-            val snap = frames(scene, clock, 400)
+            // The triangle moves to the other target and its caption changes at once (no snap, CURSOR.md): a frame or two.
+            val move = frames(scene, clock, 400)
             val after = frames(scene, clock, 1_000)
-            println("CURSOR REST: the snap drew $snap frames in 0.4 s, then $after in the next second (240 Hz)")
-            assertTrue(snap >= 20, "the snap no longer plays: $snap frames in 0.4 s at 240 Hz")
-            assertTrue(after <= 4, "the cursor kept asking after its snap: $after frames in a second at 240 Hz")
+            println("CURSOR REST: the move drew $move frames in 0.4 s, then $after in the next second (240 Hz)")
+            assertTrue(move >= 1, "the move drew nothing: the cursor did not follow the pointer")
+            assertTrue(after <= 4, "the cursor kept asking after the move: $after frames in a second at 240 Hz")
         } finally {
             scene.close()
         }

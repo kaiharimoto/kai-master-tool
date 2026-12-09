@@ -17,15 +17,12 @@ import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 
 /**
  * A connection's model, chosen (kai, 2026-12: "It's not clear which models I'm using, and I can't choose fable 5.2 as my
@@ -35,7 +32,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun ModelPicker(ai: AiState, connection: AiConnection, small: Boolean = false, label: String = "Model") {
-    val c = Mu.colors
     val provider = Providers.byId(connection.provider) ?: return
     var models by remember(connection.id) { mutableStateOf(provider.presetModels.filter { it.isNotBlank() }) }
     var listing by remember(connection.id) { mutableStateOf(false) }
@@ -48,24 +44,25 @@ fun ModelPicker(ai: AiState, connection: AiConnection, small: Boolean = false, l
     }
     var typed by remember(connection.id) { mutableStateOf(connection.model) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FieldLabel(label, hint = if (listing) "asking ${provider.label}…" else "${provider.label}${if (models.isNotEmpty()) " · ${models.size} offered" else ""}")
+        // The label above, where it is asked and how many are offered after it (NEUE-UI §6.11, §6.12).
+        Label("$label · " + if (listing) "asking ${provider.label}…" else "${provider.label}${if (models.isNotEmpty()) " · ${models.size} offered" else ""}")
         if (models.isNotEmpty()) {
             val options = listOf("") + models.let { l -> if (connection.model.isNotBlank() && connection.model !in l) l + connection.model else l }
-            MuSelect(connection.model, options, { ModelNames.label(it, connection.provider) }, { m ->
+            Choice.menu(connection.model, options, { ModelNames.label(it, connection.provider) }, { m ->
                 typed = m
                 ai.tweak(connection.id) { it.copy(model = m) }
-            }, Modifier.fillMaxWidth(), small = small)
+            }, Modifier.fillMaxWidth(), name = "model")
         }
-        MuInput(typed, { typed = it.trim() }, Modifier.fillMaxWidth(), placeholder = "Or type a model's id", mono = true, dense = true, onSubmit = {
+        Field(typed, { typed = it.trim() }, Modifier.fillMaxWidth(), placeholder = "Or type a model's id", dense = true, onSubmit = {
             ai.tweak(connection.id) { it.copy(model = typed) }
         })
         if (typed != connection.model) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("Use ${typed.ifBlank { "the default" }}", { ai.tweak(connection.id) { it.copy(model = typed) } }, variant = BtnVariant.SECONDARY, size = if (small) BtnSize.SM else BtnSize.MD)
-                Small("Enter does the same.", color = c.ink45)
+                Action("Use ${typed.ifBlank { "the default" }}", { ai.tweak(connection.id) { it.copy(model = typed) } }, Modifier.flushStart())
+                Words("Enter does the same.", quiet = true)
             }
         }
-        Help(ModelNames.defaultMeans(connection.provider))
-        ModelNames.note(connection.provider)?.let { Help(it) }
+        Words(ModelNames.defaultMeans(connection.provider), quiet = true)
+        ModelNames.note(connection.provider)?.let { Words(it, quiet = true) }
     }
 }

@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.world
 
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,11 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,12 +48,14 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,6 +64,7 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.EngineLayout
 import com.kaiharimoto.mastertool.core.ai.text.ChatChart
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
+import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
 import com.kaiharimoto.mastertool.core.world.Board
 import com.kaiharimoto.mastertool.core.world.BoardKind
 import com.kaiharimoto.mastertool.core.world.GraphLayout
@@ -71,30 +77,22 @@ import com.kaiharimoto.neue.ai.ChatCard
 import com.kaiharimoto.neue.ai.MarkdownBlock
 import com.kaiharimoto.neue.ai.cardNamed
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.world.type.Body
-import com.kaiharimoto.neue.world.type.WorldType
-import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalKeepCase
-import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.platform.decodePicture
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.world.type.WorldType
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sqrt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * What Ai pins to a world's boards, drawn (1.0.97). This file is allowed colour, on kai's word — "ink, with colour as
@@ -135,7 +133,7 @@ internal fun BoardBody(h: NeueHolders, board: Board, worldId: String, modifier: 
     Box(modifier) {
         when (board.type) {
             null -> Box(Modifier.fillMaxSize().padding(12.dp)) {
-                Small("Made by a newer version of the app: update to see this board.", color = Mu.colors.ink70)
+                Small("Made by a newer version of the app: update to see this board.", color = Nu.colors.ink)
             }
             BoardKind.CHART -> WorldChart.parse(board.payload).fold(
                 { chart ->
@@ -164,8 +162,8 @@ internal fun BoardBody(h: NeueHolders, board: Board, worldId: String, modifier: 
 @Composable
 private fun Unreadable(e: Throwable) {
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Micro("Could not draw this board", color = Mu.colors.ink)
-        Small(e.message ?: e.toString(), color = Mu.colors.ink70)
+        Micro("Could not draw this board", color = Nu.colors.ink)
+        Small(e.message ?: e.toString(), color = Nu.colors.ink)
     }
 }
 
@@ -194,7 +192,7 @@ private fun ImagePaint(file: File) {
     val b = bitmap
     when {
         b != null -> Image(b, contentDescription = file.name, modifier = Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit)
-        missing -> Box(Modifier.fillMaxSize().padding(12.dp)) { Small("No picture at ${file.name}: the run that saved it may have failed.", color = Mu.colors.ink70) }
+        missing -> Box(Modifier.fillMaxSize().padding(12.dp)) { Small("No picture at ${file.name}: the run that saved it may have failed.", color = Nu.colors.ink) }
     }
 }
 
@@ -202,16 +200,16 @@ private fun ImagePaint(file: File) {
 
 @Composable
 private fun StatPaint(stat: WorldStat) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // The display size where the board has room, a step down where it does not.
-            val style = if (maxWidth > 260.dp && stat.value.length <= 8) MuType.displayXl(f) else MuType.display(f)
-            MuText(stat.value, style = style, color = c.ink, maxLines = 1)
+            val style = if (maxWidth > 260.dp && stat.value.length <= 8) NuType.title(f) else NuType.title(f)
+            NuText(stat.value, style = style, color = c.ink, maxLines = 1)
         }
-        if (stat.label.isNotBlank()) MuText(stat.label, style = MuType.h2(f), color = c.ink, maxLines = 2)
-        if (stat.detail.isNotBlank()) Small(stat.detail, color = c.ink70, maxLines = 4)
+        if (stat.label.isNotBlank()) NuText(stat.label, style = NuType.title(f), color = c.ink, maxLines = 2)
+        if (stat.detail.isNotBlank()) Small(stat.detail, color = c.ink, maxLines = 4)
     }
 }
 
@@ -225,10 +223,10 @@ private fun StatPaint(stat: WorldStat) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BarsPaint(h: NeueHolders, chart: ChatChart.Chart) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val measurer = rememberTextMeasurer()
-    val label = WorldType.data(f).copy(color = c.ink70)
+    val label = WorldType.data(f).copy(color = c.ink)
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (chart.series.size > 1 || chart.series.firstOrNull()?.name?.isNotBlank() == true) Legend(chart.series.map { it.name })
         when {
@@ -259,7 +257,7 @@ private fun Legend(names: List<String>) {
         names.forEachIndexed { i, name ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.size(10.dp).background(series(i)))
-                Body(name.ifBlank { "Series ${i + 1}" }, color = Mu.colors.ink, maxLines = 1)
+                Body(name.ifBlank { "Series ${i + 1}" }, color = Nu.colors.ink, maxLines = 1)
             }
         }
     }
@@ -345,8 +343,8 @@ private fun DrawScope.verticalBars(chart: ChatChart.Chart, grid: Color, paper: C
  */
 @Composable
 private fun HorizontalBars(h: NeueHolders, chart: ChatChart.Chart, label: TextStyle, measurer: TextMeasurer, modifier: Modifier) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val name = WorldType.body(f, LocalPhone.current)
     val words = remember(chart) { chart.series.map { ChatChart.labels(it.values, chart.unit) } }
     BoxWithConstraints(modifier) {
@@ -362,7 +360,7 @@ private fun HorizontalBars(h: NeueHolders, chart: ChatChart.Chart, label: TextSt
                             CardChip(h, n, CHIP)
                             Box(Modifier.width(8.dp))
                         }
-                        MuText(n, style = name, color = c.ink, maxLines = 2)
+                        NuText(n, style = name, color = c.ink, maxLines = 2)
                     }
                 }
             }
@@ -419,10 +417,10 @@ private fun axis(lo: Double, hi: Double, count: Int = 5): List<Double> {
 
 @Composable
 private fun ScatterPaint(chart: WorldChart.Scatter) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val measurer = rememberTextMeasurer()
-    val label = WorldType.data(f).copy(color = c.ink70)
+    val label = WorldType.data(f).copy(color = c.ink)
     val xs = remember(chart) { chart.series.flatMap { s -> s.points.map { it.x } } }
     val ys = remember(chart) { chart.series.flatMap { s -> s.points.map { it.y } } }
     val xTicks = remember(chart) { axis(xs.min(), xs.max()) }
@@ -481,13 +479,13 @@ private fun ScatterPaint(chart: WorldChart.Scatter) {
 
 @Composable
 private fun HeatmapPaint(map: WorldChart.Heatmap) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val measurer = rememberTextMeasurer()
-    val label = WorldType.data(f).copy(color = c.ink70)
+    val label = WorldType.data(f).copy(color = c.ink)
     val lo = map.min
     val hi = map.max
-    val ink = c.isInk
+    val ink = c.look != NuLook.LIGHT
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Canvas(Modifier.fillMaxWidth().weight(1f)) {
             val rowW = (map.rows.maxOf { measurer.measure(it, label, maxLines = 1).size.width } + 8.dp.toPx()).coerceAtMost(size.width * 0.32f)
@@ -522,11 +520,11 @@ private fun HeatmapPaint(map: WorldChart.Heatmap) {
         }
         // The scale, in five steps from the smallest number to the largest.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Mono(ChatChart.label(lo, map.unit), color = c.ink70)
+            Mono(ChatChart.label(lo, map.unit), color = c.ink)
             Row {
                 (0..4).forEach { k -> Box(Modifier.size(width = 18.dp, height = 10.dp).background(shade(k / 4f, ink))) }
             }
-            Mono(ChatChart.label(hi, map.unit), color = c.ink70)
+            Mono(ChatChart.label(hi, map.unit), color = c.ink)
         }
     }
 }
@@ -566,10 +564,10 @@ private fun GraphPaint(h: NeueHolders, graph: WorldGraph) {
  */
 @Composable
 private fun Web(h: NeueHolders, graph: WorldGraph, colours: Map<String, Color>, at: (String) -> Offset, tile: Dp, hubs: Set<String> = emptySet()) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val measurer = rememberTextMeasurer()
-    val verb = WorldType.data(f).copy(color = c.ink70)
+    val verb = WorldType.data(f).copy(color = c.ink)
     val index = h.builder.index
     val cards = remember(graph, index.size) { graph.nodes.associate { n -> n.id to (if (n.card) cardNamed(h.ai, n.label) else null) } }
     val tileH = tile / CARD_RATIO
@@ -593,8 +591,8 @@ private fun Web(h: NeueHolders, graph: WorldGraph, colours: Map<String, Color>, 
                 val end = to - u * b.reach.dp.toPx()
                 if ((end - start).getDistance() < 2f) return@forEach
                 val weight = (1f + (e.weight.toFloat() - 1f).coerceIn(0f, 3f)).dp.toPx()
-                drawLine(c.ink45, start, end, weight)
-                arrow(end, u, c.ink45)
+                drawLine(c.quiet, start, end, weight)
+                arrow(end, u, c.quiet)
                 if (e.label.isNotBlank()) {
                     val tl = measurer.measure(e.label, verb, maxLines = 1, constraints = Constraints(maxWidth = 120.dp.roundToPx()))
                     val mid = (start + end) / 2f
@@ -622,16 +620,16 @@ private fun Web(h: NeueHolders, graph: WorldGraph, colours: Map<String, Color>, 
 /** A node with no art: its label in a box, its group's colour down its left edge. */
 @Composable
 private fun NodeLabel(text: String, colour: Color?, hub: Boolean, widest: Dp) {
-    val c = Mu.colors
+    val c = Nu.colors
     Row(
         Modifier.widthIn(max = widest).height(IntrinsicSize.Min).background(c.paper).border(if (hub) 2.dp else 1.dp, c.ink),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (colour != null) Box(Modifier.width(4.dp).fillMaxHeight().background(colour))
-        MuText(
+        NuText(
             text,
             Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            style = WorldType.label(LocalMuFonts.current, LocalPhone.current).copy(fontWeight = if (hub) FontWeight.Bold else FontWeight.Medium),
+            style = WorldType.label(LocalNuFonts.current, LocalPhone.current).copy(fontWeight = if (hub) FontWeight.Bold else FontWeight.Medium),
             color = c.ink,
             maxLines = 2,
         )
@@ -706,8 +704,8 @@ private val NUMERIC = Regex("^[−+-]?[\\d.,]+\\s*%?$")
  */
 @Composable
 private fun TablePaint(h: NeueHolders, table: WorldTable) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val phone = LocalPhone.current
     val head = WorldType.micro(f)
     val body = WorldType.body(f, phone)
@@ -727,11 +725,11 @@ private fun TablePaint(h: NeueHolders, table: WorldTable) {
         Column(Modifier.fillMaxSize().horizontalScroll(scroll)) {
             Row(Modifier.background(c.ink06).padding(vertical = 7.dp)) {
                 table.columns.forEachIndexed { col, name ->
-                    MuText(
+                    NuText(
                         MicroCaps.of(name, LocalKeepCase.current),
                         Modifier.width(widths[col]).padding(horizontal = 8.dp),
                         style = head.copy(textAlign = if (numeric[col]) TextAlign.End else TextAlign.Start),
-                        color = c.ink70,
+                        color = c.ink,
                         maxLines = 1,
                     )
                 }
@@ -749,14 +747,14 @@ private fun TablePaint(h: NeueHolders, table: WorldTable) {
                                 Row(Modifier.width(widths[col]).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     CardChip(h, cell, CHIP)
                                     Box(Modifier.width(8.dp))
-                                    MuText(cell, style = body, color = c.ink, maxLines = 2)
+                                    NuText(cell, style = body, color = c.ink, maxLines = 2)
                                 }
                             } else {
-                                MuText(
+                                NuText(
                                     cell,
                                     Modifier.width(widths[col]).padding(horizontal = 8.dp),
                                     style = (if (numeric[col]) mono else body).copy(textAlign = if (numeric[col]) TextAlign.End else TextAlign.Start),
-                                    color = if (col == 0) c.ink else c.ink70,
+                                    color = if (col == 0) c.ink else c.ink,
                                     maxLines = 2,
                                 )
                             }
@@ -768,3 +766,38 @@ private fun TablePaint(h: NeueHolders, table: WorldTable) {
         }
     }
 }
+
+/*
+ * The words the World's paint sets (NEUE-UI §11: Ai's computer, drawn as a picture of one): a board's notes, ticks and
+ * table cells here, and the avatar's plate in `desk/DeskAvatar.kt`, in the World's own tiers ([WorldType]). They live in
+ * the paint's own file, since content alone draws them.
+ * Content keeps its look, so these keep theirs. The World's chrome — the windows' bars, the taskbar, the launcher, every
+ * app's own rows — sets its words with Neue UI's kit (Words, Label, Title) and never these.
+ */
+
+/** Body: prose, a row's words, a table's cell. Ink by default. */
+@Composable
+internal fun Body(text: String, modifier: Modifier = Modifier, color: Color = Nu.colors.ink, maxLines: Int = Int.MAX_VALUE, align: TextAlign? = null) =
+    NuText(text, modifier, WorldType.body(LocalNuFonts.current, LocalPhone.current), color, maxLines, align)
+
+/** Label: the line under a row — a source, a hint, a count. Ink-70 by default: read, but after the row. */
+@Composable
+internal fun Small(text: String, modifier: Modifier = Modifier, color: Color = Nu.colors.ink, maxLines: Int = Int.MAX_VALUE) =
+    NuText(text, modifier, WorldType.label(LocalNuFonts.current, LocalPhone.current), color, maxLines)
+
+/** A hint, an empty state's words: the label tier (the kit's 11 sp help text is below the World's floor). */
+@Composable
+internal fun Help(text: String, modifier: Modifier = Modifier, color: Color = Nu.colors.ink, maxLines: Int = Int.MAX_VALUE) =
+    NuText(text, modifier, WorldType.label(LocalNuFonts.current, LocalPhone.current), color, maxLines)
+
+/** A number in data, an address: [data] is the chart's tier, for ticks beside their marks. */
+@Composable
+internal fun Mono(text: String, modifier: Modifier = Modifier, color: Color = Nu.colors.ink, data: Boolean = false, align: TextAlign? = null, maxLines: Int = 1) {
+    val f = LocalNuFonts.current
+    NuText(text, modifier, if (data) WorldType.data(f) else WorldType.mono(f, LocalPhone.current), color, maxLines, align)
+}
+
+/** A board's kind or a column's head, in the paint's small capitals. Never a sentence, never a file's name. */
+@Composable
+internal fun Micro(text: String, modifier: Modifier = Modifier, color: Color = Nu.colors.ink, maxLines: Int = 1, align: TextAlign? = null) =
+    NuText(MicroCaps.of(text, LocalKeepCase.current), modifier, WorldType.micro(LocalNuFonts.current), color, maxLines, align)

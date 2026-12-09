@@ -1,10 +1,5 @@
 package com.kaiharimoto.neue.world.system
 
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.background
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,11 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.world.WorldEvent
 import com.kaiharimoto.mastertool.core.world.WorldPaths
 import com.kaiharimoto.mastertool.core.world.apps.AppPaths
@@ -37,23 +30,15 @@ import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.world.desk.BarAction
 import com.kaiharimoto.neue.world.desk.DeskDialog
 import com.kaiharimoto.neue.world.desk.deskPointer
 
@@ -61,6 +46,7 @@ import com.kaiharimoto.neue.world.desk.deskPointer
  * Files (`docs/world/DESKTOP.md` §3, `Alt 1`): the world's tree, `files/` and `apps/` as two roots. A click picks a
  * file, a double-click (a finger's tap) opens it — code and text in the Editor, markdown, pictures, CSV and JSON as pages
  * in the Browser. Right-click (a held finger): Open, Open as page, Run, Rename, Delete (confirmed). New file in its bar.
+ * Names are words (NEUE-UI §3): the file picked in Medium, a folder's name in quiet Label over its files.
  */
 
 /** One row of the tree: a root or folder heading, a file, or an app's code. */
@@ -85,7 +71,7 @@ internal fun tree(files: List<String>): List<TreeRow> = buildList {
 internal fun RowScope.FilesTools(h: NeueHolders) {
     if (h.world.open != null) {
         Tip("A new file in this world") {
-            IconButton(Icons.Plus, { h.world.desk.dialog = DeskDialog.NewFile }, size = 24.dp, label = "New file")
+            BarAction("New file", { h.world.desk.dialog = DeskDialog.NewFile }, opens = true)
         }
     }
 }
@@ -110,14 +96,14 @@ internal fun FilesApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
     var picked by remember(world.open?.id) { mutableStateOf<String?>(null) }
     Box(modifier) {
         if (world.open == null) {
-            Help("No world is open.", Modifier.padding(12.dp))
+            Words("No world is open.", Modifier.padding(12.dp), quiet = true)
         } else {
             val list = rememberLazyListState()
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(rows, key = { it.path }) { row ->
                     if (row.folder) {
                         Row(Modifier.fillMaxWidth().padding(start = (12 + row.depth * 12).dp, top = 8.dp, bottom = 2.dp)) {
-                            Micro(row.name + "/", color = Mu.colors.ink45)
+                            Label(row.name + "/", quiet = true)
                         }
                     } else {
                         FileRow(h, row, picked == row.path, phone) { picked = row.path }
@@ -125,7 +111,7 @@ internal fun FilesApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
                 }
             }
             ScrollbarFor(list)
-            if (world.files.isEmpty()) Help("No files yet.", Modifier.padding(start = 24.dp, top = 40.dp))
+            if (world.files.isEmpty()) Words("No files yet.", Modifier.padding(start = 24.dp, top = 40.dp), quiet = true)
         }
     }
 }
@@ -133,28 +119,18 @@ internal fun FilesApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
 @Composable
 private fun FileRow(h: NeueHolders, row: TreeRow, picked: Boolean, phone: Boolean, onPick: () -> Unit) {
     val world = h.world
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
     val at = remember { arrayOf(Offset.Zero) }
     val open = world.editorPath == row.path
     val touch = LocalTouchFirst.current
     fun openIt() {
         if (row.app != null) world.desk.open(AppRef.Made(row.app)) else openFile(h, row.path)
     }
-    val fill = when {
-        picked -> c.ink
-        hot -> c.ink06
-        else -> Color.Transparent
-    }
-    val ink = if (picked) c.paper else c.ink
+    // The file picked is in Medium (NEUE-UI §6.14); the row under the pointer is the cursor's to name.
     Row(
         Modifier
             .fillMaxWidth()
             .height(if (phone || touch) 40.dp else 28.dp)
             .onGloballyPositioned { at[0] = it.positionInWindow() }
-            .background(animatedColor(fill))
-            .hoverable(source)
             .cursorPointer(caption = if (picked) "Open" else "Select")
             .onContextMenu { local -> onPick(); h.neue.menu = MenuSpec(at[0] + local, menu(h, row)) }
             .deskPointer(
@@ -166,9 +142,9 @@ private fun FileRow(h: NeueHolders, row: TreeRow, picked: Boolean, phone: Boolea
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        MuText(row.name, Modifier.weight(1f), style = WorldType.mono(LocalMuFonts.current, LocalPhone.current), color = ink, maxLines = 1)
-        if (open && !picked) Mono("open", color = c.ink70, data = true)
-        WorldPaths.lang(row.path)?.let { Mono(it, color = if (picked) c.paper else c.ink70, data = true) }
+        Words(row.name, Modifier.weight(1f), medium = picked, maxLines = 1)
+        if (open && !picked) Label("open", quiet = true)
+        WorldPaths.lang(row.path)?.let { Label(it, quiet = true) }
     }
 }
 

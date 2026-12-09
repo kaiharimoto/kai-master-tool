@@ -5,8 +5,8 @@ This file guides Claude Code (claude.ai/code) when working with this repository.
 ## Quick Start
 
 **What this is:** kai's master tool — a Yu-Gi-Oh! deck building and tournament
-preparation tool. **The app is Neue Master Tool** (`app/neue/`), drawn in Master
-UI, shipping on Windows, macOS and Linux and — from v1.3.0 — as the Android APK
+preparation tool. **The app is Neue Master Tool** (`app/neue/`), drawn in Neue
+UI (`docs/neue-ui/NEUE-UI.md`), shipping on Windows, macOS and Linux and — from v1.3.0 — as the Android APK
 on landscape tablets, where it replaced the old tablet app in place, and from
 v1.3.5 on phones, upright or lying down. A proper
 Mac app is the port's next phase. **`docs/NEUE.md` is the
@@ -19,7 +19,7 @@ Kotlin Multiplatform + Compose Multiplatform. `app/README.md` has the modules.
   search and filters, layout solving, the keyboard and mouse tables, motion,
   Ai's harness in `core/ai`, and the classic play stage's geometry), all tested
   in commonTest
-- `app/table/` — **the duel table and what it draws with** (Master UI's theme and kit, the family cursor, the card
+- `app/table/` — **the duel table and what it draws with** (Neue UI's theme and kit, the triangle cursor, the card
   face and foil, `Duels` and the table's composables, `DuelPlayArea`), compiled for the desktop, Android **and the
   browser** (wasmJs) for the Lounge (`docs/LOUNGE.md`); packages kept as `com.kaiharimoto.neue.*`. What it reaches of
   the app goes through `TableHost` (Ai: `TableAi`; voice: `TableVoice`), files through `DuelStore`, the network
@@ -168,11 +168,12 @@ in-app updater installs from. Two hard-learned rules:
 How each feature below came to be, release by release, is `docs/HISTORY.md`; the rules stay here.
 
 `app/neue/` is **Neue Master Tool**, the deck builder for a mouse, a keyboard
-and a large display — and for a finger on a tablet — drawn in **Master UI** (`kaiharimoto/Master-UI`,
-`kit/MASTER-UI.md`): paper and ink, zero radius, no shadows, Inter, `01`
-numerals. **`docs/NEUE.md` is the authority.** The short version:
+and a large display — and for a finger on a tablet — drawn in **Neue UI** (2026-12, slices 1–8; `docs/neue-ui/NEUE-UI.md` is the
+look's authority, `NEUE.md` §2): paper and ink, zero radius, no shadows, no boxes, lines or icons in chrome,
+Instrument Sans in two weights and three sizes. Master UI is history (`docs/master-ui/`).
+**`docs/NEUE.md` is the authority.** The short version:
 
-- **It is built on `:core`, `:builder` and `:table` and nothing else.** `:table` is the duel table and Master UI's kit,
+- **It is built on `:core`, `:builder` and `:table` and nothing else.** `:table` is the duel table and Neue UI's kit,
   portable to the browser (the Lounge): nothing in it may lean on the JVM (`SharedPortabilityTest` reads it; the `web`
   CI job compiles it for wasmJs), and the law test reads it as it reads `neue/`. `:builder` is the
   slice of the old `:ui` that is not a look — `DeckBuilderState`,
@@ -180,14 +181,27 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   the card foil — moved with its `ui.*` packages intact. No Material, no
   `MasterToolPalette`. Its own data folder and its own settings document
   (`NeuePreferences`, key `neue.ui`).
-- **Master UI is enforced by a test**, `MasterUiLawTest`: a radius, a shadow, a
-  gradient, a colour literal, a Material import, weight 600 or a spring in
-  `neue/` fails CI. Read `MASTER-UI.md` before drawing anything there.
+- **Neue UI is enforced by a test**, `NeueUiLawTest` (`docs/neue-ui/NEUE-UI.md` §13), and it refuses (slice 8; the
+  counting ratchet is gone): chrome in `neue/`, `table/` and `guest/` keeps one family, two weights and three sizes, no
+  icons and no capitals, ink and quiet, its lines only in the files named for marks and its fills only on the kit's grounds;
+  and for every file, content's too, a radius, a shadow, a gradient, a colour literal, a Material import, weight 600 or a
+  spring fails CI. Read `NEUE-UI.md` before drawing anything there.
 - **Colour is allowed in exactly two places**, on kai's instruction: the foil
   on a card's face (`cards/Foil.kt`, `cards/Holo.kt` — the holographic shader
   kai chose from the Blender mockups) and the group markers the user draws on
   their deck (`cards/GroupMarkers.kt`). Card art keeps its colour as content, and so does the card back: kai's
   own artwork from the classic app, `composeResources/drawable/card_back.png` drawn as it is (1.0.88, `cards/CardBackArt.kt`).
+  **Content inside chrome's tree is named file by file** (the lead's ruling, 2026-12-08, `NeueUiLawTest.named`): each
+  file may break only the laws its drawing needs, says what it draws, and holds nothing else (`namedAllowancesAreExact`
+  fails an allowance it no longer needs). The charts are `shootout/ShootoutCharts.kt`, `mapper/MapperCharts.kt`,
+  `ai/ChartMarks.kt`, `ai/ScoreCharts.kt` and `duel/ReplayCharts.kt`. The pictures are `ai/EvalPictures.kt`,
+  `ai/reader/DrawingView.kt`, `shot/ShotDesigns.kt`, `qr/QrCode.kt` and `art/CropMarks.kt`. The PDFs' JetBrains Mono is in
+  `prep/DecklistPdf.kt`, `pages/GuideExport.kt` and `ai/AiDocs.kt`. The crash report is `CrashReport.kt` (held free of the
+  kit and the theme by `theCrashReportIsThemeFree`), the windows' icons are `WindowIcons.kt`, and the app's basic mark is
+  `shell/NeueMark.kt`. The marks on cards are `cards/CardMarks.kt` (a position's glyph and an empty zone too). The deck's
+  marks are `builder/Pieces.kt` (the landing ring and the drop bar too), a slide's editor marks are
+  `present/SlideMarks.kt`, and the presenting stage's ground is `present/paint/SlidePaint.kt`. New content goes in a file
+  named for it with an exact allowance, never into a page.
 - **Cards may move, and nothing else may.** kai asked for the deck to lean
   toward the pointer and for a carried card to tilt and lift; that is
   `core/motion/DeskLean.kt`, read inside each card's `graphicsLayer` from one
@@ -204,35 +218,34 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   primary** — it is why right-click did nothing for six releases;
   `CardPointer.awaitAnyDown` is the fix, and `tools/shoot.sh --neue --mouse=…`
   proves a gesture by the deck's counts. `NEUE.md` §4 has why.
-- **It uses the Master UI family cursor, "Crop caption"** — ported, because
-  `cursor.js` reads a DOM and Compose has none: `core/input/CropCaption.kt` (the
-  arithmetic, tested) and `neue/cursor/FamilyCursor.kt` (the drawing). Every
-  target declares its intent with `Modifier.cursor(…)`/`cursorPointer(…)` — the
-  kit's `data-cursor*` hooks as parameters — so **a new clickable needs one**,
+- **Its cursor is a triangle with a bare caption** (kai, 2026-12-07; it replaced Master UI's Crop caption):
+  `core/input/TriangleCursor.kt` (the arithmetic, tested) and `:table`'s `cursor/NeueCursor.kt` (the holder, each
+  platform's own pointer). Every
+  target declares its intent with `Modifier.cursor(…)`/`cursorPointer(…)` — so **a new clickable needs one**,
   with a verb caption where it shows no words, and a `reason` where it can be
   disabled for a reason that is not obvious. **Its `label` is also its
   screen-reader name** (I.3: the cursor node is a semantics node), and the kit's
   controls say their role (`muClickable(role = …)`, `toggleable`); `ScreenReaderTest`
-  holds the kit to it and `MasterUiLawTest` holds the ramp's contrast and refuses
+  holds the kit to it and `NeueUiLawTest` holds the ramp's contrast and refuses
   words in `ink25` or fainter. Menus open in the window's own
   layer (`AnchoredBox`), never a `Popup`, or they draw over the cursor.
-  `docs/master-ui/CURSOR.md` is the spec; `NEUE.md` §2d.
+  `docs/neue-ui/CURSOR.md` is the spec; `NEUE.md` §2d.
 - **Every pixel of chrome is a pixel off every card.** One 48px bar for the
   window and the builder together (search is on the rail), one row over the
-  main deck (the boxed Groups button, the name, the lens), and **no names or counts
+  main deck (Groups, the counts, the arrangement), and **no names or counts
   on the extra and side decks** (1.0.41, kai: players know them on sight, and both
   hold fifteen) — their room is the cards', and 28 dp of paper stays under the last
   section. Their counts stand on the main deck's row instead, one line of live counts
   with no range (kai, 2026-12-08: "Main 40 · Extra 15 · Side 15", `DeckCounts`; the longest
   form that fits, words always to a screen reader). A deck card is laid out at its fitted
   size and never squashed (`DeckAspectTest`). The corner is the page's numeral and name
-  alone, no logo; the app's icon is Ai's mark. On the builder the bar drops the wordmark, a legal deck is a ✓ (its words in
-  the tip; issues and notes counted) and Import, Export and Screenshot are icons, so the
-  deck's name has room. A selected card stands up out of the page, framed outside its
+  alone, no logo; the app's icon is Ai's mark. On the builder the bar drops the wordmark, a legal deck says so in words beside its
+  name ("Legal in TCG"; kai, 2026-12-08: words, never a tick; issues and notes counted) and Import,
+  Export and Picture are words (Neue UI: no icons in chrome), so the deck's name has room. A selected card stands up out of the page, framed outside its
   edge in paper and ink, above its neighbours. The wheel's notch is 5 %. The lens tabs are
   gone (1.0.42): As is, Fitted and Separate stand in their place over the main deck. The Groups panel stands beside the deck.
-  `NEUE.md` §3 has the budget. The ramp is darker than the kit's in both
-  themes, with a High contrast setting.
+  `NEUE.md` §3 has the budget. The looks are Light, Dark and Material (offered since
+  kai's word of 2026-12-09), each with a High contrast setting.
 - **Groups break the deck into pieces** (`GroupPieces`, 1.0.15): cards of one
   group that touch are a piece, flush inside and aligned across rows; each piece
   shifts as one rigid shape by whole gaps, so there is a gap between any two
@@ -462,7 +475,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   nothing) and `TouchMetrics` for chrome outside the deck. **A surface over the page blocks
   touches with `Modifier.keepsPresses()`, never by spending every move** — a finger always
   moves a little, and a scroll or button inside then gives up (1.1.36, the Keepsakes drawer;
-  `KeepsPressesTest`). **Every `MuDialog` is on Back's chain** (`Overlays.dialogs`, the Android red team, 2026-10,
+  `KeepsPressesTest`). **Every `NuDialog` is on Back's chain** (`Overlays.dialogs`, the Android red team, 2026-10,
   `NEUE.md` §1d): a dialog not built on it registers there too, or Back closes the page under it. **A phone lying down
   is a phone** (`LocalPhone`, not width, picks its layout), and a row that may not fit 360 dp wraps or scrolls.
 - **On a phone** (v1.3.5, `NEUE.md` §1c): `FormFactor` (smallest width under
@@ -471,7 +484,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   manifest `fullUser`); `PhoneBar` with its ⋯ overflow (`phoneMenu`) and the Update
   chip that never overflows; `TabBar` along the bottom; `TallBuilder` — deck on top
   (10×4 upright; `DeckLabels.stack`/`DeckFitter.phoneColumns` lying down), pool in a `PoolDock` with Cards and
-  Groups tabs; a tap opens the viewer (`viewSoon`). **`MuDialog` fits any window** and
+  Groups tabs; a tap opens the viewer (`viewSoon`). **`NuDialog` fits any window** and
   keeps its footer on screen — the phone could not reach Install before. Upright the
   deck is the decklist's 10×4 at full width (1.3.6, `naturalDeckHeight`, the dock gets
   the rest); the foil follows the phone's tilt (`TiltFilter`, `LocalTilt`, read in the
@@ -513,8 +526,8 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `FieldBuilder` clusters them into strategies by a rarity-weighted Jaccard — never a
   staple cut-off, which strips a popular deck of its own engine — and the
   `format-webs` skill builds a web from that on its own.
-  **Its name is never set in capitals** (`MicroCaps`, `LocalKeepCase`): "Ai", not "AI".
-  **Replies draw tables, ```chart blocks (`ChatChart`, drawn in ink by `ChartBlock`) and
+  **Its name is never set in capitals**: "Ai", not "AI" (Neue UI sets no capitals; `LocalKeepCase` and core's `MicroCaps` keep it so wherever words are cased).
+  **Replies draw tables, ```chart blocks (`ChatChart`, drawn by `ChartBlock` and its marks, `ChartMarks.kt`) and
   ```cards strips** (1.0.46). A CLI's output lines are never dropped (the old `trySend`
   buffer was the "typos"), and Claude Code's answer is committed from its snapshots.
   **Queued messages and the served model** (2026-12, `NEUE.md` §4k): the composer's send while Ai works queues (`AiState.submit`,
@@ -821,7 +834,7 @@ numerals. **`docs/NEUE.md` is the authority.** The short version:
   `Launcher.kt`, `WorldPhone` (one app at a time, a dock), `IconPaint` — and `neue/world/system/` the shell's own Files,
   Editor (Take over) and Terminal (`TerminalCommand`). **What runs inside a window is asked of `DeskApps`, the one seam**
   for the app host (Browser, Thoughts, Instruments, Library, Ai's apps). **Ai's avatar moves in `DeskAvatar.kt` alone**
-  (kai's waiver; `MasterUiLawTest.movementIsNamed` refuses animated offsets and translation anywhere else in
+  (kai's waiver; `NeueUiLawTest.movementIsNamed` refuses animated offsets and translation anywhere else in
   `neue/world/`): its pose a plain array read in `offset {}`/`graphicsLayer {}`, its loop only while unsettled, asleep the
   still `AiMark`. The desktop's arrows and Enter are `worldDeskKey`, never `DeskShortcuts`. `--world-desk=…`,
   `--world-avatar=…` photograph it. **It shows what it is doing, on itself** (`DESKTOP.md` §5.7): a plate of a sign and
@@ -1385,7 +1398,7 @@ The plan, phased, one shipped release per phase:
    for each desktop-only API — AWT clipboard and file dialogs, `onPointerEvent`,
    `TooltipArea`, the desktop scrollbar, the AWT cursor, `java.net.http`, Skia
    in the name masks, zen's blur and the screenshot, classpath fonts.
-   `MasterUiLawTest` scans every source set.
+   `NeueUiLawTest` scans every source set.
 4. **The Mac, faithfully** (1.0.21, done) — still unsigned, on kai's word: Apple
    silicon and Intel `.dmg`s, the native menu bar read off the tables
    (`DeskMenuBar`, with `ActionEcho` so an accelerator and the window never both

@@ -28,7 +28,7 @@ import com.kaiharimoto.neue.builder.IMMERSIVE_TOP
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.isPrimaryPress
 import com.kaiharimoto.neue.run
-import com.kaiharimoto.neue.theme.MuShell
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
  * The window's pointer watcher, lifted out of `Shell` as it was: the family cursor, waking from zen, deep zen's box
@@ -150,7 +150,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                 val typing = (state.textInputFocused && !neue.searchFocused) || (neue.page == Page.DUEL && h.textFocus.any)
                 // The index held out by the logo folds at a press outside it (1.0.89).
                 if (event.type == PointerEventType.Press && neue.railHeld && at != null &&
-                    at.x > (if (neue.touchFirst) MuShell.strip else MuShell.rail).toPx() && at.y > measured.top
+                    at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.top
                 ) {
                     neue.railHeld = false
                 }
@@ -164,7 +164,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                     x = if (gone) null else at?.x,
                     y = if (gone) null else at?.y,
                     height = size.height.toFloat(),
-                    railWidth = (if (neue.touchFirst) MuShell.strip else MuShell.rail).toPx(),
+                    railWidth = (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx(),
                     topHeight = measured.top.toFloat(),
                     bottomHeight = measured.bottom.toFloat(),
                     immersive = neue.immersive,
@@ -227,7 +227,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                             topStrip = IMMERSIVE_TOP.toPx(),
                             leftStrip = 32.dp.toPx(),
                             topHeight = measured.top.toFloat(),
-                            railWidth = MuShell.strip.toPx(),
+                            railWidth = NuGrid.strip.toPx(),
                             immersive = true,
                         )
                     }

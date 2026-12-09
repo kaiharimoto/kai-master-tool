@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.ai.reader
 
-import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.neue.ai.AiState
@@ -9,9 +7,9 @@ import com.kaiharimoto.neue.ai.askTune
 import com.kaiharimoto.neue.ai.writing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,52 +28,33 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import com.kaiharimoto.mastertool.core.ai.AiSession
-import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
-import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
-import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
-import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
-import com.kaiharimoto.mastertool.core.ai.report.book.Block
-import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
-import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
-import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
-import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
-import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
-import com.kaiharimoto.mastertool.core.ai.report.book.FirstMention
-import com.kaiharimoto.mastertool.core.ai.text.Inline
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -87,9 +66,28 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
+import com.kaiharimoto.mastertool.core.ai.report.book.BookFreshness
+import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMargin
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMark
+import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
+import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
+import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
+import com.kaiharimoto.mastertool.core.ai.report.book.FirstMention
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
+import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
@@ -98,41 +96,26 @@ import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.LocalCardLink
 import com.kaiharimoto.neue.ai.styled
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.VRule
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
-import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
-import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
-import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
-import androidx.compose.foundation.lazy.items
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.text.TextStyle
 
 /**
  * The reader's guide, read in the app (1.0.67; frame A since 2026-12, `docs/guide/FORMAT.md` §2, §8): the phone's grid
@@ -148,7 +131,6 @@ import androidx.compose.ui.text.TextStyle
 @Composable
 fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") margin: BookMargin = BookMargin.None) {
     val ai = h.ai
-    val c = Mu.colors
     val phone = LocalPhone.current
     val scope = rememberCoroutineScope()
     val version = ai.bookVersion
@@ -218,7 +200,8 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
 
     BoxWithConstraints(
         modifier
-            .background(c.paper)
+            // Its own page of paper over the app's (the pane's ground: a book is read on paper, NEUE-UI §11).
+            .hold()
             // The page under it hears nothing while it is up.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             // a note's field, and its Keep and Cancel, stay over the soft keyboard (the red team, 2026-10)
@@ -271,47 +254,40 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(Icons.X, { h.neue.reading = null }, label = "Close")
-                if (book != null) IconButton(Icons.PanelLeft, { contents = !contents }, toggled = contents, label = "Contents")
+                Glyph("×", { h.neue.reading = null }, label = "Close")
+                if (book != null) Action("Contents", { contents = !contents }, toggled = contents)
                 Column(Modifier.weight(1f)) {
-                    Micro(if (ai.writing && onBuilder) "${ai.name} is writing" else "Reader's guide", color = c.ink45)
-                    MuText(book?.title ?: h.builder.deckName, style = MuType.row(LocalMuFonts.current).copy(fontWeight = FontWeight.Medium), color = c.ink, maxLines = 1)
+                    Label(if (ai.writing && onBuilder) "${ai.name} is writing" else "Reader's guide", quiet = true)
+                    Words(book?.title ?: h.builder.deckName, medium = true, maxLines = 1)
                 }
                 if (book != null && book.chapters.isNotEmpty()) {
-                    Small("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", color = c.ink45)
+                    Words("${two(chapter + 1)}/${two(book.chapters.size)}".takeIf { chapter >= 0 } ?: "––/${two(book.chapters.size)}", quiet = true, maxLines = 1)
                 }
                 if (book != null && book.chapters.isNotEmpty()) {
-                    MuButton(
-                        if (suggesting) "Suggesting" else "Suggest",
-                        { h.neue.suggesting = !h.neue.suggesting },
-                        variant = if (suggesting) BtnVariant.SECONDARY else BtnVariant.GHOST,
-                        size = BtnSize.SM,
-                    )
+                    Action(if (suggesting) "Suggesting" else "Suggest", { h.neue.suggesting = !h.neue.suggesting }, toggled = suggesting)
                 }
                 if (book != null && !phone) Exports(h, deckId, book, deck)
                 if (!phone && !ai.writing && book != null && book.chapters.isNotEmpty()) {
-                    MuButton(
+                    Action(
                         if (book.isEmpty) "Write it" else "Update",
                         write,
-                        variant = BtnVariant.SECONDARY,
-                        size = BtnSize.SM,
                         enabled = onBuilder && ai.configured,
                         reason = if (!onBuilder) "Open the deck in the builder first" else "Set up ${ai.name} first",
                     )
                 }
             }
-            HRule(color = c.ink)
+            // Out of date: said in Medium under the bar, a line of its own (no wash, no rule).
             if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
             if (stale && !ai.writing) {
                 Row(
-                    Modifier.fillMaxWidth().background(c.ink06).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        staleWords.forEach { Small(it, color = c.ink) }
+                        staleWords.forEach { Words(it, medium = true) }
                     }
-                    if (onBuilder) MuButton("Update it", write, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    if (onBuilder) Action("Update it", write)
                 }
             }
             if (book == null || book.chapters.isEmpty()) {
@@ -382,7 +358,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                                         }
                                         if (row.unwritten && onBuilder) {
                                             Box(Modifier.padding(start = (f.grid.col(2) * z).dp, top = (3 * BookGrid.LINE * z).dp)) {
-                                                MuButton("Write it", write, variant = BtnVariant.SECONDARY, size = BtnSize.SM, arrow = true)
+                                                Action("Write it", write, Modifier.flushStart(), goes = true)
                                             }
                                         }
                                     }
@@ -398,7 +374,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
                         headOf?.let { ci ->
                             val head = remember(f, ci) { f.runningHead(ci + 1, f.book.chapters[ci].title, "") }
-                            Box(Modifier.fillMaxWidth().background(c.paper).padding(start = (f.grid.margin * z).dp, top = (f.grid.headLine * z).dp, bottom = (BookGrid.LINE * z).dp), contentAlignment = Alignment.TopStart) {
+                            Box(Modifier.fillMaxWidth().hold().padding(start = (f.grid.margin * z).dp, top = (f.grid.headLine * z).dp, bottom = (BookGrid.LINE * z).dp), contentAlignment = Alignment.TopStart) {
                                 DrawingView(head.drawing, z, cards)
                             }
                         }
@@ -409,23 +385,19 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         // A narrow window's contents: a drawer over the page, from the left.
         val f = railFlow
         if (book != null && f != null && contents && !wide) {
-            Box(Modifier.fillMaxSize().padding(top = 49.dp).background(c.ink.copy(alpha = 0.12f)).muClickable { contents = false })
-            Column(Modifier.padding(top = 49.dp).width(minOf(maxWidth - 24.dp, (f.width + 48).dp)).fillMaxHeight().background(c.paper)) {
+            // The page recedes under the contents (the veil, §6.10); the contents stand on paper, no edge, no rule.
+            Box(Modifier.fillMaxSize().padding(top = 48.dp).recede().muClickable { contents = false })
+            Column(Modifier.padding(top = 48.dp).width(minOf(maxWidth - 24.dp, (f.width + 48).dp)).fillMaxHeight().hold()) {
                 // The drawer stands over the mode's strip, so it carries the strip itself: Save, Close and the passes in reach.
-                if (suggesting) {
-                    SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
-                    HRule()
-                }
+                if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
                 Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
                     if (suggesting) SuggestOutline(book, suggestions, false) else Contents(f, jump, cards)
                 }
-                HRule()
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = NuGrid.line / 2), verticalAlignment = Alignment.CenterVertically) {
                     Exports(h, deckId, book, deck)
-                    if (!ai.writing) MuButton("Update", write, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = onBuilder && ai.configured, reason = "Open the deck in the builder first")
+                    if (!ai.writing) Action("Update", write, enabled = onBuilder && ai.configured, reason = "Open the deck in the builder first")
                 }
             }
-            Box(Modifier.padding(top = 48.dp).fillMaxWidth().height(1.dp).background(c.ink))
         }
     }
 }
@@ -666,7 +638,7 @@ private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> C
         was = d
         t.snapTo(0f)
         // Cards may move (kai): a play takes a little longer than the chrome's slowest, so the eye can follow it.
-        t.animateTo(1f, tween(MuMotion.SLOW + MuMotion.BASE, easing = MuMotion.ease))
+        t.animateTo(1f, tween(NuMotion.SLOW + NuMotion.BASE, easing = NuMotion.ease))
     }
     Column {
         DrawingView(d, z, cards, onTag = { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }, from = from, t = { t.value })
@@ -679,16 +651,15 @@ private fun LineBoard(f: BookFlow, b: Block.Line, z: Float, cards: (String) -> C
     }
 }
 
-/** A control in the guide's words (§9): 12 Medium, ink, no box; faint when it cannot be used. */
+/** A control in the guide's words (§9): 12 Medium (the kit's Label, the guide's own cut), ink, no box; quiet when it cannot be used. */
 @Composable
 internal fun Word(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val c = Mu.colors
-    MuText(
-        text,
+    Box(
         Modifier.height(BookGrid.LINE.dp).then(if (enabled) Modifier.cursorPointer(caption = text).muClickable(onClick = onClick) else Modifier),
-        style = TextStyle(fontFamily = rememberGuideFamily(), fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 24.sp),
-        color = if (enabled) c.ink else c.ink45,
-    )
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Label(text, quiet = !enabled)
+    }
 }
 
 /**
@@ -758,7 +729,7 @@ private fun Marked(f: BookFlow, block: String, mark: BookNotes.Mark?, z: Float, 
     Column(Modifier.fillMaxWidth().hoverable(source)) {
         if (editing) {
             Column(Modifier.fillMaxWidth().padding(start = (f.bodyX * z).dp, top = BookGrid.LINE.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuInput(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
+                Field(draft, { draft = it.take(BookNotes.NOTE_MAX) }, Modifier.fillMaxWidth(), placeholder = "What to remember here", imeAction = androidx.compose.ui.text.input.ImeAction.Default)
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Word("Keep") { keep(notes.note(block, draft, System.currentTimeMillis())); editing = false }
                     if (note.isNotBlank()) Word("Remove") { keep(notes.note(block, "", System.currentTimeMillis())); editing = false }
@@ -793,13 +764,12 @@ private fun TypedOnOlderDeck(f: BookFlow, block: Block, name: String, z: Float, 
 /** Marks on parts a rewrite took out (H.6): the person's notes are never dropped by a rewrite; they go when the person says. */
 @Composable
 private fun Orphans(marks: List<BookNotes.Mark>, remove: (String) -> Unit) {
-    val c = Mu.colors
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("Your notes on parts rewritten", color = c.ink)
-        Help("The guide was rewritten and these parts are gone. Your notes stay until you remove them.", color = c.ink)
+        Label("Your notes on parts rewritten")
+        Words("The guide was rewritten and these parts are gone. Your notes stay until you remove them.")
         marks.forEach { m ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Small(m.note.ifBlank { "A highlight" }, Modifier.weight(1f), color = c.ink)
+                Words(m.note.ifBlank { "A highlight" }, Modifier.weight(1f))
                 Word("Remove") { remove(m.block) }
             }
         }
@@ -820,30 +790,27 @@ private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<
             }
         }
     }
-    MuButton(if (making) "Making…" else "PDF", { make { AiDocs.deliverBook(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Export, enabled = !making, reason = "The PDF is being made")
+    Action(if (making) "Making…" else "PDF", { make { AiDocs.deliverBook(h, deckId, book, deck) } }, enabled = !making, reason = "The PDF is being made")
     // The slides: kept chapters on 16 : 9 pages, to present from a desk.
-    MuButton("Slides", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
-    MuButton("HTML", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = !making, reason = "A file is being made")
-    MuButton("JSON", { scope.launch { AiDocs.deliverBookJson(h, book) } }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+    Action("Slides", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, enabled = !making, reason = "A file is being made")
+    Action("HTML", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, enabled = !making, reason = "A file is being made")
+    Action("JSON", { scope.launch { AiDocs.deliverBookJson(h, book) } })
     // The person's own site (§4φ): only ever opens the dialog that asks; the page goes up on its yes.
-    MuButton(if (h.site.state.deck == deckId) "Update site" else "Publish", { h.site.asking = deckId }, variant = BtnVariant.GHOST, size = BtnSize.SM, arrow = true)
+    Action(if (h.site.state.deck == deckId) "Update site" else "Publish", { h.site.asking = deckId }, opens = true)
 }
 
 @Composable
 private fun Empty(h: NeueHolders, onBuilder: Boolean, write: () -> Unit) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Micro("Reader's guide", color = c.ink45)
-            MuText("No guide yet", style = MuType.h1(f).copy(fontWeight = FontWeight.Bold), color = c.ink)
-            Small(
+            Label("Reader's guide", quiet = true)
+            Title("No guide yet")
+            Words(
                 "${h.ai.name} writes a book about this deck for you to read: what to remember, every line with the board after each play, " +
                     "where it breaks, each matchup and hands to solve — a chapter at a time, from what it knows of the deck.",
-                color = c.ink70,
             )
-            MuButton(
-                "Write the reader's guide", write, variant = BtnVariant.PRIMARY, arrow = true,
+            Action(
+                "Write the reader's guide", write, Modifier.flushStart(), primary = true, goes = true,
                 enabled = onBuilder && h.ai.configured,
                 reason = if (!onBuilder) "Open the deck in the builder first" else "Set up ${h.ai.name} first",
             )

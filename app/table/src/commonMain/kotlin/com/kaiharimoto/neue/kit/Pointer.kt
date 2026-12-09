@@ -185,9 +185,33 @@ class TextFocus {
         private set
     val any: Boolean get() = count > 0
 
-    internal fun changed(focused: Boolean) {
+    /**
+     * Told of every change, for a log (the tablet walk of d396821, 2026-12-09: a search field let go of its focus by itself
+     * about three seconds after a finger's tap, with no input between, and nothing said who). Null, nothing is built.
+     */
+    var trace: ((String) -> Unit)? = null
+
+    /** A number each focus taken gets, rising: which typing a soft keyboard served (`KeyboardLetGo`). State, so a field
+     *  switched to with the keyboard up is seen. */
+    private var taken by androidx.compose.runtime.mutableLongStateOf(0L)
+
+    /** The typing session in force: the number of the latest focus taken, or null while no field has focus. */
+    val session: Long? get() = if (any) taken else null
+
+    internal fun changed(focused: Boolean, why: String) {
+        if (focused) taken++
         count = (count + if (focused) 1 else -1).coerceAtLeast(0)
+        trace?.let { it("text focus ${if (focused) "taken" else "let go"} ($why), now $count: ${callers()}") }
     }
+
+    /** The app's own frames on the stack as focus moved, innermost first: who asked for it. */
+    private fun callers(): String =
+        Throwable().stackTraceToString().lineSequence()
+            .map { it.trim().removePrefix("at ") }
+            .filter { it.startsWith("com.kaiharimoto.") && !it.contains(".kit.TextFocus") && !it.contains("reportsTextFocus") }
+            .take(8)
+            .joinToString(" < ")
+            .ifEmpty { "no frame of the app's: the system's own" }
 }
 
 val LocalTextFocus = androidx.compose.runtime.staticCompositionLocalOf<TextFocus?> { null }
@@ -197,12 +221,12 @@ fun Modifier.reportsTextFocus(): Modifier = composed {
     val sink = LocalTextFocus.current
     val was = androidx.compose.runtime.remember { booleanArrayOf(false) }
     androidx.compose.runtime.DisposableEffect(sink) {
-        onDispose { if (was[0]) sink?.changed(false); was[0] = false }
+        onDispose { if (was[0]) sink?.changed(false, "its field left"); was[0] = false }
     }
     onFocusChanged { state ->
         if (state.isFocused != was[0]) {
             was[0] = state.isFocused
-            sink?.changed(state.isFocused)
+            sink?.changed(state.isFocused, "focus moved")
         }
     }
 }

@@ -1,10 +1,5 @@
 package com.kaiharimoto.neue.world.desk
 
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -15,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,11 +19,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.DeskAction
@@ -39,32 +33,31 @@ import com.kaiharimoto.mastertool.core.world.desk.Anchor
 import com.kaiharimoto.mastertool.core.world.desk.AppRef
 import com.kaiharimoto.mastertool.core.world.desk.AvatarStatus
 import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
-import com.kaiharimoto.mastertool.core.world.desk.WorldIcons
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.avatar.AiMark
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Breathe
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.world.type.Small
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
 import com.kaiharimoto.neue.world.toggleFollow
-import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
 /*
- * The taskbar (`docs/world/DESKTOP.md` §2.2): 44 dp on the desk (48 to a finger), paper under a hairline. Left to right:
- * the launcher, the pinned apps and every open one, a space, the run under way with Stop, the notices' tray, the clock,
- * and Ai's cell — the avatar's home, its line of status, and Follow and Skip while it works.
+ * The taskbar (`docs/world/DESKTOP.md` §2.2; NEUE-UI §12: chrome, so Neue UI's): 44 dp on the desk (48 to a finger), on
+ * the page's own ground with no rule over it — space parts it from the desktop. Left to right: Apps (the launcher), the
+ * pinned apps and every open one by name, a space, the run under way with Stop, Notices, the clock, and Ai's cell — the
+ * avatar's home, its line of status, and Follow and Skip while it works. An app's name is Medium in front, ink while it is
+ * open and quiet when it is only pinned (§6.5); the icons stay the desktop's own.
  */
 
 /** How tall the taskbar is. */
@@ -88,7 +81,6 @@ private fun altKey(ref: AppRef): DeskAction? = when ((ref as? AppRef.BuiltIn)?.k
 @Composable
 internal fun Taskbar(h: NeueHolders, finger: Boolean) {
     val desk = h.world.desk
-    val c = Mu.colors
     val d = desk.desk
     val tall = taskbarHeight(finger)
     // The pinned apps, then every open app that is not pinned, in the order opened (§2.2).
@@ -101,17 +93,14 @@ internal fun Taskbar(h: NeueHolders, finger: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(tall)
-            .background(c.paper)
-            .drawBehind { drawLine(c.ink12, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) },
+            .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The launcher.
+        // The launcher: it opens over the desktop, so it asks first (…).
         Tip("Apps and worlds", kbd = kbd(DeskAction.WORLD_LAUNCHER), above = true) {
-            Cell(tall, inverted = desk.launcherOpen, caption = "Apps", onClick = { desk.touched(); desk.launcherOpen = !desk.launcherOpen }) { color ->
-                IconView(WorldIcons.LAUNCHER, 20.dp, color = color)
-            }
+            Action("Apps", { desk.touched(); desk.launcherOpen = !desk.launcherOpen }, opens = true, caption = if (desk.launcherOpen) "Close the launcher" else "Open the launcher")
         }
-        Box(Modifier.padding(horizontal = 4.dp, vertical = 10.dp).width(1.dp).fillMaxHeight().background(c.ink12))
+        Spacer(Modifier.size(16.dp))
         cells.forEach { key ->
             val ref = AppRef.parse(key)
             if (ref != null) androidx.compose.runtime.key(key) { AppCell(h, ref, tall) }
@@ -124,71 +113,48 @@ internal fun Taskbar(h: NeueHolders, finger: Boolean) {
     }
 }
 
-/** A square cell of the taskbar: [inverted] in front, a bar under its icon when open (ink-45 when minimised). */
+/**
+ * An app on the taskbar, by name (§2.2): Medium in front, ink while its window is open (shown or minimised), quiet when it
+ * is only pinned. Each name keeps its Medium width, so the bar never shifts as the front window changes.
+ */
 @Composable
-private fun Cell(
-    size: Dp,
-    inverted: Boolean = false,
-    bar: Color? = null,
-    caption: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    content: @Composable (Color) -> Unit,
-) {
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
-    Inverted(inverted) {
-        val c = Mu.colors
-        Box(
-            modifier
-                .size(size)
-                .background(animatedColor(if (inverted) c.paper else if (hot) c.ink06 else Color.Transparent))
-                .hoverable(source)
-                .cursorPointer(label = caption)
-                .muClickable(interactionSource = source, onClick = onClick)
-                .drawBehind {
-                    val b = if (inverted && bar != null) c.ink else bar
-                    if (b != null) {
-                        val w = 12.dp.toPx()
-                        drawRect(b, Offset((this.size.width - w) / 2f, this.size.height - 6.dp.toPx()), androidx.compose.ui.geometry.Size(w, 2.dp.toPx()))
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) { content(if (inverted) c.ink else c.ink70) }
-    }
-}
-
-@Composable
-private fun AppCell(h: NeueHolders, ref: AppRef, size: Dp) {
+private fun AppCell(h: NeueHolders, ref: AppRef, tall: Dp) {
     val desk = h.world.desk
-    val c = Mu.colors
     val d = desk.desk
     val key = ref.key
     val w = d.window(key)
     val front = d.front == key && w != null && !w.minimised
-    val bar = when {
-        w == null -> null
-        w.minimised -> c.ink45
-        else -> c.ink
-    }
     val at = remember { arrayOf(Offset.Zero) }
     val context = DeskApps.context(h, ref)
-    val tip = desk.title(key) + (context?.let { " · $it" }.orEmpty())
+    val title = desk.title(key)
+    val tip = title + (context?.let { " · $it" }.orEmpty())
+    val f = LocalNuFonts.current
     Tip(tip, kbd = altKey(ref)?.let(::kbd), above = true) {
-        Cell(
-            size,
-            inverted = front,
-            bar = bar,
-            caption = if (front) "Minimise" else "Open",
-            modifier = Modifier
+        Box(
+            Modifier
+                .height(tall)
                 .onGloballyPositioned { at[0] = it.positionInWindow() }
                 .deskTarget(h, key, Anchor.CELL)
                 .onContextMenu { local -> h.neue.menu = MenuSpec(at[0] + local, cellMenu(h, ref)) }
-                .deskPointer(key, onMiddle = { desk.close(key) }),
-            onClick = { desk.toggle(ref) },
-        ) { color -> AppIcon(ref, 20.dp, desk.apps, color = color) }
+                .deskPointer(key, onMiddle = { desk.close(key) })
+                .cursorPointer(caption = if (front) "Minimise" else "Open", label = title, showsWords = true)
+                .muClickable(role = Role.Button) { desk.toggle(ref) }
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Words(
+                title,
+                Modifier.widthIn(min = NuType.widthOf(title, NuType.textMedium(f)).coerceAtMost(NAME_MAX), max = NAME_MAX),
+                medium = front,
+                quiet = w == null,
+                maxLines = 1,
+            )
+        }
     }
 }
+
+/** The widest an app's name stands on the taskbar; a longer one ends in `…` and is whole in its tip. */
+private val NAME_MAX = 160.dp
 
 private fun cellMenu(h: NeueHolders, ref: AppRef): List<MenuEntry> {
     val desk = h.world.desk
@@ -211,14 +177,12 @@ internal fun pin(h: NeueHolders, key: String, on: Boolean) {
     }
 }
 
-/** A part of the taskbar's right end: a hairline before it. */
+/** A part of the taskbar's right end: a gutter of space before it, where a hairline stood. */
 @Composable
 private fun RowScope.Part(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    val c = Mu.colors
     Row(
         modifier
             .fillMaxHeight()
-            .drawBehind { drawLine(c.ink12, Offset(0.5f, 0f), Offset(0.5f, size.height), 1.dp.toPx()) }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -230,7 +194,6 @@ private fun RowScope.Part(modifier: Modifier = Modifier, content: @Composable Ro
 @Composable
 private fun RowScope.RunStatus(h: NeueHolders, label: String) {
     val world = h.world
-    val c = Mu.colors
     var since by remember(label) { mutableLongStateOf(System.currentTimeMillis()) }
     var now by remember(label) { mutableLongStateOf(since) }
     LaunchedEffect(label) {
@@ -241,42 +204,26 @@ private fun RowScope.RunStatus(h: NeueHolders, label: String) {
         }
     }
     Part {
-        Breathe()
-        Box(
+        // Busy in words and a figure (NEUE-UI §6.15): the file running and its seconds.
+        Row(
             Modifier
                 .cursorPointer(caption = "Terminal")
                 .muClickable { world.desk.open(BuiltInApp.TERMINAL.ref) },
-        ) { Mono("${label.substringAfterLast('/')} ${(now - since) / 1000}.${((now - since) % 1000) / 100} s", Modifier.widthIn(max = 220.dp), color = c.ink) }
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Label(label.substringAfterLast('/'), Modifier.widthIn(max = 180.dp))
+            Words("${(now - since) / 1000}.${((now - since) % 1000) / 100} s", maxLines = 1)
+        }
         Tip("Stop the run", kbd = kbd(DeskAction.WORLD_STOP), above = true) {
-            WordButton("Stop") { world.stop() }
+            Action("Stop", { world.stop() })
         }
     }
-}
-
-/** A boxed word, as the mockup's Stop and Skip. */
-@Composable
-internal fun WordButton(label: String, on: Boolean = false, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
-    val inv = on || hot
-    Box(
-        Modifier
-            .height(24.dp)
-            .background(animatedColor(if (inv) c.ink else Color.Transparent))
-            .border(1.dp, if (on) c.ink else c.ink25)
-            .hoverable(source)
-            .cursorPointer(showsWords = true)
-            .muClickable(interactionSource = source, onClick = onClick)
-            .padding(horizontal = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) { Micro(label, color = if (inv) c.paper else c.ink70) }
 }
 
 @Composable
 private fun RowScope.NoticesPart(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     val unread = desk.notices.unread
     Part(
         Modifier
@@ -284,14 +231,15 @@ private fun RowScope.NoticesPart(h: NeueHolders) {
                 val bar = c.parentLayoutCoordinates ?: return@onGloballyPositioned
                 desk.trayEdge.floatValue = bar.size.width - c.boundsInParent().right
             }
-            .cursorPointer(caption = "Notices")
-            .muClickable {
+            .cursorPointer(caption = if (desk.trayOpen) "Close the notices" else "Notices")
+            .muClickable(role = Role.Button) {
                 desk.trayOpen = !desk.trayOpen
                 if (desk.trayOpen) desk.noticesNow { it.readAll() }
             },
     ) {
-        IconView(WorldIcons.NOTICES, 18.dp, color = if (unread > 0) c.ink else c.ink45)
-        if (unread > 0) Mono("$unread", color = c.ink)
+        // A count to notice is a figure in Medium after its word (NEUE-UI §6.18).
+        Words("Notices", quiet = unread == 0, maxLines = 1)
+        if (unread > 0) Words("$unread", medium = true, maxLines = 1)
     }
 }
 
@@ -322,12 +270,11 @@ internal suspend fun taskbarClock(
 @Composable
 private fun Clock(h: NeueHolders) {
     val desk = h.world.desk
-    val c = Mu.colors
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val since = desk.turnSince
     LaunchedEffect(since) { taskbarClock(perSecond = since > 0) { now = it } }
     val turn = if (since > 0) ((now - since).coerceAtLeast(0) / 1000).let { s -> " · ${s / 60}:${(s % 60).toString().padStart(2, '0')}" } else ""
-    Mono(CLOCK.format(Date(now)) + turn, color = c.ink45)
+    Label(CLOCK.format(Date(now)) + turn, quiet = true)
 }
 
 /** Ai's cell (§2.2): its home, its line, and while it works Follow and Skip. */
@@ -335,7 +282,6 @@ private fun Clock(h: NeueHolders) {
 private fun RowScope.AiCell(h: NeueHolders) {
     val desk = h.world.desk
     val avatar = desk.avatar
-    val c = Mu.colors
     val at = remember { arrayOf(Offset.Zero) }
     val working = desk.desk.working
     val follow = h.neue.prefs.world.follow
@@ -359,13 +305,13 @@ private fun RowScope.AiCell(h: NeueHolders) {
                 else -> Unit
             }
         }
-        Small(said?.words(AvatarStatus.CAPTION_DESK)?.text ?: avatar.status, Modifier.widthIn(max = 240.dp), color = c.ink70, maxLines = 1)
+        Words(said?.words(AvatarStatus.CAPTION_DESK)?.text ?: avatar.status, Modifier.widthIn(max = 240.dp), quiet = true, maxLines = 1)
         if (working) {
             Tip(if (follow) "Ai's window comes forward as it arrives" else "Nothing is raised for Ai; its cell carries it", kbd = kbd(DeskAction.WORLD_FOLLOW), above = true) {
-                WordButton("Follow", on = follow) { toggleFollow(h) }
+                Action("Follow", { toggleFollow(h) }, toggled = follow)
             }
             Tip("Skip ahead: the typing and the hop finish at once", kbd = kbd(DeskAction.WORLD_SKIP), above = true) {
-                WordButton("Skip") { h.world.skip() }
+                Action("Skip", { h.world.skip() })
             }
         }
     }

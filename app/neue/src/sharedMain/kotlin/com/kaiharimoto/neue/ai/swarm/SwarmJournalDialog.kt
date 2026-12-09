@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,14 +19,13 @@ import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.neue.NeueHolders
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,55 +48,59 @@ fun SwarmJournalDialog(h: NeueHolders) {
             s.campaignIds().flatMap { s.journal(it) }.groupBy { it.campaign }.values.flatMap { KeepJournal.standing(it).values }.sortedByDescending { it.at }
         }
     }
-    MuDialog(
+    NuDialog(
         title = "The advisor's journal",
         onDismiss = { s.journalOpen = false },
         width = 720.dp,
         description = "What the advisor kept, undid and held, and what the app's gates refused. Undo a Keep, or keep what it " +
             "undid: the gates run again first, and your word never lifts one.",
-        footer = { MuButton("Close", { s.journalOpen = false }, variant = BtnVariant.SECONDARY) },
+        footer = { Action("Close", { s.journalOpen = false }) },
     ) {
         val counts = standing.groupingBy { it.outcome }.eachCount()
-        Small(JournalOutcome.entries.joinToString(" · ") { "${counts[it] ?: 0} ${it.word}" })
-        if (said.isNotBlank()) Help(said)
-        if (standing.isEmpty()) Help("Nothing decided yet. Start a unit from Settings › Ai › Heavy Swarm.")
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
-            standing.take(MOST).forEach { e -> EntryRow(e, onUndo = {
-                scope.launch { said = s.reverse(e.campaign, e.n, JournalOutcome.UNDONE, DecidedBy.DESK, "") }
-            }, onKeep = {
-                scope.launch { said = s.reverse(e.campaign, e.n, JournalOutcome.KEPT, DecidedBy.DESK, "") }
-            }, onAgree = { s.agree(e.campaign, e.n); said = "Marked as looked at." }, onTap = { kind ->
-                // One-tap feedback (AUTONOMY §3): the person's word on the decision, the loop's ground truth.
-                scope.launch {
-                    val kept = withContext(Dispatchers.IO) { h.ai.feedback.tap(Feedback.swarm(e.campaign, e.n), kind) } != null
-                    said = if (kept) "Marked ${if (kind == Feedback.GOOD) "good" else "not good"}." else "That could not be marked."
-                }
-            }) }
+        Form {
+            Column {
+                // Counts are shown, never typed: Label, in their row (§6.11).
+                Label(JournalOutcome.entries.joinToString(" · ") { "${counts[it] ?: 0} ${it.word}" })
+                if (said.isNotBlank()) Words(said, quiet = true)
+                if (standing.isEmpty()) Words("Nothing decided yet. Start a unit from Settings › Ai › Heavy Swarm.", quiet = true)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
+                standing.take(MOST).forEach { e -> EntryRow(e, onUndo = {
+                    scope.launch { said = s.reverse(e.campaign, e.n, JournalOutcome.UNDONE, DecidedBy.DESK, "") }
+                }, onKeep = {
+                    scope.launch { said = s.reverse(e.campaign, e.n, JournalOutcome.KEPT, DecidedBy.DESK, "") }
+                }, onAgree = { s.agree(e.campaign, e.n); said = "Marked as looked at." }, onTap = { kind ->
+                    // One-tap feedback (AUTONOMY §3): the person's word on the decision, the loop's ground truth.
+                    scope.launch {
+                        val kept = withContext(Dispatchers.IO) { h.ai.feedback.tap(Feedback.swarm(e.campaign, e.n), kind) } != null
+                        said = if (kept) "Marked ${if (kind == Feedback.GOOD) "good" else "not good"}." else "That could not be marked."
+                    }
+                }) }
+            }
         }
     }
 }
 
 @Composable
 private fun EntryRow(e: JournalEntry, onUndo: () -> Unit, onKeep: () -> Unit, onAgree: () -> Unit, onTap: (String) -> Unit) {
-    val c = Mu.colors
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Body("${e.n}. ${e.title}", maxLines = 2)
-        Small(
-            "${e.outcome.word.replaceFirstChar { it.uppercase() }} by ${e.by.words}" +
+    Column(Modifier.fillMaxWidth()) {
+        Words("${e.n}. ${e.title}", maxLines = 2)
+        Words(
+            "${e.outcome.word.replaceFirstChar(Char::titlecase)} by ${e.by.words}" +
                 (if (e.sameModel) " · judged by the model that wrote it" else "") +
                 (if (e.outsideSourced) " · read from outside" else "") +
                 (if (e.sure > 0) " · sure ${e.sure}/5" else ""),
-            color = c.ink70,
         )
-        e.reasons.take(4).forEach { Small("– $it", color = c.ink70) }
-        if (e.why.isNotBlank()) Small("Your words: ${e.why}", color = c.ink70)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        e.reasons.take(4).forEach { Words("– $it") }
+        if (e.why.isNotBlank()) Words("Your words: ${e.why}")
+        // The entry's actions, the first flush with its words (board `04-dialog`).
+        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             // A hold that kept its undo (an undo or a take-back that failed) may be undone here too (the independent review).
-            if (e.outcome == JournalOutcome.KEPT || (e.outcome == JournalOutcome.HELD && e.undo.isNotEmpty())) MuButton("Undo", onUndo, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-            if (e.outcome == JournalOutcome.UNDONE || e.outcome == JournalOutcome.HELD) MuButton("Keep", onKeep, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-            MuButton("Agree", onAgree, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-            MuButton("Good", { onTap(Feedback.GOOD) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-            MuButton("Not good", { onTap(Feedback.NOT_GOOD) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            if (e.outcome == JournalOutcome.KEPT || (e.outcome == JournalOutcome.HELD && e.undo.isNotEmpty())) Action("Undo", onUndo)
+            if (e.outcome == JournalOutcome.UNDONE || e.outcome == JournalOutcome.HELD) Action("Keep", onKeep)
+            Action("Agree", onAgree)
+            Action("Good", { onTap(Feedback.GOOD) })
+            Action("Not good", { onTap(Feedback.NOT_GOOD) })
         }
     }
 }

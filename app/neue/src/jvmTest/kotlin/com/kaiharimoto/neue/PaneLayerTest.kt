@@ -1,0 +1,68 @@
+package com.kaiharimoto.neue
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.percentOffset
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.neue.builder.PaneLayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * A builder pane out over the deck as a layer (LAYOUT.md §2) goes on a press outside it, on Esc and on Back, and stays on a
+ * press on itself. Every narrow window depends on it: at 1280 × 800 on a tablet, and below 1080 on the desk, a pane is a
+ * layer (the coordinator, 2026-12-08: "my word only is not enough").
+ */
+@OptIn(ExperimentalTestApi::class)
+class PaneLayerTest {
+    @Test
+    fun aPressOutsideTheLayerPutsItAwayAndAPressOnItDoesNot() = runComposeUiTest {
+        var out by mutableStateOf(true)
+        setContent {
+            Box(Modifier.size(800.dp, 600.dp)) {
+                if (out) PaneLayer(Alignment.CenterStart, 224.dp, 24.dp, onDismiss = { out = false }) { Box(Modifier.fillMaxSize()) }
+            }
+        }
+        // On the layer (it stands 272 dp wide at the left edge: 10 % of 800 is 80).
+        onRoot().performTouchInput { click(percentOffset(0.10f, 0.5f)) }
+        waitForIdle()
+        assertTrue(out, "a press on the layer kept it out")
+        // Outside it, over the deck.
+        onRoot().performTouchInput { click(percentOffset(0.75f, 0.5f)) }
+        waitForIdle()
+        assertFalse(out, "a press outside the layer put it away")
+    }
+
+    @Test
+    fun escAndBackPutALayerAwayBeforeAnythingUnderIt() = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        withContext(Dispatchers.Main) {
+            // Esc is DeskAction.DISMISS, which runs dismiss() (NeueKeys).
+            h.neue.poolOut = true
+            h.dismiss()
+            assertFalse(h.neue.poolOut, "Esc put the pool's layer away")
+            // Back (Android's, and the phone's gesture) asks canGoBack() first, then back().
+            h.neue.columnOut = true
+            assertTrue(h.canGoBack(), "Back has a layer to put away")
+            assertTrue(h.back())
+            assertFalse(h.neue.columnOut, "Back put the column's layer away")
+        }
+    }
+}

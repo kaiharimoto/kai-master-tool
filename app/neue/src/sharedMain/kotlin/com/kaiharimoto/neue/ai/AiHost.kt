@@ -317,7 +317,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         "present_state" -> "Reading the presentation"
         "present_edit" -> "Building the slides"
         "present_view" -> "Looking at slide " + (ToolArgs.element(input, "slide")?.toString()?.trim('"') ?: "")
-        else -> spec.name.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        else -> spec.name.replace('_', ' ').replaceFirstChar(Char::titlecase)
     }
 
     private suspend fun dispatch(

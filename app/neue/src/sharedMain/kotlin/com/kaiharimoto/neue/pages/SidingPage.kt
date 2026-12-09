@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.pages
 
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.NeueHolders
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,9 +15,7 @@ import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
-import com.kaiharimoto.neue.kit.BtnVariant
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.MuButton
 import com.kaiharimoto.neue.web.Webs
 
 /**
@@ -39,7 +38,7 @@ internal fun SidingPage(webs: Webs, state: DeckBuilderState, neue: NeueState, re
             EmptyState(
                 "Save this deck to side it.",
                 "A side plan is kept with its deck, so the deck needs saving first. Then add the decks you expect to face.",
-            ) { MuButton("Save the deck", onSave, variant = BtnVariant.PRIMARY, arrow = true) }
+            ) { Action("Save the deck", onSave, primary = true, goes = true) }
         }
         return
     }

@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.world.system
 
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.world.type.WorldType
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -43,11 +38,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.world.Instruments
 import com.kaiharimoto.mastertool.core.world.TerminalCommand
@@ -58,29 +50,31 @@ import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.mastertool.core.world.desk.DeskRect
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.world.type.MicroLink
-import com.kaiharimoto.neue.world.type.Mono
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.TermLine
+import com.kaiharimoto.neue.world.desk.BarAction
 
 /*
  * The Terminal (`docs/world/DESKTOP.md` §3, `Alt 3`): each run's command and its output streaming, as 1.0.97's pane did,
  * and a command line of its own (§3.1, `TerminalCommand`): a terminal you cannot type in reads as a picture of one.
  * `↑` recalls, Tab completes file names and instruments. Ai never types here; its runs print here. The line printing
  * now is reported to the avatar, which waits beside it while the run lasts.
+ *
+ * Its lines are words (NEUE-UI §3, board `22-play-marks`): Instrument Sans, as the rest of the chrome, not a code face —
+ * what was typed in ink after `$`, what came back in quiet, what went wrong in Medium.
  */
 
 /** The Terminal's title-bar tools: Clear, once there is something to clear and nothing runs. */
 @Composable
 internal fun RowScope.TerminalTools(h: NeueHolders) {
     val world = h.world
-    if (world.terminal.isNotEmpty() && world.running == null) MicroLink("Clear", { world.terminal.clear() }, color = Mu.colors.ink45)
+    if (world.terminal.isNotEmpty() && world.running == null) BarAction("Clear", { world.terminal.clear() })
 }
 
 /** The phone switcher's line: the Terminal's last line. */
@@ -90,12 +84,12 @@ internal fun terminalSummary(h: NeueHolders): String =
 @Composable
 internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
     val world = h.world
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     val lines = world.terminal
     val list = rememberLazyListState()
     FollowEnd(list, world.open?.id, lines.size)
-    val base = WorldType.terminal(f, phone)
+    val base = NuType.text(f)
     // The last line's place and its words' width, for the avatar to wait beside (§5.2).
     val last = remember { arrayOfNulls<Any>(2) }
     fun reportLine() {
@@ -117,20 +111,19 @@ internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
     Column(modifier) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (lines.isEmpty()) {
-                Help(if (world.running != null) "Starting…" else "Nothing has run yet. Ctrl Enter runs the file in the editor; help lists what you can type below.", Modifier.padding(14.dp))
+                Words(if (world.running != null) "Starting…" else "Nothing has run yet. Ctrl Enter runs the file in the editor; help lists what you can type below.", Modifier.padding(14.dp), quiet = true)
             }
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
                 itemsIndexed(lines) { i, line ->
-                    // No colour: what went wrong is heavier and slanted, what was asked is in full ink, notes recede.
+                    // No colour: what was asked is in ink after its `$`, what went wrong in Medium, what came back recedes.
                     val (style, colour) = when (line.kind) {
-                        TermLine.Kind.COMMAND -> base.copy(fontWeight = FontWeight.Medium) to c.ink
-                        TermLine.Kind.ERR -> base.copy(fontWeight = FontWeight.Medium, fontStyle = FontStyle.Italic) to c.ink
-                        TermLine.Kind.NOTE -> base to c.ink45
-                        TermLine.Kind.OUT -> base to c.ink70
+                        TermLine.Kind.COMMAND -> base to c.ink
+                        TermLine.Kind.ERR -> NuType.textMedium(f) to c.ink
+                        TermLine.Kind.NOTE -> base to c.quiet
+                        TermLine.Kind.OUT -> base to c.quiet
                     }
                     val shown = when (line.kind) {
                         TermLine.Kind.COMMAND -> "$ " + line.text
-                        TermLine.Kind.ERR -> "✕ " + line.text
                         else -> line.text
                     }
                     val isLast = i == lines.size - 1 && world.running == null
@@ -143,11 +136,11 @@ internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
                 }
                 world.running?.let { r ->
                     item {
+                        // Busy in words (NEUE-UI §6.15): what runs, until its lines come back.
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Breathe()
                             BasicText(
-                                "running $r",
-                                style = base.copy(color = c.ink45),
+                                "Running $r",
+                                style = base.copy(color = c.quiet),
                                 modifier = Modifier.onGloballyPositioned { last[0] = it; reportLine() },
                                 onTextLayout = { last[1] = it; reportLine() },
                             )
@@ -165,9 +158,9 @@ internal fun TerminalApp(h: NeueHolders, modifier: Modifier, phone: Boolean) {
 @Composable
 private fun Prompt(h: NeueHolders, phone: Boolean) {
     val world = h.world
-    val c = Mu.colors
-    val f = LocalMuFonts.current
-    val style = WorldType.mono(f, LocalPhone.current).copy(color = c.ink)
+    val c = Nu.colors
+    val f = LocalNuFonts.current
+    val style = NuType.text(f).copy(color = c.ink)
     var value by remember { mutableStateOf(TextFieldValue("")) }
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -178,14 +171,13 @@ private fun Prompt(h: NeueHolders, phone: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(if (phone) 44.dp else 34.dp)
-            .drawBehind { drawLine(c.ink12, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MuText("›", style = style, color = c.ink)
+        NuText("›", style = style, color = c.ink)
         Box(Modifier.weight(1f)) {
-            if (value.text.isEmpty() && !focused) MuText("run, js, tool, open, ls, cat, help", style = style, color = c.ink45, maxLines = 1)
+            if (value.text.isEmpty() && !focused) NuText("run, js, tool, open, ls, cat, help", style = style, color = c.quiet, maxLines = 1)
             BasicTextField(
                 value = value,
                 onValueChange = { value = it },

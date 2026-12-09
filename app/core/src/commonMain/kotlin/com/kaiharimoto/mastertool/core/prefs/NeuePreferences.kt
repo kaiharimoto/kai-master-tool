@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.prefs
 
+import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
 import com.kaiharimoto.mastertool.core.ai.crew.RoutePrefs
@@ -416,6 +417,25 @@ data class NeuePreferences(
      * darkens the grey text, the field borders and the hairlines, in both themes.
      */
     val contrast: String = CONTRAST_STANDARD,
+    /**
+     * Neue UI's look beyond light and dark (`docs/neue-ui/NEUE-UI.md` §9, §14): null, or "material" — the in-between,
+     * designed in its own round. Light and dark stay in [theme], which every build since 1.0 reads, so a build from
+     * before Neue UI still reads a theme; a look this build does not know is kept as written and read as [theme]'s.
+     */
+    val look: String? = null,
+    /**
+     * The app's logo as it was chosen in Settings from 2026-12-07 to 2026-12-08 (`docs/neue-ui/NEUE-UI.md` §16): [LOGO_AI] or
+     * [LOGO_BASIC]. No longer offered or read (kai, 2026-12-08: the corner shows the page's title alone, and the app's icon is
+     * Ai's), but kept and written back as it was, as every stored field is. A string, never an enum.
+     */
+    val logo: String = LOGO_AI,
+    /**
+     * Material's settings (`docs/neue-ui/MATERIAL.md` §11): one object in the design page's round-five shape, kai's choice
+     * of 2026-12-08 by default, so the page's settings line reads straight in. Read while [look] is "material". Synced.
+     */
+    val material: MaterialSettings = MaterialSettings.KAI,
+    /** Material's motion on this device (§11): off, the ground shows one step and takes no more. This device's alone. */
+    val materialMotion: Boolean = true,
     val window: WindowBounds? = null,
     /**
      * The deck the builder opens with, by its id (1.0.14). Null, or a deck since
@@ -585,12 +605,29 @@ data class NeuePreferences(
      * (`OperatorReach.REFUSED_PREFS`), never by a variant.
      */
     val lab: LabPrefs = LabPrefs(),
+    /**
+     * Whether the desktop app gives memory back to the system while it rests (`docs/PERFORMANCE.md` §2.2j, `RestGiveBack`):
+     * on by default (kai, 2026-12-09); off, the JVM keeps its own settings at rest. This device's own: it is this
+     * computer's memory, measured here. Android does not read it.
+     */
+    val restGiveBack: Boolean = true,
 ) {
     /**
      * The text size in force: the chosen one, else a size up on a tablet held at arm's
      * length — and not on a phone, held close, where every letter is a letter off a card.
      */
     fun textScaleOn(touch: Boolean, phone: Boolean = false): Float = textScale ?: if (touch && !phone) TABLET_TEXT_SCALE else 1f
+
+    /** The look in force, as a word: "light" or "dark" from [theme], or [look] where this build has it ([lookBuilt]). */
+    fun lookInForce(lookBuilt: (String) -> Boolean = { false }): String =
+        look?.takeIf(lookBuilt) ?: if (theme == NeueTheme.INK) LOOK_DARK else LOOK_LIGHT
+
+    /**
+     * The app's icon in force, on the window, the taskbar and the Dock: Ai's mark (kai, 2026-12-08: "the app icon itself though
+     * should be Ai"), the basic one only while Ai is disabled (it hides every trace of Ai). [logo] is no longer read here: the
+     * setting that chose it left Settings that day, and a stored "basic" is kept as written.
+     */
+    fun logoInForce(): String = if (!ai.enabled) LOGO_BASIC else LOGO_AI
 
     fun sanitised(): NeuePreferences = copy(
         legalAsOf = legalAsOf.trim().takeIf { Legality.isDate(it) }.orEmpty(),
@@ -606,6 +643,7 @@ data class NeuePreferences(
         foil = foil.ifBlank { DEFAULT_FOIL },
         foilNames = foilNames.ifBlank { DEFAULT_FOIL_NAMES },
         contrast = if (contrast == CONTRAST_HIGH) CONTRAST_HIGH else CONTRAST_STANDARD,
+        look = look?.trim()?.ifBlank { null },
         groupPalette = groupPalette.ifBlank { DEFAULT_PALETTE },
         shotStyle = if (shotStyle == SHOT_LIST) SHOT_LIST else SHOT_PICTURE,
         sidingView = if (sidingView == SIDING_LIST) SIDING_LIST else SIDING_ART,
@@ -669,6 +707,11 @@ data class NeuePreferences(
         const val DEFAULT_FOIL_NAMES = "foil"
         const val CONTRAST_STANDARD = "standard"
         const val CONTRAST_HIGH = "high"
+        const val LOOK_LIGHT = "light"
+        const val LOOK_DARK = "dark"
+        const val LOOK_MATERIAL = "material"
+        const val LOGO_AI = "ai"
+        const val LOGO_BASIC = "basic"
         const val COVERS = 3
         const val DEFAULT_PALETTE = "prism"
         const val SHOT_PICTURE = "picture"

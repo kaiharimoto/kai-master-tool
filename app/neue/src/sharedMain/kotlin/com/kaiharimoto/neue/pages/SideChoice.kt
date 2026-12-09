@@ -1,7 +1,6 @@
 package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -25,15 +24,13 @@ import com.kaiharimoto.mastertool.core.siding.SideWorth
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.effects.goldfishKit
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.mapper.SeriesResultPanel
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,58 +83,56 @@ internal suspend fun sideChoice(h: NeueHolders, me: StoredDeck): SideChoice? {
  */
 @Composable
 internal fun SideChoiceDialog(h: NeueHolders, me: StoredDeck, close: () -> Unit) {
-    val c = Mu.colors
     val index = h.builder.index
     fun name(code: Int) = index.byId(CardId(code))?.name ?: "#$code"
     val choice by produceState<SideChoice?>(null, me.entry.id) { value = sideChoice(h, me) }
     var run by remember { mutableStateOf<String?>(null) }
     val kit = remember(h.effects.revision, h.effects.loaded, index) { h.goldfishKit() }
     val scope = rememberCoroutineScope()
-    MuDialog(
+    NuDialog(
         "Choose for the field",
         close,
         width = 720.dp,
         description = "A Side Deck and a plan against each deck of the web, from the evidence there is: what Shootout's judged hands and your games rate each card against them. A card nothing rates is never chosen for a number it does not have.",
-        footer = { MuButton("Close", close, variant = BtnVariant.GHOST) },
+        footer = { Action("Close", close) },
     ) {
         val r = run
         val ch = choice
         when {
             r != null -> SeriesResultPanel(h, r)
-            ch == null -> Small("Reading the evidence…", color = c.ink45)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ch == null -> Words("Reading the evidence…", quiet = true)
+            else -> Form {
                 val s = ch.suggestion
                 if (s.side.isEmpty() && s.plans.none { it.first.sided }) {
-                    Help(SideChooser.words(s, ::name) { ch.names[it] ?: it })
+                    Words(SideChooser.words(s, ::name) { ch.names[it] ?: it }, quiet = true)
                 } else {
-                    Micro("The Side Deck · ${s.cards.size}", color = c.ink45)
-                    s.side.forEach { x ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Mono("${x.copies}×", color = c.ink)
-                            Small(name(x.card), Modifier.weight(1f), color = c.ink, maxLines = 1)
-                            Mono(
-                                if (x.kept) "kept from your Side Deck"
-                                else x.worth.groupBy { it.opponent }.entries.joinToString(" · ") { (o, ws) ->
-                                    val w = ws.maxBy { it.n }
-                                    "${ch.names[o] ?: o} ${points(w.points)} (${points(w.low)} to ${points(w.high)})"
-                                },
-                                color = c.ink70,
-                            )
+                    Labelled("The Side Deck, ${s.cards.size}") {
+                        s.side.forEach { x ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Words("${x.copies}×")
+                                Words(name(x.card), Modifier.weight(1f), maxLines = 1)
+                                Words(
+                                    if (x.kept) "kept from your Side Deck"
+                                    else x.worth.groupBy { it.opponent }.entries.joinToString(" · ") { (o, ws) ->
+                                        val w = ws.maxBy { it.n }
+                                        "${ch.names[o] ?: o} ${points(w.points)} (${points(w.low)} to ${points(w.high)})"
+                                    },
+                                    quiet = true,
+                                )
+                            }
                         }
                     }
-                    Micro("The plans", color = c.ink45)
-                    s.plans.forEach { p ->
-                        Small(
-                            "Against ${p.name}: " + if (p.first.sided) "out ${counted(p.first.out, ::name)}; in ${counted(p.first.into, ::name)}" else p.why,
-                            color = c.ink,
-                        )
+                    Labelled("The plans") {
+                        s.plans.forEach { p ->
+                            Words("Against ${p.name}: " + if (p.first.sided) "out ${counted(p.first.out, ::name)}; in ${counted(p.first.into, ::name)}" else p.why)
+                        }
                     }
-                    if (s.unrated.isNotEmpty()) Small("Nothing rates a card against ${s.unrated.joinToString(", ") { ch.names[it] ?: it }}: their plans are yours to write.", color = c.ink70)
-                    s.problems.forEach { Small(it, color = c.ink) }
-                    Help("Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out before keeping any of it.")
+                    if (s.unrated.isNotEmpty()) Words("Nothing rates a card against ${s.unrated.joinToString(", ") { ch.names[it] ?: it }}: their plans are yours to write.")
+                    s.problems.forEach { Words(it) }
+                    Words(quiet = true, text = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out before keeping any of it.")
                     val state = h.builder
                     val deck = h.webs.deckOf(me, state)
-                    MuButton(
+                    Action(
                         "Play them out",
                         {
                             val a = SeriesDeck(me.entry.id, me.entry.name, deck)
@@ -150,7 +145,8 @@ internal fun SideChoiceDialog(h: NeueHolders, me: StoredDeck, close: () -> Unit)
                                 else h.series.start(me.entry.id, a, b, "This Side Deck and its plans", field, PAIRS, kit)?.let { run = it }
                             }
                         },
-                        variant = BtnVariant.PRIMARY,
+                        Modifier.flushStart(),
+                        primary = true,
                         enabled = h.series.running == null && s.plans.any { it.first.sided },
                         reason = if (h.series.running != null) "A series is playing" else "No plan to play out",
                     )

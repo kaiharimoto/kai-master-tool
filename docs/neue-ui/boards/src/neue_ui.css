@@ -1,0 +1,37 @@
+/* Neue UI, as tokens, for the boards. NEUE-UI.md is the authority; this file draws its pictures. */
+@font-face { font-family: "Instrument Sans"; font-weight: 400; src: url("../../../../app/neue/src/commonMain/composeResources/font/guide_instrumentsans_regular.ttf"); }
+@font-face { font-family: "Instrument Sans"; font-weight: 500; src: url("../../../../app/neue/src/commonMain/composeResources/font/guide_instrumentsans_medium.ttf"); }
+@font-face { font-family: "Inter"; font-weight: 400; src: url("../../../../app/table/src/commonMain/composeResources/font/inter_regular.ttf"); }
+
+/* §4 Colour: two fills, one quiet step, one veil. Dark is the exact inversion. */
+:root, [data-theme="light"] { --paper: #fff; --ink: #000; --quiet: rgba(0,0,0,.62); --veil: rgba(255,255,255,.88); --sel: rgba(0,0,0,.18); }
+[data-theme="dark"] { --paper: #000; --ink: #fff; --quiet: rgba(255,255,255,.62); --veil: rgba(0,0,0,.88); --sel: rgba(255,255,255,.24); }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--paper); color: var(--ink); }
+body {
+  font-family: "Instrument Sans", "Inter", sans-serif; font-size: 14px; line-height: 20px; font-weight: 400;
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; overflow: hidden; position: relative;
+}
+/* §3 Type: three sizes. */
+.label { font-size: 12px; line-height: 16px; font-weight: 500; }
+.title { font-size: 20px; line-height: 28px; letter-spacing: -0.01em; font-weight: 400; }
+.m { font-weight: 500; }
+.q { color: var(--quiet); }
+.r { text-align: right; }
+.abs { position: absolute; }
+.row { display: flex; align-items: center; }
+.line { height: 24px; display: flex; align-items: center; }
+.gap8 { gap: 8px; } .gap12 { gap: 12px; } .gap16 { gap: 16px; } .gap24 { gap: 24px; } .gap32 { gap: 32px; }
+.grow { flex: 1; }
+.nowrap { white-space: nowrap; }
+.card { position: absolute; background-size: cover; background-position: center; }
+.sq { background-size: cover; background-position: center; display: inline-block; flex: none; }
+.swatch { display: inline-block; width: 12px; height: 12px; flex: none; }
+.veil { position: absolute; inset: 0; background: var(--veil); }
+.ground { position: absolute; background: var(--paper); }
+.caret { display: inline-block; width: 1px; height: 18px; background: var(--ink); vertical-align: -4px; margin-left: 1px; }
+.card[style*="back.png"] { background-size: 100% 100%; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_regular.ttf"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500; src: url("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_medium.ttf"); }
+.term { font-family: "JetBrains Mono", monospace; font-variant-ligatures: none; }

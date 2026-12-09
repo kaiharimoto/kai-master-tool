@@ -1,12 +1,5 @@
 package com.kaiharimoto.neue.pages
 
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +22,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,14 +33,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.library.DeckCovers
 import com.kaiharimoto.mastertool.core.web.DeckWeb
@@ -60,33 +55,30 @@ import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
-import com.kaiharimoto.neue.kit.animatedColor
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.QrSource
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.launch
 
@@ -111,7 +103,6 @@ fun FormatPage(
     reload: Int,
     onOpenDeck: (String) -> Unit,
 ) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     val scope = rememberCoroutineScope()
     val web = webs.selected
@@ -214,14 +205,14 @@ fun FormatPage(
             subtitle = web?.let { w -> "${w.name} · ${w.entries.size} ${if (w.entries.size == 1) "deck" else "decks"} · ${w.mine.size} yours" }
                 ?: "${webs.library.webs.size} webs",
         ) {
-            MuButton("New web", { webs.create() }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, icon = Icons.Plus)
-            MuButton("Open a .ydkw", { openFile(null) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.Import)
+            Action("New web", { webs.create() })
+            Action("Open a .ydkw", { openFile(null) }, opens = true)
         }
         if (webs.loaded && webs.library.webs.isEmpty()) {
             EmptyState(
                 "No webs yet.",
                 "A web is the field you expect at an event: the decks you will face, and yours among them. Start one, then import the decks.",
-            ) { MuButton("New web", { webs.create("Spring Regional") }, variant = BtnVariant.PRIMARY, arrow = true) }
+            ) { Action("New web", { webs.create("Spring Regional") }, primary = true, goes = true) }
             return@Column
         }
         if (phone) {
@@ -239,7 +230,6 @@ fun FormatPage(
         } else {
             Row(Modifier.fillMaxSize()) {
                 WebList(webs, web, Modifier.width(248.dp).fillMaxHeight())
-                Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
                 if (web != null) {
                     WebBody(deps, webs, web, state, neue, reload, onOpenDeck, { openFile(it) }, ::importMenu, ::libraryMenu, ::exportMenu, { confirmDeleteWeb = it }, { w, s -> confirmRemove = w to s })
                 }
@@ -248,32 +238,32 @@ fun FormatPage(
     }
 
     confirmDeleteWeb?.let { target ->
-        MuDialog(
+        NuDialog(
             title = "Delete “${target.name}”",
             onDismiss = { confirmDeleteWeb = null },
             width = 420.dp,
             description = "The web and its ${target.entries.size} decks will be removed from this ${if (neue.touchFirst) "device" else "computer"}. Export it as a .ydkw first to keep a copy. This cannot be undone.",
             footer = {
-                MuButton("Cancel", { confirmDeleteWeb = null }, variant = BtnVariant.GHOST)
-                MuButton("Delete", {
+                Action("Cancel", { confirmDeleteWeb = null })
+                Action("Delete the web", {
                     confirmDeleteWeb = null
                     webs.delete(target.id) { neue.note = Note("Deleted “${target.name}”") }
-                }, variant = BtnVariant.PRIMARY)
+                }, primary = true)
             },
         ) {}
     }
     confirmRemove?.let { (target, stored) ->
-        MuDialog(
+        NuDialog(
             title = "Remove “${stored.entry.name}”",
             onDismiss = { confirmRemove = null },
             width = 420.dp,
             description = "The deck leaves ${target.name} and is deleted: a web's decks are nowhere else. Copy it to your library first to keep it. This cannot be undone.",
             footer = {
-                MuButton("Cancel", { confirmRemove = null }, variant = BtnVariant.GHOST)
-                MuButton("Remove", {
+                Action("Cancel", { confirmRemove = null })
+                Action("Remove the deck", {
                     confirmRemove = null
                     webs.remove(target.id, stored.entry.id) { neue.note = Note("Removed “${stored.entry.name}”") }
-                }, variant = BtnVariant.PRIMARY)
+                }, primary = true)
             },
         ) {}
     }
@@ -282,9 +272,8 @@ fun FormatPage(
 /** The webs down the left: the open one inverted, each with its count of decks. */
 @Composable
 private fun WebList(webs: Webs, open: DeckWeb?, modifier: Modifier) {
-    val c = Mu.colors
     Column(modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Micro("Webs", Modifier.padding(start = 8.dp, bottom = 8.dp), color = c.ink70)
+        Label("Webs", Modifier.padding(start = 8.dp, bottom = 8.dp))
         webs.library.webs.forEach { w ->
             val on = w.id == open?.id
             val source = remember { MutableInteractionSource() }
@@ -293,15 +282,15 @@ private fun WebList(webs: Webs, open: DeckWeb?, modifier: Modifier) {
                 Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
                     .hoverable(source)
                     .cursorPointer(caption = if (on) null else "Open")
-                    .clickable(interactionSource = source, indication = null) { webs.selectedId = w.id }
-                    .padding(horizontal = 8.dp),
+                    .clickable(interactionSource = source, indication = null) { webs.selectedId = w.id },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MuText(w.name.ifBlank { "Untitled web" }, Modifier.weight(1f), style = MuType.body(LocalMuFonts.current).copy(fontSize = 14.sp), color = if (on) c.paper else c.ink, maxLines = 1)
-                Mono("${w.entries.size}", color = if (on) c.paper else c.ink45)
+                // The web open on the page: the triangle before it and its name in Medium, never an inverted row (Neue UI).
+                FocusMark(on, Modifier.padding(end = NuGrid.unit * 2))
+                Words(w.name.ifBlank { "Untitled web" }, Modifier.weight(1f), medium = on, maxLines = 1)
+                Label("${w.entries.size}", quiet = !on)
             }
         }
     }
@@ -325,7 +314,6 @@ private fun WebBody(
     onDelete: (DeckWeb) -> Unit,
     onRemove: (DeckWeb, StoredDeck) -> Unit,
 ) {
-    val c = Mu.colors
     val phone = LocalPhone.current
     var decks by remember(web.id) { mutableStateOf<List<StoredDeck>?>(null) }
     LaunchedEffect(web.id, web.deckIds, webs.revision, reload, state.deckId) { decks = webs.decks(web) }
@@ -336,35 +324,30 @@ private fun WebBody(
             WebNameField(web.name, { webs.rename(web.id, it) })
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 var importAt by remember { mutableStateOf(Offset.Zero) }
-                MuButton(
+                Action(
                     "Import deck",
                     { if (neue.touchFirst) importMenu(web, importAt) else importFile(web) },
                     Modifier.onGloballyPositioned { importAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                    variant = BtnVariant.SUBTLE,
-                    size = BtnSize.SM,
-                    icon = Icons.Import,
+                    opens = true,
                 )
                 var libraryAt by remember { mutableStateOf(Offset.Zero) }
-                MuButton(
+                Action(
                     "Add from library",
                     { libraryMenu(web, libraryAt) },
                     Modifier.onGloballyPositioned { libraryAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                    variant = BtnVariant.SUBTLE,
-                    size = BtnSize.SM,
-                    icon = Icons.Plus,
+                    opens = true,
                 )
                 var exportAt by remember { mutableStateOf(Offset.Zero) }
-                MuButton(
+                Action(
                     "Export .ydkw",
                     { exportMenu(web, exportAt) },
                     Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                    variant = BtnVariant.PRIMARY,
-                    size = BtnSize.SM,
-                    icon = Icons.Export,
+                    primary = true,
+                    opens = true,
                     enabled = web.entries.isNotEmpty(),
                     reason = "The web has no decks",
                 )
-                MuButton("✕ Delete web", { onDelete(web) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Action("Delete web", { onDelete(web) }, opens = true)
             }
             NotesField(web.notes, { webs.setNotes(web.id, it) }, placeholder = "Notes about the room: what is popular, what people side, what to expect.")
         }
@@ -374,17 +357,14 @@ private fun WebBody(
             else -> WebView.FIELD
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = gutter).padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Segmented(view, WebView.entries, { it.title }, { webs.showMatchups = it == WebView.MATCHUPS; webs.showEvent = it == WebView.EVENT }, small = true)
+            Choice.row(view, WebView.entries, { it.title }, { webs.showMatchups = it == WebView.MATCHUPS; webs.showEvent = it == WebView.EVENT })
             if (!phone) {
-                Small(
-                    when {
+                Words(when {
                         view == WebView.MATCHUPS -> "How each of your decks sides against the field."
                         view == WebView.EVENT -> "Where the event is won or lost: your match win against each deck, and what each costs you."
                         web.totalShare > 0 -> "Shares written down add up to ${web.totalShare}%."
                         else -> "Star the decks you play; click one to open it in the builder."
-                    },
-                    color = c.ink45,
-                )
+                    }, quiet = true)
             }
         }
         val list = decks
@@ -447,8 +427,8 @@ private fun tileMenu(
             MenuEntry("Share of the field…", hint = entry.share?.let { "$it%" } ?: "—") {
                 neue.menu = MenuSpec(
                     at,
-                    listOf(MenuEntry("Unknown", hint = if (entry.share == null) "✓" else null) { webs.share(web.id, id, null) }) +
-                        SHARES.map { s -> MenuEntry("$s%", hint = if (entry.share == s) "✓" else null) { webs.share(web.id, id, s, WebEntry.SOURCE_HAND) } },
+                    listOf(MenuEntry("Unknown", chosen = entry.share == null) { webs.share(web.id, id, null) }) +
+                        SHARES.map { s -> MenuEntry("$s%", chosen = entry.share == s) { webs.share(web.id, id, s, WebEntry.SOURCE_HAND) } },
                 )
             },
             MenuEntry("Earlier in the web", enabled = position > 1, separatorBefore = true) { webs.move(web.id, id, position - 2) },
@@ -456,7 +436,7 @@ private fun tileMenu(
             MenuEntry("Copy to my library", separatorBefore = true) {
                 webs.copyToLibrary(stored) { neue.note = Note("“${stored.entry.name}” copied to your library") }
             },
-            MenuEntry("✕ Remove from the web", danger = true, separatorBefore = true) { onRemove(web, stored) },
+            MenuEntry("Remove from the web", danger = true, separatorBefore = true) { onRemove(web, stored) },
         ),
     )
 }
@@ -479,7 +459,6 @@ private fun FieldTile(
     onStar: () -> Unit,
     onMenu: (Offset) -> Unit,
 ) {
-    val c = Mu.colors
     val touch = LocalTouchFirst.current
     val deck = stored.entry.deck
     val covers = neue.prefs.covers[stored.entry.id].orEmpty()
@@ -498,49 +477,39 @@ private fun FieldTile(
     Column(
         Modifier
             .fillMaxWidth()
-            .border(1.dp, if (current) c.ink else c.ink25)
-            .background(animatedColor(if (hovered) c.ink06 else Color.Transparent))
             .onGloballyPositioned { tileAt = it.boundsInWindow().topLeft }
             .hoverable(source)
             .cursorPointer(caption = "Open")
             .onContextMenu { local -> onMenu(tileAt + local) }
             .clickable(interactionSource = source, indication = null, onClick = onOpen)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(vertical = NuGrid.unit * 2),
+        verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (faces.isEmpty()) Box(Modifier.size(COVER_W, COVER_H).background(c.ink06))
+                // No covers: their room stays, empty, so the tiles' names line up (no grey box, NEUE-UI §1).
+                if (faces.isEmpty()) Box(Modifier.size(COVER_W, COVER_H))
                 faces.take(DeckCovers.MAX).forEach { face -> NeueCard(face, Modifier.size(COVER_W, COVER_H), foil = "off") }
             }
             Box(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    Modifier
-                        .size(if (touch) 40.dp else 28.dp)
-                        .cursorPointer(label = if (entry.mine) "Not mine" else "Mine")
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onStar),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MuText(if (entry.mine) "★" else "☆", style = MuType.body(LocalMuFonts.current).copy(fontSize = 18.sp), color = if (entry.mine) c.ink else c.ink45)
-                }
-                entry.share?.let { Mono("$it%", color = c.ink70) }
+                // Yours or not: the word itself, Medium while it is (NEUE-UI §6.5), where a star was drawn at 18.
+                Toggle(entry.mine, { onStar() }, name = "Mine", bar = true)
+                entry.share?.let { Label("$it%") }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            MuText(
-                stored.entry.name,
-                style = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-                color = c.ink,
-                maxLines = 2,
-            )
-            Mono("${deck.main.size} · ${deck.extra.size} · ${deck.side.size}", color = c.ink45)
-            if (current) Small("On the builder", color = c.ink70)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The deck on the builder has the triangle before its name; the others' names stand on the covers' edge.
+                if (current) FocusMark(true, Modifier.padding(end = NuGrid.unit * 2))
+                Words(stored.entry.name, medium = true, maxLines = 2)
+            }
+            Label("${deck.main.size} · ${deck.extra.size} · ${deck.side.size}" + if (current) " · on the builder" else "", quiet = !hovered)
         }
         if (touch) {
             var moreAt by remember { mutableStateOf(Offset.Zero) }
             Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                MuButton("More", { onMenu(moreAt) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.More)
+                Action("More", { onMenu(moreAt) })
             }
         }
     }
@@ -549,23 +518,22 @@ private fun FieldTile(
 /** The web's name, written where it stands, in the page's heading voice. */
 @Composable
 private fun WebNameField(value: String, onChange: (String) -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     BasicTextField(
         value = value,
         onValueChange = { onChange(it.replace('\n', ' ')) },
         singleLine = true,
-        // The soft keyboard's Done ends the rename, as every MuInput's does (the red team, 2026-10).
+        // The soft keyboard's Done ends the rename, as every Field's does (the red team, 2026-10).
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus(); keyboard?.hide() }),
-        textStyle = MuType.h2(LocalMuFonts.current).copy(color = c.ink, lineHeight = 28.sp),
-        cursorBrush = SolidColor(c.ink),
+        textStyle = NuType.title(LocalNuFonts.current).copy(color = c.ink),
+        cursorBrush = SolidColor(c.caret),
         modifier = Modifier
             .fillMaxWidth()
             .reportsTextFocus()
             .cursorPointer(caption = "Rename")
-            .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
             .padding(bottom = 4.dp),
     )
 }
@@ -573,21 +541,21 @@ private fun WebNameField(value: String, onChange: (String) -> Unit) {
 /** The web's notes: a few lines about the room, kept as they are typed. */
 @Composable
 internal fun NotesField(value: String, onChange: (String) -> Unit, placeholder: String) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
+    val c = Nu.colors
+    val f = LocalNuFonts.current
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .border(1.dp, c.ink25)
+            
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        if (value.isEmpty()) MuText(placeholder, style = MuType.body(f).copy(fontSize = 13.sp), color = c.ink45, maxLines = 2)
+        if (value.isEmpty()) Words(placeholder, quiet = true, maxLines = 2)
         BasicTextField(
             value = value,
             onValueChange = onChange,
-            textStyle = MuType.body(f).copy(color = c.ink, fontSize = 13.sp),
-            cursorBrush = SolidColor(c.ink),
+            textStyle = NuType.text(f).copy(color = c.ink),
+            cursorBrush = SolidColor(c.caret),
             maxLines = 6,
             // Typing is not a shortcut, and Esc lets go of the note before it closes anything (1.0.35).
             modifier = Modifier.fillMaxWidth().reportsTextFocus(),

@@ -1,20 +1,15 @@
 package com.kaiharimoto.neue.shootout
 
-import androidx.compose.foundation.border
-import com.kaiharimoto.mastertool.core.shootout.bench.Call
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,43 +28,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
+import com.kaiharimoto.mastertool.core.shootout.bench.Call
 import com.kaiharimoto.mastertool.core.shootout.bench.PatternSorter
 import com.kaiharimoto.mastertool.core.shootout.bench.ReasonCounts
 import com.kaiharimoto.mastertool.core.shootout.bench.Reasons
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
-import com.kaiharimoto.mastertool.core.shootout.model.Estimate
 import com.kaiharimoto.mastertool.core.shootout.model.Stratum
 import com.kaiharimoto.mastertool.core.shootout.store.StoredTrial
 import com.kaiharimoto.mastertool.core.shootout.teach.HandKind
 import com.kaiharimoto.mastertool.core.shootout.teach.TeachModes
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Breathe
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.SectionTitle
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -85,21 +70,14 @@ internal fun ResultsView(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
     val r = s.results
     if (r == null) {
-        Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (s.thinking) {
-                Breathe()
-                Small("Reading every trial")
-            } else {
-                Small(s.problem ?: "No results yet.")
-            }
-        }
+        if (s.thinking) Working("Reading every trial", modifier = Modifier.padding(32.dp))
+        else Words(s.problem ?: "No results yet.", Modifier.padding(32.dp))
         return
     }
     if (r.kept == 0) {
         EmptyState("No hands judged yet.", "Begin a session: a few minutes of hands, and the first ratings stand here with their ranges.")
         return
     }
-    val c = Mu.colors
     val scroll = rememberScrollState()
     LaunchedEffect(r) { s.studioScroll?.let { scroll.scrollTo(it) } }
     val axis = remember(r) { Axis.of(r) }
@@ -119,16 +97,17 @@ internal fun ResultsView(h: NeueHolders, phone: Boolean) {
             StrataStrip(h, r, phone)
             Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                 Column(Modifier.weight(1f)) {
-                    SectionTitle(null, "Cards, per copy")
-                    Help(
+                    Title("Cards, per copy")
+                    Words(
                         "Each card's worth in points of win chance: what one more copy in the opening hand adds, against the card the deck would have dealt instead. " +
                             "Every card is drawn on the same axis: the square is the number, the thick line its 80% range and the thin one its 95%. " +
                             (if (r.strata.any { !it.goingFirst }) "Going second, the hollow square is the card as the turn's draw, rated apart from the five. " else "") +
                             "“1 more” is a further copy in the place of any other card alike. A press on a number lists the hands behind it.",
                         Modifier.padding(top = 8.dp, bottom = 12.dp).widthIn(max = 900.dp),
+                        quiet = true,
                     )
                     if (phone && r.strata.size > 1) {
-                        MuSelect(one, r.strata, { st -> st?.let { ShootoutWords.situation(it, null) } ?: "" }, { one = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), small = true)
+                        Choice.menu(one, r.strata, { st -> st?.let { ShootoutWords.situation(it, null) } ?: "" }, { one = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), name = "situation")
                     }
                     CardsPlot(s, r, shown, axis, if (phone) PlotColumns(name = null, value = 48.dp, next = 40.dp) else PlotColumns(name = 240.dp), called)
                     if (!wide) Pairs(s, r, axis, Modifier.padding(top = 24.dp), phone)
@@ -155,9 +134,9 @@ private fun YourReasons(h: NeueHolders, shown: List<Stratum>) {
     val canon: (Int) -> Int = { id -> s.bench?.canonical(id) ?: id }
     val counts = remember(log) { ReasonCounts.of(log.trials, canon) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(null, "Your reasons")
+        Title("Your reasons")
         if (!counts.any) {
-            Help("Mark why a hand went as it did — Bricked, Interrupted and the rest under the answers, or a click on the card that decided it — and what you said is counted here. It never moves a rating.", Modifier.widthIn(max = 900.dp))
+            Words("Mark why a hand went as it did — Bricked, Interrupted and the rest under the answers, or a click on the card that decided it — and what you said is counted here. It never moves a rating.", Modifier.widthIn(max = 900.dp), quiet = true)
         } else {
             ReasonsByStratum(h, counts, shown, canon)
         }
@@ -168,7 +147,6 @@ private fun YourReasons(h: NeueHolders, shown: List<Stratum>) {
 @Composable
 private fun ReasonsByStratum(h: NeueHolders, counts: ReasonCounts, shown: List<Stratum>, canon: (Int) -> Int) {
     val s = h.shootout
-    val c = Mu.colors
     val log = s.log
     val cards = remember(log) { log?.trials.orEmpty().filter { it.judge == StoredTrial.PERSON }.flatMap { it.hand }.map(canon).distinct() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,11 +154,11 @@ private fun ReasonsByStratum(h: NeueHolders, counts: ReasonCounts, shown: List<S
             key(stratum) {
                 val explained = counts.explained[stratum] ?: 0
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Micro("${ShootoutWords.stratum(stratum)} · ${ShootoutWords.hands(explained)} explained", color = c.ink45)
+                    Label("${ShootoutWords.stratum(stratum)} · ${ShootoutWords.hands(explained)} explained")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         counts.tags[stratum].orEmpty().forEach { (tag, n) ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Small(Reasons.words(tag), color = c.ink70)
+                                Words(Reasons.words(tag))
                                 Number(n.toString(), "Its hands") { s.behind = Behind.Tagged(tag, stratum) }
                             }
                         }
@@ -188,10 +166,10 @@ private fun ReasonsByStratum(h: NeueHolders, counts: ReasonCounts, shown: List<S
                     val named = counts.deciding[stratum].orEmpty().take(4)
                     if (named.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Small("Decided it:", color = c.ink70)
+                            Words("Decided it:")
                             named.forEach { (card, n) ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Small(s.card(card)?.name ?: card.toString(), color = c.ink, maxLines = 1)
+                                    Words(s.card(card)?.name ?: card.toString(), maxLines = 1)
                                     Number("×$n", "Its hands") { s.behind = Behind.Deciding(card, stratum) }
                                 }
                             }
@@ -205,16 +183,16 @@ private fun ReasonsByStratum(h: NeueHolders, counts: ReasonCounts, shown: List<S
                     }
                     bricky.forEach { (card, b) ->
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Small("Bricked with ${s.card(card)?.name ?: card}:", color = c.ink70, maxLines = 1)
+                            Words("Bricked with ${s.card(card)?.name ?: card}:", maxLines = 1)
                             Number("${b.with} of ${b.withOf} (${ShootoutWords.percent(b.withShare)})", "Its hands") { s.behind = Behind.Tagged(Reasons.BRICKED, stratum, card, holding = true) }
-                            Small("· without it:", color = c.ink70)
+                            Words("· without it:")
                             Number("${b.without} of ${b.withoutOf} (${ShootoutWords.percent(b.withoutShare)})", "Its hands") { s.behind = Behind.Tagged(Reasons.BRICKED, stratum, card, holding = false) }
                         }
                     }
                 }
             }
         }
-        Help("Of the hands you gave a reason for, in your words. A card's line is a count, not its rating: the ratings above read only your answers.", Modifier.widthIn(max = 900.dp))
+        Words("Of the hands you gave a reason for, in your words. A card's line is a count, not its rating: the ratings above read only your answers.", Modifier.widthIn(max = 900.dp), quiet = true)
     }
 }
 
@@ -229,16 +207,15 @@ private const val BRICK_GAP = 0.1
 @Composable
 private fun SoFar(h: NeueHolders, r: ShootoutResults, calls: List<Call>) {
     val s = h.shootout
-    val c = Mu.colors
     val best = calls.filter { it.gains }.maxByOrNull { it.estimate.value }
     Column(Modifier.widthIn(max = 1100.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Micro("So far", color = c.ink45)
+            Label("So far")
             // The results into the deck's guide (S4.3), from the computed numbers only.
             WriteUpButton(h)
         }
         if (calls.isEmpty()) {
-            Body(ShootoutWords.tooEarly(r.settled, r.handsToSettle()), color = c.ink)
+            Words(ShootoutWords.tooEarly(r.settled, r.handsToSettle()))
         } else {
             // One line a card, its clearest situation: three cards, not one card three times.
             val lines = calls.distinctBy { it.card }.take(3)
@@ -246,12 +223,12 @@ private fun SoFar(h: NeueHolders, r: ShootoutResults, calls: List<Call>) {
                 key(call.card, call.stratum) {
                     val copies = r.cards.firstOrNull { it.card == call.card }?.copies ?: 0
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Body(ShootoutWords.call(s.card(call.card)?.name ?: "#${call.card}", call, best = call === best), Modifier.weight(1f, fill = false), color = c.ink)
+                        Words(ShootoutWords.call(s.card(call.card)?.name ?: "#${call.card}", call, best = call === best), Modifier.weight(1f, fill = false))
                         if (call.gains) {
-                            if (copies in 1..2) MuButton("Try +1", { s.tryInBuilder(call.card) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                            if (copies in 1..2) Action("Try +1", { s.tryInBuilder(call.card) }, goes = true)
                         } else {
-                            MuButton("Try −1", { s.tryInBuilder(call.card) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                            if (s.canSide) MuButton("Side it out", { s.sideOut(call.card, call.stratum.goingFirst) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                            Action("Try −1", { s.tryInBuilder(call.card) }, goes = true)
+                            if (s.canSide) Action("Side it out", { s.sideOut(call.card, call.stratum.goingFirst) }, goes = true)
                         }
                     }
                 }
@@ -259,9 +236,10 @@ private fun SoFar(h: NeueHolders, r: ShootoutResults, calls: List<Call>) {
             // The rest, by name and where: another situation of a card above is a call too, not another card.
             val rest = calls.filter { it !in lines }
             if (rest.isNotEmpty()) {
-                Help(
+                Words(
                     "Also called: " + rest.take(4).joinToString("; ") { "${s.card(it.card)?.name ?: "#${it.card}"} ${ShootoutWords.where(it.stratum)} (${ShootoutWords.points(it.estimate.value)})" } +
                         (if (rest.size > 4) "; and ${rest.size - 4} more" else "") + ". A called card's name is set heavier below.",
+                    quiet = true,
                 )
             }
         }
@@ -274,20 +252,19 @@ private fun SoFar(h: NeueHolders, r: ShootoutResults, calls: List<Call>) {
  */
 @Composable
 private fun StrataStrip(h: NeueHolders, r: ShootoutResults, phone: Boolean) {
-    val c = Mu.colors
     val alone = h.shootout.bench?.alone ?: true
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro(if (alone) "How often a real hand does what the deck wants" else "Win rate over real hands, by their real odds", color = c.ink45)
+        Label(if (alone) "How often a real hand does what the deck wants" else "Win rate over real hands, by their real odds")
         val tiles = r.strata + r.waiting.keys
-        val rows = if (phone) tiles.chunked(2) else listOf(tiles)
-        Column(Modifier.border(1.dp, c.ink25)) {
+        // A phone gives each situation the whole width: two side by side cut their note at 164 dp (slice 9's phone pass).
+        val rows = if (phone) tiles.chunked(1) else listOf(tiles)
+        // The situations stand a gutter apart and their rows a line apart (§6.13): no rules between them.
+        Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line / 2)) {
             rows.forEachIndexed { i, row ->
                 key(i) {
-                    if (i > 0) HRule()
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
                         row.forEachIndexed { j, stratum ->
                             key(stratum) {
-                                if (j > 0) Box(Modifier.width(1.dp).fillMaxHeight().drawBehind { drawRect(c.ink25) })
                                 StratumCell(h, r, stratum, Modifier.weight(1f).fillMaxHeight())
                             }
                         }
@@ -297,108 +274,75 @@ private fun StrataStrip(h: NeueHolders, r: ShootoutResults, phone: Boolean) {
                 }
             }
         }
-        r.roll()?.let { Body(ShootoutWords.roll(it), color = c.ink) }
+        r.roll()?.let { Words(ShootoutWords.roll(it)) }
         Settled(r)
         val more = listOfNotNull(
             r.steadiness?.let(ShootoutWords::steadiness),
             "${r.fitted} of ${ShootoutWords.hands(r.kept)} read",
         ).joinToString(" · ") + if (r.olderPlans > 0) ". ${ShootoutWords.hands(r.olderPlans)} after siding were dealt under an older plan: kept, labelled, and read as that plan's for the cards it changed. The numbers after siding are your plan's as it stands." else ""
-        Small(more, color = c.ink45)
+        Words(more, quiet = true)
     }
 }
 
-/** How much is settled, as progress: the share of cards known within the stop rule's width, and about how many hands are left. */
+/** How much is settled, as progress in words and a figure (§6.15): the cards known within the stop rule's width, and about how many hands are left. */
 @Composable
 private fun Settled(r: ShootoutResults) {
-    val c = Mu.colors
     val k = r.settled
-    val share = if (k.of == 0) 0f else (k.known.toFloat() / k.of).coerceIn(0f, 1f)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            Modifier.width(160.dp).height(6.dp).drawBehind {
-                drawRect(c.ink12)
-                drawRect(c.ink, size = Size(size.width * share, size.height))
-            },
-        )
-        val left = r.handsToSettle()?.takeIf { it > 0 && !k.enough }?.let { " · about ${ShootoutWords.roundHands(it)} more hands" } ?: ""
-        Small(
-            "${k.known} of ${k.of} cards known within ±${k.halfWidth.toInt()} points" +
-                (r.inPlay.singleOrNull()?.takeIf { r.strata.size > 1 }?.let { " (${ShootoutWords.situation(it, null)})" } ?: "") +
-                (if (k.enough) ", enough to stop" else left),
-            color = c.ink,
-        )
-    }
+    val left = r.handsToSettle()?.takeIf { it > 0 && !k.enough }?.let { " · about ${ShootoutWords.roundHands(it)} more hands" } ?: ""
+    Words(
+        "${k.known} of ${k.of} cards known within ±${k.halfWidth.toInt()} points" +
+            (r.inPlay.singleOrNull()?.takeIf { r.strata.size > 1 }?.let { " (${ShootoutWords.situation(it, null)})" } ?: "") +
+            (if (k.enough) ", enough to stop" else left),
+        medium = k.enough,
+    )
 }
 
 @Composable
 private fun StratumCell(h: NeueHolders, r: ShootoutResults, stratum: Stratum, modifier: Modifier) {
-    val c = Mu.colors
     val s = h.shootout
     val why = r.waiting[stratum]
     val n = r.counts[stratum] ?: 0
-    Column(modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Micro(ShootoutWords.stratum(stratum), color = c.ink70)
+    Column(modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Label(ShootoutWords.stratum(stratum))
         val e = r.winRates[stratum]
         if (why != null || e == null) {
-            Micro("Waiting", color = c.ink45, size = 14.sp)
-            Small(why ?: "No hands dealt here yet.", maxLines = 3)
+            Words("Waiting", quiet = true)
+            Words(why ?: "No hands dealt here yet.", maxLines = 3)
         } else {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Number("${"%.0f".format(e.value)}%", null, textSize = 20) { s.behind = Behind.WinRate(stratum) }
-                Mono("±${"%.0f".format(e.halfWidth95)} · ${ShootoutWords.hands(n)}", color = c.ink45)
+                Number("${"%.0f".format(e.value)}%", null, big = true) { s.behind = Behind.WinRate(stratum) }
+                Label("±${"%.0f".format(e.halfWidth95)} · ${ShootoutWords.hands(n)}", quiet = true)
             }
             RateBar(e, Modifier.fillMaxWidth().height(10.dp))
             r.checks[stratum]?.takeIf { it.plainTrials >= 2 }?.let { k ->
-                Help(ShootoutWords.randomCheck(k), maxLines = 2)
+                Words(ShootoutWords.randomCheck(k), quiet = true, maxLines = 2)
             }
         }
     }
 }
 
-/** A win rate on 0–100 % in ink: a faint rule at 50, the 95 % range thin, the 80 % thick, the value a square. */
-@Composable
-private fun RateBar(e: Estimate, modifier: Modifier) {
-    val c = Mu.colors
-    Box(
-        modifier.drawBehind {
-            val w = size.width
-            val mid = size.height / 2
-            fun x(v: Double) = (v / 100).coerceIn(0.0, 1.0).toFloat() * w
-            drawLine(c.ink12, Offset(0f, mid), Offset(w, mid), 1.dp.toPx())
-            drawLine(c.ink25, Offset(x(50.0), 0f), Offset(x(50.0), size.height), 1.dp.toPx())
-            drawLine(c.ink45, Offset(x(e.range95.start), mid), Offset(x(e.range95.endInclusive), mid), 1.dp.toPx())
-            drawLine(c.ink, Offset(x(e.range80.start), mid), Offset(x(e.range80.endInclusive), mid), 3.dp.toPx())
-            val d = 6.dp.toPx()
-            drawRect(c.ink, Offset(x(e.value) - d / 2, mid - d / 2), Size(d, d))
-        },
-    )
-}
-
 /** The pairs whose 95 % range excludes zero, on the cards' own axis: beside the cards when the window is wide, else under them. */
 @Composable
 private fun Pairs(s: Shootouts, r: ShootoutResults, axis: Axis, modifier: Modifier, phone: Boolean) {
-    val c = Mu.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle(null, "Pairs")
+        Title("Pairs")
         if (r.pairs.isEmpty()) {
-            Help("No pair yet whose 95% range excludes zero. A pair must earn its place: it is shown once the hands make it plain.")
+            Words("No pair yet whose 95% range excludes zero. A pair must earn its place: it is shown once the hands make it plain.", quiet = true)
         } else {
-            Help("The extra win chance from holding both, beyond the two cards' own, in points, on the cards' axis.")
+            Words("The extra win chance from holding both, beyond the two cards' own, in points, on the cards' axis.", quiet = true)
             Column {
-                HRule()
                 r.pairs.forEach { p ->
                     key(p.a, p.b, p.stratum) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            RowText("${s.card(p.a)?.name ?: p.a} + ${s.card(p.b)?.name ?: p.b}", maxLines = 2)
+                            Words("${s.card(p.a)?.name ?: p.a} + ${s.card(p.b)?.name ?: p.b}", maxLines = 2)
                             Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Micro(ShootoutWords.stratum(p.stratum), Modifier.width(112.dp), color = c.ink45)
+                                Label(ShootoutWords.stratum(p.stratum), Modifier.width(112.dp), quiet = true)
                                 Box(Modifier.width(52.dp), contentAlignment = Alignment.CenterEnd) {
                                     Number(ShootoutWords.points(p.estimate.value), ShootoutWords.hands(p.trials)) { s.behind = Behind.Pair(p.a, p.b, p.stratum) }
                                 }
                                 PlotCell(axis, p.estimate, null, Modifier.weight(1f).fillMaxHeight(), onOpen = { s.behind = Behind.Pair(p.a, p.b, p.stratum) }, openCaption = ShootoutWords.hands(p.trials))
                             }
                         }
-                        HRule()
                     }
                 }
             }
@@ -406,21 +350,17 @@ private fun Pairs(s: Shootouts, r: ShootoutResults, axis: Axis, modifier: Modifi
     }
 }
 
-/** A number that opens its trials. */
+/**
+ * A number that opens its trials: in Text, or in Title when it is the cell's one figure ([big]); [medium] for one the hands
+ * have called. Nothing changes under the pointer: the cursor's caption says what a press opens.
+ */
 @Composable
-internal fun Number(text: String, caption: String?, textSize: Int = 14, color: Color = Mu.colors.ink, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
+internal fun Number(text: String, caption: String?, big: Boolean = false, medium: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
-            .hoverable(source)
             .cursorPointer(caption = caption ?: "Its hands", showsWords = true)
-            .muClickable(interactionSource = source, onClick = onClick)
-            .drawBehind {
-                if (hovered) drawLine(c.ink, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
-            },
-    ) { Mono(text, color = color, size = textSize.sp) }
+            .muClickable(onClick = onClick),
+    ) { if (big) Title(text) else Words(text, medium = medium, maxLines = 1) }
 }
 
 // ---- the trials behind a number ---------------------------------------------------------------------------------
@@ -431,7 +371,6 @@ private val WHEN: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm"
 @Composable
 internal fun TrialsDialog(h: NeueHolders, behind: Behind) {
     val s = h.shootout
-    val c = Mu.colors
     val trials = remember(behind, s.log) { s.trialsBehind(behind) }
     val alone = s.bench?.alone ?: true
     val title = when (behind) {
@@ -445,19 +384,17 @@ internal fun TrialsDialog(h: NeueHolders, behind: Behind) {
         is Behind.Plan -> (if (behind.theirs) "${s.bench?.opponentName ?: "Their"}'s plan" else "Your plan") + " · ${ShootoutWords.stratum(behind.stratum)}"
         Behind.All -> "Every hand"
         Behind.Ai -> "Every answer of ${h.ai.name}'s"
-        is Behind.Kind -> (if (behind.audits) "Audits · " else "${h.ai.name} beside you · ") + (HandKind.parse(behind.key)?.words?.replaceFirstChar { it.uppercase() } ?: behind.key)
+        is Behind.Kind -> (if (behind.audits) "Audits · " else "${h.ai.name} beside you · ") + (HandKind.parse(behind.key)?.sentence ?: behind.key)
     }
-    MuDialog(
+    NuDialog(
         title, { s.behind = null }, width = 760.dp,
         description = "${ShootoutWords.hands(trials.size)} behind this number, newest first. Change an answer you gave, or erase a hand: the ratings are read again.",
     ) {
-        trials.take(MAX_LISTED).forEach { t ->
-            key(t.id) {
-                TrialLine(s, t, alone, h.ai.name)
-                HRule()
-            }
+        // One trial a part of the form, a line between them (§6.13): no rules.
+        Form {
+            trials.take(MAX_LISTED).forEach { t -> key(t.id) { TrialLine(s, t, alone, h.ai.name) } }
+            if (trials.size > MAX_LISTED) Words("And ${trials.size - MAX_LISTED} older.", quiet = true)
         }
-        if (trials.size > MAX_LISTED) Help("And ${trials.size - MAX_LISTED} older.", Modifier.padding(top = 8.dp))
     }
 }
 
@@ -465,14 +402,13 @@ private const val MAX_LISTED = 200
 
 @Composable
 private fun TrialLine(s: Shootouts, t: StoredTrial, alone: Boolean, ai: String) {
-    val c = Mu.colors
     fun names(ids: List<Int>) = ids.joinToString(", ") { s.card(it)?.name ?: it.toString() }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mono(if (t.at > 0) WHEN.format(Instant.ofEpochMilli(t.at).atZone(ZoneId.systemDefault())) else "", color = c.ink45)
-            Small(Stratum.entries.firstOrNull { it.name == t.stratum }?.let(ShootoutWords::stratum) ?: t.stratum, color = c.ink45, maxLines = 1)
+    Column(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically) {
+            Label(if (t.at > 0) WHEN.format(Instant.ofEpochMilli(t.at).atZone(ZoneId.systemDefault())) else "", quiet = true)
+            Words(Stratum.entries.firstOrNull { it.name == t.stratum }?.let(ShootoutWords::stratum) ?: t.stratum, quiet = true, maxLines = 1)
             val verdict = verdictWords(t.kind, t.given, alone)
-            Micro(verdict, Modifier.weight(1f), color = c.ink)
+            Label(verdict, Modifier.weight(1f))
             val marks = listOfNotNull(
                 t.reason.takeIf { it == "plain" && t.judge == StoredTrial.PERSON }?.let { "shuffled" },
                 t.reason.takeIf { it == "repeat" }?.let { "shown again" },
@@ -482,12 +418,12 @@ private fun TrialLine(s: Shootouts, t: StoredTrial, alone: Boolean, ai: String) 
                 "older plan".takeIf { s.bench?.underOlderPlan(t) == true },
                 t.first?.takeIf { t.adjusted != null }?.let { "changed from ${verdictWords(t.kind, it, alone).lowercase()}" },
             )
-            if (marks.isNotEmpty()) Small(marks.joinToString(" · "), color = c.ink45, maxLines = 1)
+            if (marks.isNotEmpty()) Words(marks.joinToString(" · "), quiet = true, maxLines = 1)
         }
         // Ai's own line (stage 3): how sure it said it was, and why.
         t.ai?.takeIf { t.judge == StoredTrial.AI }?.let { v ->
             val sure = v.sure?.let(ShootoutWords::certainty)
-            Small(listOfNotNull(sure, v.why?.let { "“$it”" }).joinToString(" · "), color = c.ink70, maxLines = 2)
+            Words(listOfNotNull(sure, v.why?.let { "“$it”" }).joinToString(" · "), maxLines = 2)
         }
         // Why, in the person's words (S4.1): the reasons given, the card that decided it, and whether the model was surprised.
         val why = listOfNotNull(
@@ -495,15 +431,15 @@ private fun TrialLine(s: Shootouts, t: StoredTrial, alone: Boolean, ai: String) 
             t.decisive?.let { "decided by ${s.card(it)?.name ?: it}" },
             t.surprised?.let { "the model gave it ${ShootoutWords.chance(it)}" },
         )
-        if (why.isNotEmpty()) Small("Why: " + why.joinToString(" · "), color = c.ink70, maxLines = 2)
-        s.log?.notesOn(t.id)?.forEach { n -> Small("Note: ${n.text}", color = c.ink70, maxLines = 3) }
+        if (why.isNotEmpty()) Words("Why: " + why.joinToString(" · "), maxLines = 2)
+        s.log?.notesOn(t.id)?.forEach { n -> Words("Note: ${n.text}", maxLines = 3) }
         if (t.kind == StoredTrial.COMPARE) {
-            Small("First: ${names(t.left)}", maxLines = 2)
-            Small("Second: ${names(t.right)}", maxLines = 2)
+            Words("First: ${names(t.left)}", maxLines = 2)
+            Words("Second: ${names(t.right)}", maxLines = 2)
         } else {
-            Small("Yours: ${names(t.hand)}", maxLines = 2)
+            Words("Yours: ${names(t.hand)}", maxLines = 2)
         }
-        t.opponent?.let { Small("Theirs: ${names(it)}", color = c.ink45, maxLines = 2) }
+        t.opponent?.let { Words("Theirs: ${names(it)}", quiet = true, maxLines = 2) }
         TrialEdits(s, t, alone)
     }
 }
@@ -524,15 +460,12 @@ private fun TrialEdits(s: Shootouts, t: StoredTrial, alone: Boolean) {
     var changing by remember(t.id) { mutableStateOf(false) }
     var erasing by remember(t.id) { mutableStateOf(false) }
     val mine = t.judge == StoredTrial.PERSON
-    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.flushStart()) {
         when {
             erasing -> {
-                Small(
-                    if (mine) "Erase this hand? Its notes, and any answer of Ai's to it, go too." else "Erase this answer?",
-                    Modifier.align(Alignment.CenterVertically), maxLines = 2,
-                )
-                MuButton("Erase", { erasing = false; s.erase(t) }, size = BtnSize.SM)
-                MuButton("Keep", { erasing = false }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Words(if (mine) "Erase this hand? Its notes, and any answer of Ai's to it, go too." else "Erase this answer?", Modifier.align(Alignment.CenterVertically).padding(horizontal = NuGrid.unit), maxLines = 2)
+                Action("Keep", { erasing = false })
+                Action(if (mine) "Erase hand" else "Erase answer", { erasing = false; s.erase(t) }, primary = true)
             }
             changing -> {
                 val options = if (t.kind == StoredTrial.COMPARE) {
@@ -541,16 +474,16 @@ private fun TrialEdits(s: Shootouts, t: StoredTrial, alone: Boolean) {
                     ShootoutWords.SCALE.map { it.name to ShootoutWords.label(it, alone) }
                 }
                 options.forEach { (value, words) ->
-                    MuButton(words, {
+                    Action(words, {
                         changing = false
                         if (value != t.given) s.adjust(t, value)
-                    }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, toggled = value == t.given)
+                    }, toggled = value == t.given)
                 }
-                MuButton("Cancel", { changing = false }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Action("Cancel", { changing = false })
             }
             else -> {
-                if (mine) MuButton("Change answer", { changing = true }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Erase", { erasing = true }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                if (mine) Action("Change answer", { changing = true })
+                Action("Erase", { erasing = true })
             }
         }
     }

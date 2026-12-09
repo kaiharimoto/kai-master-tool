@@ -724,7 +724,7 @@ class Seminars(private val h: NeueHolders) {
             }
             val soundWords = if (sound) "its sound on this computer" else "no sound here"
             val cut = if (SeminarRecovery.interrupted(s)) " · the app closed during it" else ""
-            return "${s.events.size} things done · ${written.replaceFirstChar { it.uppercase() }} · $soundWords$cut"
+            return "${s.events.size} things done · $written · $soundWords$cut"
         }
 
         fun clock(ms: Long): String {
@@ -740,12 +740,13 @@ class Seminars(private val h: NeueHolders) {
             val gone = b.keys - a.keys
             val renamed = a.keys.intersect(b.keys).filter { a[it]!!.name != b[it]!!.name }
             val parts = ArrayList<String>()
-            added.forEach { parts += "added the group ${a[it]!!.name}" }
-            gone.forEach { parts += "removed the group ${b[it]!!.name}" }
-            renamed.forEach { parts += "renamed ${b[it]!!.name} to ${a[it]!!.name}" }
+            added.forEach { parts += "Added the group ${a[it]!!.name}" }
+            gone.forEach { parts += "Removed the group ${b[it]!!.name}" }
+            renamed.forEach { parts += "Renamed ${b[it]!!.name} to ${a[it]!!.name}" }
             val moved = (before.assignments.keys + after.assignments.keys).count { before.assignments[it] != after.assignments[it] }
-            if (moved > 0) parts += if (moved == 1) "regrouped a card" else "regrouped $moved cards"
-            return parts.takeIf { it.isNotEmpty() }?.joinToString("; ")?.replaceFirstChar { it.uppercase() }
+            if (moved > 0) parts += if (moved == 1) "Regrouped a card" else "Regrouped $moved cards"
+            // One sentence: the first part keeps its capital, the rest go on in lower case.
+            return parts.takeIf { it.isNotEmpty() }?.mapIndexed { i, p -> if (i == 0) p else p.replaceFirstChar { it.lowercase() } }?.joinToString("; ")
         }
     }
 }

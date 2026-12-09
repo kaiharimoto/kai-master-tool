@@ -1,11 +1,9 @@
 package com.kaiharimoto.neue.versions
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -23,18 +21,15 @@ import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.prep.LedgerRead
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.neue.prep.ledgerWords
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -57,7 +52,6 @@ private class VersionsRead(
  */
 @Composable
 fun VersionsDialog(h: NeueHolders, deckId: String, name: String, onDismiss: () -> Unit) {
-    val c = Mu.colors
     val state = h.builder
     val doc = h.prep.doc
     val read by produceState<VersionsRead?>(null, deckId, h.versions.revision, doc.games, doc.sources, doc.earlier) {
@@ -80,55 +74,51 @@ fun VersionsDialog(h: NeueHolders, deckId: String, name: String, onDismiss: () -
             )
         }
     }
-    MuDialog(
+    NuDialog(
         title = "Versions of “$name”",
         onDismiss = onDismiss,
         width = 640.dp,
         description = "A version is kept each time a save changes the Main or Extra Deck by card. The games at each are the people's, as Prep counts them.",
-        footer = { MuButton("Close", onDismiss, variant = BtnVariant.GHOST) },
+        footer = { Action("Close", onDismiss) },
     ) {
         val r = read
-        if (r == null) Small("Reading the versions…", color = c.ink45) else VersionList(h, deckId, r, onDismiss)
+        if (r == null) Words("Reading the versions…", quiet = true) else VersionList(h, deckId, r, onDismiss)
     }
 }
 
 @Composable
 private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismiss: () -> Unit) {
-    val c = Mu.colors
     val state = h.builder
     val scope = rememberCoroutineScope()
     fun cardName(id: CardId) = state.index.byId(id)?.name ?: "#${id.value}"
     val numbered = DeckVersions.numbered(r.versions)
     val by = MatchupLedger.byVersion(r.ledger.games.filter { it.round == null }).associateBy { it.print }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Small(ledgerWords(r.ledger, h.prep.doc.sources), color = c.ink70)
+    Form {
+        Words(ledgerWords(r.ledger, h.prep.doc.sources))
         r.lineage.firstOrNull()?.let { (from, print) ->
-            Small(
-                "Duplicated from “${r.names[from] ?: "a deck no longer kept"}” at its ${DeckVersions.nameOf(print, r.parents[from].orEmpty())}: its games at that list count here too.",
-                color = c.ink,
-            )
+            Words("Duplicated from “${r.names[from] ?: "a deck no longer kept"}” at its ${DeckVersions.nameOf(print, r.parents[from].orEmpty())}: its games at that list count here too.")
         }
         numbered.reversed().forEach { (n, v) ->
             key(v.print) {
                 val parent = numbered.firstOrNull { it.second.print == v.parent }
                 val games = by[v.print]
-                Column(Modifier.fillMaxWidth().border(1.dp, if (v.print == r.now) c.ink else c.ink12).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // A version is its words on the grid, no box (NEUE-UI §3.1): its number and date in Label, the one in use Now in Medium.
+                Column(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Mono("v$n", color = c.ink)
-                        RowText(if (v.print == r.now) "Now" else v.label.ifBlank { "Saved" }, Modifier.weight(1f), color = c.ink)
-                        Mono(IsoDate.of(Math.floorDiv(v.at, 86_400_000L)), color = c.ink45)
+                        Label("v$n")
+                        Words(if (v.print == r.now) "Now" else v.label.ifBlank { "Saved" }, Modifier.weight(1f), medium = v.print == r.now, maxLines = 1)
+                        Label(IsoDate.of(Math.floorDiv(v.at, 86_400_000L)), quiet = true)
                     }
-                    Small(
+                    Words(
                         parent?.let { (pn, p) -> "From v$pn: " + DeckVersions.words(DeckVersions.changes(p.deck, v.deck, state.index::byId), ::cardName, most = 5) }
                             ?: if (v.parentDeck != null) "The list it was duplicated as." else "The first version kept.",
-                        color = c.ink70,
                     )
-                    Small(games?.let { "Games: " + MatchupLedger.rateWords(it.all) } ?: "No games at this version.", color = if (games == null) c.ink45 else c.ink)
+                    Words(games?.let { "Games: " + MatchupLedger.rateWords(it.all) } ?: "No games at this version.", quiet = games == null)
                     parent?.second?.print?.let { by[it] }?.let { before ->
-                        if (games != null) MatchupLedger.difference(before.all, games.all)?.let { d -> Small("Against v${parent.first}: ${MatchupLedger.differenceWords(d)}.", color = c.ink70) }
+                        if (games != null) MatchupLedger.difference(before.all, games.all)?.let { d -> Words("Against v${parent.first}: ${MatchupLedger.differenceWords(d)}.") }
                     }
                     if (v.print != r.now) {
-                        MuButton("Put it back on the builder", {
+                        Action("Put it back on the builder", {
                             scope.launch {
                                 if (state.deckId != deckId) {
                                     state.load(deckId)
@@ -138,7 +128,7 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
                                 h.neue.go(Page.BUILDER)
                                 onDismiss()
                             }
-                        }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        }, Modifier.flushStart())
                     }
                 }
             }
@@ -146,8 +136,8 @@ private fun VersionList(h: NeueHolders, deckId: String, r: VersionsRead, onDismi
         val unknown = by.filterKeys { p -> p == null || r.versions.none { it.print == p } }.values
         if (unknown.isNotEmpty()) {
             val all = unknown.fold(TestStats.Rate.NONE) { a, b -> a + b.all }
-            Small("${DeckVersions.UNKNOWN.replaceFirstChar { it.uppercase() }} (games from before versions were kept): ${MatchupLedger.rateWords(all)}.", color = c.ink45)
+            Words("Games from before versions were kept (${DeckVersions.UNKNOWN}): ${MatchupLedger.rateWords(all)}.", quiet = true)
         }
-        Help("Each version's games are its own, against whatever opponents came up: a difference says most when both were played against the same field.")
+        Words(quiet = true, text = "Each version's games are its own, against whatever opponents came up: a difference says most when both were played against the same field.")
     }
 }

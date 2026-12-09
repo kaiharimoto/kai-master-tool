@@ -229,11 +229,13 @@ compose.desktop {
                 menuGroup = "Neue Master Tool"
                 shortcut = true
                 dirChooser = false
-                iconFile.set(project.file("icons/neue.ico"))
+                // The installers' icons are Ai's (NEUE-UI §16), drawn by docs/neue-ui/mark/make_mark.py --app; the basic
+                // ones (icons/neue.*, tools/neue/mark.py) stay for the window when the logo setting says basic.
+                iconFile.set(project.file("icons/neue-ai.ico"))
             }
             macOS {
                 bundleID = "com.kaiharimoto.neue"
-                iconFile.set(project.file("icons/neue.icns"))
+                iconFile.set(project.file("icons/neue-ai.icns"))
                 dockName = "Neue Master Tool"
                 appCategory = "public.app-category.games"
                 // Voice input (1.0.57): macOS asks the person before the microphone opens, in these words.
@@ -271,7 +273,7 @@ compose.desktop {
             }
             linux {
                 packageName = "neue-master-tool"
-                iconFile.set(project.file("icons/neue.png"))
+                iconFile.set(project.file("icons/neue-ai.png"))
             }
         }
     }

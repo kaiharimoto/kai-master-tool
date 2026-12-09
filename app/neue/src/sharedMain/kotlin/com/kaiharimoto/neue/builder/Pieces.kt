@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue.builder
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -12,6 +17,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.layout.LabelEdge
 import com.kaiharimoto.mastertool.core.layout.PieceLayout
 
@@ -190,7 +196,7 @@ internal fun DrawScope.drawGroupLabel(
     tabOf: (LabelEdge) -> Float = { labels.tab },
 ) {
     val pad = labels.tab * 0.4f
-    val name = labels.nameOf(key).uppercase()
+    val name = labels.nameOf(key)
     val style = labels.style.copy(color = if (color.luminance() > 0.5f) Color.Black else Color.White)
     val whole = labels.measurer.measure(name, style, maxLines = 1).size.width + pad * 2 - frame * 2
     val edge = edgeOf(whole / cardWidth.coerceAtLeast(1f)) ?: return
@@ -208,4 +214,17 @@ internal fun DrawScope.drawGroupLabel(
     val width = (text.size.width + pad * 2).coerceAtMost(room)
     drawRect(color, Offset(o.x - frame, o.y - tab), Size(width, tab), alpha = alpha)
     drawText(text, topLeft = Offset(o.x - frame + pad, o.y - tab + (tab - text.size.height) / 2f), alpha = alpha)
+}
+
+/**
+ * A section's ring while the pool's card is carried over it (rec 17, the tablet's side deck): ink when the card would land,
+ * quiet while the section is where a quick add goes, else none.
+ */
+internal fun Modifier.landingRing(accepted: Boolean, aimed: Boolean, ink: Color, quiet: Color): Modifier =
+    if (accepted) border(1.dp, ink) else if (aimed) border(1.dp, quiet) else this
+
+/** Where a card from elsewhere will land (1.0.39): an ink bar the size of [modifier], in the gap between two cards. */
+@Composable
+internal fun DropBar(modifier: Modifier, ink: Color) {
+    Box(modifier.drawBehind { drawRect(ink) })
 }

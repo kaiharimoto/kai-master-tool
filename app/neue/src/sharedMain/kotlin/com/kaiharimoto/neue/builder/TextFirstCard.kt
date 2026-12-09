@@ -20,8 +20,11 @@ import kotlin.math.roundToInt
  */
 internal val TEXT_FIRST_ART_MIN = 140.dp
 
-/** The smallest the card's text is set before the column scrolls instead (1.0.88). In sp, so Text size still multiplies it. */
-internal val TEXT_FIRST_FLOOR = 11.sp
+/**
+ * The smallest the card's text is set before the column scrolls instead (1.0.88): Label's size, the kit's smaller of its two
+ * (NEUE-UI §3). In sp, so Text size still multiplies it.
+ */
+internal val TEXT_FIRST_FLOOR = 12.sp
 
 /**
  * A card read beside the deck, its text first (1.0.88, kai: "prioritize the effect text and try its best
@@ -30,7 +33,7 @@ internal val TEXT_FIRST_FLOOR = 11.sp
  * [head] (the name, the type line, the numbers) is measured, then [text] at [style]'s size with a text
  * measurer — no guessing by characters. The picture takes the height they leave of [room], between
  * [artMin] and its natural height (the column's width at 59:86, capped by [artMax]); with the picture at
- * its least the text steps down a size at a time to [floor]; past that the caller's column scrolls.
+ * its least the text steps down to [floor]; past that the caller's column scrolls.
  * [body] is handed the style chosen and draws the text with it, so what is drawn is what was measured.
  *
  * The picture is centred; [headFirst] puts [head] above it (the phone's viewer, whose head carries its
@@ -61,7 +64,8 @@ internal fun TextFirstCard(
         val natural = (width / CARD_RATIO).roundToInt().let { h -> artMax?.let { minOf(h, it.roundToPx()) } ?: h }
         val leading = if (style.lineHeight.isSp && style.fontSize.isSp) style.lineHeight.value / style.fontSize.value else 1.45f
         fun styleAt(size: Int) = style.copy(fontSize = size.sp, lineHeight = (size * leading).sp)
-        val sizes = TextFirst.steps(style.fontSize.value.roundToInt(), floor.value.roundToInt())
+        // The kit's sizes only (NEUE-UI §3): the text's own, then the floor, never one between them.
+        val sizes = TextFirst.steps(style.fontSize.value.roundToInt(), floor.value.roundToInt()).let { s -> listOf(s.first(), s.last()).distinct() }
         val fit = TextFirst.fit(room?.roundToPx(), headH + gaps, artMin.roundToPx(), natural, sizes) { size ->
             measurer.measure(text, styleAt(size), constraints = Constraints(maxWidth = width)).size.height
         }

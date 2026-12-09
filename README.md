@@ -26,10 +26,10 @@ file rather than in a sheet you closed.
 The builder, with the deck broken into the groups its owner drew — each named once on its border.
 </sub></p>
 
-It is drawn in **Master UI** — paper and ink, square corners, no shadows, Inter,
-`01` numerals — with colour allowed in exactly two places: the holographic foil
-on a card's face, and the groups you draw on your deck. Card art keeps its
-colour, because it is the content.
+It is drawn in **Neue UI** — paper and ink, square corners, no shadows, no boxes
+or icons in its chrome, Instrument Sans in two weights and three sizes — with colour
+allowed in exactly two places: the holographic foil on a card's face, and the groups
+you draw on your deck. Card art keeps its colour, because it is the content.
 
 ## Install
 
@@ -128,16 +128,16 @@ mouse and a keyboard work exactly as on the desktop.
 <p align="center"><sub>The search pop-out: every filter, a thousand results, and the card read large.</sub></p>
 
 <p align="center">
-  <img src="docs/shots/neue-builder-ink.png" alt="The builder in Ink, the dark theme" width="49%">
+  <img src="docs/shots/neue-builder-ink.png" alt="The builder in Dark, the exact inversion of Light" width="49%">
   <img src="docs/shots/neue-decks.png" alt="The library of decks, each tagged from its cards" width="49%">
 </p>
-<p align="center"><sub>Ink, the exact inversion of Paper · the library, each deck tagged from its cards.</sub></p>
+<p align="center"><sub>Dark, the exact inversion of Light · the library, each deck tagged from its cards.</sub></p>
 
 <p align="center">
   <img src="docs/shots/neue-zen.png" alt="Zen: the deck floating in the middle of the window, each group a block over its own shadow" width="49%">
-  <img src="docs/shots/neue-odds.png" alt="The odds page: hand goals and the opening-hand table" width="49%">
+  <img src="docs/shots/neue-duel.png" alt="The duel table: both fields, the phases and the log, in paper and ink" width="49%">
 </p>
-<p align="center"><sub>Zen, each group a block over its own shadow · the odds, exact rather than simulated.</sub></p>
+<p align="center"><sub>Zen, each group a block over its own shadow · the duel table, played by hand, keys or voice.</sub></p>
 
 ---
 
@@ -147,7 +147,7 @@ mouse and a keyboard work exactly as on the desktop.
 |---|---|
 | **`app/core`** | Pure Kotlin: models, YDK/YDKX codec, deck rules, search and filters, hand odds, layout solving, the keyboard and mouse tables, SQLite. No Compose, no platform code; compiles and tests with no Android SDK. |
 | **`app/builder`** | The builder's state and plumbing that is not a look: `DeckBuilderState`, the app's dependencies, the updater seam, the image loader, the shader seam, the card foil. |
-| **`app/neue`** | **Neue Master Tool** — every screen, in Master UI. Packaged as `.msi` / `.dmg` (Apple silicon and Intel) / `.deb`. |
+| **`app/neue`** | **Neue Master Tool** — every screen, in Neue UI. Packaged as `.msi` / `.dmg` (Apple silicon and Intel) / `.deb`. |
 | **`app/androidApp`** | The APK: Neue on an Android tablet, from v1.3.0. |
 | **`app/studio`** | Draws the app to PNG headlessly — every picture above. Opt-in, ships in nothing. |
 
@@ -198,7 +198,7 @@ Kotlin Multiplatform · Compose Multiplatform · Ktor · SQLDelight · Coil · J
 | | |
 |---|---|
 | `app/` | The app. [`app/README.md`](app/README.md) has the detail. |
-| `docs/` | [`NEUE.md`](docs/NEUE.md), the authority on the app; `master-ui/` for the design kit's cursor; `classic/` for the tablet app, its play stage and the retired 3DS port. |
+| `docs/` | [`NEUE.md`](docs/NEUE.md), the authority on the app; `neue-ui/` for the look (Neue UI), `master-ui/` for the old one's history; `classic/` for the tablet app, its play stage and the retired 3DS port. |
 | `tools/` | `shoot.sh` (render the app headlessly), `compare.py`, `neue/mark.py` (the app's mark), `foil/` (the Blender foil mockups). |
 | `legacy/` | The archived original: a ~36k-line single-file HTML tool. Kept as a record. |
 | `ydk/`, `lab.ydkx` | Sample decks. `ydk/lab.ydkx` carries groups and hand goals, and is what the screenshots are of. |
@@ -208,8 +208,9 @@ Kotlin Multiplatform · Compose Multiplatform · Ktor · SQLDelight · Coil · J
 
 | | |
 |---|---|
-| [`docs/NEUE.md`](docs/NEUE.md) | **The app.** Master UI and its two exceptions, the window, the mouse and the keyboard, groups, zen, finding cards, the library, releases — with the reasoning attached. |
-| [`docs/master-ui/CURSOR.md`](docs/master-ui/CURSOR.md) | The Master UI family cursor, ported. |
+| [`docs/NEUE.md`](docs/NEUE.md) | **The app.** Neue UI and its exceptions, the window, the mouse and the keyboard, groups, zen, finding cards, the library, releases — with the reasoning attached. |
+| [`docs/neue-ui/NEUE-UI.md`](docs/neue-ui/NEUE-UI.md) | **The look.** Neue UI: its laws, grid, type, colour, the triangle cursor and every purpose carried without a box. |
+| [`docs/master-ui/CURSOR.md`](docs/master-ui/CURSOR.md) | History: Master UI's Crop caption cursor, which Neue used before Neue UI. |
 | [`docs/classic/`](docs/classic) | The tablet app and its play stage: the design handbook, the tuning panel, the photoreal road. Retired; kept for play mode's rebuild inside Neue. |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to change something without breaking an installed app. |
 
@@ -232,5 +233,5 @@ It guarantees an update is installable over what you already have. It does
 Card data and images are fetched at runtime from the YGOPRODeck API and are not
 part of this repository. Yu-Gi-Oh! is a trademark of Konami; this is an
 unofficial fan-made tool with no affiliation. The card back and other original
-artwork bundled with the app are kai's own. Inter and JetBrains Mono are under the
-SIL Open Font License.
+artwork bundled with the app are kai's own. Instrument Sans, Inter and JetBrains Mono
+are under the SIL Open Font License.

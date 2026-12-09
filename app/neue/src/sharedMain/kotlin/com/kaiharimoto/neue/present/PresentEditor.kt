@@ -1,7 +1,5 @@
 package com.kaiharimoto.neue.present
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.hoverable
@@ -31,7 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
@@ -44,13 +41,9 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskScope
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.neue.present.record.keyFor
-import com.kaiharimoto.neue.present.record.record
 import com.kaiharimoto.mastertool.core.input.PresentAction
 import com.kaiharimoto.mastertool.core.input.PresentGestures
 import com.kaiharimoto.mastertool.core.input.PresentPress
@@ -73,27 +66,24 @@ import com.kaiharimoto.mastertool.core.present.edit.PresentEdits
 import com.kaiharimoto.mastertool.core.present.edit.SlidePicks
 import com.kaiharimoto.mastertool.core.present.modules.Modules
 import com.kaiharimoto.mastertool.core.present.play.CompiledShow
-import com.kaiharimoto.mastertool.core.present.stage.SlideCamera
 import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.LocalKeepCase
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Tip
+import com.kaiharimoto.neue.kit.actionWords
 import com.kaiharimoto.neue.kit.byFinger
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.pages.NotesField
@@ -103,19 +93,21 @@ import com.kaiharimoto.neue.platform.decodePicture
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
 import com.kaiharimoto.neue.present.play.presentOutputEntries
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.present.record.keyFor
+import com.kaiharimoto.neue.present.record.record
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * The editor (1.0.70): one bar of tools, the slides down the left, the slide being made in
  * the middle with its notes under it, and what is selected — the slide, an element, its
  * builds, the deck's step, the theme — on the right. Google Slides is the benchmark (kai);
- * Master UI is the look of everything that is not the slide.
+ * Neue UI is the look of everything that is not the slide (NEUE-UI §11: the slides are content): words for tools, panes
+ * told apart by what they hold and the space between them, no rules.
  */
 @Composable
 internal fun PresentEditor(h: NeueHolders, p: Presentation) {
@@ -126,24 +118,20 @@ internal fun PresentEditor(h: NeueHolders, p: Presentation) {
         // A presentation with no slides gets one.
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             EditorBar(h, p)
-            MuButton("Add a slide", { addSlide(h, SlideLayouts.TITLE_BODY) }, variant = BtnVariant.PRIMARY, icon = Icons.Plus)
+            Action("Add a slide", { addSlide(h, SlideLayouts.TITLE_BODY) }, Modifier.flushStart(), primary = true)
         }
         return
     }
-    val c = Mu.colors
     val phone = LocalPhone.current
+    // The panes stand apart by the space their own margins keep (§6.13): no rule between them.
     Column(Modifier.fillMaxSize()) {
         EditorBar(h, p)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
         Row(Modifier.weight(1f).fillMaxWidth()) {
             SlideSorter(h, p, ctx, show, Modifier.width(if (phone) 132.dp else 196.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 SlideCanvas(h, p, slide, ctx, show, Modifier.weight(1f).fillMaxWidth())
-                Box(Modifier.fillMaxWidth().height(1.dp).background(c.ink12))
                 NotesPane(h, p, slide, Modifier.fillMaxWidth().height(if (phone) 72.dp else 112.dp))
             }
-            Box(Modifier.width(1.dp).fillMaxHeight().background(c.ink12))
             PropsPanel(h, p, slide, ctx, Modifier.width(if (phone) 260.dp else 336.dp).fillMaxHeight())
         }
     }
@@ -159,14 +147,13 @@ internal fun PresentEditor(h: NeueHolders, p: Presentation) {
 // ---- the bar -----------------------------------------------------------------------------
 
 /**
- * One tool of the bar. [rank] 0 never folds; the higher, the sooner it goes into ⋯ (`ToolFold`).
+ * One tool of the bar, a verb (§3.3). [rank] 0 never folds; the higher, the sooner it goes into More (`ToolFold`).
  * [act] runs it, given where in the window a menu it opens should stand.
  */
 private class BarTool(
     val label: String,
     val rank: Int,
-    val icon: ImageVector? = null,
-    /** It opens a menu: drawn with its arrow, listed with an ellipsis when folded. */
+    /** It opens a menu: its words end in `…`, in the bar and in More. */
     val opens: Boolean = false,
     val tip: String? = null,
     val kbd: String? = null,
@@ -174,11 +161,11 @@ private class BarTool(
 )
 
 /**
- * The editor's bar (the editor's audit, B11): it folds at every width. What does not fit goes into ⋯,
- * the least used first; Back, the name, Export and Present never fold, and Present is a split button —
- * its face presents from this slide, its arrow opens the rest. Before, sixteen controls stood in one row
+ * The editor's bar (the editor's audit, B11): it folds at every width. What does not fit goes into More,
+ * the least used first; Back, the name, Export and Present never fold, and Present is a pair — Present
+ * itself presents from this slide, Ways to present… opens the rest. Before, sixteen controls stood in one row
  * that never wrapped: Present shrank to a bare arrow at 1280 px, and on a phone Module, Style, Export and
- * Present were off the edge of the screen.
+ * Present were off the edge of the screen. Every tool is its verb in Text (NEUE-UI §3.3), measured as drawn.
  */
 @Composable
 private fun EditorBar(h: NeueHolders, p: Presentation) {
@@ -191,21 +178,21 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
     fun kbd(a: DeskAction) = DeskShortcuts.chordFor(a)?.let(DeskShortcuts::kbd)
 
     val tools = listOf(
-        BarTool("Undo", 2, Icons.Undo, tip = "Undo", kbd = kbd(DeskAction.UNDO)) { present.undo() },
-        BarTool("Redo", 2, Icons.Redo, tip = "Redo", kbd = kbd(DeskAction.REDO)) { present.redo() },
-        BarTool("Slide", 1, Icons.Plus, opens = true, tip = "A new slide, from a layout") { at ->
+        BarTool("Undo", 2, tip = "Undo", kbd = kbd(DeskAction.UNDO)) { present.undo() },
+        BarTool("Redo", 2, tip = "Redo", kbd = kbd(DeskAction.REDO)) { present.redo() },
+        BarTool("New slide", 1, opens = true, tip = "A new slide, from a layout") { at ->
             neue.menu = MenuSpec(at, SlideLayouts.all.map { l -> MenuEntry(SlideLayouts.name(l)) { addSlide(h, l) } })
         },
         BarTool("Text", 2) { insertText(h) },
         BarTool("Shape", 3, opens = true) { at ->
             neue.menu = MenuSpec(at, Element.SHAPES.map { k -> MenuEntry(Element.shapeName(k)) { insertShape(h, k) } })
         },
-        BarTool("Picture", 3, Icons.Image) { scope.launch { insertPicture(h) } },
+        BarTool("Picture", 3) { scope.launch { insertPicture(h) } },
         BarTool("Card", 3) { present.pickingCards = PickTarget.NEW },
         BarTool("Insert", 2, opens = true, tip = "Cards in a row, the deck, the camera, a number, a table, a chart, the deck's code") { at ->
             neue.menu = MenuSpec(at, insertMenu(h, p))
         },
-        BarTool("Module", 3, Icons.Plus, opens = true, tip = "Slides made from the app's data: siding, matchups, odds…") { at ->
+        BarTool("Module", 3, opens = true, tip = "Slides made from the app's data: siding, matchups, odds…") { at ->
             neue.menu = MenuSpec(at, Modules.all.map { t -> MenuEntry(Modules.name(t)) { present.addingModule = t } })
         },
         BarTool("Style", 2, opens = true, tip = "The look of every slide") { at -> neue.menu = MenuSpec(at, styleMenu(h, p)) },
@@ -215,24 +202,23 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
         emptyList()
     }
 
-    // Each tool's width as it will be drawn: its words measured in the bar's own type.
+    // Each tool's width as it will be drawn: its words in Text (Medium for Present, the one to press), a padding either
+    // side, and a finger's 48 at the least.
     val measurer = rememberTextMeasurer()
-    val fonts = LocalMuFonts.current
-    val keep = LocalKeepCase.current
-    fun words(s: String): Float = with(density) { measurer.measure(MicroCaps.of(s, keep), MuType.micro(fonts, 11.sp)).size.width.toDp().value }
-    val arrowWidth = remember(fonts) { words("→") }
-    fun widthOf(t: BarTool): Float = if (t.icon != null && (t.label == "Undo" || t.label == "Redo")) {
-        28f
-    } else {
-        24f + words(t.label) + (if (t.icon != null) 22f else 0f) + (if (t.opens) 8f + arrowWidth else 0f)
-    }
+    val fonts = LocalNuFonts.current
+    val touch = LocalTouchFirst.current
+    fun words(s: String, medium: Boolean): Float =
+        with(density) { measurer.measure(s, if (medium) NuType.textMedium(fonts) else NuType.text(fonts)).size.width.toDp().value }
+    fun action(s: String, medium: Boolean): Float = (16f + words(s, medium)).let { if (touch) maxOf(48f, it) else it }
+    fun widthOf(t: BarTool): Float = action(actionWords(t.label, opens = t.opens), false)
 
     BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
         val nameWidth = if (phone || maxWidth < 1100.dp) 140f else 220f
         val gap = 4f
-        // Back, the name and the space after it; ⋯, Export, Present and its arrow.
-        val fixed = 24f + 28f + gap + nameWidth + 8f + gap + 28f + gap + presentWidth(::words) + gap
-        val fit = ToolFold.fit(tools.map { ToolFold.Tool(widthOf(it), it.rank) }, maxWidth.value - fixed, gap = gap, more = 28f + gap)
+        val back = if (touch) 48f else 24f
+        // Back, the name and the space after it; Export, Ways to present and Present. More is ToolFold's.
+        val fixed = 24f + back + gap + nameWidth + 8f + gap + action("Export…", false) + gap + presentWidth(::action) + gap
+        val fit = ToolFold.fit(tools.map { ToolFold.Tool(widthOf(it), it.rank) }, maxWidth.value - fixed, gap = gap, more = action("More…", false) + gap)
         var moreAt by remember { mutableStateOf(Offset.Zero) }
         fun openMore() {
             neue.menu = MenuSpec(
@@ -254,14 +240,14 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
-            Tip("All presentations") { IconButton(Icons.ChevronLeft, { present.close() }, label = "All presentations") }
-            MuInput(p.name, { present.rename(it) }, Modifier.width(nameWidth.dp), dense = true)
+            Tip("All presentations") { Glyph("←", { present.close() }, label = "All presentations") }
+            Field(p.name, { present.rename(it) }, Modifier.width(nameWidth.dp), dense = true, placeholder = "Untitled presentation")
             Box(Modifier.width(8.dp))
             tools.forEachIndexed { i, t -> if (i in fit.shown) BarButton(h, t, below) }
             Box(Modifier.weight(1f))
             if (fit.overflows) {
                 Box(Modifier.onGloballyPositioned { moreAt = it.positionInWindow() }) {
-                    Tip("More tools") { IconButton(Icons.More, ::openMore, label = "More tools") }
+                    Tip("More tools") { Action("More", ::openMore, opens = true, caption = "More tools") }
                 }
             }
             ExportButton(h, p, below)
@@ -270,8 +256,8 @@ private fun EditorBar(h: NeueHolders, p: Presentation) {
     }
 }
 
-/** Present's width: its face and its arrow. */
-private fun presentWidth(words: (String) -> Float): Float = 24f + words("Present") + 32f
+/** Present's width: Ways to present… and Present itself, a gap apart. */
+private fun presentWidth(action: (String, Boolean) -> Float): Float = action("Ways to present…", false) + 4f + action("Present", true)
 
 private fun toolEnabled(h: NeueHolders, t: BarTool): Boolean = when (t.label) {
     "Undo" -> h.present.canUndo
@@ -285,11 +271,10 @@ private fun BarButton(h: NeueHolders, t: BarTool, below: Float) {
     val enabled = toolEnabled(h, t)
     Box(Modifier.onGloballyPositioned { at = it.positionInWindow() }) {
         val button: @Composable () -> Unit = {
-            if (t.label == "Undo" || t.label == "Redo") {
-                IconButton(t.icon!!, { t.act(Offset(at.x, at.y + below)) }, enabled = enabled, label = t.label, reason = if (t.label == "Undo") "Nothing to undo" else "Nothing to redo")
-            } else {
-                MuButton(t.label, { t.act(Offset(at.x, at.y + below)) }, size = BtnSize.SM, variant = BtnVariant.GHOST, icon = t.icon, arrow = t.opens)
-            }
+            Action(
+                t.label, { t.act(Offset(at.x, at.y + below)) }, opens = t.opens, enabled = enabled,
+                reason = when (t.label) { "Undo" -> "Nothing to undo"; "Redo" -> "Nothing to redo"; else -> null },
+            )
         }
         if (t.tip != null) Tip(t.tip, kbd = t.kbd) { button() } else button()
     }
@@ -302,10 +287,11 @@ private fun ExportButton(h: NeueHolders, p: Presentation, below: Float) {
     val density = LocalDensity.current
     Box(Modifier.onGloballyPositioned { exportAt = it.positionInWindow() }) {
         Tip("Export: a PDF, pictures or a thumbnail") {
-            IconButton(Icons.Export, {
+            Action("Export", {
                 val shown = p.slides.indices.filter { !p.slides[it].hidden }
                 h.neue.menu = MenuSpec(
-                    Offset(exportAt.x - with(density) { 180.dp.toPx() }, exportAt.y + below),
+                    // The menu's words under the action's; the window keeps it inside its edge.
+                    Offset(exportAt.x - with(density) { MENU_WORDS.toPx() }, exportAt.y + below),
                     listOf(
                         MenuEntry("PDF of every slide", hint = "${shown.size} pages") { present.exporting = ExportJob(ExportJob.PDF, shown) },
                         MenuEntry("This slide as a picture", hint = "1920 × 1080") { present.exporting = ExportJob(ExportJob.PNG, listOf(present.slideIndex)) },
@@ -313,26 +299,26 @@ private fun ExportButton(h: NeueHolders, p: Presentation, below: Float) {
                         MenuEntry("YouTube thumbnail of this slide", hint = "1280 × 720", separatorBefore = true) { present.exporting = ExportJob(ExportJob.THUMBNAIL, listOf(present.slideIndex)) },
                     ),
                 )
-            }, label = "Export")
+            }, opens = true)
         }
     }
 }
 
-/** Present as a split button (the audit's newcomer item 3): the face presents from this slide, the arrow opens the rest. */
+/**
+ * Present as a pair (the audit's newcomer item 3): Present itself presents from this slide, in Medium and last on the
+ * bar (§6.2); Ways to present… before it opens the rest.
+ */
 @Composable
 private fun PresentButton(h: NeueHolders, below: Float, kbd: (DeskAction) -> String?) {
     val present = h.present
     var arrowAt by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Tip("Present from this slide", kbd = kbd(DeskAction.PRESENT_FROM_HERE)) {
-            MuButton("Present", { present.present(present.slideIndex) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-        }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.onGloballyPositioned { arrowAt = it.positionInWindow() }) {
             Tip("From the start, rehearsing, the presenter view") {
-                IconButton(Icons.ArrowDown, {
+                Action("Ways to present", {
                     h.neue.menu = MenuSpec(
-                        Offset(arrowAt.x - with(density) { 200.dp.toPx() }, arrowAt.y + below),
+                        Offset(arrowAt.x - with(density) { MENU_WORDS.toPx() }, arrowAt.y + below),
                         listOf(
                             MenuEntry("From the start", hint = kbd(DeskAction.PRESENT_START)) { present.present(0) },
                             MenuEntry("From this slide", hint = kbd(DeskAction.PRESENT_FROM_HERE)) { present.present(present.slideIndex) },
@@ -345,14 +331,20 @@ private fun PresentButton(h: NeueHolders, below: Float, kbd: (DeskAction) -> Str
                             ) { present.audience = !present.audience },
                         ) + presentOutputEntries(h) + recordEntries(h),
                     )
-                }, size = 32.dp, variant = BtnVariant.SECONDARY, label = "Ways to present")
+                }, opens = true)
             }
+        }
+        Tip("Present from this slide", kbd = kbd(DeskAction.PRESENT_FROM_HERE)) {
+            Action("Present", { present.present(present.slideIndex) }, primary = true)
         }
     }
 }
 
+/** How far left of an action its menu stands, so the menu's words start under the action's (§6.9). */
+private val MENU_WORDS = 8.dp
+
 /**
- * Present ▾'s recording (1.1.13): record a take from this slide, the takes made, and the camera and microphone. On a
+ * Ways to present…'s recording (1.1.13): record a take from this slide, the takes made, and the camera and microphone. On a
  * phone or tablet the takes are there to say why not ([com.kaiharimoto.neue.platform.Capture.whyNot]).
  */
 private fun recordEntries(h: NeueHolders): List<MenuEntry> {
@@ -372,7 +364,7 @@ private fun recordEntries(h: NeueHolders): List<MenuEntry> {
     )
 }
 
-/** Style ▾: the looks, Master UI first (kai, 1.0.72), then Restyle with Ai and its undo — one door to the look. */
+/** Style…: the looks, Master UI first (kai, 1.0.72), then Restyle with Ai and its undo — one door to the look. */
 private fun styleMenu(h: NeueHolders, p: Presentation): List<MenuEntry> {
     val present = h.present
     return Themes.all.map { t ->
@@ -508,16 +500,16 @@ private fun FromGroupsDialog(h: NeueHolders, p: Presentation) {
     val present = h.present
     if (!present.confirmFromGroups) return
     val n = com.kaiharimoto.mastertool.core.present.edit.EditorEdits.deckSlides(p)
-    MuDialog(
+    NuDialog(
         "Make the deck slides again?",
         { present.confirmFromGroups = false },
         description = "This replaces the $n deck slides with one for each group, as a new profile has. Their notes, builds and anything added to them go with them; Undo brings them back.",
         footer = {
-            MuButton("Keep them", { present.confirmFromGroups = false }, variant = BtnVariant.GHOST)
-            MuButton("Make them again", {
+            Action("Keep them", { present.confirmFromGroups = false })
+            Action("Make them again", {
                 present.confirmFromGroups = false
                 present.open?.let { o -> present.commit(PresentEdits.stepsFromGroups(o), "Deck slides from groups") }
-            }, variant = BtnVariant.PRIMARY)
+            }, primary = true)
         },
     ) {}
 }
@@ -533,7 +525,6 @@ private class PressMods {
 @Composable
 private fun SlideSorter(h: NeueHolders, p: Presentation, ctx: SlideContext, show: CompiledShow, modifier: Modifier) {
     val present = h.present
-    val c = Mu.colors
     val list = rememberLazyListState()
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableStateOf(0f) }
@@ -623,24 +614,26 @@ private fun SlideSorter(h: NeueHolders, p: Presentation, ctx: SlideContext, show
                                 }
                             },
                     ) {
-                        Mono("${i + 1}".padStart(2, '0'), color = if (current) c.ink else c.ink45)
+                        // The slide in view, and the ones picked, have their number in ink; the rest in quiet (§6.5).
+                        Label("${i + 1}".padStart(2, '0'), quiet = !(current || isPicked))
                     }
                     Box(
                         Modifier.weight(1f).aspectRatio(16f / 9f)
-                            .border(if (current || isPicked) 2.dp else 1.dp, if (current || isPicked) c.ink else c.ink25)
+                            .slideEdge(chosen = current || isPicked)
                             .graphicsLayer { alpha = if (s.hidden) 0.4f else 1f },
                     ) {
                         SlideView(ctx, s, show.zone(i), show.stage(i), Modifier.fillMaxSize(), deck = if (s.deck != null) ({ show.deckFrame(i) }) else null, deckKeys = sorterKeys(p, show, i))
-                        if (s.durationMs != null) Mono("%d:%02d".format(s.durationMs!! / 60000, s.durationMs!! / 1000 % 60), Modifier.align(Alignment.BottomEnd).background(c.paper).padding(horizontal = 3.dp), color = c.ink70)
+                        // Words over the slide stand on the ground held for them (§6.9), no edge.
+                        if (s.durationMs != null) Label("%d:%02d".format(s.durationMs!! / 60000, s.durationMs!! / 1000 % 60), Modifier.align(Alignment.BottomEnd).holdOver().padding(horizontal = 3.dp))
                         if (isPicked) {
                             val nth = p.slides.map { it.id }.filter { it in picked }.indexOf(s.id) + 1
-                            Box(Modifier.align(Alignment.TopEnd).background(c.ink).padding(horizontal = 4.dp)) { Mono("$nth/${picked.size}", color = c.paper) }
+                            Label("$nth of ${picked.size}", Modifier.align(Alignment.TopEnd).holdOver().padding(horizontal = 4.dp))
                         }
                     }
                 }
             }
             item {
-                MuButton("Slide", { addSlide(h, SlideLayouts.TITLE_BODY) }, Modifier.fillMaxWidth(), size = BtnSize.SM, variant = BtnVariant.GHOST, icon = Icons.Plus)
+                Action("New slide", { addSlide(h, SlideLayouts.TITLE_BODY) }, Modifier.flushStart())
             }
         }
     }
@@ -714,14 +707,13 @@ private fun edgeScroll(list: androidx.compose.foundation.lazy.LazyListState, key
 @Composable
 private fun SectionHeading(h: NeueHolders, p: Presentation, s: Slide) {
     val present = h.present
-    val c = Mu.colors
     val name = s.section ?: return
     if (present.namingSection == s.id) {
         val focus = remember { androidx.compose.ui.focus.FocusRequester() }
         // Let go only after it had the focus: the field reports "not focused" once as it first appears.
         var had by remember { mutableStateOf(false) }
         androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        MuInput(
+        Field(
             name,
             { v -> present.open?.let { o -> present.commit(PresentEdits.updateSlide(o, s.id) { it.copy(section = v) }, "Name the section", coalesce = "section-${s.id}") } },
             Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -740,7 +732,7 @@ private fun SectionHeading(h: NeueHolders, p: Presentation, s: Slide) {
                 .cursorPointer(caption = "Rename")
                 .muClickable { present.namingSection = s.id },
         ) {
-            Micro(name.ifBlank { "Untitled section" }, color = c.ink70)
+            Label(name.ifBlank { "Untitled section" })
         }
     }
 }
@@ -795,10 +787,9 @@ private fun slideMenu(h: NeueHolders, p: Presentation, s: Slide): List<MenuEntry
 @Composable
 private fun NotesPane(h: NeueHolders, p: Presentation, slide: Slide, modifier: Modifier) {
     val present = h.present
-    val c = Mu.colors
     Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro(if (LocalPhone.current) "Speaker notes" else "Speaker notes · only you see them", Modifier.weight(1f), color = c.ink45)
+            Label(if (LocalPhone.current) "Speaker notes" else "Speaker notes · only you see them", Modifier.weight(1f), quiet = true)
             ReadyLine(h, p)
         }
         NotesField(slide.notes, { text ->
@@ -819,10 +810,11 @@ private fun ReadyLine(h: NeueHolders, p: Presentation) {
     if (shown.isEmpty()) return
     val noted = shown.count { it.notes.isNotBlank() }
     val rehearsed = shown.any { it.durationMs != null }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        MicroLink("Notes on $noted of ${shown.size}", {
+    // Each action keeps its own padding either side, so two stand a gutter apart without more.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Action("Notes on $noted of ${shown.size}", {
             shown.firstOrNull { it.notes.isBlank() }?.let { present.slideId = it.id; present.selection = emptySet() }
         })
-        MicroLink(if (rehearsed) "Rehearsed" else "Not rehearsed", { present.present(0, rehearse = true) })
+        Action(if (rehearsed) "Rehearsed" else "Not rehearsed", { present.present(0, rehearse = true) })
     }
 }

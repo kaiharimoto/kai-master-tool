@@ -18,7 +18,7 @@ import androidx.compose.runtime.Composable
 import com.kaiharimoto.mastertool.core.deck.Lens
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -73,10 +73,10 @@ internal fun ZenClockwork(h: NeueHolders) {
         val d = if (phase == ZenPhase.DEEP) 1f else 0f
         coroutineScope {
             launch {
-                quiet.animateTo(q, tween(if (q > 0f) ZEN_IN else ZEN_OUT, delayMillis = if (q > 0f) 0 else 400, easing = MuMotion.ease)) { h.zen.quiet = value }
+                quiet.animateTo(q, tween(if (q > 0f) ZEN_IN else ZEN_OUT, delayMillis = if (q > 0f) 0 else 400, easing = NuMotion.ease)) { h.zen.quiet = value }
             }
             launch {
-                deep.animateTo(d, tween(if (d > 0f) ZEN_DEEP_IN else ZEN_OUT, easing = MuMotion.ease)) { h.zen.deep = value }
+                deep.animateTo(d, tween(if (d > 0f) ZEN_DEEP_IN else ZEN_OUT, easing = NuMotion.ease)) { h.zen.deep = value }
             }
         }
     }
@@ -94,13 +94,13 @@ internal fun ZenClockwork(h: NeueHolders) {
     val pieces = remember { Animatable(0f) }
     LaunchedEffect(h.zen.groups) {
         pieces.snapTo(h.zen.groupsAmount)
-        pieces.animateTo(if (h.zen.groups) 1f else 0f, tween(ZEN_PIECES, easing = MuMotion.ease)) { h.zen.groupsAmount = value }
+        pieces.animateTo(if (h.zen.groups) 1f else 0f, tween(ZEN_PIECES, easing = NuMotion.ease)) { h.zen.groupsAmount = value }
     }
     // The groups' names on their pieces (1.0.24): the corner's Labels switch, kept in the settings.
     val labels = remember { Animatable(h.zen.labelsAmount) }
     LaunchedEffect(neue.prefs.zenLabels) {
         labels.snapTo(h.zen.labelsAmount)
-        labels.animateTo(if (neue.prefs.zenLabels) 1f else 0f, tween(MuMotion.SLOW, easing = MuMotion.ease)) { h.zen.labelsAmount = value }
+        labels.animateTo(if (neue.prefs.zenLabels) 1f else 0f, tween(NuMotion.SLOW, easing = NuMotion.ease)) { h.zen.labelsAmount = value }
     }
     // The Z key (1.0.15): immersive if it was not, and deep at once. A moment first when
     // immersive is only now coming on, so the deck has been laid out full screen before it

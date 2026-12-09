@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.art
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -33,7 +31,6 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.FilterQuality
@@ -41,7 +38,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -69,13 +65,10 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.onPointer
 import com.kaiharimoto.neue.platform.PICTURE_EXTENSIONS
 import com.kaiharimoto.neue.platform.PickedFile
@@ -85,14 +78,14 @@ import com.kaiharimoto.neue.platform.droppedPicture
 import com.kaiharimoto.neue.platform.encodePng
 import com.kaiharimoto.neue.platform.mayBePicture
 import com.kaiharimoto.neue.platform.pastedPicture
-import com.kaiharimoto.neue.theme.Mu
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.kaiharimoto.neue.theme.Nu
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** YGOPRODeck's render, which every art window is measured against. */
 private const val RENDER_WIDTH = 813f
@@ -130,7 +123,6 @@ fun ArtCropDialog(
     onNote: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     val window = remember(base.frameType) { ArtFrame.of(base.frameType)?.let(ArtWindow::of) }
     var source by remember { mutableStateOf<PickedFile?>(null) }
@@ -250,7 +242,7 @@ fun ArtCropDialog(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val shortcut = if (Platform.os == DesktopOs.MAC) "Cmd V" else "Ctrl V"
 
-    MuDialog(
+    NuDialog(
         title = "Your own art",
         onDismiss = onDismiss,
         width = 880.dp,
@@ -260,15 +252,16 @@ fun ArtCropDialog(
             "For “${card.name}”. This card has no art box, so your picture is used as the whole card."
         },
         footer = {
-            MuButton("Cancel", onDismiss, variant = BtnVariant.GHOST)
-            MuButton("Whole card", ::whole, enabled = source != null, reason = "Add a picture first")
+            // Cancel, the two ways of placing it, then the primary last (board 04).
+            Action("Cancel", onDismiss)
             // Auto align (kai, 1.0.89): the art box of a whole card in the picture, or the art inside plain margins.
-            if (window != null) MuButton("Auto align", ::autoAlign, variant = BtnVariant.GHOST, enabled = picture != null, reason = "Add a picture first")
+            if (window != null) Action("Auto align", ::autoAlign, enabled = picture != null, reason = "Add a picture first")
+            Action("Whole card", ::whole, primary = window == null, enabled = source != null, reason = "Add a picture first")
             if (window != null) {
-                MuButton(
-                    if (saving) "Saving…" else "Replace art",
+                Action(
+                    if (saving) "Saving" else "Replace the art",
                     ::replace,
-                    variant = BtnVariant.PRIMARY,
+                    primary = true,
                     enabled = picture != null && face != null && !saving,
                     reason = when {
                         picture == null -> "Add a picture first"
@@ -302,8 +295,7 @@ fun ArtCropDialog(
                         Modifier
                             .fillMaxWidth()
                             .height(editorHeight)
-                            .background(c.ink06)
-                            .border(1.dp, if (dropping) c.ink else c.ink25)
+                            // Where the picture goes: no ground and no frame; while a picture is held over it, the words say so.
                             .dragAndDropTarget(shouldStartDragAndDrop = { mayBePicture(it) }, target = drop),
                     ) {
                         val p = picture
@@ -316,34 +308,32 @@ fun ArtCropDialog(
                                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                Body(if (touch) "Choose a picture, or paste one you copied" else "Drop a picture here", color = c.ink)
-                                Help(if (touch) "A photo, a screenshot, a picture from the web" else "from a folder or a browser, or paste one you copied — $shortcut")
+                                Words(if (dropping) "Let go to use this picture" else if (touch) "Choose a picture, or paste one you copied" else "Drop a picture here", medium = true)
+                                Words(if (touch) "A photo, a screenshot, a picture from the web" else "from a folder or a browser, or paste one you copied — $shortcut", quiet = true)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MuButton("Choose a picture", choose)
-                                    MuButton("Paste", paste, variant = BtnVariant.GHOST)
+                                    Action("Choose a picture", choose)
+                                    Action("Paste", paste)
                                 }
                             }
                         }
                     }
                     if (picture != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Help(
-                                when {
+                            Words(when {
+                                    dropping -> "Let go to use this picture instead."
                                     box == null -> "The picture is used as it is."
                                     touch -> "Drag to move the box; pinch or drag a corner to resize it."
                                     else -> "Drag to move the box; the wheel or a corner resizes it."
-                                },
-                                Modifier.weight(1f),
-                            )
-                            MicroLink("Another picture", choose)
-                            MicroLink("Paste", paste)
+                                }, Modifier.weight(1f), quiet = true)
+                            Action("Another picture", choose)
+                            Action("Paste", paste)
                         }
                     }
                 }
             }
             val preview: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.width(previewWidth).aspectRatio(CARD_RATIO).background(c.ink06)) {
+                    Box(Modifier.width(previewWidth).aspectRatio(CARD_RATIO)) {
                         val f = face
                         when {
                             f != null -> Canvas(Modifier.fillMaxSize()) {
@@ -351,12 +341,12 @@ fun ArtCropDialog(
                                 if (w != null) drawCardWithArt(f, picture, box, w) else picture?.let { drawFitted(it) }
                             }
                             faceMissing -> Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
-                                Help("The card's own picture could not be loaded. Whole card still works.")
+                                Words("The card's own picture could not be loaded. Whole card still works.", quiet = true)
                             }
-                            else -> Hatch(Modifier.fillMaxSize(), live = true, color = c.ink25)
+                            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Working("Loading the card") }
                         }
                     }
-                    Help("As it will look", Modifier.width(previewWidth))
+                    Words("As it will look", Modifier.width(previewWidth), quiet = true)
                 }
             }
             if (wide) {
@@ -382,7 +372,7 @@ fun ArtCropDialog(
  */
 @Composable
 private fun CropEditor(picture: ImageBitmap, box: CropBox, onBox: (CropBox) -> Unit, touch: Boolean, modifier: Modifier) {
-    val c = Mu.colors
+    val c = Nu.colors
     val current by rememberUpdatedState(box)
     val set by rememberUpdatedState(onBox)
     val iw = picture.width.toFloat()
@@ -450,19 +440,7 @@ private fun CropEditor(picture: ImageBitmap, box: CropBox, onBox: (CropBox) -> U
         drawFitted(picture)
         val (x0, y0) = f.toView(box.x, box.y)
         val (x1, y1) = f.toView(box.right, box.bottom)
-        val veil = c.paper.copy(alpha = 0.72f)
-        drawRect(veil, Offset.Zero, Size(size.width, y0))
-        drawRect(veil, Offset(0f, y1), Size(size.width, size.height - y1))
-        drawRect(veil, Offset(0f, y0), Size(x0, y1 - y0))
-        drawRect(veil, Offset(x1, y0), Size(size.width - x1, y1 - y0))
-        val line = 2.dp.toPx()
-        drawRect(c.ink, Offset(x0 - line / 2, y0 - line / 2), Size(x1 - x0 + line, y1 - y0 + line), style = Stroke(line))
-        val inner = 1.dp.toPx()
-        drawRect(c.paper, Offset(x0 + inner / 2 + line / 2, y0 + inner / 2 + line / 2), Size(x1 - x0 - inner - line, y1 - y0 - inner - line), style = Stroke(inner))
-        listOf(x0 to y0, x1 to y0, x1 to y1, x0 to y1).forEach { (x, y) ->
-            drawRect(c.ink, Offset(x - handle / 2, y - handle / 2), Size(handle, handle))
-            drawRect(c.paper, Offset(x - handle / 2 + inner, y - handle / 2 + inner), Size(handle - 2 * inner, handle - 2 * inner))
-        }
+        drawCropMarks(x0, y0, x1, y1, handle, c.ink, c.paper)
     }
 }
 

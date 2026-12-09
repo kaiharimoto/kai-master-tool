@@ -4,7 +4,8 @@ import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Density
 import com.kaiharimoto.neue.cards.NameMask
-import com.kaiharimoto.neue.theme.MuTheme
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import org.jetbrains.skia.EncodedImageFormat
 
 /**
@@ -16,7 +17,7 @@ fun DeckShot.render(model: ShotModel, images: Map<Int, ImageBitmap>, masks: Map<
     val plan = ShotDesigns.plan(model)
     val density = ShotDesigns.density(model.style)
     val scene = ImageComposeScene((plan.width * density).toInt(), (plan.height * density).toInt(), Density(density)) {
-        MuTheme(ink = model.ink) { ShotDesigns.Picture(plan, model, images, masks) }
+        NuTheme(if (model.ink) NuLook.DARK else NuLook.LIGHT) { ShotDesigns.Picture(plan, model, images, masks) }
     }
     try {
         val image = scene.render(0L)

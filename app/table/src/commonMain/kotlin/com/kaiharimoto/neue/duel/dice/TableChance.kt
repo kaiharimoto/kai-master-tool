@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.sp
-import com.kaiharimoto.mastertool.core.layout.Slot
-import com.kaiharimoto.neue.kit.Micro
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +16,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -37,10 +34,15 @@ import com.kaiharimoto.mastertool.core.duel.dice.Quat
 import com.kaiharimoto.mastertool.core.duel.dice.TossRuns
 import com.kaiharimoto.mastertool.core.duel.dice.V3
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
+import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.duel.Duels
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuColors
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.ink06
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -109,7 +111,7 @@ fun TableChance(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
     }
     DisposableEffect(Unit) { onDispose { duels.chanceRolling = emptySet() } }
     val carry = duels.chanceCarry
-    val c = Mu.colors
+    val c = Nu.colors
     Canvas(Modifier.fillMaxSize().zIndex(DICE_Z)) {
         val t = now
         val things = ArrayList<Pair<Double, DrawScope.() -> Unit>>()
@@ -183,7 +185,7 @@ fun TableChance(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
  */
 @Composable
 private fun HomeMarks(r: Slot, over: Boolean, below: Boolean) {
-    val c = Mu.colors
+    val c = Nu.colors
     Canvas(Modifier.zIndex(DICE_Z - 0.5f).offset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp)) {
         val arm = (r.width * 0.3f).dp.toPx()
         val w = (if (over) 2.5f else 1.5f).dp.toPx()
@@ -202,7 +204,7 @@ private fun HomeMarks(r: Slot, over: Boolean, below: Boolean) {
         Modifier.zIndex(DICE_Z - 0.5f).offset((r.centerX - capW / 2f).dp, (if (below) r.bottom + 2f else r.top - capH - 2f).dp).size(capW.dp, capH.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Micro("Put back", Modifier.background(if (over) c.ink else c.paper).padding(horizontal = 4.dp), color = if (over) c.paper else c.ink, size = 10.sp)
+        NuText("Put back", Modifier.background(if (over) c.ink else c.paper).padding(horizontal = 4.dp), style = NuType.label(LocalNuFonts.current), maxLines = 1, color = if (over) c.paper else c.ink)
     }
 }
 
@@ -214,7 +216,7 @@ private val RIM: List<Pair<Double, Double>> = List(32) { i -> val a = i * 2 * PI
  * a ring and its letter — H on the side [headsSide] (+1 its +z face, −1 its −z face), T on the other. Paper and ink, shaded
  * in steps by how far each part turns from the light, as the die is.
  */
-fun DrawScope.drawCoin(stage: DiceStage, seat: Int, p: V3, q: Quat, headsSide: Int, c: MuColors) {
+fun DrawScope.drawCoin(stage: DiceStage, seat: Int, p: V3, q: Quat, headsSide: Int, c: NuColors) {
     val px = density
     val r = DiceSim.COIN_R
     val h = DiceSim.COIN_H

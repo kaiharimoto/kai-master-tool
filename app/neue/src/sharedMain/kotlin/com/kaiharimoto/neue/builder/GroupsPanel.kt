@@ -1,22 +1,11 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.mastertool.core.deck.DeckGroup
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import androidx.compose.foundation.layout.imePadding
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,13 +14,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,41 +30,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import com.kaiharimoto.neue.kit.onPointer
-import com.kaiharimoto.neue.kit.onContextMenu
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.deck.Lens
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.hand.LensOdds
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
-import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
+import com.kaiharimoto.neue.cards.GroupSwatch
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.percent
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import kotlinx.coroutines.delay
+
+/** A figure's column in the Groups panel (`1st`, `2nd`): wide enough for `>99`. */
+private val FIGURE: Dp = 32.dp
 
 /** How wide the Groups panel is, beside the deck: declared to the fitter, which takes it off the cards. */
 val GROUPS_PANEL: Dp = 288.dp
@@ -92,8 +84,19 @@ val GROUPS_PANEL: Dp = 288.dp
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Modifier, fillWidth: Boolean = false) {
-    val c = Mu.colors
+fun GroupsPanel(
+    state: DeckBuilderState,
+    neue: NeueState,
+    modifier: Modifier = Modifier,
+    fillWidth: Boolean = false,
+    /**
+     * The side column's Groups part (kai's layout 2, LAYOUT.md §3): from the column's top, on its own edge, `Hide` at the
+     * questions' line end ([onHide]), and Share of the deck and the palettes in `More…` at the end of `New group…`.
+     */
+    column: Boolean = false,
+    onHide: (() -> Unit)? = null,
+) {
+    val c = Nu.colors
     // Centred down the column (kai, 1.0.16): the column is taller than its groups, and
     // their top edge under the window's bar is where a reach for a row brought the bar
     // out instead. A list taller than the column still starts at the top and scrolls.
@@ -107,10 +110,9 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
     BoxWithConstraints(
         modifier
             // On a phone (v1.3.5) the panel is the dock's second tab, the width of the window.
-            .let { if (fillWidth) it.fillMaxWidth() else it.width(GROUPS_PANEL) }
-            .fillMaxHeight()
+            .let { if (fillWidth || column) it.fillMaxWidth() else it.width(GROUPS_PANEL) }
+            .let { if (column) it else it.fillMaxHeight() }
             .onGloballyPositioned { neue.groupsPanel = it.boundsInWindow() }
-            .drawBehind { if (!fillWidth) drawLine(c.ink, Offset(0.5f, 0f), Offset(0.5f, size.height), 1.dp.toPx()) }
             // A group's name being typed stays above the soft keyboard (touch swarm, rec 10).
             .imePadding(),
     ) {
@@ -118,14 +120,13 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
         Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .heightIn(min = maxHeight)
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+            .let { if (column) it else it.heightIn(min = maxHeight).padding(start = NuGrid.gutter, end = NuGrid.gutter, top = NuGrid.margin, bottom = NuGrid.margin) },
+        verticalArrangement = Arrangement.spacedBy(if (column) 0.dp else NuGrid.unit * 2, if (column) Alignment.Top else Alignment.CenterVertically),
     ) {
         val draft = state.groupDraft
         if (draft != null) {
-            Micro(if (draft.isNew) "New group" else "Edit group", color = c.ink)
-            MuInput(
+            Label(if (draft.isNew) "New group" else "Edit group")
+            Field(
                 value = draft.name,
                 onValueChange = state::setDraftName,
                 placeholder = "Name it",
@@ -136,24 +137,27 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 GroupMarkers.hues.forEachIndexed { i, hue ->
-                    Box(
+                    GroupSwatch(
+                        hue,
+                        20.dp,
                         Modifier
-                            .size(20.dp)
-                            .background(hue)
-                            .border(if (draft.color == i) 2.dp else 0.dp, if (draft.color == i) c.ink else Color.Transparent)
                             .cursorPointer(caption = "Pick")
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.setDraftColor(i) },
+                        chosen = draft.color == i,
+                        ring = c.ink,
                     )
                 }
             }
-            Mono("${draft.selection.size} cards", color = c.ink70)
-            Small("Click cards in the deck — main, extra or side — to add or remove them", color = c.ink70)
-            MuButton("Save group", state::saveGroupDraft, variant = BtnVariant.PRIMARY, size = BtnSize.SM, modifier = Modifier.fillMaxWidth())
-            MuButton("Cancel", state::cancelGroupDraft, variant = BtnVariant.GHOST, size = BtnSize.SM, modifier = Modifier.fillMaxWidth())
-            if (!draft.isNew) {
-                Tip("Delete the group. Its cards stay in the deck") {
-                    MuButton("Delete group", state::deleteDraftGroup, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.Trash, modifier = Modifier.fillMaxWidth())
+            Words(if (draft.selection.size == 1) "1 card" else "${draft.selection.size} cards")
+            Words("Click cards in the deck — main, extra or side — to add or remove them", quiet = true)
+            // Save is the one press, last on its line (NEUE-UI §6.2).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                if (!draft.isNew) {
+                    Tip("Delete the group. Its cards stay in the deck") { Action("Delete group", state::deleteDraftGroup) }
                 }
+                Box(Modifier.weight(1f))
+                Action("Cancel", state::cancelGroupDraft)
+                Action("Save group", state::saveGroupDraft, primary = true)
             }
             return@Column
         }
@@ -170,23 +174,39 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
         // Which set these are, once the deck has more than one (2026-10); on a phone, whose deck
         // row has no room for it, the sets button itself.
         // The deck's questions first (Phase G, G.3): what the groups are for.
-        QuestionsStrip(state, neue)
+        QuestionsStrip(state, neue, trailing = onHide?.let { hide ->
+            {
+                Tip("Hide the column", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_INSPECTOR)?.let(DeskShortcuts::kbd)) {
+                    Action("Hide", hide, Modifier.padding(start = NuGrid.unit * 2), caption = "Hide the column")
+                }
+            }
+        })
+        if (column) Space(height = NuGrid.line)
         if (neue.phone) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Micro("Groups", color = c.ink70)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                Label("Groups")
                 GroupSetButton(state, neue, nameWidth = 160.dp)
             }
         } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Micro(if (state.groupSets.isPlain) "Groups" else "Groups · ${state.groupSets.current.name}", Modifier.weight(1f), color = c.ink70)
-                if (groups.isNotEmpty()) Micro("1st · 2nd", color = c.ink45)
+            // The head over the groups' figures (board `01-builder`): `Groups  1st 2nd`, each figure in its own column.
+            Row(Modifier.padding(top = NuGrid.unit * 3), verticalAlignment = Alignment.CenterVertically) {
+                Label(if (state.groupSets.isPlain) "Groups" else "Groups · ${state.groupSets.current.name}", Modifier.weight(1f))
+                if (groups.isNotEmpty()) {
+                    Label("1st", Modifier.width(FIGURE), quiet = true, align = TextAlign.End)
+                    Label("2nd", Modifier.width(FIGURE), quiet = true, align = TextAlign.End)
+                }
             }
         }
         if (groups.isEmpty()) {
-            Small("No groups yet. Press N, or hold a card in the deck and choose New group from this card.", color = c.ink70)
+            Words("No groups yet. Press N, or hold a card in the deck and choose New group from this card.", quiet = true)
         }
+        // In the side column the actions stand under the chosen group alone (LAYOUT.md §3): the one isolated, else the
+        // selected card's; every group's row still has them on its right-click and hold menu.
+        val chosenKey = if (!column) null else state.isolatedKey ?: neue.selection?.card?.let { state.groups.groupOf(it.id) }
         groups.forEachIndexed { i, group ->
             GroupRow(
+                actions = !column || group.id == chosenKey,
+                lined = column && !neue.touchFirst,
                 state = state,
                 neue = neue,
                 group = group,
@@ -199,21 +219,36 @@ fun GroupsPanel(state: DeckBuilderState, neue: NeueState, modifier: Modifier = M
                 index = i,
             )
         }
-        // A button, not a link (kai, 1.0.16): making a group is what this column is for.
-        Tip("Name a group, then click its cards in the main deck", kbd = "N") {
-            MuButton("New group", { state.startGroupDraft() }, variant = BtnVariant.SECONDARY, size = BtnSize.MD, icon = Icons.Plus, modifier = Modifier.fillMaxWidth())
+        // A button, not a link (kai, 1.0.16): making a group is what this column is for. In the side column `More…` stands at
+        // the line's end, Groups' own menu: Share of the deck and the palettes (LAYOUT.md §3).
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Tip("Name a group, then click its cards in the main deck", kbd = "N") {
+                Action("New group", { state.startGroupDraft() }, opens = true)
+            }
+            if (column) {
+                Box(Modifier.weight(1f))
+                var moreAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft }) {
+                    Action("More", { neue.menu = MenuSpec(moreAt, groupsMore(neue, moreAt)) }, opens = true, caption = "Share of the deck, the palettes")
+                }
+            }
         }
-        if (groups.isNotEmpty()) {
-            Small(
-                DeskWords.groupsHelp(LocalTouchFirst.current),
-                Modifier.padding(top = 4.dp),
-                color = c.ink45,
-            )
+        if (!column) {
+            if (groups.isNotEmpty()) Words(DeskWords.groupsHelp(LocalTouchFirst.current), quiet = true)
+            GroupSlides(state, neue, Modifier.padding(top = NuGrid.margin))
+            PalettePicker(neue, Modifier.padding(top = NuGrid.unit * 2))
         }
-        GroupSlides(state, neue, Modifier.padding(top = 16.dp))
-        PalettePicker(neue, Modifier.padding(top = 8.dp))
     }
 }
+}
+
+/** Groups' own menu in the side column (LAYOUT.md §3): Share of the deck…, and the seven palettes, the one in use chosen. */
+private fun groupsMore(neue: NeueState, at: androidx.compose.ui.geometry.Offset): List<MenuEntry> = buildList {
+    add(MenuEntry("Share of the deck", hint = "Each group's count and share") { neue.sharesAt = at })
+    add(MenuEntry("Palette: ${GroupMarkers.byId(neue.prefs.groupPalette).name}", separatorBefore = true))
+    GroupMarkers.palettes.forEach { palette ->
+        add(MenuEntry(palette.name, chosen = neue.prefs.groupPalette == palette.id) { neue.update { it.copy(groupPalette = palette.id) } })
+    }
 }
 
 /** One group, editable where it stands. */
@@ -229,8 +264,12 @@ private fun GroupRow(
     first: Boolean,
     last: Boolean,
     index: Int,
+    /** Its `Edit cards  ↑ ↓  Delete` line under it: every group beside the deck, the chosen one alone in the side column. */
+    actions: Boolean = true,
+    /** On lines of 24 (the side column on the desk, LAYOUT.md §3), not 32. */
+    lined: Boolean = false,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val isolated = state.isolatedKey == group.id
     val source = remember(group.id) { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
@@ -253,11 +292,12 @@ private fun GroupRow(
     // their own, 40dp arrows 8dp apart, and Delete only on the row's hold menu.
     val touch = neue.touchFirst
     val square = if (touch) TouchMetrics.CHIP.dp else 16.dp
+    // No box round a group (NEUE-UI §6.13): its name, its figures in their columns, and its actions under it. Seen alone,
+    // its name is in Medium.
     Column(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { at = it.positionInWindow() }
-            .border(1.dp, if (isolated || hovered) c.ink else c.ink25)
             .hoverable(source)
             // Right-click, or a finger held on the row (1.3.0).
             .onContextMenu { local ->
@@ -278,19 +318,18 @@ private fun GroupRow(
                     )
                 }
             }
-            .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(vertical = if (lined) 0.dp else NuGrid.unit),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             // The colour square isolates on a click, and on a hover brings out the six
             // colours to choose from (kai, 1.0.18: all six on every row all the time was
             // a distraction). No tip over it: a tip is a window of its own, and moving
             // onto it would count as leaving the square.
-            Box(
+            GroupSwatch(
+                GroupMarkers.hue(group.color),
+                square,
                 Modifier
-                    .size(square)
-                    .background(GroupMarkers.hue(group.color))
-                    .border(if (isolated) 2.dp else 1.dp, c.ink)
                     .hoverable(squareSource)
                     .cursorPointer(caption = if (isolated) "Show all" else "Isolate")
                     .muClickable(interactionSource = squareSource) {
@@ -305,7 +344,7 @@ private fun GroupRow(
                 if (name.isNotEmpty() && name != group.name) state.updateGroups { it.upsert(group.copy(name = name)) }
                 if (name.isEmpty()) text = group.name
             }
-            MuInput(
+            Field(
                 value = text,
                 onValueChange = { text = it },
                 placeholder = "Name it",
@@ -317,37 +356,39 @@ private fun GroupRow(
                 onSubmit = ::commit,
                 modifier = Modifier.weight(1f),
             )
-            Mono(count.toString(), color = c.ink70)
-            // At least one going first · going second.
-            if (odds != null && odds2 != null) Mono("${pctBare(odds)} · ${pctBare(odds2)}", color = c.ink) else odds?.let { Mono(percent(it), color = c.ink) }
+            Words(count.toString(), quiet = true, maxLines = 1)
+            // At least one going first, and going second: each under its head.
+            Words(odds?.let(::pctBare).orEmpty(), Modifier.width(FIGURE), medium = isolated, maxLines = 1, align = TextAlign.End)
+            Words(odds2?.let(::pctBare).orEmpty(), Modifier.width(FIGURE), medium = isolated, maxLines = 1, align = TextAlign.End)
         }
         val swatches: @Composable () -> Unit = {
             Row(Modifier.hoverable(swatchSource), horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 3.dp)) {
                 GroupMarkers.hues.forEachIndexed { h, hue ->
-                    Box(
+                    GroupSwatch(
+                        hue,
+                        if (touch) TouchMetrics.CHIP.dp else 14.dp,
                         Modifier
-                            .size(if (touch) TouchMetrics.CHIP.dp else 14.dp)
-                            .background(hue)
-                            .border(if (group.color == h) 2.dp else 0.dp, if (group.color == h) c.ink else Color.Transparent)
                             .cursorPointer(caption = "Colour")
                             .muClickable {
                                 state.updateGroups { it.upsert(group.copy(color = h)) }
                                 tapped = false
                             },
+                        chosen = group.color == h,
+                        ring = c.ink,
                     )
                 }
             }
         }
-        val icon = if (touch) TouchMetrics.ICON.dp else 24.dp
         if (touch && swatchesOut) swatches()
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) 8.dp else 3.dp)) {
-            if (!touch && swatchesOut) swatches()
-            Box(Modifier.weight(1f))
-            IconButton(Icons.Pencil, { state.editGroup(group) }, size = icon, label = "Edit cards")
-            IconButton(Icons.ArrowUp, { state.updateGroups { it.reorder(group.id, index - 1) } }, enabled = !first, size = icon, label = "Move up", reason = "Already first")
-            IconButton(Icons.ArrowDown, { state.updateGroups { it.reorder(group.id, index + 1) } }, enabled = !last, size = icon, label = "Move down", reason = "Already last")
-            // Beside Move down a thumb could delete a group: on a tablet it is on the hold menu only.
-            if (!touch) IconButton(Icons.Trash, { com.kaiharimoto.neue.shell.deleteGroup(state, group.id) }, size = 24.dp, label = "Delete")
+        // Its actions under its name, as words (board `01-builder`: `Edit cards  ↑ ↓  Delete`), from the name's edge.
+        if (actions) Row(Modifier.padding(start = square + NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (touch) NuGrid.unit * 2 else 0.dp)) {
+            if (!touch && swatchesOut) swatches() else {
+                Action("Edit cards", { state.editGroup(group) })
+                Glyph("↑", { state.updateGroups { it.reorder(group.id, index - 1) } }, label = "Move up", enabled = !first, reason = "Already first")
+                Glyph("↓", { state.updateGroups { it.reorder(group.id, index + 1) } }, label = "Move down", enabled = !last, reason = "Already last")
+                // Beside Move down a thumb could delete a group: on a tablet it is on the hold menu only.
+                if (!touch) Action("Delete", { com.kaiharimoto.neue.shell.deleteGroup(state, group.id) })
+            }
         }
     }
 }
@@ -360,7 +401,6 @@ private fun GroupRow(
  */
 @Composable
 private fun PalettePicker(neue: NeueState, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     // Folded to the one in use (kai, 1.0.18): the others come out on a click, and stay
     // out while one is tried after another (1.0.24) — kai: "the user is most likely going
     // to choose between the palettes to their liking". A press off the Groups panel, Esc,
@@ -369,45 +409,29 @@ private fun PalettePicker(neue: NeueState, modifier: Modifier = Modifier) {
     // A draft takes the picker's place: it comes back folded.
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { neue.groupPalettesOpen = false } }
     val current = GroupMarkers.byId(neue.prefs.groupPalette)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        val headSource = remember { MutableInteractionSource() }
-        val headHovered by headSource.collectIsHoveredAsState()
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .border(1.dp, if (open || headHovered) c.ink else c.ink25)
-                .hoverable(headSource)
-                .cursorPointer(caption = if (open) "Fold" else "Palettes")
-                .clickable(interactionSource = headSource, indication = null) { neue.groupPalettesOpen = !open }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Micro("Palette", color = c.ink70)
-            Small(current.name, Modifier.weight(1f), color = c.ink, maxLines = 1)
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { current.colors.forEach { Box(Modifier.size(10.dp).background(it)) } }
-            Mono(if (open) "−" else "▾", color = c.ink70)
+    // Board `01-builder`: `Palette  Prism…` and its six colours, no box; open, each palette is a line of its name and its
+    // colours, the one in use in Medium.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+            Label("Palette")
+            Action(current.name, { neue.groupPalettesOpen = !open }, opens = !open, caption = if (open) "Fold" else "Palettes")
+            Box(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { current.colors.forEach { GroupSwatch(it, 10.dp) } }
         }
         if (open) GroupMarkers.palettes.forEach { palette ->
             val chosen = neue.prefs.groupPalette == palette.id
-            val source = remember(palette.id) { MutableInteractionSource() }
-            val hovered by source.collectIsHotAsState()
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .border(1.dp, if (chosen) c.ink else if (hovered) c.ink45 else c.ink12)
-                    .hoverable(source)
-                    .cursorPointer(caption = if (chosen) "In use" else "Use")
-                    .clickable(interactionSource = source, indication = null) {
-                        neue.update { it.copy(groupPalette = palette.id) }
-                    }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .heightIn(min = NuGrid.line)
+                    .cursorPointer(caption = if (chosen) "In use" else "Use", showsWords = true)
+                    .muClickable { neue.update { it.copy(groupPalette = palette.id) } },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
             ) {
-                Small(palette.name, Modifier.weight(1f), color = if (chosen) c.ink else c.ink70, maxLines = 1)
+                Words(palette.name, Modifier.weight(1f), medium = chosen, quiet = !chosen, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    palette.colors.forEach { Box(Modifier.size(14.dp).background(it)) }
+                    palette.colors.forEach { GroupSwatch(it, 10.dp) }
                 }
             }
         }

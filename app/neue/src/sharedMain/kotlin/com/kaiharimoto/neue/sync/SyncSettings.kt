@@ -20,16 +20,12 @@ import com.kaiharimoto.mastertool.core.sync.Cloud
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.sync.SyncReport
 import com.kaiharimoto.mastertool.core.sync.WebDavStore
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 
 /**
  * Settings › Sync (1.0.68, kai: "give users options to use any service they choose. Bring your
@@ -43,7 +39,6 @@ fun SyncSection(sync: SyncCenter, row: @Composable (label: String, help: String,
     val clouds = Cloud.entries.filter { it.ready }
     val choices = listOf(SyncPrefs.OFF, SyncPrefs.FOLDER, SyncPrefs.WEBDAV) + clouds.map { it.id }
     var choice by remember(prefs.service) { mutableStateOf(prefs.service.takeIf { it in choices } ?: SyncPrefs.OFF) }
-    val c = Mu.colors
 
     row(
         "Sync",
@@ -51,10 +46,10 @@ fun SyncSection(sync: SyncCenter, row: @Composable (label: String, help: String,
         null,
     ) {
         Box(Modifier.horizontalScroll(rememberScrollState())) {
-            Segmented(choice, choices, ::serviceLabel, { v ->
+            Choice.row(choice, choices, ::serviceLabel, { v ->
                 choice = v
                 if (v == SyncPrefs.OFF) sync.turnOff()
-            }, small = true)
+            })
         }
     }
 
@@ -65,8 +60,8 @@ fun SyncSection(sync: SyncCenter, row: @Composable (label: String, help: String,
             null,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Mono(SyncPlatform.folderLabel(it), Modifier.widthIn(max = 320.dp), color = c.ink) }
-                MuButton(if (prefs.folder != null && prefs.service == SyncPrefs.FOLDER) "Change" else "Choose folder", { sync.chooseFolder() }, variant = BtnVariant.SECONDARY, size = BtnSize.SM)
+                prefs.folder?.takeIf { prefs.service == SyncPrefs.FOLDER }?.let { Words(SyncPlatform.folderLabel(it), Modifier.widthIn(max = 320.dp), maxLines = 1) }
+                Action(if (prefs.folder != null && prefs.service == SyncPrefs.FOLDER) "Change" else "Choose folder", { sync.chooseFolder() }, opens = true)
             }
         }
         SyncPrefs.WEBDAV -> WebDav(sync, row)
@@ -78,23 +73,20 @@ fun SyncSection(sync: SyncCenter, row: @Composable (label: String, help: String,
     var name by remember(prefs.deviceName) { mutableStateOf(prefs.deviceName) }
     row("This device", "What your other devices call it, on the copy kept when both changed one deck.", null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuInput(name, { name = it.take(40) }, Modifier.widthIn(min = 160.dp, max = 240.dp), placeholder = SyncPlatform.deviceName, onSubmit = { sync.update { it.copy(deviceName = name.trim()) } })
-            if (name.trim() != prefs.deviceName) MuButton("Rename", { sync.update { it.copy(deviceName = name.trim()) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            Field(name, { name = it.take(40) }, Modifier.widthIn(min = 160.dp, max = 240.dp), placeholder = SyncPlatform.deviceName, onSubmit = { sync.update { it.copy(deviceName = name.trim()) } })
+            if (name.trim() != prefs.deviceName) Action("Rename", { sync.update { it.copy(deviceName = name.trim()) } })
         }
     }
     row("Status", status(sync), { sync.update { it.copy(auto = !it.auto) } }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuButton(
+            Action(
                 if (sync.running) "Syncing" else "Sync now",
                 { sync.syncNow() },
-                variant = BtnVariant.SUBTLE,
-                size = BtnSize.SM,
-                icon = com.kaiharimoto.neue.kit.Icons.Refresh,
                 enabled = sync.on && !sync.running,
                 reason = if (sync.running) "Syncing" else "Choose where to sync first",
             )
-            MuSwitch(prefs.auto, { on -> sync.update { it.copy(auto = on) } })
-            Small("By itself", color = c.ink70)
+            Words("By itself")
+            Toggle(prefs.auto, { on -> sync.update { it.copy(auto = on) } }, name = "Sync by itself")
         }
     }
 }
@@ -102,7 +94,6 @@ fun SyncSection(sync: SyncCenter, row: @Composable (label: String, help: String,
 @Composable
 private fun WebDav(sync: SyncCenter, row: @Composable (String, String, (() -> Unit)?, @Composable () -> Unit) -> Unit) {
     val prefs = sync.prefs
-    val c = Mu.colors
     var url by remember { mutableStateOf(prefs.webdavUrl) }
     var user by remember { mutableStateOf(prefs.webdavUser) }
     var password by remember { mutableStateOf("") }
@@ -115,18 +106,18 @@ private fun WebDav(sync: SyncCenter, row: @Composable (String, String, (() -> Un
         null,
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.flushStart().horizontalScroll(rememberScrollState())) {
                 WebDavStore.PRESETS.forEach { (label, address) ->
-                    MuButton(label, { url = address }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                    Action(label, { url = address }, caption = "Fill in $label's address")
                 }
             }
-            MuInput(url, { url = it }, Modifier.fillMaxWidth(), placeholder = "https://cloud.example.com/remote.php/dav/files/you/", mono = true, keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri)
+            Field(url, { url = it }, Modifier.fillMaxWidth(), placeholder = "https://cloud.example.com/remote.php/dav/files/you/", keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuInput(user, { user = it }, Modifier.weight(1f), placeholder = "User name")
-                MuInput(password, { password = it }, Modifier.weight(1f), placeholder = if (connected) "Password kept" else "App password", secret = true)
+                Field(user, { user = it }, Modifier.weight(1f), placeholder = "User name")
+                Field(password, { password = it }, Modifier.weight(1f), placeholder = if (connected) "Password kept" else "App password", secret = true)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuButton(
+            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Action(
                     if (busy) "Connecting" else if (connected) "Connect again" else "Connect",
                     {
                         busy = true
@@ -137,14 +128,13 @@ private fun WebDav(sync: SyncCenter, row: @Composable (String, String, (() -> Un
                             if (why == null) password = ""
                         }
                     },
-                    variant = BtnVariant.PRIMARY,
-                    size = BtnSize.SM,
+                    primary = true,
                     enabled = !busy && url.isNotBlank() && user.isNotBlank() && password.isNotBlank(),
                     reason = if (busy) "Connecting" else "Fill in the address, user name and password",
                 )
                 when {
-                    problem != null -> Small(problem!!, color = c.ink)
-                    connected -> Small("Connected as ${prefs.webdavUser}.", color = c.ink70)
+                    problem != null -> Words(problem!!, medium = true)
+                    connected -> Words("Connected as ${prefs.webdavUser}.", quiet = true)
                 }
             }
         }
@@ -164,15 +154,15 @@ private fun CloudRow(sync: SyncCenter, cloud: Cloud, row: @Composable (String, S
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (signedIn) {
-                Small("Signed in" + prefs.account.takeIf { it.isNotBlank() }?.let { " as $it" }.orEmpty(), color = Mu.colors.ink)
-                MuButton("Sign out", { sync.signOut(cloud) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                Words("Signed in" + prefs.account.takeIf { it.isNotBlank() }?.let { " as $it" }.orEmpty())
+                Action("Sign out", { sync.signOut(cloud) })
             } else {
-                MuButton(
+                Action(
                     if (waiting) "Waiting for the browser" else "Sign in with ${cloud.label}",
                     { sync.signIn(cloud) },
-                    variant = BtnVariant.PRIMARY,
-                    size = BtnSize.SM,
-                    arrow = !waiting,
+                    Modifier.flushStart(),
+                    primary = true,
+                    goes = !waiting,
                     enabled = sync.signingIn == null,
                     reason = "Signing in",
                 )
@@ -193,15 +183,15 @@ private fun PasteAddress(sync: SyncCenter) {
     var refused by remember { mutableStateOf(false) }
     fun finish() { refused = !sync.paste(address) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Small("Stuck on a page that will not load? Copy its whole address from the browser and paste it here.")
+        Words("Stuck on a page that will not load? Copy its whole address from the browser and paste it here.")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuInput(
-                address, { address = it; refused = false }, Modifier.weight(1f), placeholder = "http://localhost:53682/?state=…", mono = true,
+            Field(
+                address, { address = it; refused = false }, Modifier.weight(1f), placeholder = "http://localhost:53682/?state=…",
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri, onSubmit = { finish() },
             )
-            MuButton("Finish", { finish() }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = address.isNotBlank(), reason = "Paste the address first")
+            Action("Finish", { finish() }, enabled = address.isNotBlank(), reason = "Paste the address first")
         }
-        if (refused) Small("That address has no sign-in in it. It starts with http://localhost:53682/?state=", color = Mu.colors.ink)
+        if (refused) Words("That address has no sign-in in it. It starts with http://localhost:53682/?state=", medium = true)
     }
 }
 

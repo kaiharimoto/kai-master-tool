@@ -161,8 +161,10 @@ class BookFrameATest {
             "Lady Labrynth of the Silver Castle", "Ash Blossom & Joyous Spring", "Maliss <P> Dormouse",
         )
         names.forEach { n -> listOf(faces.regular, faces.medium).forEach { f -> check(f, n, "fixture") } }
-        // The family really lacks the stars: the fallback is in use, not a no-op.
-        assertTrue(!faces.regular.has('★'.code) && faces.regular.runs("Evil★Twin").size == 3)
+        // The family really lacks a bullet: the fallback is in use, not a no-op. (The stars of card names are the family's
+        // own since Neue UI's slice 2, borrowed from Inter into the cuts, NEUE-UI §3.4.)
+        assertTrue(!faces.regular.has('●'.code) && faces.regular.runs("Once●per").size == 3)
+        assertTrue(faces.regular.has('★'.code) && faces.regular.runs("Evil★Twin").size == 1)
         assertEquals("Mekk·Knight", Face.normal("Mekk・Knight"))
     }
 

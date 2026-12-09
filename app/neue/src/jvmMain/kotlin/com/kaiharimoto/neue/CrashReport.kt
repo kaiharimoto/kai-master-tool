@@ -1,0 +1,66 @@
+package com.kaiharimoto.neue
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.reportIssue
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+
+/*
+ * The crash report shown on the launch after a crash, named (the lead's ruling, 2026-12-08). It is drawn before the theme
+ * and without it (CLAUDE.md: it must render when the theme cannot), so it keeps its own plain look: a white ground, black
+ * words at 20, 14 and 12 sp, and the trace in the platform's monospace. Nothing here may use the kit or the theme.
+ */
+
+/**
+ * Drawn before and without the theme, so it renders when the theme cannot: plain Compose, black on white, the trace in the
+ * platform's monospace (it is code). In Neue UI's sizes and with no frames, but never through the kit.
+ */
+@Composable
+internal fun CrashReport(trace: String, onContinue: () -> Unit) {
+    val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
+    val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
+    Column(Modifier.fillMaxSize().background(Color.White).padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        BasicText("Neue Master Tool closed unexpectedly last time.", style = sans.copy(fontSize = 20.sp))
+        BasicText("This is what it was doing. Copy it, or report it with the version already filled in.", style = sans)
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp)) {
+            SelectionContainer {
+                BasicText(trace, Modifier.verticalScroll(rememberScrollState()), style = mono)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PlainButton("Copy", sans) {
+                runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(trace), null) }
+            }
+            PlainButton("Report →", sans) { Platform.reportIssue("Neue crash", trace) }
+            PlainButton("Continue →", sans, onContinue)
+        }
+    }
+}
+
+/** A verb in words, as the kit's actions are, with no frame. */
+@Composable
+internal fun PlainButton(label: String, style: TextStyle, onClick: () -> Unit) {
+    Box(Modifier.clickable(onClick = onClick).padding(vertical = 10.dp)) {
+        BasicText(label, style = style)
+    }
+}

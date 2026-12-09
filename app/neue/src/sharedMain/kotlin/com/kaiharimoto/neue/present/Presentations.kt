@@ -237,6 +237,12 @@ class Presentations(val dir: File) {
     /** The camera on the slide in view is selected: dragged, sized, or hidden with Delete. */
     var cameraPicked by mutableStateOf(false)
 
+    /** The snapping guides while something is moved on the canvas, in slide units; none at rest. Held here so the studio can draw them. */
+    var guides by mutableStateOf<List<com.kaiharimoto.mastertool.core.present.edit.Guide>>(emptyList())
+
+    /** The box being dragged on the canvas to pick what it touches, in slide units; null at rest. */
+    var marquee by mutableStateOf<com.kaiharimoto.mastertool.core.present.stage.Box?>(null)
+
     /** The sorter was the last thing pressed: Delete takes slides then, never otherwise. */
     var sorterFocused by mutableStateOf(false)
 

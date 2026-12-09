@@ -87,6 +87,13 @@ actual object Platform {
     /** The desk types a day: quick with a keyboard, and the date in one shape. */
     actual val picksDays: Boolean = false
 
+    /** Not in software: Skia runs the shader there too, but pixel by pixel on the CPU, dearer than the CPU path's tile. */
+    actual val groundShader: Boolean
+        get() = System.getProperty("neue.groundShader") == "true" || (
+            System.getProperty("skiko.renderApi")?.startsWith("SOFTWARE") != true &&
+                WindowFrames.api()?.startsWith("SOFTWARE") != true
+            )
+
     actual suspend fun pickDay(initial: String?, dark: Boolean): String? = null
 
     /** A computer does not freeze a window's process when another has the focus. */

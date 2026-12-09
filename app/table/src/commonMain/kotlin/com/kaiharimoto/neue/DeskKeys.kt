@@ -7,6 +7,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.utf16CodePoint
 import com.kaiharimoto.mastertool.core.input.KeyChord
 
 /**
@@ -97,5 +98,17 @@ object DeskKeys {
             shift = event.isShiftPressed && name != "equals",
             alt = event.isAltPressed,
         )
+    }
+
+    /**
+     * What a key typed into the duel's Spotlight in the frame or two before its field has the keyboard: a letter or a
+     * digit as the keyboard typed it (Shift's capital, in the keyboard's own layout), a space, or null for anything
+     * else. A key whose event carries no character, or a Shift that makes a digit a sign, gives the key's own name.
+     */
+    fun typed(event: KeyEvent, chord: KeyChord): String? = when {
+        chord.key == "space" -> " "
+        chord.key.length == 1 && (chord.key[0] in 'a'..'z' || chord.key[0] in '0'..'9') ->
+            event.utf16CodePoint.takeIf { it > 0 }?.let(::Char)?.takeIf { it.isLetterOrDigit() }?.toString() ?: chord.key
+        else -> null
     }
 }

@@ -9,8 +9,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import com.kaiharimoto.neue.kit.Ambient
-import com.kaiharimoto.neue.perf.LiveFaces
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,12 +33,16 @@ import com.kaiharimoto.mastertool.core.ai.avatar.AvatarFrame
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarGeometry
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarLayout
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarRig
-import com.kaiharimoto.mastertool.core.ai.avatar.EyeShape
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
+import com.kaiharimoto.mastertool.core.ai.avatar.EyeShape
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkInk
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkList
 import com.kaiharimoto.mastertool.core.ai.avatar.MarkShape
-import com.kaiharimoto.neue.kit.Micro
+import com.kaiharimoto.neue.kit.Ambient
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.perf.LiveFaces
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * Ai's face (1.0.52), the approved mockup drawn live: a magatama head in flat colour
@@ -48,7 +50,7 @@ import com.kaiharimoto.neue.kit.Micro
  * round it, each with a sticker border so it reads on paper and on ink.
  *
  * The third place colour is allowed in Neue, on kai's word: these five colours, in this
- * file alone (`MasterUiLawTest`). Everything that moves is `core/ai/avatar`'s
+ * file alone (`NeueUiLawTest`). Everything that moves is `core/ai/avatar`'s
  * [AvatarRig]; this file only draws its [AvatarFrame]. One frame loop steps the rig and
  * bumps a counter read in the draw, so nothing recomposes as it moves.
  *
@@ -188,9 +190,10 @@ fun AiAvatar(
  */
 @Composable
 fun AiMark(size: Dp, modifier: Modifier = Modifier, expression: Expression = Expression.IDLE, name: String = "Ai") {
-    // While Chessy is the assistant her ears stand by every mention of her (kai)
+    // While Chessy is the assistant her emoticon stands where Ai's mark would (NEUE-UI §15: her ears mark is gone from
+    // chrome, her line written in its place).
     if (com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null) {
-        com.kaiharimoto.neue.ai.chessy.ChessyMark(size, modifier, name)
+        com.kaiharimoto.neue.ai.chessy.ChessyFaceText(modifier)
         return
     }
     val glyph = size.value < AvatarRig.GLYPH_BELOW_DP
@@ -198,16 +201,23 @@ fun AiMark(size: Dp, modifier: Modifier = Modifier, expression: Expression = Exp
     Canvas(modifier.size(size).semantics { contentDescription = name }) { drawAvatar(frame, glyph) }
 }
 
-/** Ai's name as a label, its mark before it: where a reply begins, in the panel's head. */
+/**
+ * Ai's name as a label, its mark before it: where a reply begins, in the panel's head. While Chessy is the assistant it is
+ * her line instead (NEUE-UI §15): `chessy:~$ (=^·ω·^=)█`, at a byline's size where a reply begins ([mark] under 20 dp).
+ */
 @Composable
 fun AiName(name: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, mark: Dp = 14.dp) {
+    if (com.kaiharimoto.neue.ai.chessy.LocalChessy.current != null) {
+        com.kaiharimoto.neue.ai.chessy.ChessyLineText(modifier, byline = mark < 20.dp)
+        return
+    }
     androidx.compose.foundation.layout.Row(
         modifier,
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
     ) {
         AiMark(mark, name = name)
-        Micro(name, color = color)
+        NuText(name, Modifier, NuType.label(LocalNuFonts.current), color, 1)
     }
 }
 

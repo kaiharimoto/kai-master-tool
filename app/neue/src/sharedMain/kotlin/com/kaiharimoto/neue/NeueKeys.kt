@@ -45,6 +45,8 @@ fun NeueHolders.onKey(event: KeyEvent): Boolean {
         }
         return false
     }
+    // The keys lead now: the cursor's focus mark shows where they are (NEUE-UI §6.6).
+    cursor.keyed()
     // While a key is held for a held row, what it would type is swallowed too (Alt M in the command line).
     if (event.type != KeyEventType.KeyDown) return holding.isNotEmpty()
     // The first key after deep zen only wakes the builder: nothing should
@@ -76,11 +78,7 @@ fun NeueHolders.onKey(event: KeyEvent): Boolean {
     if (neue.page == Page.DUEL && duel.spotlight != null && !duel.spotlightTyping && !context.textInputFocused && !context.overlayOpen && !neue.hasTop &&
         !chord.ctrl && !chord.alt
     ) {
-        val typed = when {
-            chord.key.length == 1 && (chord.key[0] in 'a'..'z' || chord.key[0] in '0'..'9') -> if (chord.shift) chord.key.uppercase() else chord.key
-            chord.key == "space" -> " "
-            else -> null
-        }
+        val typed = DeskKeys.typed(event, chord)
         if (typed != null) {
             duel.typeIntoSpotlight(typed)
             return true
@@ -267,10 +265,17 @@ fun NeueHolders.run(action: DeskAction) {
         // Ai stands in the inspector's place (1.0.45): asking for the inspector puts Ai away.
         DeskAction.TOGGLE_INSPECTOR -> if (neue.aiDocked && neue.page == Page.BUILDER) {
             neue.update { it.copy(inspectorVisible = true, ai = it.ai.copy(panelOpen = false)) }
+        } else if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) {
+            // The width made the side column a layer: its key brings it out over the deck and puts it away (LAYOUT.md §2).
+            neue.columnOut = !neue.columnOut
         } else {
             neue.update { it.copy(inspectorVisible = !it.inspectorVisible) }
         }
-        DeskAction.TOGGLE_POOL -> neue.update { it.copy(poolVisible = !it.poolVisible) }
+        DeskAction.TOGGLE_POOL -> if (neue.builderPanes?.poolLayer == true && neue.prefs.poolVisible) {
+            neue.poolOut = !neue.poolOut
+        } else {
+            neue.update { it.copy(poolVisible = !it.poolVisible) }
+        }
         DeskAction.TOGGLE_FILTERS -> neue.update { it.copy(filtersOpen = !it.filtersOpen, poolVisible = true) }
         DeskAction.NEW_GROUP -> state.startGroupDraft(seed = (neue.selection as? Selection.InDeck)?.card?.id)
         DeskAction.GROUPS -> setGroups(true)

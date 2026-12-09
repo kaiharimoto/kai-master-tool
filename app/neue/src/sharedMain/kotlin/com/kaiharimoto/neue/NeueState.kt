@@ -151,6 +151,22 @@ class NeueState(
     var drawer by mutableStateOf<Drawer?>(null)
     var menu by mutableStateOf<MenuSpec?>(null)
 
+    /**
+     * Groups' `Share of the deck…` (LAYOUT.md §3): the shares as words standing on `hold` where the More… menu was, until a
+     * press outside. Null while shut.
+     */
+    var sharesAt by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
+
+    /**
+     * A builder pane the width hid, brought out over the deck as a layer (LAYOUT.md §2) by its word on the deck's row or its
+     * key; it goes on Esc, a press outside it, or the same word or key. Never re-fits the deck.
+     */
+    var poolOut by mutableStateOf(false)
+    var columnOut by mutableStateOf(false)
+
+    /** The builder's panes as last laid out: the deck's row reads which `Show …` words it offers. Null off the builder. */
+    var builderPanes by mutableStateOf<com.kaiharimoto.mastertool.core.layout.PaneBudget.Panes?>(null)
+
     /** The card opened large, if one is. */
     var viewing by mutableStateOf<Viewing?>(null)
 
@@ -349,6 +365,10 @@ class NeueState(
     /** The studio's way to draw a phone on the desk (`--form=phone`); null reads the window. */
     var formOverride: FormFactor? = null
 
+    /** The studio's way to show a part of Settings below its first screen (`--settings-scroll=N` pixels, a negative N from
+     *  the end); null in the app. */
+    var studioSettingsScroll: Int? = null
+
     /** Which way round the window is: on a phone, which builder is drawn. */
     var posture by mutableStateOf(Posture.WIDE)
 
@@ -525,7 +545,11 @@ class NeueState(
     /** Every artwork [card] can be drawn with: the pool's, then its own pictures. */
     fun artChoices(card: Card): List<Int> = customArt?.choices(card) ?: CardArt.arts(card).map { it.value }
 
-    fun toggleTheme() = update { it.copy(theme = if (it.theme == NeueTheme.PAPER) NeueTheme.INK else NeueTheme.PAPER) }
+    /** Light to Dark and back; from Material, to Light (the bar's word reads Light while Material is dark-ish). */
+    fun toggleTheme() = update {
+        if (it.look != null) it.copy(look = null, theme = NeueTheme.PAPER)
+        else it.copy(theme = if (it.theme == NeueTheme.PAPER) NeueTheme.INK else NeueTheme.PAPER)
+    }
 
     /** A keyboard is attached to the tablet (set by the activity); the desk always has one. */
     var hardwareKeyboard by mutableStateOf(false)

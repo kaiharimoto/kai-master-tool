@@ -5,6 +5,12 @@ from, and writes the two static cuts the guide ships: Regular (400) and Medium (
 tabular figures baked into the digits' character map, so every painter (our own PDF writer, the HTML, Compose) lines
 numbers up without asking for a font feature. The family has no Light; the guide reads in Regular.
 
+The family lacks a few characters the app must draw as text (NEUE-UI §3.4): four that card names use (★ ☆ Ω α, of
+14,711 names on 2026-12-07) and four of figures (≈ ± ≥ ≤). Compose has no fallback from one bundled family to another,
+so the Lounge's browser page would draw an empty box; these are borrowed from Inter (the app's own cuts, OFL 1.1),
+weight for weight, scaled to the family's em, so the family is one font. `tools/fonts/card_name_chars.txt` is the list
+a test holds the cuts to (`FontCoverageTest`).
+
     python3 tools/fonts/instrument_sans.py            # writes the two files into Neue's resources
     python3 tools/fonts/instrument_sans.py --check    # fails if the committed files differ from a fresh build
 
@@ -12,13 +18,18 @@ Needs fontTools (pip install fonttools). Licence: SIL OFL 1.1, no Reserved Font 
 """
 import hashlib, io, sys, urllib.request
 from pathlib import Path
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 SOURCE = "https://raw.githubusercontent.com/google/fonts/main/ofl/instrumentsans/InstrumentSans%5Bwdth%2Cwght%5D.ttf"
 SOURCE_SHA256 = "b24f1812584816958afcf22e22d08e44318c5e51651e25d2438efdde389b33b1"
-OUT = Path(__file__).resolve().parents[2] / "app/neue/src/commonMain/composeResources/font"
+OUT = Path(__file__).resolve().parents[2] / "app/table/src/commonMain/composeResources/font"
 CUTS = {"guide_instrumentsans_regular.ttf": 400, "guide_instrumentsans_medium.ttf": 500}
+# Inter's cut of the same weight, from the app's own resources, for the characters the family lacks.
+INTER = {400: "inter_regular.ttf", 500: "inter_medium.ttf"}
+BORROWED = "★☆Ωα≈±≥≤"
 
 
 def source() -> bytes:
@@ -44,9 +55,34 @@ def tabular(font: TTFont) -> None:
                     table.cmap[cp] = swap[table.cmap[cp]]
 
 
+def borrow(font: TTFont, donor: TTFont, chars: str) -> None:
+    """Copy [chars]' outlines from [donor] into [font], decomposed and scaled to its em, under names of their own."""
+    k = font["head"].unitsPerEm / donor["head"].unitsPerEm
+    donor_cmap = donor.getBestCmap()
+    donor_glyphs = donor.getGlyphSet()
+    glyf, hmtx = font["glyf"], font["hmtx"]
+    for ch in chars:
+        cp = ord(ch)
+        if cp in font.getBestCmap():
+            continue
+        source = donor_cmap[cp]
+        name = f"uni{cp:04X}.inter"
+        pen = TTGlyphPen(None)
+        donor_glyphs[source].draw(TransformPen(pen, (k, 0, 0, k, 0, 0)))
+        glyph = pen.glyph()
+        glyph.recalcBounds(glyf)
+        glyf[name] = glyph  # added to the glyph order too: the table shares the font's list
+        advance = round(donor["hmtx"][source][0] * k)
+        hmtx[name] = (advance, getattr(glyph, "xMin", 0))
+        for table in font["cmap"].tables:
+            if table.isUnicode():
+                table.cmap[cp] = name
+
+
 def build(data: bytes, weight: int) -> bytes:
     font = instancer.instantiateVariableFont(TTFont(io.BytesIO(data)), {"wght": weight, "wdth": 100}, updateFontNames=True)
     tabular(font)
+    borrow(font, TTFont(OUT / INTER[weight]), BORROWED)
     font["head"].modified = font["head"].created  # no build time in the file: the same input makes the same bytes
     font.recalcTimestamp = False
     out = io.BytesIO()

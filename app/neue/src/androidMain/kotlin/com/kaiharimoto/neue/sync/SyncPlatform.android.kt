@@ -48,7 +48,7 @@ actual object SyncPlatform {
     actual val deviceName: String by lazy {
         val c = context
         val named = c?.let { runCatching { android.provider.Settings.Global.getString(it.contentResolver, "device_name") }.getOrNull() }
-        named?.takeIf { it.isNotBlank() } ?: (android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + android.os.Build.MODEL)
+        named?.takeIf { it.isNotBlank() } ?: (android.os.Build.MANUFACTURER.replaceFirstChar { it.titlecase() } + " " + android.os.Build.MODEL)
     }
 
     private val secure = SecureRandom()

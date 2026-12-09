@@ -10,7 +10,8 @@ import kotlin.test.fail
  * A loop that sleeps and wakes by itself is ambient until it says otherwise (docs/PERFORMANCE.md §1–§2): Neue 1.2.18 drew
  * 33 frames a second all night through loops that never rested. Every `while`, `do`, `for` or `repeat` in shipped code whose
  * body suspends in `delay(` or `withFrameNanos`/`withFrameMillis` either waits on Ambient in that body
- * (`Ambient.awaitAwake()`, `Ambient.restUntilAwake()`), or is marked on the line above (or its own) with
+ * (`Ambient.awaitAwake()`, `Ambient.restUntilAwake()`, or Material's `GroundRest.awaitMoving`, which waits on Ambient's `awake`),
+ * or is marked on the line above (or its own) with
  * `// not ambient: <why>` — work that is paced (a download, a retry), content someone asked for (a presentation's clock, a
  * recording), motion that ends by itself (dice landing, a glide), or a wait that asks for nothing at rest. The why is
  * specific: what it is and why it stops or asks nothing.
@@ -26,7 +27,8 @@ class AmbientLoopLawTest {
     private val loop = Regex("""\b(while\s*\(|do\s*\{|for\s*\(|repeat\s*\()""")
     private val sleeps = Regex("""\bdelay\(|\bwithFrameNanos\b|\bwithFrameMillis\b""")
     private val marker = "not ambient:"
-    private val rests = listOf("Ambient.awaitAwake()", "Ambient.restUntilAwake()")
+    // GroundRest.awaitMoving waits on Ambient.awake itself, with Material's yields (MATERIAL.md §6) beside it.
+    private val rests = listOf("Ambient.awaitAwake()", "Ambient.restUntilAwake()", "GroundRest.awaitMoving")
 
     /** A loop that sleeps: where it starts, and whether its body waits on Ambient or is marked. */
     private class Found(val file: File, val line: Int, val text: String, val awaits: Boolean, val why: String?) {
@@ -93,8 +95,7 @@ class AmbientLoopLawTest {
     @Test
     fun itFindsTheLoopsItShould() {
         val found = all()
-        // The breathing square (kit/Parts.kt) waits on Ambient; zen's float is a frame loop of its own.
-        assertTrue(found.any { it.file.name == "Parts.kt" && it.awaits }, "the breathing square's loop is read")
+        // Master UI's breathing square (kit/Parts.kt) went in Neue UI's slice 8; zen's float is a frame loop of its own.
         assertTrue(found.size > 20, "read ${found.size} sleeping loops")
         // The four ambient loops of docs/PERFORMANCE.md §2.2 rest on Ambient.
         for (name in listOf("ChessyAmieLayer.kt", "GiftDrawer.kt", "DeskAvatar.kt")) {

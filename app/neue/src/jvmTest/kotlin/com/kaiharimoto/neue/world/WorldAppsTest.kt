@@ -323,7 +323,7 @@ class WorldAppsTest {
         val all = thoughts(turns)
         assertEquals(4, all.size)
         val did = all.filterIsInstance<Thought.Did>().single()
-        assertEquals("◧", did.glyph)
+        assertEquals("Showed", did.kind)
         assertEquals(com.kaiharimoto.neue.world.apps.Goes.Page("world://boards/b1"), did.goes)
         assertEquals(2, thoughts(turns, ThoughtsFilter.WORDS).size)
         assertEquals(1, thoughts(turns, ThoughtsFilter.ACTIONS).size)

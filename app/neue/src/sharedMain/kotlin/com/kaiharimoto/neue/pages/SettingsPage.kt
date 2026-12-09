@@ -1,12 +1,5 @@
 package com.kaiharimoto.neue.pages
 
-import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
-import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
-import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
-import com.kaiharimoto.mastertool.core.ai.providers.Prices
-import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,48 +10,40 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import com.kaiharimoto.neue.ai.AiUsageTools
-import kotlinx.coroutines.launch
-import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
-import com.kaiharimoto.mastertool.core.ai.crew.Route
-import com.kaiharimoto.mastertool.core.ai.crew.Routes
-import com.kaiharimoto.neue.ai.crew.RouteEditor
-import com.kaiharimoto.mastertool.core.prefs.AiConnection
-import java.util.Date
-import java.text.DateFormat
-import androidx.compose.foundation.layout.size
-import kotlinx.coroutines.delay
-import com.kaiharimoto.neue.qr.QrPicture
-import com.kaiharimoto.neue.qr.QrMatrix
-import com.kaiharimoto.neue.remote.RemoteDoor
-import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
+import com.kaiharimoto.mastertool.core.ai.brain.sleep.SleepProfile
+import com.kaiharimoto.mastertool.core.ai.crew.Route
+import com.kaiharimoto.mastertool.core.ai.crew.Routes
+import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
+import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
+import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
+import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
+import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.data.PoolCheck
 import com.kaiharimoto.mastertool.core.data.PoolProgress
 import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
-import com.kaiharimoto.neue.ai.VoiceModelChoice
-import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.layout.ScreenOrientation
@@ -67,61 +52,66 @@ import com.kaiharimoto.mastertool.core.offline.Offline
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.mastertool.core.prefs.Renderer
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.AiUsageTools
+import com.kaiharimoto.neue.ai.VoiceModelChoice
 import com.kaiharimoto.neue.ai.avatar.AiName
+import com.kaiharimoto.neue.ai.crew.RouteEditor
 import com.kaiharimoto.neue.ai.forget
+import com.kaiharimoto.neue.ai.lab.LabSection
+import com.kaiharimoto.neue.ai.lab.Labs
 import com.kaiharimoto.neue.ai.openWizard
 import com.kaiharimoto.neue.ai.rename
 import com.kaiharimoto.neue.ai.use
+import com.kaiharimoto.neue.ai.voiceModel
 import com.kaiharimoto.neue.art.ArtLibrary
 import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.cards.Foils
 import com.kaiharimoto.neue.cards.NameStyles
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.RowText
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.SectionTitle
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.mastertool.core.prefs.Renderer
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.lounge.LoungeCenter
 import com.kaiharimoto.neue.lounge.LoungeSection
 import com.kaiharimoto.neue.operator.OperatorCenter
 import com.kaiharimoto.neue.operator.OperatorSection
-import com.kaiharimoto.neue.ai.lab.LabSection
-import com.kaiharimoto.neue.ai.lab.Labs
-import com.kaiharimoto.neue.site.SitePublisher
-import com.kaiharimoto.neue.site.SiteSection
 import com.kaiharimoto.neue.platform.Diagnostics
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.QrScan
 import com.kaiharimoto.neue.platform.QrSource
+import com.kaiharimoto.neue.qr.QrMatrix
+import com.kaiharimoto.neue.qr.QrPicture
+import com.kaiharimoto.neue.remote.RemoteDoor
+import com.kaiharimoto.neue.site.SitePublisher
+import com.kaiharimoto.neue.site.SiteSection
 import com.kaiharimoto.neue.sync.SyncCenter
 import com.kaiharimoto.neue.sync.SyncSection
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.world.WorldPython
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 /** What Settings needs from outside the deck: the updater, the folders, the way to write back. */
 class SettingsHost(
@@ -164,9 +154,18 @@ class SettingsHost(
 fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
     val prefs = neue.prefs
     val scroll = rememberScrollState()
+    // The studio's picture of a section further down (`--settings-scroll=N`, a negative N counted back from the end); the
+    // app never sets it.
+    LaunchedEffect(Unit) {
+        neue.studioSettingsScroll?.let { n ->
+            // The page's length is known once it is laid out.
+            val max = snapshotFlow { scroll.maxValue }.first { it in 1 until Int.MAX_VALUE }
+            scroll.scrollTo(if (n < 0) (max + n).coerceAtLeast(0) else n.coerceAtMost(max))
+        }
+    }
     val touch = neue.touchFirst
     Column(Modifier.fillMaxSize()) {
-        PageHeader(null, "Settings", "Stored on this ${if (neue.phone) "phone" else if (touch) "tablet" else "computer"} · v${host.version}")
+        PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (touch) "tablet" else "computer"} · v${host.version}")
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             // A phone's page keeps 16 at its edges, not 32: the words need the width (v1.3.5).
             val edge = if (maxWidth < 600.dp) 16.dp else 32.dp
@@ -176,68 +175,90 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
             ) {
                 Column {
                     SectionTitle(1, "Appearance")
-                    SettingRow("Theme", "Paper is the default. Ink is its exact inversion.") {
-                        Segmented(prefs.theme, NeueTheme.entries, { if (it == NeueTheme.PAPER) "Paper" else "Ink" }, { t -> neue.update { it.copy(theme = t) } })
+                    // Three looks (NEUE-UI §9, MATERIAL.md §11): Light and Dark are the theme; Material is a look, written with the
+                    // theme Dark so a build from before it reads Dark, its nearest flat look.
+                    // Material is offered to everyone (kai, 2026-12-09), after a release held back.
+                    val lookNow = prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }
+                    SettingRow("Look", "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.") {
+                        Choice.row(
+                            lookNow,
+                            listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK, NeuePreferences.LOOK_MATERIAL),
+                            { when (it) { NeuePreferences.LOOK_DARK -> "Dark"; NeuePreferences.LOOK_MATERIAL -> "Material"; else -> "Light" } },
+                            { v ->
+                                neue.update {
+                                    when (v) {
+                                        NeuePreferences.LOOK_MATERIAL -> it.copy(look = NeuePreferences.LOOK_MATERIAL, theme = NeueTheme.INK)
+                                        NeuePreferences.LOOK_DARK -> it.copy(look = null, theme = NeueTheme.INK)
+                                        else -> it.copy(look = null, theme = NeueTheme.PAPER)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                    // Material's one switch (§11): kai's tuning is the design page's, never sliders here.
+                    if (lookNow == NeuePreferences.LOOK_MATERIAL) SettingRow("Motion", "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.") {
+                        Toggle(prefs.materialMotion, { on -> neue.update { it.copy(materialMotion = on) } }, name = if (prefs.materialMotion) "On" else "Off")
                     }
                     // Which way the screen turns (kai, v1.3.5): also one tap in the bar's menu.
                     if (touch) SettingRow("Screen", "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is respected.") {
-                        Segmented(neue.orientation, ScreenOrientation.entries, { it.label }, { o -> neue.update { it.copy(orientation = o.key) } })
+                        Choice.row(neue.orientation, ScreenOrientation.entries, { it.label }, { o -> neue.update { it.copy(orientation = o.key) } })
                     }
+                    // No Logo row since 2026-12-08 (kai: "top left corner doesnt need the logo … the app icon itself though should
+                    // be Ai"): the corner shows the page's title alone and the app's icon is Ai's, so there is nothing to choose.
+                    // The stored `logo` is still read and kept (OldDataTest).
                     SettingRow("Contrast", "High darkens the grey text, the outlines of controls and the rules between rows, in both themes.") {
-                        Segmented(prefs.contrast, listOf(NeuePreferences.CONTRAST_STANDARD, NeuePreferences.CONTRAST_HIGH), { if (it == NeuePreferences.CONTRAST_HIGH) "High" else "Standard" }, { v -> neue.update { it.copy(contrast = v) } })
+                        Choice.row(prefs.contrast, listOf(NeuePreferences.CONTRAST_STANDARD, NeuePreferences.CONTRAST_HIGH), { if (it == NeuePreferences.CONTRAST_HIGH) "High" else "Standard" }, { v -> neue.update { it.copy(contrast = v) } })
                     }
                     SettingRow(
                         "Interface scale",
                         if (touch) "Everything, text and cards alike. For larger text alone, use Text size." else
                             "Everything, text and cards alike. ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZOOM_IN)} and ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZOOM_OUT)} step through it from anywhere.",
                     ) {
-                        // Seven steps are wider than a phone: they scroll sideways there (v1.3.5).
-                        Box(Modifier.horizontalScroll(rememberScrollState())) {
-                            Segmented(prefs.scale, NeuePreferences.SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { s -> neue.update { it.copy(scale = s) } }, small = true)
-                        }
+                        // Seven steps: the one in force, the rest a press away (NEUE-UI §6.5 B).
+                        Choice.menu(prefs.scale, NeuePreferences.SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { s -> neue.update { it.copy(scale = s) } }, name = "interface scale")
                     }
                     // The type alone (touch swarm, rec 26): panes, cards and targets keep their size.
                     SettingRow("Text size", "The type alone; the panes and the cards keep their size.") {
-                        Segmented(prefs.textScaleOn(touch, neue.phone), NeuePreferences.TEXT_SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { t -> neue.update { it.copy(textScale = t) } }, small = true)
+                        Choice.row(prefs.textScaleOn(touch, neue.phone), NeuePreferences.TEXT_SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { t -> neue.update { it.copy(textScale = t) } })
                     }
                     SettingRow("Foil", if (touch) "The light on a card's face." else "The light on a card's face. It follows the pointer across the card.") {
-                        Segmented(prefs.foil, Foils.all.map { it.id }, Foils::label, { f -> neue.update { it.copy(foil = f) } })
+                        Choice.row(prefs.foil, Foils.all.map { it.id }, Foils::label, { f -> neue.update { it.copy(foil = f) } })
                     }
                     // The foil follows the phone's tilt (kai, v1.3.6).
                     if (touch) SettingRow("Foil follows the tilt", "Turn the phone and the light on every card moves with it, as a real foil catches a lamp. Held still, it settles in the middle.", onToggle = { neue.update { it.copy(foilTilt = !it.foilTilt) } }) {
-                        MuSwitch(prefs.foilTilt, { on -> neue.update { it.copy(foilTilt = on) } })
+                        Toggle(prefs.foilTilt, { on -> neue.update { it.copy(foilTilt = on) } })
                     }
                     SettingRow("Card names", "The name printed across the top of a card, stamped in the same foil as its border. Holographic foil only.") {
-                        Segmented(prefs.foilNames, NameStyles.all, NameStyles::label, { n -> neue.update { it.copy(foilNames = n) } })
+                        Choice.row(prefs.foilNames, NameStyles.all, NameStyles::label, { n -> neue.update { it.copy(foilNames = n) } })
                     }
                     SettingRow("Limit marks", "A 1 or 2 in the corner of Limited and Semi-Limited cards. A Forbidden card's 0 always shows.", onToggle = { neue.update { it.copy(limitMarks = !it.limitMarks) } }) {
-                        MuSwitch(prefs.limitMarks, { on -> neue.update { it.copy(limitMarks = on) } })
+                        Toggle(prefs.limitMarks, { on -> neue.update { it.copy(limitMarks = on) } })
                     }
                     SettingRow(
                         "Zen by itself",
                         "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZEN)}.",
                         onToggle = { neue.update { it.copy(autoZen = !it.autoZen) } },
                     ) {
-                        MuSwitch(prefs.autoZen, { on -> neue.update { it.copy(autoZen = on) } })
+                        Toggle(prefs.autoZen, { on -> neue.update { it.copy(autoZen = on) } })
                     }
                     // A tablet's index is always out (the strip): there is nothing to choose.
                     if (!touch) SettingRow("Index", "Folded away until the pointer reaches the window's left edge, or always out. ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_BUILDER)} to ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_DUEL)} reach the pages either way.") {
-                        Segmented(prefs.railPinned, listOf(false, true), { if (it) "Pinned" else "Auto-hide" }, { p -> neue.update { it.copy(railPinned = p) } })
+                        Choice.row(prefs.railPinned, listOf(false, true), { if (it) "Pinned" else "Auto-hide" }, { p -> neue.update { it.copy(railPinned = p) } })
                     }
                 }
                 Column {
                     SectionTitle(2, "Building")
                     SettingRow("Pool columns", "Auto draws the pool's cards the size of the main deck's.") {
-                        Segmented(prefs.poolColumns, listOf(0, 3, 4, 5, 6, 8), { if (it == 0) "Auto" else it.toString() }, { n -> neue.update { it.copy(poolColumns = n) } }, small = true)
+                        Choice.menu(prefs.poolColumns, listOf(0, 3, 4, 5, 6, 8), { if (it == 0) "Auto" else it.toString() }, { n -> neue.update { it.copy(poolColumns = n) } }, name = "pool columns")
                     }
                     // The deck's picture is the desktop's: the tablet has no screenshot yet.
                     if (Platform.os != DesktopOs.ANDROID) {
                         SettingRow("Screenshot", "Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count and name, made to be read on a phone.") {
-                            Segmented(prefs.shotStyle, listOf(NeuePreferences.SHOT_PICTURE, NeuePreferences.SHOT_LIST), { if (it == NeuePreferences.SHOT_LIST) "List" else "Picture" }, { v -> neue.update { it.copy(shotStyle = v) } })
+                            Choice.row(prefs.shotStyle, listOf(NeuePreferences.SHOT_PICTURE, NeuePreferences.SHOT_LIST), { if (it == NeuePreferences.SHOT_LIST) "List" else "Picture" }, { v -> neue.update { it.copy(shotStyle = v) } })
                         }
                     }
                     SettingRow("Search card text", "Match the words printed on a card as well as its name. name: and text: in a search choose one.", onToggle = { host.onSearchEffects(!state.searchEffects) }) {
-                        MuSwitch(state.searchEffects, host.onSearchEffects)
+                        Toggle(state.searchEffects, host.onSearchEffects)
                     }
                 }
                 host.ai?.let { ai -> Column { AssistantSection(ai, neue) } }
@@ -266,23 +287,19 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                         // These rows wrap: on a phone their buttons were measured last and left with no width (the red team, 2026-10).
                         FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (updating != null) {
-                                Bar(updating.fraction, "${(updating.fraction * 100).toInt()}%")
+                                Bar("${(updating.fraction * 100).toInt()}%")
                             } else {
-                                if (state.checkingPool) Breathe()
-                                MuButton(
+                                Action(
                                     if (state.checkingPool) "Checking" else "Check for updates",
                                     state::checkCardPool,
-                                    variant = BtnVariant.SUBTLE,
-                                    size = BtnSize.SM,
                                     enabled = !state.checkingPool,
                                     reason = "Asking YGOPRODeck",
                                 )
-                                MuButton(
+                                Action(
                                     "Update now",
                                     { state.refreshCardPool(force = true) },
-                                    variant = if (check is PoolCheck.Behind) BtnVariant.SECONDARY else BtnVariant.SUBTLE,
-                                    size = BtnSize.SM,
-                                    icon = Icons.Refresh,
+                                    // Behind, it is the one to press.
+                                    primary = check is PoolCheck.Behind,
                                 )
                             }
                         }
@@ -294,29 +311,25 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                             "High-resolution art",
                             (if (prefs.hdArt && neue.waitingForWifi) "Waiting for Wi-Fi. " else "") +
                                 "${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
-                            // The live status is the point of the help here: none of it is cut off.
-                            helpLines = 6,
                             onToggle = { neue.update { it.copy(hdArt = !it.hdArt) } },
                         ) {
                             FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                MuSwitch(prefs.hdArt, { on -> neue.update { it.copy(hdArt = on) } })
+                                Toggle(prefs.hdArt, { on -> neue.update { it.copy(hdArt = on) } })
                                 if (count.total > 0 && !count.complete) {
-                                    Bar(count.fraction, "${count.percent}%", running = art.running)
+                                    Bar("${count.percent}%", running = art.running)
                                 }
                                 if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {
-                                    MuButton(
+                                    Action(
                                         "Download all",
                                         {
                                             if (!prefs.hdArt) neue.update { it.copy(hdArt = true) }
                                             art.downloadAll()
                                         },
-                                        variant = BtnVariant.SUBTLE,
-                                        size = BtnSize.SM,
                                     )
                                 }
                                 // A folder is a desktop's to open; Android has nothing to hand one to.
                                 if (Platform.os != DesktopOs.ANDROID) {
-                                    MuButton("Open folder", { Platform.open(art.dir) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                                    Action("Open folder", { Platform.open(art.dir) })
                                 }
                             }
                         }
@@ -327,15 +340,8 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                         if (ready.ready) "The card pool is current and every card's picture is on this ${if (Platform.os == DesktopOs.ANDROID) "device" else "computer"}: nothing here needs the network." else ready.words + ".",
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (ready.ready) {
-                                Inverted {
-                                    Box(Modifier.background(Mu.colors.paper).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                        Mono("Ready", color = Mu.colors.ink)
-                                    }
-                                }
-                            } else {
-                                Mono("Not yet", color = Mu.colors.ink45)
-                            }
+                            // The state in a word's weight (NEUE-UI §6.5): Ready in Medium, Not yet quiet.
+                            if (ready.ready) Words("Ready", medium = true) else Words("Not yet", quiet = true)
                         }
                     }
                 }
@@ -343,7 +349,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.lounge?.takeIf { it.available }?.let { lounge ->
                     Column {
                         SectionTitle(7, "The Lounge")
-                        LoungeSection(lounge) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        LoungeSection(lounge) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                 }
                 var next = if (host.lounge?.available == true) 8 else 7
@@ -351,7 +357,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.operator?.takeIf { it.available }?.let { op ->
                     Column {
                         SectionTitle(next, "Claude at your desk")
-                        OperatorSection(op) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        OperatorSection(op) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                     next++
                 }
@@ -359,7 +365,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.site?.let { site ->
                     Column {
                         SectionTitle(next, "Your site")
-                        SiteSection(site) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        SiteSection(site) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                     next++
                 }
@@ -367,7 +373,7 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                 host.lab?.let { lab ->
                     Column {
                         SectionTitle(next, "The harness lab")
-                        LabSection(lab, neue.prefs.lab) { label, help, onToggle, control -> SettingRow(label, help, helpLines = 4, onToggle = onToggle, control = control) }
+                        LabSection(lab, neue.prefs.lab) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
                     }
                     next++
                 }
@@ -375,44 +381,51 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     SectionTitle(next, "Updates and feedback")
                     SettingRow("Version", host.updateStatus) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Mono(host.version, color = Mu.colors.ink)
-                            if (host.checking) Breathe()
-                            MuButton("Check now", host.onCheckUpdates, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = !host.checking, reason = "Checking")
+                            Words(host.version)
+                            if (host.checking) Working("Checking")
+                            Action("Check now", host.onCheckUpdates, enabled = !host.checking, reason = "Checking")
                         }
                     }
                     host.onSetupAgain?.let { again ->
                         SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.") {
-                            MuButton("Show again", again, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+                            Action("Show again", again, goes = true)
                         }
                     }
                     SettingRow("Report an issue", "Opens a new issue on GitHub with the version and the system filled in.") {
-                        MuButton("Report", host.onReportIssue, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+                        Action("Report", host.onReportIssue, goes = true)
                     }
                     host.diagnostics?.let { d ->
                         SettingRow(
                             "Diagnostics",
                             "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs — " +
                                 "rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
-                            helpLines = 4,
                         ) {
-                            MuButton(d.working ?: "Save the file", d::save, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.Export, enabled = d.working == null, reason = "Working")
+                            Action(d.working ?: "Save the file", d::save, enabled = d.working == null, reason = "Working")
                         }
                     }
                     // What draws the window (docs/PERFORMANCE.md §1): read once, before the first window, so it takes effect at the next start.
                     if (Platform.os != DesktopOs.ANDROID) {
                         SettingRow("Drawing", "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next time the app starts.") {
-                            Segmented(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } }, small = true)
+                            Choice.row(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } })
+                        }
+                        // Giving memory back at rest (docs/PERFORMANCE.md §2.2j, kai, 2026-12-09): on unless turned off here.
+                        SettingRow(
+                            "Memory at rest",
+                            "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at the next " +
+                                "key or click. Off keeps it all. This device only.",
+                        ) {
+                            Toggle(prefs.restGiveBack, { on -> neue.update { it.copy(restGiveBack = on) } }, name = if (prefs.restGiveBack) "On" else "Off")
                         }
                     }
                     // On a tablet or phone the folder is lent to the Files app, read only, without its keys (I.2).
                     val onDevice = Platform.os == DesktopOs.ANDROID
                     SettingRow("Data folder", if (onDevice) "In the Files app as Neue Master Tool, read only. Your keys are never in it." else host.dataDir) {
-                        MuButton("Open", host.onOpenDataDir, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        Action("Open", host.onOpenDataDir)
                     }
                 }
                 Column {
                     SectionTitle(next + 1, "Licences")
-                    Help("Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from YGOPRODeck. Neue Master Tool is not affiliated with Konami.")
+                    Words("Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from YGOPRODeck. Neue Master Tool is not affiliated with Konami.", quiet = true)
                 }
             }
             ScrollbarFor(scroll)
@@ -448,47 +461,46 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
             "Remote",
             if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network, or away from home when Also through your door is on; every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
             else "The assistant is off: the door is closed and nothing a phone sends is acted on — not through the door, not through sync. Unpair a phone here.",
-            helpLines = 4,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // Several networks (Wi-Fi and a cable, a VPN): the person picks the one the phone shares; one, said.
                 val addresses = remember(open) { RemoteDoor.addresses() }
                 var chosen by remember { mutableStateOf(RemoteDoor.chosen(ai)) }
                 when {
-                    addresses.size > 1 -> MuSelect(addresses.firstOrNull { it.second == chosen }, addresses, { it?.first ?: "Choose the network your phone is on" }, { a ->
+                    addresses.size > 1 -> Choice.menu(addresses.firstOrNull { it.second == chosen }, addresses, { it?.first ?: "Choose the network your phone is on" }, { a ->
                         if (a != null) { RemoteDoor.choose(ai, a.second); chosen = a.second; if (open) { problem = RemoteDoor.open(ai); open = RemoteDoor.open } }
                     })
-                    addresses.size == 1 -> Small("On ${addresses.single().first}", color = Mu.colors.ink70)
+                    addresses.size == 1 -> Words("On ${addresses.single().first}")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!open) {
-                        if (aiOn) MuButton("Open the door", { problem = RemoteDoor.open(ai); open = RemoteDoor.open }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        if (aiOn) Action("Open the door", { problem = RemoteDoor.open(ai); open = RemoteDoor.open })
                     } else {
-                        if (aiOn) MuButton("Pair a phone", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                        MuButton("Close the door", { RemoteDoor.close(); open = false; code = null }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        if (aiOn) Action("Pair a phone", { RemoteDoor.pairingCode().onSuccess { code = it }.onFailure { problem = it.message } })
+                        Action("Close the door", { RemoteDoor.close(); open = false; code = null })
                     }
                 }
                 // Through kai's door too (2026-12): paired phones away from home reach the desk through the Lounge's tunnel, the
                 // same pins inside it; pairing stays here. Off by default; needs the Lounge's door open and its address set.
                 var through by remember { mutableStateOf(RemoteDoor.throughDoor(ai)) }
-                if (aiOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MuSwitch(through, { on -> problem = RemoteDoor.setThroughDoor(ai, on); through = RemoteDoor.throughDoor(ai); open = RemoteDoor.open }, label = "Also through your door")
-                    Small(
+                if (aiOn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                    Toggle(through, { on -> problem = RemoteDoor.setThroughDoor(ai, on); through = RemoteDoor.throughDoor(ai); open = RemoteDoor.open }, name = "Also through your door")
+                    Words(
                         if (neue.prefs.lounge.address.isBlank()) "Also through your door: set the Lounge's address first (Settings › Lounge)."
                         else "Also through your door (${neue.prefs.lounge.address}), while the Lounge's door is open: a paired phone away from home reaches this computer, end to end encrypted to it. Pairing stays on this network.",
-                        color = Mu.colors.ink70,
+                        Modifier.weight(1f),
                     )
                 }
-                problem?.let { Small(it, color = Mu.colors.ink) }
+                problem?.let { Words(it, medium = true) }
                 code?.let { c ->
                     QrMatrix.of(c)?.let { QrPicture(it, Modifier.size(180.dp)) }
-                    Small("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.", color = Mu.colors.ink70)
+                    Words("Scan it with Neue on your phone: good for ${left / 60}:${(left % 60).toString().padStart(2, '0')}, for one phone.")
                 }
-                if (devices.isEmpty()) Small("No phone is paired.", color = Mu.colors.ink70)
+                if (devices.isEmpty()) Words("No phone is paired.")
                 devices.forEach { d ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Small(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "", color = Mu.colors.ink70)
-                        MuButton("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        Words(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "")
+                        Action("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) })
                     }
                 }
             }
@@ -498,23 +510,23 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
     ai.phoneRemote?.let { remote ->
         val scope = rememberCoroutineScope()
         var said by remember { mutableStateOf<String?>(null) }
-        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.", helpLines = 4) {
+        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val desk = remote.desk
                 val locked = remember(desk) { remote.refusal() }
                 when {
                     desk != null -> {
-                        Small("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "", color = Mu.colors.ink70)
+                        Words("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (aiOn) MuButton("Open the desk", { ai.remoteOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                            MuButton("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                            if (aiOn) Action("Open the desk", { ai.remoteOpen = true })
+                            Action("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." })
                         }
                     }
-                    locked != null -> Small(locked, color = Mu.colors.ink)
-                    !aiOn -> Small("Turn the assistant on to pair this phone.", color = Mu.colors.ink70)
+                    locked != null -> Words(locked, medium = true)
+                    !aiOn -> Words("Turn the assistant on to pair this phone.")
                     else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Platform.scanSources.sortedBy { it.ordinal }.forEach { source ->
-                            MuButton(if (source == QrSource.CAMERA) "Scan its code" else "Code from a picture", {
+                            Action(if (source == QrSource.CAMERA) "Scan its code" else "Code from a picture", {
                                 scope.launch {
                                     said = when (val r = Platform.scanQr(source)) {
                                         is QrScan.Read -> r.texts.firstOrNull { it.startsWith("NMTR1:") }
@@ -525,11 +537,11 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                                         QrScan.NoCamera -> "No camera here."
                                     }
                                 }
-                            }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                            })
                         }
                     }
                 }
-                said?.let { Small(it, color = Mu.colors.ink) }
+                said?.let { Words(it, medium = true) }
             }
         }
     }
@@ -540,7 +552,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     val prefs = neue.prefs.ai
     SectionTitle(3, "Assistant")
     // Ai's mark by its name, for flavour (1.0.63).
-    if (prefs.enabled) AiName(ai.name, Mu.colors.ink, mark = 28.dp)
+    if (prefs.enabled) AiName(ai.name, Nu.colors.ink, mark = 28.dp)
     SettingRow(
         "Assistant",
         if (prefs.enabled) "${ai.name} is on: in the bar, on ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.AI_PANEL).ifEmpty { "its button" }}, beside every page. Off hides every trace of it; what it remembers is kept."
@@ -548,7 +560,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         onToggle = { val on = !prefs.enabled; neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() },
     ) {
         // Off closes the remote's door too (the red team on 680dbe9c): nothing of Ai answers a phone while it is off.
-        MuSwitch(prefs.enabled, { on -> neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() })
+        Toggle(prefs.enabled, { on -> neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() })
     }
     // Ai off leaves the remote's way to stop in reach (the red team on 680dbe9c): Close the door and Unpair.
     if (!prefs.enabled) {
@@ -557,30 +569,30 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     }
     // Chessy (kai, 2026-10): who answers, her voice, and her takeover, here as Ai's question says
     SettingRow("Who answers", "Ai, or Chessy, the cat girl who broke in. The same tools and the same care; Chessy is cute evil about it.") {
-        Segmented(prefs.persona, AiPrefs.PERSONAS, { if (it == AiPrefs.PERSONA_CHESSY) com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME else prefs.name }, { p -> neue.update { it.copy(ai = it.ai.copy(persona = p)) } }, small = true)
+        Choice.row(prefs.persona, AiPrefs.PERSONAS, { if (it == AiPrefs.PERSONA_CHESSY) com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME else prefs.name }, { p -> neue.update { it.copy(ai = it.ai.copy(persona = p)) } })
     }
     if (prefs.persona == AiPrefs.PERSONA_CHESSY) {
         SettingRow("Cat mode", "Her full cat voice in every answer, nya and all (/catmode). Off, only her greetings and asides have it; card names, numbers and rulings never do.", onToggle = { neue.update { it.copy(ai = it.ai.copy(catMode = !it.ai.catMode)) } }) {
-            MuSwitch(prefs.catMode, { on -> neue.update { it.copy(ai = it.ai.copy(catMode = on)) } })
+            Toggle(prefs.catMode, { on -> neue.update { it.copy(ai = it.ai.copy(catMode = on)) } })
         }
     }
     SettingRow("Takeover", "How Chessy broke in, played again (/takeover), and whether it plays its sound: the horn, her chime, the glitches.", onToggle = { neue.update { it.copy(ai = it.ai.copy(takeoverSound = !it.ai.takeoverSound)) } }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuButton("Play it", { ai.takeovers.start() }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-            Small("Sound", color = Mu.colors.ink70)
-            MuSwitch(prefs.takeoverSound, { on -> neue.update { it.copy(ai = it.ai.copy(takeoverSound = on)) } })
+            Action("Play it", { ai.takeovers.start() })
+            Label("Sound")
+            Toggle(prefs.takeoverSound, { on -> neue.update { it.copy(ai = it.ai.copy(takeoverSound = on)) } })
         }
     }
     if (prefs.persona == AiPrefs.PERSONA_CHESSY) {
         SettingRow("Petting sounds", "Her meows, purrs and giggles, the toys and the chimes, when you play with her (hold her face in the chat box).", onToggle = { neue.update { it.copy(ai = it.ai.copy(petSound = !it.ai.petSound)) } }) {
-            MuSwitch(prefs.petSound, { on -> neue.update { it.copy(ai = it.ai.copy(petSound = on)) } })
+            Toggle(prefs.petSound, { on -> neue.update { it.copy(ai = it.ai.copy(petSound = on)) } })
         }
     }
     var name by androidx.compose.runtime.remember(prefs.name) { androidx.compose.runtime.mutableStateOf(prefs.name) }
     SettingRow("Name", "What it is called. Ai by default, after the Ignis of VRAINS.") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuInput(name, { name = it.take(AiPrefs.MAX_NAME) }, Modifier.width(220.dp), placeholder = "Ai", onSubmit = { if (name.isNotBlank()) ai.rename(name) })
-            if (name.trim() != prefs.name && name.isNotBlank()) MuButton("Rename", { ai.rename(name) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            Field(name, { name = it.take(AiPrefs.MAX_NAME) }, Modifier.width(220.dp), placeholder = "Ai", onSubmit = { if (name.isNotBlank()) ai.rename(name) })
+            if (name.trim() != prefs.name && name.isNotBlank()) Action("Rename", { ai.rename(name) })
         }
     }
     val connection = prefs.connection
@@ -591,30 +603,33 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         else "${provider.label}${connection?.model?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}. ${provider.blurb}",
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuButton(if (provider == null) "Set up" else "Change", { ai.openWizard() }, variant = if (provider == null) BtnVariant.PRIMARY else BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+            Action(if (provider == null) "Set up" else "Change", { ai.openWizard() }, primary = provider == null, goes = true)
             if (prefs.connections.size > 1) {
-                MuSelect(
+                Choice.menu(
                     connection,
                     prefs.connections,
                     { c -> (c?.label ?: "").ifBlank { c?.provider.orEmpty() } + (c?.model?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") },
                     { c -> c?.let { ai.use(it.id) } },
                 )
             }
-            if (connection != null) MuButton("Forget", { ai.forget(connection.id) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            if (connection != null) Action("Forget", { ai.forget(connection.id) })
         }
     }
     if (provider != null && provider.efforts.isNotEmpty()) {
         SettingRow("Thinking", "How hard it thinks before answering, where the model can be told. Higher is slower and costs more.") {
-            Segmented(prefs.effort, listOf("") + provider.efforts, { if (it.isBlank()) "Default" else it.replaceFirstChar { ch -> ch.uppercase() } }, { e -> neue.update { it.copy(ai = it.ai.copy(effort = e)) } }, small = true)
+            val efforts = listOf("") + provider.efforts
+            val pick = { e: String -> neue.update { it.copy(ai = it.ai.copy(effort = e)) } }
+            // Five or fewer in a row; more, the one in force and the rest a press away (NEUE-UI §6.5).
+            if (efforts.size <= 5) Choice.row(prefs.effort, efforts, ::effortWords, pick)
+            else Choice.menu(prefs.effort, efforts, ::effortWords, pick, name = "thinking")
         }
     }
     SettingRow("Reasoning", "How its thinking shows above an answer, where the model shares it: its first lines, all of it, or none. Reading it is a way to learn along.") {
-        Segmented(
+        Choice.row(
             prefs.showReasoning,
             AiPrefs.REASONINGS,
             { when (it) { AiPrefs.REASONING_OPEN -> "Open"; AiPrefs.REASONING_HIDDEN -> "Hidden"; else -> "Folded" } },
             { r -> neue.update { it.copy(ai = it.ai.copy(showReasoning = r)) } },
-            small = true,
         )
     }
     // Seminars (kai, 2026-12): the desk records them; their language, the speech model, and whether the sound is kept.
@@ -626,16 +641,16 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     fun capNote(tier: ToolTier): String =
         if (ToolTiers.capped(tier, prefs)) " On $named, at most: ${policyWords(ToolTiers.policy(tier, prefs))}." else ""
     SettingRow("Changes", "Changing your decks, webs, notes, settings and the table. Every change can be undone; Ask me first waits for your OK in the chat each time, and Off leaves ${ai.name} reading only." + capNote(ToolTier.WRITE)) {
-        Segmented(prefs.tiers.write, TierPrefs.POLICIES, ::policyWords, { v -> neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(write = v))) } }, small = true)
+        Choice.row(prefs.tiers.write, TierPrefs.POLICIES, ::policyWords, { v -> neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(write = v))) } })
     }
     SettingRow("Deleting", "Deleting a deck, a web, a deck from a web, or an app of Ai World: it cannot be undone. Ask me first is recommended." + capNote(ToolTier.DESTRUCTIVE)) {
         val now = ToolTiers.chosen(ToolTier.DESTRUCTIVE, prefs)
-        Segmented(now, listOf(TierPrefs.ASK, TierPrefs.ALLOW, TierPrefs.OFF), ::policyWords, { v ->
+        Choice.row(now, listOf(TierPrefs.ASK, TierPrefs.ALLOW, TierPrefs.OFF), ::policyWords, { v ->
             neue.update { it.copy(ai = it.ai.copy(alwaysAllow = v == TierPrefs.ALLOW, tiers = it.ai.tiers.copy(destructive = if (v == TierPrefs.OFF) TierPrefs.OFF else TierPrefs.ASK))) }
-        }, small = true)
+        })
     }
     SettingRow("Outside the app", "Reaching the web, YGOPRODeck, Yugipedia and Gemini (searches, rulings, the field, videos), and running Python in Ai World, which can reach the network. Off keeps ${ai.name} to the app and what it knows." + capNote(ToolTier.OUTWARD)) {
-        Segmented(prefs.tiers.outward, TierPrefs.POLICIES, ::policyWords, { v -> neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(outward = v))) } }, small = true)
+        Choice.row(prefs.tiers.outward, TierPrefs.POLICIES, ::policyWords, { v -> neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(outward = v))) } })
     }
     // The connection's own ceiling (H.4): it only ever lowers the rows above, for this connection's model alone.
     if (connection != null) {
@@ -650,10 +665,10 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             "The most ${ai.name} may do while this connection answers you, whatever the rows above say — for a model you trust less, " +
                 "such as one on your own machine. It never switches itself to a connection with less of a limit.",
         ) {
-            Segmented(connection.ceiling.preset.orEmpty(), TierCeiling.PRESETS.keys.toList(), ::ceilingWords, { v ->
+            Choice.row(connection.ceiling.preset.orEmpty(), TierCeiling.PRESETS.keys.toList(), ::ceilingWords, { v ->
                 val ceiling = TierCeiling.PRESETS.getValue(v)
                 neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(ceiling = ceiling) else c })) }
-            }, small = true)
+            })
         }
         // Anthropic's advisor (O.3b): a stronger model the answering one may consult, on a pair Anthropic accepts.
         val advisors = Advisor.choices(connection.provider, connection.model) { m -> Prices.of(connection, m) != null }
@@ -663,36 +678,36 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                 "A stronger model ${ai.name} may consult while it answers, at that model's price, counted in what runs use. A " +
                     "conversation keeps the advisor it started with. Off at the table and in matches.",
             ) {
-                MuSelect(connection.advisor.takeIf { it in advisors }.orEmpty(), listOf("") + advisors, { m -> m.ifEmpty { "None" } }, { v ->
+                Choice.menu(connection.advisor.takeIf { it in advisors }.orEmpty(), listOf("") + advisors, { m -> m.ifEmpty { "None" } }, { v ->
                     neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(advisor = v) else c })) }
-                }, small = true)
+                })
             }
         }
     }
     // A deck's brain (Phase W): the person's switches, never Ai's (`AiSettings.INTERNAL`).
     SettingRow("Numbers from ${ai.name}'s code", "Whether a number ${ai.name}'s own admitted code computed may stand behind a guide entry, always said as its code's, apart from the app's.") {
-        MuSwitch(prefs.codeProofs, { on -> neue.update { it.copy(ai = it.ai.copy(codeProofs = on)) } })
+        Toggle(prefs.codeProofs, { on -> neue.update { it.copy(ai = it.ai.copy(codeProofs = on)) } })
     }
     SettingRow("The brain's insights", "Patterns the app finds in your games and hypotheses tested only on games played after them. Off until you turn it on.") {
-        MuSwitch(prefs.brainInsights, { on -> neue.update { it.copy(ai = it.ai.copy(brainInsights = on)) } })
+        Toggle(prefs.brainInsights, { on -> neue.update { it.copy(ai = it.ai.copy(brainInsights = on)) } })
     }
     SettingRow("The brain at the table", "At the duel table, ${ai.name} reads its playbook by card and by how well each entry was checked, and never reads one a check contradicted. Off, it reads as before.") {
-        MuSwitch(prefs.brainRetrieval, { on -> neue.update { it.copy(ai = it.ai.copy(brainRetrieval = on)) } })
+        Toggle(prefs.brainRetrieval, { on -> neue.update { it.copy(ai = it.ai.copy(brainRetrieval = on)) } })
     }
     SettingRow("Cooled items at the table", "With the brain at the table on, the items a sleep cooled come after every other one, shown only where room is left. Nothing is deleted. Off, the table reads no cooling.") {
-        MuSwitch(prefs.sleepCueCooling, { on -> neue.update { it.copy(ai = it.ai.copy(sleepCueCooling = on)) } })
+        Toggle(prefs.sleepCueCooling, { on -> neue.update { it.copy(ai = it.ai.copy(sleepCueCooling = on)) } })
     }
     // h2c: a study as a crew, its row only once the proof re-run held (`StudyCrewProofTest`); crews run on the desk alone.
     if (ai.crews.here) {
         SettingRow("Studies as crews", "A course study or a self-study runs as a crew of its own, held to its deck (and its course) and kept from writing beside a sleep, an exam or another crew on that deck. What it writes is the same. Off, studies run as before.") {
-            MuSwitch(prefs.studyAsCrew, { on -> neue.update { it.copy(ai = it.ai.copy(studyAsCrew = on)) } })
+            Toggle(prefs.studyAsCrew, { on -> neue.update { it.copy(ai = it.ai.copy(studyAsCrew = on)) } })
         }
     }
     // Heavy Swarm (Phase X): a standing study of a deck, its drafts kept or undone by the advisor; the desk's alone, the
     // person's switch alone (`AiSettings.INTERNAL`). Off, nothing of it is built.
     if (ai.crews.here) {
-        SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.", helpLines = 3) {
-            MuSwitch(prefs.heavySwarm, { on ->
+        SettingRow("Heavy Swarm", "A standing study of a deck: units draft what ${ai.name} learns, the app's gates check it, and the advisor keeps or undoes it without asking you. Every decision is saved for you to review and reverse. Off, nothing of it runs.") {
+            Toggle(prefs.heavySwarm, { on ->
                 // Off: every campaign's loop and units end, the desk may sleep, and the start at login is taken out.
                 if (!on && ai.h.swarmStarted) ai.h.swarm.campaigns.switchedOff()
                 // switchedOff takes the login entry out, off the frame thread, and its switch with it.
@@ -702,24 +717,24 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         if (prefs.heavySwarm) SwarmRows(ai)
     }
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {
-        MuButton("Open", { ai.trustOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+        Action("Open", { ai.trustOpen = true }, goes = true)
     }
     // What the runs used (Phase O, O.2): read from this device's traces, each figure said as what it is.
     val usage by produceState(emptyList<String>(), ai.prefs.connections) {
         value = AiUsageTools.usageLines(ai.traces.read(8), System.currentTimeMillis(), ai.prefs.connections)
     }
-    SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.", helpLines = 4) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { usage.forEach { Small(it.trim(), color = Mu.colors.ink70) } }
+    SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.") {
+        Column { usage.forEach { Words(it.trim()) } }
     }
     RemoteRows(ai, neue, aiOn = true)
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {
-        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts, workers and advisors, each on any connection you have set up. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.", helpLines = 4) {
+        SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts, workers and advisors, each on any connection you have set up. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MuSelect(prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { p ->
+                Choice.menu(prefs.routes.preset, Routes.PRESETS, { Routes.words(it).substringBefore(':') }, { p ->
                     neue.update { it.copy(ai = it.ai.copy(routes = if (p == Routes.CUSTOM) it.ai.routes.custom() else it.ai.routes.copy(preset = p))) }
                 })
-                Small(Routes.words(prefs.routes.preset), color = Mu.colors.ink70)
+                Words(Routes.words(prefs.routes.preset))
                 if (prefs.routes.preset == Routes.CUSTOM) {
                     // The connection is this device's own (routeConnections, never synced); the rest of the route travels.
                     Routes.ROLES.forEach { role ->
@@ -741,27 +756,26 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     if (prefs.connection != null) {
         val sp = prefs.sleep
         fun set(f: (SleepProfile) -> SleepProfile) = neue.update { it.copy(ai = it.ai.copy(sleep = f(it.ai.sleep).sanitised())) }
-        SettingRow("Sleep", "How Sleep with ${ai.name} runs: the minutes it may take, a spending cap at list prices, its connection and thinking, and whether it proposes merges and distils. Every change it proposes still waits for your Keep.", helpLines = 4) {
+        SettingRow("Sleep", "How Sleep with ${ai.name} runs: the minutes it may take, a spending cap at list prices, its connection and thinking, and whether it proposes merges and distils. Every change it proposes still waits for your Keep.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MuSelect(sp.minutes, listOf(5, 10, 20, 30, 60, 120, 240).let { if (sp.minutes in it) it else (it + sp.minutes).sorted() }, { "$it min" }, { m -> set { p -> p.copy(minutes = m) } }, small = true)
-                    MuSelect(sp.dollars, listOf(0.0, 0.25, 0.5, 1.0, 2.0, 5.0).let { if (sp.dollars in it) it else (it + sp.dollars).sorted() }, { d -> if (d == 0.0) "No cap" else "At most $" + d.toString().let { t -> if (t.substringAfter('.').length == 1) t + "0" else t } }, { d -> set { p -> p.copy(dollars = d) } }, small = true)
+                    Choice.menu(sp.minutes, listOf(5, 10, 20, 30, 60, 120, 240).let { if (sp.minutes in it) it else (it + sp.minutes).sorted() }, { "$it min" }, { m -> set { p -> p.copy(minutes = m) } })
+                    Choice.menu(sp.dollars, listOf(0.0, 0.25, 0.5, 1.0, 2.0, 5.0).let { if (sp.dollars in it) it else (it + sp.dollars).sorted() }, { d -> if (d == 0.0) "No cap" else "At most $" + d.toString().let { t -> if (t.substringAfter('.').length == 1) t + "0" else t } }, { d -> set { p -> p.copy(dollars = d) } })
                     // This device's own (sleepConnection, never synced): another device's choice never shows here or stops a sleep.
-                    MuSelect(prefs.sleepConnection, listOf("") + prefs.connections.map { it.id }, { id ->
+                    Choice.menu(prefs.sleepConnection, listOf("") + prefs.connections.map { it.id }, { id ->
                         if (id.isBlank()) "The panel's" else prefs.connections.firstOrNull { it.id == id }?.let { c -> c.label.ifBlank { c.provider } } ?: id
-                    }, { id -> neue.update { it.copy(ai = it.ai.copy(sleepConnection = id, sleep = it.ai.sleep.copy(connection = ""))) } }, small = true)
-                    MuSelect(sp.effort, SleepProfile.EFFORTS, { "Thinking $it" }, { e -> set { p -> p.copy(effort = e) } }, small = true)
+                    }, { id -> neue.update { it.copy(ai = it.ai.copy(sleepConnection = id, sleep = it.ai.sleep.copy(connection = ""))) } })
+                    Choice.menu(sp.effort, SleepProfile.EFFORTS, { "Thinking $it" }, { e -> set { p -> p.copy(effort = e) } })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Segmented(
+                    Choice.row(
                         when { sp.merges && sp.distils -> "both"; sp.merges -> "merges"; else -> "distils" },
                         listOf("both", "merges", "distils"),
                         { when (it) { "both" -> "Merges and distils"; "merges" -> "Merges only"; else -> "Distils only" } },
                         { k -> set { p -> p.copy(merges = k != "distils", distils = k != "merges") } },
-                        small = true,
                     )
                 }
-                Small(sp.copy(connection = prefs.sleepConnection).words(prefs.connections.firstOrNull { it.id == prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), color = Mu.colors.ink70)
+                Words(sp.copy(connection = prefs.sleepConnection).words(prefs.connections.firstOrNull { it.id == prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()))
             }
         }
     }
@@ -770,24 +784,25 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         val sched = ai.crews.schedules
         LaunchedEffect(Unit) { sched.read() }
         val scope = rememberCoroutineScope()
-        SettingRow("Schedules", "Crews ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.", helpLines = 4) {
+        SettingRow("Schedules", "Crews ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (sched.list.isEmpty()) Small("None yet.", color = Mu.colors.ink70)
+                if (sched.list.isEmpty()) Words("None yet.")
                 sched.list.forEach { s ->
                     val here = s.desk == sched.desk
                     // Made here but not as this desk said yes to it: changed elsewhere, it waits for a new yes (933f74b3's review).
                     val waits = here && !sched.runsHere(s)
-                    Small(
+                    Words(
                         "${s.brief.take(80)} · ${Schedules.rhythmWords(s.everyMinutes)} · '${s.profile.name}', ${s.profile.budget.words}" +
                             (if (here) "" else " · made on ${s.deskName.ifBlank { "another computer" }}, runs there") +
                             (if (waits) " · changed on another device: confirm again to run it" else "") +
                             (if (s.paused) " · paused" else ""),
-                        color = if (waits) Mu.colors.ink else Mu.colors.ink70,
+                        // One that waits for a yes is what needs attention: Medium.
+                        medium = waits,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (waits) MuButton("Confirm", { scope.launch { sched.confirmAgain(s.id) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                        MuButton(if (s.paused) "Resume" else "Pause", { scope.launch { sched.pause(s.id, !s.paused) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                        MuButton("Delete", { scope.launch { sched.delete(s.id) } }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+                        if (waits) Action("Confirm", { scope.launch { sched.confirmAgain(s.id) } })
+                        Action(if (s.paused) "Resume" else "Pause", { scope.launch { sched.pause(s.id, !s.paused) } })
+                        Action("Delete", { scope.launch { sched.delete(s.id) } })
                     }
                 }
             }
@@ -795,12 +810,12 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     }
     SettingRow("What it knows", "Its voice, what it has learned about you, its own notes, and notes on your decks and webs: markdown files you can read and edit.") {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuButton("Open", { ai.memoryOpen = "USER.md" }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-            MuButton("Voice", { ai.memoryOpen = Persona.FILE }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+            Action("Open", { ai.memoryOpen = "USER.md" })
+            Action("Voice", { ai.memoryOpen = Persona.FILE })
             if (Platform.os != DesktopOs.ANDROID) {
-                MuButton("Open folder", { ai.files.root.mkdirs(); Platform.open(ai.files.root) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                Action("Open folder", { ai.files.root.mkdirs(); Platform.open(ai.files.root) })
             }
-            MuButton("Forget everything", { ai.forgetAsked = true }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            Action("Forget everything", { ai.forgetAsked = true })
         }
     }
     WorldSettings(neue)
@@ -815,15 +830,14 @@ private fun WorldSettings(neue: NeueState) {
     val w = neue.prefs.world
     val name = neue.prefs.ai.name
     SettingRow("Ai World follows", "When $name starts working in Ai World (${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_WORLD).ifEmpty { "page 08" }}), the page comes forward so nothing it does is out of sight.", onToggle = { neue.update { it.copy(world = it.world.copy(follow = !it.world.follow)) } }) {
-        MuSwitch(w.follow, { on -> neue.update { it.copy(world = it.world.copy(follow = on)) } })
+        Toggle(w.follow, { on -> neue.update { it.copy(world = it.world.copy(follow = on)) } })
     }
     SettingRow("Typing", "How fast $name's code types into the World's editor as you watch.") {
-        Segmented(
+        Choice.row(
             w.typing,
             listOf(0, 1_500, 600, 200),
             { when (it) { 0 -> "Instant"; 1_500 -> "Fast"; 600 -> "Steady"; else -> "Slow" } },
             { v -> neue.update { it.copy(world = it.world.copy(typing = v)) } },
-            small = true,
         )
     }
     if (!WorldPython.possible) return
@@ -839,12 +853,12 @@ private fun WorldSettings(neue: NeueState) {
             "allow it only if you are happy for $name's code to run on this computer. ${found.orEmpty()}",
         onToggle = { neue.update { it.copy(world = it.world.copy(python = !it.world.python)) } },
     ) {
-        MuSwitch(w.python, { on -> neue.update { it.copy(world = it.world.copy(python = on)) } })
+        Toggle(w.python, { on -> neue.update { it.copy(world = it.world.copy(python = on)) } })
     }
     if (w.python) {
         var path by androidx.compose.runtime.remember(w.pythonPath) { androidx.compose.runtime.mutableStateOf(w.pythonPath) }
         SettingRow("Python to run", "Blank finds one on the PATH (python3, python, py -3); or the full path to a Python 3.") {
-            MuInput(path, { path = it.take(400) }, Modifier.width(280.dp), placeholder = "On the PATH", onSubmit = { neue.update { it.copy(world = it.world.copy(pythonPath = path.trim())) } })
+            Field(path, { path = it.take(400) }, Modifier.width(280.dp), placeholder = "On the PATH", onSubmit = { neue.update { it.copy(world = it.world.copy(pythonPath = path.trim())) } })
         }
     }
 }
@@ -855,7 +869,6 @@ private fun WorldSettings(neue: NeueState) {
  */
 @Composable
 private fun BackupsSection(b: BackupCenter) {
-    val c = Mu.colors
     val list = androidx.compose.runtime.remember(b.revision) { b.list() }
     var choosing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val last = list.firstOrNull()
@@ -864,38 +877,38 @@ private fun BackupsSection(b: BackupCenter) {
         (last?.let { "Last: ${com.kaiharimoto.neue.backup.BackupCenter.date(it.manifest.at)} · ${it.manifest.reason.lowercase()}. " } ?: "None yet. ") +
             "One is made by itself the first time a new version opens, before it changes anything, and once a week; the last ten are kept. " +
             "Each holds your decks, webs, Prep, settings, Ai's notes and your own pictures.",
-        helpLines = 5,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuButton(b.working ?: "Back up now", b::backUpNow, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = b.working == null, reason = "Working")
-            MuButton("Export", b::export, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.Export, enabled = b.working == null, reason = "Working")
-            MuButton("Restore", { choosing = true }, variant = BtnVariant.GHOST, size = BtnSize.SM, enabled = b.working == null, reason = "Working")
+            Action(b.working ?: "Back up now", b::backUpNow, enabled = b.working == null, reason = "Working")
+            Action("Export", b::export, enabled = b.working == null, reason = "Working")
+            Action("Restore", { choosing = true }, enabled = b.working == null, reason = "Working")
         }
     }
     if (choosing) {
-        MuDialog(
+        NuDialog(
             title = "Restore a backup",
             onDismiss = { choosing = false },
             width = 560.dp,
             description = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first.",
             footer = {
-                MuButton("Cancel", { choosing = false }, variant = BtnVariant.GHOST)
-                MuButton("From a file", { choosing = false; b.restoreFromFile() }, variant = BtnVariant.SECONDARY, arrow = true)
+                Action("Cancel", { choosing = false })
+                Action("From a file", { choosing = false; b.restoreFromFile() }, opens = true)
             },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                if (list.isEmpty()) Help("No backups on this device yet.")
+            // The backups a row each, together: a list is one part (§6.13). Each its date, what it holds quiet, and Restore.
+            Column {
+                if (list.isEmpty()) Words("No backups on this device yet.", quiet = true)
                 list.forEach { e ->
                     Row(
-                        Modifier.fillMaxWidth().drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }.padding(vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(vertical = NuGrid.unit),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            RowText(BackupCenter.date(e.manifest.at))
-                            Help("${e.manifest.reason} · ${e.manifest.decks} decks · v${e.manifest.version}".trim())
+                        Column(Modifier.weight(1f)) {
+                            Words(BackupCenter.date(e.manifest.at), medium = true)
+                            Words("${e.manifest.reason} · ${e.manifest.decks} decks · v${e.manifest.version}".trim(), quiet = true)
                         }
-                        MuButton("Restore", { choosing = false; b.restore(e) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                        Action("Restore", { choosing = false; b.restore(e) }, opens = true)
                     }
                 }
             }
@@ -915,8 +928,8 @@ private fun SwarmRows(ai: AiState) {
     val deck = h.builder.deckId
     SettingRow("Study a line", "One unit studies a line of the open deck: it drafts, runs each line on the engine, and the advisor keeps or undoes the draft after the app's gates. Nothing reaches the playbook before the advisor's Keep.") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MuButton("Start", { if (deck != null) swarm.studyLine(deck, "") }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = deck != null, reason = "Open a saved deck first")
-            if (swarm.lastUnit.isNotBlank()) Small(swarm.lastUnit, color = Mu.colors.ink70)
+            Action("Start", { if (deck != null) swarm.studyLine(deck, "") }, enabled = deck != null, reason = "Open a saved deck first")
+            if (swarm.lastUnit.isNotBlank()) Words(swarm.lastUnit)
         }
     }
     // X.2: a campaign on the open deck — started only by the person's click on the start card.
@@ -928,41 +941,44 @@ private fun SwarmRows(ai: AiState) {
         }
     }
     val running = shown.map { it.first }
-    SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.", helpLines = 3) {
+    SettingRow("Campaigns", "A campaign studies a deck until you stop it, through restarts and a provider running out, keeping its lanes full of units. Its spending only warns past your line.") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             shown.forEach { (c, v) ->
-                Small("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${WarnLine.words(WarnLine.read(v, swarm.campaigns.day(System.currentTimeMillis()), c.warnAt))}", color = Mu.colors.ink70)
+                Words("${c.name}: ${v.state} · ${v.running.size} running · ${v.ended.size} ended · ${WarnLine.words(WarnLine.read(v, swarm.campaigns.day(System.currentTimeMillis()), c.warnAt))}")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (v.state == Campaign.RUNNING) MuButton("Pause", { swarm.campaigns.pause(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                    else MuButton("Go on", { swarm.campaigns.resume(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-                    MuButton("Stop", { swarm.campaigns.stop(c.id) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+                    if (v.state == Campaign.RUNNING) Action("Pause", { swarm.campaigns.pause(c.id) })
+                    else Action("Go on", { swarm.campaigns.resume(c.id) })
+                    Action("Stop", { swarm.campaigns.stop(c.id) })
                 }
             }
             if (deck != null && running.none { it.deck == deck }) {
-                MuButton("Start one on this deck", { swarm.startDeck = deck }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+                Action("Start one on this deck", { swarm.startDeck = deck }, goes = true)
             }
         }
     }
     SettingRow("Keep the computer awake", "While a campaign runs, the computer is asked not to sleep; the display may. A closed laptop lid still sleeps on most computers.") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            MuSwitch(ai.prefs.swarmKeepAwake, { on ->
+            Toggle(ai.prefs.swarmKeepAwake, { on ->
                 h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = on)) }
                 swarm.campaigns.keepAwakeChanged(on)
             })
-            swarm.campaigns.awakeWhy?.let { Small(it, color = Mu.colors.ink70) }
+            swarm.campaigns.awakeWhy?.let { Words(it) }
         }
     }
     SettingRow("Start when you log in", "The app opens when you log in to this computer, so a running campaign is taken up.") {
-        MuSwitch(ai.prefs.swarmLoginStart, { on -> swarm.campaigns.setLoginStart(on) { why -> swarm.lastUnit = why } })
+        Toggle(ai.prefs.swarmLoginStart, { on -> swarm.campaigns.setLoginStart(on) { why -> swarm.lastUnit = why } })
     }
     SettingRow("The advisor's journal", "Every decision the advisor and the gates made, with why: undo a Keep, or keep what it undid.") {
-        MuButton("Open", { swarm.journalOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+        Action("Open", { swarm.journalOpen = true }, goes = true)
     }
 }
 
+/**
+ * One setting: its label and its help in the first three modules, the control beside them (under them on a phone). The help
+ * is never cut: it says what to type, click or paste, and a cut line hid the end of an instruction (slice 9, The Lounge).
+ */
 @Composable
-private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
-    val c = Mu.colors
+private fun SettingRow(label: String, help: String, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
     val whole = onToggle != null && LocalTouchFirst.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
     // Narrow (a phone, v1.3.5), the label and its help stand over the control rather than
@@ -970,25 +986,27 @@ private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle
     val stacked = maxWidth < 600.dp
     val row = Modifier.fillMaxWidth()
         .let { if (whole) it.defaultMinSize(minHeight = TouchMetrics.SETTING_ROW.dp).muClickable(onClick = onToggle!!).cursorPointer(showsWords = true) else it }
-        .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-        .padding(vertical = 12.dp)
+        // No rule between settings (board `03-settings`): a line of space, and the label's column, set them apart.
+        .padding(vertical = NuGrid.unit * 2)
     if (stacked) {
         Column(row, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RowText(label)
-                Help(help, maxLines = helpLines + 3)
+            Column {
+                Words(label)
+                Words(help, quiet = true)
             }
             Box(Modifier.fillMaxWidth()) { control() }
         }
     } else {
         Row(
             row,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            // The control on its label's line (board `03-settings`), its help under the label alone.
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
         ) {
-            Column(Modifier.width(260.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                RowText(label)
-                Help(help, maxLines = helpLines)
+            // Three modules for the label and its help, the control on the fourth (board `03-settings`).
+            Column(Modifier.width(NuGrid.span(3))) {
+                Words(label)
+                Words(help, quiet = true)
             }
             Box(Modifier.weight(1f)) { control() }
         }
@@ -996,14 +1014,23 @@ private fun SettingRow(label: String, help: String, helpLines: Int = 3, onToggle
     }
 }
 
-/** A long job's bar (§6): the 3px track, its figure in mono beside it, a square breathing while it moves. */
+/** A long job in words and a figure (NEUE-UI §6.15): `Downloading  48%` while it moves, `Downloaded  48%` while it waits. */
 @Composable
-private fun Bar(fraction: Float, figure: String, running: Boolean = true) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Breathe(running = running)
-        Progress(fraction, Modifier.width(160.dp))
-        Mono(figure, color = Mu.colors.ink)
-    }
+private fun Bar(figure: String, running: Boolean = true) {
+    Working(if (running) "Downloading" else "Downloaded", figure)
+}
+
+/** A provider's word for how hard a model thinks, in sentence case; "" is the model's own default. */
+private fun effortWords(e: String): String = when (e) {
+    "" -> "Default"
+    "none" -> "None"
+    "minimal" -> "Minimal"
+    "low" -> "Low"
+    "medium" -> "Medium"
+    "high" -> "High"
+    "xhigh" -> "Extra high"
+    "max" -> "Max"
+    else -> e
 }
 
 /** When a check was made, as this device's clock reads it: `12:04`. */
@@ -1032,7 +1059,7 @@ private fun SeminarSettings(ai: AiState, neue: NeueState) {
         "Talk through a deck and play it while the app records what you do and say, for ${ai.name} to learn from. $record records or " +
             "stops; $mark marks a moment that matters. The text travels with your decks; the sound stays on this computer.",
     ) {
-        MuButton("Your seminars", { ai.h.seminars.listOpen = true }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+        Action("Your seminars", { ai.h.seminars.listOpen = true }, goes = true)
     }
     SettingRow("Seminar speech model", "What writes your seminars out, on this computer: the same model as ${ai.name}'s voice.") {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { VoiceModelChoice(ai) }
@@ -1042,12 +1069,11 @@ private fun SeminarSettings(ai: AiState, neue: NeueState) {
         "Seminar language",
         if (anyLanguage) "The language you speak in your seminars. Auto lets the model tell." else "The English models hear English; choose Any language above for another.",
     ) {
-        MuSelect(
+        Choice.menu(
             if (anyLanguage) prefs.language else "en",
             SEMINAR_LANGUAGES.keys.toList(),
             { SEMINAR_LANGUAGES[it] ?: it },
             { v -> if (anyLanguage) neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(language = v))) } },
-            small = true,
         )
     }
     SettingRow(
@@ -1055,7 +1081,7 @@ private fun SeminarSettings(ai: AiState, neue: NeueState) {
         "On, the sound stays on this computer after it is written out, so it can be written out again. Off, it is deleted once written out. Either way it never leaves this computer.",
         onToggle = { neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = !it.ai.seminar.keepAudio))) } },
     ) {
-        MuSwitch(prefs.keepAudio, { on -> neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = on))) } })
+        Toggle(prefs.keepAudio, { on -> neue.update { it.copy(ai = it.ai.copy(seminar = it.ai.seminar.copy(keepAudio = on))) } })
     }
 }
 

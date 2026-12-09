@@ -13,8 +13,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.motion.FrameStats
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.hold
 
 /**
  * The frame meter (1.0.92), from the palette's "Show frame times": how fast the window is drawing, read off the frame
@@ -24,7 +24,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun FrameMeter(modifier: Modifier = Modifier) {
-    val c = Mu.colors
     val stats = remember { FrameStats() }
     var line by remember { mutableStateOf("—") }
     LaunchedEffect(stats) {
@@ -42,8 +41,8 @@ fun FrameMeter(modifier: Modifier = Modifier) {
             }
         }
     }
-    Box(modifier.background(c.paper).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Mono(line, color = c.ink)
+    Box(modifier.hold().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Label(line)
     }
 }
 

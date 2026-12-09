@@ -245,7 +245,7 @@ internal class AiPresent(private val h: NeueHolders) {
 
     /** A module's slides, made from the app's data and what Ai gave, after the slide it names. */
     private suspend fun addModule(p: Presentation, op: JsonObject): Triple<Presentation, String, String?>? {
-        val type = ToolArgs.string(op, "type")?.uppercase()?.replace(' ', '_')?.takeIf { it in Modules.all } ?: return null
+        val type = ToolArgs.string(op, "type")?.replace(' ', '_')?.let { t -> Modules.all.firstOrNull { it.equals(t, ignoreCase = true) } } ?: return null
         val unknown = ArrayList<String>()
         fun picks(key: String): List<Pick> = (op[key] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject

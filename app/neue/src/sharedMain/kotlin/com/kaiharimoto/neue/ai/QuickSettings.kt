@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,21 +20,18 @@ import com.kaiharimoto.mastertool.core.ai.providers.ConnectKind
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.Voice
-import com.kaiharimoto.neue.theme.Mu
 import kotlinx.coroutines.launch
 
 /**
@@ -50,12 +46,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun QuickSettings(ai: AiState) {
     if (!ai.quickOpen) return
-    val c = Mu.colors
     val prefs = ai.prefs
     val connection = prefs.connection
     val provider = Providers.byId(connection?.provider)
     var name by remember { mutableStateOf(ai.name) }
-    MuDialog(
+    NuDialog(
         title = "${ai.name} · settings",
         onDismiss = {
             if (name.isNotBlank() && name != ai.name) ai.rename(name)
@@ -64,26 +59,27 @@ fun QuickSettings(ai: AiState) {
         width = 560.dp,
         description = "Changes apply at once, and the conversation carries on.",
         footer = {
-            MuButton("Its brain", {
+            Action("Its brain", {
                 ai.quickOpen = false
                 ai.memoryOpen = "USER.md"
-            }, variant = BtnVariant.GHOST)
-            MuButton("New connection…", {
+            }, opens = true)
+            Action("New connection", {
                 ai.quickOpen = false
                 ai.openWizard(adding = true)
-            }, variant = BtnVariant.GHOST)
-            MuButton("Done", {
+            }, opens = true)
+            Action("Done", {
                 if (name.isNotBlank() && name != ai.name) ai.rename(name)
                 ai.quickOpen = false
-            }, variant = BtnVariant.PRIMARY)
+            }, primary = true)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldLabel("Name")
-            MuInput(name, { name = it.take(AiPrefs.MAX_NAME) }, Modifier.fillMaxWidth(), onSubmit = { if (name.isNotBlank()) ai.rename(name) })
+        // Board `04-dialog`: a form, each part its Label over what it sets, a line apart; what a part means, quiet under it.
+        Form {
+            Field(name, { name = it.take(AiPrefs.MAX_NAME) }, Modifier.fillMaxWidth(), label = "Name", onSubmit = { if (name.isNotBlank()) ai.rename(name) })
             if (prefs.connections.size > 1) {
-                FieldLabel("Connection", hint = "${prefs.connections.size} saved")
-                MuSelect(connection, prefs.connections, { it?.label?.ifBlank { null } ?: Providers.byId(it?.provider)?.label ?: "None" }, { it?.let { ai.use(it.id) } }, Modifier.fillMaxWidth())
+                Labelled("Connection, ${prefs.connections.size} saved") {
+                    Choice.menu(connection, prefs.connections, { it?.label?.ifBlank { null } ?: Providers.byId(it?.provider)?.label ?: "None" }, { it?.let { ai.use(it.id) } }, name = "connection")
+                }
             }
             if (connection != null && provider != null) {
                 // The model (2026-12): shared with the crew start's Orchestrator, each said by name.
@@ -92,45 +88,52 @@ fun QuickSettings(ai: AiState) {
                 if (provider.wire != com.kaiharimoto.mastertool.core.ai.providers.Wire.CLAUDE_CLI && provider.wire != com.kaiharimoto.mastertool.core.ai.providers.Wire.CODEX_CLI) {
                     val guessed = ContextWindows.of(connection.provider, connection.model, provider.kind == ConnectKind.LOCAL)
                     var windowText by remember(connection.id) { mutableStateOf(connection.window?.toString().orEmpty()) }
-                    FieldLabel("Context window", hint = "tokens it reads at once · ${com.kaiharimoto.mastertool.core.ai.ContextWindows.words(guessed.toLong())} for this model")
-                    MuInput(windowText, { v ->
-                        windowText = v.filter { it.isDigit() }.take(8)
-                        val n = windowText.toIntOrNull()?.takeIf { it >= 2_000 }
-                        ai.tweak(connection.id) { it.copy(window = n) }
-                    }, Modifier.fillMaxWidth(), placeholder = "Leave empty for ${com.kaiharimoto.mastertool.core.ai.ContextWindows.words(guessed.toLong())}", mono = true, dense = true)
+                    Column {
+                        Field(windowText, { v ->
+                            windowText = v.filter { it.isDigit() }.take(8)
+                            val n = windowText.toIntOrNull()?.takeIf { it >= 2_000 }
+                            ai.tweak(connection.id) { it.copy(window = n) }
+                        }, Modifier.fillMaxWidth(), label = "Context window", placeholder = "Leave empty for ${ContextWindows.words(guessed.toLong())}", dense = true)
+                        Words("The tokens it reads at once: ${ContextWindows.words(guessed.toLong())} for this model.", quiet = true)
+                    }
                 }
                 if (provider.efforts.isNotEmpty()) {
-                    FieldLabel("Effort", hint = "how hard it thinks; higher is slower and costs more")
-                    Segmented(prefs.effort, listOf("") + provider.efforts, { if (it.isBlank()) "Default" else it.replaceFirstChar { ch -> ch.uppercase() } }, { e ->
-                        ai.h.neue.update { it.copy(ai = it.ai.copy(effort = e)) }
-                    }, small = true)
+                    Labelled("Effort") {
+                        Choice.row(prefs.effort, listOf("") + provider.efforts, { if (it.isBlank()) "Default" else it.replaceFirstChar(Char::titlecase) }, { e ->
+                            ai.h.neue.update { it.copy(ai = it.ai.copy(effort = e)) }
+                        }, Modifier.flushStart())
+                        Words("How hard it thinks: higher is slower and costs more.", quiet = true)
+                    }
                 }
             }
-            // Voice (1.0.57): the speech model on the desk, and talk mode's answers.
-            FieldLabel("Voice", hint = if (Voice.usesModels) "written out on this computer" else "the system's recogniser")
+            // Voice (1.0.57): the speech model on the desk, and talk mode's answers — parts of their own.
             VoiceSettings(ai)
             // Videos (1.0.62): a YouTube link watched by Gemini, frames and sound, with this key.
-            FieldLabel("Videos", hint = "YouTube links, watched by Gemini")
-            VideoKey(ai)
+            Labelled("Videos") { VideoKey(ai) }
             // The fact-check pass (1.0.58).
-            FieldLabel("Check its answers", hint = "claims about cards, rulings and numbers, against the card text")
-            Segmented(prefs.factCheck, listOf(true, false), { if (it) "Check" else "Don't check" }, { v ->
-                ai.h.neue.update { it.copy(ai = it.ai.copy(factCheck = v)) }
-            }, small = true)
-            FieldLabel("Its thinking", hint = "in the conversation")
-            Segmented(prefs.showReasoning, AiPrefs.REASONINGS, { it.replaceFirstChar { ch -> ch.uppercase() } }, { v ->
-                ai.h.neue.update { it.copy(ai = it.ai.copy(showReasoning = v)) }
-            }, small = true)
-            FieldLabel("Fine Tuning and Learn About You", hint = "how long they run")
-            Segmented(TuneIntensity.of(prefs.tuneIntensity), TuneIntensity.entries, { it.label }, { v ->
-                ai.h.neue.update { it.copy(ai = it.ai.copy(tuneIntensity = v.id)) }
-            }, small = true)
-            FieldLabel("Deleting a deck or a web")
-            Segmented(prefs.alwaysAllow, listOf(false, true), { if (it) "Never ask" else "Ask me first" }, { v ->
-                ai.h.neue.update { it.copy(ai = it.ai.copy(alwaysAllow = v)) }
-            }, small = true)
+            Labelled("Check its answers") {
+                Choice.row(prefs.factCheck, listOf(true, false), { if (it) "Check" else "Don't check" }, { v ->
+                    ai.h.neue.update { it.copy(ai = it.ai.copy(factCheck = v)) }
+                }, Modifier.flushStart())
+                Words("Its claims about cards, rulings and numbers, against the card text.", quiet = true)
+            }
+            Labelled("Its thinking in the conversation") {
+                Choice.row(prefs.showReasoning, AiPrefs.REASONINGS, { it.replaceFirstChar(Char::titlecase) }, { v ->
+                    ai.h.neue.update { it.copy(ai = it.ai.copy(showReasoning = v)) }
+                }, Modifier.flushStart())
+            }
+            Labelled("How long Fine Tuning and Learn About You run") {
+                Choice.row(TuneIntensity.of(prefs.tuneIntensity), TuneIntensity.entries, { it.label }, { v ->
+                    ai.h.neue.update { it.copy(ai = it.ai.copy(tuneIntensity = v.id)) }
+                }, Modifier.flushStart())
+            }
+            Labelled("Deleting a deck or a web") {
+                Choice.row(prefs.alwaysAllow, listOf(false, true), { if (it) "Never ask" else "Ask me first" }, { v ->
+                    ai.h.neue.update { it.copy(ai = it.ai.copy(alwaysAllow = v)) }
+                }, Modifier.flushStart())
+            }
             if (connection != null) {
-                Help("${connection.label.ifBlank { provider?.label.orEmpty() }}: the key, the address and the program stay as set up. Change them with New connection.", color = c.ink45)
+                Words("${connection.label.ifBlank { provider?.label.orEmpty() }}: the key, the address and the program stay as set up. Change them with New connection.", quiet = true)
             }
         }
     }
@@ -147,20 +150,22 @@ internal fun VideoKey(ai: AiState, explain: Boolean = true, onSaved: () -> Unit 
     var said by remember { mutableStateOf<String?>(null) }
     var trying by remember { mutableStateOf(false) }
     val viaConnection = ai.prefs.connections.any { it.provider == "gemini" && !ai.secret(it).isNullOrBlank() }
-    if (explain) Help(
-        when {
+    if (explain) Words(
+        quiet = true,
+        text = when {
             SecretStore.get(AiVideo.KEY) != null -> "Link a YouTube video — a deck profile, a combo guide — and Ai watches it with this key, whatever model it chats with."
             viaConnection -> "Your Gemini connection's key is used to watch videos. Add one here to keep them apart."
             else -> "Link a YouTube video and Ai watches it with Gemini, which sees the frames and hears the words. It needs a Gemini key: free from Google AI Studio."
         },
     )
     SecretField(typed, { typed = it.trim(); said = null }, "Gemini API key")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        MuButton(if (trying) "Trying" else "Save", {
+    // The key's actions, the first flush with the field above it (board `04-dialog`).
+    Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+        Action(if (trying) "Trying" else "Save the key", {
             if (typed.isBlank()) {
                 SecretStore.remove(AiVideo.KEY)
                 said = "Removed."
-                return@MuButton
+                return@Action
             }
             scope.launch {
                 trying = true
@@ -168,16 +173,16 @@ internal fun VideoKey(ai: AiState, explain: Boolean = true, onSaved: () -> Unit 
                     { model ->
                         SecretStore.put(AiVideo.KEY, typed)
                         onSaved()
-                        "✓ Saved: videos will be watched with $model."
+                        "Saved: videos will be watched with $model."
                     },
-                    { "✕ ${it.message}" },
+                    { "Not saved: ${it.message}" },
                 )
                 trying = false
             }
-        }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, enabled = !trying, reason = "Trying the key")
-        MicroLink("Get a free key →", { Platform.browse(AiVideo.KEY_PAGE) })
+        }, enabled = !trying, reason = "Trying the key")
+        Action("Get a free key", { Platform.browse(AiVideo.KEY_PAGE) }, goes = true)
     }
-    said?.let { Small(it, color = Mu.colors.ink) }
+    said?.let { Words(it) }
 }
 
 /**
@@ -187,16 +192,16 @@ internal fun VideoKey(ai: AiState, explain: Boolean = true, onSaved: () -> Unit 
  */
 @Composable
 internal fun VideoKeyCard(ai: AiState) {
-    val c = Mu.colors
+    // An ask set apart by space, no box (NEUE-UI §6.13).
     Column(
-        Modifier.fillMaxWidth().border(1.dp, c.ink).padding(12.dp),
+        Modifier.fillMaxWidth().padding(vertical = NuGrid.unit * 2),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Watch videos with Gemini", Modifier.weight(1f))
-            MicroLink("Not now", { ai.videoKeyAsked = false })
+            Label("Watch videos with Gemini", Modifier.weight(1f))
+            Action("Not now", { ai.videoKeyAsked = false })
         }
-        Small("1. Get a free key: a Google account, no card. 2. Paste it here and Save. 3. Ask again.", color = c.ink70)
+        Words("1. Get a free key: a Google account, no card. 2. Paste it here and Save. 3. Ask again.")
         VideoKey(ai, explain = false, onSaved = {
             ai.videoKeyAsked = false
             ai.notice = "Gemini key saved. Ask again, and ${ai.name} will watch the video."

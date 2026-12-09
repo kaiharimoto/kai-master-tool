@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.perf
 
+import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.crash.CrashFingerprint
 import com.kaiharimoto.mastertool.core.perf.MemoryGuard
@@ -53,6 +54,9 @@ suspend fun NeueHolders.guardMemory() {
         val busy = withContext(Dispatchers.Main) { restartBlockers() }
         val scene = MemoryGuard.Scene(idle = Ambient.sinceInputMs() >= MemoryGuard.IDLE_MS, busy = busy.isNotEmpty())
         val act = MemoryGuard.decide(r.processMb, limits, scene, memory, now, r.commitFreeMb)
+        // Past the warning, Material's ground holds still until the memory is back under it (MATERIAL.md §6).
+        val past = r.processMb >= limits.warnMb
+        if (past != GroundRest.holding(GroundRest.Why.MEMORY)) withContext(Dispatchers.Main) { GroundRest.set(GroundRest.Why.MEMORY, past) }
         memory = MemoryGuard.after(memory, act, now)
         val gb = "%.1f GB".format(java.util.Locale.ROOT, r.processMb / 1024.0)
         when (act) {

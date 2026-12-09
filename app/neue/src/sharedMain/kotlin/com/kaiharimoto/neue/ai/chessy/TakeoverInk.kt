@@ -41,14 +41,14 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.chessy.Takeover
 import com.kaiharimoto.mastertool.core.ai.chessy.Takeover.rnd
-import com.kaiharimoto.neue.theme.LocalMuFonts
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -56,7 +56,7 @@ import kotlin.math.roundToInt
 
 /**
  * The takeover's colour (kai, 2026-10): the one moment the app breaks every Master UI rule on purpose, so its colour,
- * gradients and glitches live here, a file `MasterUiLawTest` names. The live app ([GraphicsLayer], drawn as it is)
+ * gradients and glitches live here, a file `NeueUiLawTest` names. The live app ([GraphicsLayer], drawn as it is)
  * slips and tears with its colours split, static crawls over it, a red glow breathes in from the edges, the breach
  * alert is red on black, warning windows pile up red and see-through with caution signs (kai's reference), her heads
  * pop in with their colours split, and once Ai is back the frame it holds her in glitches at its edges with what it is
@@ -200,7 +200,7 @@ internal object TakeoverInk {
      */
     @Composable
     fun BreachAlert(t: () -> Float, modifier: Modifier = Modifier) {
-        val fonts = LocalMuFonts.current
+        val fonts = LocalNuFonts.current
         val step by remember { derivedStateOf { Takeover.breachStep(t()) } }
         val line by remember { derivedStateOf { Takeover.breachLine(t()) } }
         val pct by remember { derivedStateOf { Takeover.breach(t()).toInt() } }

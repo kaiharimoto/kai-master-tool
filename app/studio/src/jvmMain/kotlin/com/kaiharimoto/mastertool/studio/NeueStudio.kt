@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.neue.builder.legalityRules
+import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.mastertool.core.ai.eval.Grader
 import com.kaiharimoto.mastertool.core.ai.eval.EvalLog
 import com.kaiharimoto.mastertool.core.ai.eval.EvalSets
@@ -158,6 +159,7 @@ import com.kaiharimoto.mastertool.ui.update.AppUpdater
 import com.kaiharimoto.mastertool.ui.update.InstallOutcome
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.theme.MaterialGroundState
 import com.kaiharimoto.neue.NeueRoot
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.Selection
@@ -204,6 +206,14 @@ fun neueMain(args: Array<String>) {
     val deck = File(map["deck"] ?: "../ydk/lab.ydkx")
     // --chessy[=grin,fangs]: Chessy's sheet through the app's renderer, no app around her (ChessyStudio)
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
+    // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)
+    if (map["kit"] != null) return kitShot(map, out, if (map["name"] != null) name else "kit")
+    // --material-cost=true: Material's ground measured on its own, for tools/budgets.py's materialGround (MaterialStudio)
+    if (map["material-cost"] == "true") return materialCostShot(map, out, if (map["name"] != null) name else "material")
+
+    // --material-shader=true: Material's ground by its shader (MATERIAL.md §4.3), run by Skia in software here, pixel by pixel,
+    // to photograph the path a GPU desk draws; without it the studio draws the CPU path, as a software desk does.
+    if (map["material-shader"] == "true") System.setProperty("neue.groundShader", "true")
 
     val deps = dependencies(data, deck)
     runBlocking { println("[neue-studio] card pool: ${deps.cardRepository.sync(force = false)}") }
@@ -219,7 +229,12 @@ fun neueMain(args: Array<String>) {
             val h = holders ?: error("the scene never composed")
             h.neue.update {
                 it.copy(
-                    theme = if (map["theme"] == "ink") NeueTheme.INK else NeueTheme.PAPER,
+                    // --look=material: Material's ground (docs/neue-ui/MATERIAL.md), written as the app writes it (theme Dark).
+                    theme = if (map["theme"] == "ink" || map["look"] == "material") NeueTheme.INK else NeueTheme.PAPER,
+                    look = map["look"]?.takeIf { it == "material" },
+                    // --material-motion=false: Material's first step held still (time 0, no pointer), which is material.js's
+                    // first step for the same window: laid beside `tools/neue-ui-material/still.js`'s picture of it.
+                    materialMotion = map["material-motion"] != "false",
                     scale = map["scale"]?.toFloat() ?: 1f,
                     filtersOpen = map["filters"] == "true",
                     poolWidth = map["pool"]?.toFloat() ?: it.poolWidth,
@@ -235,12 +250,27 @@ fun neueMain(args: Array<String>) {
                 h.neue.formOverride = FormFactor.PHONE
                 h.neue.form = FormFactor.PHONE
             }
+            // --layer=pool|column: a builder pane out over the deck as a layer (LAYOUT.md §2), at a width that makes it one
+            // (--width=900 puts both panes in layers).
+            when (map["layer"]) {
+                "pool" -> h.neue.poolOut = true
+                "column" -> h.neue.columnOut = true
+            }
             // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
             map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
+            // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and
+            // the app's icon is Ai's); --ai-off=true: Ai disabled, so every trace of Ai hidden.
+            map["logo"]?.let { v -> h.neue.update { it.copy(logo = v) } }
+            if (map["ai-off"] == "true") h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
             // --touch=true: a tablet's touch idioms on the desk (a finger's switches, hints that say tap).
             map["touch"]?.let { h.neue.touchOverride = it == "true" }
+            // --settings-scroll=N: Settings scrolled N pixels, for a section below its first screen (The Lounge, the operator).
+            h.neue.studioSettingsScroll = map["settings-scroll"]?.toIntOrNull()
             // --lens=roles etc. is below; --dock=PEEK|HALF|FULL sets the phone's pool dock.
             map["dock"]?.let { d -> h.neue.update { it.copy(phoneDockStop = d.uppercase()) } }
+            // --opponent=NAME with no web (slice 5): New opponent over the builder's own deck's Siding. The editor reads the
+            // name once, as it is first composed, so it is typed before the page is chosen.
+            if (map["ydkw"] == null) map["opponent"]?.let { h.webs.newOpponent = it }
             h.neue.page = when (map["page"]) {
                 "decks" -> Page.DECKS
                 "siding" -> Page.SIDING
@@ -650,6 +680,7 @@ fun neueMain(args: Array<String>) {
                     "library" -> { h.present.close(); clock.run(60) }
                     "new" -> { h.present.creating = true; clock.run(60) }
                     "restyle" -> { h.present.restyling = true; clock.run(40) }
+                    "brief" -> { h.present.briefing = true; clock.run(40) }
                     // A module's dialog open (1.1.x): --present-add=COMBO|PERFORMERS|ODDS|….
                     "add" -> { h.present.addingModule = map["present-add"]?.uppercase() ?: Modules.COMBO; clock.run(90) }
                     "style" -> { h.present.restyleBefore = h.present.open; clock.run(20) }
@@ -797,6 +828,23 @@ fun neueMain(args: Array<String>) {
                     java.io.File(dir, "book.json").writeText(GuideBook.write(book))
                     println("[neue-studio] book: json to ${dir}/book.json")
                 }
+            }
+            // --site=dir: the sample guide as the site's publish writes it — the page with its head, and the outside mark's
+            // files beside it (NEUE-UI §17) — to a folder, as if the folder were the repository.
+            map["site"]?.let { path ->
+                val dir = java.io.File(path).also { it.mkdirs() }
+                val book = com.kaiharimoto.mastertool.core.site.SitePublish.bookFor(BookSample.labrynth)
+                val head = com.kaiharimoto.mastertool.core.site.SiteHead
+                val page = head.into(
+                    kotlinx.coroutines.runBlocking { AiDocs.bookHtml(h, book, notes = com.kaiharimoto.mastertool.core.site.SitePublish.NOTES) },
+                    book.title, head.description(book.title, "Labrynth"), "https://labrynth.info",
+                )
+                java.io.File(dir, com.kaiharimoto.mastertool.core.site.SitePublish.PAGE).writeText(page)
+                head.ASSETS.forEach { name ->
+                    java.io.File(dir, name).writeBytes(kotlinx.coroutines.runBlocking { com.kaiharimoto.neue.site.siteFile(name) })
+                }
+                val tags = Regex("<(?:link|meta) [^>]*(?:icon|og:|twitter:)[^>]*>").findAll(page).count()
+                println("[neue-studio] site: index.html (${page.length / 1024} KiB, $tags head tags) and ${head.ASSETS.size} files to $dir: ${head.ASSETS.joinToString()}")
             }
             map["ydkw"]?.let { path ->
                 h.webs.open(java.io.File(path).readText()) { made -> println("[neue-studio] opened web ${made?.name}: ${made?.entries?.size} decks") }
@@ -1455,6 +1503,8 @@ fun neueMain(args: Array<String>) {
                 file.writeBytes(shot)
                 println("[neue-studio] ${file.name}  ${shot.size / 1024} KiB  $missing without a picture")
             }
+            // Neue UI's own measures and the picture's last touches (moved out: the main function passed the JVM's 64 KB).
+            neueUiShot(map, scene, clock, h, width, height, out, name)
             // --perf=zen|pointer|open: the performance work's measures (PerfStudio), written to <name>-<kind>.perf.txt.
             map["perf"]?.let { PerfStudio.run(it, scene, clock, h, width, height, out, name, rounds = map["perf-rounds"]?.toIntOrNull() ?: 20) }
             // --measure: the page's frame and memory budget (Phase I, I.7; F5). Once settled: whether it still asks for frames
@@ -1621,6 +1671,7 @@ fun neueMain(args: Array<String>) {
             val file = File(out, "$name.png")
             file.writeBytes(png.bytes)
             println("[neue-studio] ${file.name}  ${png.size / 1024} KiB  ${width}x$height @${density}x")
+            MaterialGroundState.lastPath?.let { println("[neue-studio] material ground: the $it path") }
             // --carry-measure=true: F1's guard (tools/budgets.json's carryMost), the most composables one move of a carried card
             // runs. After the picture, so the carry's undo never reaches it; added to the measure the rest wrote.
             if (map["measure"] == "true" && map["carry-measure"] == "true") {
@@ -2710,5 +2761,130 @@ private fun studioReview(h: NeueHolders, g: DuelGame, at: Int, how: String) {
         }
         h.duel.saveReplay("Studio duel")
         h.duel.libraryOpen = true
+    }
+}
+
+/**
+ * Neue UI's studio flags (slices 2–4c): `--measure-open`, `--sweep`, `--open`, `--open-at`, `--point`. Their own function: with
+ * main's `--perf` beside them, `neueMain`'s body passed the JVM's 64 KB method limit (the merge of checkpoint 2).
+ */
+private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int, out: File, name: String) {
+    // --measure-open=settings|dialog|menu (Neue UI, slice 2): the first frame after opening Settings from the builder,
+    // a dialog (the delete confirmation) or a menu (Export's, over Settings), timed 9 times after one to warm; the
+    // first (cold) and the median of the rest, and how many frames it took to fall idle (at most 40). Written as
+    // <name>-open-<what>.json beside the picture.
+    map["measure-open"]?.split(",")?.filter { it.isNotBlank() }?.forEach { what ->
+        fun close() {
+            h.neue.menu = null
+            h.neue.confirmDelete = null
+            if (what == "settings") h.neue.page = Page.BUILDER
+        }
+        fun open() {
+            when (what) {
+                "settings" -> h.neue.page = Page.SETTINGS
+                "dialog" -> h.neue.confirmDelete = "studio" to "lab"
+                "menu" -> h.neue.menu = MenuSpec(Offset(width * 0.45f, height * 0.3f), CardActions.exportMenu(h.builder, h.neue))
+                else -> error("--measure-open=$what: settings, dialog or menu")
+            }
+        }
+        if (what != "settings") { h.neue.page = Page.SETTINGS; clock.run(30) }
+        val firsts = mutableListOf<Double>()
+        val settles = mutableListOf<Int>()
+        repeat(6) {
+            close(); clock.run(20)
+            open()
+            firsts += clock.timed() / 1e6
+            var n = 1
+            while (scene.hasInvalidations() && n < 40) { clock.timed(); n++ }
+            settles += n
+        }
+        val cold = firsts.first()
+        val warm = firsts.drop(1).sorted()
+        fun ms(x: Double) = "%.1f".format(java.util.Locale.ROOT, x)
+        val json = "{\"name\":\"$name\",\"open\":\"$what\",\"coldMs\":${ms(cold)},\"medianMs\":${ms(warm[warm.size / 2])}," +
+            "\"worstMs\":${ms(warm.last())},\"framesToIdle\":${settles.drop(1).sorted()[settles.size / 2 - 1]}}"
+        File(out, "$name-open-$what.json").writeText(json + "\n")
+        println("[neue-studio] opened $what: $json")
+        close(); h.neue.page = Page.SETTINGS
+        clock.run(20)
+    }
+    // --sweep=true (Neue UI, slice 2): the pointer swept across the page in 8 px steps, row after row, as a mouse
+    // crosses it; after each move, whether the window asks for a frame (each one is the window repainted) and
+    // whether the cursor's target changed. The cursor's budget (`docs/neue-ui/CURSOR.md`): no frame for a move that
+    // stays on its target, one for a target entered. Written as <name>-sweep.json.
+    if (map["sweep"] == "true") {
+        // --cursor=system: as where the platform shows the triangle as its own pointer (the app draws the caption
+        // alone); --cursor=drawn: as where it cannot (the app draws the pointer too, in its own layer).
+        map["cursor"]?.let { h.cursor.drawsTriangle = it != "system" }
+        var moves = 0
+        var asked = 0
+        var changes = 0
+        var entered = 0
+        var lastTarget: Any? = h.cursor.debugTarget()
+        val waiters = sortedMapOf<String, Int>()
+        val cursorBefore = h.cursor.framesAsked
+        var last: Any? = h.cursor.debugResolve()
+        clock.run(10)
+        val rows = (map["sweep-rows"] ?: "4").toInt()
+        for (r in 0 until rows) {
+            val y = height * (0.08f + 0.84f * r / (rows - 1).coerceAtLeast(1))
+            val xs = generateSequence(8f) { it + 8f }.takeWhile { it < width - 8f }.toList()
+            for (x in if (r % 2 == 0) xs else xs.reversed()) {
+                scene.sendPointerEvent(PointerEventType.Move, Offset(x, y))
+                moves++
+                val now = h.cursor.debugResolve()
+                if (now != last) { changes++; last = now }
+                val target = h.cursor.debugTarget()
+                if (target !== lastTarget) { entered++; lastTarget = target }
+                // A frame the window would draw (FrameAskers.wantsFrame: not a coroutine waking from a delay), and who
+                // waited for it: the cursor's own are counted by the cursor (NeueCursor.framesAsked).
+                if (scene.hasInvalidations() && (FrameAskers.wantsFrame(scene) ?: true)) {
+                    asked++
+                    FrameAskers.of(scene).ifEmpty { listOf("no frame waiter: state read in a draw or a layout") }.forEach { waiters.merge(it, 1, Int::plus) }
+                    clock.timed()
+                }
+            }
+        }
+        val cursorFrames = h.cursor.framesAsked - cursorBefore
+        val who = waiters.entries.sortedByDescending { it.value }.take(6).joinToString(",") { (k, v) -> "\"" + k.replace("\"", "'") + "\":" + v }
+        val json = "{\"name\":\"$name\",\"cursor\":\"${if (h.cursor.drawsTriangle) "drawn" else "system"}\",\"moves\":$moves,\"framesAsked\":$asked," +
+            "\"cursorFrames\":$cursorFrames,\"cursorChanges\":$changes,\"targetsEntered\":$entered,\"waiters\":{$who}}"
+        File(out, "$name-sweep.json").writeText(json + "\n")
+        println("[neue-studio] swept: $json")
+        scene.sendPointerEvent(PointerEventType.Exit, Offset(-1f, -1f))
+        clock.run(10)
+    }
+    // --open=menu|dialog (Neue UI, slice 2): Export's menu over the page, or the delete confirmation, left open for the picture.
+    // --open-at=x,y (fractions): where the menu opens, to put it over the densest words of a page.
+    val openAt = map["open-at"]?.split(",")?.map { it.toFloat() }?.let { (fx, fy) -> Offset(fx * width, fy * height) } ?: Offset(width * 0.45f, height * 0.3f)
+    when (map["open"]) {
+        "menu" -> { h.neue.menu = MenuSpec(openAt, CardActions.exportMenu(h.builder, h.neue)); clock.run(10) }
+        "dialog" -> { h.neue.confirmDelete = "studio" to "lab"; clock.run(20) }
+        // Slice 5's dialogs, each as the app opens it: the deck as QR codes, its versions (with --save=true, so it has an
+        // id), the group set renamed, Heavy Swarm's journal.
+        "qr" -> { CardActions.showQr(h.builder.deckName, h.builder.document(), emptyList(), h.neue); clock.run(30) }
+        "versions" -> { h.builder.deckId?.let { h.neue.versionsOf = it to h.builder.deckName }; clock.run(90) }
+        "rename-set" -> { h.neue.renamingSet = h.builder.groupSets.current.id; clock.run(20) }
+        "journal" -> { h.swarm.journalOpen = true; clock.run(60) }
+        "replays" -> { h.ai.replays.open = true; clock.run(60) }
+        // Heavy Swarm's start on the builder's deck (with --save=true, so it has an id).
+        "swarm-start" -> { h.builder.deckId?.let { h.swarm.startDeck = it }; clock.run(60) }
+        // The seminars: their start (with --save=true, so the deck can be recorded) and their list.
+        "seminar-start" -> { h.seminars.asking = true; clock.run(40) }
+        "seminars" -> { h.seminars.listOpen = true; clock.run(60) }
+        // The Duel page's New duel and Ai and combos (with --page=duel), Shootout's hands behind a number (with
+        // --shootout=demo), the Mapper's Compare with… before a run (with --mapper=demo), and Save as puzzle (with --duel=two).
+        "duel-setup" -> { h.duel.setupOpen = true; clock.run(40) }
+        "duel-ai" -> { h.duel.combosOpen = true; clock.run(40) }
+        "trials" -> { h.shootout.behind = com.kaiharimoto.mastertool.core.shootout.bench.Behind.All; clock.run(60) }
+        "compare" -> { h.mapper.comparing = true; clock.run(60) }
+        "save-puzzle" -> { h.puzzles.saving = true; clock.run(30) }
+    }
+    // --point=x,y (fractions): the pointer there at the end, for the cursor and its caption in the picture.
+    map["point"]?.let { spec ->
+        val (fx, fy) = spec.split(",").map { it.toFloat() }
+        scene.sendPointerEvent(PointerEventType.Move, Offset(fx * width, fy * height))
+        clock.run(4)
+        println("[neue-studio] pointer at $spec: ${h.cursor.debugResolve()} ${h.cursor.pointer}")
     }
 }

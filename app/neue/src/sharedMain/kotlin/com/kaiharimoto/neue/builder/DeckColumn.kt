@@ -1,144 +1,140 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
-import com.kaiharimoto.neue.ai.chessy.chessySpot
-import com.kaiharimoto.mastertool.core.input.CarryOffset
-import com.kaiharimoto.mastertool.core.input.DeskTouch
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.mastertool.core.input.TwoFinger
-import com.kaiharimoto.mastertool.core.haptics.DeskEvent
-import com.kaiharimoto.mastertool.ui.deckbuilder.RevealRequest
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.releasesTypingOnFinger
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import com.kaiharimoto.neue.kit.byFinger
-import com.kaiharimoto.neue.cursor.cursorPointer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.kaiharimoto.mastertool.core.deck.DeckCounts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.width
-import com.kaiharimoto.mastertool.core.layout.DeckLabels
-import com.kaiharimoto.mastertool.core.layout.DeckFitter
-import com.kaiharimoto.mastertool.core.motion.ZenArrangement
-import com.kaiharimoto.mastertool.core.motion.ZenHome
-import com.kaiharimoto.mastertool.core.motion.ZenMembership
-import com.kaiharimoto.neue.zen.ZenLayer
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.zen.zenShadow
-import kotlin.math.round
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.unit.Density
-import com.kaiharimoto.mastertool.core.layout.DeckZoom
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
-import com.kaiharimoto.neue.kit.onPointer
 import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.runtime.key
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.node.LayoutModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.unit.Constraints
-import com.kaiharimoto.mastertool.core.model.CardId
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import com.kaiharimoto.mastertool.core.motion.ZenFloat
-import com.kaiharimoto.mastertool.core.motion.ZenPhase
-import com.kaiharimoto.mastertool.core.motion.ZenLabels
-import com.kaiharimoto.mastertool.core.deck.LensKeying
-import com.kaiharimoto.neue.zen.LocalZen
-import com.kaiharimoto.neue.zen.zenQuiet
-import com.kaiharimoto.mastertool.core.input.MouseTarget
-import com.kaiharimoto.mastertool.core.motion.LeanPose
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.MuType
-import androidx.compose.ui.text.rememberTextMeasurer
-import com.kaiharimoto.mastertool.core.deck.Lens
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
 import com.kaiharimoto.mastertool.core.deck.DeckLenses
-import com.kaiharimoto.mastertool.core.layout.GroupPieces
-import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.deck.Lens
+import com.kaiharimoto.mastertool.core.deck.LensKeying
+import com.kaiharimoto.mastertool.core.haptics.DeskEvent
+import com.kaiharimoto.mastertool.core.input.CarryOffset
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.input.DeskTouch
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.input.MouseTarget
+import com.kaiharimoto.mastertool.core.input.TwoFinger
 import com.kaiharimoto.mastertool.core.layout.BandLayout
+import com.kaiharimoto.mastertool.core.layout.DeckBox
+import com.kaiharimoto.mastertool.core.layout.DeckFitter
+import com.kaiharimoto.mastertool.core.layout.DeckLabels
+import com.kaiharimoto.mastertool.core.layout.DeckZoom
+import com.kaiharimoto.mastertool.core.layout.GroupArrangement
+import com.kaiharimoto.mastertool.core.layout.GroupPieces
+import com.kaiharimoto.mastertool.core.layout.PaneBudget
 import com.kaiharimoto.mastertool.core.layout.PieceLayout
-import com.kaiharimoto.neue.zen.zenGlow
 import com.kaiharimoto.mastertool.core.layout.SectionFit
 import com.kaiharimoto.mastertool.core.layout.SectionFitRequest
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.motion.LeanPose
+import com.kaiharimoto.mastertool.core.motion.ZenArrangement
+import com.kaiharimoto.mastertool.core.motion.ZenFloat
+import com.kaiharimoto.mastertool.core.motion.ZenHome
+import com.kaiharimoto.mastertool.core.motion.ZenLabels
+import com.kaiharimoto.mastertool.core.motion.ZenMembership
+import com.kaiharimoto.mastertool.core.motion.ZenPhase
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.mastertool.ui.deckbuilder.RevealRequest
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Selection
+import com.kaiharimoto.neue.ai.chessy.chessySpot
+import com.kaiharimoto.neue.arrangementWords
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.cards.Marker
-import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.Foils
-import com.kaiharimoto.neue.cards.FoilGlyph
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.Segmented
+import com.kaiharimoto.neue.cards.GroupMarkers
+import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cards.selectedLine
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.byFinger
+import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.kit.releasesTypingOnFinger
+import com.kaiharimoto.neue.shell.barEdge
+import com.kaiharimoto.neue.theme.GroundRest
+import com.kaiharimoto.neue.theme.HoldGroundWhile
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.zen.LocalZen
+import com.kaiharimoto.neue.zen.ZenLayer
+import com.kaiharimoto.neue.zen.zenGlow
+import com.kaiharimoto.neue.zen.zenQuiet
+import com.kaiharimoto.neue.zen.zenShadow
+import kotlin.math.round
+import kotlin.math.roundToInt
 
 /**
  * Flush: kai asked for no gap between cards. While a lens is on, the deck breaks
@@ -146,17 +142,19 @@ import com.kaiharimoto.neue.theme.MuMotion
  * a piece, [PIECE_GAP] between two, each piece outlined [FRAME] wide in its
  * group's colour in the gap round it ([drawPieces]).
  */
-private val PIECE_GAP = 28.dp
+private val PIECE_GAP = DeckBox.BAND_GAP.dp
 private val FRAME = 5.dp
 
 /**
  * The tab a group's name is written on, rising from its piece's top edge (1.0.18). Fits
  * inside a gap. Measured off the tab's own type, so a larger text size never clips it
- * (touch swarm, rec 26); 17dp at the desk's text size.
+ * (touch swarm, rec 26); the tab's Label line and a little air (NEUE-UI §12).
  */
 @Composable
-private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(17.dp, 10.sp.toDp() * 1.3f + 4.dp) }
-private val LENS_ROW = 40.dp
+private fun nameTab(): Dp = with(LocalDensity.current) { maxOf(DeckBox.NAME_LINE.dp, NuType.label(LocalNuFonts.current).lineHeight.toDp() + 4.dp) }
+
+/** The deck's row over it (LAYOUT.md §1): a line and a gap on the desk, a touch row and a gap on a tablet. */
+private fun lensRow(neue: NeueState): Dp = (if (neue.touchFirst) PaneBudget.TOUCH_ROW else PaneBudget.ROW).dp
 private val LABEL_ROW = 24.dp
 private val LABEL_GUTTER = 104.dp
 
@@ -165,15 +163,15 @@ private val LABEL_GUTTER = 104.dp
  * deck doesn't get too close to the bottom edge for visual focus"). Not on a phone,
  * whose deck ends at the pool's dock.
  */
-private val BOTTOM_SAFE = 28.dp
-private val GRID_PAD = 6.dp
+private val BOTTOM_SAFE = (PaneBudget.FOOT / 2).dp
+private val GRID_PAD = 0.dp
 
 /**
  * Breathing room each side of the rule between two sections (1.0.41, kai: "the extra
  * deck and side deck are too close to each other and the main deck"), over the grid's
  * own [GRID_PAD]: on the desk the rows of two sections stand 33 dp apart, not 13.
  */
-private fun air(phone: Boolean) = if (phone) 5.dp else 10.dp
+private fun air(phone: Boolean) = if (phone) 5.dp else (DeckBox.SECTION_GAP / 2).dp
 
 /** Paper over a section's grid: its pad, and air when a section stands above it. */
 private fun padTop(section: DeckSection, phone: Boolean) = GRID_PAD + if (section == DeckSection.MAIN) 0.dp else air(phone)
@@ -183,8 +181,9 @@ private fun padBottom(phone: Boolean) = GRID_PAD + air(phone)
 
 /** All the height a section spends on other than its cards: its paper and its rule. */
 private fun chromeOf(section: DeckSection, phone: Boolean) = padTop(section, phone) + padBottom(phone) + RULE
-private val SIDE_PAD = 16.dp
-private val RULE = 1.dp
+// The deck runs from pane edge to pane edge (LAYOUT.md §5), and sections stand a gap apart with no rule between them.
+private val SIDE_PAD = 0.dp
+private val RULE = 0.dp
 
 /** The narrowest the main deck's row is drawn, whatever the deck's width: room for every button (1.0.38). */
 private val ROW_LEAST = 720.dp
@@ -259,7 +258,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
     val nameTab = nameTab()
     val density = LocalDensity.current
     val lensOn = state.lens != Lens.DECK || state.groupDraft != null
-    val crack by animateFloatAsState(if (lensOn) 1f else 0f, tween(MuMotion.SLOW, easing = MuMotion.ease), label = "crack")
+    val crack by animateFloatAsState(if (lensOn) 1f else 0f, tween(NuMotion.SLOW, easing = NuMotion.ease), label = "crack")
     val zen = LocalZen.current
     val motion = rememberDeckMotion(drag, zen)
     val origin = remember { floatArrayOf(0f, 0f) }
@@ -271,22 +270,31 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
     val zoomTarget = neue.prefs.deckZoom
     LaunchedEffect(zoomTarget) {
         if (glide.shown.isNaN()) return@LaunchedEffect
-        // not ambient: the wheel's zoom glide, frames until it reaches the size asked for
-        while (true) {
-            val now = withFrameNanos { it }
-            // A notch mid-glide restarts this with the frame before it still in hand, so the
-            // motion carries on rather than stopping a frame at each notch.
-            val dt = if (glide.frame == 0L) 16f else ((now - glide.frame) / 1_000_000f).coerceAtMost(64f)
-            glide.frame = now
-            val next = DeckZoom.approach(glide.shown, zoomTarget, dt)
-            if (next == zoomTarget) {
-                glide.shown = Float.NaN
-                glide.frame = 0L
-                break
+        // Material's ground holds still while the deck re-fits (MATERIAL.md §6).
+        GroundRest.hold(GroundRest.Why.REFIT)
+        try {
+            // not ambient: the wheel's zoom glide, frames until it reaches the size asked for
+            while (true) {
+                val now = withFrameNanos { it }
+                // A notch mid-glide restarts this with the frame before it still in hand, so the
+                // motion carries on rather than stopping a frame at each notch.
+                val dt = if (glide.frame == 0L) 16f else ((now - glide.frame) / 1_000_000f).coerceAtMost(64f)
+                glide.frame = now
+                val next = DeckZoom.approach(glide.shown, zoomTarget, dt)
+                if (next == zoomTarget) {
+                    glide.shown = Float.NaN
+                    glide.frame = 0L
+                    break
+                }
+                glide.shown = next
             }
-            glide.shown = next
+        } finally {
+            GroundRest.let(GroundRest.Why.REFIT)
         }
     }
+    // And while a card is carried, or zen's cards are picked up and arranged.
+    HoldGroundWhile(GroundRest.Why.CARRY) { drag.held != null }
+    HoldGroundWhile(GroundRest.Why.ZEN) { zen.carrying.isNotEmpty() || zen.marquee != null }
 
     BoxWithConstraints(
         modifier
@@ -436,7 +444,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // The lens row stands still over the deck whatever the wheel does (kai, 1.0.18):
         // it is laid out once at the top, and the deck is fitted to what is below it.
         val bottomSafe = if (neue.phone) 0.dp else BOTTOM_SAFE
-        val deckHeight = maxHeight - LENS_ROW - bottomSafe
+        val deckHeight = maxHeight - lensRow(neue) - bottomSafe
         // The main deck in bands of group blocks (1.0.37, `GroupBands`) while the groups are out
         // Fitted or Separate. As the groups close the last bands are kept, so the cards go back
         // into their reading order on the bands' width before the deck is plain again.
@@ -511,7 +519,8 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     spacing = 0f,
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = fitted.spanX * gapX(section) * crack,
-                    extraHeight = fitted.spanY * gapY(section) * crack + (if (fitted.pieces > 1) nameTab.toPx() * crack else 0f),
+                    // A name line over each band (LAYOUT.md §5); one over a plain deck's pieces.
+                    extraHeight = fitted.spanY * gapY(section) * crack + nameLines(fitted, section, bands) * nameTab.toPx() * crack,
                 )
             }
             // The extra and side decks carry no names or counts (1.0.41, kai: "players know
@@ -562,10 +571,8 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // full size itself, so a glide does not stir the pool's columns as it goes.
         val fullCard = with(density) { (full.fit.sections.firstOrNull()?.cardWidth ?: 0f).toDp() }
         SideEffect { if (zen.deep == 0f && fullCard > 0.dp) neue.deckCardWidth = fullCard }
-        val mainIds = state.deck[DeckSection.MAIN]
         val mainRefused = drag.hover?.let { it.section == DeckSection.MAIN && drag.held != null && !it.accepted } == true
-        val mainOut = mainIds.size > DeckSection.MAIN.maxSize || mainIds.size < DeckSection.MAIN.minSize
-        LensRow(state, neue, "${mainIds.size} · ${DeckSection.MAIN.minSize}–${DeckSection.MAIN.maxSize}", mainOut, mainRefused, inset = rowInset)
+        LensRow(state, neue, mainRefused, inset = rowInset)
         // A deck that does not fit scrolls (a phone lying down). A card carried near its top or
         // bottom edge scrolls it, so a card can be taken anywhere in it (the red team, 2026-10).
         val scrolls = !fit.fits
@@ -597,7 +604,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             }
         }
         Column(
-            Modifier.padding(top = LENS_ROW, bottom = bottomSafe).fillMaxSize()
+            Modifier.padding(top = lensRow(neue), bottom = bottomSafe).fillMaxSize()
                 .let { if (scrolls) it.onGloballyPositioned { coords -> val b = coords.boundsInWindow(); viewport[0] = b.top; viewport[1] = b.bottom; viewport[2] = b.left; viewport[3] = b.right }.verticalScroll(scroll) else it },
             // Immersive: past the page's fixed strip at the top (IMMERSIVE_TOP), whatever
             // height the deck does not need is shared above and below it, so the deck sits
@@ -676,9 +683,11 @@ private fun measureDeckHeight(state: DeckBuilderState, neue: NeueState, width: D
         // The same bands the deck is laid out in, asked with the same width (`mainBands`).
         val bandGapX = gapPx
         val bandGapY = gapPx
-        val bands = mainBands(state, neue, null, (width - (if (neue.phone) 8.dp else SIDE_PAD) * 2).toPx(), 0f, bandGapX, bandGapY)
+        // The deck's own side padding (`DeckBody`'s sidePad), for the bands and the cards alike.
+        val pad = if (neue.phone) 8.dp else SIDE_PAD
+        val bands = mainBands(state, neue, null, (width - pad * 2).toPx(), 0f, bandGapX, bandGapY)
         val placed = DeckLabels.stack(
-            availableWidth = (width - SIDE_PAD * 2).toPx(),
+            availableWidth = (width - pad * 2).toPx(),
             availableHeight = Float.MAX_VALUE,
             aspectRatio = CARD_RATIO,
             rowHeight = LABEL_ROW.toPx(),
@@ -694,12 +703,13 @@ private fun measureDeckHeight(state: DeckBuilderState, neue: NeueState, width: D
                     spacing = 0f,
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = (pieces?.spanX ?: 0) * gapX,
-                    extraHeight = (pieces?.spanY ?: 0) * gapY + (if ((pieces?.pieces ?: 0) > 1) nameTab.toPx() else 0f),
+                    // The name lines the deck draws (`nameLines`), or the deck given this height runs past it.
+                    extraHeight = (pieces?.spanY ?: 0) * gapY + (pieces?.let { nameLines(it, section, banded) } ?: 0) * nameTab.toPx(),
                 )
             },
             labelled = sections.map { false },
         )
-        placed.fit.totalHeight.toDp() + LENS_ROW + 2.dp
+        placed.fit.totalHeight.toDp() + lensRow(neue) + 2.dp
     }
 }
 
@@ -728,19 +738,26 @@ private fun standing(fraction: Float): Arrangement.Vertical = when (fraction) {
 
 /** The main deck's one row: the Groups button in the deck's corner, its name and count, and the lens. */
 @Composable
-private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, outOfRange: Boolean, refused: Boolean, inset: Dp) {
-    val c = Mu.colors
-    BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(LENS_ROW).padding(start = inset, end = inset)) {
+private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, inset: Dp) {
+    BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(lensRow(neue)).padding(start = inset, end = inset)) {
     // A narrow deck (the rail pinned, the pool, the inspector and the groups all out)
     // gives up the section's name first, then the tabs' long words, and never a tab.
     val narrow = maxWidth < 860.dp
     val tight = maxWidth < 720.dp
     Row(
-        Modifier.fillMaxSize(),
+        // The deck's name in the bar stands on this row's first word, so the name, Groups and the deck share one edge.
+        Modifier.fillMaxSize().barEdge(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 12.dp),
     ) {
         val open = groupsOn(state)
+        // A pane hidden or a layer is brought out by a word on this row (LAYOUT.md §2): Show cards at its start.
+        val panes = neue.builderPanes
+        if (panes != null && (panes.poolLayer || !neue.prefs.poolVisible)) {
+            Tip("The pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
+                Action("Show cards", { showPool(neue) }, caption = "The pool")
+            }
+        }
         Tip(if (open) "Hide the groups: the plain deck" else "Your groups: the deck in pieces, and each group to edit beside it", kbd = "K") {
             BoxToggle("Groups", open) {
                 if (open) {
@@ -766,61 +783,99 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, count: String, out
         Tip(if (neue.prefs.sideVisible) "Hide the side deck" else "Show the side deck") {
             BoxToggle(if (tight) "Si" else "Side", flashed(DeckSection.SIDE, neue.prefs.sideVisible)) { neue.update { it.copy(sideVisible = !it.sideVisible) } }
         }
-        if (!narrow) Micro("Main deck", color = c.ink70)
-        // At its tightest the row keeps the count only when it is something to act on.
-        if (!tight || outOfRange) Mono(if (outOfRange) "✕ $count" else count, color = if (outOfRange) c.ink else c.ink70)
+        // The deck's three counts on one line (kai, 2026-12-08: "Main 40 · Extra 15 · Side 15"), quiet, in the room the row
+        // leaves: the longest form that fits it (`DeckCounts.forms`), a screen reader told the words whatever is drawn. No
+        // range, limit or target: whether the deck is legal is the bar's, in words.
+        CountLine(state, Modifier.weight(1f))
         // The deck's first question, the one number that moves as you edit (Phase G, G.3).
         if (!tight) {
             val first = remember(state.deck, state.groups, state.goals, state.index) { headline(state) }
             first?.let { words ->
                 Tip("Your first question: going first · going second. Edit it over the groups") {
-                    Mono(words, color = c.ink)
+                    Label(words, quiet = true)
                 }
             }
         }
-        Box(Modifier.weight(1f))
-        if (refused) Micro("✕ Not allowed here", color = c.ink)
+        if (refused) Label("Not allowed here")
         // How the groups stand (1.0.42, kai: the lens tabs went unused — "repurpose that area
         // for groups instead"): As is, Fitted or Separate, where the tabs were. Chosen with the
-        // groups off, it brings them out. On a phone, one button and the three in its menu.
-        if (neue.phone) ArrangementMenu(state, neue) else ArrangementSwitch(state, neue)
+        // groups off, it brings them out. On a phone, and on any row too tight for the three words (a tablet with the pool
+        // and the side column out), one button and the three in its menu, so the counts line keeps its room (the lead,
+        // 2026-12-08: the whole line shows on a 1280 dp tablet).
+        if (neue.phone || tight) ArrangementMenu(state, neue) else ArrangementSwitch(state, neue)
+        // And the column's word at its end: Show groups, Show card or Show Ai.
+        if (panes != null && (panes.columnLayer || (panes.holds == PaneBudget.Holds.NONE && !neue.prefs.inspectorVisible))) {
+            val word = when {
+                panes.holds == PaneBudget.Holds.AI -> "Show Ai"
+                open -> "Show groups"
+                else -> "Show card"
+            }
+            Tip("The side column", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_INSPECTOR)?.let(DeskShortcuts::kbd)) {
+                Action(word, { showColumn(neue) }, caption = "The side column")
+            }
+        }
     }
     }
 }
 
-/** The three ways the groups stand, as a switch: faint while the groups are off. */
+/**
+ * The deck's counts (`DeckCounts`), at the end of the room [modifier] gives it: the first of its forms whose words fit, in
+ * Label quiet, or nothing where none does. Read off the deck as it stands, so each edit moves it.
+ */
+@Composable
+private fun CountLine(state: DeckBuilderState, modifier: Modifier) {
+    val deck = state.deck
+    val forms = remember(deck.main.size, deck.extra.size, deck.side.size) { DeckCounts.forms(deck) }
+    val spoken = remember(deck.main.size, deck.extra.size, deck.side.size) { DeckCounts.spoken(deck) }
+    val measurer = rememberTextMeasurer(cacheSize = 4)
+    val style = NuType.label(LocalNuFonts.current)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
+        val room = constraints.maxWidth
+        val shown = remember(forms, room, style) { forms.firstOrNull { measurer.measure(it, style, maxLines = 1).size.width <= room } }
+        if (shown != null) Label(shown, Modifier.clearAndSetSemantics { contentDescription = spoken }, quiet = true)
+    }
+}
+
+/** The pool back: out over the deck when the width made it a layer, else beside the deck again (the person's own Hide undone). */
+internal fun showPool(neue: NeueState) {
+    if (neue.builderPanes?.poolLayer == true && neue.prefs.poolVisible) neue.poolOut = !neue.poolOut else neue.update { it.copy(poolVisible = true) }
+}
+
+/** The side column back, as [showPool] brings the pool. */
+internal fun showColumn(neue: NeueState) {
+    if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) neue.columnOut = !neue.columnOut else neue.update { it.copy(inspectorVisible = true) }
+}
+
+/** The three ways the groups stand, as a switch: none chosen while the groups are off, and a press on one brings them out. */
 @Composable
 private fun ArrangementSwitch(state: DeckBuilderState, neue: NeueState) {
     Tip("As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows", kbd = "Shift K") {
-        Box(Modifier.alpha(if (groupsOn(state)) 1f else 0.45f)) {
-            Segmented(neue.prefs.arrangement, GroupArrangement.entries, { com.kaiharimoto.neue.arrangementWords(it) }, { arrange(state, neue, it) }, small = true, compact = true)
-        }
+        // Off, every option quiet (NEUE-UI §6.5): none is in force until the groups are.
+        Choice.row<GroupArrangement?>(
+            neue.prefs.arrangement.takeIf { groupsOn(state) },
+            GroupArrangement.entries,
+            { it?.let(::arrangementWords).orEmpty() },
+            { a -> a?.let { arrange(state, neue, it) } },
+        )
     }
 }
 
-/** The arrangement on a phone (v1.3.5's lens button, 1.0.42's use): the one in use, and the others a tap away. */
+/** The arrangement on a phone or a tight row (v1.3.5's lens button, 1.0.42's use): the one in use, and the others a tap away. */
 @Composable
 private fun ArrangementMenu(state: DeckBuilderState, neue: NeueState) {
-    val c = Mu.colors
     var at by remember { mutableStateOf(Offset.Zero) }
     val now = neue.prefs.arrangement
-    Row(
-        Modifier
-            .height(32.dp)
-            .border(1.dp, if (groupsOn(state)) c.ink else c.ink25)
-            .onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }
-            .cursorPointer(caption = "Arrange")
-            .muClickable {
+    Box(Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+        Action(
+            com.kaiharimoto.neue.arrangementWords(now),
+            {
                 neue.menu = MenuSpec(at, GroupArrangement.entries.map { a ->
-                    MenuEntry(com.kaiharimoto.neue.arrangementWords(a), hint = if (a == now) "Now" else null) { arrange(state, neue, a) }
+                    MenuEntry(com.kaiharimoto.neue.arrangementWords(a), chosen = a == now) { arrange(state, neue, a) }
                 })
-            }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Micro(com.kaiharimoto.neue.arrangementWords(now), color = if (groupsOn(state)) c.ink else c.ink45)
-        Micro("▾", color = c.ink70)
+            },
+            opens = true,
+            caption = "Arrange",
+        )
     }
 }
 
@@ -838,39 +893,12 @@ private fun arrange(state: DeckBuilderState, neue: NeueState, a: GroupArrangemen
 internal fun groupsOn(state: DeckBuilderState): Boolean = state.lens == Lens.ROLES || state.groupDraft != null
 
 
-/**
- * The foil on every card face, on or off: a boxed button the size of Groups
- * beside it, carrying a small card in the foil itself (`FoilGlyph`), whose light
- * follows the pointer over the button as a card's does.
- */
-@OptIn(ExperimentalComposeUiApi::class)
+/** The foil on every card face, on or off: the word `Foil`, as its neighbours (board `01-builder`). */
 @Composable
 private fun FoilToggle(neue: NeueState) {
-    val c = Mu.colors
     val on = neue.prefs.foil != Foils.OFF
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    var feel by remember { mutableStateOf<Offset?>(null) }
     Tip(if (on) "Foil off: plain card faces" else "Foil on: the holographic border on every card") {
-        Box(
-            Modifier
-                .size(28.dp)
-                .background(animatedColor(if (hovered) c.ink06 else Color.Transparent))
-                .border(1.dp, c.ink)
-                .hoverable(source)
-                .onPointer(PointerEventType.Move) { e ->
-                    val p = e.changes.first().position
-                    feel = Offset(p.x / size.width * 2f - 1f, p.y / size.height * 2f - 1f)
-                }
-                .onPointer(PointerEventType.Exit) { feel = null }
-                .cursorPointer(caption = if (on) "Foil off" else "Foil on")
-                .muClickable(interactionSource = source) {
-                    neue.update { it.copy(foil = if (on) Foils.OFF else Foils.HOLO) }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            FoilGlyph(on, feel, ink = c.ink, paper = c.paper, modifier = Modifier.size(12.dp, 17.dp))
-        }
+        BoxToggle("Foil", on) { neue.update { it.copy(foil = if (on) Foils.OFF else Foils.HOLO) } }
     }
 }
 
@@ -893,25 +921,13 @@ private fun rememberRing(state: DeckBuilderState): androidx.compose.runtime.Stat
     return ring
 }
 
-/** A boxed button that stays pressed: ink when on, a ruled box when off. */
+/**
+ * A word that stays on (NEUE-UI §6.5, board `01-builder`: `Groups  Foil  Extra  Side`): Medium ink when on, quiet when off,
+ * its Medium width kept either way. It was a boxed button, ink when on.
+ */
 @Composable
 private fun BoxToggle(label: String, on: Boolean, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    Box(
-        Modifier
-            .height(28.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .border(1.dp, c.ink)
-            .hoverable(source)
-            .cursorPointer(showsWords = true)
-            .muClickable(interactionSource = source, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Micro(label, color = if (on) c.paper else c.ink)
-    }
+    Toggle(on, { onClick() }, name = label, bar = true)
 }
 
 @Composable
@@ -944,7 +960,7 @@ private fun DeckSectionPane(
     onGrid: (Rect) -> Unit,
 ) {
     val nameTab = nameTab()
-    val c = Mu.colors
+    val c = Nu.colors
     val density = LocalDensity.current
     val zen = LocalZen.current
     val ids = state.deck[section]
@@ -955,11 +971,14 @@ private fun DeckSectionPane(
     val aimed = section == DeckSection.SIDE && neue.touchFirst && neue.prefs.poolToSide
     // A section's taps are counted together (rec 11): a double-tap that drifts is still the first card's.
     val taps = rememberTapSurface(repeats = false, key = section)
+    // How each finger's tap on the section was counted, in the trace the tablet's walk keeps (2026-12-08).
+    taps.trace = { neue.noteAction("$section $it") }
     val labelRoom = if (pieces.pieces > 1) with(density) { nameTab.toPx() } else 0f
     val placer = PiecePlacer(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, gapY = gapYPx)
     // Room for every group's name twice over: zen measures them on every frame it floats.
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val tabStyle = MuType.micro(LocalMuFonts.current).copy(fontSize = 10.sp)
+    // A group's name on its tab in Label, as it was written (board `22-play-marks`: never capitals); the tab is its line high.
+    val tabStyle = NuType.label(LocalNuFonts.current)
     // Kept while nothing it is placed from changes (the red team, 2026-10): every recomposition built it afresh.
     val restPlaces = remember(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, gapYPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, ids.size) {
         List(ids.size) { placer.rest(it) }
@@ -1084,7 +1103,7 @@ private fun DeckSectionPane(
                         publish()
                     }
                     // The side deck the pool adds to on a tablet is ringed, as its name was inverted (rec 17).
-                    .let { if (hover?.accepted == true) it.border(1.dp, c.ink) else if (aimed) it.border(1.dp, c.ink45) else it },
+                    .landingRing(accepted = hover?.accepted == true, aimed = aimed, ink = c.ink, quiet = c.quiet),
             ) {
                 // Zen: every card's shadow on the table, under all of them.
                 Canvas(Modifier.matchParentSize()) {
@@ -1171,6 +1190,10 @@ private fun DeckSectionPane(
                     }
                 }
 
+                // Behind the cards, the gaps between them: a finger's second tap that drifts there is still the first
+                // card's double-tap (the section's taps, `gapTaps`). Drawing up a group, each tap is its own card's.
+                if (state.groupDraft == null) Box(Modifier.matchParentSize().gapTaps(taps) { neue.noteAction(it) })
+
                 // Each card keyed by its passcode and which copy it is (1.0.92), so what a card
                 // remembers (its press, its art, its glide) stays with it when the deck is edited.
                 val copyOf = remember(ids) { copyNumbers(ids) }
@@ -1195,18 +1218,19 @@ private fun DeckSectionPane(
                         by in ids.indices -> restPlaces[by] + Offset(if (after) fit.cardWidth else 0f, 0f)
                         else -> restPlaces[ids.size - 1] + Offset(fit.cardWidth, 0f)
                     }
-                    Box(
+                    DropBar(
                         Modifier
                             .offset { IntOffset((mark.x - 1.dp.toPx()).roundToInt(), mark.y.roundToInt()) }
-                            .size(2.dp, cardH)
-                            .background(c.ink),
+                            .size(2.dp, cardH),
+                        c.ink,
                     )
                 }
 
                 if (ids.isEmpty()) {
                     Box(Modifier.fillMaxSize().zenQuiet(), contentAlignment = Alignment.Center) {
-                        Help(
-                            DeskWords.emptySection(
+                        Words(
+                            quiet = true,
+                            text = DeskWords.emptySection(
                                 touch = LocalTouchFirst.current,
                                 quickAddLandsHere = (section == DeckSection.SIDE) == neue.prefs.poolToSide,
                             ),
@@ -1215,7 +1239,7 @@ private fun DeckSectionPane(
                 }
             }
         }
-        HRule(Modifier.zenQuiet(), color = c.ink)
+        // No rule under a section (RULE is 0): the gap round it sets it apart.
     }
 }
 
@@ -1251,7 +1275,6 @@ private fun DeckCardSlot(
     taps: TapSurface,
     scrolls: Boolean,
 ) {
-    val c = Mu.colors
     val density = LocalDensity.current
     val zen = LocalZen.current
     val card = state.index.byId(id)
@@ -1267,7 +1290,7 @@ private fun DeckCardSlot(
     val zenKey = ZenArrangement.key(section.ordinal, position)
         val glide = remember(section) { Animatable(drawnAt, Offset.VectorConverter) }
     LaunchedEffect(drawnAt, gliding) {
-        if (gliding) glide.animateTo(drawnAt, tween(MuMotion.BASE, easing = MuMotion.ease)) else glide.snapTo(drawnAt)
+        if (gliding) glide.animateTo(drawnAt, tween(NuMotion.BASE, easing = NuMotion.ease)) else glide.snapTo(drawnAt)
     }
     Box(
         Modifier
@@ -1281,6 +1304,10 @@ private fun DeckCardSlot(
                 val y = if (d > 0f) round(placer.value.y(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.y).toInt() } ?: t
                 IntOffset(x + o.x.roundToInt(), y + o.y.roundToInt())
             }
+            // A card is drawn at its own shape whatever room the column gives it (kai, 2026-12-08: the side deck's cards
+            // were pressed nearly square when the sections drew 36 dp more than the fitter counted, since the last section
+            // took what was left). Short of room it runs past its pane, which `DeckAspectTest` refuses, never squashed.
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
             .size(with(density) { (r - l).toDp() }, with(density) { (b - t).toDp() })
             // A selected card over its neighbours, so its frame is seen whole (1.0.41).
             // Read as the card is placed: the bump crossing a card, or zen's layers
@@ -1293,11 +1320,9 @@ private fun DeckCardSlot(
             .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
     ) {
         if (card == null) {
-            Box(Modifier.fillMaxSize().background(c.ink06)) {
-                Hatch(Modifier.fillMaxSize(), color = c.ink25)
-                Box(Modifier.align(Alignment.Center).background(c.paper).padding(2.dp)) {
-                    Mono(id.value.toString(), color = c.ink, size = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp))
-                }
+            // A card the pool cannot draw keeps its place and its passcode, quiet: no grey box, no hatch (NEUE-UI §1).
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Label(id.value.toString(), quiet = true)
             }
         } else {
             val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
@@ -1348,7 +1373,8 @@ private fun DeckCardSlot(
             // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
             // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
             if (ring.value?.let { it.section == section && it.position == position } == true) {
-                Box(Modifier.fillMaxSize().border(2.dp, c.ink))
+                // The selected card's line (NEUE-UI §12, `CardMarks`), where a ring inside the card was.
+                Box(Modifier.fillMaxSize().selectedLine(true))
             }
         }
     }
@@ -1395,3 +1421,9 @@ private class PaneLayout {
     var restOrigin: Offset? = null
 }
 
+/** How many bands the main deck stands in with groups on: each carries a name line (LAYOUT.md §5). */
+/** The name lines over a section's pieces: one over each band of the main deck (LAYOUT.md §5), one over a plain deck's pieces, none over one piece. */
+private fun nameLines(pieces: PieceLayout, section: DeckSection, bands: BandLayout?): Int =
+    if (pieces.pieces <= 1) 0 else if (section == DeckSection.MAIN) bandCount(bands) else 1
+
+private fun bandCount(bands: BandLayout?): Int = bands?.blocks?.map { it.band }?.distinct()?.size?.coerceAtLeast(1) ?: 1

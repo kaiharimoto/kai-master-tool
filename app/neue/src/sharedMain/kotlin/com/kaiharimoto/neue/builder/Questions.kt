@@ -1,13 +1,24 @@
 package com.kaiharimoto.neue.builder
 
-import androidx.compose.foundation.border
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.theme.NuGrid
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -24,21 +35,7 @@ import com.kaiharimoto.mastertool.core.world.Goals
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
 import kotlin.math.roundToInt
 
 /*
@@ -85,8 +82,7 @@ private class Since {
 
 /** The questions over the groups: each going first and second, what the last step did to it, and a new one. */
 @Composable
-internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState) {
-    val c = Mu.colors
+internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState, trailing: (@Composable () -> Unit)? = null) {
     val odds = remember(state.deck, state.groups, state.goals, state.index) { goalOdds(state) }
     val since = remember { Since() }
     if (since.deck !== state.deck) {
@@ -94,89 +90,103 @@ internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState) {
         since.now = odds.associate { it.first.id to it.second }
         since.deck = state.deck
     }
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    // Board `01-builder`: `Questions  1st 2nd`, each question a line of its name and its two figures (the step its last
+    // edit moved it beside them, quiet), then `New question…`. No box round a question: a press on it opens it.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Questions", Modifier.weight(1f), color = c.ink70)
-            if (odds.isNotEmpty()) Micro("1st · 2nd", color = c.ink45)
+            Label("Questions", Modifier.weight(1f))
+            if (odds.isNotEmpty()) {
+                Label("1st", Modifier.width(QUESTION_FIGURE), quiet = true, align = TextAlign.End)
+                Label("2nd", Modifier.width(QUESTION_FIGURE), quiet = true, align = TextAlign.End)
+            }
+            // The side column's own Hide, at the end of its first line (LAYOUT.md §3).
+            trailing?.invoke()
         }
         if (odds.isEmpty()) {
-            Small("Ask what an opening hand must hold — a starter and a hand trap, no more than one brick — and it is counted on every edit.", color = c.ink45)
+            Words("Ask what an opening hand must hold — a starter and a hand trap, no more than one brick — and it is counted on every edit.", quiet = true)
         }
         odds.forEach { (goal, o) ->
             key(goal.id) {
                 Row(
-                    Modifier.fillMaxWidth().border(1.dp, c.ink25).cursorPointer(caption = "Edit").muClickable { state.openGoal(goal.id) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = NuGrid.line).cursorPointer(caption = "Edit", showsWords = true).muClickable { state.openGoal(goal.id) },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.unit),
                 ) {
-                    RowText(goal.name.ifBlank { "A question" }, Modifier.weight(1f), color = c.ink, maxLines = 1)
+                    Words(goal.name.ifBlank { "A question" }, Modifier.weight(1f), maxLines = 1)
                     if (o == null) {
-                        Mono("--", color = c.ink45)
+                        Words("–", Modifier.width(QUESTION_FIGURE * 2), quiet = true, align = TextAlign.End)
                     } else {
                         val step = moved(o.first, since.before[goal.id]?.first)
-                        if (step.isNotEmpty()) Mono(step, color = c.ink70)
-                        Mono(pair(o), color = c.ink)
+                        if (step.isNotEmpty()) Label(step, quiet = true)
+                        Words(pctBare(o.first), Modifier.width(QUESTION_FIGURE), maxLines = 1, align = TextAlign.End)
+                        Words(pctBare(o.second), Modifier.width(QUESTION_FIGURE), maxLines = 1, align = TextAlign.End)
                     }
                 }
             }
         }
-        MuButton("New question", { state.newGoal() }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Plus, modifier = Modifier.fillMaxWidth())
+        Action("New question", { state.newGoal() }, opens = true)
     }
 }
+
+/** A figure's column under `1st` and `2nd`, as the Groups panel's. */
+private val QUESTION_FIGURE = 32.dp
 
 /** The goal open in the editor: its name, an ask per group, a condition, and what it comes out at as it is written. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GoalDialog(state: DeckBuilderState) {
     val goal = state.editingGoal ?: return
-    val c = Mu.colors
     val stored = state.goals.byId(goal.id) != null
     val problem = remember(goal, state.deck, state.groups) { GoalCount.problem(goal, state.deck.main, state.groups, state::nameOf) }
     val odds = remember(goal, state.deck, state.groups) { if (problem == null) runCatching { GoalCount.odds(goal, state.deck.main, state.groups, state::nameOf) }.getOrNull() else null }
-    MuDialog(
+    NuDialog(
         if (stored) "Edit the question" else "A new question",
         { state.cancelGoal() },
         width = 560.dp,
         description = "What an opening hand must hold, counted exactly over the Main Deck going first (five cards) and going second (six).",
         footer = {
-            MuButton("Save", { state.saveGoal() }, variant = BtnVariant.PRIMARY, enabled = !goal.isEmpty && problem == null, reason = problem ?: "Ask something of a group, or write a condition")
-            if (stored) MuButton("Delete", { state.deleteGoal() }, variant = BtnVariant.SUBTLE, icon = Icons.Trash)
-            MuButton("Cancel", { state.cancelGoal() }, variant = BtnVariant.GHOST)
+            if (stored) Action("Delete the question", { state.deleteGoal() })
+            Action("Cancel", { state.cancelGoal() })
+            Action("Save the question", { state.saveGoal() }, primary = true, enabled = !goal.isEmpty && problem == null, reason = problem ?: "Ask something of a group, or write a condition")
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuInput(goal.name, state::setGoalName, Modifier.fillMaxWidth(), placeholder = "Name it: “Opens”, “No brick”")
+        // Board `04-dialog`: a form, its parts a line apart; each group's ask a choice in its row (§6.5 A).
+        Form {
+            Field(goal.name, state::setGoalName, Modifier.fillMaxWidth(), label = "Name", placeholder = "“Opens”, “No brick”")
             val groups = state.groups.ordered()
             if (groups.isNotEmpty()) {
-                Micro("Each group", color = c.ink45)
-                (groups.map { it.id to it.name } + (HandGoal.UNGROUPED to GoalCount.UNGROUPED)).forEach { (id, name) ->
-                    key(id) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RowText(name, Modifier.weight(1f), color = c.ink)
-                            Segmented(goal.ask(id), Ask.entries, { it.label }, { state.setGoalAsk(id, it) }, small = true)
+                Labelled("Each group") {
+                    (groups.map { it.id to it.name } + (HandGoal.UNGROUPED to GoalCount.UNGROUPED)).forEach { (id, name) ->
+                        key(id) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Words(name, Modifier.weight(1f), maxLines = 1)
+                                Choice.row(goal.ask(id), Ask.entries, { it.label }, { state.setGoalAsk(id, it) })
+                            }
                         }
                     }
                 }
             }
-            Micro("Or a condition, for overlap, or and at most", color = c.ink45)
-            MuInput(goal.condition, state::setGoalCondition, Modifier.fillMaxWidth(), placeholder = Goals.EXAMPLE, mono = true)
-            if (groups.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    groups.forEach { g ->
-                        key(g.id) {
-                            Tag(g.name, false, {
-                                val clause = "\"${g.name}\">=1"
-                                state.setGoalCondition(if (goal.condition.isBlank()) clause else "${goal.condition.trimEnd()} & $clause")
-                            }, caption = "Add")
+            Column {
+                Field(goal.condition, state::setGoalCondition, Modifier.fillMaxWidth(), label = "Or a condition, for overlap, or and at most", placeholder = Goals.EXAMPLE)
+                if (groups.isNotEmpty()) {
+                    // Each group's name adds it to the condition, the first flush with the field above.
+                    FlowRow(Modifier.flushStart()) {
+                        groups.forEach { g ->
+                            key(g.id) {
+                                Action(g.name, {
+                                    val clause = "\"${g.name}\">=1"
+                                    state.setGoalCondition(if (goal.condition.isBlank()) clause else "${goal.condition.trimEnd()} & $clause")
+                                }, caption = "Add")
+                            }
                         }
                     }
+                    Words("A group's name adds it; write | for or, <=1 for at most, a card by its name, any(a, b)>=1 for either.", quiet = true)
                 }
-                Help("A chip adds its group; write | for or, <=1 for at most, a card by its name, any(a, b)>=1 for either.", color = c.ink45)
             }
             when {
-                problem != null -> Small(problem, color = c.ink)
-                odds != null && !goal.isEmpty -> RowText("${pctFull(odds.first)} going first · ${pctFull(odds.second)} going second", color = c.ink)
-                else -> Small("Ask something to see what it comes out at.", color = c.ink45)
+                problem != null -> Words(problem)
+                odds != null && !goal.isEmpty -> Words("${pctFull(odds.first)} going first · ${pctFull(odds.second)} going second", medium = true)
+                else -> Words("Ask something to see what it comes out at.", quiet = true)
             }
         }
     }
@@ -190,7 +200,6 @@ private fun pctFull(p: Double): String = "${Math.round(p * 1000) / 10.0} %"
  */
 @Composable
 internal fun InThisDeck(card: Card, state: DeckBuilderState) {
-    val c = Mu.colors
     if (card.requiredSection() != DeckSection.MAIN || state.goals.isEmpty) return
     // The copy the deck holds, by whichever printing it holds it as.
     val id = state.deck.main.lastOrNull { it in card.passcodes } ?: card.id
@@ -200,22 +209,22 @@ internal fun InThisDeck(card: Card, state: DeckBuilderState) {
     if (rows.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Questions", Modifier.weight(1f))
-            Micro("−1", Modifier.width(56.dp), color = c.ink45)
-            Micro("Now", Modifier.width(56.dp), color = c.ink45)
-            Micro("+1", Modifier.width(56.dp), color = c.ink45)
+            Label("Questions", Modifier.weight(1f))
+            Label("−1", Modifier.width(56.dp), quiet = true)
+            Label("Now", Modifier.width(56.dp), quiet = true)
+            Label("+1", Modifier.width(56.dp), quiet = true)
         }
         rows.forEach { (goal, s) ->
             key(goal.id) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RowText(goal.name.ifBlank { "A question" }, Modifier.weight(1f), color = c.ink, maxLines = 1)
-                    Mono(s.less?.let(::pair) ?: "", Modifier.width(56.dp), color = c.ink70)
-                    Mono(pair(s.now), Modifier.width(56.dp), color = c.ink)
-                    Mono(s.more?.let(::pair) ?: "", Modifier.width(56.dp), color = c.ink70)
+                    Words(goal.name.ifBlank { "A question" }, Modifier.weight(1f), maxLines = 1)
+                    Words(s.less?.let(::pair) ?: "", Modifier.width(56.dp), maxLines = 1)
+                    Words(pair(s.now), Modifier.width(56.dp), maxLines = 1)
+                    Words(s.more?.let(::pair) ?: "", Modifier.width(56.dp), maxLines = 1)
                 }
             }
         }
-        Help("Going first · going second, in a Main Deck of ${state.deck.main.size}; −1 and +1 change its size, as the stepper does.", color = c.ink45)
+        Words("Going first · going second, in a Main Deck of ${state.deck.main.size}; −1 and +1 change its size, as the stepper does.", quiet = true)
     }
 }
 

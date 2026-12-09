@@ -17,15 +17,13 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.operator.OperatorCall
 import com.kaiharimoto.mastertool.core.operator.OperatorDoor
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.Mu
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,7 +35,6 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: String, onToggle: (() -> Unit)?, control: @Composable () -> Unit) -> Unit) {
-    val c = Mu.colors
     val p = op.prefs
     LaunchedEffect(Unit) { op.load() }
 
@@ -49,8 +46,9 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         toggle,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuSwitch(p.on, { toggle() })
-            Small(op.problem ?: if (op.running) "On at ${op.address}" else "Off", color = if (op.problem != null) c.ink else c.ink70)
+            Toggle(p.on, { toggle() }, name = "Let Claude work in this app")
+            // What is wrong in Medium, the state quiet (§6.5).
+            Words(op.problem ?: if (op.running) "On at ${op.address}" else "Off", medium = op.problem != null, quiet = op.problem == null)
         }
     }
 
@@ -64,8 +62,8 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
             keepToggle,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuSwitch(p.keepRunning, { keepToggle() })
-                Small(op.keepProblem ?: if (p.keepRunning) "Registered" else "Off", color = if (op.keepProblem != null) c.ink else c.ink70)
+                Toggle(p.keepRunning, { keepToggle() }, name = "Keep Neue running")
+                Words(op.keepProblem ?: if (p.keepRunning) "Registered" else "Off", medium = op.keepProblem != null, quiet = op.keepProblem == null)
             }
         }
     }
@@ -78,10 +76,10 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mono(OperatorDoor.localUrl(p.port), color = c.ink)
-            MuInput(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 64.dp, max = 88.dp), placeholder = "47617", mono = true, dense = true,
+            Words(OperatorDoor.localUrl(p.port), maxLines = 1)
+            Field(port, { port = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 64.dp, max = 88.dp), placeholder = "47617", dense = true,
                 onSubmit = keepPort, onFocusChange = { if (!it) keepPort() })
-            MuButton("Copy", { Platform.copy(op.address) }, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            Action("Copy", { Platform.copy(op.address) })
         }
     }
 
@@ -92,9 +90,9 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mono(op.token?.let { "••••••••" + it.takeLast(4) } ?: "None yet", color = c.ink70)
-            MuButton("Copy", { op.loadToken()?.let { Platform.copy(it) } }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
-            MuButton("Regenerate", op::regenerate, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            Words(op.token?.let { "••••••••" + it.takeLast(4) } ?: "None yet", maxLines = 1)
+            Action("Copy", { op.loadToken()?.let { Platform.copy(it) } })
+            Action("Regenerate", op::regenerate)
         }
     }
 
@@ -103,7 +101,7 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         "Paste in a terminal on this computer, then start a new Claude Code session: ${OperatorDoor.addCommand(p.port, "<token>")}",
         null,
     ) {
-        MuButton("Copy the line", { Platform.copy(op.command) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+        Action("Copy the line", { Platform.copy(op.command) }, Modifier.flushStart())
     }
 
     val doorToggle = { op.update { it.copy(door = !it.door) } }
@@ -115,8 +113,8 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         doorToggle,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuSwitch(p.door, { doorToggle() })
-            Small(if (p.door) "Open to the tunnel" else "Closed", color = c.ink70)
+            Toggle(p.door, { doorToggle() }, name = "Through your door")
+            Words(if (p.door) "Open to the tunnel" else "Closed", quiet = true)
         }
     }
 
@@ -128,7 +126,7 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
             "desk, your domain, and the Service URL http://localhost:${p.port}. Type the whole name here: desk.labrynth.info.",
         null,
     ) {
-        MuInput(host, { host = it.take(200) }, Modifier.widthIn(min = 200.dp, max = 300.dp), placeholder = "desk.labrynth.info", mono = true, dense = true,
+        Field(host, { host = it.take(200) }, Modifier.widthIn(min = 200.dp, max = 300.dp), placeholder = "desk.labrynth.info", dense = true,
             onSubmit = keepHost, onFocusChange = { if (!it) keepHost() })
     }
 
@@ -138,7 +136,7 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         "Through the door, only calls from Anthropic's range for connectors (${OperatorDoor.CLAUDE_RANGE}) are let in. Leave it on.",
         onlyToggle,
     ) {
-        MuSwitch(p.onlyClaude, { onlyToggle() })
+        Toggle(p.onlyClaude, { onlyToggle() }, name = "Only Claude's servers")
     }
 
     val check = op.check
@@ -152,9 +150,13 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MuButton(if (op.checking) "Testing…" else "Test", op::test, variant = BtnVariant.SUBTLE, size = BtnSize.SM,
-                enabled = !op.checking && p.hostname.isNotBlank(), reason = if (p.hostname.isBlank()) "Type the hostname first" else null)
-            check?.let { Mono(when (it.verdict) { LoungeProbe.Verdict.OK -> "✓ Reached"; LoungeProbe.Verdict.WARN -> "? Unsure"; LoungeProbe.Verdict.FAIL -> "✕ Not reached" }, color = c.ink) }
+            if (op.checking) Working("Testing…")
+            else Action("Test", op::test, enabled = p.hostname.isNotBlank(), reason = "Type the hostname first")
+            // The verdict in words, Medium when it failed: the family has no tick or cross.
+            check?.let {
+                Words(when (it.verdict) { LoungeProbe.Verdict.OK -> "Reached"; LoungeProbe.Verdict.WARN -> "Unsure"; LoungeProbe.Verdict.FAIL -> "Not reached" },
+                    medium = it.verdict == LoungeProbe.Verdict.FAIL)
+            }
         }
     }
 
@@ -165,7 +167,7 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
             "request headers, Authorization with the value Bearer and the token. Then start a new chat: connectors are read when a chat begins.",
         null,
     ) {
-        if (connector != null) MuButton("Copy the address", { Platform.copy(connector) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM)
+        if (connector != null) Action("Copy the address", { Platform.copy(connector) }, Modifier.flushStart())
     }
 
     row(
@@ -175,8 +177,9 @@ fun OperatorSection(op: OperatorCenter, row: @Composable (label: String, help: S
         null,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (op.calls.isEmpty()) Small("Nothing yet.", color = c.ink70)
-            op.calls.take(OperatorCenter.KEEP).forEach { Mono(callLine(it), color = if (it.ok) c.ink70 else c.ink) }
+            if (op.calls.isEmpty()) Words("Nothing yet.", quiet = true)
+            // A refused or failed call in Medium.
+            op.calls.take(OperatorCenter.KEEP).forEach { Words(callLine(it), medium = !it.ok, maxLines = 2) }
         }
     }
 }
@@ -186,4 +189,4 @@ private val STAMP = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneI
 /** One call in a line: when, which door, the tool, how it went. */
 fun callLine(call: OperatorCall): String =
     "${STAMP.format(Instant.ofEpochMilli(call.at))}  ${call.door}  ${call.tool}${if (call.input.isNotBlank()) " (${call.input.take(60)})" else ""}  " +
-        (if (call.ok) "ok ${call.ms} ms" else "✕ ${call.why.take(60)}")
+        (if (call.ok) "ok ${call.ms} ms" else "failed: ${call.why.take(60)}")

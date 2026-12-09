@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.duel
 
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -31,30 +28,18 @@ import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.DuelGame
-import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.ai.ComboRecorder
-import com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers
 import com.kaiharimoto.mastertool.core.duel.ai.Secrets
 import com.kaiharimoto.mastertool.core.duel.net.Line
-import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.flushStart
 
 /**
  * The duel's log and its chat — and, from 1.0.80, Ai's (kai: "it feels redundant to have basically two
@@ -68,7 +53,6 @@ import com.kaiharimoto.neue.theme.MuType
  */
 @Composable
 fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifier: Modifier = Modifier, head: @Composable () -> Unit = {}) {
-    val c = Mu.colors
     val ai = h.ai
     val refused = duels.refused()
     val remote = duels.remoteLines
@@ -124,27 +108,17 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // The message box rises over a soft keyboard rather than under it (2026-10, the red team); a desk has none to rise over.
     Column(modifier.imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Micro("Log", color = c.ink70)
-            Mono("${if (guest) remote.size else game.cursor - game.floor}", Modifier.weight(1f), color = c.ink45)
+            // 07-duel: "Log 23", then its words that stay on (Thinking) and its verbs, no boxes.
+            Label("Log")
+            Label("${if (guest) remote.size else game.cursor - game.floor}", Modifier.weight(1f), quiet = true)
             if (seated) {
-                Box(
-                    Modifier.border(1.dp, if (thinking) c.ink else c.ink25).background(if (thinking) c.ink else c.paper)
-                        .cursorPointer(caption = if (thinking) "Hide its thinking" else "Show its thinking")
-                        .muClickable { h.updateDuelPrefs { it.copy(aiThinking = !thinking) } }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                ) { Micro("Thinking", color = if (thinking) c.paper else c.ink70) }
+                Action("Thinking", { h.updateDuelPrefs { it.copy(aiThinking = !thinking) } }, toggled = thinking, caption = if (thinking) "Hide its thinking" else "Show its thinking")
             }
             if (talk != null && !live && !own) {
-                Box(
-                    Modifier.border(1.dp, c.ink25).background(c.paper)
-                        .cursorPointer(caption = "Start a new conversation with ${ai?.name}")
-                        .muClickable { duels.newTopic() }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                ) { Micro("New topic", color = c.ink70) }
+                Action("New topic", { duels.newTopic() }, caption = "Start a new conversation with ${ai?.name}")
             }
             head()
         }
-        HRule()
         TurnTally(duels, game, viewer)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list) {
             // A match over: its result is the log's last line, in ink at weight 500, kept after the bar is closed.
@@ -154,11 +128,12 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
             if (ai != null && live && thinking) items(ai.activity) { (text, isError) -> Box(Modifier.padding(horizontal = 12.dp)) { ai.Activity(text, isError) } }
             if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.once(ai.streaming).text, live = true) } }
         }
-        HRule()
+        // Space where a rule stood (NEUE-UI §6.13).
+        Space(height = 8.dp)
         if (duels.logPick.isNotEmpty() && !guest && !watching) PickBar(h, duels, game)
         if (seated && !guest && duels.replay == null) ai?.Cues(game, talk != null)
-        if (ai == null) h.aiHint?.let { Small(it, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp), color = Mu.colors.ink45) }
-        if (!watching) MuInput(
+        if (ai == null) h.aiHint?.let { Words(it, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp), quiet = true) }
+        if (!watching) Field(
             duels.chat,
             { duels.chat = it },
             Modifier.fillMaxWidth().padding(8.dp),
@@ -202,29 +177,21 @@ private fun submit(h: TableHost, duels: Duels, text: String, seated: Boolean) {
 
 @Composable
 private fun LogRow(h: TableHost, duels: Duels, line: LogLine, opened: MutableMap<String, Boolean>, strong: Boolean = false) {
-    val c = Mu.colors
     when (line) {
-        is LogLine.Turn -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Micro(line.text, color = c.ink)
-            Box(Modifier.weight(1f).padding(start = 8.dp)) { HRule() }
-        }
-        is LogLine.Said -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)) {
-            Box(Modifier.background(c.ink06).padding(horizontal = 6.dp, vertical = 3.dp)) { Small(line.text, color = c.ink) }
-        }
+        // A turn's head in Label, with doubled space above it where a rule stood (07-duel).
+        is LogLine.Turn -> Label(line.text, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 2.dp))
+        is LogLine.Said -> Words(line.text, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp))
         is LogLine.Done -> {
+            // The person's own moves in ink, the other seat's quiet (07-duel); a picked line in Medium, as a chosen entry is.
             val picked = line.i != null && line.i in duels.logPick
-            val m = Modifier.fillMaxWidth().then(if (picked) Modifier.background(c.ink06) else Modifier)
+            val m = Modifier.fillMaxWidth()
                 .then(if (line.i != null) Modifier.cursorPointer(caption = if (picked) "Unpick" else "Pick").muClickable { duels.pickLine(line.i) } else Modifier)
                 .padding(horizontal = 12.dp, vertical = 2.dp)
-            if (line.struck) Small("${line.text} — no longer fits", m, color = c.ink45)
-            else Small(line.text, m, color = if (line.mine) c.ink else c.ink70)
+            if (line.struck) Words("${line.text}, no longer fits", m, medium = picked, quiet = true)
+            else Words(line.text, m, medium = picked, quiet = !line.mine && !picked)
         }
-        is LogLine.Noted -> Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-            Box(Modifier.border(1.dp, c.ink).padding(horizontal = 6.dp, vertical = 3.dp)) {
-                if (strong) MuText(line.text, style = MuType.small(LocalMuFonts.current).copy(fontWeight = FontWeight.Medium), color = c.ink)
-                else Small(line.text, color = c.ink)
-            }
-        }
+        // A note the table makes (a match's result, a ruling asked): in Medium, the one that matters, no box.
+        is LogLine.Noted -> Words(line.text, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), medium = true)
         is LogLine.AiSays -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) { h.ai?.Reply(line.text, live = false) }
         is LogLine.AiThought -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) { h.ai?.Reasoning(line.text, live = false, opened) }
         is LogLine.AiDid -> Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { h.ai?.Activity(line.text, line.isError) }
@@ -238,19 +205,18 @@ private fun LogRow(h: TableHost, duels: Duels, line: LogLine, opened: MutableMap
  */
 @Composable
 private fun PickBar(h: TableHost, duels: Duels, game: DuelGame) {
-    val c = Mu.colors
     val picks = duels.logPick.sorted()
-    Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (duels.insertAfter != null) Small("Your next move goes in after line ${duels.insertAfter!! - 1}.", color = c.ink)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp)) {
+        if (duels.insertAfter != null) Words("Your next move goes in after line ${duels.insertAfter!! - 1}.")
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
             if (picks.size == 1) {
-                MuButton(if (duels.insertAfter == null) "Insert here" else "Insert at the end", {
+                Action(if (duels.insertAfter == null) "Insert here" else "Insert at the end", {
                     duels.insertAfter = if (duels.insertAfter == null) picks[0] + 1 else null
-                }, size = BtnSize.SM)
+                })
             }
-            MuButton("Save as combo", { saveSpan(h, duels, game, picks.first(), picks.last()) }, size = BtnSize.SM)
+            Action("Save as combo", { saveSpan(h, duels, game, picks.first(), picks.last()) })
             Box(Modifier.weight(1f))
-            MuButton("Clear", { duels.logPick = emptyList(); duels.insertAfter = null }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            Action("Clear", { duels.logPick = emptyList(); duels.insertAfter = null })
         }
     }
 }

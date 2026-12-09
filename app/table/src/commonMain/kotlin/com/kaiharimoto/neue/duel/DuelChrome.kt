@@ -1,16 +1,10 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,7 +12,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,8 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
@@ -53,29 +51,25 @@ import com.kaiharimoto.mastertool.core.layout.DuelFrames
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.layout.PhaseBox
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.IconButton
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.Micro
-import androidx.compose.ui.text.style.TextAlign
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.RequestFocusOnce
-import com.kaiharimoto.neue.kit.RowText
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.actionWords
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.keepsPresses
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
 
 /** The short names on the phase strip, as players say them. */
 private val PHASE_SHORT = mapOf(
@@ -90,17 +84,27 @@ private val PHASE_SHORT = mapOf(
  */
 @Composable
 fun ScoreColumn(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
-    val c = Mu.colors
     // Watching Ai vs Ai the life points are read, never changed (the design review, finding 1): no pad, no pointer.
     val watching = duels.spectating
     l.score.forEach { (seat, slot) ->
         val st = s.seats[seat]
         val turn = s.active == seat
-        val ink = if (turn) c.paper else c.ink
         val top = seat != l.bottom
+        // Neue UI (07-duel): no box. The seat's name in Label, in ink on its turn and quiet off it; the life points in Title;
+        // what the seat is doing under them in Label quiet. Words start at the column's edge, as the board sets them.
+        val mark = when {
+            s.conceded == seat -> "Conceded"
+            seat in s.thinking -> "Thinking"
+            l.farHandFolded && top -> "Hand ${st.hand.size}"
+            else -> null
+        }
+        // The board's three lines (name, life points, mark) want 60: a shorter block grows past its slot away from the table's
+        // middle — the far seat's upward, the near seat's downward — so the turn and the phases between keep their places.
+        val need = if (mark != null) SCORE_LINES else SCORE_TWO
+        val grow = (need - slot.height).coerceAtLeast(0f)
+        val y = if (top) slot.top - grow else slot.top
         Column(
-            Modifier.zIndex(30f).offset(slot.left.dp, slot.top.dp).size(slot.width.dp, slot.height.dp)
-                .background(if (turn) c.ink else c.paper).border(1.dp, if (turn) c.ink else c.ink25)
+            Modifier.zIndex(30f).offset(slot.left.dp, y.dp).size(slot.width.dp, (slot.height + grow).dp)
                 .then(
                     if (watching) Modifier
                     else Modifier.cursorPointer(caption = if (aimed(duels, s, seat)) "Attack directly" else "Change LP")
@@ -109,51 +113,44 @@ fun ScoreColumn(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
                             if (aimed(duels, s, seat)) duels.attack(null)
                             else { duels.attacking = null; duels.lpPad = if (duels.lpPad == seat) null else seat }
                         },
-                )
-                .padding(horizontal = 4.dp, vertical = 3.dp),
-            verticalArrangement = Arrangement.spacedBy(1.dp, if (top) Alignment.Top else Alignment.Bottom),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                ),
+            verticalArrangement = if (top) Arrangement.Top else Arrangement.Bottom,
         ) {
-            // Two lines when it must (the design review, finding 2): "Opus 5.5" is never cut to "OPUS…".
-            val name: @Composable () -> Unit = { Micro(DuelWords.seatName(s, seat), color = ink, size = 9.sp, maxLines = 2, align = TextAlign.Center) }
-            val marks: @Composable () -> Unit = {
-                when {
-                    s.conceded == seat -> Micro("Conceded", color = ink, size = 8.sp, maxLines = 1)
-                    seat in s.thinking -> Micro("Thinking", color = ink, size = 8.sp, maxLines = 1)
-                    l.farHandFolded && top -> Micro("Hand ${st.hand.size}", color = ink, size = 8.sp, maxLines = 1)
-                }
-            }
-            if (top) name()
-            Mono("${st.lp}", color = ink, size = if (slot.width >= 64f) 17.sp else 14.sp)
-            marks()
-            if (!top) name()
+            val name = DuelWords.seatName(s, seat)
+            // Two lines when it must and there is room (the design review, finding 2): "Opus 5.5" is never cut to "Opus…".
+            val head: @Composable () -> Unit = { Label(name, Modifier.unbounded(), quiet = !turn, maxLines = if (mark == null && grow == 0f) 2 else 1) }
+            val foot: @Composable () -> Unit = { if (mark != null) Label(mark, Modifier.unbounded(), quiet = true) }
+            if (top) head()
+            Title("${st.lp}", Modifier.unbounded())
+            if (top) foot() else { foot(); head() }
         }
     }
     // A short column folds the turn into the phase now (1.0.86).
     if (l.phasesCompact) return
     val t = l.turn
-    Row(
+    Box(
         Modifier.zIndex(30f).offset(t.left.dp, t.top.dp).size(t.width.dp, t.height.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Micro("Turn ", color = c.ink45, size = 9.sp)
-        Mono("${s.turn}", color = c.ink)
-    }
+        contentAlignment = Alignment.CenterStart,
+    ) { Label("Turn ${s.turn}", Modifier.unbounded()) }
 }
 
+/** Three lines of the score's block: a Label, the life points in Title and a Label; two without the mark. */
+private const val SCORE_LINES = 60f
+private const val SCORE_TWO = 44f
+
+/** Words that may stand a little past the column's edge rather than be cut ("Standby" in a 52 dp column). */
+private fun Modifier.unbounded(): Modifier = wrapContentWidth(Alignment.Start, unbounded = true)
+
 /**
- * The phases in the score column: the current one inverted, any of them a click away, End turn last.
- * Where the column is short (1.0.86, a phone lying down gave each phase about 12 dp), it holds the phase
- * now with the turn — its name opens every phase as a menu — one large Next phase, and End turn, each
- * at least a finger's height ([DuelLayout.phaseBoxes]).
+ * The phases in the score column, in words (07-duel): the phase now in Medium, the ones behind it quiet, the ones ahead in
+ * ink, any of them a press away, End turn last. Where the column is short (1.0.86, a phone lying down gave each phase about
+ * 12 dp), it holds the phase now with the turn — its name opens every phase as a menu — Next and the phase it goes to, and
+ * End turn, each at least a finger's height ([DuelLayout.phaseBoxes]).
  */
 @Composable
 fun PhaseStrip(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
-    val c = Mu.colors
-    // Watching Ai vs Ai the phases are the players' (the design review, finding 1): drawn at ink-45, no pointer, no press.
+    // Watching Ai vs Ai the phases are the players' (the design review, finding 1): quiet, no pointer, no press.
     val watching = duels.spectating
-    val ink = if (watching) c.ink45 else c.ink
     fun Modifier.acts(caption: String, onClick: () -> Unit): Modifier = if (watching) this else cursorPointer(caption = caption).muClickable(onClick = onClick)
     var menuAt by remember { mutableStateOf(Offset.Zero) }
     l.phaseBoxes().forEach { b ->
@@ -163,45 +160,32 @@ fun PhaseStrip(h: TableHost, duels: Duels, s: DuelState, l: DuelLayout) {
             PhaseBox.Kind.PHASE -> {
                 val p = b.phase ?: DuelPhase.DRAW
                 val on = s.phase == p
-                Box(
-                    place.background(if (on) ink else c.paper)
-                        .border(1.dp, if (on) ink else c.ink25)
-                        .acts(p.label) { if (!on) duels.goPhase(p) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Mono(PHASE_SHORT.getValue(p), color = if (on) c.paper else ink, size = 11.sp)
+                Box(place.acts(p.label) { if (!on) duels.goPhase(p) }, contentAlignment = Alignment.CenterStart) {
+                    Words(p.label, Modifier.unbounded(), medium = on, quiet = watching || (!on && p < s.phase), maxLines = 1)
                 }
             }
             PhaseBox.Kind.NOW -> Column(
-                place.background(ink).border(1.dp, ink)
-                    .onGloballyPositioned { menuAt = it.boundsInWindow().topLeft }
+                place.onGloballyPositioned { menuAt = it.boundsInWindow().topLeft }
                     .acts("${s.phase.label} Phase · every phase") { h.menu(MenuSpec(menuAt, phaseMenu(duels, s))) },
                 verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Micro("Turn ${s.turn}", color = c.paper, size = 8.sp, maxLines = 1)
-                Mono("${PHASE_SHORT.getValue(s.phase)} ▾", color = c.paper, size = 11.sp)
+                Label("Turn ${s.turn}", Modifier.unbounded(), quiet = true)
+                Words(actionWords(s.phase.label, opens = !watching), Modifier.unbounded(), medium = true, quiet = watching, maxLines = 1)
             }
             PhaseBox.Kind.NEXT -> {
                 // In the End Phase the next thing is the other player's turn.
                 val ends = s.phase == DuelPhase.END
                 val next = s.phase.next()
                 Column(
-                    place.background(c.paper).border(1.dp, if (watching) c.ink25 else c.ink)
-                        .acts(if (ends) "End turn" else "Next phase: ${next.label}") { if (ends) duels.goPhase(null, end = true) else duels.goPhase(next) },
+                    place.acts(if (ends) "End turn" else "Next phase: ${next.label}") { if (ends) duels.goPhase(null, end = true) else duels.goPhase(next) },
                     verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Micro(if (ends) "End" else "Next", color = ink, size = 9.sp, maxLines = 1)
-                    Mono(if (ends) "turn" else PHASE_SHORT.getValue(next), color = ink, size = 15.sp)
+                    Label(if (ends) "End" else "Next", Modifier.unbounded(), quiet = true)
+                    Words(if (ends) "turn" else next.label, Modifier.unbounded(), quiet = watching, maxLines = 1)
                 }
             }
-            PhaseBox.Kind.END -> Box(
-                place.border(1.dp, if (watching) c.ink25 else c.ink)
-                    .acts("End turn") { duels.goPhase(null, end = true) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Micro(if (s.solo) "Next" else "End", color = ink, size = 9.sp)
+            PhaseBox.Kind.END -> Box(place.acts("End turn") { duels.goPhase(null, end = true) }, contentAlignment = Alignment.CenterStart) {
+                Words(if (s.solo) "Next turn" else "End turn", Modifier.unbounded(), quiet = watching, maxLines = 1)
             }
         }
     }
@@ -231,28 +215,24 @@ private fun aimed(duels: Duels, s: DuelState, seat: Int): Boolean {
  */
 @Composable
 fun AttackBand(duels: Duels, s: DuelState, l: DuelLayout, attacker: Int) {
-    val c = Mu.colors
     val hand = l.pile(l.bottom, PileKind.HAND) ?: l.field
     val name = s.cards[attacker]?.let { duels.catalog.nameOf(it) } ?: return
     Row(
+        // Over the near hand on the ground held for it, with no edge (NEUE-UI §6.9): the words, then the way out.
         Modifier.zIndex(DuelFrames.Z_STRIP + 3f).offset(l.field.left.dp, hand.top.dp).width(l.field.width.dp)
-            .background(c.ink).padding(horizontal = 8.dp, vertical = 4.dp),
+            .holdOver().padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // A finger taps, and has no Esc to be told of (2026-10, the red team); its Cancel is a link's height.
+        // A finger taps, and has no Esc to be told of (2026-10, the red team); its Cancel is a line's height.
         val touch = LocalTouchFirst.current
-        Small(
-            if (touch) "Attacking with $name — tap a monster, or their life points for a direct attack"
-            else "Attacking with $name — click a monster, or their life points for a direct attack · Esc",
-            Modifier.weight(1f), color = c.paper, maxLines = 2,
+        Words(
+            if (touch) "Attacking with $name: tap a monster, or their life points for a direct attack"
+            else "Attacking with $name: click a monster, or their life points for a direct attack",
+            Modifier.weight(1f), maxLines = 2,
         )
-        Box(
-            Modifier.then(if (touch) Modifier.heightIn(min = TouchMetrics.LINK.dp) else Modifier)
-                .border(1.dp, c.paper).cursorPointer(caption = "Stop attacking").muClickable { duels.attacking = null }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center,
-        ) { Micro("Cancel", color = c.paper) }
+        if (!touch) Keys("Esc")
+        Action("Cancel", { duels.attacking = null }, caption = "Stop attacking")
     }
 }
 
@@ -263,7 +243,6 @@ fun AttackBand(duels: Duels, s: DuelState, l: DuelLayout, attacker: Int) {
  */
 @Composable
 fun BattleChip(h: TableHost, duels: Duels, game: DuelGame, l: DuelLayout) {
-    val c = Mu.colors
     val outcome = remember(game.cursor, game.entries.size, game.state) { DuelBattle.pending(game, duels.catalog) } ?: return
     var dismissed by remember(game.cursor) { mutableStateOf(false) }
     if (dismissed) return
@@ -273,21 +252,20 @@ fun BattleChip(h: TableHost, duels: Duels, game: DuelGame, l: DuelLayout) {
     val anchor = outcome.damaged?.let { l.score[it] } ?: l.turn
     val nearSeat = outcome.damaged == l.bottom
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val touch = LocalTouchFirst.current
     androidx.compose.ui.layout.Layout(
         content = {
-            Row(Modifier.width(BATTLE_CHIP_W.dp).background(c.paper).border(1.dp, c.ink)) {
+            // Held on the ground with no edge, beside the life points it changes: the outcome's words are the press, in
+            // Medium (the one to press); × lets it go.
+            Row(Modifier.width(BATTLE_CHIP_W.dp).holdOver(), verticalAlignment = Alignment.Top) {
                 Column(
-                    Modifier.weight(1f).background(c.ink)
+                    Modifier.weight(1f)
                         .cursorPointer(caption = "Apply battle")
                         .muClickable { duels.act(DuelBattle.actions(s, outcome), duels.bottom) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 ) {
-                    words.forEach { Small(it, color = c.paper, maxLines = 2) }
+                    words.forEach { Words(it, medium = true, maxLines = 2) }
                 }
-                // A finger's ✕ is an icon's 40 (2026-10, the red team).
-                IconButton(Icons.X, { dismissed = true }, size = if (touch) TouchMetrics.ICON.dp else 28.dp, label = "Not this time")
+                Glyph("×", { dismissed = true }, label = "Not this time")
             }
         },
         modifier = Modifier.zIndex(DuelFrames.Z_STRIP + 3f),
@@ -315,7 +293,6 @@ private const val BATTLE_CHIP_W = 176
  */
 @Composable
 fun ChainWell(s: DuelState, l: DuelLayout, duels: Duels, viewers: Set<Int>) {
-    val c = Mu.colors
     val slot = l[DuelSpot.Chain] ?: return
     Column(
         // In the table's own layer, under an open pile and every window (1.1.9): at 20 its words showed through them.
@@ -323,123 +300,115 @@ fun ChainWell(s: DuelState, l: DuelLayout, duels: Duels, viewers: Set<Int>) {
             // The table's one arbiter takes the press; this says what it will do (1.0.86).
             .then(if (s.chain.isEmpty()) Modifier else Modifier.cursorPointer(caption = "Resolve · right-click clears"))
             .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Micro("Chain", color = if (s.chain.isEmpty()) c.ink45 else c.ink, size = 9.sp)
-        // The link the keys stand on (1.0.90): its line inverted, as the Spotlight's chosen row is.
+        // The chain's well in the Neue type (NEUE-UI §12): its name in Label, each link's number and card in Text.
+        Label("Chain", quiet = s.chain.isEmpty())
+        // The link the keys stand on (1.0.90): in Medium, as a menu's chosen entry is.
         val focused = (duels.focus as? DuelFocus.Slot.Link)?.takeIf { duels.byKeys }?.index ?: duels.chainMenu
-        s.chain.takeLast(6).forEachIndexed { i, link ->
+        val shown = s.chain.takeLast(6)
+        shown.forEachIndexed { i, link ->
             val n = s.chain.size - minOf(6, s.chain.size) + i + 1
             val on = focused == n - 1
-            Row(
-                Modifier.then(if (on) Modifier.background(c.ink) else Modifier),
-                horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.background(if (on) c.paper else c.ink).padding(horizontal = 3.dp)) { Mono("$n", color = if (on) c.ink else c.paper, size = 9.sp) }
-                val card = link.uid?.let { s.cards[it] }
-                val sees = card != null && viewers.any { v -> DuelSight.sees(s, card.uid, v) }
-                val where = link.uid?.let { s.placeOf(it) }?.let { p ->
-                    when (p) {
-                        is Place.Pile -> p.kind.label
-                        is Place.Zone -> DuelWords.zoneName(p).removePrefix("the ")
-                        else -> null
-                    }
+            val card = link.uid?.let { s.cards[it] }
+            val sees = card != null && viewers.any { v -> DuelSight.sees(s, card.uid, v) }
+            val where = link.uid?.let { s.placeOf(it) }?.let { p ->
+                when (p) {
+                    is Place.Pile -> p.kind.label
+                    is Place.Zone -> DuelWords.zoneName(p).removePrefix("the ")
+                    else -> null
                 }
-                val name = when {
-                    card == null -> link.note.ifBlank { "Effect" }
-                    sees -> duels.catalog.nameOf(card)
-                    else -> "A set card"
-                }
-                Mono(name + (where?.let { " · $it" } ?: "") + if (link.negated) " · negated" else "", color = if (on) c.paper else c.ink, size = 9.sp)
             }
+            val name = when {
+                card == null -> link.note.ifBlank { "Effect" }
+                sees -> duels.catalog.nameOf(card)
+                else -> "A set card"
+            }
+            // A link or two have room for their names on two lines; a longer chain, one each.
+            Words("$n  $name" + (where?.let { " · $it" } ?: "") + if (link.negated) " · negated" else "", medium = on, maxLines = if (shown.size == 1 && slot.height >= CHAIN_ROOMY) 2 else 1)
         }
         // Its keys, while a chain stands (1.0.90).
-        if (s.chain.isNotEmpty() && s.chain.size <= 4) {
-            val q = DeskShortcuts.chordFor(DeskAction.DUEL_RESOLVE)?.let(DeskShortcuts::kbd)
-            val all = DeskShortcuts.chordFor(DeskAction.DUEL_RESOLVE_ALL)?.let(DeskShortcuts::kbd)
-            Mono("$q · $all all", color = c.ink45, size = 8.sp)
+        if (s.chain.isNotEmpty() && s.chain.size <= 2 && slot.height >= CHAIN_ROOMY) {
+            DeskShortcuts.chordFor(DeskAction.DUEL_RESOLVE)?.let(DeskShortcuts::kbd)?.let { Keys("$it resolves") }
+            DeskShortcuts.chordFor(DeskAction.DUEL_RESOLVE_ALL)?.let(DeskShortcuts::kbd)?.let { Keys("$it all") }
         }
     }
 }
 
+/** A chain well tall enough for a link's name on two lines and its keys under it. */
+private const val CHAIN_ROOMY = 100f
+
 /** The ground of an open pile, over the field, with its name, its rows when it scrolls, and a way to close it. */
 @Composable
 fun StripGround(duels: Duels, s: DuelState, l: DuelLayout, seat: Int, kind: PileKind) {
-    val c = Mu.colors
     val n = s.seats[seat].pile(kind).size
     val grid = DuelFrames.stripGrid(n, l)
     val ground = stripGround(s, l, seat to kind)
     val touch = LocalTouchFirst.current
+    // The pile's cards stand on the ground held for them over the field, with no edge (NEUE-UI §6.9).
     Box(
         Modifier.zIndex(DuelFrames.Z_STRIP - 0.5f)
             .offset(ground.left.dp, ground.top.dp)
             .size(ground.width.dp, ground.height.dp)
-            .background(c.paper).border(1.dp, c.ink),
+            .hold(),
     ) {
         if (!touch) {
             Row(
-                Modifier.fillMaxWidth().height(DuelFrames.STRIP_HEAD.dp).padding(horizontal = 8.dp),
+                Modifier.fillMaxWidth().height(DuelFrames.STRIP_HEAD.dp).padding(start = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) { StripHead(duels, s, seat, kind, n, grid, touch = false) }
+            ) { StripHead(duels, s, seat, kind, n, grid) }
         }
     }
     if (touch) {
-        // A finger's head is an icon's height (2026-10, the red team: 22 dp arrows and ✕): it stands up out of the ground's
+        // A finger's head is a line's height (2026-10, the red team: 22 dp arrows and ✕): it stands up out of the ground's
         // top where the table has room, else over its first row's top edge, and keeps its presses from the table under it.
         val extra = TouchMetrics.ICON - DuelFrames.STRIP_HEAD
         val top = (ground.top - extra).coerceAtLeast(0f)
         Row(
             Modifier.zIndex(DuelFrames.Z_STRIP + 0.5f)
                 .offset(ground.left.dp, top.dp)
-                .width(ground.width.dp).height(TouchMetrics.ICON.dp)
-                .background(c.paper).border(1.dp, c.ink).keepsPresses().padding(start = 8.dp),
+                .width(ground.width.dp).heightIn(min = TouchMetrics.ICON.dp)
+                .hold().keepsPresses().padding(start = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) { StripHead(duels, s, seat, kind, n, grid, touch = true) }
+        ) { StripHead(duels, s, seat, kind, n, grid) }
     }
 }
 
 /**
- * An open pile's head: its name, its rows when it scrolls, Shuffle and close on a Deck, and ✕. For a [touch] the arrows and
- * ✕ are an icon's 40 and are measured first, so the words give way and ✕ is never squeezed out (2026-10, the red team).
+ * An open pile's head: its name in Label, its rows when it scrolls, Shuffle and close on a Deck, and ×. The glyphs are a line
+ * square (a finger's line on a tablet) and are measured first, so the words give way and × is never squeezed out (2026-10,
+ * the red team).
  */
 @Composable
-private fun RowScope.StripHead(duels: Duels, s: DuelState, seat: Int, kind: PileKind, n: Int, grid: DuelFrames.StripGrid, touch: Boolean) {
-    val c = Mu.colors
-    val icon = if (touch) TouchMetrics.ICON.dp else 22.dp
-    Micro("${DuelWords.seatName(s, seat)} · ${kind.label} · $n", Modifier.weight(1f), color = c.ink)
+private fun RowScope.StripHead(duels: Duels, s: DuelState, seat: Int, kind: PileKind, n: Int, grid: DuelFrames.StripGrid) {
+    Label("${DuelWords.seatName(s, seat)} · ${kind.label} · $n", Modifier.weight(1f))
     if (grid.scrolls) {
         val first = duels.stripRow.coerceIn(0, grid.rows - grid.visibleRows)
-        Mono("rows ${first + 1}–${first + grid.visibleRows} of ${grid.rows}", if (touch) Modifier.weight(1f, fill = false) else Modifier, color = c.ink45)
-        IconButton(Icons.ArrowUp, { duels.stripRow = (first - 1).coerceAtLeast(0) }, size = icon, label = "Earlier rows", enabled = first > 0)
-        IconButton(Icons.ArrowDown, { duels.stripRow = (first + 1).coerceAtMost(grid.rows - grid.visibleRows) }, size = icon, label = "Later rows", enabled = first < grid.rows - grid.visibleRows)
+        Label("Rows ${first + 1} to ${first + grid.visibleRows} of ${grid.rows}", Modifier.weight(1f, fill = false), quiet = true)
+        Glyph("↑", { duels.stripRow = (first - 1).coerceAtLeast(0) }, label = "Earlier rows", enabled = first > 0, reason = "The first rows")
+        Glyph("↓", { duels.stripRow = (first + 1).coerceAtMost(grid.rows - grid.visibleRows) }, label = "Later rows", enabled = first < grid.rows - grid.visibleRows, reason = "The last rows")
     }
     if (kind == PileKind.DECK) {
-        MuButton(
-            "Shuffle and close", { duels.act(DuelAction.Shuffle(seat, PileKind.DECK), seat); duels.strip = null },
-            if (touch) Modifier.weight(1f, fill = false) else Modifier, size = BtnSize.SM, variant = BtnVariant.GHOST,
-        )
+        Action("Shuffle and close", { duels.act(DuelAction.Shuffle(seat, PileKind.DECK), seat); duels.strip = null }, Modifier.weight(1f, fill = false))
     }
-    IconButton(Icons.X, { duels.closeStrip() }, size = icon, label = "Close")
+    Glyph("×", { duels.closeStrip() }, label = "Close")
 }
 
 /** A deck looked through and closed: "Shuffle" stands on it for a few seconds, as a player shuffles after a search. */
 @Composable
 fun ShuffleOffer(duels: Duels, s: DuelState, l: DuelLayout) {
-    val c = Mu.colors
     val (seat, until) = duels.offerShuffle ?: return
     LaunchedEffect(until) {
         kotlinx.coroutines.delay((until - Duels.now()).coerceAtLeast(0))
         if (duels.offerShuffle?.second == until) duels.offerShuffle = null
     }
     val slot = l.pile(seat, PileKind.DECK) ?: return
+    // On the Deck's foot, on the ground held for it: the verb a player says after a search.
     Box(
-        Modifier.zIndex(45f).offset(slot.left.dp, (slot.bottom - 26f).dp).width(slot.width.dp).height(26.dp)
-            .background(c.ink).cursorPointer(caption = "Shuffle the Deck")
-            .muClickable { duels.act(DuelAction.Shuffle(seat, PileKind.DECK), seat); duels.offerShuffle = null },
+        Modifier.zIndex(45f).offset(slot.left.dp, (slot.bottom - 26f).dp).width(slot.width.dp).heightIn(min = 26.dp).holdOver(),
         contentAlignment = Alignment.Center,
-    ) { Micro("Shuffle", color = c.paper) }
+    ) {
+        Action("Shuffle", { duels.act(DuelAction.Shuffle(seat, PileKind.DECK), seat); duels.offerShuffle = null }, caption = "Shuffle the Deck")
+    }
 }
 
 /**
@@ -486,7 +455,6 @@ fun runVerbItem(duels: Duels, menu: VerbMenu, i: Int) {
  */
 @Composable
 fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>, playsBoth: Boolean) {
-    val c = Mu.colors
     val uid = duels.inspected?.takeIf { it in s.cards } ?: return
     val f = frames.firstOrNull { it.uid == uid && it.shown } ?: return
     val menu = verbMenu(duels, s, uid, playsBoth) ?: return
@@ -502,9 +470,9 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
         content = {
             Column(
                 // Scrolls where the table is short of its height (2026-10, the red team: a field card's dozen verbs ran off a
-                // phone lying down); the measure below caps it at the table's height.
-                Modifier.width(VERB_STRIP_W.dp).background(c.paper).border(1.dp, c.ink).verticalScroll(rememberScrollState()).padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                // phone lying down); the measure below caps it at the table's height. A menu (05-menu): on the ground held
+                // for it with no edge, the chosen verb in Medium, each with its key in Label quiet.
+                Modifier.width(VERB_STRIP_W.dp).holdOver().verticalScroll(rememberScrollState()).padding(vertical = 4.dp),
             ) {
                 // Upright on a phone the inspector is a drawer, and a finger had no way to it from the card (2026-10, the
                 // red team): Read it opens it, as Table ▾ › The card does.
@@ -515,7 +483,7 @@ fun VerbStrip(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>
                 }
                 // A finger has no Alt click: the row is its only way to point.
                 VerbChip("Point at it", if (touch) null else "Alt click", strong = cursor == menu.verbs.size, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, menu.verbs.size) }
-                if (cursor != null) Mono("↑↓ choose · Enter · Esc", color = c.ink45, size = 9.sp)
+                if (cursor != null) Keys("↑ ↓ choose · Enter · Esc", Modifier.padding(horizontal = 8.dp))
             }
         },
         // Over everything the table draws — the score column, the phases, the arrows (kai, 1.0.88: the menu sat under the
@@ -564,16 +532,15 @@ fun lpPadSlot(l: DuelLayout, seat: Int, touch: Boolean = false): com.kaiharimoto
     return com.kaiharimoto.mastertool.core.layout.Slot(left, top, LP_PAD_W, height)
 }
 
-private const val LP_PAD_W = 300f
+private const val LP_PAD_W = 340f
 private const val LP_PAD_H = 92f
-/** A finger's pad (2026-10, the red team): a 40 ✕ and chips a link's height. */
-private const val LP_PAD_H_TOUCH = 112f
+/** A finger's pad (2026-10, the red team): a line's × and changes a line high. */
+private const val LP_PAD_H_TOUCH = 120f
 private const val LP_PAD_CONCEDE = 40f
 
 /** The life-point pad: type a change (−1000, +500, =4000, /2) or tap one. */
 @Composable
 fun LpPad(duels: Duels, s: DuelState, l: DuelLayout, seat: Int) {
-    val c = Mu.colors
     val touch = LocalTouchFirst.current
     val keys = LocalHardwareKeyboard.current
     val focus = remember { FocusRequester() }
@@ -584,22 +551,20 @@ fun LpPad(duels: Duels, s: DuelState, l: DuelLayout, seat: Int) {
     }
     val at = lpPadSlot(l, seat, touch)
     Column(
+        // Held on the ground beside the life points it changes, with no edge (NEUE-UI §6.9).
         Modifier.zIndex(70f).offset(at.left.dp, at.top.dp).width(at.width.dp).height(at.height.dp)
-            .background(c.paper).border(1.dp, c.ink).padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .holdOver().keepsPresses().padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("${DuelWords.seatName(s, seat)} · ${s.seats[seat].lp}", color = c.ink)
-            MuInput(text, { text = it }, Modifier.weight(1f), placeholder = "-1000", mono = true, dense = true, focusRequester = focus, onSubmit = { apply(text) })
-            IconButton(Icons.X, { duels.lpPad = null }, size = if (touch) TouchMetrics.ICON.dp else 24.dp, label = "Close")
+            Label("${DuelWords.seatName(s, seat)} · ${s.seats[seat].lp}")
+            Field(text, { text = it }, Modifier.weight(1f), placeholder = "-1000", dense = true, focusRequester = focus, onSubmit = { apply(text) })
+            Glyph("×", { duels.lpPad = null }, label = "Close")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // The usual changes, a press each: words on a line, as a choice's options are.
+        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("-1000", "-500", "-100", "+500", "+1000", "/2").forEach { chip ->
-                Box(
-                    Modifier.weight(1f).then(if (touch) Modifier.heightIn(min = TouchMetrics.LINK.dp) else Modifier)
-                        .border(1.dp, c.ink25).cursorPointer(caption = chip).muClickable { apply(chip) }.padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Mono(if (chip == "/2") "½" else chip, color = c.ink) }
+                Action(if (chip == "/2") "Half" else chip, { apply(chip) }, caption = if (chip == "/2") "Halve the life points" else "$chip LP")
             }
         }
         // Where the life points are, the way out of the duel: your own seat's.

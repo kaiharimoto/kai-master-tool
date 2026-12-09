@@ -234,7 +234,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
 
     private suspend fun validate(id: String?, format: String?, asOf: String?): MetaAnswer {
         val (name, deck) = deckOf(id) ?: return fail("No deck $id.")
-        val f = format?.let { runCatching { Format.valueOf(it.uppercase()) }.getOrNull() } ?: state.format
+        val f = format?.let { w -> Format.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } } ?: state.format
         val day = asOf?.trim()?.ifEmpty { null }
         if (day == null && format == null && (id == null || id == state.deckId)) {
             // The open deck, asked plainly: checked as the builder checks it (1.1.1), a chosen day or Genesys included.
@@ -361,21 +361,21 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
 
     private fun filterOf(i: JsonObject): CardFilter {
         fun <T> set(key: String, parse: (String) -> T?): Set<T> = ToolArgs.strings(i, key).mapNotNull { runCatching { parse(it.trim()) }.getOrNull() }.toSet()
-        val types = ToolArgs.strings(i, "types").map { t -> t.trim().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } } }.toSet()
+        val types = ToolArgs.strings(i, "types").map { t -> t.trim().split(' ').joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) } }.toSet()
         val atk = ToolArgs.int(i, "atk_min") to ToolArgs.int(i, "atk_max")
         val def = ToolArgs.int(i, "def_min") to ToolArgs.int(i, "def_max")
         return CardFilter(
-            categories = set("categories") { CardCategory.valueOf(it.uppercase()) },
-            attributes = set("attributes") { Attribute.valueOf(it.uppercase()) },
+            categories = set("categories") { w -> CardCategory.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } },
+            attributes = set("attributes") { w -> Attribute.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } },
             races = types,
             properties = types,
             levels = ToolArgs.ints(i, "levels").toSet(),
             archetypes = ToolArgs.strings(i, "archetypes").mapNotNull { a -> index.archetypes.firstOrNull { it.equals(a.trim(), ignoreCase = true) } ?: a.trim() }.toSet(),
-            banStatuses = set("ban_status") { BanStatus.valueOf(it.uppercase()) },
+            banStatuses = set("ban_status") { w -> BanStatus.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } },
             atkRange = if (atk.first != null || atk.second != null) (atk.first ?: 0)..(atk.second ?: 99_999) else null,
             defRange = if (def.first != null || def.second != null) (def.first ?: 0)..(def.second ?: 99_999) else null,
             extraDeckOnly = ToolArgs.bool(i, "extra_deck"),
-            effects = set("effects") { EffectKind.valueOf(it.uppercase()) },
+            effects = set("effects") { w -> EffectKind.entries.firstOrNull { it.name.equals(w, ignoreCase = true) } },
             format = state.format,
             sort = when (ToolArgs.string(i, "sort")) {
                 "points" -> CardSort.POINTS
@@ -868,13 +868,13 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
     // ---- the app -------------------------------------------------------------------
 
     private fun navigate(page: String): MetaAnswer {
-        val p = runCatching { Page.valueOf(page.uppercase()) }.getOrNull() ?: return fail("Pages: ${Page.entries.joinToString { it.name }}.")
+        val p = Page.entries.firstOrNull { it.name.equals(page, ignoreCase = true) } ?: return fail("Pages: ${Page.entries.joinToString { it.name }}.")
         neue.go(p)
         return ok("On ${p.title}.", "Went to ${p.title}")
     }
 
     private suspend fun runAction(name: String): MetaAnswer {
-        val found = runCatching { DeskAction.valueOf(name.uppercase()) }.getOrNull()
+        val found = DeskAction.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
         // What only the person does (the red team, 2026-10): Shootout's answers would be kept as theirs, and a move at the
         // duel table would be logged as theirs.
         if (found != null && found in DeskAction.PERSON_ONLY) {
@@ -895,7 +895,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             OperatorDeckLaw.steps(h, action == DeskAction.REDO)?.let { return fail(it) }
         }
         h.run(action)
-        return ok("Done: $name.", name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() })
+        return ok("Done: $name.", name.lowercase().replace('_', ' ').replaceFirstChar(Char::titlecase))
     }
 
     /**

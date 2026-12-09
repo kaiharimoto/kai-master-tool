@@ -1,11 +1,6 @@
 package com.kaiharimoto.neue.world.apps
 
-import com.kaiharimoto.neue.world.type.Body
 import com.kaiharimoto.neue.world.type.readingMeasure
-import com.kaiharimoto.neue.world.type.WorldType
-import androidx.compose.foundation.background
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -51,31 +44,22 @@ import com.kaiharimoto.neue.ai.ReasoningView
 import com.kaiharimoto.neue.ai.ReplyView
 import com.kaiharimoto.neue.ai.avatar.AiMark
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.world.type.Help
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.MicroLink
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.serialization.json.JsonObject
 
 /*
  * Thoughts (`docs/world/DESKTOP.md` §3, §6.5): 1.0.97's Thoughts and Activity as one stream — the person's asks, Ai's
  * reasoning (open while it streams, folded once filed), its words, and its actions as compact rows, each a link to what it
- * made. All · Words · Actions. The composer at its foot is where the person talks to Ai on the World page.
+ * made. All · Words · Actions. The composer at its foot is where the person talks to Ai on the World page. In Neue UI's
+ * words (NEUE-UI §6): an action's row is its words, quiet, ink when it failed; space parts the stream from the composer.
  */
 
 /** What the stream shows. */
@@ -87,8 +71,8 @@ internal sealed interface Thought {
     data class Reasoned(val text: String) : Thought
     data class Said(val text: String) : Thought
 
-    /** An action: its glyph, its words, and the address or app it made, when it made one. */
-    data class Did(val glyph: String, val words: String, val isError: Boolean, val goes: Goes?) : Thought
+    /** An action: its kind's mark (data, never drawn: the words say what it did), its words, and what it made. */
+    data class Did(val kind: String, val words: String, val isError: Boolean, val goes: Goes?) : Thought
 }
 
 /** Where an action's row goes on a click. */
@@ -129,28 +113,28 @@ internal fun thoughts(turns: List<ChatTurn>, filter: ThoughtsFilter = ThoughtsFi
 internal fun action(r: Part.ToolResult, input: JsonObject?): Thought.Did {
     val words = r.summary.ifBlank { r.name.replace('_', ' ') }
     fun s(k: String) = input?.let { ToolArgs.string(it, k) }
-    val (glyph, goes) = when (r.name) {
-        "world_write" -> "✎" to s("path")?.let { Goes.File(it) }
-        "world_read" -> "◔" to s("path")?.let { Goes.File(it) }
-        "world_run" -> "▶" to (s("path")?.let { Goes.File(it) } ?: Goes.App(BuiltInApp.TERMINAL.ref))
-        "world_tool" -> "▶" to Goes.App(BuiltInApp.TERMINAL.ref)
-        "world_show" -> "◧" to s("id")?.let { Goes.Page(WorldAddress.Board(it).format()) }
-        "world_app" -> "⊞" to s("slug")?.let { Goes.App(AppRef.Made(it)) }
-        "world_open" -> "↗" to s("address")?.let { Goes.Page(it) }
-        "world_new", "world_state" -> "○" to null
-        else -> "→" to null
+    // What kind of thing it did, in a word (Neue UI: the marks ✎ ◔ ▶ ◧ ⊞ ○ were a font's glyphs the family lacks).
+    val (kind, goes) = when (r.name) {
+        "world_write" -> "Wrote" to s("path")?.let { Goes.File(it) }
+        "world_read" -> "Read" to s("path")?.let { Goes.File(it) }
+        "world_run" -> "Ran" to (s("path")?.let { Goes.File(it) } ?: Goes.App(BuiltInApp.TERMINAL.ref))
+        "world_tool" -> "Ran" to Goes.App(BuiltInApp.TERMINAL.ref)
+        "world_show" -> "Showed" to s("id")?.let { Goes.Page(WorldAddress.Board(it).format()) }
+        "world_app" -> "Made" to s("slug")?.let { Goes.App(AppRef.Made(it)) }
+        "world_open" -> "Opened" to s("address")?.let { Goes.Page(it) }
+        "world_new", "world_state" -> "Looked" to null
+        else -> "Did" to null
     }
-    return Thought.Did(glyph, words, r.isError, goes)
+    return Thought.Did(kind, words, r.isError, goes)
 }
 
 /** Thoughts' window body. */
 @Composable
 fun ThoughtsApp(h: NeueHolders, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     val ai = h.ai
     val phone = LocalPhone.current
     if (!h.neue.prefs.ai.enabled) {
-        Box(modifier.fillMaxSize()) { Help("Ai is off. Turn it on in Settings to watch it think here.", Modifier.padding(16.dp)) }
+        Box(modifier.fillMaxSize()) { Words("Ai is off. Turn it on in Settings to watch it think here.", Modifier.padding(16.dp), quiet = true) }
         return
     }
     val session = ai.session?.takeIf { it.mode in AiSession.WORLD_MODES }
@@ -170,21 +154,21 @@ fun ThoughtsApp(h: NeueHolders, modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                .padding(horizontal = 12.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Segmented(filter, ThoughtsFilter.entries, { it.label }, { filter = it }, small = true, compact = true)
+            Choice.row(filter, ThoughtsFilter.entries, { it.label }, { filter = it }, role = androidx.compose.ui.semantics.Role.Tab)
             Box(Modifier.weight(1f))
-            if (session != null && !ai.running) MicroLink("New topic", { ai.newChat(AiSession.MODE_WORLD) })
+            if (session != null && !ai.running) Action("New topic", { ai.newChat(AiSession.MODE_WORLD) })
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (rows.isEmpty() && !live) {
-                Help(
+                Words(
                     if (session == null) "Nothing yet. Ask ${ai.name} below: what it reasons, does and says while it works here is written in this stream as it happens."
                     else "Nothing to show under ${filter.label}.",
                     Modifier.padding(16.dp),
+                    quiet = true,
                 )
             }
             LazyColumn(
@@ -198,8 +182,8 @@ fun ThoughtsApp(h: NeueHolders, modifier: Modifier = Modifier) {
                     Box(Modifier.widthIn(max = column).fillMaxWidth()) {
                         when (row) {
                             is Thought.Asked -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Micro("You", color = c.ink70)
-                                Body(row.text, color = c.ink, maxLines = 6)
+                                Label("You", Modifier.padding(top = 2.dp), quiet = true)
+                                Words(row.text, maxLines = 6)
                             }
                             is Thought.Reasoned -> ReasoningView(ai, row.text, live = false, opened)
                             is Thought.Said -> ReplyView(ai, row.text)
@@ -208,14 +192,14 @@ fun ThoughtsApp(h: NeueHolders, modifier: Modifier = Modifier) {
                     }
                 }
                 if (live && words && ai.reasoning.isNotBlank()) item { Box(Modifier.widthIn(max = column).fillMaxWidth()) { ReasoningView(ai, ai.reasoning, live = true, opened) } }
-                if (live && filter != ThoughtsFilter.WORDS) items(ai.activity) { Box(Modifier.widthIn(max = column).fillMaxWidth()) { DidRow(h, Thought.Did("→", it.summary.ifBlank { it.name }, it.isError, null)) } }
+                if (live && filter != ThoughtsFilter.WORDS) items(ai.activity) { Box(Modifier.widthIn(max = column).fillMaxWidth()) { DidRow(h, Thought.Did("Did", it.summary.ifBlank { it.name }, it.isError, null)) } }
                 if (live && words && ai.streaming.isNotEmpty()) item { Box(Modifier.widthIn(max = column).fillMaxWidth()) { ReplyView(ai, ai.streaming, live = true) } }
             }
             ScrollbarFor(list)
         }
-        // The composer under the column, as wide as it; its rule the window's width.
+        // The composer under the column, as wide as it; a line of space over it where its rule stood (NEUE-UI §6.13).
         Box(
-            Modifier.fillMaxWidth().drawBehind { drawLine(c.ink, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) },
+            Modifier.fillMaxWidth().padding(top = NuGrid.line),
             contentAlignment = Alignment.TopCenter,
         ) {
             Box(Modifier.widthIn(max = column)) {
@@ -229,27 +213,21 @@ fun ThoughtsApp(h: NeueHolders, modifier: Modifier = Modifier) {
     }
 }
 
-/** An action as a compact row: its glyph, its words, a link to what it made. */
+/**
+ * An action as a compact row (NEUE-UI §3.3): its words — they say what it did — quiet, in ink when it failed, with `→` when
+ * a press goes to what it made.
+ */
 @Composable
 private fun DidRow(h: NeueHolders, d: Thought.Did) {
-    val c = Mu.colors
-    val f = LocalMuFonts.current
     val goes = d.goes
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
     Row(
         Modifier
             .fillMaxWidth()
-            .background(animatedColor(if (hot && goes != null) c.ink06 else c.paper))
-            .let { m ->
-                if (goes == null) m else m.hoverable(source).cursorPointer(caption = "Open").muClickable(interactionSource = source) { follow(h, goes) }
-            }
+            .let { m -> if (goes == null) m else m.cursorPointer(caption = "Open").muClickable { follow(h, goes) } }
             .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Mono(if (d.isError) "✕" else d.glyph, Modifier.widthIn(min = 14.dp), color = if (d.isError) c.ink else c.ink70)
-        MuText(d.words, Modifier.weight(1f), style = WorldType.mono(f, LocalPhone.current), color = if (d.isError) c.ink else c.ink70, maxLines = 3)
+        Words(d.words + if (goes != null) " →" else "", Modifier.weight(1f), quiet = !d.isError, maxLines = 3)
     }
 }
 
@@ -269,24 +247,19 @@ private fun follow(h: NeueHolders, goes: Goes) {
 /** With no World conversation yet: a line to Ai, and Enter starts one, here, without the panel docking. */
 @Composable
 private fun AskLine(h: NeueHolders) {
-    val c = Mu.colors
     var text by remember { mutableStateOf("") }
     fun ask() {
         h.ai.askInWorld(h, text)
         text = ""
     }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .drawBehind { drawLine(c.ink, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        Modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AiMark(16.dp, name = h.ai.name)
-            MuInput(text, { text = it }, Modifier.weight(1f), placeholder = "Ask ${h.ai.name} to find something out here", onSubmit = { ask() })
-            MuButton("Ask", { ask() }, size = BtnSize.SM, variant = BtnVariant.PRIMARY, enabled = text.isNotBlank(), reason = "Type a question first")
-        }
+        AiMark(16.dp, name = h.ai.name)
+        Field(text, { text = it }, Modifier.weight(1f), placeholder = "Ask ${h.ai.name} to find something out here", onSubmit = { ask() })
+        Action("Ask", { ask() }, primary = true, enabled = text.isNotBlank(), reason = "Type a question first")
     }
 }
 

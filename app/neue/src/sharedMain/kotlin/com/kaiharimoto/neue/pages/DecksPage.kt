@@ -1,51 +1,41 @@
 package com.kaiharimoto.neue.pages
 
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import com.kaiharimoto.mastertool.core.ydk.YdkDocument
-import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.collectIsHotAsState
-import androidx.compose.foundation.layout.imePadding
-import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.height
-import com.kaiharimoto.neue.kit.MuDialog
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.library.DeckCovers
 import com.kaiharimoto.mastertool.core.library.DeckSearch
@@ -53,41 +43,34 @@ import com.kaiharimoto.mastertool.core.library.DeckTags
 import com.kaiharimoto.mastertool.core.ydk.DeckExportFormat
 import com.kaiharimoto.mastertool.core.ydk.DeckText
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
+import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
-import com.kaiharimoto.neue.builder.CardActions
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Tag
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.builder.CardActions
+import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Numeral
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.animatedColor
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Tag
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.hold
+import com.kaiharimoto.neue.kit.muClickable
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.theme.NuGrid
+import kotlinx.coroutines.launch
 
 /**
  * `02 Decks`: every saved deck as a ruled list, newest first. The deck on the
@@ -111,7 +94,6 @@ fun DecksPage(
     hidden: Set<String> = emptySet(),
     onDuplicated: (String, String) -> Unit = { _, _ -> },
 ) {
-    val c = Mu.colors
     val scope = rememberCoroutineScope()
     var decks by remember { mutableStateOf<List<StoredDeck>?>(null) }
     var filter by remember { mutableStateOf("") }
@@ -238,7 +220,7 @@ fun DecksPage(
                 },
                 MenuEntry("Choose covers…") { neue.coverPicking = stored },
                 MenuEntry("Export…") { exportMenu(stored, at) },
-                MenuEntry("✕ Delete", danger = true, separatorBefore = true) { neue.confirmDelete = stored.entry.id to stored.entry.name },
+                MenuEntry("Delete…", danger = true, separatorBefore = true) { neue.confirmDelete = stored.entry.id to stored.entry.name },
             ),
         )
     }
@@ -248,12 +230,13 @@ fun DecksPage(
         PageHeader(
             numeral = 1,
             title = "Decks",
-            subtitle = decks?.let { "${it.size} saved" } ?: "Loading",
+            // Board `02-decks`: `12 decks` on the edge; `New deck…  Import…` on the right of the bar.
+            subtitle = decks?.let { if (it.size == 1) "1 deck" else "${it.size} decks" } ?: "Loading",
         ) {
-            MuInput(filter, { filter = it }, if (LocalPhone.current) Modifier.fillMaxWidth() else Modifier.width(320.dp), placeholder = "A deck, a card in one, or a tag", imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+            Action("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, goes = true)
             // On a phone or a tablet Import is a menu: a file, or a deck's QR code (v1.3.7).
             var importAt by remember { mutableStateOf(Offset.Zero) }
-            MuButton(
+            Action(
                 "Import",
                 {
                     if (neue.touchFirst) {
@@ -263,12 +246,17 @@ fun DecksPage(
                     }
                 },
                 Modifier.onGloballyPositioned { importAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) },
-                variant = BtnVariant.SUBTLE,
-                size = BtnSize.SM,
-                icon = Icons.Import,
+                opens = true,
             )
-            MuButton("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, variant = BtnVariant.SECONDARY, size = BtnSize.SM, icon = Icons.Plus)
         }
+        // The page's first line: finding a deck (board `02-decks`), under the bar rather than in it.
+        Field(
+            filter,
+            { filter = it },
+            Modifier.fillMaxWidth().padding(horizontal = if (LocalPhone.current) NuGrid.phoneMargin else NuGrid.margin).padding(top = NuGrid.unit * 2),
+            placeholder = "Find a deck, or a card in one",
+            imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+        )
         // Every tag in the library, most used first: one click keeps the decks carrying it.
         if (allTags.isNotEmpty()) {
             val tags: @Composable () -> Unit = {
@@ -286,9 +274,9 @@ fun DecksPage(
                 ) { tags() }
             } else {
                 FlowRow(
-                    Modifier.fillMaxWidth().padding(horizontal = 32.dp).padding(bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin).padding(bottom = NuGrid.unit * 2),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) { tags() }
             }
         }
@@ -297,12 +285,15 @@ fun DecksPage(
             decks?.isEmpty() == true -> EmptyState(
                 "Nothing yet.",
                 "Build a deck and save it, or import a .ydk file, and it is kept here.",
-            ) { MuButton("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, variant = BtnVariant.PRIMARY, arrow = true) }
+            ) { Action("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, primary = true, goes = true) }
             shown.isEmpty() -> EmptyState("No matches.", "No saved deck has that in its name, in its cards or in its tags.")
             else -> Box(Modifier.fillMaxSize()) {
                 val list = rememberLazyListState()
                 val now = remember(decks) { System.currentTimeMillis() }
+                val phone = LocalPhone.current
                 LazyColumn(state = list, modifier = Modifier.imePadding()) {
+                    // The columns' heads in Label (board `02-decks`), over the desk's rows; a phone's row says it all itself.
+                    if (!phone) item(key = "heads") { DeckHeads() }
                     itemsIndexed(shown, key = { _, d -> d.first.entry.id }) { i, (stored, match) ->
                         DeckRow(
                             n = i + 1,
@@ -338,23 +329,23 @@ fun DecksPage(
     }
     neue.coverPicking?.let { stored -> CoverPicker(stored, state, neue) { neue.coverPicking = null } }
     unsavedBeforeOpen?.let { id ->
-        MuDialog(
+        NuDialog(
             title = "Keep the unsaved deck?",
             onDismiss = { unsavedBeforeOpen = null },
             description = "“${state.deckName.ifBlank { "Untitled Deck" }}” has never been saved. Opening another deck replaces it on the builder.",
             footer = {
-                MuButton("Discard", {
+                Action("Discard it", {
                     unsavedBeforeOpen = null
                     state.load(id)
                     neue.go(Page.BUILDER)
-                }, variant = BtnVariant.GHOST)
-                MuButton("Save", {
+                })
+                Action("Save it", {
                     unsavedBeforeOpen = null
                     state.save(quiet = true) {
                         state.load(id)
                         neue.go(Page.BUILDER)
                     }
-                }, variant = BtnVariant.PRIMARY)
+                }, primary = true)
             },
         ) {}
     }
@@ -368,20 +359,19 @@ fun DecksPage(
  */
 @Composable
 private fun CoverPicker(stored: StoredDeck, state: DeckBuilderState, neue: NeueState, onDismiss: () -> Unit) {
-    val c = Mu.colors
     val id = stored.entry.id
     val deck = stored.entry.deck
     val cards = remember(deck) { (deck.main + deck.extra + deck.side).distinct() }
     val chosen = neue.prefs.covers[id].orEmpty()
-    MuDialog(
+    NuDialog(
         title = "Covers for “${stored.entry.name}”",
         onDismiss = onDismiss,
         width = 880.dp,
         scrolls = false,
         description = "Pick up to three, in the order they should stand. With none, the deck shows its most-played card.",
         footer = {
-            MuButton("Clear", { neue.update { it.copy(covers = it.covers - id) } }, variant = BtnVariant.GHOST, enabled = chosen.isNotEmpty(), reason = "No covers picked")
-            MuButton("Done", onDismiss, variant = BtnVariant.PRIMARY)
+            Action("Clear", { neue.update { it.copy(covers = it.covers - id) } }, enabled = chosen.isNotEmpty(), reason = "No covers picked")
+            Action("Done", onDismiss, primary = true)
         },
     ) {
         val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -406,13 +396,8 @@ private fun CoverPicker(stored: StoredDeck, state: DeckBuilderState, neue: NeueS
                                 neue.update { p -> p.copy(covers = p.covers + (id to DeckCovers.toggle(p.covers[id].orEmpty(), raw.value))) }
                             },
                     ) {
-                        if (card != null) NeueCard(card, Modifier.fillMaxSize(), foil = "off", selected = order >= 0)
-                        else Box(Modifier.fillMaxSize().background(c.ink06))
-                        if (order >= 0) {
-                            Box(Modifier.align(Alignment.TopStart).padding(6.dp).background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                Mono("${order + 1}", color = c.paper)
-                            }
-                        }
+                        // A cover's place in the order is the card's own count mark, as the card picker's is; no box of our own.
+                        if (card != null) NeueCard(card, Modifier.fillMaxSize(), foil = "off", selected = order >= 0, copies = if (order >= 0) order + 1 else 0)
                     }
                 }
             }
@@ -444,7 +429,6 @@ private fun DeckRow(
     onExport: (Offset) -> Unit,
     onMenu: (Offset) -> Unit,
 ) {
-    val c = Mu.colors
     val touch = LocalTouchFirst.current
     // A phone's row (v1.3.5): one cover, the name and its line, and More — no numeral, no gaps to spare.
     val phone = LocalPhone.current
@@ -455,122 +439,121 @@ private fun DeckRow(
     // The deck's faces: up to three cards chosen for it, else its most-played main-deck
     // card (DeckCovers). Pictures, so they keep their colour (§17).
     val faces = remember(deck, covers, state.index) { DeckCovers.shown(covers, deck).mapNotNull(state.index::byId) }
-    val actions by animateFloatAsState(if (hovered) 1f else 0f, label = "actions")
-    Inverted(current) {
-        val inner = Mu.colors
+    // Board `02-decks`: no inverted row, no rule between rows. The covers, the deck's name with what it is to the app under
+    // it, its counts, its tags as words, its actions under the pointer, and when it changed.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { rowAt = it.boundsInWindow().topLeft }
+            .hoverable(source)
+            .cursorPointer(caption = "Open")
+            // A hold, or a right-click on the desk, opens everything the row can do.
+            .onContextMenu { local -> onMenu(rowAt + local) }
+            .clickable(interactionSource = source, indication = null, onClick = onOpen)
+            .padding(horizontal = if (phone) NuGrid.phoneMargin else NuGrid.margin, vertical = NuGrid.unit * 2),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else NuGrid.gutter),
+    ) {
+        // Three places, flush like the deck's own mosaic, so every name starts on one line.
+        // On a tablet the covers open the deck like the rest of the row; choosing them is in More.
         Row(
             Modifier
-                .fillMaxWidth()
-                .background(animatedColor(if (current) inner.paper else if (hovered) c.ink06 else Color.Transparent))
-                .onGloballyPositioned { rowAt = it.boundsInWindow().topLeft }
-                .hoverable(source)
-                .cursorPointer(caption = "Open")
-                // A hold, or a right-click on the desk, opens everything the row can do.
-                .onContextMenu { local -> onMenu(rowAt + local) }
-                .clickable(interactionSource = source, indication = null, onClick = onOpen)
-                .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                .padding(horizontal = if (phone) 16.dp else 32.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (phone) 12.dp else 16.dp),
+                .width(COVER_W * (if (phone) 1 else DeckCovers.MAX) + (if (phone) 0.dp else NuGrid.unit * 2 * (DeckCovers.MAX - 1)))
+                .then(
+                    if (touch) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .cursorPointer(caption = "Covers")
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onCovers)
+                    },
+                ),
+            horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
         ) {
-            if (!phone) Numeral(n, color = if (current) inner.ink.copy(alpha = 0.6f) else c.ink45)
-            // Three places, flush like the deck's own mosaic, so every name starts on one line.
-            // On a tablet the covers open the deck like the rest of the row; choosing them is in More.
-            Row(
-                Modifier
-                    .width(COVER_W * (if (phone) 1 else DeckCovers.MAX))
-                    .then(
-                        if (touch) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .cursorPointer(caption = "Covers")
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onCovers)
-                        },
-                    ),
-            ) {
-                if (faces.isEmpty()) Box(Modifier.size(COVER_W, COVER_H).background(inner.ink06))
-                faces.take(if (phone) 1 else DeckCovers.MAX).forEach { face -> NeueCard(face, Modifier.size(COVER_W, COVER_H), foil = "off") }
+            faces.take(if (phone) 1 else DeckCovers.MAX).forEach { face -> NeueCard(face, Modifier.size(COVER_W, COVER_H), foil = "off") }
+        }
+        val counts = "${deck.main.size} · ${deck.extra.size} · ${deck.side.size}"
+        val standing = listOfNotNull("On the builder".takeIf { current }, "Default · opens in the Builder".takeIf { default }).joinToString(" · ")
+        Column(Modifier.weight(1f)) {
+            Words(stored.entry.name, medium = current, maxLines = 1)
+            if (standing.isNotEmpty()) Label(standing, quiet = !current)
+            if (phone) {
+                Label("$counts · ${ago(stored.entry.updatedAtEpochMs, now)}", quiet = true)
+                if (tags.isNotEmpty()) TagWords(tags, tagFilter, null)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MuText(stored.entry.name, style = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium), color = inner.ink, maxLines = 1)
-                if (phone) {
-                    Mono(
-                        "${deck.main.size} · ${deck.extra.size} · ${deck.side.size} · ${ago(stored.entry.updatedAtEpochMs, now)}",
-                        color = if (current) inner.ink.copy(alpha = 0.6f) else c.ink45,
-                    )
-                    if (current || default) Small(listOfNotNull("On the builder".takeIf { current }, "Opens first".takeIf { default }).joinToString(" · "), color = inner.ink.copy(alpha = 0.7f))
-                    if (tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        tags.forEach { tag -> TagChip(tag, tag == tagFilter, null) }
-                    }
-                } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Mono(
-                        "${deck.main.size} main · ${deck.extra.size} extra · ${deck.side.size} side · ${ago(stored.entry.updatedAtEpochMs, now)}",
-                        color = if (current) inner.ink.copy(alpha = 0.6f) else c.ink45,
-                    )
-                    // A finger filters by tag from the page's own tag strip; here they are words.
-                    tags.forEach { tag -> TagChip(tag, tag == tagFilter, if (touch) null else ({ onTag(tag) })) }
-                }
-                // Found by a card in it rather than by its name: which ones.
-                if (matched.isNotEmpty()) {
-                    Small(
-                        "With " + matched.take(3).joinToString(", ") + if (matched.size > 3) " and ${matched.size - 3} more" else "",
-                        color = inner.ink.copy(alpha = 0.7f),
-                        maxLines = 1,
-                    )
-                }
+            // Found by a card in it rather than by its name: which ones.
+            if (matched.isNotEmpty()) {
+                Label("With " + matched.take(3).joinToString(", ") + if (matched.size > 3) " and ${matched.size - 3} more" else "", quiet = true, maxLines = 1)
             }
-            if (current && !phone) Small("On the builder", color = inner.ink.copy(alpha = 0.7f))
-            if (default && !phone) Small("Opens first", color = inner.ink.copy(alpha = 0.7f))
-            // A phone's row has no width for five buttons, a mouse plugged in or not: More holds them.
-            if (touch || phone) {
+        }
+        if (!phone) Words(counts, Modifier.width(DECK_COUNTS), maxLines = 1)
+        // The tags' column; the row's actions stand at its end under the pointer (board `02-decks`), so the heads keep
+        // their columns whether the actions are out or not.
+        // A phone's row has no width for five actions, a mouse plugged in or not: More holds them.
+        if (phone) {
+            var moreAt by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                Action("More", { onMenu(moreAt) }, opens = true)
+            }
+        } else Box(Modifier.weight(1f)) {
+            // A finger filters by tag from the page's own tag strip; here they are words.
+            TagWords(tags, tagFilter, if (touch) null else ({ tag -> onTag(tag) }))
+            // On a tablet More holds the actions too.
+            if (touch) {
                 var moreAt by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    if (phone) IconButton(Icons.More, { onMenu(moreAt) }, size = 40.dp, label = "More")
-                    else MuButton("More", { onMenu(moreAt) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, icon = Icons.More)
+                Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                    Action("More", { onMenu(moreAt) }, opens = true)
                 }
-            } else Row(Modifier.alpha(actions), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("✕ Delete", onDelete, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton(if (default) "Not default" else "Make default", onDefault, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Duplicate", onDuplicate, variant = BtnVariant.GHOST, size = BtnSize.SM)
-                MuButton("Versions", onVersions, variant = BtnVariant.GHOST, size = BtnSize.SM)
+            } else if (hovered) Row(Modifier.align(Alignment.TopEnd).hold()) {
+                Action("Open", onOpen, goes = true)
+                Action("Duplicate", onDuplicate)
                 var exportAt by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.onGloballyPositioned { exportAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    MuButton("Export", { onExport(exportAt) }, variant = BtnVariant.GHOST, size = BtnSize.SM, icon = Icons.Export)
+                    Action("Export", { onExport(exportAt) }, opens = true)
                 }
-                MuButton("Open", onOpen, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
+                Action(if (default) "Not default" else "Make default", onDefault)
+                Action("Versions", onVersions, opens = true)
+                Action("Delete", onDelete, opens = true)
             }
+        }
+        if (!phone) Words(ago(stored.entry.updatedAtEpochMs, now), Modifier.width(DECK_CHANGED), maxLines = 1, align = TextAlign.End)
+    }
+}
+
+/** A deck's tags as words with `·` between them (board `02-decks`); the one filtered by in Medium, each a press that filters. */
+@Composable
+private fun TagWords(tags: List<String>, filter: String?, onTag: ((String) -> Unit)?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        tags.forEachIndexed { i, tag ->
+            if (i > 0) Words(" · ", quiet = true)
+            Words(
+                tag,
+                if (onTag == null) Modifier else Modifier.cursorPointer(caption = if (tag == filter) "Clear" else "Filter", showsWords = true).muClickable { onTag(tag) },
+                medium = tag == filter,
+                maxLines = 1,
+            )
         }
     }
 }
 
-/** A deck's tag in its row: a small ruled word, inverted while it is the filter. */
+/** The heads over the desk's rows, each over its column: `Deck  Main · Extra · Side  Tags  Changed`. */
 @Composable
-private fun TagChip(text: String, on: Boolean, onClick: (() -> Unit)?) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHotAsState()
-    Box(
-        Modifier
-            .height(18.dp)
-            .background(animatedColor(if (on) c.ink else if (hovered) c.ink06 else Color.Transparent))
-            .border(1.dp, if (on || hovered) c.ink else c.ink25)
-            .then(
-                if (onClick == null) {
-                    Modifier
-                } else {
-                    Modifier
-                        .hoverable(source)
-                        .cursorPointer(caption = if (on) "Clear" else "Filter")
-                        .clickable(interactionSource = source, indication = null, onClick = onClick)
-                },
-            )
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
+private fun DeckHeads() {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin).padding(top = NuGrid.unit * 3, bottom = NuGrid.unit),
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
     ) {
-        Micro(text, color = if (on) c.paper else c.ink70)
+        Box(Modifier.width(COVER_W * DeckCovers.MAX + NuGrid.unit * 2 * (DeckCovers.MAX - 1)))
+        Label("Deck", Modifier.weight(1f))
+        Label("Main · Extra · Side", Modifier.width(DECK_COUNTS))
+        Label("Tags", Modifier.weight(1f))
+        Label("Changed", Modifier.width(DECK_CHANGED), align = TextAlign.End)
     }
 }
+
+/** The counts' column and the date's (board `02-decks`: `Main · Extra · Side`, `Changed`). */
+private val DECK_COUNTS = 128.dp
+private val DECK_CHANGED = 96.dp
 
 /** One cover in a library row. */
 private val COVER_W = 44.dp

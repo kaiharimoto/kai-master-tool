@@ -20,15 +20,13 @@ import com.kaiharimoto.mastertool.core.duel.search.TurnValue
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.effects.goldfishKit
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.Numeral
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -130,26 +128,25 @@ class TurnSolver(private val h: NeueHolders) {
 /** What the search found: its value in words, the line a step a row, what it assumed, and the way to play it. */
 @Composable
 internal fun SolveTurnDialog(h: NeueHolders) {
-    val c = Mu.colors
     val solver = h.solver
     val s = solver.solved
-    MuDialog(
+    NuDialog(
         "Solve this turn",
         { solver.close() },
         width = 560.dp,
         description = "The best whole turn the written effects allow, as the turn player sees the table.",
         footer = {
-            if (solver.running) MuButton("Stop", { solver.stop() })
-            else MuButton("Search again", { solver.start() }, enabled = solver.refusal() == null, reason = solver.refusal())
-            MuButton("Close", { solver.close() }, variant = BtnVariant.GHOST)
-            if (s != null && s.result.steps.isNotEmpty()) MuButton("Play it as a replay", { solver.play() }, variant = BtnVariant.PRIMARY)
+            if (solver.running) Action("Stop", { solver.stop() })
+            else Action("Search again", { solver.start() }, enabled = solver.refusal() == null, reason = solver.refusal())
+            Action("Close", { solver.close() })
+            if (s != null && s.result.steps.isNotEmpty()) Action("Play it as a replay", { solver.play() }, primary = true)
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Form {
             val problem = solver.problem
             when {
-                problem != null -> Small(problem, color = c.ink)
-                solver.running || s == null -> Small("Searching every line the written effects allow…", color = c.ink)
+                problem != null -> Words(problem)
+                solver.running || s == null -> Words("Searching every line the written effects allow…")
                 else -> SolvedLine(solver, s)
             }
         }
@@ -158,30 +155,33 @@ internal fun SolveTurnDialog(h: NeueHolders) {
 
 @Composable
 private fun SolvedLine(solver: TurnSolver, s: TurnSolve.Solved) {
-    val c = Mu.colors
     val r = s.result
     val cards = s.fork.state.cards
     fun uidName(u: Int): String = cards[u]?.code?.let(solver::name) ?: "a card"
     val words = TurnLine.words(r.steps, s.seat, solver::name, ::uidName)
-    Micro("It comes to", color = c.ink45)
-    Small(r.parts?.let(TurnValue::words) ?: "nothing to measure", color = c.ink)
-    HRule()
-    Micro("The line", color = c.ink45)
-    if (words.isEmpty()) {
-        Small("Nothing is worth doing: end the turn as it stands.", color = c.ink)
-    } else {
-        words.forEachIndexed { i, w ->
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Numeral(i + 1, Modifier.width(20.dp))
-                Small(w, color = c.ink)
+    // Parts of the dialog's form, a line apart; where a rule stood, the space doubles (§6.13).
+    Labelled("It comes to") { Words(r.parts?.let(TurnValue::words) ?: "nothing to measure") }
+    Space()
+    Labelled("The line") {
+        if (words.isEmpty()) {
+            Words("Nothing is worth doing: end the turn as it stands.")
+        } else {
+            words.forEachIndexed { i, w ->
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Label((i + 1).toString().padStart(2, '0'), Modifier.width(20.dp), quiet = true)
+                    Words(w)
+                }
             }
         }
+        s.problem?.let { Words("It could not be played out to the end: $it") }
     }
-    s.problem?.let { Small("It could not be played out to the end: $it", color = c.ink) }
-    HRule()
-    Small(TurnSolve.ASSUMES, color = c.ink70)
-    Mono(
-        (if (r.complete) "Every line searched" else "The search was cut short: the best line found") +
-            " · ${r.moves} moves · ${r.positions} tables",
-    )
+    Space()
+    Column {
+        Words(TurnSolve.ASSUMES, quiet = true)
+        Label(
+            (if (r.complete) "Every line searched" else "The search was cut short: the best line found") +
+                " · ${r.moves} moves · ${r.positions} tables",
+            quiet = true,
+        )
+    }
 }

@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.effects
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,23 +42,18 @@ import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
+import androidx.compose.ui.semantics.Role
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuTabs
-import com.kaiharimoto.neue.kit.RowText
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -82,24 +77,24 @@ private data class Scope(val label: String, val what: String, val cards: List<In
 /** The Effects app's window body. */
 @Composable
 fun EffectsApp(h: NeueHolders, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     val fx = h.effects
     val scroll = rememberScrollState()
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // The library, and the goldfish on the open deck (Phase D step 4).
             val runs = fx.goldfishRuns
-            MuTabs(runs.tab, EffectsTab.entries, { it.words }, { runs.tab = it }, Modifier.fillMaxWidth())
+            Choice.row(runs.tab, EffectsTab.entries, { it.words }, { runs.tab = it }, Modifier.flushStart(), role = Role.Tab)
             if (runs.tab == EffectsTab.GOLDFISH) {
                 GoldfishPane(h)
             } else {
                 if (!h.neue.prefs.ai.enabled) {
-                    Help("Ai is off: the library below is read, and nothing new can be asked for.", color = c.ink70)
+                    Words("Ai is off: the library below is read, and nothing new can be asked for.")
                 }
-                fx.working?.let { Mono(it, color = c.ink45) }
+                fx.working?.let { Working(it) }
                 if (h.builder.deck.totalCards > 0) {
                     DeckSection(h)
-                    HRule()
+                    // Two lines between the deck and the library, where a rule stood (§6.13).
+                    Spacer(Modifier.height(NuGrid.line))
                 }
                 LibrarySection(h)
             }
@@ -113,7 +108,6 @@ fun EffectsApp(h: NeueHolders, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeckSection(h: NeueHolders) {
-    val c = Mu.colors
     val fx = h.effects
     val b = h.builder
     val deckId = b.deckId
@@ -159,19 +153,18 @@ private fun DeckSection(h: NeueHolders) {
     val repair = counted.count { it == FxStatus.BROKEN || it == FxStatus.WARNED || it == FxStatus.FAILING }
     val none = counted.count { it == FxStatus.NONE }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Micro("The open deck", color = c.ink45)
-        RowText(b.deckName.ifBlank { "Untitled deck" }, color = c.ink)
-        Small(
+        Label("The open deck")
+        Words(b.deckName.ifBlank { "Untitled deck" }, medium = true, maxLines = 1)
+        Words(
             "$played of ${distinct.size - none} cards play in the goldfish" +
                 (if (unplayable > 0) " · $unplayable written, not playable yet" else "") +
                 (if (repair > 0) " · $repair to repair" else "") +
                 (if (none > 0) " · $none Normal Monster${if (none == 1) "" else "s"}, nothing to write" else ""),
-            color = c.ink70,
         )
-        MuSelect(scope, scopes, { it.label }, { s -> chosen = scopes.indexOf(s) }, Modifier.fillMaxWidth(), small = true)
+        Choice.menu(scope, scopes, { it.label }, { s -> chosen = scopes.indexOf(s) }, Modifier.fillMaxWidth(), name = "cards to write")
         val cards = scope.cards.filter { statuses[it] != FxStatus.NONE }
         if (cards.isEmpty()) {
-            Help(if (scope.label == "What to write first") "Nothing to suggest: every card that has an effect is written." else "No cards here.", color = c.ink70)
+            Words(if (scope.label == "What to write first") "Nothing to suggest: every card that has an effect is written." else "No cards here.")
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val across = if (LocalPhone.current) 4 else 6
@@ -198,25 +191,24 @@ private fun DeckSection(h: NeueHolders) {
                                     dimmed = done || out,
                                     caption = if (done) "Open" else if (out) "Put back" else "Leave out",
                                 ) { if (done) open(h, code) else left = if (out) left - code else left + code }
-                                Micro(if (out) "left out" else word, color = if (done) c.ink45 else c.ink70)
+                                Label(if (out) "left out" else word, quiet = done)
                             }
                         }
                     }
                 }
             }
             val offer = remember(fx.revision, fx.asked, cards, left, h.ai.prefs.connection) { h.offerFor(cards - left, scope.what, deckId) }
-            Small(FxCost.words(offer.estimate), color = c.ink70)
-            if (offer.reused.isNotEmpty()) Help("${offer.reused.size} already written: every deck reads the one script, at no cost.")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton(
+            Words(FxCost.words(offer.estimate))
+            if (offer.reused.isNotEmpty()) Words("${offer.reused.size} already written: every deck reads the one script, at no cost.", quiet = true)
+            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (left.isNotEmpty()) Action("Put every card back", { left = emptySet() })
+                Action(
                     if (offer.toWrite.size <= 1) "Write it" else "Write these ${offer.toWrite.size}",
                     { h.go(offer, FxFrom.PANE) },
-                    variant = BtnVariant.PRIMARY,
-                    size = BtnSize.SM,
+                    primary = true,
                     enabled = offer.toWrite.isNotEmpty() && h.neue.prefs.ai.enabled && !h.ai.running,
                     reason = h.goBlocked(offer) ?: "${h.ai.name} is answering: wait, or Stop it first",
                 )
-                if (left.isNotEmpty()) MicroLink("Put every card back", { left = emptySet() })
             }
         }
     }
@@ -226,7 +218,6 @@ private fun DeckSection(h: NeueHolders) {
 
 @Composable
 private fun LibrarySection(h: NeueHolders) {
-    val c = Mu.colors
     val fx = h.effects
     val index = h.builder.index
     val rows = remember(fx.entries, fx.revision, index.size) {
@@ -236,14 +227,13 @@ private fun LibrarySection(h: NeueHolders) {
         )
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Micro("The library", color = c.ink45)
+        Label("The library")
         val by = rows.groupingBy { it.status }.eachCount()
-        Small(
+        Words(
             if (rows.isEmpty()) "No card's effect is written yet. Ask for one above, from a card's Write its effect, or in the chat."
             else "${rows.size} card${if (rows.size == 1) "" else "s"}: " + FxStatus.entries.mapNotNull { st -> by[st]?.let { "$it ${st.words}" } }.joinToString(" · "),
-            color = c.ink70,
         )
-        Help("One script a card, read by every deck that plays it, in any printing. Everything here is unverified until it is tested against your duels.")
+        Words("One script a card, read by every deck that plays it, in any printing. Everything here is unverified until it is tested against your duels.", quiet = true)
         rows.forEach { e -> key(e.card) { LibraryRow(h, e) } }
     }
 }
@@ -257,42 +247,42 @@ private fun order(s: FxStatus): Int = when (s) {
 
 @Composable
 private fun LibraryRow(h: NeueHolders, e: FxEntry) {
-    val c = Mu.colors
     val fx = h.effects
     val card = h.builder.index.byId(CardId(e.card))
     val words = remember(e, fx.revision) { fx.words(e.card) }
     val ask = fx.asked.of(e.card)
     val phone = LocalPhone.current
-    Column(Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CardArt(h, e.card, if (phone) 44.dp else 56.dp, dimmed = false, caption = "Open") { open(h, e.card) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RowText(card?.name ?: e.card.toString(), color = c.ink)
-                Mono(e.status.words.replaceFirstChar { it.uppercase() }, color = if (order(e.status) < 3) c.ink else c.ink45)
+                Words(card?.name ?: e.card.toString(), medium = true, maxLines = 1)
+                // What needs the person in Medium, the rest quiet; the status after a name, so its words keep their case.
+                Words("Effect · ${e.status.words}", medium = order(e.status) < 3, quiet = order(e.status) >= 3)
                 ask?.let { a ->
-                    Help(FxCost.askedWords(a), color = c.ink45)
+                    Words(FxCost.askedWords(a), quiet = true)
                 }
             }
         }
-        e.compileError?.let { Small("Did not compile: $it", color = c.ink) }
-        words.forEach { line -> Small("${line.head} — ${line.text}", color = c.ink) }
-        e.report?.errors?.forEach { f -> Small("Error${f.effect?.let { " · $it" }.orEmpty()}: ${f.message}", color = c.ink) }
+        e.compileError?.let { Words("Did not compile: $it", medium = true) }
+        words.forEach { line -> Words("${line.head} — ${line.text}") }
+        e.report?.errors?.forEach { f -> Words("Error${f.effect?.let { " · $it" }.orEmpty()}: ${f.message}", medium = true) }
         e.open.forEach { f -> WarningRow(h, e.card, f.key, "Warning${f.effect?.let { " · $it" }.orEmpty()}: ${f.message}") }
         e.review?.accepted?.forEach { a ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("Accepted ${a.key}: ${a.why}", Modifier.weight(1f), color = c.ink45)
-                MicroLink("Withdraw", { fx.withdraw(e.card, a.key) })
+                Words("Accepted ${a.key}: ${a.why}", Modifier.weight(1f), quiet = true)
+                Action("Withdraw", { fx.withdraw(e.card, a.key) })
             }
         }
         if (h.neue.prefs.ai.enabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MicroLink("Ask ${h.ai.name} about it", {
+            Row(Modifier.flushStart()) {
+                Action("Ask ${h.ai.name} about it", {
                     h.ai.draft = "About the written effect of [[${card?.name ?: e.card}]] (${e.card}): "
                     h.ai.setOpen(true)
                     h.ai.focusTick++
                 })
                 if (e.status == FxStatus.BROKEN || e.status == FxStatus.WARNED) {
-                    MicroLink("Repair it", { h.writeEffects(listOf(e.card), FxFrom.PANE, "${card?.name ?: e.card}'s effect") })
+                    Action("Repair it", { h.writeEffects(listOf(e.card), FxFrom.PANE, "${card?.name ?: e.card}'s effect") })
                 }
             }
         }
@@ -302,20 +292,19 @@ private fun LibraryRow(h: NeueHolders, e: FxEntry) {
 /** A warning, with the person's Accept and why (D.md §3.5, §7: only the person, never Ai, and never without a reason). */
 @Composable
 internal fun WarningRow(h: NeueHolders, card: Int, key: String, text: String) {
-    val c = Mu.colors
     var why by remember(card, key) { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Small(text, Modifier.weight(1f), color = c.ink)
-            if (why == null) MicroLink("Accept…", { why = "" })
+            Words(text, Modifier.weight(1f))
+            if (why == null) Action("Accept", { why = "" }, opens = true)
         }
         why?.let { w ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuInput(w, { why = it }, Modifier.weight(1f), placeholder = "Why it is right as it is", dense = true, onSubmit = {
+                Field(w, { why = it }, Modifier.weight(1f), placeholder = "Why it is right as it is", dense = true, onSubmit = {
                     if (w.isNotBlank() && h.effects.accept(card, key, w, FxReviews.PERSON)) why = null
                 })
-                MuButton("Accept", { if (h.effects.accept(card, key, w, FxReviews.PERSON)) why = null }, size = BtnSize.SM, enabled = w.isNotBlank(), reason = "Say why first")
-                MicroLink("Cancel", { why = null })
+                Action("Cancel", { why = null })
+                Action("Accept", { if (h.effects.accept(card, key, w, FxReviews.PERSON)) why = null }, primary = true, enabled = w.isNotBlank(), reason = "Say why first")
             }
         }
     }
@@ -324,12 +313,11 @@ internal fun WarningRow(h: NeueHolders, card: Int, key: String, text: String) {
 /** A card's art at [width]; a click does [onClick] ([caption] on the cursor). A passcode the pool does not know is a box. */
 @Composable
 internal fun CardArt(h: NeueHolders, code: Int, width: Dp, dimmed: Boolean, caption: String, onClick: () -> Unit) {
-    val c = Mu.colors
     val card = h.builder.index.byId(CardId(code))
     val height = width / CARD_RATIO
     val tap = Modifier.cursorPointer(caption = caption).muClickable(onClick = onClick)
     if (card == null) {
-        Box(Modifier.width(width).height(height).border(1.dp, c.ink25).then(tap).padding(4.dp)) { Micro(code.toString(), color = c.ink45, maxLines = 3) }
+        Box(Modifier.width(width).height(height).then(tap).padding(4.dp)) { Label(code.toString(), quiet = true, maxLines = 3) }
     } else {
         NeueCard(card, Modifier.width(width).alpha(if (dimmed) 0.45f else 1f).then(tap), format = h.builder.format, foil = "off")
     }

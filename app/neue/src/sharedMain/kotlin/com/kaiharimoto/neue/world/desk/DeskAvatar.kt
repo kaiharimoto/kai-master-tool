@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.world.desk
 
-import com.kaiharimoto.neue.kit.Ambient
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -60,22 +59,24 @@ import com.kaiharimoto.mastertool.core.world.desk.WorldIcons
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.avatar.AiAvatar
 import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.world.type.Small
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.theme.NuType
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 
 /*
  * Ai on the desktop (1.1.x, `docs/world/DESKTOP.md` §5): Ai's own face from §4k′ — never a new character — small, going
  * to the thing it is about to use. kai's waiver: Master UI lets nothing move by itself, and kai waived that for named
  * things only (the cards' lean, zen, the dice); "a small Ai icon jumping around the desktop opening things" is the same
- * waiver for this one avatar, in this one file. `MasterUiLawTest.movementIsNamed` refuses movement anywhere else in
+ * waiver for this one avatar, in this one file. `NeueUiLawTest.movementIsNamed` refuses movement anywhere else in
  * `neue/world/`. Windows still move only under the person's hand.
  *
  * The arithmetic is core's: [AvatarPilot] turns what Ai does into targets, [AvatarPath] hops between them (a quadratic
@@ -479,8 +480,8 @@ private fun WaitingRing(state: DeskAvatarState, avatar: Dp, pulsing: Boolean) {
         waitingBreath { state.breath.floatValue = AvatarStatus.breath(it) }
     }
     if (!pulsing) return
-    val ink = Mu.colors.ink
-    val paper = Mu.colors.paper
+    val ink = Nu.colors.ink
+    val paper = Nu.colors.paper
     val room = avatar + RING_ROOM
     Box(
         Modifier
@@ -522,11 +523,11 @@ private fun StatusPlate(
         kept[0] = status
         keptPlate[0] = plate
     }
-    val fade by animateFloatAsState(if (plate == AvatarStatus.Plate.NONE) 0f else 1f, tween(MuMotion.BASE, easing = MuMotion.ease), label = "avatar status")
+    val fade by animateFloatAsState(if (plate == AvatarStatus.Plate.NONE) 0f else 1f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "avatar status")
     val said = kept[0] ?: return
     if (fade <= 0f && plate == AvatarStatus.Plate.NONE) return
     val phone = LocalPhone.current
-    val c = Mu.colors
+    val c = Nu.colors
     val words = said.words(if (phone) AvatarStatus.CAPTION_PHONE else AvatarStatus.CAPTION_DESK)
     val full = keptPlate[0] == AvatarStatus.Plate.FULL
     Row(
@@ -560,8 +561,8 @@ private fun StatusPlate(
         IconView(WorldIcons.sign(said.sign), SIGN.dp, color = c.ink)
         if (full) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Small(words.verb, color = c.ink, maxLines = 1)
-                words.subject?.let { s -> if (words.named) Mono(s, color = c.ink) else Small(s, color = c.ink, maxLines = 1) }
+                NuText(words.verb, style = NuType.text(LocalNuFonts.current), color = c.ink, maxLines = 1)
+                words.subject?.let { s -> if (words.named) NuText(s, style = NuType.label(LocalNuFonts.current), maxLines = 1, color = c.ink) else NuText(s, style = NuType.text(LocalNuFonts.current), color = c.ink, maxLines = 1) }
             }
         }
     }

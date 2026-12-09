@@ -200,7 +200,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # The Master UI law test runs here (MasterUiLawTest): a colour, a radius or
+      # The Neue UI law test runs here (NeueUiLawTest): a colour, a radius or
       # a shadow anywhere in Neue fails the build, the way `check.mjs` fails a web
       # project in the family — and SharedPortabilityTest refuses a desktop-only
       # API in the code Android shares. Packaging the .deb as well catches a
@@ -392,6 +392,9 @@ jobs:
           # left still over the deck; and Chessy in the bar alone. 1.2.20 drew every vsync for half an hour here (docs/PERFORMANCE.md §2.2b).
           shoot --page=builder --name=chessy-kai --groups=true --ai=empty --persona=chessy --ai-working=true --leave=960,540 --park=960,540
           shoot --page=builder --name=chessy-bar --groups=true --persona=chessy --leave=960,540
+          # Material's ground on its own (docs/neue-ui/MATERIAL.md §4.3, §4.4): its draw a frame and the shader path's CPU,
+          # held by budgets.json's materialGround (material.ground.json).
+          tools/shoot.sh --out="$out" --material-cost=true --name=material
           # The guide as a textbook in the reader (docs/guide/TEXTBOOK.md, 2026-12-08): the Cannons table worked out from the
           # deck's Extra Deck on the desk, the mathematics chapter's chart on a phone. Held to rest like every page; no frame
           # budget until three runs give one.

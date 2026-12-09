@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.duel.dice
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -28,8 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.Opening
@@ -43,19 +43,22 @@ import com.kaiharimoto.mastertool.core.duel.dice.V3
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
+import com.kaiharimoto.mastertool.core.layout.ClearOf
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.mastertool.core.layout.DuelSpot
 import com.kaiharimoto.mastertool.core.layout.Slot
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.duel.Duels
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuColors
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuColors
+import com.kaiharimoto.neue.theme.ink06
+import com.kaiharimoto.neue.theme.ink12
+import com.kaiharimoto.neue.theme.ink25
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -149,7 +152,7 @@ fun OpeningDice(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
             }
         }
     }
-    val c = Mu.colors
+    val c = Nu.colors
     Canvas(Modifier.fillMaxSize().zIndex(DICE_Z)) {
         // Back to front: the die farthest from the eye first.
         shots.sortedByDescending { (stage.toTable(it.seat, it.p) - stage.eye).length }.forEach { drawDie(stage, it, c) }
@@ -161,7 +164,17 @@ fun OpeningDice(duels: Duels, s: DuelState, layout: DuelLayout, playsBoth: Boole
         RestMarks(r, towardMiddle = if (seat == layout.bottom || !layout.twoSided) Side.ABOVE else Side.BELOW)
         Box(Modifier.zIndex(DICE_Z).offset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp).cursorPointer(caption = "Throw"))
     }
-    OpeningPanel(duels, s, o, layout, playsBoth, settled = (0..1).map { o.thrown(it) && settled(it) })
+    // Where every die will lie once still: a thrown die where its run ends (known from the throw), an unthrown one at rest.
+    val resting = remember(runs, o.dice, stage) {
+        (0..1).flatMap { seat ->
+            val run = runs.getOrNull(seat)
+            when {
+                run != null && o.dice.getOrNull(seat).orEmpty().size == 2 -> run.at(run.duration).map { dieBox(stage, seat, it.p, it.q) }
+                else -> stage.arena(seat)?.rest.orEmpty().mapIndexed { d, p -> dieBox(stage, seat, p, RESTING[d]) }
+            }
+        }
+    }
+    OpeningPanel(duels, s, o, layout, playsBoth, settled = (0..1).map { o.thrown(it) && settled(it) }, resting = resting)
 }
 
 private enum class Side { ABOVE, BELOW }
@@ -173,7 +186,7 @@ private enum class Side { ABOVE, BELOW }
  */
 @Composable
 private fun RestMarks(r: Slot, towardMiddle: Side) {
-    val c = Mu.colors
+    val c = Nu.colors
     val pad = MARK_PAD
     val box = Slot(r.left - pad, r.top - pad, r.width + 2 * pad, r.height + 2 * pad)
     Canvas(Modifier.zIndex(DICE_Z).offset(box.left.dp, box.top.dp).size(box.width.dp, box.height.dp)) {
@@ -192,7 +205,7 @@ private fun RestMarks(r: Slot, towardMiddle: Side) {
         Modifier.zIndex(DICE_Z).offset((box.centerX - CAPTION_W / 2f).dp, y.dp).size(CAPTION_W.dp, CAPTION_H.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Micro("Drag to throw", Modifier.background(c.paper).padding(horizontal = 4.dp), color = c.ink, size = 10.sp)
+        Label("Drag to throw", Modifier.holdOver().padding(horizontal = 4.dp))
     }
 }
 
@@ -219,6 +232,16 @@ fun restBox(stage: DiceStage, seat: Int): Slot? {
     return Slot(l, t, pts.maxOf { it.x }.toFloat() - l, pts.maxOf { it.y }.toFloat() - t)
 }
 
+/** Where a die at [p] turned [q] is drawn, on the table in dp: the box round its eight corners. */
+fun dieBox(stage: DiceStage, seat: Int, p: V3, q: Quat): Slot {
+    val seen = CUBE.map { corner -> stage.project(stage.toTable(seat, p + q.rotate(corner))) }
+    val l = seen.minOf { it.x }
+    val t = seen.minOf { it.y }
+    return Slot(l, t, seen.maxOf { it.x } - l, seen.maxOf { it.y } - t)
+}
+
+private val CUBE: List<V3> = listOf(-0.5, 0.5).flatMap { x -> listOf(-0.5, 0.5).flatMap { y -> listOf(-0.5, 0.5).map { z -> V3(x, y, z) } } }
+
 fun faceSeen(stage: DiceStage, seat: Int, p: V3, q: Quat, face: Int): Boolean {
     val n = stage.dirToTable(seat, q.rotate(DieFaces.NORMALS[face]))
     val at = stage.toTable(seat, p + q.rotate(DieFaces.NORMALS[face] * 0.5))
@@ -231,7 +254,7 @@ val LIGHT = V3(-0.45, 0.35, 1.0).normalized()
 /** A pip's outline: twelve points round a circle, for any face's plane. */
 private val PIP_RING: List<Pair<Double, Double>> = List(12) { i -> val a = i * kotlin.math.PI / 6; cos(a) to sin(a) }
 
-fun DrawScope.drawDie(stage: DiceStage, die: DieShot, c: MuColors) {
+fun DrawScope.drawDie(stage: DiceStage, die: DieShot, c: NuColors) {
     val px = density
     fun screen(body: V3): Offset {
         val seen = stage.project(stage.toTable(die.seat, die.p + die.q.rotate(body)))
@@ -267,7 +290,7 @@ fun DrawScope.drawDie(stage: DiceStage, die: DieShot, c: MuColors) {
 }
 
 /** Steps of ink over a face as it turns from the light: none on top, the faintest to the darkest down the sides. */
-fun shade(lit: Double, c: MuColors): Color? = when {
+fun shade(lit: Double, c: NuColors): Color? = when {
     lit > 0.8 -> null
     lit > 0.45 -> c.ink06
     lit > 0.1 -> c.ink12
@@ -279,8 +302,7 @@ fun shade(lit: Double, c: MuColors): Color? = when {
  * to rest — the log has them at once, the table lets them land first.
  */
 @Composable
-private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, playsBoth: Boolean, settled: List<Boolean>) {
-    val c = Mu.colors
+private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, playsBoth: Boolean, settled: List<Boolean>, resting: List<Slot>) {
     val chain = l[DuelSpot.Chain] ?: return
     val w = maxOf(PANEL_W, 0f).coerceAtMost(l.width - 16f)
     val left = (chain.centerX - w / 2f).coerceIn(8f, (l.width - w - 8f).coerceAtLeast(8f))
@@ -290,40 +312,49 @@ private fun OpeningPanel(duels: Duels, s: DuelState, o: Opening, l: DuelLayout, 
     val above = l.spots.values.minOfOrNull { it.top } ?: 0f
     val top = if (above >= PANEL_ROOM) (above - PANEL_ROOM) / 2f + 4f else (chain.centerY - PANEL_H / 2f).coerceAtLeast(4f)
     // Under the dice (1.1.9, kai: "let the dice roll over the opening roll window instead of under it"): the dice's canvas
-    // takes no press, so the panel's buttons still take every click where no die is.
+    // takes no press, so the panel's buttons still take every click where no die is. Where the dice come to rest, the
+    // panel stands clear of them (kai, 2026-12-08: a die rested on "Go second"), at its measured height.
+    val density = LocalDensity.current
+    var height by remember { mutableFloatStateOf(PANEL_H) }
+    val at = remember(resting, left, top, w, height, l.width, l.height) {
+        ClearOf.place(Slot(left, top, w, height), resting, within = Slot(4f, 4f, l.width - 8f, l.height - 8f))
+    }
     Column(
-        Modifier.zIndex(PANEL_Z).offset(left.dp, top.dp).width(w.dp)
-            .background(c.paper).border(1.dp, c.ink).padding(horizontal = 12.dp, vertical = 8.dp),
+        // Over the table on held paper, as the table's other windows (NEUE-UI §6.9): no frame.
+        Modifier.zIndex(PANEL_Z).offset(at.left.dp, at.top.dp).width(w.dp)
+            .onSizeChanged { height = with(density) { it.height.toDp().value } }
+            .holdOver().padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Micro(if (o.round > 1) "Opening roll · round ${o.round}" else "Opening roll", color = c.ink45, size = 10.sp)
+        Label(if (o.round > 1) "Opening roll · round ${o.round}" else "Opening roll", quiet = true)
         // The far seat above, the near seat below, as they sit.
         listOf(1 - l.bottom, l.bottom).filter { l.twoSided || it == l.bottom }.forEach { seat ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small(DuelWords.seatName(s, seat), Modifier.width(110.dp), color = c.ink, maxLines = 1)
+                Words(DuelWords.seatName(s, seat), Modifier.width(110.dp), maxLines = 1)
                 val dice = o.dice.getOrNull(seat).orEmpty()
                 val words = when {
                     dice.isEmpty() -> "To throw"
                     !settled[seat] -> "Rolling…"
                     else -> "${dice[0]} + ${dice[1]} = ${dice.sum()}"
                 }
-                Mono(words, color = if (dice.isEmpty() || !settled[seat]) c.ink45 else c.ink, size = 13.sp)
+                Label(words, quiet = dice.isEmpty() || !settled[seat])
             }
         }
         val w0 = o.winner
         when {
             w0 != null && both -> {
-                Small("${DuelWords.seatName(s, w0)} wins the roll: first or second?", color = c.ink, maxLines = 2)
+                Words("${DuelWords.seatName(s, w0)} wins the roll: first or second?", maxLines = 2)
                 if (duels.mayRoll(w0, playsBoth)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MuButton("Go first", { duels.goFirst(w0, true) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-                        MuButton("Go second", { duels.goFirst(w0, false) }, size = BtnSize.SM)
+                    // The one to press last on its line (§6.1): Go first.
+                    Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Action("Go second", { duels.goFirst(w0, false) })
+                        Action("Go first", { duels.goFirst(w0, true) }, primary = true)
                     }
-                } else Small("${DuelWords.seatName(s, w0)} chooses.", color = c.ink45)
+                } else Words("${DuelWords.seatName(s, w0)} chooses.", quiet = true)
             }
-            o.tied && both -> Small("A tie at ${o.sum(0)}: both throw again.", color = c.ink)
+            o.tied && both -> Words("A tie at ${o.sum(0)}: both throw again.")
             (0..1).any { o.waitsOn(it) && duels.mayRoll(it, playsBoth) } && key != null ->
-                Small("Throw with a drag, a click, or $key", color = c.ink45)
+                Words("Throw with a drag, a click, or $key", quiet = true)
         }
     }
 }

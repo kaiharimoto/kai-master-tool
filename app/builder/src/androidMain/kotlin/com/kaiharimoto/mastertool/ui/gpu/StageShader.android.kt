@@ -101,17 +101,21 @@ private class AndroidUniforms(private val shader: RuntimeShader) : ShaderUniform
         shader.setFloatUniform(name, columnMajor)
     }
 
-    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean) {
+    override fun floats(name: String, values: FloatArray) = shader.setFloatUniform(name, values)
+
+    override fun image(name: String, bitmap: ImageBitmap, repeat: Boolean, nearest: Boolean, data: Boolean) {
         val tile = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
-        shader.setInputShader(
-            name,
-            BitmapShader(bitmap.asAndroidBitmap(), tile, tile).apply {
-                // Not optional, and the failure is silent. An input shader's
-                // default filter is NEAREST and it does not consult the Paint's
-                // own filtering flag, so a probe sampled at a computed
-                // coordinate comes back blocky with no error anywhere.
-                setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
-            },
-        )
+        val input = BitmapShader(bitmap.asAndroidBitmap(), tile, tile).apply {
+            // Not optional, and the failure is silent. An input shader's
+            // default filter is NEAREST and it does not consult the Paint's
+            // own filtering flag, so a probe sampled at a computed
+            // coordinate comes back blocky with no error anywhere.
+            // Nearest for numbers packed into bytes (Material's inputs), read exactly at texel centres.
+            setFilterMode(if (nearest) BitmapShader.FILTER_MODE_NEAREST else BitmapShader.FILTER_MODE_LINEAR)
+        }
+        // Numbers are a buffer, never a colour: an input shader is colour-managed into the window's space (a wide-gamut window
+        // would bend every packed byte), a buffer is left as it is (API 33, as RuntimeShader itself). A colour stays an input
+        // shader, so a Display P3 window converts it as it does every other sRGB colour (MATERIAL.md §4.5).
+        if (data) shader.setInputBuffer(name, input) else shader.setInputShader(name, input)
     }
 }

@@ -1,6 +1,5 @@
 package com.kaiharimoto.guest
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,21 +35,18 @@ import com.kaiharimoto.mastertool.core.ydk.YdkDocument
 import com.kaiharimoto.neue.builder.FilterPanel
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.lounge.LegalMark
 import com.kaiharimoto.neue.lounge.LoungeClient
 import kotlinx.coroutines.delay
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.flushStart
 
 /**
  * A friend's decks, kept on kai's computer so they follow them to any browser (`docs/LOUNGE.md`): brought as a `.ydk`
@@ -58,7 +54,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun DecksPage(client: LoungeClient, cards: CardIndex, modifier: Modifier = Modifier) {
-    val c = Mu.colors
     LaunchedEffect(Unit) { client.ask(LoungeWire.Decks) }
     var editing by remember { mutableStateOf<Editing?>(null) }
     // A deck asked for (to edit or to save as a file) arrives as Deck; so does one just saved, which opens nothing.
@@ -85,39 +80,40 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, modifier: Modifier = Modif
         return
     }
     Column(modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Micro("Your decks", color = c.ink)
-        Small("Kept on kai's computer: they are here from any browser you join from." +
-            (client.rules.takeIf { it.isNotEmpty() }?.let { " ✓ is a deck legal in $it, kai's rules." } ?: ""), color = c.ink45)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuButton("Upload .ydk", {
+        // The page's head in words (NEUE-UI §6): a Title, what it is, then its presses; no rule under them.
+        Title("Your decks")
+        Words("Kept on kai's computer: they are here from any browser you join from." +
+            (client.rules.takeIf { it.isNotEmpty() }?.let { " Legal marks a deck legal in $it, kai's rules." } ?: ""), quiet = true)
+        Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action("Upload .ydk", {
                 chooseText(".ydk,.ydkx,.txt") { name, text -> client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text)) }
-            }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
-            MuButton("New deck", { editing = Editing(null, "New deck", Deck(emptyList(), emptyList(), emptyList())) }, size = BtnSize.SM)
+            }, primary = true, opens = true)
+            Action("New deck", { editing = Editing(null, "New deck", Deck(emptyList(), emptyList(), emptyList())) })
         }
         var code by remember { mutableStateOf("") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuInput(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", mono = true, dense = true)
-            MuButton("Add", {
+            Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true)
+            Action("Add", {
                 if (code.isNotBlank()) { client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
-            }, size = BtnSize.SM, enabled = code.startsWith("ydke://"))
+            }, enabled = code.startsWith("ydke://"), reason = "Paste a code that starts ydke://")
         }
-        HRule()
-        if (client.decks.isEmpty()) Small("No decks yet.", color = c.ink45)
+        if (client.decks.isEmpty()) Words("No decks yet.", quiet = true)
         client.decks.forEach { d ->
+            // A deck a line of words, no box (NEUE-UI §6.9): its name in Medium, its first problem quiet under it.
             Row(
-                Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(horizontal = 12.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(Modifier.weight(1f)) {
-                    Small(d.name, color = c.ink, maxLines = 1)
-                    d.issues.firstOrNull()?.let { Small(it, color = c.ink45, maxLines = 1) }
+                    Words(d.name, medium = true, maxLines = 1)
+                    d.issues.firstOrNull()?.let { Words(it, quiet = true, maxLines = 1) }
                 }
                 LegalMark(d, client.rules)
-                Mono("${d.main} · ${d.extra} · ${d.side}", color = c.ink45)
-                MuButton("Edit", { editNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) }, size = BtnSize.SM)
-                MuButton("Save as file", { exportNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) }, size = BtnSize.SM, variant = BtnVariant.SUBTLE)
-                MuButton("Delete", { client.ask(LoungeWire.DeckDelete(d.id)) }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Label("${d.main} · ${d.extra} · ${d.side}", quiet = true)
+                Action("Edit", { editNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })
+                Action("Save as file", { exportNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })
+                Action("Delete", { client.ask(LoungeWire.DeckDelete(d.id)) })
             }
         }
     }
@@ -129,7 +125,6 @@ private class Editing(val id: String?, val name: String, val deck: Deck)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSave: (String, Deck) -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    val c = Mu.colors
     var name by remember { mutableStateOf(e.name) }
     val main = remember { mutableStateListOf<CardId>().apply { addAll(e.deck.main) } }
     val extra = remember { mutableStateListOf<CardId>().apply { addAll(e.deck.extra) } }
@@ -151,19 +146,20 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSav
     Row(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuInput(name, { name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
-                MuButton("Save", { onSave(name, Deck(main.toList(), extra.toList(), side.toList())) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY, enabled = main.isNotEmpty())
-                MuButton("Cancel", onClose, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Field(name, { name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
+                Action("Save", { onSave(name, Deck(main.toList(), extra.toList(), side.toList())) }, primary = true, enabled = main.isNotEmpty(), reason = "An empty Main Deck")
+                Action("Cancel", onClose)
             }
             client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->
-                if (ch.issues.isEmpty()) Small("✓ Legal in ${client.rules}", color = c.ink45)
+                // Legality in words, not marks the family lacks: quiet when legal, Medium when not, each problem a line.
+                if (ch.issues.isEmpty()) Words("Legal in ${client.rules}", quiet = true)
                 else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Small("✕ Not legal in ${client.rules}:", color = c.ink)
-                    ch.issues.take(6).forEach { Small("· $it", color = c.ink) }
-                    if (ch.issues.size > 6) Small("and ${ch.issues.size - 6} more", color = c.ink45)
+                    Words("Not legal in ${client.rules}:", medium = true)
+                    ch.issues.take(6).forEach { Words("· $it") }
+                    if (ch.issues.size > 6) Words("and ${ch.issues.size - 6} more", quiet = true)
                 }
             }
-            Small("Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.", color = c.ink45)
+            Words("Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.", quiet = true)
             Section("Main deck", main, cards) { i -> side += main.removeAt(i) }
             Section("Extra deck", extra, cards) { i -> side += extra.removeAt(i) }
             Section("Side deck", side, cards) { i ->
@@ -172,17 +168,16 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSav
             }
         }
         Column(Modifier.widthIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldLabel("Find cards")
-            MuInput(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "A name, or text: words it says", dense = true)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton(if (filter.activeFacetCount > 0) "Filters · ${filter.activeFacetCount}" else "Filters", { filters = !filters }, size = BtnSize.SM, toggled = filters)
-                if (filter.activeFacetCount > 0) MuButton("Clear", { filter = CardFilter.NONE }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            Label("Find cards")
+            Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "A name, or text: words it says", dense = true)
+            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Action(if (filter.activeFacetCount > 0) "Filters · ${filter.activeFacetCount}" else "Filters", { filters = !filters }, toggled = filters)
+                if (filter.activeFacetCount > 0) Action("Clear", { filter = CardFilter.NONE })
             }
-            if (filters) FilterPanel(filter, { filter = it }, cards, Modifier.fillMaxWidth().border(1.dp, c.ink12).padding(12.dp))
+            if (filters) FilterPanel(filter, { filter = it }, cards, Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Small("Adds to", color = c.ink45)
-                MuButton("Main / Extra", { toSide = false }, size = BtnSize.SM, toggled = !toSide)
-                MuButton("Side", { toSide = true }, size = BtnSize.SM, toggled = toSide)
+                Label("Adds to", quiet = true)
+                Choice.row(toSide, listOf(false, true), { if (it) "Side" else "Main / Extra" }, { toSide = it })
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 found.forEach { card ->
@@ -204,17 +199,17 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSav
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Section(title: String, ids: MutableList<CardId>, cards: CardIndex, onMove: (Int) -> Unit) {
-    val c = Mu.colors
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro(title, color = c.ink)
-            Mono("${ids.size}", color = c.ink45)
+            Label(title)
+            Label("${ids.size}", quiet = true)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ids.forEachIndexed { i, id ->
                 val card: Card? = cards.byId(id)
-                Box(Modifier.size(54.dp, 79.dp).cursorPointer(caption = "Take out").onContextMenu { onMove(i) }.muClickable { ids.removeAt(i) }) {
-                    if (card != null) NeueCard(card, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize().border(1.dp, c.ink25)) { Mono("#${id.value}", color = c.ink45) }
+                Box(Modifier.size(54.dp, 79.dp).cursorPointer(caption = "Take out").onContextMenu { onMove(i) }.muClickable { ids.removeAt(i) }, contentAlignment = Alignment.Center) {
+                    // A card this browser cannot draw keeps its slot and its passcode, quiet: no frame round it.
+                    if (card != null) NeueCard(card, Modifier.fillMaxSize()) else Label("#${id.value}", quiet = true)
                 }
             }
         }

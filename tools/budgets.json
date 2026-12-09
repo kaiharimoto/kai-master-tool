@@ -115,5 +115,29 @@
     "reader-suggest-move-phone": {
       "restFps": 0
     }
+  },
+  "builderCards": {
+    "about": "The builder's main-deck card with groups on (Fitted), in dp, as DeckBox.fitted lays out the board's deck in each window of LAYOUT.md §6 (LayoutWidthsTest). A drop below a figure fails the test; a rise is printed, to be recorded here.",
+    "desk-1920": 92.6,
+    "desk-1920-ai": 92.6,
+    "desk-1600": 73.1,
+    "desk-1600-ai": 64.7,
+    "desk-1440": 64.7,
+    "desk-1440-ai": 55.1,
+    "laptop-1366": 52.2,
+    "laptop-1366-ai": 52.2,
+    "laptop-1280": 53.6,
+    "laptop-1280-ai": 53.6,
+    "tablet-1280": 52.9,
+    "tablet-1280-ai": 52.9,
+    "tablet-800": 85.7,
+    "tablet-800-ai": 85.7,
+    "phone-412": 29.1,
+    "phone-412-ai": 29.1
+  },
+  "materialGround": {
+    "about": "Material's ground on its own (docs/neue-ui/MATERIAL.md \u00a74.3, \u00a74.4), measured by the studio's --material-cost=true into material.ground.json: groundMs, the frame thread's cost of the ground a frame (whole 1920x1080 repaints of the ground alone less flat paper, software Skia); groundShaderCpuPct, the shader path's CPU half (the field, the pointer, the field image, the uniforms) as a share of one core at 15 steps a second. The CPU path's own share and rung are printed, not budgeted: its ladder holds it at run time.",
+    "groundMs": 2,
+    "groundShaderCpuPct": 3
   }
 }

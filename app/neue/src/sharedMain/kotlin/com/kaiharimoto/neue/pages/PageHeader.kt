@@ -1,7 +1,10 @@
 package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,67 +12,59 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.neue.kit.H1
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Numeral
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.shell.barClaim
+import com.kaiharimoto.neue.theme.NuGrid
 
 /**
- * Page anatomy (§4): numeral and title on a baseline, a micro-caps line under
- * them, actions to the right, a structural rule below.
+ * A page's head (NEUE-UI §7): on the desk, its subject and actions stand in the window's bar — the subject in Title on the
+ * deck's edge, the actions on the right — and the page's first line starts directly under the bar, so nothing is drawn
+ * here. The page's numeral and name are the bar's already. On a phone, whose bar names the page, the subject and the
+ * actions are the page's first lines, wrapping, 16 from the edges. [numeral] and [title] are kept for where no bar is.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PageHeader(
     numeral: Int?,
     title: String,
     subtitle: String? = null,
+    /** A line in Label after the subject in the bar (board `03-settings`: `Stored on this computer · v1.2`). */
+    detail: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val c = Mu.colors
     val phone = LocalPhone.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // A phone (v1.3.5): the bar already names the page, so the header is its line and
-        // its actions, wrapping under each other, 16 from the edges. Lying down too: a phone on
-        // its side is 800 wide but 320 tall, and the desk's header took a third of that while a
-        // filling field in its unwrapped row left Import and New deck no width (the red team, 2026-10).
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A phone (v1.3.5), and a phone lying down: 800 wide but 320 tall, where the desk's header took a third of the
+        // height and a filling field in an unwrapped row left Import and New deck no width (the red team, 2026-10).
         if (phone || maxWidth < 600.dp) {
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().padding(start = NuGrid.phoneMargin, end = NuGrid.phoneMargin, top = NuGrid.unit * 3, bottom = NuGrid.unit * 3),
+                verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
             ) {
-                if (subtitle != null) Micro(subtitle, color = c.ink45)
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                if (subtitle != null) Words(subtitle, quiet = true)
+                if (detail != null) Label(detail, quiet = true)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.phoneGutter),
+                    verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
                     itemVerticalAlignment = Alignment.CenterVertically,
                     content = actions,
                 )
             }
             return@BoxWithConstraints
         }
+        if (barClaim(subtitle, actions, detail)) return@BoxWithConstraints
+        // No bar to stand in (a page drawn alone): the same line, at the page's top.
         Row(
-            Modifier
-                .fillMaxWidth()
-                .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                .padding(start = 32.dp, end = 32.dp, top = 32.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.Bottom,
+            Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin, vertical = NuGrid.unit * 3),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (numeral != null) Numeral(numeral, Modifier.padding(bottom = 6.dp))
-                    H1(title)
-                }
-                if (subtitle != null) Micro(subtitle, Modifier.padding(top = 8.dp), color = c.ink45)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
+            Title(subtitle ?: title, Modifier.weight(1f))
+            actions()
         }
     }
 }

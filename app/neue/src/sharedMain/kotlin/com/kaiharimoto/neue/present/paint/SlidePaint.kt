@@ -1,8 +1,7 @@
 package com.kaiharimoto.neue.present.paint
 
-import com.kaiharimoto.table.res.Res as TableRes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import androidx.compose.ui.graphics.drawscope.Fill as DrawFill
 import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -93,11 +91,6 @@ import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.qr.QrMatrix
 import com.kaiharimoto.neue.qr.QrPicture
 import com.kaiharimoto.neue.res.Res
-import com.kaiharimoto.table.res.inter_bold
-import com.kaiharimoto.table.res.inter_medium
-import com.kaiharimoto.table.res.inter_regular
-import com.kaiharimoto.table.res.jetbrainsmono_medium
-import com.kaiharimoto.table.res.jetbrainsmono_regular
 import com.kaiharimoto.neue.res.slide_bebas_regular
 import com.kaiharimoto.neue.res.slide_marker_regular
 import com.kaiharimoto.neue.res.slide_oswald_bold
@@ -105,19 +98,26 @@ import com.kaiharimoto.neue.res.slide_oswald_medium
 import com.kaiharimoto.neue.res.slide_oswald_regular
 import com.kaiharimoto.neue.res.slide_playfair_bold
 import com.kaiharimoto.neue.res.slide_playfair_regular
-import org.jetbrains.compose.resources.Font
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.table.res.Res as TableRes
+import com.kaiharimoto.table.res.inter_bold
+import com.kaiharimoto.table.res.inter_medium
+import com.kaiharimoto.table.res.inter_regular
+import com.kaiharimoto.table.res.jetbrainsmono_medium
+import com.kaiharimoto.table.res.jetbrainsmono_regular
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.jetbrains.compose.resources.Font
 
 /**
  * The slide painter (1.0.70): one way of drawing a slide, used by the editor's canvas, the
  * sorter's pictures, the presenter and the recording. Slides are the creator's content
  * (kai: "slides are content: full colour"), so this file — with [SlideColors] — may draw
- * colour, gradients, rounded shapes and shadows; `MasterUiLawTest` allows them here alone.
+ * colour, gradients, rounded shapes and shadows; `NeueUiLawTest` allows them here alone.
  */
 
 /** The faces a slide is set in, by [SlideFonts] id. */
@@ -1234,6 +1234,56 @@ internal fun editingText(ctx: SlideContext, paras: List<Para>, role: String, px:
             if (i > 0) withStyle(spanOf(ctx, p.runs.firstOrNull()?.style ?: RunStyle(), look, px, fit, density)) { append("\n") }
             for (r in p.runs) {
                 withStyle(spanOf(ctx, r.style, look, px, fit, density)) { append(if (r.style.caps || look.caps) r.text.uppercase() else r.text) }
+            }
+        }
+    }
+}
+
+/** The text field's style while a slide's text is edited in place: the element's own colour, size, font and alignment. */
+internal fun editingStyle(ctx: SlideContext, look: RoleLook, fontSize: TextUnit, align: TextAlign): TextStyle =
+    TextStyle(color = ctx.color(look.color, "#000000"), fontSize = fontSize, fontFamily = ctx.fonts.of(look.font), textAlign = align)
+
+/** The stage round a slide while it is presented: black, as a projector's letterbox is. */
+internal fun Modifier.presentingGround(): Modifier = background(Color.Black)
+
+/** The stage blanked while presenting (B or W): the whole window black, or white. */
+@Composable
+internal fun BlankedStage(white: Boolean) {
+    Box(Modifier.fillMaxSize().background(if (white) Color.White else Color.Black))
+}
+
+/**
+ * A style drawn as a tiny diagram of what it does: the deck's cards as blocks, those talked about in ink and the rest in
+ * quiet (a picture of content, as a chart is; NEUE-UI §6.19), drawn here with the slides' own paint (the lead's ruling,
+ * 2026-12-08). No well under it: the blocks are the picture.
+ */
+@Composable
+internal fun StyleDiagram(style: String, modifier: Modifier) {
+    val c = Nu.colors
+    Canvas(modifier) {
+        val cols = 10
+        val rows = 4
+        val pad = size.width * 0.08f
+        val cw = (size.width - pad * 2) / cols
+        val ch = (size.height - pad * 2) / rows
+        when (style) {
+            Presentation.STYLE_SLIDES -> {
+                val h = size.height * 0.7f
+                val w = h * 0.69f
+                drawRect(c.ink, Offset((size.width - w) / 2f, (size.height - h) / 2f), Size(w, h))
+            }
+            Presentation.STYLE_BUILD_UP -> {
+                for (i in 0 until 14) {
+                    val x = pad * 2 + (i % 7) * cw * 1.3f
+                    val y = pad * 2 + (i / 7) * ch * 1.3f
+                    drawRect(if (i >= 10) c.quiet else c.ink, Offset(x, y), Size(cw * 1.1f, ch * 1.1f))
+                }
+            }
+            else -> {
+                for (r in 0 until rows) for (k in 0 until cols) {
+                    val lit = r == 1 && k in 2..5
+                    drawRect(if (lit) c.ink else c.quiet, Offset(pad + k * cw + 1f, pad + r * ch + 1f), Size(cw - 2f, ch - 2f))
+                }
             }
         }
     }

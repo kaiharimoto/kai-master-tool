@@ -1,44 +1,5 @@
 package com.kaiharimoto.neue.shell
 
-import androidx.compose.ui.platform.LocalWindowInfo
-import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.mastertool.core.input.TouchGesture
-import androidx.compose.foundation.layout.imePadding
-import com.kaiharimoto.mastertool.core.duel.text.CommandHelp
-import com.kaiharimoto.mastertool.core.input.DeskMenuBar
-import com.kaiharimoto.mastertool.core.input.MapperMouse
-import com.kaiharimoto.mastertool.core.input.MapperTarget
-import com.kaiharimoto.mastertool.core.input.MapperTouch
-import com.kaiharimoto.mastertool.core.text.Words
-import com.kaiharimoto.mastertool.core.ai.text.MicroCaps
-import com.kaiharimoto.neue.kit.Hint
-import com.kaiharimoto.neue.kit.LocalKeepCase
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalDensity
-import com.kaiharimoto.mastertool.core.input.DuelMouse
-import com.kaiharimoto.mastertool.core.input.DuelTarget
-import com.kaiharimoto.mastertool.core.input.DuelTouch
-import com.kaiharimoto.mastertool.core.input.PresentMouse
-import com.kaiharimoto.mastertool.core.input.PresentTarget
-import com.kaiharimoto.mastertool.core.input.PresentTouch
-import com.kaiharimoto.mastertool.core.input.ShootoutMouse
-import com.kaiharimoto.mastertool.core.input.ShootoutTarget
-import com.kaiharimoto.mastertool.core.input.ShootoutTouch
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.input.DeskTouch
-import com.kaiharimoto.mastertool.core.input.DeskWords
-import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.reportsTextFocus
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,15 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -82,29 +41,57 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.geometry.Offset
-import com.kaiharimoto.mastertool.core.layout.FollowScroll
-import com.kaiharimoto.neue.kit.onPointer
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.duel.text.CommandHelp
+import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskMouse
 import com.kaiharimoto.mastertool.core.input.DeskScope
-import com.kaiharimoto.mastertool.core.input.MouseTarget
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Kbd
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.RowText
+import com.kaiharimoto.mastertool.core.input.DeskTouch
+import com.kaiharimoto.mastertool.core.input.DeskWords
+import com.kaiharimoto.mastertool.core.input.DuelMouse
+import com.kaiharimoto.mastertool.core.input.DuelTarget
+import com.kaiharimoto.mastertool.core.input.DuelTouch
+import com.kaiharimoto.mastertool.core.input.MapperMouse
+import com.kaiharimoto.mastertool.core.input.MapperTarget
+import com.kaiharimoto.mastertool.core.input.MapperTouch
+import com.kaiharimoto.mastertool.core.input.MouseTarget
+import com.kaiharimoto.mastertool.core.input.PresentMouse
+import com.kaiharimoto.mastertool.core.input.PresentTarget
+import com.kaiharimoto.mastertool.core.input.PresentTouch
+import com.kaiharimoto.mastertool.core.input.ShootoutMouse
+import com.kaiharimoto.mastertool.core.input.ShootoutTarget
+import com.kaiharimoto.mastertool.core.input.ShootoutTouch
+import com.kaiharimoto.mastertool.core.input.TouchGesture
+import com.kaiharimoto.mastertool.core.layout.FollowScroll
+import com.kaiharimoto.mastertool.core.text.Words
+import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
+import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.SectionTitle
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Space
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.theme.NuType
+import com.kaiharimoto.neue.theme.widthOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** One row of the palette: its group, its label, a hint (usually a shortcut), and what it does. */
 data class Command(
@@ -119,14 +106,14 @@ data class Command(
 )
 
 /**
- * The command palette (§6): `Ctrl K`, a blinking `→`, and every command and
+ * The command palette (§6, board `11-palette`): `Ctrl K`, a field on the veil, and every command and
  * card in one list. Groups in the family's order — Go, then this object's
  * actions, then App, then search results.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     var query by remember { mutableStateOf("") }
     var highlighted by remember { mutableStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -168,8 +155,12 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
         if (shift && row.alt != null) row.alt.invoke() else row.run()
     }
 
+    // Board `11-palette` (NEUE-UI §6.9): the palette stands on the veil itself, no box — the field, then the commands
+    // a line below, each group named once in Label, the keys' row marked by the small triangle, keys in quiet Label.
+    val touch = LocalTouchFirst.current
+    val line = if (touch) 48.dp else NuGrid.line
     Box(
-        Modifier.fillMaxSize().background(c.overlay)
+        Modifier.fillMaxSize().recede()
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .imePadding(),
     ) {
@@ -179,28 +170,25 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                     .align(Alignment.TopCenter)
                     .padding(top = maxHeight * 0.15f)
                     .width(minOf(640.dp, maxWidth * 0.9f))
-                    .background(c.paper)
-                    .border(1.dp, c.ink)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             ) {
+                // The group column is as wide as the longest group showing, so none is cut ("SHOO…", finding 11).
+                val fonts = LocalNuFonts.current
+                val label = NuType.label(fonts)
+                val widest = rows.map { it.group }.distinct().maxOfOrNull { NuType.widthOf(it, label) } ?: 0.dp
+                val groupWidth = (widest + 2.dp).coerceIn(48.dp, 120.dp)
                 Row(
-                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().heightIn(min = line),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
                 ) {
-                    val blink = rememberInfiniteTransition(label = "blink").animateFloat(
-                        1f, 0f,
-                        infiniteRepeatable(keyframes { durationMillis = 1000; 1f at 0; 1f at 499; 0f at 500; 0f at 999 }, RepeatMode.Restart),
-                        label = "caret",
-                    ).value
-                    Mono("→", Modifier.alpha(blink), size = 15.sp)
                     Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) RowText("Type a command or a card name", color = c.ink45)
+                        if (query.isEmpty()) Words("Type a command or a card name", quiet = true, maxLines = 1)
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it; highlighted = 0 },
                             singleLine = true,
-                            textStyle = MuType.body(LocalMuFonts.current).copy(fontSize = 15.sp, color = c.ink),
+                            textStyle = NuType.text(fonts).copy(color = c.ink),
                             cursorBrush = SolidColor(c.ink),
                             // The palette is a command line: the soft keyboard's key reads Go and runs
                             // the highlighted row, as a hardware Enter does (touch swarm, rec 9).
@@ -208,7 +196,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { current().getOrNull(highlighted)?.let { run(it, false) } }),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .cursor(CursorMode.TEXT, fontSize = 15.sp, focused = true)
+                                .cursor(CursorMode.TEXT, fontSize = 14.sp, focused = true)
                                 .focusRequester(focus)
                                 .reportsTextFocus()
                                 .onPreviewKeyEvent { e ->
@@ -223,11 +211,11 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                                 },
                         )
                     }
-                    Kbd("Esc")
+                    Keys("Esc", always = true)
                 }
-                HRule(color = c.ink)
+                Space(height = NuGrid.line)
                 if (rows.isEmpty()) {
-                    RowText("No matches.", Modifier.padding(horizontal = 16.dp, vertical = 24.dp), color = c.ink70)
+                    Words("No matches.", quiet = true)
                 } else {
                     Box(
                         Modifier
@@ -255,39 +243,27 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
                                 }
                             },
                     ) {
-                        // The group column is as wide as the longest group showing, so none is cut ("SHOO…", finding 11).
-                        val measurer = rememberTextMeasurer()
-                        val fonts = LocalMuFonts.current
-                        val keep = LocalKeepCase.current
-                        val density = LocalDensity.current
-                        val groupWidth = remember(rows, fonts, keep, density) {
-                            val widest = rows.map { it.group }.distinct().maxOfOrNull { group ->
-                                measurer.measure(MicroCaps.of(group, keep), MuType.micro(fonts), maxLines = 1).size.width
-                            } ?: 0
-                            with(density) { widest.toDp() + 2.dp }.coerceIn(48.dp, 120.dp)
-                        }
                         LazyColumn(state = list) {
                             itemsIndexed(rows) { i, row ->
                                 val on = i == highlighted
-                                Inverted(on) {
-                                    val inner = Mu.colors
-                                    Row(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .background(if (on) inner.paper else androidx.compose.ui.graphics.Color.Transparent)
-                                            .onPointer(PointerEventType.Enter) { highlighted = i }
-                                            .cursorPointer(caption = if (row.group == "Cards") "Add" else "Run")
-                                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run(row, false) }
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                    ) {
-                                        Micro(row.group, Modifier.width(groupWidth), color = if (on) inner.ink.copy(alpha = 0.6f) else c.ink45)
-                                        RowText(row.label, Modifier.weight(1f), color = inner.ink)
-                                        if (row.hint != null) Hint(row.hint, color = if (on) inner.ink.copy(alpha = 0.6f) else c.ink45)
-                                    }
+                                val first = i == 0 || rows[i - 1].group != row.group
+                                // A blank line before each group but the first: the groups are told apart by space.
+                                if (first && i > 0) Space(height = NuGrid.line)
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = line)
+                                        .onPointer(PointerEventType.Enter) { highlighted = i }
+                                        .cursorPointer(caption = if (row.group == "Cards") "Add" else "Run", showsWords = true)
+                                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { run(row, false) },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
+                                ) {
+                                    Box(Modifier.width(groupWidth)) { if (first) Label(row.group, maxLines = 1) }
+                                    FocusMark(on)
+                                    Words(row.label, Modifier.weight(1f), maxLines = 1)
+                                    if (row.hint != null) Label(row.hint, quiet = true)
                                 }
-                                if (i < rows.lastIndex) HRule()
                             }
                         }
                         ScrollbarFor(list)
@@ -301,7 +277,7 @@ fun CommandPalette(commands: (String) -> List<Command>, onDismiss: () -> Unit) {
 /** The keyboard, rendered from the table — so it cannot list a key that does nothing. */
 @Composable
 fun HelpDialog(onDismiss: () -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     val touch = LocalTouchFirst.current
     val keyboard = LocalHardwareKeyboard.current
     // On a tablet (touch swarm, rec 20) the finger's table leads, and the keyboard's is
@@ -312,13 +288,13 @@ fun HelpDialog(onDismiss: () -> Unit) {
     } else {
         "Every shortcut in Neue Master Tool, and what the mouse does to a card. The palette, ${DeskShortcuts.chordFor(DeskAction.PALETTE)?.let(DeskShortcuts::kbd)}, reaches every shortcut by name."
     }
-    MuDialog(title, onDismiss, width = 896.dp, description = description, scrolls = false) {
+    NuDialog(title, onDismiss, width = 896.dp, description = description, scrolls = false) {
         val scroll = androidx.compose.foundation.rememberScrollState()
         Box(Modifier.heightIn(max = 520.dp)) {
         Column(Modifier.padding(end = 12.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             if (touch) {
                 GestureTable(touch = true)
-                MuText(DeskWords.TOUCH_FOOTER, style = MuType.help(LocalMuFonts.current), color = c.ink45)
+                Words(DeskWords.TOUCH_FOOTER, quiet = true)
             }
             if (!touch || keyboard) KeyTable()
             PresentGestureTable(touch)
@@ -328,11 +304,7 @@ fun HelpDialog(onDismiss: () -> Unit) {
             CommandModeTable()
             if (!touch) {
                 GestureTable(touch = false)
-                MuText(
-                    "The index folds away: move to the left edge of the window to bring it out. F11 is immersive mode, where the top and bottom bars fold away too.",
-                    style = MuType.help(LocalMuFonts.current),
-                    color = c.ink45,
-                )
+                Words("The index folds away: move to the left edge of the window to bring it out. F11 is immersive mode, where the top and bottom bars fold away too.", quiet = true)
             }
         }
         ScrollbarFor(scroll)
@@ -343,22 +315,24 @@ fun HelpDialog(onDismiss: () -> Unit) {
 /** The keyboard, from its own table: every scope, two to a column. */
 @Composable
 private fun KeyTable() {
+    // Two columns, the scopes split between them in order: a column per pair of scopes made seven too narrow to read
+    // once a row's words may wrap (slice 5's first help shot).
+    val perColumn = (DeskScope.entries.size + 1) / 2
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-        DeskScope.entries.chunked(2).forEach { pair ->
+        DeskScope.entries.chunked(perColumn).forEach { pair ->
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 pair.forEach { scope ->
                     Column {
-                        SectionTitle(null, scope.heading)
+                        Label(scope.heading, Modifier.padding(bottom = NuGrid.unit * 2))
                         DeskShortcuts.all.filter { it.scope == scope && (it.action !in DeskAction.AI || DeskMenuBar.aiShown) }.distinctBy { it.action to it.description }.forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                RowText(if (row.action == DeskAction.AI_PANEL) "${com.kaiharimoto.mastertool.core.input.DeskMenuBar.aiName}: open or close" else Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
-                                Kbd(DeskShortcuts.kbd(row.chord))
+                                Words(if (row.action == DeskAction.AI_PANEL) "${com.kaiharimoto.mastertool.core.input.DeskMenuBar.aiName}: open or close" else Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
+                                Keys(DeskShortcuts.kbd(row.chord))
                             }
-                            HRule()
                         }
                     }
                 }
@@ -372,22 +346,21 @@ private fun KeyTable() {
 private fun DuelGestureTable(touch: Boolean) {
     val rows = if (touch) DuelTouch.all else DuelMouse.all
     Column {
-        SectionTitle(null, "Duel: the table")
+        Label("Duel: the table", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             DuelTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
                     targets.forEach { target ->
-                        MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                        Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                         rows.filter { it.target == target }.forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
-                                Kbd(row.gesture, always = true)
+                                Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
+                                Keys(row.gesture, always = true)
                             }
-                            HRule()
                         }
                     }
                 }
@@ -405,26 +378,21 @@ private fun CommandModeTable() {
     val help = CommandHelp
     @Composable
     fun Rows(title: String, rows: List<CommandHelp.Row>, mono: Boolean = true) {
-        MuText(title, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+        Label(title, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
         rows.forEach { row ->
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (mono) Mono(row.left, color = Mu.colors.ink, size = 12.sp) else RowText(row.left)
-                RowText(row.right, Modifier.weight(1f), color = Mu.colors.ink70, maxLines = 2)
+                if (mono) Label(row.left) else Words(row.left)
+                Words(row.right, Modifier.weight(1f), maxLines = 2)
             }
-            HRule()
         }
     }
     Column {
-        SectionTitle(null, "Duel: command mode")
-        MuText(
-            "Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.",
-            style = MuType.help(LocalMuFonts.current),
-            color = Mu.colors.ink45,
-        )
+        Label("Duel: command mode", Modifier.padding(bottom = NuGrid.unit * 2))
+        Words("Type a move, or hold M and say it: the Spotlight shows what it will do, and Enter makes it. Places are coordinates from your side of the table, as a chessboard's squares are.", quiet = true)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             Column(Modifier.weight(1f)) {
                 Rows("The coordinates", help.notation)
@@ -445,24 +413,23 @@ private fun CommandModeTable() {
 private fun ShootoutGestureTable(touch: Boolean) {
     val rows = if (touch) ShootoutTouch.all else ShootoutMouse.all
     Column {
-        SectionTitle(null, "Shootout: judging hands")
+        Label("Shootout: judging hands", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             ShootoutTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
                     targets.forEach { target ->
                         val mine = rows.filter { it.target == target }
                         if (mine.isNotEmpty()) {
-                            MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                            Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                             mine.forEach { row ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
-                                    Kbd(row.gesture, always = true)
+                                    Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
+                                    Keys(row.gesture, always = true)
                                 }
-                                HRule()
                             }
                         }
                     }
@@ -477,24 +444,23 @@ private fun ShootoutGestureTable(touch: Boolean) {
 private fun MapperGestureTable(touch: Boolean) {
     val rows = if (touch) MapperTouch.all else MapperMouse.all
     Column {
-        SectionTitle(null, "Gameplay Mapper: the board library")
+        Label("Gameplay Mapper: the board library", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             MapperTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
                     targets.forEach { target ->
                         val mine = rows.filter { it.target == target }
                         if (mine.isNotEmpty()) {
-                            MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                            Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                             mine.forEach { row ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    RowText(row.description, Modifier.weight(1f))
-                                    Kbd(row.gesture, always = true)
+                                    Words(row.description, Modifier.weight(1f), maxLines = 2)
+                                    Keys(row.gesture, always = true)
                                 }
-                                HRule()
                             }
                         }
                     }
@@ -509,22 +475,21 @@ private fun MapperGestureTable(touch: Boolean) {
 private fun PresentGestureTable(touch: Boolean) {
     val rows = if (touch) PresentTouch.all else PresentMouse.all
     Column {
-        SectionTitle(null, "Present: making and showing slides")
+        Label("Present: making and showing slides", Modifier.padding(bottom = NuGrid.unit * 2))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             PresentTarget.entries.chunked(3).forEach { targets ->
                 Column(Modifier.weight(1f)) {
                     targets.forEach { target ->
-                        MuText(target.heading, Modifier.padding(top = 12.dp, bottom = 4.dp), style = MuType.help(LocalMuFonts.current), color = Mu.colors.ink70)
+                        Label(target.heading, Modifier.padding(top = NuGrid.unit * 3, bottom = NuGrid.unit))
                         rows.filter { it.target == target }.forEach { row ->
                             Row(
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
-                                Kbd(row.gesture, always = true)
+                                Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
+                                Keys(row.gesture, always = true)
                             }
-                            HRule()
                         }
                     }
                 }
@@ -540,7 +505,7 @@ private fun GestureTable(touch: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
         MouseTarget.entries.forEach { target ->
             Column(Modifier.weight(1f)) {
-                SectionTitle(null, target.heading)
+                Label(target.heading, Modifier.padding(bottom = NuGrid.unit * 2))
                 val rows = if (touch) {
                     // Upright on a phone the deck is above the pool, and the pool's drag is a hold then up (the red team, 2026-10).
                     DeskTouch.all.filter { it.target == target }.map { b ->
@@ -556,27 +521,25 @@ private fun GestureTable(touch: Boolean) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        RowText(Words.named(description, DeskMenuBar.aiName), Modifier.weight(1f))
-                        Kbd(gesture, always = true)
+                        Words(Words.named(description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
+                        Keys(gesture, always = true)
                     }
-                    HRule()
                 }
             }
         }
         // The window's own: two fingers undo, three redo (touch swarm, rec 22).
         if (touch) {
             Column(Modifier.weight(1f)) {
-                SectionTitle(null, "Anywhere")
+                Label("Anywhere", Modifier.padding(bottom = NuGrid.unit * 2))
                 DeskTouch.window.forEach { row ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        RowText(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f))
-                        Kbd(row.gesture.label, always = true)
+                        Words(Words.named(row.description, DeskMenuBar.aiName), Modifier.weight(1f), maxLines = 2)
+                        Keys(row.gesture.label, always = true)
                     }
-                    HRule()
                 }
             }
         }

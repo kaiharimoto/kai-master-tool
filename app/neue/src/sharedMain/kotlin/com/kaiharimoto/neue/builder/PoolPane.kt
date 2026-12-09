@@ -1,19 +1,5 @@
 package com.kaiharimoto.neue.builder
 
-import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
-import com.kaiharimoto.neue.ai.chessy.chessySpot
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.mastertool.core.layout.DeckFitter
-import com.kaiharimoto.neue.kit.Breathe
-import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.kit.Gap
-import com.kaiharimoto.neue.cursor.cursorPointer
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.imePadding
-import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.mastertool.core.input.CursorMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,73 +9,78 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import com.kaiharimoto.neue.kit.onPointer
+import androidx.compose.ui.zIndex
+import com.kaiharimoto.mastertool.core.ai.chessy.ChessyPoint
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
-import com.kaiharimoto.neue.Studio
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.mastertool.core.input.MouseAction
 import com.kaiharimoto.mastertool.core.input.MouseTarget
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
+import com.kaiharimoto.mastertool.core.layout.DeckFitter
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
-import androidx.compose.ui.layout.onSizeChanged
 import com.kaiharimoto.neue.Selection
+import com.kaiharimoto.neue.Studio
+import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
-import com.kaiharimoto.neue.zen.zenDeep
-import com.kaiharimoto.neue.zen.zenQuiet
-import com.kaiharimoto.neue.kit.Hatch
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Kbd
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSwitch
+import com.kaiharimoto.neue.cursor.cursor
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.onContextMenu
+import com.kaiharimoto.neue.theme.GroundRest
+import com.kaiharimoto.neue.theme.HoldGroundWhile
+import com.kaiharimoto.neue.theme.NuGrid
+import com.kaiharimoto.neue.zen.zenDeep
+import com.kaiharimoto.neue.zen.zenQuiet
 
 /**
  * The card pool: search at the top, filters under it when asked for, results
@@ -99,6 +90,7 @@ import com.kaiharimoto.neue.theme.MuType
  * the results and Enter adds the highlighted card — type a name, press Enter,
  * never touch the mouse. That is [NeueState.poolCursor].
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PoolPane(
     state: DeckBuilderState,
@@ -109,9 +101,10 @@ fun PoolPane(
     /** The height of everything above the results, for a phone's dock to rest on at its lowest (v1.3.5). */
     onHeader: ((Int) -> Unit)? = null,
 ) {
-    val c = Mu.colors
     val focus = remember { FocusRequester() }
     val touch = neue.touchFirst
+    // A tablet: touch, not a phone (whose dock is wider and keeps its words as they are).
+    val tablet = touch && !neue.phone
     val keyboard = LocalHardwareKeyboard.current
     LaunchedEffect(neue.focusSearchTick) {
         if (neue.focusSearchTick > 0) runCatching { focus.requestFocus() }
@@ -129,7 +122,7 @@ fun PoolPane(
             .onGloballyPositioned { drag.registerPool(it.boundsInWindow()) }
             .chessySpot(ChessyPoint.POOL)
             // A deck card carried over the pool is let go here: the pool says so (touch swarm, rec 12).
-            .then(if (drag.overPool) Modifier.border(2.dp, c.ink) else Modifier)
+            // (said in the count's line: `Let go to remove`, no frame round the pool)
             // aria-busy: the pool is the region that is working while the card pool syncs.
             .let { if (state.isSyncing) it.cursor(CursorMode.BUSY) else it }
             .padding(start = gutter),
@@ -137,90 +130,71 @@ fun PoolPane(
         Column(
             Modifier.zenQuiet()
                 .let { m -> if (onHeader != null) m.onSizeChanged { onHeader(it.height) } else m }
-                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                // A tablet's head keeps no inset at its end: the 32 dp between the panes is the gap there, and a 224 pool needs the
+                // width for its count beside Text and Side (four lines before the first card, the coordinator, 2026-12-08).
+                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
+            verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // On a tablet the field stands between the two icons, so a tap beside
-                // Advanced search never hides the pool (touch swarm, rec 17).
-                // A phone's dock is put away by its grabber, not hidden (v1.3.5).
-                if (touch && !neue.phone) {
-                    Tip("Hide the pool") {
-                        IconButton(Icons.PanelLeftClose, { neue.update { it.copy(poolVisible = false) } }, size = TouchMetrics.ICON.dp, label = "Hide pool")
-                    }
-                    Gap(width = 12.dp)
-                }
-                MuInput(
-                    value = state.query,
-                    onValueChange = {
-                        state.onQueryChange(it)
-                        neue.poolCursor = 0
-                    },
-                    placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
-                    focusRequester = focus,
-                    onFocusChange = {
-                        neue.searchFocused = it
-                        state.onTextFieldFocusChanged(it)
-                    },
-                    modifier = Modifier.weight(1f),
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                )
-                Kbd("/")
-                // The search pop-out (1.0.19): the window given over to finding cards.
-                Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
-                    IconButton(Icons.Search, { neue.studio = Studio(focus = !neue.touchFirst) }, size = if (touch) TouchMetrics.ICON.dp else 28.dp, label = "Advanced search")
-                }
-                // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
-                if (!touch) {
-                    Tip("Hide the pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
-                        IconButton(Icons.PanelLeftClose, { neue.update { it.copy(poolVisible = false) } }, label = "Hide pool")
-                    }
-                }
+            // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
+            PoolSearchLine(
+                query = state.query,
+                onQuery = {
+                    state.onQueryChange(it)
+                    neue.poolCursor = 0
+                },
+                placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
+                touch = touch,
+                phone = neue.phone,
+                facets = state.filter.activeFacetCount,
+                filtersOpen = neue.prefs.filtersOpen,
+                onFilters = { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
+                onAdvanced = { neue.studio = Studio(focus = !neue.touchFirst) },
+                onHide = { neue.update { it.copy(poolVisible = false) } },
+                // A tablet's Advanced is under Filters, in the filters' own panel (the coordinator, 2026-12-08: a 224 pool's
+                // head took six lines before its first card).
+                advanced = !tablet,
+                focusRequester = focus,
+                onFocusChange = {
+                    neue.searchFocused = it
+                    state.onTextFieldFocusChanged(it)
+                },
+            )
+            val shown = state.results.size
+            val meta = buildString {
+                // A tablet's 224 pool writes it as the kit's "i / n" ("Artwork 1 / 2"), so it fits beside Text and Side.
+                append(if (shown < state.matchCount) "$shown${if (tablet) " / " else " of "}${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
+                if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
+                // Side mode can be seen, not only the word's shade (rec 17).
+                if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
+                // The pool's sync lives here since the title bar gave it up.
+                if (state.isSyncing) append(" · syncing")
             }
-            ListsRow(neue)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                val shown = state.results.size
-                val meta = buildString {
-                    append(if (shown < state.matchCount) "$shown of ${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
-                    if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
-                    // Side mode can be seen, not only the word's shade (rec 17).
-                    if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
-                }
-                // The pool's size lives here since the title bar gave it up, and so does its sync.
-                if (state.isSyncing) Breathe(running = true)
-                Mono(if (drag.overPool) "Let go to remove" else meta, Modifier.weight(1f), color = if (drag.overPool) c.ink else c.ink70)
-                Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
-                    // On a tablet the word and its switch are one target (rec 17).
-                    Row(
-                        Modifier.let { if (touch) it.muClickable { onSearchEffects(!state.searchEffects) }.cursorPointer(showsWords = true).padding(vertical = 12.dp) else it },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Micro("Text", color = c.ink45)
-                        MuSwitch(state.searchEffects, onSearchEffects)
+            // The lists, then Text and Side; in a pool too narrow for both on one line the two words take the next (slice 4c:
+            // beside the lists in a row, a pool 224 wide cut "All cards" short). On a tablet the count shares their line.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                ListsRow(neue)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                    // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
+                    // stays on, Medium while on (NEUE-UI §6.5).
+                    Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
+                        Toggle(state.searchEffects, onSearchEffects, name = "Text", bar = true)
+                    }
+                    Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
+                        Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
                     }
                 }
-                // kai, 1.0.14: a pool that adds to the side deck, for siding a whole list in.
-                Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
-                    Row(
-                        Modifier.let { if (touch) it.muClickable { neue.update { p -> p.copy(poolToSide = !p.poolToSide) } }.cursorPointer(showsWords = true).padding(vertical = 12.dp) else it },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Micro(if (touch && neue.prefs.poolToSide) "To side" else "Side", color = if (neue.prefs.poolToSide) c.ink else c.ink45)
-                        MuSwitch(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } })
-                    }
-                }
-                val facets = state.filter.activeFacetCount
-                MicroLink(
-                    if (facets > 0) "Filters ($facets)" else "Filters",
-                    { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
-                    color = if (neue.prefs.filtersOpen || facets > 0) c.ink else c.ink45,
-                )
+                // Its own item, so where it does not fit beside them it takes the next line whole, never cut.
+                if (tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
             }
+            if (!tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
         }
         if (neue.prefs.filtersOpen) {
-            HRule(Modifier.zenQuiet())
+            // A tablet's Advanced, under Filters: the search pop-out with every filter and the card read large.
+            if (tablet) Action("Advanced", { neue.studio = Studio(focus = false) }, Modifier.padding(start = 16.dp), opens = true, caption = "Advanced search")
             // Every facet is a long panel: it scrolls within the upper part of the pool,
             // and the results keep the rest.
             val scroll = rememberScrollState()
@@ -231,9 +205,9 @@ fun PoolPane(
                 ScrollbarFor(scroll)
             }
         }
-        HRule(Modifier.zenQuiet(), color = c.ink)
-
         val grid = rememberLazyGridState()
+        // Material's ground holds still while the pool scrolls (MATERIAL.md §6).
+        HoldGroundWhile(GroundRest.Why.SCROLL) { grid.isScrollInProgress }
         // A finger scrolling the results is done typing (touch swarm, rec 10).
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         LaunchedEffect(grid.isScrollInProgress) {
@@ -262,18 +236,18 @@ fun PoolPane(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.index.size == 0 -> Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Hatch(Modifier.fillMaxWidth().aspectRatio(3f), live = state.isSyncing, color = c.ink25)
-                    Small(if (state.isSyncing) "Fetching the card pool" else state.syncMessage ?: "No card pool yet", color = c.ink70)
+                    // In words while it comes (NEUE-UI §6.15), where a hatch stood.
+                    if (state.isSyncing) Working("Fetching the card pool") else Words(state.syncMessage ?: "No card pool yet")
                 }
                 state.results.isEmpty() -> Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val list = neue.list(neue.prefs.poolList)
                     if (list != null && list.ids.isEmpty()) {
-                        MuText("Nothing on it yet.", style = MuType.h1(LocalMuFonts.current))
-                        Small("Press L on any card, or use its menu, to put it on ${list.name}. Or search for cards to add.", color = c.ink70)
-                        MicroLink("Add cards", { neue.studio = Studio(list.id, focus = !neue.touchFirst) }, color = c.ink)
+                        Title("Nothing on it yet.", maxLines = 2)
+                        Words("Press L on any card, or use its menu, to put it on ${list.name}. Or search for cards to add.")
+                        Action("Add cards", { neue.studio = Studio(list.id, focus = !neue.touchFirst) }, Modifier.flushStart())
                     } else {
-                        MuText("No matches.", style = MuType.h1(LocalMuFonts.current))
-                        Small("Try fewer words, or turn off a filter.", color = c.ink70)
+                        Title("No matches.", maxLines = 2)
+                        Words("Try fewer words, or turn off a filter.")
                     }
                 }
                 else -> {
@@ -385,7 +359,6 @@ private class DeckSized(private val target: Dp) : GridCells {
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun ListsRow(neue: NeueState) {
-    val c = Mu.colors
     val lists = neue.prefs.cardLists
     val showing = neue.list(neue.prefs.poolList)
     // A finger's tags are 32dp and 12dp apart (touch swarm, rec 18); the desk's a size down.
@@ -423,7 +396,129 @@ private fun ListsRow(neue: NeueState) {
                 )
             }
         }
-        MicroLink("+ List", { neue.showList(neue.newList()) }, Modifier.padding(horizontal = 6.dp), color = c.ink45)
-        if (showing != null) MicroLink("Add cards →", { neue.studio = Studio(showing.id, focus = !neue.touchFirst) }, Modifier.padding(start = 6.dp), color = c.ink)
+        Action("New list", { neue.showList(neue.newList()) })
+        if (showing != null) Action("Add cards", { neue.studio = Studio(showing.id, focus = !neue.touchFirst) }, goes = true)
+    }
+}
+
+/** The least width the pool's search field keeps on one line with its words; below it the field takes a line of its own. */
+internal val SEARCH_FIELD_MIN = NuGrid.unit * 30
+
+/**
+ * The pool's search line (board `01-builder`): the field, `/`, `Filters…`, `Advanced…` and `Hide`. On a tablet Hide stands
+ * before the field, so a tap beside Advanced never hides the pool (touch swarm, rec 17); a phone's dock is put away by its
+ * grabber, not hidden (v1.3.5). On a narrow pool (a tablet's) the field takes a line of its own with the words under it:
+ * in one row they once left it no width, and a finger's tap meant for it opened the filters (slice 4a's emulator walk).
+ * `PoolSearchTargetTest` holds the field to a finger's size at the tablet's, the phone's and the desk's widths.
+ */
+@Composable
+internal fun PoolSearchLine(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String,
+    touch: Boolean,
+    phone: Boolean,
+    facets: Int,
+    filtersOpen: Boolean,
+    onFilters: () -> Unit,
+    onAdvanced: () -> Unit,
+    onHide: () -> Unit,
+    /** Advanced among the words; a tablet's is under Filters instead. */
+    advanced: Boolean = true,
+    focusRequester: FocusRequester? = null,
+    onFocusChange: (Boolean) -> Unit = {},
+) {
+    SearchLine(
+        minField = SEARCH_FIELD_MIN,
+        gap = NuGrid.unit * 2,
+        // A tablet's Hide is the first of the words, so in a narrow pool it wraps with them rather than standing beside
+        // two lines of them (slice 4c).
+        lead = {},
+        field = {
+            Field(
+                value = query,
+                onValueChange = onQuery,
+                placeholder = placeholder,
+                focusRequester = focusRequester,
+                onFocusChange = onFocusChange,
+                modifier = Modifier.fillMaxWidth(),
+                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+            )
+        },
+    ) {
+        if (touch && !phone) Tip("Hide the pool") { Action("Hide", onHide, caption = "Hide the pool") }
+        Keys("/")
+        // The filters, out under the search (Medium while out or in use), and the search pop-out (1.0.19).
+        Action(
+            if (facets > 0) "Filters $facets" else "Filters",
+            onFilters,
+            opens = true,
+            toggled = filtersOpen || facets > 0,
+            caption = if (filtersOpen) "Fold the filters" else "Every filter, under the search",
+        )
+        if (advanced) Tip("Advanced search: every filter, and the card read large", kbd = DeskShortcuts.chordFor(DeskAction.ADVANCED_SEARCH)?.let(DeskShortcuts::kbd)) {
+            Action("Advanced", onAdvanced, opens = true, caption = "Advanced search")
+        }
+        // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
+        if (!touch) {
+            Tip("Hide the pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
+                Action("Hide", onHide, caption = "Hide the pool")
+            }
+        }
+    }
+}
+
+/**
+ * The pool's search and its words: one line while the field keeps [minField], else the field on a line of its own and
+ * [lead] and [trail] under it. A tablet's pool is narrow, and in one row the words squeezed the field to nothing, so a
+ * tap meant for it landed on Filters (the emulator walk on slice 4a).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchLine(
+    minField: Dp,
+    gap: Dp,
+    lead: @Composable () -> Unit,
+    field: @Composable () -> Unit,
+    trail: @Composable () -> Unit,
+) {
+    Layout(
+        content = {
+            Row(verticalAlignment = Alignment.CenterVertically) { lead() }
+            Box { field() }
+            // Its words wrap rather than run out of the pane: a pool 224 wide holds Hide, Filters and Advanced on two lines.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) { trail() }
+        },
+    ) { m, c ->
+        val g = gap.roundToPx()
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val leadP = m[0].measure(loose)
+        val leadW = if (leadP.width > 0) leadP.width + g else 0
+        val trailP = m[2].measure(if (c.hasBoundedWidth) loose.copy(maxWidth = (c.maxWidth - leadW).coerceAtLeast(0)) else loose)
+        val width = if (c.hasBoundedWidth) c.maxWidth else leadW + minField.roundToPx() + g + trailP.width
+        val room = width - leadW - trailP.width - g
+        if (room >= minField.roundToPx()) {
+            val fieldP = m[1].measure(Constraints(minWidth = room, maxWidth = room, maxHeight = c.maxHeight))
+            val h = maxOf(leadP.height, fieldP.height, trailP.height)
+            layout(width, h) {
+                leadP.place(0, (h - leadP.height) / 2)
+                fieldP.place(leadW, (h - fieldP.height) / 2)
+                trailP.place(leadW + room + g, (h - trailP.height) / 2)
+            }
+        } else {
+            val fieldP = m[1].measure(Constraints(minWidth = width, maxWidth = width, maxHeight = c.maxHeight))
+            val second = maxOf(leadP.height, trailP.height)
+            val h = fieldP.height + g + second
+            layout(width, h) {
+                fieldP.place(0, 0)
+                val y = fieldP.height + g
+                leadP.place(0, y + (second - leadP.height) / 2)
+                trailP.place(leadW, y + (second - trailP.height) / 2)
+            }
+        }
     }
 }

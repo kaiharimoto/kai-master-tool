@@ -39,25 +39,15 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.GroupMarkers
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.MuInput
+import com.kaiharimoto.neue.kit.Action
+import androidx.compose.foundation.layout.width
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Icons
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDrawer
-import com.kaiharimoto.neue.kit.RowText
+import com.kaiharimoto.neue.kit.NuDrawer
 import com.kaiharimoto.neue.kit.ScrollbarFor
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Strip
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * The right-hand drawer: what the deck is checked against, and what fails it (the 1.1.2 design review, finding 4:
@@ -67,12 +57,12 @@ import com.kaiharimoto.neue.theme.Mu
 @Composable
 fun BoxScope.Drawers(state: DeckBuilderState, neue: NeueState, event: PrepEvent? = null) {
     val open = neue.drawer
-    MuDrawer(
+    NuDrawer(
         visible = open != null,
         onDismiss = { neue.drawer = null },
         header = {
-            H2("Legality")
-            Small("What the deck is checked against, and what fails it.", Modifier.padding(top = 4.dp))
+            Title("Legality")
+            Words("What the deck is checked against, and what fails it.", Modifier.padding(top = 4.dp))
         },
     ) {
         when (open) {
@@ -84,7 +74,6 @@ fun BoxScope.Drawers(state: DeckBuilderState, neue: NeueState, event: PrepEvent?
 
 @Composable
 private fun Issues(state: DeckBuilderState, neue: NeueState, event: PrepEvent?) {
-    val c = Mu.colors
     val validation = state.validation
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
@@ -104,32 +93,31 @@ private fun Issues(state: DeckBuilderState, neue: NeueState, event: PrepEvent?) 
     }
 }
 
-/** One severity's issues under its strip, each with Show when it names a card the deck holds. */
+/**
+ * One severity's issues under its heading, each with Show when it names a card the deck holds. A failure is said in ink,
+ * `Failed`, and a note quiet, `Note` (NEUE-UI §6.12): no inverted row, no ✕, no rule between them.
+ */
 @Composable
 private fun IssueRows(state: DeckBuilderState, neue: NeueState, rows: List<DeckIssue>, severity: IssueSeverity, heading: String) {
-    val c = Mu.colors
+    val failed = severity == IssueSeverity.ERROR
     Column {
-        Strip(heading, inset = 24.dp) { Mono(rows.size.toString()) }
+        // A list's head: its name in Label, its count after it, lined up with the rows.
+        Row(Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin, vertical = NuGrid.unit * 2), verticalAlignment = Alignment.CenterVertically) {
+            Label(heading, Modifier.weight(1f))
+            Label(rows.size.toString(), quiet = true)
+        }
         rows.forEach { issue ->
-            // Failure is the whole row inverted with ✕ (§10); a warning is a plain row.
-            Inverted(severity == IssueSeverity.ERROR) {
-                val inner = Mu.colors
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(if (severity == IssueSeverity.ERROR) inner.paper else Color.Transparent)
-                        .drawBehind { drawLine(c.ink12, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Micro(if (severity == IssueSeverity.ERROR) "✕ Failed" else "— Note", color = inner.ink)
-                    RowText(issue.message, Modifier.weight(1f), color = inner.ink.copy(alpha = 0.8f), maxLines = 3)
-                    // A card's issue shows it wherever the deck holds it, named section or not (finding 5).
-                    val id = issue.cardId
-                    if (id != null && (issue.section != null || DeckSection.entries.any { id in state.deck[it] })) {
-                        MuButton("Show", { showInDeck(state, neue, id, issue.section) }, variant = BtnVariant.SUBTLE, size = BtnSize.SM, arrow = true)
-                    }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = NuGrid.margin, vertical = NuGrid.unit * 2),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
+            ) {
+                Label(if (failed) "Failed" else "Note", Modifier.width(NuGrid.module / 2).padding(top = 2.dp), quiet = !failed)
+                Words(issue.message, Modifier.weight(1f), maxLines = 3)
+                // A card's issue shows it wherever the deck holds it, named section or not (finding 5).
+                val id = issue.cardId
+                if (id != null && (issue.section != null || DeckSection.entries.any { id in state.deck[it] })) {
+                    Action("Show", { showInDeck(state, neue, id, issue.section) }, goes = true)
                 }
             }
         }

@@ -16,15 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.site.SitePublish
-import com.kaiharimoto.neue.kit.Body
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.theme.Mu
 
 /**
  * Settings › Your site (2026-12, `NEUE.md` §4φ): where the guide goes up (a GitHub repository and its branch), the token
@@ -32,7 +30,6 @@ import com.kaiharimoto.neue.theme.Mu
  */
 @Composable
 fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: String, onToggle: (() -> Unit)?, control: @Composable () -> Unit) -> Unit) {
-    val c = Mu.colors
     val state = site.state
     LaunchedEffect(state) { site.refresh() }
 
@@ -43,13 +40,12 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
             "Swarm's chapters.",
         null,
     ) {
-        Small(
+        Words(
             when {
                 state.deck.isNotBlank() -> "“${state.title}” is up at ${SitePublish.shownAt(state)}."
                 state.repo.isNotBlank() -> "Nothing of yours is up at ${SitePublish.shownAt(state)}."
                 else -> "Not set up."
             },
-            color = c.ink70,
         )
     }
 
@@ -64,13 +60,13 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuInput(repo, { repo = it.take(160) }, Modifier.widthIn(min = 180.dp, max = 280.dp), placeholder = "owner/name", mono = true, dense = true,
+                Field(repo, { repo = it.take(160) }, Modifier.widthIn(min = 180.dp, max = 280.dp), placeholder = "owner/name", dense = true,
                     onSubmit = keep, onFocusChange = { if (!it) keep() })
-                MuInput(branch, { branch = it.take(120) }, Modifier.widthIn(min = 72.dp, max = 120.dp), placeholder = "main", mono = true, dense = true,
+                Field(branch, { branch = it.take(120) }, Modifier.widthIn(min = 72.dp, max = 120.dp), placeholder = "main", dense = true,
                     onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             val typedProblem = if (repo.isBlank()) null else SitePublish.repoProblem(SitePublish.repoOf(repo)) ?: SitePublish.branchProblem(branch.trim())
-            typedProblem?.let { Small(it, color = c.ink) }
+            typedProblem?.let { Words(it, medium = true) }
         }
     }
 
@@ -83,11 +79,11 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val save = { site.setToken(token); token = "" }
-            MuInput(token, { token = it.trim().take(400) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
+            Field(token, { token = it.trim().take(400) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
                 placeholder = if (site.hasToken) "Saved · type to change" else "None yet", secret = true, dense = true, onSubmit = save)
-            MuButton("Save", save, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = token.isNotEmpty())
-            if (site.hasToken && token.isEmpty()) MuButton("Remove", { site.setToken("") }, variant = BtnVariant.GHOST, size = BtnSize.SM)
-            if (!site.hasToken) MuButton("Make one", { Platform.browse(SitePublish.TOKEN_PAGE) }, variant = BtnVariant.GHOST, size = BtnSize.SM, arrow = true)
+            Action("Save", save, enabled = token.isNotEmpty(), reason = "Type a token first")
+            if (site.hasToken && token.isEmpty()) Action("Remove", { site.setToken("") })
+            if (!site.hasToken) Action("Make one", { Platform.browse(SitePublish.TOKEN_PAGE) }, goes = true)
         }
     }
 
@@ -103,13 +99,14 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
         },
         null,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.deck.isNotBlank()) {
-                MuButton("Update", { site.publish(state.deck) }, variant = if (site.behind) BtnVariant.SECONDARY else BtnVariant.SUBTLE, size = BtnSize.SM,
+                // Update in Medium while the guide has changed since it went up: the one to press.
+                Action("Update", { site.publish(state.deck) }, primary = site.behind,
                     enabled = site.ready && busy == null, reason = site.problem ?: busy)
-                MuButton("Take down", site::takeDown, variant = BtnVariant.SUBTLE, size = BtnSize.SM, enabled = site.ready && busy == null, reason = site.problem ?: busy)
+                Action("Take down", site::takeDown, enabled = site.ready && busy == null, reason = site.problem ?: busy)
             }
-            if (state.address.isNotBlank()) MuButton("Open", { Platform.browse(state.address) }, variant = BtnVariant.GHOST, size = BtnSize.SM, arrow = true)
+            if (state.address.isNotBlank()) Action("Open", { Platform.browse(state.address) }, goes = true)
         }
     }
 }
@@ -121,30 +118,32 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
 @Composable
 fun SitePublishDialog(site: SitePublisher) {
     val deckId = site.asking ?: return
-    val c = Mu.colors
     val state = site.state
     val book by produceState<GuideBook?>(null, deckId) { value = site.book(deckId) }
+    // What is in the repository that the app did not write, named before the person says yes (the coordinator's condition 3).
+    LaunchedEffect(deckId) { site.checkForeign() }
     val close = { site.asking = null }
     val title = book?.title?.ifBlank { null } ?: "this guide"
-    MuDialog(
+    NuDialog(
         "Publish the guide",
         close,
         width = 520.dp,
         footer = {
-            MuButton("Cancel", close, variant = BtnVariant.GHOST)
-            MuButton(
-                if (state.deck == deckId) "Update it" else "Publish",
+            Action("Cancel", close)
+            Action(
+                if (state.deck == deckId) "Update the guide" else "Publish the guide",
                 { site.publish(deckId); close() },
-                variant = BtnVariant.PRIMARY,
-                enabled = site.ready && book != null && site.working == null,
-                reason = site.problem ?: site.working ?: if (book == null) "This deck has no guide yet" else null,
+                primary = true,
+                enabled = site.ready && book != null && site.working == null && site.foreign != null,
+                reason = site.problem ?: site.working ?: if (book == null) "This deck has no guide yet" else if (site.foreign == null) "Reading the repository" else null,
             )
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            site.problem?.let { Body(it) }
+        // One form (§6.13): what happens first, in Medium when it cannot; then what goes, what stays and who reads it.
+        Form {
+            site.problem?.let { Words(it, medium = true) }
             if (site.problem == null) {
-                Body(
+                Words(
                     "“$title” goes up at ${SitePublish.shownAt(state)}" + when {
                         state.deck == deckId -> ", over the copy there now."
                         state.deck.isNotBlank() -> ", in place of “${state.title}”."
@@ -152,9 +151,13 @@ fun SitePublishDialog(site: SitePublisher) {
                     },
                 )
             }
-            Small("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", color = c.ink70)
-            Small("What stays here: your notes and highlights, and Heavy Swarm's chapters.", color = c.ink70)
-            Small("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", color = c.ink70)
+            site.foreign?.let { SitePublish.replacing(it) }?.takeIf { it.isNotEmpty() }?.let { Words(it, medium = true) }
+            site.foreignProblem?.let { Words(it, quiet = true) }
+            Column {
+                Words("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", quiet = true)
+                Words("What stays here: your notes and highlights, and Heavy Swarm's chapters.", quiet = true)
+                Words("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", quiet = true)
+            }
         }
     }
 }

@@ -6,12 +6,12 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import com.kaiharimoto.mastertool.core.pdf.TrueType
 import java.io.File
 
-/** The guide's family as the app ships it (FORMAT.md §10): Instrument Sans from `:neue`, Inter from `:table` for what it lacks. */
+/** The guide's family as the app ships it (FORMAT.md §10): Instrument Sans and Inter from `:table`, Inter for what it lacks. */
 object GuideTestType {
     private fun file(module: String, name: String) = File("../$module/src/commonMain/composeResources/font/$name.ttf").readBytes()
 
-    val regularBytes = file("neue", "guide_instrumentsans_regular")
-    val mediumBytes = file("neue", "guide_instrumentsans_medium")
+    val regularBytes = file("table", "guide_instrumentsans_regular")
+    val mediumBytes = file("table", "guide_instrumentsans_medium")
     val interRegular = file("table", "inter_regular")
     val interMedium = file("table", "inter_medium")
 

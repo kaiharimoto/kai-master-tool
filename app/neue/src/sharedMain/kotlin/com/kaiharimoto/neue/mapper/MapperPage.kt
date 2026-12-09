@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.mapper
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,14 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishWords
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardCards
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardEntry
@@ -56,6 +50,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.BoardPreset
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardQuery
 import com.kaiharimoto.mastertool.core.duel.mapper.BoardTraits
 import com.kaiharimoto.mastertool.core.duel.mapper.MapLine
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperView
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperView.Moment
 import com.kaiharimoto.mastertool.core.duel.mapper.MapperWords
@@ -69,56 +64,41 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.builder.TapSurface
 import com.kaiharimoto.neue.builder.surfaceTaps
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.effects.goldfishDeck
 import com.kaiharimoto.neue.effects.goldfishKit
-import com.kaiharimoto.neue.kit.Badge
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
-import com.kaiharimoto.neue.kit.Breathe
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Amount
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.H2
-import com.kaiharimoto.neue.kit.HRule
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.Kbd
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Keys
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.MuButton
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Space
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSlider
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Numeral
-import com.kaiharimoto.neue.kit.Progress
-import com.kaiharimoto.neue.kit.RowText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
-import com.kaiharimoto.neue.kit.Stepper
-import com.kaiharimoto.neue.kit.Tag
-import com.kaiharimoto.neue.kit.VRule
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.Working
+import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.pages.PageHeader
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.max
-import kotlin.math.sqrt
-import com.kaiharimoto.neue.ai.AiLearn
-import com.kaiharimoto.mastertool.core.duel.mapper.MapperLines
 
 /**
  * 10 Gameplay Mapper (Phase M step M1, `docs/phases/M.md` §6; kai: "it would find optimized endboards from a library that
@@ -151,12 +131,9 @@ fun MapperPage(h: NeueHolders) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (m.tab == MapperTab.PUZZLES) PuzzlesTab(h, phone) else if (m.tab == MapperTab.TRAINING) TrainingTab(h, phone) else when (moment) {
                 Moment.NO_DECK -> EmptyState("Nothing to map yet.", "Save the deck first: its boards are kept with it.") {
-                    MuButton("Save the deck", { h.builder.save { h.decksReload++ } }, variant = BtnVariant.PRIMARY, arrow = true)
+                    Action("Save the deck", { h.builder.save { h.decksReload++ } }, Modifier.flushStart(), primary = true, goes = true)
                 }
-                Moment.LOADING -> Row(Modifier.padding(32.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Breathe()
-                    Small("Reading the deck's boards")
-                }
+                Moment.LOADING -> Working("Reading the deck's boards", modifier = Modifier.padding(32.dp))
                 Moment.UNREADABLE -> EmptyState(
                     "This deck's boards could not be read.",
                     "${m.side.unreadable.joinToString()} was written by a newer version: update the app to read it. Nothing is written over it.",
@@ -178,8 +155,8 @@ fun MapperPage(h: NeueHolders) {
         val e = m.selected?.let { m.side.library.byKey[it] }
         val row = m.starter?.let { s -> m.starterRows().firstOrNull { it.cards == s } }
         when {
-            m.tab == MapperTab.LIBRARY && e != null -> MuDialog("The board", { m.inspecting = false }) { BoardInspector(h, e) }
-            m.tab == MapperTab.STARTERS && row != null -> MuDialog("The starter", { m.inspecting = false }) { StarterInspector(h, row) }
+            m.tab == MapperTab.LIBRARY && e != null -> NuDialog("The board", { m.inspecting = false }) { BoardInspector(h, e) }
+            m.tab == MapperTab.STARTERS && row != null -> NuDialog("The starter", { m.inspecting = false }) { StarterInspector(h, row) }
             else -> m.inspecting = false
         }
     }
@@ -217,7 +194,7 @@ private fun keyOf(action: DeskAction, fallback: String) = DeskShortcuts.chordFor
 
 @Composable
 private fun KeyCap(text: String) {
-    if (!LocalPhone.current) Kbd(text)
+    if (!LocalPhone.current) Keys(text)
 }
 
 /** Library | Starters, and going first | second. */
@@ -225,14 +202,14 @@ private fun KeyCap(text: String) {
 private fun HeaderActions(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Segmented(m.tab, MapperTab.shown(MapperTrainer.possible), { it.words }, { m.tab = it }, small = true)
+        Choice.row(m.tab, MapperTab.shown(MapperTrainer.possible), { it.words }, { m.tab = it })
         KeyCap(
             "${keyOf(DeskAction.MAPPER_LIBRARY, "L")} ${keyOf(DeskAction.MAPPER_STARTERS, "S")} ${keyOf(DeskAction.MAPPER_STRESS, "T")} ${keyOf(DeskAction.MAPPER_PUZZLES, "P")}" +
                 if (MapperTrainer.possible) " ${keyOf(DeskAction.MAPPER_TRAINING, "N")}" else "",
         )
     }
     if (m.tab != MapperTab.PUZZLES && m.tab != MapperTab.TRAINING) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Segmented(m.first, listOf(true, false), { if (it) "Going first" else "Going second" }, { side(h, it) }, small = true)
+        Choice.row(m.first, listOf(true, false), { if (it) "Going first" else "Going second" }, { side(h, it) })
         KeyCap(keyOf(DeskAction.MAPPER_SIDE, "G"))
     }
 }
@@ -258,7 +235,6 @@ private fun side(h: NeueHolders, first: Boolean) {
 @Composable
 private fun RunLine(h: NeueHolders, phone: Boolean, moment: Moment) {
     val m = h.mapper
-    val c = Mu.colors
     val pad = if (phone) 16.dp else 32.dp
     val running = m.running
     val quiet = running == null && moment in setOf(Moment.NO_DECK, Moment.LOADING, Moment.UNREADABLE, Moment.FIRST_RUN)
@@ -267,29 +243,28 @@ private fun RunLine(h: NeueHolders, phone: Boolean, moment: Moment) {
         if (running != null) {
             val p = m.progress
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Breathe()
+                // Progress in words and a figure (§6.15): what runs, how far, how long.
                 val words = buildString {
                     append(running.kind.words)
                     if (!running.first) append(" going second")
                     if (p != null && p.total > 0) append(": ${GoldfishWords.count(p.done)} of ${GoldfishWords.count(p.total)}")
                     if (p != null && p.ms >= 1000) append(" · ${p.ms / 1000} s")
                 }
-                Small(words, Modifier.weight(1f), color = c.ink, maxLines = 2)
-                MuButton("Stop", m::stop, size = BtnSize.SM)
+                Words(words, Modifier.weight(1f), maxLines = 2)
+                Action("Stop", m::stop)
                 KeyCap(keyOf(DeskAction.MAPPER_STOP, "Ctrl ."))
             }
-            Progress(p?.takeIf { it.total > 0 }?.let { it.done.toFloat() / it.total })
         } else if (!quiet) {
             val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Small(countedFrom(h), Modifier.weight(1f), color = c.ink70, maxLines = 1)
+                Words(countedFrom(h), Modifier.weight(1f), maxLines = 1)
                 if (phone) {
-                    MuButton("Map again", { m.runSettings = true }, size = BtnSize.SM)
+                    Action("Map again", { m.runSettings = true }, opens = true)
                 } else {
-                    MicroLink(if (m.runSettings) "Hide hands and seed" else "Hands and seed", { m.runSettings = !m.runSettings })
-                    MuButton("Map hands", { runHands(h) }, size = BtnSize.SM, enabled = why == null, reason = why)
+                    Action(if (m.runSettings) "Hide hands and seed" else "Hands and seed", { m.runSettings = !m.runSettings })
+                    Action("Map hands", { runHands(h) }, enabled = why == null, reason = why)
                     KeyCap(keyOf(DeskAction.MAPPER_RUN, "R"))
-                    MuButton("Map the starters", { runStarters(h) }, size = BtnSize.SM, variant = BtnVariant.GHOST, enabled = why == null, reason = why)
+                    Action("Map the starters", { runStarters(h) }, enabled = why == null, reason = why)
                     KeyCap(keyOf(DeskAction.MAPPER_RUN_STARTERS, "Shift R"))
                 }
             }
@@ -297,19 +272,22 @@ private fun RunLine(h: NeueHolders, phone: Boolean, moment: Moment) {
         }
         m.said?.let { said ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Small(said, Modifier.weight(1f, fill = false), maxLines = 3)
-                MicroLink("Dismiss", { m.said = null })
+                Words(said, Modifier.weight(1f, fill = false), maxLines = 3)
+                Action("Dismiss", { m.said = null })
             }
         }
     }
-    HRule()
+    Space(height = NuGrid.line / 2)
     if (phone && m.runSettings) {
-        MuDialog("Map again", { m.runSettings = false }) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                RunSettings(h, phone)
-                RunButtons(h, stacked = true) { m.runSettings = false }
-            }
-        }
+        // A phone's way to map again (board 04): hands and seed in the form, the two runs in the footer, the primary last.
+        val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
+        NuDialog(
+            "Map again", { m.runSettings = false },
+            footer = {
+                Action("Map the starters", { runStarters(h); m.runSettings = false }, enabled = why == null, reason = why)
+                Action("Map hands", { runHands(h); m.runSettings = false }, primary = true, enabled = why == null, reason = why)
+            },
+        ) { RunSettings(h, phone) }
     }
 }
 
@@ -326,32 +304,12 @@ private fun countedFrom(h: NeueHolders): String {
 @Composable
 private fun RunSettings(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val default = if (phone) Mappers.PHONE_HANDS else Mappers.DESK_HANDS
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Hands", color = c.ink45)
-        MuInput(m.handsText ?: default.toString(), { t -> m.handsText = t.filter(Char::isDigit).take(5) }, Modifier.width(72.dp), mono = true, dense = true)
-        Micro("Seed", color = c.ink45)
-        MuInput(m.seedText, { t -> m.seedText = t.filter { it.isDigit() || it == '-' }.take(18) }, Modifier.width(if (phone) 88.dp else 120.dp), mono = true, dense = true)
-        MuButton("Re-roll", { m.reroll() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
-    }
-}
-
-/** Map hands and Map the starters, side by side or (a phone's dialog) one under the other; [then] after a press. */
-@Composable
-private fun RunButtons(h: NeueHolders, stacked: Boolean, then: () -> Unit = {}) {
-    val m = h.mapper
-    val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
-    val hands: @Composable () -> Unit = {
-        MuButton("Map hands", { runHands(h); then() }, Modifier.let { if (stacked) it.fillMaxWidth() else it }, variant = BtnVariant.PRIMARY, enabled = why == null, reason = why)
-    }
-    val starters: @Composable () -> Unit = {
-        MuButton("Map the starters", { runStarters(h); then() }, Modifier.let { if (stacked) it.fillMaxWidth() else it }, enabled = why == null, reason = why)
-    }
-    if (stacked) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { hands(); starters() }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { hands(); starters() }
+    // Two typed values, each named over its field (§6.5 B), and Re-roll on their foot line.
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+        Field(m.handsText ?: default.toString(), { t -> m.handsText = t.filter(Char::isDigit).take(5) }, Modifier.width(72.dp), label = "Hands")
+        Field(m.seedText, { t -> m.seedText = t.filter { it.isDigit() || it == '-' }.take(18) }, Modifier.width(if (phone) 88.dp else 120.dp), label = "Seed")
+        Action("Re-roll", { m.reroll() })
     }
 }
 
@@ -381,44 +339,42 @@ internal fun runStarters(h: NeueHolders) {
 @Composable
 private fun FirstRun(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
     val side = if (m.first) "going first" else "going second"
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (phone) 16.dp else 32.dp, vertical = if (phone) 20.dp else 40.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        MuText("What can this deck make $side?", Modifier.widthIn(max = 720.dp), MuType.h1(LocalMuFonts.current))
-        Small(
+        Title("What can this deck make $side?", Modifier.widthIn(max = 720.dp), maxLines = 3)
+        Words(
             "Two runs answer it, and both are kept with the deck. Only cards with written effects play: the Effects app on the World page writes them.",
             Modifier.widthIn(max = 640.dp),
         )
         Column(Modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StepBox(1, "Map the starters", "Every engine card alone, then every pair: the boards each makes, and what two make that neither makes alone. Quick, and the first boards in the library.") {
-                MuButton("Map the starters", { runStarters(h) }, variant = BtnVariant.PRIMARY, enabled = why == null && !m.busy, reason = why ?: "A run is going")
+                Action("Map the starters", { runStarters(h) }, primary = true, enabled = why == null && !m.busy, reason = why ?: "A run is going")
                 KeyCap(keyOf(DeskAction.MAPPER_RUN_STARTERS, "Shift R"))
             }
             StepBox(2, "Map dealt hands", "Deal hands and map each one: how often the deck reaches each kind of board, the share every board is shown with.") {
-                MuButton("Map hands", { runHands(h) }, enabled = why == null && !m.busy, reason = why ?: "A run is going")
+                Action("Map hands", { runHands(h) }, enabled = why == null && !m.busy, reason = why ?: "A run is going")
                 KeyCap(keyOf(DeskAction.MAPPER_RUN, "R"))
                 if (!phone) RunSettings(h, phone)
             }
             if (phone) RunSettings(h, phone)
         }
-        if (why != null) Help(why, color = c.ink45)
+        if (why != null) Words(why, quiet = true)
     }
 }
 
-/** One numbered step: what it is, what it answers, its buttons. */
+/** One numbered step: its numeral in the module before its words, what it is, what it answers, its buttons. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepBox(n: Int, title: String, line: String, actions: @Composable () -> Unit) {
-    val c = Mu.colors
-    Row(Modifier.fillMaxWidth().border(1.dp, c.ink25).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Numeral(n, color = c.ink)
+    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Label(n.toString().padStart(2, '0'), quiet = true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            H2(title)
-            Small(line, color = c.ink70)
+            Label(title)
+            Words(line)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 actions()
             }
@@ -435,7 +391,6 @@ private fun StepBox(n: Int, title: String, line: String, actions: @Composable ()
 @Composable
 private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
     val m = h.mapper
-    val c = Mu.colors
     val lib = m.side.library
     val boards = m.ordered()
     if (phone) {
@@ -444,13 +399,14 @@ private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
             if (moment == Moment.UNCOUNTED) UncountedNote(h, phone = true) else DepthStrip(h, phone = true)
             Boards(h, boards, phone = true, Modifier.weight(1f))
         }
-        if (m.tuning) MuDialog("Weights and filters", { m.tuning = false }) { QueryPanel(h, Modifier.fillMaxWidth()) }
+        if (m.tuning) NuDialog("Weights and filters", { m.tuning = false }) { QueryPanel(h, Modifier.fillMaxWidth()) }
         return
     }
+    // Panes are known by what they hold and stand a gutter apart (§6.13): no rule between them.
     Row(Modifier.fillMaxSize()) {
         if (m.tuning) {
             QueryPanel(h, Modifier.width(280.dp).fillMaxHeight())
-            VRule(color = c.ink12)
+            Space(width = NuGrid.gutter)
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             AskBar(h, phone = false, boards.size)
@@ -459,7 +415,7 @@ private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
         }
         val e = m.selected?.let { lib.byKey[it] }
         if (e != null) {
-            VRule(color = c.ink12)
+            Space(width = NuGrid.gutter)
             Box(Modifier.width(380.dp).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) { BoardInspector(h, e) }
             }
@@ -470,14 +426,14 @@ private fun LibraryTab(h: NeueHolders, phone: Boolean, moment: Moment) {
 /** Once, over the library, while no dealt hands were counted on it: every share waits on that one run. */
 @Composable
 private fun UncountedNote(h: NeueHolders, phone: Boolean) {
-    val c = Mu.colors
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 10.dp).border(1.dp, c.ink).padding(12.dp),
+        // A note in words over the library, no box round it (Neue UI).
+        Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Small("How often each board is made waits on dealt hands: the starter table found them, a run of hands counts them.", Modifier.weight(1f), color = c.ink)
-        if (!phone) MuButton("Map hands", { runHands(h) }, size = BtnSize.SM, variant = BtnVariant.PRIMARY)
+        Words("How often each board is made waits on dealt hands: the starter table found them, a run of hands counts them.", Modifier.weight(1f))
+        if (!phone) Action("Map hands", { runHands(h) }, primary = true)
     }
 }
 
@@ -489,15 +445,15 @@ private fun UncountedNote(h: NeueHolders, phone: Boolean) {
 @Composable
 private fun AskBar(h: NeueHolders, phone: Boolean, count: Int) {
     val m = h.mapper
-    val c = Mu.colors
     val q = m.query
     val asked = MapperView.askOf(q.weights)
     val pad = if (phone) 16.dp else 24.dp
     Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The asks are one choice (§6.5 A): the one in force in Medium, the rest quiet, each saying what it weighs.
         val asks: @Composable () -> Unit = {
-            Micro("Lead with", color = c.ink45)
-            MapperView.ASKS.forEach { a -> key(a.id) { Tag(a.name, asked?.id == a.id, { m.ask(a) }, caption = askWords(a)) } }
-            Tag(if (asked == null) "Your own: ${yourOwn(q)}" else "Your own", asked == null, { m.tuning = true }, caption = "Set the weights yourself")
+            Label("Lead with")
+            MapperView.ASKS.forEach { a -> key(a.id) { Action(a.name, { m.ask(a) }, toggled = asked?.id == a.id, caption = askWords(a)) } }
+            Action(if (asked == null) "Your own: ${yourOwn(q)}" else "Your own", { m.tuning = true }, toggled = asked == null, caption = "Set the weights yourself")
         }
         if (phone) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { asks() }
@@ -505,34 +461,35 @@ private fun AskBar(h: NeueHolders, phone: Boolean, count: Int) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 asks()
                 Spacer(Modifier.width(6.dp))
-                MuButton("Weights and filters", { m.tuning = !m.tuning }, size = BtnSize.SM, variant = BtnVariant.GHOST, toggled = m.tuning)
+                Action("Weights and filters", { m.tuning = !m.tuning }, toggled = m.tuning)
                 KeyCap(keyOf(DeskAction.MAPPER_TUNE, "W"))
             }
         }
+        // What narrows the library, each in Medium and a press that takes it off: the reader always sees it.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-            Small(countWords(h, count), color = c.ink70, maxLines = 1)
-            m.only?.let { only -> Tag(only.words, true, { m.only = null }, caption = "Show every board") }
-            narrowings(h).forEach { (words, off) -> Tag(words, true, off, caption = "Take off") }
+            Words(countWords(h, count), maxLines = 1)
+            m.only?.let { only -> Action(only.words, { m.only = null }, toggled = true, caption = "Show every board") }
+            narrowings(h).forEach { (words, off) -> Action(words, off, toggled = true, caption = "Take off") }
             if (phone) {
-                MuButton("Weights and filters", { m.tuning = true }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+                Action("Weights and filters", { m.tuning = true }, opens = true)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (phone) {
-                MuSelect(m.order, MapperView.Order.entries, { it.words }, { m.order = it }, Modifier.weight(1f), small = true)
-                Segmented(m.show(count, phone = true), listOf(MapperShow.OVERVIEW, MapperShow.CARDS), { it.words }, { m.chosenShow = it }, small = true)
+                Choice.menu(m.order, MapperView.Order.entries, { it.words }, { m.order = it }, Modifier.weight(1f), name = "order")
+                Choice.row(m.show(count, phone = true), listOf(MapperShow.OVERVIEW, MapperShow.CARDS), { it.words }, { m.chosenShow = it })
             } else {
-                Micro("Order", color = c.ink45)
-                Segmented(m.order, MapperView.Order.entries, { it.words }, { m.order = it }, small = true)
+                Label("Order")
+                Choice.row(m.order, MapperView.Order.entries, { it.words }, { m.order = it })
                 KeyCap(keyOf(DeskAction.MAPPER_ORDER, "O"))
                 Spacer(Modifier.weight(1f))
-                Micro("Show", color = c.ink45)
-                Segmented(m.show(count, phone = false), MapperShow.entries, { it.words }, { m.chosenShow = it }, small = true)
+                Label("Show")
+                Choice.row(m.show(count, phone = false), MapperShow.entries, { it.words }, { m.chosenShow = it })
                 KeyCap("${keyOf(DeskAction.MAPPER_DENSER, "-")} ${keyOf(DeskAction.MAPPER_LOOSER, "=")}")
             }
         }
     }
-    HRule()
+    Space(height = NuGrid.line / 2)
 }
 
 /** The weights on screen in a few words, for the "Your own" chip: "negates ×2, kept in hand ×0.5". */
@@ -577,42 +534,42 @@ private fun narrowings(h: NeueHolders): List<Pair<String, () -> Unit>> {
 @Composable
 private fun QueryPanel(h: NeueHolders, modifier: Modifier) {
     val m = h.mapper
-    val c = Mu.colors
     val q = m.query
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Micro("Weights and filters", Modifier.weight(1f), color = c.ink)
-            if (!LocalPhone.current) MicroLink("Fold away", { m.tuning = false })
+            Label("Weights and filters", Modifier.weight(1f))
+            if (!LocalPhone.current) Action("Fold away", { m.tuning = false })
         }
         PresetPicker(h)
-        if (q.by == BoardPreset.AI && q.why.isNotBlank()) Small("${h.ai.name}: ${q.why}", color = c.ink70)
+        if (q.by == BoardPreset.AI && q.why.isNotBlank()) Words("${h.ai.name}: ${q.why}")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Micro("Weights", color = c.ink45)
-            Help("Right: more is better. Left: less is. Nothing ranks a board until you say what you want.", color = c.ink45)
+            Label("Weights")
+            Words("Right: more is better. Left: less is. Nothing ranks a board until you say what you want.", quiet = true)
             // The weighted traits first: what is asked stands above what is not.
             val heads = BoardTraits.HEADS.sortedBy { if ((q.weights[it] ?: 0.0) != 0.0) 0 else 1 }
             heads.forEach { head -> key(head) { WeightRow(h, head) } }
         }
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Micro("At least", color = c.ink45)
+            Label("At least")
             (BoardTraits.MORE_IS_BETTER + "bodies").forEach { head ->
                 key(head) {
                     val min = q.filters.firstOrNull { it.head == head }?.min?.toInt() ?: 0
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RowText(MapperWords.head(head), Modifier.weight(1f), color = if (min > 0) c.ink else c.ink70)
-                        Stepper(min, { m.bound(head, it) }, min = 0, max = 9)
+                        // A bound not set is off: quiet (§4).
+                        Words(MapperWords.head(head), Modifier.weight(1f), quiet = min == 0, maxLines = 1)
+                        Amount(min, { m.bound(head, it) }, min = 0, max = 9, name = MapperWords.head(head))
                     }
                 }
             }
         }
         CardRules(h)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MuSwitch(q.stale, { m.query = q.copy(id = "", name = "", stale = it) })
-            Small("Show stale boards", Modifier.weight(1f))
+            Words("Show stale boards", Modifier.weight(1f))
+            Toggle(q.stale, { m.query = q.copy(id = "", name = "", stale = it) }, name = "Show stale boards")
         }
         val lib = m.side.library
         if (lib.boards.size > lib.live.size && !m.busy) {
-            MicroLink("Play every line again on the deck as it is", { m.startCheck(h.goldfishDeck(), h.goldfishKit()) })
+            Action("Play every line again on the deck as it is", { m.startCheck(h.goldfishDeck(), h.goldfishKit()) }, Modifier.flushStart())
         }
     }
 }
@@ -621,48 +578,44 @@ private fun QueryPanel(h: NeueHolders, modifier: Modifier) {
 @Composable
 private fun PresetPicker(h: NeueHolders) {
     val m = h.mapper
-    val c = Mu.colors
     val q = m.query
     var naming by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Preset", color = c.ink45)
+        Label("Preset")
         val all = m.presets.all
         val chosen = all.firstOrNull { it.id == q.id && q.id.isNotEmpty() }
         val options = listOf<String?>(null) + all.map { it.id }
-        MuSelect(chosen?.id, options, { id ->
+        Choice.menu(chosen?.id, options, { id ->
             if (id == null) "Your own" else all.firstOrNull { it.id == id }?.let { p -> p.name + if (p.by == BoardPreset.AI) " · ${h.ai.name}'s" else "" } ?: "?"
-        }, { id -> if (id != null) m.choosePreset(id) }, Modifier.fillMaxWidth(), small = true)
+        }, { id -> if (id != null) m.choosePreset(id) }, Modifier.fillMaxWidth(), name = "preset")
         val name = naming
         if (name != null) {
-            MuInput(name, { naming = it.take(60) }, Modifier.fillMaxWidth(), placeholder = "Name it", dense = true, onSubmit = {
+            Field(name, { naming = it.take(60) }, Modifier.fillMaxWidth(), placeholder = "Name it", dense = true, onSubmit = {
                 m.savePreset(name)
                 naming = null
             })
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MuButton("Save", { m.savePreset(name); naming = null }, size = BtnSize.SM, enabled = name.isNotBlank(), reason = "Name it first")
-                MuButton("Cancel", { naming = null }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Action("Cancel", { naming = null })
+                Action("Save", { m.savePreset(name); naming = null }, primary = true, enabled = name.isNotBlank(), reason = "Name it first")
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MicroLink("Save as a preset", { naming = chosen?.name ?: "" })
-                if (chosen != null && chosen.id != BoardPreset.DEFAULT.id) MicroLink("Delete it", { m.deletePreset(chosen.id) })
+            Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Action("Save as a preset", { naming = chosen?.name ?: "" }, opens = true)
+                if (chosen != null && chosen.id != BoardPreset.DEFAULT.id) Action("Delete it", { m.deletePreset(chosen.id) })
             }
         }
     }
 }
 
-/** One trait's weight: a slider from less is better to more is better, nothing in the middle. */
+/** One trait's weight on its line: less is better to more is better, nothing in the middle, stepped or dragged. */
 @Composable
 private fun WeightRow(h: NeueHolders, head: String) {
     val m = h.mapper
-    val c = Mu.colors
     val w = m.query.weights[head] ?: 0.0
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RowText(MapperWords.head(head), Modifier.weight(1f), color = if (w != 0.0) c.ink else c.ink70)
-            Mono(weightWords(w), color = if (w != 0.0) c.ink else c.ink45)
-        }
-        MuSlider(w.toFloat(), { v -> m.weigh(head, (Math.round(v * 2f) / 2.0)) }, Modifier.fillMaxWidth(), range = -2f..2f, steps = 7, name = MapperWords.head(head), valueText = weightWords(w))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // A trait not weighed is off: quiet (§4).
+        Words(MapperWords.head(head), Modifier.weight(1f), quiet = w == 0.0, maxLines = 1)
+        Amount(w.toFloat(), { v -> m.weigh(head, (Math.round(v * 2f) / 2.0)) }, range = -2f..2f, steps = 7, name = MapperWords.head(head), valueText = weightWords(w))
     }
 }
 
@@ -679,16 +632,15 @@ private fun trim(x: Double): String = if (x == Math.floor(x)) x.toInt().toString
 @Composable
 private fun CardRules(h: NeueHolders) {
     val m = h.mapper
-    val c = Mu.colors
     val q = m.query
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Micro("Cards", color = c.ink45)
+        Label("Cards")
         if (q.uses.isEmpty() && q.avoids.isEmpty()) {
-            Help("Right-click a card on a board (hold it, with a finger) for only the boards with it, or without it.", color = c.ink45)
+            Words("Right-click a card on a board (hold it, with a finger) for only the boards with it, or without it.", quiet = true)
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            q.uses.forEach { id -> Tag("With ${name(h, id)}", true, { m.query = q.copy(id = "", name = "", uses = q.uses - id) }, caption = "Take off") }
-            q.avoids.forEach { id -> Tag("Without ${name(h, id)}", true, { m.query = q.copy(id = "", name = "", avoids = q.avoids - id) }, caption = "Take off") }
+        FlowRow(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            q.uses.forEach { id -> Action("With ${name(h, id)}", { m.query = q.copy(id = "", name = "", uses = q.uses - id) }, toggled = true, caption = "Take off") }
+            q.avoids.forEach { id -> Action("Without ${name(h, id)}", { m.query = q.copy(id = "", name = "", avoids = q.avoids - id) }, toggled = true, caption = "Take off") }
         }
     }
 }
@@ -741,15 +693,13 @@ private fun choose(h: NeueHolders, key: String) {
 /** A section's heading: what its boards share, and how many. */
 @Composable
 private fun Heading(item: Item.Heading, phone: Boolean) {
-    val c = Mu.colors
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 2.dp, start = if (phone) 4.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Micro(item.title, color = c.ink)
-        Mono(if (item.count == 1) "1 board" else "${item.count} boards", color = c.ink45)
-        Box(Modifier.weight(1f).height(1.dp).background(c.ink12))
+        Label(item.title)
+        Label(if (item.count == 1) "1 board" else "${item.count} boards", quiet = true)
     }
 }
 
@@ -796,26 +746,34 @@ private fun BoardGrid(h: NeueHolders, list: List<Item>, overview: Boolean, phone
 @Composable
 private fun BoardTile(h: NeueHolders, r: BoardQuery.Ranked, i: Int, taps: TapSurface) {
     val m = h.mapper
-    val c = Mu.colors
     val e = r.entry
     val selected = m.selected == e.key
     val leads = MapperView.leads(e.traits, m.query.weights)
-    Inverted(selected) {
-        val ci = Mu.colors
-        Column(
-            Modifier.fillMaxWidth().background(ci.paper).border(1.dp, if (selected) ci.ink else c.ink12).boardTaps(h, taps, e).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.Top) {
-                Leads(leads, big = true, Modifier.weight(1f))
-                Numeral(i + 1, color = ci.ink45)
-            }
-            FieldStrip(h, e.cards, cardWidth = 46.dp, most = 6)
-            ShareBar(h, e)
-            val rest = MapperView.rest(e.traits, leads)
-            if (rest.isNotEmpty()) Help("Also $rest", color = ci.ink70, maxLines = 2)
-            Footer(r)
+    Column(
+        Modifier.fillMaxWidth().boardTaps(h, taps, e).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Leads(leads, big = true, Modifier.weight(1f))
+            Place(i, selected)
         }
+        FieldStrip(h, e.cards, cardWidth = 46.dp, most = 6)
+        ShareBar(h, e)
+        val rest = MapperView.rest(e.traits, leads)
+        if (rest.isNotEmpty()) Words("Also $rest", maxLines = 2)
+        Footer(r)
+    }
+}
+
+/**
+ * A tile's place in the order, and — chosen — the focus triangle before it (§6.6), as a chosen row has: no outline round
+ * the tile. The chosen place in ink, the rest quiet.
+ */
+@Composable
+private fun Place(i: Int, selected: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FocusMark(selected)
+        Label((i + 1).toString().padStart(2, '0'), quiet = !selected)
     }
 }
 
@@ -827,78 +785,71 @@ private fun BoardTile(h: NeueHolders, r: BoardQuery.Ranked, i: Int, taps: TapSur
 @Composable
 private fun OverviewTile(h: NeueHolders, r: BoardQuery.Ranked, i: Int, taps: TapSurface, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val e = r.entry
     val selected = m.selected == e.key
     val leads = MapperView.leads(e.traits, m.query.weights).let { if (m.order == MapperView.Order.ASKED) it.drop(1) else it }.take(2)
-    Inverted(selected) {
-        val ci = Mu.colors
-        Column(
-            Modifier.fillMaxWidth().background(ci.paper).border(1.dp, if (selected) ci.ink else c.ink12).boardTaps(h, taps, e).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            FieldStrip(h, e.cards, cardWidth = if (phone) 24.dp else 32.dp, most = if (phone) 3 else 5, words = false)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!phone) Mono(leads.joinToString("  ") { "${it.value} ${MapperWords.short(it.head).lowercase()}" }, Modifier.weight(1f), color = ci.ink)
-                else Spacer(Modifier.weight(1f))
-                if (r.front) Box(Modifier.cursor(CursorMode.DEFAULT, caption = "Unbeaten: no board beats it on everything you asked for")) { Mono("◆", color = ci.ink) }
-                m.shareOf(e)?.let { Mono(MapperView.pct(it), color = ci.ink70) }
-            }
+    Column(
+        Modifier.fillMaxWidth().boardTaps(h, taps, e).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        FieldStrip(h, e.cards, cardWidth = if (phone) 24.dp else 32.dp, most = if (phone) 3 else 5, words = false)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Chosen, the focus triangle stands before its numbers (§6.6): no outline round the tile.
+            FocusMark(selected)
+            if (!phone) Label(leads.joinToString("  ") { "${it.value} ${MapperWords.short(it.head).lowercase()}" }, Modifier.weight(1f))
+            else Spacer(Modifier.weight(1f))
+            if (r.front && !phone) Unbeaten()
+            m.shareOf(e)?.let { Words(MapperView.pct(it), maxLines = 1) }
         }
+        // A phone's tile is three to a row: the word takes a line of its own.
+        if (r.front && phone) Unbeaten()
     }
 }
 
-/** The numbers a board leads with: each a large numeral and its word, what was asked in ink, the rest lighter. */
+/** The numbers a board leads with: each a large figure and its word, what was asked in ink, the rest quiet. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Leads(leads: List<MapperView.Lead>, big: Boolean, modifier: Modifier = Modifier) {
-    val c = Mu.colors
-    val fonts = LocalMuFonts.current
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(if (big) 14.dp else 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         leads.forEach { l ->
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                MuText(l.value.toString(), style = MuType.mono(fonts, if (big) 26.sp else 20.sp), color = if (l.asked) c.ink else c.ink70, maxLines = 1)
-                Micro(MapperView.label(l.head, l.value), Modifier.padding(bottom = if (big) 4.dp else 2.dp), color = if (l.asked) c.ink else c.ink45)
+                if (big) Title(l.value.toString(), quiet = !l.asked) else Words(l.value.toString(), quiet = !l.asked, maxLines = 1)
+                Label(MapperView.label(l.head, l.value), Modifier.padding(bottom = if (big) 4.dp else 2.dp), quiet = !l.asked)
             }
         }
     }
 }
 
-/** The share of hands as a bar and its number; a press makes it a filter. Nothing when uncounted (said once, over the list). */
+/** The share of hands, in its number (§6.15: words before graphics); a press makes it a filter. Nothing when uncounted (said once, over the list). */
 @Composable
 private fun ShareBar(h: NeueHolders, e: BoardEntry) {
     val m = h.mapper
-    val c = Mu.colors
     val share = m.shareOf(e) ?: return
     Row(
         Modifier.fillMaxWidth().cursorPointer(caption = "Boards with at least this much").muClickable { m.atLeast(e) },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.weight(1f).height(4.dp).background(c.ink12)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).background(c.ink))
-        }
-        Mono("${MapperView.pct(share)} of hands", color = c.ink)
+        Words("${MapperView.pct(share)} of hands", maxLines = 1)
     }
 }
 
 /** Where a board stands: nothing beats it, stale, its shortest line. */
 @Composable
 private fun Footer(r: BoardQuery.Ranked) {
-    val c = Mu.colors
     val e = r.entry
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (r.front) Unbeaten()
-        if (e.stale) Badge("Stale")
+        if (e.stale) Label("Stale")
         Spacer(Modifier.weight(1f))
-        MapperView.shortest(e)?.let { Mono(if (it == 1) "1 move" else "$it moves", color = c.ink45) }
+        MapperView.shortest(e)?.let { Label(if (it == 1) "1 move" else "$it moves", quiet = true) }
     }
 }
 
 /** The Pareto front, in a word a player reads: nothing beats it on everything asked at once. */
 @Composable
 private fun Unbeaten() {
-    Box(Modifier.cursor(CursorMode.DEFAULT, caption = "No board beats it on everything you asked for at once")) { Badge("Unbeaten", inverted = true) }
+    Box(Modifier.cursor(CursorMode.DEFAULT, caption = "No board beats it on everything you asked for at once")) { Label("Unbeaten") }
 }
 
 // Rows: one line a board, the numbers asked for first and in ink, the rest after, then the share and the line's length.
@@ -906,7 +857,6 @@ private fun Unbeaten() {
 @Composable
 private fun BoardRows(h: NeueHolders, list: List<Item>) {
     val m = h.mapper
-    val c = Mu.colors
     val taps = remember { TapSurface(repeats = false) }
     val state = rememberLazyListState()
     LaunchedEffect(m.selected) {
@@ -915,20 +865,22 @@ private fun BoardRows(h: NeueHolders, list: List<Item>) {
     }
     val w = m.query.weights
     val heads = remember(w) { TABLE_HEADS.sortedBy { if ((w[it] ?: 0.0) != 0.0) 0 else 1 } }
+    // A table (§6.14): the header as labels, rows on lines, no rules; what was asked in ink, the rest quiet.
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Micro("#", Modifier.width(40.dp), color = c.ink45)
-            Micro("Field", Modifier.weight(1f), color = c.ink45)
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The triangle's room, so the heads stand over their columns.
+            FocusMark(false, Modifier.padding(end = 8.dp))
+            Label("#", Modifier.width(40.dp), quiet = true)
+            Label("Field", Modifier.weight(1f), quiet = true)
             heads.forEach { head ->
                 val asked = (w[head] ?: 0.0) != 0.0
                 Box(Modifier.width(56.dp).cursor(CursorMode.DEFAULT, caption = MapperWords.head(head))) {
-                    Micro(MapperWords.short(head), color = if (asked) c.ink else c.ink45)
+                    Label(MapperWords.short(head), quiet = !asked)
                 }
             }
-            Micro("Hands", Modifier.width(120.dp), color = c.ink45)
-            Micro("Moves", Modifier.width(52.dp), color = c.ink45)
+            Label("Hands", Modifier.width(120.dp), quiet = true)
+            Label("Moves", Modifier.width(52.dp), quiet = true)
         }
-        HRule()
         LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 24.dp)) {
             list.forEach { row ->
                 when (row) {
@@ -937,35 +889,25 @@ private fun BoardRows(h: NeueHolders, list: List<Item>) {
                         val r = row.r
                         val e = r.entry
                         val selected = m.selected == e.key
-                        Inverted(selected) {
-                            val ci = Mu.colors
-                            Row(
-                                Modifier.fillMaxWidth().background(ci.paper).boardTaps(h, taps, e).padding(horizontal = 24.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Row(Modifier.width(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Numeral(row.at + 1, color = ci.ink45)
-                                    if (r.front) Mono("◆", color = ci.ink)
-                                }
-                                Box(Modifier.weight(1f)) { FieldStrip(h, e.cards, cardWidth = 28.dp, most = 9) }
-                                heads.forEach { head ->
-                                    val v = e.traits[head]?.toInt()
-                                    val asked = (w[head] ?: 0.0) != 0.0
-                                    Mono(if (v == null) "—" else if (v == 0 && !asked) "·" else v.toString(), Modifier.width(56.dp), color = if (asked) ci.ink else ci.ink70, size = if (asked) 14.sp else 11.sp)
-                                }
-                                Row(Modifier.width(120.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val share = m.shareOf(e)
-                                    if (share == null) Mono("—", color = ci.ink45) else {
-                                        Box(Modifier.width(48.dp).height(3.dp).background(ci.ink12)) {
-                                            Box(Modifier.fillMaxHeight().fillMaxWidth(share.toFloat().coerceIn(0f, 1f)).background(ci.ink))
-                                        }
-                                        Mono(MapperView.pct(share), color = ci.ink)
-                                    }
-                                }
-                                Mono(MapperView.shortest(e)?.toString() ?: "—", Modifier.width(52.dp), color = ci.ink70)
+                        Row(
+                            Modifier.fillMaxWidth().boardTaps(h, taps, e).padding(horizontal = 24.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // The chosen row marked by the small triangle (NEUE-UI §6.6).
+                            FocusMark(selected, Modifier.padding(end = 8.dp))
+                            Label((row.at + 1).toString().padStart(2, '0'), Modifier.width(40.dp), quiet = !selected)
+                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FieldStrip(h, e.cards, cardWidth = 28.dp, most = 9)
+                                if (r.front) Unbeaten()
                             }
+                            heads.forEach { head ->
+                                val v = e.traits[head]?.toInt()
+                                val asked = (w[head] ?: 0.0) != 0.0
+                                Words(if (v == null) "—" else if (v == 0 && !asked) "·" else v.toString(), Modifier.width(56.dp), medium = asked, quiet = !asked, maxLines = 1)
+                            }
+                            Words(m.shareOf(e)?.let { MapperView.pct(it) } ?: "—", Modifier.width(120.dp), quiet = m.shareOf(e) == null, maxLines = 1)
+                            Words(MapperView.shortest(e)?.toString() ?: "—", Modifier.width(52.dp), maxLines = 1)
                         }
-                        HRule()
                     }
                 }
             }
@@ -981,7 +923,7 @@ private val TABLE_HEADS = listOf("interruptions", "negates", "removal", "handInt
 @Composable
 private fun BoardPlot(h: NeueHolders, ranked: List<BoardQuery.Ranked>) {
     val m = h.mapper
-    val c = Mu.colors
+    val c = Nu.colors
     val heads = BoardTraits.HEADS
     val points = remember(ranked, m.plotX, m.plotY) {
         ranked.groupBy { r -> (r.entry.traits[m.plotX] ?: 0.0).toInt() to (r.entry.traits[m.plotY] ?: 0.0).toInt() }
@@ -990,22 +932,23 @@ private fun BoardPlot(h: NeueHolders, ranked: List<BoardQuery.Ranked>) {
     val at = chosen?.let { (it.entry.traits[m.plotX] ?: 0.0).toInt() to (it.entry.traits[m.plotY] ?: 0.0).toInt() }
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro("Up", color = c.ink45)
-            MuSelect(m.plotY, heads, MapperWords::head, { m.plotY = it }, Modifier.width(180.dp), small = true)
-            Micro("Across", color = c.ink45)
-            MuSelect(m.plotX, heads, MapperWords::head, { m.plotX = it }, Modifier.width(180.dp), small = true)
+            Label("Up")
+            Choice.menu(m.plotY, heads, MapperWords::head, { m.plotY = it }, Modifier.width(180.dp), name = "trait up")
+            Label("Across")
+            Choice.menu(m.plotX, heads, MapperWords::head, { m.plotX = it }, Modifier.width(180.dp), name = "trait across")
         }
         val maxX = max(1, points.keys.maxOfOrNull { it.first } ?: 1)
         val maxY = max(1, points.keys.maxOfOrNull { it.second } ?: 1)
         val most = points.values.maxOfOrNull { it.size } ?: 1
         Row(Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxHeight().width(24.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Mono(maxY.toString())
-                Mono("0")
+                Label(maxY.toString(), quiet = true)
+                Label("0", quiet = true)
             }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().border(1.dp, c.ink25)) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val ink = c.ink
-                val faint = c.ink12
+                // The map is a chart of data (NEUE-UI §6.19): its squares are its marks, in ink. Its faint grid, a wash, is
+                // gone; the squares stand on whole numbers, read against the axes' figures.
                 Canvas(
                     Modifier.fillMaxSize()
                         .cursor(CursorMode.POINTER, caption = "Read")
@@ -1018,39 +961,31 @@ private fun BoardPlot(h: NeueHolders, ranked: List<BoardQuery.Ranked>) {
                             }
                         },
                 ) {
-                    val cw = size.width / (maxX + 1)
-                    val ch = size.height / (maxY + 1)
-                    for (x in 0..maxX) drawLine(faint, Offset(cw * (x + 0.5f), 0f), Offset(cw * (x + 0.5f), size.height))
-                    for (y in 0..maxY) drawLine(faint, Offset(0f, size.height - ch * (y + 0.5f)), Offset(size.width, size.height - ch * (y + 0.5f)))
-                    points.forEach { (xy, boards) ->
-                        val side = (8.dp.toPx() + 18.dp.toPx() * sqrt(boards.size.toFloat() / most)).coerceAtMost(minOf(cw, ch) * 0.8f)
-                        val center = Offset(cw * (xy.first + 0.5f), size.height - ch * (xy.second + 0.5f))
-                        val tl = center - Offset(side / 2, side / 2)
-                        if (boards.any { it.front }) drawRect(ink, tl, Size(side, side)) else drawRect(ink, tl, Size(side, side), style = Stroke(1.dp.toPx()))
-                        if (xy == at) drawRect(ink, tl - Offset(4.dp.toPx(), 4.dp.toPx()), Size(side + 8.dp.toPx(), side + 8.dp.toPx()), style = Stroke(2.dp.toPx()))
-                    }
+                    drawBoardPoints(points.map { (xy, boards) -> PlotPoint(xy.first, xy.second, boards.size, boards.any { it.front }) }, maxX, maxY, most, at, ink)
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Mono("0")
-            Mono(maxX.toString())
+            Label("0", quiet = true)
+            Label(maxX.toString(), quiet = true)
         }
-        Help("A square is every board at that point, larger where there are more; filled where one is unbeaten.", color = c.ink45)
+        Words("A square is every board at that point, larger where there are more; filled where one is unbeaten.", quiet = true)
         val here = at?.let { points[it] }.orEmpty()
         if (here.isNotEmpty()) {
             val taps = remember { TapSurface(repeats = false) }
-            Micro("${here.size} at ${MapperWords.head(m.plotX).lowercase()} ${at!!.first}, ${MapperWords.head(m.plotY).lowercase()} ${at.second}", color = c.ink45)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label("${here.size} at ${MapperWords.head(m.plotX).lowercase()} ${at!!.first}, ${MapperWords.head(m.plotY).lowercase()} ${at.second}")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 here.take(4).forEach { r ->
                     key(r.entry.key) {
                         val sel = r.entry.key == m.selected
-                        Box(Modifier.border(1.dp, if (sel) c.ink else c.ink12).boardTaps(h, taps, r.entry).padding(8.dp)) {
+                        // The chosen board marked by the focus triangle before its cards (§6.6); the rest bare.
+                        Row(Modifier.boardTaps(h, taps, r.entry).padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FocusMark(sel)
                             FieldStrip(h, r.entry.cards, cardWidth = 30.dp, most = 6)
                         }
                     }
                 }
-                if (here.size > 4) Mono("+${here.size - 4}")
+                if (here.size > 4) Label("+${here.size - 4}", quiet = true)
             }
         }
     }
@@ -1074,11 +1009,11 @@ internal fun FieldStrip(h: NeueHolders, cards: BoardCards, cardWidth: Dp, most: 
     }
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (shown.isEmpty()) {
-            if (words) Small("Nothing on the field", color = Mu.colors.ink45)
-            else Box(Modifier.size(cardWidth, cardWidth / CARD_RATIO).border(1.dp, Mu.colors.ink12), contentAlignment = Alignment.Center) { Mono("—") }
+            if (words) Words("Nothing on the field", quiet = true)
+            else Box(Modifier.size(cardWidth, cardWidth / CARD_RATIO), contentAlignment = Alignment.Center) { Label("—", quiet = true) }
         }
         shown.take(most).forEachIndexed { i, s -> key(i, s.id) { BoardCard(h, s, cardWidth) } }
-        if (shown.size > most) Mono("+${shown.size - most}")
+        if (shown.size > most) Label("+${shown.size - most}", quiet = true)
     }
 }
 
@@ -1087,7 +1022,6 @@ internal data class Shown(val id: Int, val set: Boolean = false, val token: Stri
 /** One card of a board: its art, a Set one marked, a token as its name in a frame; a card's rule on its menu. */
 @Composable
 internal fun BoardCard(h: NeueHolders, s: Shown, width: Dp, rules: Boolean = false) {
-    val c = Mu.colors
     val size = Modifier.size(width, width / CARD_RATIO)
     val card = if (s.id == 0) null else h.builder.index.byId(CardId(s.id))
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -1103,8 +1037,8 @@ internal fun BoardCard(h: NeueHolders, s: Shown, width: Dp, rules: Boolean = fal
     else Modifier
     Box(menu) {
         when {
-            s.token != null || card == null -> Box(size.border(1.dp, c.ink25).padding(2.dp), contentAlignment = Alignment.Center) {
-                Micro(s.token ?: "#${s.id}", color = c.ink70, maxLines = 3)
+            s.token != null || card == null -> Box(size.padding(2.dp), contentAlignment = Alignment.Center) {
+                Label(s.token ?: "#${s.id}", maxLines = 3)
             }
             else -> {
                 val unmarked = remember(card) { card.copy(tcgBanStatus = BanStatus.UNLIMITED, ocgBanStatus = BanStatus.UNLIMITED) }
@@ -1112,7 +1046,8 @@ internal fun BoardCard(h: NeueHolders, s: Shown, width: Dp, rules: Boolean = fal
             }
         }
         if (s.set && width >= 36.dp) {
-            Box(Modifier.align(Alignment.TopStart).background(c.ink).padding(horizontal = 3.dp, vertical = 1.dp)) { Micro("Set", color = c.paper, size = 9.sp) }
+            // The word over the dimmed art, on a ground that stands over it (§6.9): no ink block.
+            Box(Modifier.align(Alignment.TopStart).holdOver().padding(horizontal = 3.dp)) { Label("Set") }
         }
     }
 }
@@ -1127,55 +1062,53 @@ internal fun BoardCard(h: NeueHolders, s: Shown, width: Dp, rules: Boolean = fal
 @Composable
 private fun BoardInspector(h: NeueHolders, e: BoardEntry) {
     val m = h.mapper
-    val c = Mu.colors
     val name: (Int) -> String = { name(h, it) }
     val order = m.ordered()
     val at = order.indexOfFirst { it.entry.key == e.key }
     val rank = order.getOrNull(at)
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            H2(if (at >= 0) "Board ${(at + 1).toString().padStart(2, '0')}" else "The board", Modifier.weight(1f))
+            Title(if (at >= 0) "Board ${(at + 1).toString().padStart(2, '0')}" else "The board", Modifier.weight(1f))
             if (rank?.front == true) Unbeaten()
-            if (e.stale) Badge("Stale")
-            if (!LocalPhone.current) MicroLink("Close", { m.selected = null })
+            if (e.stale) Label("Stale")
+            if (!LocalPhone.current) Action("Close", { m.selected = null })
         }
-        if (e.stale) Small("The deck or its effects changed since a run reached this board. Map again, or play every line again, to know whether it still lands.")
+        if (e.stale) Words("The deck or its effects changed since a run reached this board. Map again, or play every line again, to know whether it still lands.", medium = true)
         Leads(MapperView.leads(e.traits, m.query.weights, most = 4), big = true)
         InspectorShare(h, e)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Micro(if (e.lines.size == 1) "How to make it" else "How to make it · ${e.lines.size} lines, shortest first", color = c.ink45)
-            if (e.lines.isEmpty()) Small("No line found on the deck as it is: it was found on another version of the deck.")
+            Label(if (e.lines.size == 1) "How to make it" else "How to make it · ${e.lines.size} lines, shortest first")
+            if (e.lines.isEmpty()) Words("No line found on the deck as it is: it was found on another version of the deck.")
             e.lines.forEachIndexed { i, l ->
                 key(i) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val n = MapperView.moves(l)
-                            RowText("From ${l.starter.joinToString(" + ") { name(it) }}", Modifier.weight(1f), color = c.ink, maxLines = 2)
-                            Mono(if (n == 1) "1 move" else "$n moves", color = c.ink45)
-                            MuButton(
-                                if (m.opening == l) "Opening" else "Play",
-                                { replay(h, l) },
-                                size = BtnSize.SM,
-                                variant = if (i == 0) BtnVariant.PRIMARY else BtnVariant.SECONDARY,
-                                enabled = m.opening == null,
-                                reason = "A line is being opened",
-                            )
-                            if (i == 0) KeyCap(keyOf(DeskAction.MAPPER_REPLAY, "Enter"))
+                            Words("From ${l.starter.joinToString(" + ") { name(it) }}", Modifier.weight(1f), maxLines = 2)
+                            Label(if (n == 1) "1 move" else "$n moves", quiet = true)
                             // Taught to Ai (wave 1): the person's pick, played again first so only a line that still lands is kept.
                             if (h.neue.prefs.ai.enabled && !e.stale && m.deckId != null) {
                                 Tip("Teach ${h.ai.name} this line: it joins the deck's playbook, with the engine's proof") {
-                                    MuButton(
+                                    Action(
                                         "Teach ${h.ai.name}",
                                         { teach(h, e, l) },
-                                        size = BtnSize.SM,
-                                        variant = BtnVariant.SUBTLE,
                                         enabled = m.opening == null,
                                         reason = "A line is being opened",
                                     )
                                 }
                             }
+                            // Play is the one to press: last on its line (§6.2), Medium on the shortest.
+                            Action(
+                                if (m.opening == l) "Opening" else "Play",
+                                { replay(h, l) },
+                                primary = i == 0,
+                                goes = m.opening != l,
+                                enabled = m.opening == null,
+                                reason = "A line is being opened",
+                            )
+                            if (i == 0) KeyCap(keyOf(DeskAction.MAPPER_REPLAY, "Enter"))
                         }
-                        Help(MapperWords.line(l, name).substringAfter(": "), color = c.ink70)
+                        Words(MapperWords.line(l, name).substringAfter(": "), quiet = true)
                     }
                 }
             }
@@ -1184,26 +1117,27 @@ private fun BoardInspector(h: NeueHolders, e: BoardEntry) {
         if (top != null && at > 0) {
             val trade = MapperView.versus(e.traits, top.entry.traits, m.query.weights)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Micro("Against board 01", color = c.ink45)
-                Small(if (trade.isEmpty()) "It measures the same: only its cards differ." else trade.joinToString(", ").replaceFirstChar { it.uppercase() } + ".", color = c.ink)
+                Label("Against board 01")
+                // Each trade starts with its figure ("2 more negates"), so the sentence needs no capital made for it.
+                Words(if (trade.isEmpty()) "It measures the same: only its cards differ." else trade.joinToString(", ") + ".")
             }
         }
         Zones(h, e.cards)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Micro("Everything it measures", color = c.ink45)
+            Label("Everything it measures")
             val heads = e.traits.heads()
             val some = heads.filter { (e.traits[it] ?: 0.0) != 0.0 }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                some.forEach { head -> Small(MapperView.unit(head, e.traits[head]!!.toInt()), color = c.ink) }
+                some.forEach { head -> Words(MapperView.unit(head, e.traits[head]!!.toInt())) }
             }
             val none = heads - some.toSet()
-            if (none.isNotEmpty()) Help("None: ${none.joinToString(", ") { MapperWords.head(it).lowercase() }}", color = c.ink45)
+            if (none.isNotEmpty()) Words("None: ${none.joinToString(", ") { MapperWords.head(it).lowercase() }}", quiet = true)
         }
         if (e.starters.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Micro("Starters that reach it", color = c.ink45)
-                e.starters.take(STARTERS_SHOWN).forEach { s -> Small(s.joinToString(" + ") { name(it) }, color = c.ink70, maxLines = 2) }
-                if (e.starters.size > STARTERS_SHOWN) Help("and ${e.starters.size - STARTERS_SHOWN} more", color = c.ink45)
+                Label("Starters that reach it")
+                e.starters.take(STARTERS_SHOWN).forEach { s -> Words(s.joinToString(" + ") { name(it) }, maxLines = 2) }
+                if (e.starters.size > STARTERS_SHOWN) Words("and ${e.starters.size - STARTERS_SHOWN} more", quiet = true)
             }
         }
     }
@@ -1213,10 +1147,9 @@ private fun BoardInspector(h: NeueHolders, e: BoardEntry) {
 @Composable
 private fun InspectorShare(h: NeueHolders, e: BoardEntry) {
     val m = h.mapper
-    val c = Mu.colors
     val run = m.counted
     if (run == null) {
-        Help("Map dealt hands to count how many make at least this much.", color = c.ink45)
+        Words("Map dealt hands to count how many make at least this much.", quiet = true)
         return
     }
     val share = run.atLeast(e.traits)
@@ -1224,14 +1157,12 @@ private fun InspectorShare(h: NeueHolders, e: BoardEntry) {
         Modifier.fillMaxWidth().cursorPointer(caption = "Boards with at least this much").muClickable { m.atLeast(e) },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // The one figure in Title, its words beside it (§6.15): no bar under it.
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MuText(MapperView.pct(share.share), style = MuType.mono(LocalMuFonts.current, 26.sp), color = c.ink, maxLines = 1)
-            Small("of hands make at least this", Modifier.padding(bottom = 3.dp), color = c.ink70)
+            Title(MapperView.pct(share.share))
+            Words("of hands make at least this", Modifier.padding(bottom = 3.dp))
         }
-        Box(Modifier.fillMaxWidth().height(4.dp).background(c.ink12)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(share.share.toFloat().coerceIn(0f, 1f)).background(c.ink))
-        }
-        Help("${GoldfishWords.count(share.hits)} of ${GoldfishWords.count(share.of)} hands · 95 %: ${GoldfishWords.interval(share.hits, share.of)} · press: only boards with at least this much", color = c.ink45)
+        Words("${GoldfishWords.count(share.hits)} of ${GoldfishWords.count(share.of)} hands · 95 %: ${GoldfishWords.interval(share.hits, share.of)} · press: only boards with at least this much", quiet = true)
     }
 }
 
@@ -1241,7 +1172,6 @@ private const val STARTERS_SHOWN = 8
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Zones(h: NeueHolders, cards: BoardCards) {
-    val c = Mu.colors
     val tokens = cards.tokens.toMutableList()
     val zones = listOf(
         "Monsters" to (cards.monsters.map { Shown(it, token = if (it == 0) tokens.removeFirstOrNull() ?: "Token" else null) } + cards.setMonsters.map { Shown(it, set = true) }),
@@ -1258,14 +1188,14 @@ private fun Zones(h: NeueHolders, cards: BoardCards) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         zones.filter { it.second.isNotEmpty() }.forEach { (words, shown) ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Micro("$words · ${shown.size}", color = c.ink45)
+                Label("$words · ${shown.size}")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     shown.forEachIndexed { i, s -> key(i, s.id) { BoardCard(h, s, 52.dp, rules = true) } }
                 }
             }
         }
-        under.forEach { Help(it, color = c.ink70) }
-        if (cards.lp > 0) Help("${cards.lp} LP left", color = c.ink70)
+        under.forEach { Words(it) }
+        if (cards.lp > 0) Words("${cards.lp} LP left")
     }
 }
 
@@ -1326,14 +1256,13 @@ internal fun name(h: NeueHolders, id: Int): String = if (id == 0) "Token" else h
 @Composable
 private fun StartersTab(h: NeueHolders, phone: Boolean) {
     val m = h.mapper
-    val c = Mu.colors
     val t = m.side.starters
     if (t == null) {
         EmptyState(
             "No starter table yet ${if (m.first) "going first" else "going second"}.",
             "Map the starters: every engine card alone, then every pair, each beside cards that do nothing, with the boards it reaches and how often it is opened.",
         ) {
-            MuButton("Map the starters", { runStarters(h) }, variant = BtnVariant.PRIMARY, enabled = !m.busy, reason = "A run is going")
+            Action("Map the starters", { runStarters(h) }, Modifier.flushStart(), primary = true, enabled = !m.busy, reason = "A run is going")
         }
         return
     }
@@ -1342,37 +1271,37 @@ private fun StartersTab(h: NeueHolders, phone: Boolean) {
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Small(
+                Words(
                     "${rows.size} starters, ${count(t.moves)} engine moves" + (if (t.stopped) " · stopped before the end" else "") + (if (stale) " · the deck changed since: map again" else ""),
-                    Modifier.weight(1f), color = c.ink70, maxLines = 2,
+                    Modifier.weight(1f), maxLines = 2,
                 )
             }
-            HRule()
+            Space(height = NuGrid.line / 2)
             StarterOddsLine(h, rows, phone)
-            HRule()
+            Space(height = NuGrid.line / 2)
+            // A table (§6.14): the header as labels over the columns, the rows on lines, no rules between them.
             if (!phone) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    Micro("Starter", Modifier.weight(1f), color = c.ink45)
-                    Micro("Opened", Modifier.width(72.dp), color = c.ink45)
-                    Micro("Boards", Modifier.width(64.dp), color = c.ink45)
-                    Micro("Only together", Modifier.width(110.dp), color = c.ink45)
-                    Micro("Without it", Modifier.width(88.dp), color = c.ink45)
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp)) {
+                    FocusMark(false, Modifier.padding(end = 8.dp))
+                    Label("Starter", Modifier.weight(1f), quiet = true)
+                    Label("Opened", Modifier.width(72.dp), quiet = true)
+                    Label("Boards", Modifier.width(64.dp), quiet = true)
+                    Label("Only together", Modifier.width(110.dp), quiet = true)
+                    Label("Without it", Modifier.width(88.dp), quiet = true)
                 }
-                HRule()
             }
             val taps = remember { TapSurface(repeats = false) }
             val print = remember(h.builder.deck, h.builder.index) { h.goldfishDeck().fingerprint }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(rows, key = { it.cards.joinToString(",") }) { row ->
                     StarterRowView(h, row, phone, taps, print)
-                    HRule()
                 }
             }
         }
         // The inspector stands beside the table only for a starter chosen: until then the table has the width.
         val row = m.starter?.let { s -> rows.firstOrNull { it.cards == s } }
         if (!phone && row != null) {
-            VRule(color = c.ink12)
+            Space(width = NuGrid.gutter)
             Box(Modifier.width(380.dp).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) { StarterInspector(h, row) }
             }
@@ -1392,36 +1321,34 @@ private fun StarterRowView(h: NeueHolders, row: StarterTable.Row, phone: Boolean
     val groups = h.builder.groups
     val inStarters = row.cards.size == 1 && groups.groupOf(CardId(row.cards[0]))?.let { groups.byId(it)?.name }?.contains("starter", ignoreCase = true) == true
     val without = withoutWords(h, row, print)
-    Inverted(selected) {
-        val c = Mu.colors
-        Row(
-            Modifier.fillMaxWidth().background(c.paper)
-                .surfaceTaps(taps, onTap = {
-                    m.starter = row.cards
-                    if (phone) m.inspecting = true
-                }, onDoubleTap = { showBoards(h, row) })
-                .cursorPointer(caption = "Read")
-                .padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            row.cards.forEach { id -> key(id) { BoardCard(h, Shown(id), if (phone) 30.dp else 34.dp) } }
-            Column(Modifier.weight(1f)) {
-                RowText(row.cards.joinToString(" + ") { name(h, it) } + if (inStarters) "  · in Starters" else "", color = c.ink, maxLines = 2)
-                best?.let { Help("Best: ${MapperWords.traits(it.entry.traits)}", color = c.ink45, maxLines = 1) }
-                if (phone) Help(
-                    "Opened ${GoldfishWords.pct(row.odds)} · ${row.ends.size} boards" + (if (row.together.isNotEmpty()) " · ${row.together.size} only together" else "") +
-                        if (without.isNotEmpty()) " · without it $without" else "",
-                    color = c.ink70,
-                )
-                if (!row.complete) Help("Not searched to the end: there may be more", color = c.ink45)
-            }
-            if (!phone) {
-                Mono(GoldfishWords.pct(row.odds), Modifier.width(72.dp), color = c.ink)
-                Mono(row.ends.size.toString(), Modifier.width(64.dp), color = c.ink)
-                Mono(if (row.cards.size > 1) row.together.size.toString() else "", Modifier.width(110.dp), color = c.ink)
-                Mono(without, Modifier.width(88.dp), color = c.ink)
-            }
+    Row(
+        Modifier.fillMaxWidth()
+            .surfaceTaps(taps, onTap = {
+                m.starter = row.cards
+                if (phone) m.inspecting = true
+            }, onDoubleTap = { showBoards(h, row) })
+            .cursorPointer(caption = "Read")
+            .padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // The chosen starter marked by the small triangle (§6.6), as a chosen board's row is.
+        if (!phone) FocusMark(selected)
+        row.cards.forEach { id -> key(id) { BoardCard(h, Shown(id), if (phone) 30.dp else 34.dp) } }
+        Column(Modifier.weight(1f)) {
+            Words(row.cards.joinToString(" + ") { name(h, it) } + if (inStarters) "  · in Starters" else "", medium = selected, maxLines = 2)
+            best?.let { Words("Best: ${MapperWords.traits(it.entry.traits)}", quiet = true, maxLines = 1) }
+            if (phone) Words(
+                "Opened ${GoldfishWords.pct(row.odds)} · ${row.ends.size} boards" + (if (row.together.isNotEmpty()) " · ${row.together.size} only together" else "") +
+                    if (without.isNotEmpty()) " · without it $without" else "",
+            )
+            if (!row.complete) Words("Not searched to the end: there may be more", quiet = true)
+        }
+        if (!phone) {
+            Words(GoldfishWords.pct(row.odds), Modifier.width(72.dp), maxLines = 1)
+            Words(row.ends.size.toString(), Modifier.width(64.dp), maxLines = 1)
+            Words(if (row.cards.size > 1) row.together.size.toString() else "", Modifier.width(110.dp), maxLines = 1)
+            Words(without, Modifier.width(88.dp), maxLines = 1)
         }
     }
 }
@@ -1437,43 +1364,41 @@ private fun showBoards(h: NeueHolders, row: StarterTable.Row) {
 @Composable
 private fun StarterInspector(h: NeueHolders, row: StarterTable.Row) {
     val m = h.mapper
-    val c = Mu.colors
     val lib = m.side.library
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        H2(row.cards.joinToString(" + ") { name(h, it) }, maxLines = 3)
+        Title(row.cards.joinToString(" + ") { name(h, it) }, maxLines = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.cards.forEach { id -> key(id) { BoardCard(h, Shown(id), 72.dp) } }
         }
-        Small(
+        Words(
             "Opened in ${GoldfishWords.pct(row.odds)} of hands ${if (m.first) "going first" else "going second"}. Mapped beside " +
                 (if (row.fodder.isEmpty()) "nothing else" else row.fodder.joinToString(", ") { name(h, it) } + ", which do nothing") +
                 ": ${row.ends.size} boards" + (if (row.complete) "." else ", not searched to the end."),
         )
         val best = remember(row, lib, m.query) { BoardQuery.rank(row.ends.mapNotNull { lib.byKey[it] }, m.query.copy(filters = emptyList(), uses = emptyList(), avoids = emptyList(), stale = true)) }
         if (best.isNotEmpty()) {
-            Micro("Its best boards, by your weights", color = c.ink45)
+            Label("Its best boards, by your weights")
             best.take(4).forEach { r ->
                 key(r.entry.key) {
                     Column(
-                        Modifier.fillMaxWidth().border(1.dp, c.ink12).cursorPointer(caption = "Read").muClickable { m.selected = r.entry.key; m.tab = MapperTab.LIBRARY }.padding(8.dp),
+                        Modifier.fillMaxWidth().cursorPointer(caption = "Read").muClickable { m.selected = r.entry.key; m.tab = MapperTab.LIBRARY }.padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         FieldStrip(h, r.entry.cards, cardWidth = 32.dp, most = 7)
-                        Help(MapperWords.traits(r.entry.traits), color = c.ink70)
+                        Words(MapperWords.traits(r.entry.traits))
                     }
                 }
             }
         } else {
-            Small("None of its boards is in the library: it was kept only as the best of each field.", color = c.ink45)
+            Words("None of its boards is in the library: it was kept only as the best of each field.", quiet = true)
         }
         if (row.cards.size > 1) {
-            Small(
+            Words(
                 if (row.together.isEmpty()) "Neither card adds a board the other does not make alone."
                 else "${row.together.size} of its boards neither card makes alone: what each extends in the other.",
-                color = c.ink,
             )
         }
-        MuButton("Its boards in the library", { showBoards(h, row) }, size = BtnSize.SM, arrow = true)
+        Action("Its boards in the library", { showBoards(h, row) }, Modifier.flushStart(), goes = true)
     }
 }
 

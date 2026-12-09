@@ -18,12 +18,10 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.DeckCoverage
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Viewing
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MicroLink
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.Words
 
 /**
  * What the engine can play of the open deck (Phase G, G4; mockup D's coverage strip): one component for the Mapper, the
@@ -33,20 +31,18 @@ import com.kaiharimoto.neue.kit.Small
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CoverageStrip(h: NeueHolders, coverage: DeckCoverage, what: String, open: Boolean = false) {
-    val c = Mu.colors
     var shown by remember(coverage) { mutableStateOf(open) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Small(
+            Words(
                 coverage.words + if (coverage.inert.isEmpty()) "." else ": ${coverage.inert.size} ${if (coverage.inert.size == 1) "is" else "are"} played as inert, so every share is at least what it says.",
                 Modifier.weight(1f, fill = false),
-                color = if (coverage.inert.isEmpty()) c.ink70 else c.ink,
                 maxLines = 2,
             )
-            if (coverage.inert.isNotEmpty()) MicroLink(if (shown) "Fold" else "Which", { shown = !shown })
+            if (coverage.inert.isNotEmpty()) Action(if (shown) "Fold" else "Which", { shown = !shown })
         }
         if (shown && coverage.inert.isNotEmpty()) {
-            Micro("The deck, the inert cards dimmed", color = c.ink45)
+            Label("The deck, the inert cards dimmed")
             val w = if (LocalPhone.current) 30.dp else 36.dp
             val index = h.builder.index
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -58,10 +54,9 @@ internal fun CoverageStrip(h: NeueHolders, coverage: DeckCoverage, what: String,
                     }
                 }
             }
-            Help(
+            Words(
                 "Most copies first: ${coverage.inert.take(6).joinToString(", ") { code -> "${index.byId(CardId(code))?.name ?: "#$code"} ×${coverage.copies[code] ?: 1}" }}" +
                     if (coverage.inert.size > 6) ", …" else "",
-                color = c.ink70,
             )
             WriteThese(h, coverage.inert, what)
         }

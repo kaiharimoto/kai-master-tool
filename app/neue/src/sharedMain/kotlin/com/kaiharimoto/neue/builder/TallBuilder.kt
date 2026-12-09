@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.builder
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,13 +27,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.mastertool.core.input.TouchMetrics
 import com.kaiharimoto.mastertool.core.layout.DockMetrics
 import com.kaiharimoto.mastertool.core.layout.PoolDock
 import com.kaiharimoto.mastertool.core.layout.PoolStop
@@ -41,13 +42,12 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
-import com.kaiharimoto.neue.theme.Inverted
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuMotion
-import com.kaiharimoto.mastertool.core.input.CursorMode
+import com.kaiharimoto.neue.theme.NuMotion
+import kotlin.math.roundToInt
 
 /**
  * The dock's grabber: a finger's target (`TouchMetrics.ICON`, the red team, 2026-10: 24 was
@@ -122,14 +122,13 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         val target = PoolDock.height(settled, metrics)
         val dock = remember { Animatable(target) }
         LaunchedEffect(target) {
-            if (dragging == null) dock.animateTo(target, tween(MuMotion.PANEL, easing = MuMotion.ease))
+            if (dragging == null) dock.animateTo(target, tween(NuMotion.PANEL, easing = NuMotion.ease))
         }
         // Read where the dock is laid out, never in composition: a glide relays the dock, it does not recompose the page.
         fun live() = dragging ?: dock.value
         val deckHeight = with(density) { PoolDock.deckHeight(settled, metrics).toDp() }
 
         DeckColumn(state, neue, drag, Modifier.fillMaxWidth().height(deckHeight))
-        val c = Mu.colors
 
         Column(
             Modifier
@@ -143,8 +142,8 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                     layout(placeable.width, h) { placeable.place(0, 0) }
                 }
-                .background(c.paper)
-                .drawBehind { drawLine(c.ink, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) },
+                // The dock's paper over the deck, no rule along its top (board `09-phone-builder`).
+                .hold(),
         ) {
             val grab = rememberDraggableState { delta ->
                 val from = live()
@@ -166,7 +165,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                                 dragging = null
                                 val stop = PoolDock.nearest(released - velocity * FLICK_SECONDS, metrics)
                                 neue.update { it.copy(phoneDockStop = stop.name) }
-                                dock.animateTo(PoolDock.height(stop, metrics), tween(MuMotion.PANEL, easing = MuMotion.ease))
+                                dock.animateTo(PoolDock.height(stop, metrics), tween(NuMotion.PANEL, easing = NuMotion.ease))
                             } else {
                                 dragging = null
                             }
@@ -183,7 +182,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.width(40.dp).height(3.dp).background(c.ink45))
+                // No grabber bar (NEUE-UI §1): the strip itself drags and steps the dock, and the cursor names it.
             }
             PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxWidth().weight(1f), onHeader = { header = it })
         }
@@ -205,21 +204,23 @@ fun PhonePool(
     onHeader: ((Int) -> Unit)? = null,
 ) {
     val groups = groupsOn(state)
-    var groupsTab by remember { mutableStateOf(groups) }
-    // The groups turned on, or a group being drawn up, is the Groups tab; off, the cards.
-    LaunchedEffect(groups, state.groupDraft != null) { groupsTab = groups }
+    // The dock's tabs (LAYOUT.md §7): Cards, Groups while the groups are on, and Card — the card part, keeping the last
+    // card read. The groups turned on, or a group being drawn up, is the Groups tab; off, the cards.
+    var tab by remember { mutableStateOf(if (groups) DockPane.GROUPS else DockPane.CARDS) }
+    LaunchedEffect(groups, state.groupDraft != null) { tab = if (groups) DockPane.GROUPS else if (tab == DockPane.GROUPS) DockPane.CARDS else tab }
+    var lastRead by remember { mutableStateOf<com.kaiharimoto.mastertool.core.model.Card?>(null) }
+    neue.inspected?.let { if (it != lastRead) SideEffect { lastRead = it } }
     Column(modifier) {
-        if (groups) {
-            Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                DockTab("Cards", !groupsTab, Modifier.weight(1f)) { groupsTab = false }
-                DockTab("Groups", groupsTab, Modifier.weight(1f), count = state.groups.groups.size) { groupsTab = true }
-            }
+        Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DockTab("Cards", tab == DockPane.CARDS, Modifier.weight(1f)) { tab = DockPane.CARDS }
+            if (groups) DockTab("Groups", tab == DockPane.GROUPS, Modifier.weight(1f), count = state.groups.groups.size) { tab = DockPane.GROUPS }
+            DockTab("Card", tab == DockPane.CARD, Modifier.weight(1f)) { tab = DockPane.CARD }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            if (groups && groupsTab) {
-                GroupsPanel(state, neue, Modifier.fillMaxSize(), fillWidth = true)
-            } else {
-                PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize(), onHeader = onHeader)
+            when {
+                tab == DockPane.GROUPS && groups -> GroupsPanel(state, neue, Modifier.fillMaxSize(), fillWidth = true)
+                tab == DockPane.CARD -> CardPart(state, neue, Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), shown = lastRead)
+                else -> PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize(), onHeader = onHeader)
             }
         }
     }
@@ -227,21 +228,21 @@ fun PhonePool(
 
 @Composable
 private fun DockTab(label: String, active: Boolean, modifier: Modifier, count: Int? = null, onClick: () -> Unit) {
-    val c = Mu.colors
-    Inverted(active) {
-        Row(
-            modifier
-                .fillMaxHeight()
-                .padding(vertical = 4.dp)
-                .background(Mu.colors.paper)
-                .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }
-                .cursorPointer(caption = label)
-                .muClickable(onClick = onClick),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Micro(label, color = Mu.colors.ink)
-            if (count != null) Mono("  $count", color = Mu.colors.ink70)
-        }
+    // The tab in use in Medium ink, the others Regular quiet (NEUE-UI §6.5; board `09-phone-builder`): no rule under it.
+    Row(
+        modifier
+            .fillMaxHeight()
+            .padding(vertical = 4.dp)
+            .semantics { selected = active }
+            .cursorPointer(caption = label)
+            .muClickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Words(label, medium = active, quiet = !active, maxLines = 1)
+        if (count != null) Words(" $count", medium = active, quiet = !active, maxLines = 1)
     }
 }
+
+/** The phone dock's three tabs (LAYOUT.md §7). */
+private enum class DockPane { CARDS, GROUPS, CARD }

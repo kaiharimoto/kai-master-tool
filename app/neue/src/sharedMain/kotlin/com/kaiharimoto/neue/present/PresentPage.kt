@@ -1,12 +1,9 @@
 package com.kaiharimoto.neue.present
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -30,7 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
@@ -46,33 +45,26 @@ import com.kaiharimoto.mastertool.core.present.stage.WebcamZone
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.BtnSize
-import com.kaiharimoto.neue.kit.BtnVariant
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.EmptyState
-import com.kaiharimoto.neue.kit.FieldLabel
-import com.kaiharimoto.neue.kit.Help
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Form
+import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.MenuEntry
 import com.kaiharimoto.neue.kit.MenuSpec
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuButton
-import com.kaiharimoto.neue.kit.MuDialog
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuSelect
-import com.kaiharimoto.neue.kit.MuSwitch
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.Title
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.present.paint.SlideContext
 import com.kaiharimoto.neue.present.paint.SlideView
+import com.kaiharimoto.neue.present.paint.StyleDiagram
 import com.kaiharimoto.neue.present.paint.ThemeSwatch
 import com.kaiharimoto.neue.present.paint.rememberSlideFonts
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
-import kotlinx.coroutines.launch
+import com.kaiharimoto.neue.theme.NuGrid
 import java.text.SimpleDateFormat
 import java.util.Date
 
@@ -101,13 +93,13 @@ fun PresentPage(h: NeueHolders) {
     if (open == null) PresentLibrary(h) else PresentEditor(h, open)
     if (present.creating) NewPresentationDialog(h)
     present.confirmDelete?.let { p ->
-        MuDialog(
+        NuDialog(
             "Delete ${p.name}?",
             { present.confirmDelete = null },
             description = "Its slides, notes and takes go. Its pictures stay until no presentation uses them.",
             footer = {
-                MuButton("Keep it", { present.confirmDelete = null }, variant = BtnVariant.GHOST)
-                MuButton("Delete", { present.delete(p); present.confirmDelete = null }, variant = BtnVariant.PRIMARY, icon = Icons.Trash)
+                Action("Keep it", { present.confirmDelete = null })
+                Action("Delete it", { present.delete(p); present.confirmDelete = null }, primary = true)
             },
         ) {}
     }
@@ -116,7 +108,6 @@ fun PresentPage(h: NeueHolders) {
 @Composable
 private fun PresentLibrary(h: NeueHolders) {
     val present = h.present
-    val c = Mu.colors
     if (!present.loaded) return
     val all = present.library
     if (all.isEmpty()) {
@@ -124,19 +115,17 @@ private fun PresentLibrary(h: NeueHolders) {
             "No presentations yet.",
             "Make a deck profile: the whole deck dimmed with what you talk about lit, a slide per card or group, or the deck built up as you go — with room for your webcam, your notes, and any slide you like.",
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MuButton("New deck profile", { present.creating = true }, variant = BtnVariant.PRIMARY, icon = Icons.Plus)
-            }
+            Action("New deck profile", { present.creating = true }, Modifier.flushStart(), primary = true, opens = true)
         }
         return
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                MuText("Presentations", style = MuType.h2(LocalMuFonts.current), color = c.ink)
-                Small("${all.size} · deck profiles and anything else you present", color = c.ink70)
+                Title("Presentations")
+                Words("${all.size} · deck profiles and anything else you present")
             }
-            MuButton("New deck profile", { present.creating = true }, variant = BtnVariant.PRIMARY, icon = Icons.Plus)
+            Action("New deck profile", { present.creating = true }, primary = true, opens = true)
         }
         LazyVerticalGrid(
             GridCells.Adaptive(260.dp),
@@ -152,14 +141,13 @@ private fun PresentLibrary(h: NeueHolders) {
 @Composable
 private fun LibraryTile(h: NeueHolders, p: Presentation) {
     val present = h.present
-    val c = Mu.colors
     val ctx = rememberSlideContext(h, p)
     val show = remember(p) { CompiledShow(p) }
     val first = p.slides.firstOrNull()
     val source = remember { MutableInteractionSource() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).border(1.dp, c.ink25)
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).slideEdge()
                 .hoverable(source)
                 .cursorPointer(label = "Open ${p.name}")
                 .muClickable(interactionSource = source) { present.openIt(p) },
@@ -168,8 +156,8 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                 SlideView(ctx, first, show.zone(0), show.stage(0), Modifier.fillMaxSize(), deck = { show.deckFrame(0) }, deckKeys = emptyList())
             }
         }
-        MuText(p.name, style = MuType.body(LocalMuFonts.current), color = c.ink, maxLines = 1)
-        Small(
+        Words(p.name, medium = true, maxLines = 1)
+        Words(
             listOfNotNull(
                 p.deck?.name?.takeIf { it.isNotBlank() },
                 Presentation.styleName(p.style),
@@ -177,16 +165,16 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                 if (p.webcam.enabled) "camera" else null,
                 SimpleDateFormat("d MMM").format(Date(p.updatedAt)),
             ).joinToString(" · "),
-            color = c.ink45,
+            quiet = true,
             maxLines = 1,
         )
         var moreAt by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            MuButton("Open", { present.openIt(p) }, size = BtnSize.SM)
-            MuButton("Present", { present.openIt(p); present.present() }, size = BtnSize.SM, variant = BtnVariant.GHOST)
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
+            Action("Open", { present.openIt(p) })
+            Action("Present", { present.openIt(p); present.present() })
             // Its foot, in pixels: a fixed 30 px fell inside the button on a dense phone (the red team, 2026-10).
             Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft }) {
-                IconButton(Icons.More, {
+                Action("More", {
                     h.neue.menu = MenuSpec(
                         androidx.compose.ui.geometry.Offset(moreAt.x, moreAt.y + 4f),
                         listOf(
@@ -194,7 +182,7 @@ private fun LibraryTile(h: NeueHolders, p: Presentation) {
                             MenuEntry("Delete", danger = true, separatorBefore = true) { present.confirmDelete = p },
                         ),
                     )
-                }, label = "More")
+                }, opens = true)
             }
         }
     }
@@ -229,7 +217,6 @@ private fun NewPresentationDialog(h: NeueHolders) {
     var preset by remember { mutableStateOf(prefs.webcamPreset) }
     var creator by remember { mutableStateOf(prefs.creator) }
     var name by remember { mutableStateOf("") }
-    val c = Mu.colors
 
     fun create(blank: Boolean, withAi: Boolean = false) {
         val chosen = deck
@@ -261,53 +248,60 @@ private fun NewPresentationDialog(h: NeueHolders) {
         if (withAi) present.briefing = true
     }
 
-    MuDialog(
+    NuDialog(
         "New deck profile",
         { present.creating = false },
         width = 720.dp,
         description = "Pick the deck and how to tell it. Every slide it makes is yours to change.",
         footer = {
-            MuButton("Blank presentation", { create(blank = true) }, variant = BtnVariant.GHOST)
-            if (neue.prefs.ai.enabled) MuButton("Build with ${h.ai.name}", { create(blank = false, withAi = true) }, enabled = deck != null, reason = "Build a deck first")
-            MuButton("Make it", { create(blank = false) }, variant = BtnVariant.PRIMARY, enabled = deck != null, reason = "Build a deck first")
+            Action("Blank presentation", { create(blank = true) })
+            if (neue.prefs.ai.enabled) Action("Build with ${h.ai.name}", { create(blank = false, withAi = true) }, enabled = deck != null, reason = "Build a deck first")
+            Action("Make the profile", { create(blank = false) }, primary = true, enabled = deck != null, reason = "Build a deck first")
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FieldLabel("Deck", hint = "kept inside the profile as it is now")
-            if (decks.isEmpty()) Help("No decks yet: build one on the builder, or start a blank presentation.")
-            else MuSelect(deck, decks, { it?.name ?: "None" }, { deck = it }, Modifier.fillMaxWidth())
-            FieldLabel("Name", hint = "optional")
-            MuInput(name, { name = it }, Modifier.fillMaxWidth(), placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
-            FieldLabel("How the deck is told")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Presentation.STYLES.forEach { st ->
-                    StyleChoice(st, st == style, { style = st }, Modifier.weight(1f))
+        // One form (§6.13): the deck, its name, how it is told, its look, the webcam and your name, a line apart.
+        Form {
+            Labelled("Deck") {
+                if (decks.isEmpty()) Words("No decks yet: build one on the builder, or start a blank presentation.", quiet = true)
+                else Choice.menu(deck, decks, { it?.name ?: "None" }, { deck = it }, name = "Deck")
+                Words("Kept inside the profile as it is now.", quiet = true)
+            }
+            Field(name, { name = it }, Modifier.fillMaxWidth(), label = "Its name, if not this", placeholder = deck?.let { "${it.stored?.entry?.name ?: builder.deckName.ifBlank { "Untitled deck" }} deck profile" } ?: "Deck profile")
+            Labelled("How the deck is told") {
+                Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                    Presentation.STYLES.forEach { st ->
+                        StyleChoice(st, st == style, { style = st }, Modifier.weight(1f))
+                    }
                 }
             }
-            FieldLabel("Look", hint = "Master UI unless you choose another")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Themes.all.forEach { t ->
-                    val master = t.id == Themes.MASTER || t.id == Themes.MASTER_DARK
-                    ThemeSwatch(
-                        t, t.id == theme, {
-                            theme = t.id
-                            // Picking the default back is not a choice: the next profile follows the app again.
-                            themeChosen = !master
-                        },
-                        Modifier.width(96.dp),
-                        caption = if (master) "Default" else null,
-                    )
+            Labelled("Look") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Themes.all.forEach { t ->
+                        val master = t.id == Themes.MASTER || t.id == Themes.MASTER_DARK
+                        ThemeSwatch(
+                            t, t.id == theme, {
+                                theme = t.id
+                                // Picking the default back is not a choice: the next profile follows the app again.
+                                themeChosen = !master
+                            },
+                            Modifier.width(96.dp),
+                            caption = if (master) "Default" else null,
+                        )
+                    }
                 }
+                Words("Master UI unless you choose another.", quiet = true)
             }
-            FieldLabel("Webcam", hint = "the slides make room for it")
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MuSwitch(camera, { camera = it })
-                if (camera) MuSelect(preset, WebcamZone.PRESETS.filter { it != WebcamZone.CUSTOM }, WebcamZone::presetName, { preset = it }, Modifier.width(200.dp), small = true)
-                else Small("Off", color = c.ink45)
+            Labelled("Webcam") {
+                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+                    Toggle(camera, { camera = it }, name = "Webcam")
+                    if (camera) Choice.menu(preset, WebcamZone.PRESETS.filter { it != WebcamZone.CUSTOM }, WebcamZone::presetName, { preset = it }, name = "Where the camera stands")
+                }
+                Words(if (camera) "The slides make room for your camera. $CAMERA_NOTE" else "The slides make room for it when it is on.", quiet = true)
             }
-            if (camera) Help("The slides make room for your camera. $CAMERA_NOTE")
-            FieldLabel("Your name", hint = "for the title slide; the Theme tab changes it later")
-            MuInput(creator, { creator = it }, Modifier.fillMaxWidth(), placeholder = "Channel or handle")
+            Column {
+                Field(creator, { creator = it }, Modifier.fillMaxWidth(), label = "Your name", placeholder = "Channel or handle")
+                Words("For the title slide; the Theme tab changes it later.", quiet = true)
+            }
         }
     }
 }
@@ -322,48 +316,17 @@ private class DeckChoice(val name: String, val stored: StoredDeck? = null) {
 /** One of the three styles, drawn as a tiny diagram of what it does. */
 @Composable
 private fun StyleChoice(style: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val c = Mu.colors
+    // Chosen is its name in Medium ink, the others' quiet (§6.5 A, as the wizard's Option): no frame round it.
     Column(
-        modifier.border(if (selected) 2.dp else 1.dp, if (selected) c.ink else c.ink25)
+        modifier
             .cursorPointer(label = Presentation.styleName(style))
-            .muClickable(onClick = onClick)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .muClickable(role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
+        verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
     ) {
         StyleDiagram(style, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-        Micro(Presentation.styleName(style), color = c.ink)
-        Small(Presentation.styleLine(style), color = c.ink70, maxLines = 3)
+        Words(Presentation.styleName(style), medium = selected, quiet = !selected)
+        Words(Presentation.styleLine(style), quiet = true, maxLines = 3)
     }
 }
 
-@Composable
-internal fun StyleDiagram(style: String, modifier: Modifier) {
-    val c = Mu.colors
-    androidx.compose.foundation.Canvas(modifier.background(c.ink06)) {
-        val cols = 10
-        val rows = 4
-        val pad = size.width * 0.08f
-        val cw = (size.width - pad * 2) / cols
-        val ch = (size.height - pad * 2) / rows
-        when (style) {
-            Presentation.STYLE_SLIDES -> {
-                val h = size.height * 0.7f
-                val w = h * 0.69f
-                drawRect(c.ink, androidx.compose.ui.geometry.Offset((size.width - w) / 2f, (size.height - h) / 2f), androidx.compose.ui.geometry.Size(w, h))
-            }
-            Presentation.STYLE_BUILD_UP -> {
-                for (i in 0 until 14) {
-                    val x = pad * 2 + (i % 7) * cw * 1.3f
-                    val y = pad * 2 + (i / 7) * ch * 1.3f
-                    drawRect(if (i >= 10) c.ink25 else c.ink, androidx.compose.ui.geometry.Offset(x, y), androidx.compose.ui.geometry.Size(cw * 1.1f, ch * 1.1f))
-                }
-            }
-            else -> {
-                for (r in 0 until rows) for (k in 0 until cols) {
-                    val lit = r == 1 && k in 2..5
-                    drawRect(if (lit) c.ink else c.ink25, androidx.compose.ui.geometry.Offset(pad + k * cw + 1f, pad + r * ch + 1f), androidx.compose.ui.geometry.Size(cw - 2f, ch - 2f))
-                }
-            }
-        }
-    }
-}

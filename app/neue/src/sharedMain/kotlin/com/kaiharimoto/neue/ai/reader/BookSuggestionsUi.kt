@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -45,12 +44,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
@@ -62,14 +59,15 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.cursor.cursor
-import com.kaiharimoto.neue.kit.Help
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
-import com.kaiharimoto.neue.kit.Small
+import com.kaiharimoto.neue.kit.NuText
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -240,24 +238,15 @@ private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm
 /** A time as the person reads it: "8 Dec, 22:41". */
 private fun clock(at: Long): String = CLOCK.format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
 
-/** A line of 12 Medium in [color]: the guide's label face. */
+/**
+ * A title in the outline, in the kit's Text (NEUE-UI §4): struck through and quiet when the person would strike it out or
+ * rename it, its new title then beside it.
+ */
 @Composable
-private fun Label(text: String, color: Color = Mu.colors.ink, strike: Boolean = false, modifier: Modifier = Modifier) {
-    MuText(
-        text, modifier,
-        style = TextStyle(fontFamily = rememberGuideFamily(), fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp, textDecoration = if (strike) TextDecoration.LineThrough else null),
-        color = color,
-    )
-}
-
-/** A line of 16 Regular: a title, or the person's words. */
-@Composable
-private fun Words(text: String, color: Color = Mu.colors.ink, strike: Boolean = false, modifier: Modifier = Modifier) {
-    MuText(
-        text, modifier,
-        style = TextStyle(fontFamily = rememberGuideFamily(), fontSize = 16.sp, lineHeight = 24.sp, textDecoration = if (strike) TextDecoration.LineThrough else null),
-        color = color,
-    )
+private fun Title(text: String, struck: Boolean, modifier: Modifier = Modifier) {
+    val c = Nu.colors
+    val style = NuType.text(LocalNuFonts.current)
+    NuText(text, modifier, if (struck) style.copy(textDecoration = TextDecoration.LineThrough) else style, if (struck) c.quiet else c.ink)
 }
 
 /**
@@ -267,24 +256,23 @@ private fun Words(text: String, color: Color = Mu.colors.ink, strike: Boolean = 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SuggestionsStrip(s: SuggestionsState, writer: String, close: () -> Unit) {
-    val c = Mu.colors
     val doc = s.doc
     val pass = doc.pass(s.pass)
     var renaming by remember(s.pass) { mutableStateOf(false) }
     var name by remember(s.pass, pass?.name) { mutableStateOf(pass?.name.orEmpty()) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Micro("Editor Suggestions", color = c.ink)
+            Label("Editor Suggestions")
             if (pass != null && !renaming) {
-                Label(pass.name + if (pass.done) " · done" else "", color = c.ink)
-                Label("${doc.open(pass.id).size} of ${doc.inPass(pass.id).size} open", color = c.ink45)
+                Label(pass.name + if (pass.done) " · done" else "")
+                Label("${doc.open(pass.id).size} of ${doc.inPass(pass.id).size} open", quiet = true)
             }
             if (pass != null) Word("Save") { s.saveNow() }
             Word("Close") { close() }
         }
         if (renaming) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                MuInput(name, { name = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = "The pass's name", onSubmit = { s.rename(name); renaming = false })
+                Field(name, { name = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = "The pass's name", onSubmit = { s.rename(name); renaming = false })
                 Word("Keep") { s.rename(name); renaming = false }
                 Word("Cancel") { renaming = false }
             }
@@ -303,7 +291,7 @@ internal fun SuggestionsStrip(s: SuggestionsState, writer: String, close: () -> 
             doc.finished(pass.id) -> "Nothing open in ${pass.name}: every suggestion is cleared or withdrawn. Saved as you go."
             else -> "Saved as you go. Nothing here changes the guide or tells anyone: ask $writer, or Claude, to read the pass when you are ready."
         }
-        Help(line, color = c.ink)
+        Words(line)
     }
 }
 
@@ -322,14 +310,13 @@ internal fun Modifier.savesPass(s: SuggestionsState, on: Boolean): Modifier = if
  */
 @Composable
 internal fun SuggestOutline(book: GuideBook, s: SuggestionsState, wide: Boolean) {
-    val c = Mu.colors
     val chapters = book.chapters
     val present = chapters.map { it.id }
     val wanted = s.pending(BookSuggestions.MOVE, Target())?.order?.takeIf { it.toSet() == present.toSet() } ?: present
     val byId = chapters.associateBy { it.id }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("The outline", color = c.ink)
-        Help("Drag a row by its number, or Alt ↑ ↓ on it, to suggest a new order. Enter renames; C comments; Delete strikes it out.", color = c.ink45)
+        Label("The outline")
+        Words("Drag a row by its number, or Alt ↑ ↓ on it, to suggest a new order. Enter renames; C comments; Delete strikes it out.", quiet = true)
         OrderedRows(wanted, onMove = { s.order(Target(), present, it) }) { id, i, handle ->
             val ch = byId[id]
             val number = (i + 1).toString().padStart(2, '0')
@@ -347,8 +334,8 @@ internal fun SuggestOutline(book: GuideBook, s: SuggestionsState, wide: Boolean)
         }
         if (wanted != present) {
             Box(Modifier.height(8.dp))
-            Label("The order now", color = c.ink45)
-            present.forEachIndexed { i, id -> Label("${(i + 1).toString().padStart(2, '0')}  ${byId[id]?.title.orEmpty()}", color = c.ink45) }
+            Label("The order now", quiet = true)
+            present.forEachIndexed { i, id -> Label("${(i + 1).toString().padStart(2, '0')}  ${byId[id]?.title.orEmpty()}", quiet = true) }
         }
         // Every open move of the chapters, from any pass, with its thread: a declined one waits here with its reason.
         s.moves(Target()).forEach { m -> Entry(m, s, where = true, detail = orderWords(m.order) { byId[it]?.title }) }
@@ -360,7 +347,6 @@ internal fun SuggestOutline(book: GuideBook, s: SuggestionsState, wide: Boolean)
 /** The pass's record, folded: "Cleared · 5", "Withdrawn · 1", opened to read and reopen each. */
 @Composable
 private fun PassRecord(s: SuggestionsState) {
-    val c = Mu.colors
     val pass = s.doc.pass(s.pass) ?: return
     val record = s.doc.inPass(pass.id).filter { it.state != BookSuggestions.OPEN }.sortedByDescending { it.stateAt }
     if (record.isEmpty()) return
@@ -370,7 +356,7 @@ private fun PassRecord(s: SuggestionsState) {
         val words = listOfNotNull("Cleared · $cleared".takeIf { cleared > 0 }, "Withdrawn · $withdrawn".takeIf { withdrawn > 0 }).joinToString("   ")
         Word(if (s.showRecord) "$words  (fold)" else words) { s.showRecord = !s.showRecord }
         if (s.showRecord) record.forEach { Entry(it, s, where = true) }
-        else Help("Cleared when the writer's change is in the guide. Open it to read one again or reopen it.", color = c.ink45)
+        else Words("Cleared when the writer's change is in the guide. Open it to read one again or reopen it.", quiet = true)
     }
 }
 
@@ -419,7 +405,6 @@ private fun OrderedRows(order: List<String>, indent: Int = 0, onMove: (List<Stri
  */
 @Composable
 private fun OutlinePart(s: SuggestionsState, target: Target, number: String, title: String, moved: Boolean, handle: Modifier, under: @Composable () -> Unit) {
-    val c = Mu.colors
     val source = remember { MutableInteractionSource() }
     val hot by source.collectIsHotAsState()
     val touch = LocalTouchFirst.current
@@ -441,11 +426,11 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
             },
     ) {
         Row(Modifier.heightIn(min = 32.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label(number + if (moved) " ·" else "", color = c.ink, modifier = handle.padding(top = 4.dp, bottom = 8.dp))
+            Label(number + if (moved) " ·" else "", handle.padding(top = 4.dp, bottom = 8.dp))
             if (renaming) {
-                MuInput(draft, { draft = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = title, onSubmit = { s.retitle(target, title, draft); renaming = false })
+                Field(draft, { draft = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = title, onSubmit = { s.retitle(target, title, draft); renaming = false })
             } else {
-                Words(title, color = if (retitle != null || struck) c.ink45 else c.ink, strike = retitle != null || struck, modifier = Modifier.weight(1f, fill = false))
+                Title(title, struck = retitle != null || struck, Modifier.weight(1f, fill = false))
                 if (retitle != null) Words("→ ${retitle.title}")
             }
         }
@@ -477,7 +462,7 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
 private fun Ask(placeholder: String, initial: String = "", empty: Boolean = false, onKeep: (String) -> Unit, onCancel: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MuInput(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = placeholder, imeAction = ImeAction.Default)
+        Field(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = placeholder, imeAction = ImeAction.Default)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Word("Keep", enabled = empty || text.isNotBlank()) { onKeep(text) }
             Word("Cancel") { onCancel() }
@@ -515,21 +500,21 @@ internal fun BlockSuggestions(s: SuggestionsState, target: Target, block: Block,
 /** Suggest a change: the block's words to choose a run of (the quote, kept with the block's id), and what should change. */
 @Composable
 private fun Change(words: String, onKeep: (String, String) -> Unit, onCancel: () -> Unit) {
-    val c = Mu.colors
+    val c = Nu.colors
     var picked by remember(words) { mutableStateOf(TextFieldValue(words, TextRange.Zero)) }
     var text by remember { mutableStateOf("") }
     val quote = picked.selection.let { r -> if (r.collapsed) "" else words.substring(r.min.coerceAtMost(words.length), r.max.coerceAtMost(words.length)) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (words.isNotBlank()) {
-            Label("Choose the words it is about (or none, for the whole block)", color = c.ink45)
+            Label("Choose the words it is about (or none, for the whole block)", quiet = true)
             BasicTextField(
                 picked, { v -> picked = v.copy(text = words) }, Modifier.fillMaxWidth(), readOnly = true,
-                textStyle = TextStyle(fontFamily = rememberGuideFamily(), fontSize = 16.sp, lineHeight = 24.sp, color = c.ink),
+                textStyle = NuType.text(LocalNuFonts.current).copy(color = c.ink),
                 cursorBrush = SolidColor(c.ink),
             )
-            if (quote.isNotBlank()) Label("“${quote.take(140)}${if (quote.length > 140) "…" else ""}”", color = c.ink)
+            if (quote.isNotBlank()) Label("“${quote.take(140)}${if (quote.length > 140) "…" else ""}”")
         }
-        MuInput(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = "What should change", imeAction = ImeAction.Default)
+        Field(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = "What should change", imeAction = ImeAction.Default)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Word("Keep", enabled = text.isNotBlank()) { onKeep(quote, text) }
             Word("Cancel") { onCancel() }
@@ -545,7 +530,6 @@ private fun Change(words: String, onKeep: (String, String) -> Unit, onCancel: ()
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Boolean = false, detail: String = "") {
-    val c = Mu.colors
     var replying by remember(sg.id) { mutableStateOf(false) }
     var reopening by remember(sg.id) { mutableStateOf(false) }
     var editing by remember(sg.id) { mutableStateOf(false) }
@@ -577,12 +561,12 @@ private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Bo
             " · $n comment${if (n == 1) "" else "s"}, last $last"
         }.orEmpty()
         val passName = s.doc.pass(sg.pass)?.name?.takeIf { sg.pass != s.pass || where }?.let { " · $it" }.orEmpty()
-        Label("$kind$passName · $state$talk", color = c.ink45)
-        if (detail.isNotBlank()) Small(detail, color = c.ink)
-        if (sg.was.isNotBlank() && sg.kind == BookSuggestions.CHANGE) Small("“${sg.was}”", color = c.ink)
+        Label("$kind$passName · $state$talk", quiet = true)
+        if (detail.isNotBlank()) Words(detail)
+        if (sg.was.isNotBlank() && sg.kind == BookSuggestions.CHANGE) Words("“${sg.was}”")
         if (editing) {
             Ask("Your words", sg.text, onKeep = { t -> s.edit(sg.id, t); editing = false }, onCancel = { editing = false })
-        } else if (sg.text.isNotBlank()) Small(sg.text, color = c.ink)
+        } else if (sg.text.isNotBlank()) Words(sg.text)
         sg.thread.forEach { e -> ThreadLine(e) }
         when {
             replying -> Ask("Your reply", onKeep = { t -> s.comment(sg.id, t); replying = false }, onCancel = { replying = false })
@@ -602,7 +586,6 @@ private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Bo
 /** One line of a thread: "You · time", or the writer as the code signed it — name, model, connection — and what it did. */
 @Composable
 private fun ThreadLine(e: BookSuggestions.Comment) {
-    val c = Mu.colors
     val who = if (e.writer) e.signed?.words.orEmpty().ifBlank { "The writer" } else "You"
     val what = when (e.kind) {
         BookSuggestions.DONE -> "done, the change is in the guide" + (e.changed.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "")
@@ -612,8 +595,8 @@ private fun ThreadLine(e: BookSuggestions.Comment) {
         else -> null
     }
     Column(Modifier.padding(top = 4.dp)) {
-        Label(listOfNotNull(who, clock(e.at), what).joinToString(" · "), color = c.ink45)
-        if (e.text.isNotBlank()) Small(e.text, color = c.ink)
+        Label(listOfNotNull(who, clock(e.at), what).joinToString(" · "), quiet = true)
+        if (e.text.isNotBlank()) Words(e.text)
     }
 }
 
@@ -624,12 +607,11 @@ private fun orderWords(order: List<String>, title: (String) -> String?): String 
 /** Suggestions on parts a rewrite took out: they wait, never dropped, until answered or withdrawn. */
 @Composable
 internal fun OrphanSuggestions(book: GuideBook, s: SuggestionsState) {
-    val c = Mu.colors
     val lost = remember(book, s.doc) { s.doc.orphans(book).filter { it.state == BookSuggestions.OPEN } }
     if (lost.isEmpty()) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Micro("Suggestions on parts rewritten", color = c.ink)
-        Help("The guide was rewritten and these parts are gone. Your suggestions stay until the writer answers them or you withdraw them.", color = c.ink)
+        Label("Suggestions on parts rewritten")
+        Words("The guide was rewritten and these parts are gone. Your suggestions stay until the writer answers them or you withdraw them.")
         lost.forEach { Entry(it, s, where = true) }
     }
 }

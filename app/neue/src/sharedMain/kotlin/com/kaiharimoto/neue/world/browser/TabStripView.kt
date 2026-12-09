@@ -1,8 +1,5 @@
 package com.kaiharimoto.neue.world.browser
 
-import androidx.compose.ui.layout.layout
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,7 +31,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -45,6 +41,7 @@ import androidx.compose.ui.input.pointer.isTertiaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInParent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -61,41 +58,38 @@ import com.kaiharimoto.mastertool.core.world.desk.TabTitles
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.IconButton
-import com.kaiharimoto.neue.kit.Icons
+import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.kit.Glyph
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalPhone
-import com.kaiharimoto.neue.kit.MuInput
-import com.kaiharimoto.neue.kit.MuText
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.animatedColor
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.kit.onPointer
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.world.CardChip
-import com.kaiharimoto.neue.world.desk.IconView
 import com.kaiharimoto.neue.world.desk.deskTarget
-import com.kaiharimoto.neue.world.type.Body
-import com.kaiharimoto.neue.world.type.Help
-import com.kaiharimoto.neue.world.type.Micro
-import com.kaiharimoto.neue.world.type.Mono
-import com.kaiharimoto.neue.world.type.Small
-import com.kaiharimoto.neue.world.type.WorldType
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 
 /*
  * Tabs anyone can tell apart at a glance (kai: "the tabs names are all truncated so it's hard to tell which tab is which,
- * so we need to also integrate a visually intuitive solution to tell which tab is which"; READABILITY.md §4):
+ * so we need to also integrate a visually intuitive solution to tell which tab is which"; READABILITY.md §4), in Neue
+ * UI's words (NEUE-UI §6.5, §12: the strip is chrome):
  *
- * - each tab its number (`Ctrl 1`–`Ctrl 9`), its kind's glyph, the art of the card it is about where it is about one
- *   (`PageLead`), and a title of the words that tell it from its neighbours (`TabTitles`), never under the floor —
- *   tabs never narrower than `TabStrip.MIN_W`; past the room, whole tabs and a count;
- * - Ai's mark, a 6 dp square on the glyph's corner, never taking the title's room;
- * - a group's pages side by side, a darker rule where another run's begin;
+ * - each tab its number (`Ctrl 1`–`Ctrl 9`) in quiet Label, the art of the card it is about where it is about one
+ *   (`PageLead`), and a title of the words that tell it from its neighbours (`TabTitles`), the tab shown in Medium and
+ *   the rest in quiet — tabs never narrower than `TabStrip.MIN_W`; past the room, whole tabs and a count;
+ * - Ai's mark, a `•` before the title where Ai changed a tab not shown;
+ * - a group's pages side by side, a gutter of space where another run's begin;
  * - a pointer resting on a tab (a held finger) shows the page itself, small, with its whole title and where it came from;
  * - the count opens every tab as pictures, searched, closed and reordered there.
  */
@@ -105,7 +99,7 @@ internal val LocalPagePreview = staticCompositionLocalOf { false }
 
 private val CLOCK = SimpleDateFormat("HH:mm")
 
-/** What the strip, the preview and the overview say of a tab. */
+/** What the strip, the preview and the overview say of a tab; [glyph] is its kind's icon, kept for the page's own paint. */
 internal data class TabFace(val title: String, val glyph: Icon, val card: String?, val source: String)
 
 @Composable
@@ -143,14 +137,12 @@ private const val CHAR_DP = 7.1f
 @Composable
 fun BrowserTabStrip(h: NeueHolders, modifier: Modifier = Modifier, onPeek: (String?) -> Unit = {}, onOverview: () -> Unit = {}) {
     val browser = h.world.browser
-    val c = Mu.colors
     val tabs = browser.tabs
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
             .height(TAB_H)
-            .deskTarget(h, BuiltInApp.BROWSER.id, Anchor.TABS)
-            .drawBehind { drawLine(c.ink, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) },
+            .deskTarget(h, BuiltInApp.BROWSER.id, Anchor.TABS),
     ) {
         val fit = TabStrip.fit(maxWidth.value.toDouble(), tabs.tabs.size)
         // The first tab shown: kept while the selected one is in view, moved the least that brings it in. Plain, not state:
@@ -167,7 +159,7 @@ fun BrowserTabStrip(h: NeueHolders, modifier: Modifier = Modifier, onPeek: (Stri
                 key(t.id) { TabCell(h, t, i, t.id == tabs.selected, fit.width.dp, tabs.startsGroup(i), titles, onPeek) }
             }
             Tip("A new tab", kbd = "Ctrl T") {
-                IconButton(Icons.Plus, { browser.open() }, size = TabStrip.NEW_W.dp, label = "New tab")
+                Glyph("+", { browser.open() }, label = "New tab", modifier = Modifier.width(TabStrip.NEW_W.dp))
             }
             Box(Modifier.weight(1f))
             AllTabs(tabs.tabs.size, fit.hidden, onOverview)
@@ -175,26 +167,12 @@ fun BrowserTabStrip(h: NeueHolders, modifier: Modifier = Modifier, onPeek: (Stri
     }
 }
 
-/** The count of every tab, and how many the strip leaves out: opens them all as pictures. */
+/** The count of every tab, and how many the strip leaves out, with `…`: opens them all as pictures. */
 @Composable
 private fun AllTabs(count: Int, hidden: Int, onClick: () -> Unit) {
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
     Tip(if (hidden > 0) "$hidden more — every tab, as pictures" else "Every tab, as pictures") {
-        Row(
-            Modifier
-                .width(TabStrip.LIST_W.dp)
-                .fillMaxHeight()
-                .background(animatedColor(if (hot) c.ink06 else c.paper))
-                .hoverable(source)
-                .cursorPointer(caption = "All tabs")
-                .muClickable(interactionSource = source, onClick = onClick),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-        ) {
-            Box(Modifier.border(1.dp, c.ink).padding(horizontal = 4.dp)) { Mono(if (hidden > 0) "+$hidden" else "$count", color = c.ink) }
-            Mono("▾", color = c.ink, data = true)
+        Box(Modifier.width(TabStrip.LIST_W.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Action(if (hidden > 0) "+$hidden" else "$count", onClick, opens = true, caption = "All tabs")
         }
     }
 }
@@ -202,7 +180,6 @@ private fun AllTabs(count: Int, hidden: Int, onClick: () -> Unit) {
 @Composable
 private fun TabCell(h: NeueHolders, t: Tab, index: Int, selected: Boolean, width: Dp, groupStart: Boolean, titles: List<String>, onPeek: (String?) -> Unit) {
     val browser = h.world.browser
-    val c = Mu.colors
     val phone = LocalPhone.current
     val source = remember { MutableInteractionSource() }
     val hot by source.collectIsHotAsState()
@@ -217,8 +194,12 @@ private fun TabCell(h: NeueHolders, t: Tab, index: Int, selected: Boolean, width
         }
     }
     val closes = hot || selected || phone
-    val room = width.value - 12f - (if (index < 9) 16f else 0f) - 22f - (if (face.card != null) 19f else 0f) - (if (closes) 24f else 0f)
+    // Another run's pages begin here: a gutter of space before the tab, where a rule stood (NEUE-UI §6.13).
+    val lead = if (groupStart && !selected) 20f else 8f
+    val room = width.value - lead - 4f - (if (index < 9) 16f else 0f) - (if (t.mark) 12f else 0f) - (if (face.card != null) 19f else 0f) - (if (closes) 24f else 0f)
     val short = remember(face.title, titles, room) { TabTitles.short(face.title, (room / CHAR_DP).toInt(), titles - face.title) }
+    val f = LocalNuFonts.current
+    val c = Nu.colors
     Tip(face.title + " · " + face.source) {
         Row(
             Modifier
@@ -226,49 +207,23 @@ private fun TabCell(h: NeueHolders, t: Tab, index: Int, selected: Boolean, width
                 .fillMaxHeight()
                 .onGloballyPositioned { browser.tabX[t.id] = it.boundsInParent().left }
                 .deskTarget(h, BuiltInApp.BROWSER.id, Anchor.TAB, t.id)
-                .drawBehind {
-                    val px = 1.dp.toPx()
-                    if (selected) {
-                        // Open to the toolbar below: an ink edge on three sides and paper over the strip's rule.
-                        drawRect(c.paper, Offset(0f, 0f), size)
-                        drawLine(c.ink, Offset(px / 2, 0f), Offset(px / 2, size.height), px)
-                        drawLine(c.ink, Offset(0f, px / 2), Offset(size.width, px / 2), px)
-                        drawLine(c.ink, Offset(size.width - px / 2, 0f), Offset(size.width - px / 2, size.height), px)
-                    } else {
-                        drawLine(c.ink12, Offset(size.width - px / 2, 7.dp.toPx()), Offset(size.width - px / 2, size.height - 7.dp.toPx()), px)
-                    }
-                    // Another run's pages begin here: a rule of ink the full height, quieter than the selected tab's edge.
-                    if (groupStart && !selected) drawLine(c.ink45, Offset(px / 2, 4.dp.toPx()), Offset(px / 2, size.height - 4.dp.toPx()), 2 * px)
-                }
                 .hoverable(source)
-                .cursorPointer(caption = if (selected) null else "Show")
+                .cursorPointer(caption = if (selected) null else "Show", label = face.title, showsWords = true)
                 .onPointer(PointerEventType.Press) { e -> if (e.buttons.isTertiaryPressed) browser.close(t.id) }
                 .onContextMenu { onPeek(t.id) }
-                .muClickable(interactionSource = source) { onPeek(null); browser.select(t.id) }
-                .padding(start = 8.dp, end = 4.dp),
+                .muClickable(interactionSource = source, role = androidx.compose.ui.semantics.Role.Tab) { onPeek(null); browser.select(t.id) }
+                .padding(start = lead.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (index < 9) Mono("${index + 1}", Modifier.width(10.dp), color = c.ink45, data = true)
-            Box {
-                IconView(face.glyph, 16.dp, color = if (selected) c.ink else c.ink70)
-                // Ai changed it while it was not selected: a 6 dp square on the glyph's corner, paper round it, never on the title.
-                if (t.mark) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(3.dp, (-3).dp)
-                            .size(8.dp)
-                            .background(c.paper)
-                            .padding(1.dp)
-                            .background(c.ink),
-                    )
-                }
-            }
+            if (index < 9) Label("${index + 1}", Modifier.width(10.dp), quiet = true)
+            // Ai changed it while it was not shown: a bullet before the title, never taking much of its room.
+            if (t.mark) Label("•")
             face.card?.let { CardChip(h, it, 13.dp) }
-            MuText(short, Modifier.weight(1f), style = WorldType.body(LocalMuFonts.current, phone), color = if (selected) c.ink else c.ink70, maxLines = 1)
-            // ✕ on the tab in view and the one under the pointer (always, to a finger); the others give its room to the title.
-            if (closes) IconButton(Icons.X, { browser.close(t.id) }, size = 24.dp, label = "Close tab")
+            // The tab shown in Medium ink, the rest in Regular quiet (NEUE-UI §6.5).
+            NuText(short, Modifier.weight(1f), style = if (selected) NuType.textMedium(f) else NuType.text(f), color = if (selected) c.ink else c.quiet, maxLines = 1)
+            // × on the tab in view and the one under the pointer (always, to a finger); the others give its room to the title.
+            if (closes) Glyph("×", { browser.close(t.id) }, label = "Close tab")
         }
     }
 }
@@ -278,7 +233,6 @@ private const val PEEK_AFTER_MS = 450L
 /** The preview of a tab's page under the strip: the page, small, its whole title and where it came from. */
 @Composable
 internal fun TabPeek(h: NeueHolders, t: Tab, x: Float, onShow: () -> Unit) {
-    val c = Mu.colors
     val face = tabFace(h, t)
     Column(
         Modifier
@@ -289,18 +243,18 @@ internal fun TabPeek(h: NeueHolders, t: Tab, x: Float, onShow: () -> Unit) {
                 layout(p.width, p.height) { p.place(px, TAB_H.roundToPx() + 2) }
             }
             .width(PEEK_W)
-            .background(c.paper)
-            .border(1.dp, c.ink)
+            // It stands over the page on the ground held for it, no edge (NEUE-UI §6.9).
+            .holdOver()
             .cursorPointer(caption = "Show")
             .muClickable(onClick = onShow),
     ) {
         PagePreview(h, t.parsed, PEEK_W, PEEK_W * 0.6f, scale = 0.4f)
-        Column(Modifier.fillMaxWidth().drawBehind { drawLine(c.ink12, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) }.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 face.card?.let { CardChip(h, it, 18.dp) }
-                Body(face.title, Modifier.weight(1f), color = c.ink, maxLines = 3)
+                Words(face.title, Modifier.weight(1f), maxLines = 3)
             }
-            Small(face.source, color = c.ink70, maxLines = 1)
+            Words(face.source, quiet = true, maxLines = 1)
         }
     }
 }
@@ -314,8 +268,7 @@ private val PEEK_W = 300.dp
  */
 @Composable
 internal fun PagePreview(h: NeueHolders, a: WorldAddress, width: Dp, height: Dp, scale: Float = 0.32f) {
-    val c = Mu.colors
-    Box(Modifier.size(width, height).clipToBounds().background(c.paper)) {
+    Box(Modifier.size(width, height).clipToBounds()) {
         CompositionLocalProvider(LocalPagePreview provides true) {
             Layout(
                 content = {
@@ -341,7 +294,6 @@ internal fun PagePreview(h: NeueHolders, a: WorldAddress, width: Dp, height: Dp,
 @Composable
 internal fun TabOverview(h: NeueHolders, onDone: () -> Unit) {
     val browser = h.world.browser
-    val c = Mu.colors
     val tabs = browser.tabs.tabs
     var query by remember { mutableStateOf("") }
     val faces = tabs.map { tabFace(h, it) }
@@ -350,20 +302,20 @@ internal fun TabOverview(h: NeueHolders, onDone: () -> Unit) {
         q.isEmpty() || faces[i].title.lowercase().contains(q) || tabs[i].address.lowercase().contains(q) || faces[i].card?.lowercase()?.contains(q) == true
     }
     val bounds = remember { mutableStateMapOf<String, Rect>() }
-    Column(Modifier.fillMaxSize().background(c.paper)) {
+    Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Micro("${tabs.size} tabs", color = c.ink70)
-            MuInput(query, { query = it }, Modifier.weight(1f), placeholder = "Find a tab by its title, its card or its address")
-            IconButton(Icons.X, onDone, size = 32.dp, label = "Back to the page")
+            Label("${tabs.size} tabs", quiet = true)
+            Field(query, { query = it }, Modifier.weight(1f), placeholder = "Find a tab by its title, its card or its address")
+            Glyph("×", onDone, label = "Back to the page")
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val across = ((maxWidth - 32.dp) / (CARD_W + 16.dp)).toInt().coerceAtLeast(1)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (shown.isEmpty()) Help("No tab has “${query.trim()}” in its title, card or address.")
+                if (shown.isEmpty()) Words("No tab has “${query.trim()}” in its title, card or address.", quiet = true)
                 // Groups in tab order: a run of tabs made by one thing is one group (none while searching).
                 val groups = if (query.isBlank()) shown.fold(mutableListOf<MutableList<Int>>()) { acc, i ->
                     if (acc.isEmpty() || browser.tabs.startsGroup(i)) acc += mutableListOf(i) else acc.last() += i
@@ -371,7 +323,7 @@ internal fun TabOverview(h: NeueHolders, onDone: () -> Unit) {
                 } else listOf(shown)
                 groups.forEach { g ->
                     val lead = tabs[g.first()]
-                    if (query.isBlank() && lead.group != null) Micro(groupLabel(faces[g.first()].source, g.size), color = c.ink70)
+                    if (query.isBlank() && lead.group != null) Label(groupLabel(faces[g.first()].source, g.size))
                     g.chunked(across).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             row.forEach { i ->
@@ -404,9 +356,6 @@ private fun OverviewCard(
     onDone: () -> Unit,
 ) {
     val browser = h.world.browser
-    val c = Mu.colors
-    val source = remember { MutableInteractionSource() }
-    val hot by source.collectIsHotAsState()
     // Where the hand has carried the picture: state read only in the layout phase (`offset {}`), so a drag never recomposes.
     var drag by remember { mutableStateOf(Offset.Zero) }
     var dragging by remember { mutableStateOf(false) }
@@ -417,9 +366,8 @@ private fun OverviewCard(
             .zIndex(if (dragging) 1f else 0f)
             .offset { IntOffset(drag.x.roundToInt(), drag.y.roundToInt()) }
             .onGloballyPositioned { if (!dragging) { at[0] = it.windowBounds(); bounds[t.id] = at[0] } }
-            .border(if (selected) 2.dp else 1.dp, if (selected || hot) c.ink else c.ink25)
-            .background(c.paper)
-            .hoverable(source)
+            // A picture carried over the others stands on the ground held for it; at rest, it is known by what it shows.
+            .then(if (dragging) Modifier.holdOver() else Modifier)
             .cursorPointer(caption = if (reorders) "Show, or drag to move" else "Show")
             .let { m ->
                 if (!reorders) m else m.pointerInput(t.id) {
@@ -440,26 +388,21 @@ private fun OverviewCard(
                     }
                 }
             }
-            .muClickable(interactionSource = source) { browser.select(t.id); onDone() },
+            .muClickable { browser.select(t.id); onDone() },
     ) {
         PagePreview(h, t.parsed, CARD_W, CARD_W * 0.58f, scale = 0.26f)
-        Column(
-            Modifier.fillMaxWidth().drawBehind { drawLine(c.ink12, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1.dp.toPx()) }.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (index < 9) Mono("${index + 1}", color = c.ink45, data = true)
-                Box {
-                    IconView(face.glyph, 16.dp, color = c.ink)
-                    if (t.mark) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(8.dp).background(c.paper).padding(1.dp).background(c.ink))
-                }
+                if (index < 9) Label("${index + 1}", quiet = true)
+                if (t.mark) Label("•")
                 face.card?.let { CardChip(h, it, 14.dp) }
                 Box(Modifier.weight(1f))
-                if (t.kept) Micro("Kept", color = c.ink70)
-                IconButton(Icons.X, { browser.close(t.id) }, size = 24.dp, label = "Close tab")
+                if (t.kept) Label("Kept", quiet = true)
+                Glyph("×", { browser.close(t.id) }, label = "Close tab")
             }
-            Body(face.title, color = c.ink, maxLines = 2)
-            Small(face.source, color = c.ink70, maxLines = 1)
+            // The tab shown in Medium (NEUE-UI §6.5).
+            Words(face.title, medium = selected, maxLines = 2)
+            Words(face.source, quiet = true, maxLines = 1)
         }
     }
 }

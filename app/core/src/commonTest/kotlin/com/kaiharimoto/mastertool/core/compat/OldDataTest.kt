@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.compat
 
+import com.kaiharimoto.mastertool.core.look.material.MaterialSettings
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarTimeline
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
@@ -135,6 +136,83 @@ class OldDataTest {
         assertEquals(SyncPrefs.OFF, p.sync.service)
         assertEquals("", p.start.seen)
         assertTrue(p.ai.enabled)
+    }
+
+    @Test
+    fun settingsFromBeforeNeueUiReadTheirLookFromTheTheme() {
+        // Every document before Neue UI (2026-12) has a theme and no look: the look in force is the theme's.
+        val ink = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","contrast":"high"}""").sanitised()
+        assertEquals(null, ink.look)
+        assertEquals(NeuePreferences.LOOK_DARK, ink.lookInForce())
+        val paper = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER"}""").sanitised()
+        assertEquals(NeuePreferences.LOOK_LIGHT, paper.lookInForce())
+        // A look written by a later build (Material) that this one has not got reads as the theme it was written beside,
+        // and is kept as written, so the later build finds it again after a sync through this one.
+        val later = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","look":"material"}""").sanitised()
+        assertEquals(NeuePreferences.LOOK_LIGHT, later.lookInForce())
+        assertEquals(NeuePreferences.LOOK_MATERIAL, later.look)
+        assertEquals(NeuePreferences.LOOK_MATERIAL, later.lookInForce { it == NeuePreferences.LOOK_MATERIAL })
+        // And a build from before Neue UI reads the new document: its theme is still the enum it knows.
+        val written = prefs.encodeToString(NeuePreferences.serializer(), later)
+        assertTrue("\"theme\":\"PAPER\"" in written)
+    }
+
+    @Test
+    fun settingsFromBeforeTheLogoReadAsAisAndAnUnknownLogoIsKept() {
+        // Every document before the logo setting (2026-12) has none: the app's logo is Ai's (NEUE-UI §16).
+        val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","ai":{"enabled":true}}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_AI, old.logo)
+        assertEquals(NeuePreferences.LOGO_AI, old.logoInForce())
+        // Ai disabled hides every trace of Ai: the basic logo, whatever the setting says.
+        val off = prefs.decodeFromString(NeuePreferences.serializer(), """{"ai":{"enabled":false},"logo":"ai"}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_BASIC, off.logoInForce())
+        // A logo a later build wrote and this one has not got reads as Ai's, and is kept as written.
+        val later = prefs.decodeFromString(NeuePreferences.serializer(), """{"logo":"sparkle","ai":{"enabled":true}}""").sanitised()
+        assertEquals("sparkle", later.logo)
+        assertEquals(NeuePreferences.LOGO_AI, later.logoInForce())
+        assertTrue("\"logo\":\"sparkle\"" in prefs.encodeToString(NeuePreferences.serializer(), later))
+    }
+
+    @Test
+    fun aBasicLogoChosenInItsDayIsKeptAndTheIconIsAis() {
+        // The Logo setting stood in Settings from 2026-12-07 to 2026-12-08; kai then took it out ("the app icon itself though
+        // should be Ai"). A document from those days that chose the basic one reads, keeps "basic" as written for the build
+        // that wrote it, and the icon in force is Ai's — the basic one still only while Ai is disabled.
+        val chose = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","logo":"basic","ai":{"enabled":true}}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_BASIC, chose.logo)
+        assertEquals(NeuePreferences.LOGO_AI, chose.logoInForce())
+        assertTrue("\"logo\":\"basic\"" in prefs.encodeToString(NeuePreferences.serializer(), chose))
+        val off = prefs.decodeFromString(NeuePreferences.serializer(), """{"logo":"basic","ai":{"enabled":false}}""").sanitised()
+        assertEquals(NeuePreferences.LOGO_BASIC, off.logoInForce())
+    }
+
+    @Test
+    fun settingsFromBeforeTheGiveBackPreferenceGiveMemoryBack() {
+        // Every document up to Neue 1.2.24 has no `restGiveBack`: the give-back ships on (kai, 2026-12-09), so it reads on;
+        // one turned off stays off, and an older build reading it ignores the key.
+        val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","renderer":"auto"}""").sanitised()
+        assertTrue(old.restGiveBack)
+        val off = prefs.decodeFromString(NeuePreferences.serializer(), """{"restGiveBack":false}""").sanitised()
+        assertEquals(false, off.restGiveBack)
+        assertTrue("\"restGiveBack\":false" in prefs.encodeToString(NeuePreferences.serializer(), off))
+    }
+
+    @Test
+    fun settingsFromBeforeMaterialReadKaisMaterialWithMotionOn() {
+        // Every document before Material (2026-12) has neither field: kai's choice, moving (MATERIAL.md §11).
+        val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","look":"material"}""").sanitised()
+        assertEquals(MaterialSettings.KAI, old.material)
+        assertTrue(old.materialMotion)
+        // The page's own line reads straight in, and a key a later page adds is ignored, not a reason to drop the document.
+        val tuned = prefs.decodeFromString(
+            NeuePreferences.serializer(),
+            """{"material":{"round":6,"speed":1.5,"react":{"wake":{"on":false}},"sparkle":3},"materialMotion":false}""",
+        ).sanitised()
+        assertEquals(1.5, tuned.material.speed)
+        assertEquals(false, tuned.material.react.wake.on)
+        assertEquals(MaterialSettings.KAI.react.light, tuned.material.react.light)
+        assertEquals(MaterialSettings.KAI.inkA, tuned.material.inkA)
+        assertEquals(false, tuned.materialMotion)
     }
 
     @Test

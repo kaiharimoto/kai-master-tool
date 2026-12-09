@@ -1,7 +1,9 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.NuType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,10 +27,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -85,12 +91,14 @@ import com.kaiharimoto.neue.duel.dice.RESTING
 import com.kaiharimoto.neue.duel.dice.TableChance
 import com.kaiharimoto.neue.duel.dice.drawnAt
 import com.kaiharimoto.neue.duel.dice.shapeOf
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
+import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.holdOver
+import com.kaiharimoto.neue.cursor.FocusMark
+import com.kaiharimoto.mastertool.core.input.TriangleCursor
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.releasesTyping
-import com.kaiharimoto.neue.theme.Mu
+import com.kaiharimoto.neue.theme.Nu
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -123,7 +131,7 @@ private sealed interface Hit {
  */
 @Composable
 fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, viewers: Set<Int>) {
-    val c = Mu.colors
+    val c = Nu.colors
     val s = game.state
     val density = LocalDensity.current
     // The card carried and where it is now: written on every move of the pointer, so only what draws the carried card,
@@ -739,12 +747,10 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
     Box(Modifier.size(layout.width.dp, layout.height.dp).releasesTyping().then(arbiter)) {
         // The zones and piles, as hairline frames; the pile's name and count.
         Canvas(Modifier.fillMaxSize()) {
-            val ink12 = c.ink12
-            val ink25 = c.ink25
+            // Every zone and pile a 1 dp outline in quiet (NEUE-UI §12), the hands none.
+            val quiet = c.quiet
             layout.spots.forEach { (spot, slot) ->
-                if (spot is DuelSpot.Hand) return@forEach
-                val strong = spot is DuelSpot.Pile || spot == DuelSpot.Chain || (spot is DuelSpot.Zone && spot.zone.kind == ZoneKind.EMZ)
-                frame(slot, if (strong) ink25 else ink12)
+                if (spot !is DuelSpot.Hand) frame(slot, quiet)
             }
         }
         PileLabels(s, layout)
@@ -969,23 +975,31 @@ private fun DrawScope.frame(slot: Slot, color: androidx.compose.ui.graphics.Colo
 /** Each pile's name over its frame when it is empty, and its count beneath it. */
 @Composable
 private fun PileLabels(s: DuelState, l: DuelLayout) {
-    val c = Mu.colors
+    val c = Nu.colors
+    // A pile narrower than its name (Banished on a phone, about 48 dp) says its short name, the table's own code, rather
+    // than a cut word ("Banis…", slice 9's phone pass).
+    val measurer = rememberTextMeasurer()
+    val style = NuType.label(LocalNuFonts.current)
+    val density = LocalDensity.current
+    fun fits(words: String, width: Float): Boolean = measurer.measure(words, style).size.width <= with(density) { (width - 4f).dp.toPx() }
     l.spots.entries.mapNotNull { (spot, slot) -> (spot as? DuelSpot.Pile)?.let { it to slot } }.forEach { (spot, slot) ->
         val n = s.seats[spot.seat].pile(spot.kind).size
         val label = when (spot.kind) {
             PileKind.DECK -> "Deck"
             PileKind.EXTRA -> "Extra"
             PileKind.GY -> "GY"
-            PileKind.BANISHED -> "Banished"
+            PileKind.BANISHED -> if (fits("Banished", slot.width)) "Banished" else "Ban"
             PileKind.HAND -> "Hand"
         }
+        // Its name in Label quiet while it is empty (NEUE-UI §12); its count on the pile's foot, a mark on a card, on the
+        // ground held for it.
         if (n == 0) {
             Box(Modifier.offset(slot.left.dp, slot.top.dp).size(slot.width.dp, slot.height.dp), contentAlignment = Alignment.Center) {
-                Micro(label, color = c.ink45, size = (slot.width / 8f).coerceIn(8f, 11f).let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) })
+                Label(label, quiet = true)
             }
         } else {
-            Box(Modifier.zIndex(3f).offset(slot.right.dp - 22.dp, slot.bottom.dp - 16.dp).background(c.paper).border(1.dp, c.ink).padding(horizontal = 3.dp)) {
-                Mono("$n", color = c.ink)
+            Box(Modifier.zIndex(3f).offset(slot.left.dp, slot.top.dp).size(slot.width.dp, slot.height.dp), contentAlignment = Alignment.BottomEnd) {
+                Label("$n", Modifier.holdOver().padding(horizontal = 4.dp))
             }
         }
     }
@@ -993,7 +1007,7 @@ private fun PileLabels(s: DuelState, l: DuelLayout) {
 
 @Composable
 private fun ZoneNumbers(s: DuelState, l: DuelLayout, placed: Placed) {
-    val c = Mu.colors
+    val c = Nu.colors
     val zones = s.freeZones(placed.seat, placed.kind) + if (placed.kind == ZoneKind.MONSTER) s.freeZones(placed.seat, ZoneKind.EMZ) else emptyList()
     zones.mapNotNull { z -> l.zone(z)?.let { z to it } }.forEach { (z, slot) ->
         val key = when (z.kind) {
@@ -1002,7 +1016,7 @@ private fun ZoneNumbers(s: DuelState, l: DuelLayout, placed: Placed) {
             else -> "${z.index + 1}"
         }
         Box(Modifier.zIndex(40f).offset(slot.left.dp, slot.top.dp).size(slot.width.dp, slot.height.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.border(1.dp, c.ink).background(c.paper).padding(horizontal = 6.dp, vertical = 2.dp)) { Mono(key, color = c.ink) }
+            Label(key, Modifier.holdOver().padding(horizontal = 6.dp, vertical = 2.dp))
         }
     }
 }
@@ -1010,7 +1024,7 @@ private fun ZoneNumbers(s: DuelState, l: DuelLayout, placed: Placed) {
 /** The highlight under a carried card: the spot it will land in, framed, and what it will do there in words. */
 @Composable
 private fun DropHint(carry: State<Carry?>, l: DuelLayout) {
-    val c = Mu.colors
+    val c = Nu.colors
     val cr = carry.value ?: return
     if (cr.intent.none) return
     val slot: Slot? = when (val spot = cr.spot) {
@@ -1029,30 +1043,32 @@ private fun DropHint(carry: State<Carry?>, l: DuelLayout) {
         val third = slot.height / 3f
         DeckPart.entries.forEachIndexed { i, p ->
             val on = p == part
+            // Each third framed in 1 dp, its name on the ground held for it: in ink where the card would go, quiet elsewhere.
             Box(
                 Modifier.zIndex(90f).offset(slot.left.dp, (slot.top + third * i).dp).size(slot.width.dp, third.dp)
-                    .background(if (on) c.ink else c.paper.copy(alpha = 0.85f)).border(1.dp, c.ink),
+                    .border(if (on) 2.dp else 1.dp, if (on) c.ink else c.quiet),
                 contentAlignment = Alignment.Center,
             ) {
-                Micro(
+                Label(
                     when (p) { DeckPart.TOP -> "Top"; DeckPart.SHUFFLE -> "Shuffle"; DeckPart.BOTTOM -> "Bottom" },
-                    color = if (on) c.paper else c.ink70,
-                    size = (slot.width / 7f).coerceIn(7f, 11f).let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) },
+                    Modifier.holdOver().padding(horizontal = 4.dp),
+                    quiet = !on,
                 )
             }
         }
     }
-    Box(Modifier.zIndex(91f).offset(slot.left.dp, (slot.top - 22).dp).background(c.ink).padding(horizontal = 6.dp, vertical = 3.dp)) {
-        Micro(cr.intent.label, color = c.paper)
+    // What the drop will do, in words over the spot (NEUE-UI §8: the carried card is the pointer, and its words are these).
+    Box(Modifier.zIndex(91f).offset(slot.left.dp, (slot.top - 22).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Label(cr.intent.label)
     }
 }
 
 /** The box dragged over the table to pick the cards it touches. */
 @Composable
 private fun PickBox(box: State<Slot?>) {
-    val c = Mu.colors
+    val c = Nu.colors
     val b = box.value ?: return
-    Box(Modifier.zIndex(60f).offset(b.left.dp, b.top.dp).size(b.width.dp, b.height.dp).border(1.dp, c.ink).background(c.ink06))
+    Box(Modifier.zIndex(60f).offset(b.left.dp, b.top.dp).size(b.width.dp, b.height.dp).border(1.dp, c.ink))
 }
 
 /** Target arrows: from the card (or the seat's score) to each target, ink over a paper edge so they read on any art. */
@@ -1101,7 +1117,7 @@ private fun DrawScope.arrows(s: DuelState, l: DuelLayout, frames: List<CardFrame
 /** A ping, for three seconds: a frame round what was pointed at and the word, in ink. */
 @Composable
 private fun Pings(game: DuelGame, l: DuelLayout, shown: State<List<CardFrame>>) {
-    val c = Mu.colors
+    val c = Nu.colors
     var tick by remember { mutableStateOf(0) }
     val now = remember(tick, game.cursor) { Duels.now() }
     val recent = game.played.takeLast(12).filter { it.action is DuelAction.Ping && now - it.at < PING_MS }
@@ -1115,8 +1131,8 @@ private fun Pings(game: DuelGame, l: DuelLayout, shown: State<List<CardFrame>>) 
         slot?.let { p to it }
     }.forEach { (p, slot) ->
         Box(Modifier.zIndex(80f).offset((slot.left - 5).dp, (slot.top - 5).dp).size((slot.width + 10).dp, (slot.height + 10).dp).border(3.dp, c.ink))
-        Box(Modifier.zIndex(81f).offset(slot.left.dp, (slot.bottom + 6).dp).background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-            Micro(when (p.kind) { DuelAction.PING_OK -> "OK?"; DuelAction.PING_NO -> "No"; DuelAction.PING_WAIT -> "Wait"; else -> "Look" }, color = c.paper)
+        Box(Modifier.zIndex(81f).offset(slot.left.dp, (slot.bottom + 6).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+            Label(when (p.kind) { DuelAction.PING_OK -> "OK?"; DuelAction.PING_NO -> "No"; DuelAction.PING_WAIT -> "Wait"; else -> "Look" })
         }
     }
 }
@@ -1160,7 +1176,7 @@ private fun boxOf(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFr
  */
 @Composable
 private fun FocusRing(duels: Duels, s: DuelState, l: DuelLayout, frames: List<CardFrame>, viewers: Set<Int>) {
-    val c = Mu.colors
+    val c = Nu.colors
     if (!duels.byKeys) return
     val focus = duels.focus ?: return
     val box = boxOf(duels, s, l, frames, focus) ?: return
@@ -1191,13 +1207,16 @@ private fun FocusRing(duels: Duels, s: DuelState, l: DuelLayout, frames: List<Ca
     // On a link, what Enter offers (1.0.90).
     val linkHint = (focus as? DuelFocus.Slot.Link)?.takeIf { duels.chainMenu == null }?.let { if (s.chain.getOrNull(it.index)?.negated == true) "negated · Enter" else "Enter: resolve, negate, target" }
     val text = listOfNotNull(coord, count?.let { "$it" }, what, intent ?: linkHint).joinToString(" · ")
-    Box(Modifier.zIndex(FOCUS_Z).offset((box.left - 4).dp, (box.top - 4).dp).size((box.width + 8).dp, (box.height + 8).dp).border(2.dp, c.ink))
-    Box(Modifier.zIndex(FOCUS_Z).offset((box.left - 2).dp, (box.top - 2).dp).size((box.width + 4).dp, (box.height + 4).dp).border(2.dp, c.paper))
-    // Above the ring where there is room, else under it.
+    // The cursor's small triangle at the card's corner, pointing at it (NEUE-UI §6.6): paper with an ink edge, so it reads on
+    // any art; it steps with the keys and never moves by itself.
+    Box(Modifier.zIndex(FOCUS_Z).offset((box.left - TriangleCursor.FOCUS_GAP - TriangleCursor.FOCUS_W).coerceAtLeast(0f).dp, (box.top + 2f).dp)) {
+        FocusMark(true, onCard = true)
+    }
+    // Its words above the card where there is room, else under it, on the ground held for them.
     val above = box.top - 4 - TAG_H >= 0f
     val tagTop = if (above) box.top - 4 - TAG_H else box.bottom + 4
-    Box(Modifier.zIndex(FOCUS_Z + 1f).offset((box.left - 4).dp.coerceAtLeast(0.dp), tagTop.dp).background(c.ink).padding(horizontal = 6.dp, vertical = 2.dp)) {
-        Mono(text, color = c.paper)
+    Box(Modifier.zIndex(FOCUS_Z + 1f).offset(box.left.dp.coerceAtLeast(0.dp), tagTop.dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+        Label(text)
     }
 }
 
@@ -1208,7 +1227,7 @@ private fun FocusRing(duels: Duels, s: DuelState, l: DuelLayout, frames: List<Ca
  */
 @Composable
 private fun Coordinates(duels: Duels, s: DuelState, l: DuelLayout, shown: State<List<CardFrame>>) {
-    val c = Mu.colors
+    val c = Nu.colors
     val frames = shown.value
     val viewer = duels.bottom
     val cells = DuelFocus.cells(s, viewer, duels.focusShape()).map { it.slot }.filter { it !is DuelFocus.Slot.Link } +
@@ -1223,8 +1242,8 @@ private fun Coordinates(duels: Duels, s: DuelState, l: DuelLayout, shown: State<
     }
     placed.forEach { (slot, box) ->
         val z = if (slot is DuelFocus.Slot.PileCard) DuelFrames.Z_STRIP + 1f else COORDS_Z
-        Box(Modifier.zIndex(z).offset((box.left + 2).dp, (box.top + 2).dp).background(c.paper).padding(horizontal = 2.dp)) {
-            Mono(DuelFocus.label(slot, viewer), color = c.ink45, size = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp))
+        Box(Modifier.zIndex(z).offset((box.left + 2).dp, (box.top + 2).dp).holdOver().padding(horizontal = 2.dp)) {
+            Label(DuelFocus.label(slot, viewer), quiet = true)
         }
     }
 }
@@ -1296,4 +1315,85 @@ private suspend fun AwaitPointerEventScope.fling(
     val vx = if (dt > 0.008f) (last.second - first.second) / dt else 0f
     val vy = if (dt > 0.008f) (last.third - first.third) / dt else 0f
     return Flung(p, held, moved, vx, vy, wobble)
+}
+
+/**
+ * The table behind the Spotlight (moved here from `Spotlight.kt` with Neue UI: a mark on the play surface, NEUE-UI §12): the
+ * veil over all of it, but for the cards the line touches — lit, each with the selected card's line (2 dp of ink, 4 dp out) —
+ * and the places it goes, marked by a 2 dp dashed ink outline.
+ */
+@Composable
+fun SpotlightDim(duels: Duels, s: DuelState, l: DuelLayout, shown: State<List<CardFrame>>) {
+    val c = Nu.colors
+    // Open, and not over a replay: read here, so the Spotlight opening, closing and every key typed in it redraws the dim
+    // alone, never the table under it (1.0.92).
+    if (duels.spotlight == null || duels.replay != null) return
+    val frames = shown.value
+    val marks = duels.spotlightMarks
+    val lit = marks?.touched?.mapNotNull { u -> frames.firstOrNull { it.uid == u && it.shown }?.let(::seenBox) } ?: emptyList()
+    val dest = marks?.dest?.mapNotNull { placeBox(l, it) } ?: emptyList()
+    Canvas(Modifier.fillMaxSize().zIndex(SPOT_DIM_Z)) {
+        val d = density
+        fun Slot.rect(grow: Float) = androidx.compose.ui.geometry.Rect((left - grow) * d, (top - grow) * d, (right + grow) * d, (bottom + grow) * d)
+        // The holes as one union (a card lit that is also a destination — an attack's target — is one hole, not two
+        // that cancel), and the veil everywhere else.
+        val holes = Path().apply { (lit + dest).forEach { addRect(it.rect(4f)) } }
+        clipPath(holes, clipOp = ClipOp.Difference) { drawRect(c.veil) }
+        lit.forEach { b ->
+            val line = b.rect(5f)
+            drawRect(c.ink, line.topLeft, line.size, style = Stroke(2.dp.toPx()))
+        }
+        dest.forEach { b ->
+            val r = b.rect(3f)
+            drawRect(c.ink, r.topLeft, r.size, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+        }
+    }
+}
+
+/**
+ * The table's marks while a Shortcut asks (D.md §5¾; moved here from `ShortcutWindow.kt` with Neue UI, a mark on the play
+ * surface, NEUE-UI §12), in px: the veil holed for what is lit; the candidates each with the selected card's line (2 dp of ink,
+ * 4 dp out); a pile holding candidates framed in ink; an open zone on paper with a dashed ink edge and the keys' one in a
+ * solid line; a closed zone dotted in quiet; the card using the effect ringed in a hairline; a target's arrow from it; and the
+ * cards placed so far dashed in their zones.
+ */
+internal fun DrawScope.shortcutMarks(
+    ink: Color, veil: Color, paper: Color, quiet: Color,
+    all: List<Slot>, cards: List<Slot>, piles: List<Slot>, zones: List<Slot>, closed: List<Slot>,
+    source: Slot?, focused: Slot?, arrows: List<Pair<Slot, Slot>>, placed: List<Slot>,
+) {
+    val d = density
+    fun Slot.rect(grow: Float) = androidx.compose.ui.geometry.Rect((left - grow) * d, (top - grow) * d, (right + grow) * d, (bottom + grow) * d)
+    val holes = Path().apply { all.forEach { addRect(it.rect(4f)) } }
+    clipPath(holes, clipOp = ClipOp.Difference) { drawRect(veil) }
+    val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+    val dots = PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx()))
+    cards.forEach { b ->
+        val r = b.rect(5f)
+        drawRect(ink, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
+    }
+    piles.forEach { b ->
+        val r = b.rect(3f)
+        drawRect(ink, r.topLeft, r.size, style = Stroke(2.dp.toPx()))
+    }
+    zones.forEach { b ->
+        val r = b.rect(2f)
+        drawRect(paper, r.topLeft, r.size)
+        drawRect(ink, r.topLeft, r.size, style = Stroke(2.dp.toPx(), pathEffect = if (b == focused) null else dash))
+    }
+    closed.forEach { b ->
+        val r = b.rect(0f)
+        drawRect(quiet, r.topLeft, r.size, style = Stroke(1.dp.toPx(), pathEffect = dots))
+    }
+    source?.let { b ->
+        val r = b.rect(6f)
+        drawRect(ink, r.topLeft, r.size, style = Stroke(1.dp.toPx()))
+    }
+    arrows.forEach { (from, to) ->
+        drawLine(ink, Offset(from.centerX * d, from.centerY * d), Offset(to.centerX * d, to.centerY * d), 2.dp.toPx(), StrokeCap.Square)
+    }
+    placed.forEach { z ->
+        val r = z.rect(1f)
+        drawRect(ink, r.topLeft, r.size, style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+    }
 }

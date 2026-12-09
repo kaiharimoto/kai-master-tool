@@ -392,7 +392,7 @@ class Swarms(private val h: NeueHolders) {
     private fun waits(d: Draft, state: String, why: String, waitFor: String = WaitFor.READ, decided: JournalEntry? = d.decided): String {
         saveDraft(d.copy(state = state, waitFor = waitFor, waitedAt = System.currentTimeMillis(), decided = decided))
         if (!KeepJournal.saidWaiting(journal(d.campaign), d.id, why)) journalNow(d.campaign, entryOf(d, JournalOutcome.WAITING).copy(reasons = listOf(why)))
-        return why.replaceFirstChar { it.uppercase() } + "."
+        return why.replaceFirstChar(Char::titlecase) + "."
     }
 
     /** Whether a sitting of [deck]'s exam runs now: the swarm writes nothing into the playbook while it does. */

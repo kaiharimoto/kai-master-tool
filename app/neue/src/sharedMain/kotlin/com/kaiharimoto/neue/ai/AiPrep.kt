@@ -143,7 +143,7 @@ internal class AiPrep(private val h: NeueHolders) {
             attendance = ToolArgs.int(i, "players") ?: base.attendance,
             webId = webId ?: base.webId,
             deckId = deckId ?: base.deckId ?: webId?.let { w -> webs.library.byId(w)?.entries?.firstOrNull { it.mine }?.deckId },
-            decklist = ToolArgs.string(i, "decklist")?.uppercase()?.takeIf { it in setOf(PrepEvent.DECKLIST_PAPER, PrepEvent.DECKLIST_NEURON, PrepEvent.DECKLIST_ONLINE) } ?: base.decklist,
+            decklist = ToolArgs.string(i, "decklist")?.let { d -> listOf(PrepEvent.DECKLIST_PAPER, PrepEvent.DECKLIST_NEURON, PrepEvent.DECKLIST_ONLINE).firstOrNull { it.equals(d, ignoreCase = true) } } ?: base.decklist,
             deadline = ToolArgs.string(i, "deadline") ?: base.deadline,
             checkIn = ToolArgs.string(i, "check_in") ?: base.checkIn,
             notes = ToolArgs.string(i, "notes") ?: base.notes,
@@ -181,7 +181,7 @@ internal class AiPrep(private val h: NeueHolders) {
             turn = if (ToolArgs.string(i, "turn") == "second") TestGame.SECOND else TestGame.FIRST,
             game = ToolArgs.int(i, "game")?.coerceIn(1, 3) ?: 1,
             result = result,
-            reason = ToolArgs.string(i, "reason")?.uppercase(),
+            reason = ToolArgs.string(i, "reason")?.let { r -> REASONS.firstOrNull { it.equals(r, ignoreCase = true) } ?: r },
             minutes = ToolArgs.int(i, "minutes"),
             note = ToolArgs.string(i, "note").orEmpty(),
             keyCards = keyCards,
@@ -344,3 +344,6 @@ internal class AiPrep(private val h: NeueHolders) {
         }
     }
 }
+
+/** Why a game was lost, as `log_game` stores it: the stored codes, matched whatever case Ai wrote them in. */
+private val REASONS = listOf(TestGame.REASON_BRICK, TestGame.REASON_INTERRUPTED, TestGame.REASON_OUTPLAYED, TestGame.REASON_TIME, TestGame.REASON_OTHER)

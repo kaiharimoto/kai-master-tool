@@ -1,8 +1,6 @@
 package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,21 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
 import com.kaiharimoto.mastertool.core.layout.PieceLayout
@@ -50,21 +43,23 @@ import com.kaiharimoto.neue.arrangementWords
 import com.kaiharimoto.neue.builder.Labels
 import com.kaiharimoto.neue.builder.drawPieces
 import com.kaiharimoto.neue.cards.CARD_RATIO
+import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.cards.GroupMarkers
+import com.kaiharimoto.neue.cards.Marker
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cards.selectedLine
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Choice
+import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.Micro
-import com.kaiharimoto.neue.kit.Mono
-import com.kaiharimoto.neue.kit.Segmented
-import com.kaiharimoto.neue.kit.Small
 import com.kaiharimoto.neue.kit.Tip
-import com.kaiharimoto.neue.kit.WordToggle
+import com.kaiharimoto.neue.kit.Toggle
+import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.theme.LocalMuFonts
-import com.kaiharimoto.neue.theme.Mu
-import com.kaiharimoto.neue.theme.MuType
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuType
 
 /**
  * How the board shows the deck's groups (2026-10, kai: "much like how the deck builder allows
@@ -115,7 +110,6 @@ internal fun SidingBoard(
     grouping: BoardGroups? = null,
     onPlan: (SidePlan) -> Unit,
 ) {
-    val c = Mu.colors
     val when_ = if (turn == Turn.FIRST) "going first" else "going second"
     // Only an Extra Deck card from the Side Deck can replace one sided out of the Extra Deck.
     val sideHasExtra = remember(deck.side, state.index) { deck.side.any { state.index.byId(it)?.isExtraDeck == true } }
@@ -140,21 +134,22 @@ internal fun SidingBoard(
         ) {
             groupsOffered?.let { g ->
                 Tip(if (g.on) "Hide the groups: the plain deck" else "The deck in its groups, as the builder shows it") {
-                    WordToggle("Groups", g.on, g.onToggle)
+                    Toggle(g.on, { g.onToggle() }, name = "Groups", bar = true)
                 }
                 Tip("As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group its own rows") {
-                    Box(Modifier.alpha(if (g.on) 1f else 0.45f)) {
-                        Segmented(g.arrangement, GroupArrangement.entries, { arrangementWords(it) }, { a -> g.onArrange(a) }, small = true, compact = true)
-                    }
+                    // Off, none is in force and every option quiet (NEUE-UI §6.5); chosen then, one brings the groups out.
+                    Choice.row<GroupArrangement?>(g.arrangement.takeIf { g.on }, GroupArrangement.entries, { it?.let(::arrangementWords).orEmpty() }, { a -> a?.let(g.onArrange) })
                 }
             }
-            if (extraSidable) WordToggle("Extra Deck ${deck.extra.size}", extraShown) { onShowExtra(!showExtra) }
+            if (extraSidable) Toggle(extraShown, { onShowExtra(!showExtra) }, name = "Extra Deck ${deck.extra.size}", bar = true)
         }
     }
     val gap = 4.dp
     val pieceGap = if (groups != null) PIECE_GAP else 0.dp
     val press = if (LocalTouchFirst.current) "tap" else "click"
-    val tabHeight = with(LocalDensity.current) { maxOf(15.dp, 10.sp.toDp() * 1.3f + 2.dp) }
+    // A group's name tab is its Label's line high (NEUE-UI §12), measured off the type so a larger text size never clips it.
+    val tabStyle = NuType.label(LocalNuFonts.current)
+    val tabHeight = with(LocalDensity.current) { maxOf(15.dp, tabStyle.lineHeight.toDp()) }
     if (fit) {
         BoxWithConstraints(modifier.fillMaxSize()) {
             // The pane the Main Deck has, from the plain board's fit: what a Fitted layout is solved for.
@@ -188,7 +183,7 @@ internal fun SidingBoard(
                 Column {
                     Header("Side Deck", "$press to bring in", deck.side.size, Modifier.height(HEADER))
                     if (deck.side.isEmpty()) {
-                        Small("Empty", color = c.ink45)
+                        Words("Empty", quiet = true)
                     } else {
                         // Column by column, top to bottom, so the side reads down beside the main deck.
                         SideColumns(deck.side, f.rows, card, gap, ins, groups, state)
@@ -223,7 +218,7 @@ internal fun SidingBoard(
                 Section(deck.extra, perRow, row15, gap, outs, groups, state)
             }
             Header("Side Deck", "$press to bring in, $when_", deck.side.size)
-            if (deck.side.isEmpty()) Small("The Side Deck is empty.", color = c.ink45)
+            if (deck.side.isEmpty()) Words("The Side Deck is empty.", quiet = true)
             Section(deck.side, perRow, row15, gap, ins, groups, state)
         }
     }
@@ -285,7 +280,7 @@ private fun MainGrid(
     moves: Moves,
     state: DeckBuilderState,
 ) {
-    val c = Mu.colors
+    val c = Nu.colors
     val height = width / CARD_RATIO
     val marks = remember(cards, moves.moved, moves.picked) { SidingMarks.of(cards, moves.moved, moves.picked) }
     val ordinals = remember(cards) { SidingMarks.ordinals(cards) }
@@ -299,7 +294,7 @@ private fun MainGrid(
     val totalHeight = (tab + (height + gap) * rows - gap + pieceGap * layout.spanY).coerceAtLeast(0.dp)
     val keys = remember(cards, groups) { groups?.let { SidingLayout.keys(cards, it) } }
     val measurer = rememberTextMeasurer()
-    val tabStyle = MuType.micro(LocalMuFonts.current).copy(fontSize = 10.sp)
+    val tabStyle = NuType.label(LocalNuFonts.current)
     Box(Modifier.size(totalWidth, totalHeight)) {
         if (groups != null && keys != null && placed) {
             Canvas(Modifier.matchParentSize()) {
@@ -351,12 +346,11 @@ private fun SideColumns(
 
 @Composable
 private fun Header(title: String, hint: String, count: Int, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    val c = Mu.colors
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Micro(title, color = c.ink)
-        Mono(count.toString(), color = c.ink45)
+        Label(title)
+        Label(count.toString(), quiet = true)
         // The hint gives way to the switches when the row is short (a phone).
-        Small(hint, Modifier.weight(1f, fill = false), color = c.ink45, maxLines = 1)
+        Words(hint, Modifier.weight(1f, fill = false), quiet = true, maxLines = 1)
         trailing?.invoke()
     }
 }
@@ -406,51 +400,35 @@ private fun Copy(
     moves: Moves,
     state: DeckBuilderState,
 ) {
-    val c = Mu.colors
     val card = state.index.byId(id)
     val source = remember { MutableInteractionSource() }
     val strong = moves.strong
-    val hue = groups?.groupOf(id)?.let { g -> groups.byId(g)?.let { GroupMarkers.hue(it.color) } }
+    // A card in a group wears its marker (the group's colour, kai's exception) in the card's own corner, drawn by the card.
+    val marker = groups?.groupOf(id)?.let { g -> groups.byId(g)?.let { Marker("", GroupMarkers.hue(it.color)) } }
     Box(
         Modifier
             .width(width)
             .aspectRatio(CARD_RATIO)
-            .let { m ->
-                if (hue == null) m else m.drawBehind {
-                    val w = 2.dp.toPx()
-                    drawRect(hue, Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), style = Stroke(w))
-                }
-            }
-            .let { if (marked && strong) it.border(2.dp, c.ink) else it }
+            // A copy brought in stands out by the selected card's line (NEUE-UI §12), where a 2 dp frame was.
+            .selectedLine(marked && strong)
             .hoverable(source)
             .cursorPointer(caption = if (marked) "Take back" else moves.verb)
             .onContextMenu { if (anyMoved) moves.onBack(id, if (marked) ordinal else null) }
             .muClickable(interactionSource = source) { if (marked) moves.onBack(id, ordinal) else moves.onTake(id, ordinal) },
     ) {
         if (card != null) {
-            NeueCard(card, Modifier.fillMaxSize().padding(if (marked && strong) 2.dp else 0.dp), format = state.format, limits = state.limits, foil = "off", dimmed = marked && !strong)
+            NeueCard(card, Modifier.fillMaxSize(), format = state.format, limits = state.limits, foil = "off", dimmed = marked && !strong, marker = marker)
         } else {
-            Box(Modifier.fillMaxSize().border(1.dp, c.ink25))
+            // A card this device cannot draw keeps its slot and its passcode, quiet: no frame round it.
+            Label("#${id.value}", Modifier.align(Alignment.Center), quiet = true)
         }
         // What is known of the copy in this matchup (Phase G, G.6): Shootout's worth for the turn, the playbook's "dead".
         val note = if (marked) null else LocalCopyNote.current?.invoke(id)
         if (note != null) {
-            Box(Modifier.align(Alignment.TopStart).padding(2.dp).background(c.paper).border(1.dp, c.ink25).padding(horizontal = 3.dp)) {
-                Mono(note, color = c.ink, size = 9.sp)
-            }
+            CountMark(note, Modifier.align(Alignment.TopStart).padding(2.dp), outline = true)
         }
-        if (marked) {
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 3.dp)
-                    .background(if (strong) c.ink else c.paper)
-                    .border(1.dp, c.ink)
-                    .padding(horizontal = 4.dp),
-            ) {
-                Mono(if (strong) "IN" else "OUT", color = if (strong) c.paper else c.ink, size = 9.sp)
-            }
-        }
+        // In or out, on the card's foot: a mark on a card (NEUE-UI §12), in sentence case, never capitals.
+        if (marked) CountMark(if (strong) "In" else "Out", Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), outline = !strong)
     }
 }
 

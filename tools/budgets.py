@@ -69,12 +69,36 @@ def main(argv):
     print("| page | median ms | p95 ms | heap MB | frames/s at rest | at rest, pointer still | composables a carry's move (p90) | when still | verdict |")
     print("|---|---|---|---|---|---|---|---|---|")
     print("\n".join(rows))
+    breaches += material_ground(shots, budgets.get("materialGround"))
     if breaches:
         print("\n**Over budget:** " + "; ".join(breaches))
         for b in breaches:
             print(f"::error title=Over budget::{b}", file=sys.stderr)
         return 1
     return 0
+
+
+def material_ground(shots, budget):
+    """Material's ground on its own (MATERIAL.md §4.3, §4.4): material.ground.json, from the studio's --material-cost=true."""
+    if not budget:
+        return []
+    path = shots / "material.ground.json"
+    print("\n### Material's ground\n")
+    if not path.exists():
+        print("Budgeted, not measured (the studio's `--material-cost=true` writes `material.ground.json`).")
+        return ["material ground: budgeted, not measured"]
+    g = json.loads(path.read_text())
+    over = []
+    for key, word, unit in (("groundMs", "the ground's draw a frame", "ms"), ("groundShaderCpuPct", "the shader path's CPU", "% of a core")):
+        if g.get(key) is None:
+            over.append(f"{word} not measured")
+        elif g[key] > budget[key]:
+            over.append(f"{word} {g[key]} {unit} over {budget[key]}")
+    print(f"Measured at {g.get('width')}×{g.get('height')}, software Skia: measured / budget.\n")
+    print("| the ground's draw a frame, ms | the shader path's CPU, % of a core | the CPU path's CPU (its ladder holds it), % | the CPU path's rung | verdict |")
+    print("|---|---|---|---|---|")
+    print(f"| {g.get('groundMs')} / {budget['groundMs']} | {g.get('groundShaderCpuPct')} / {budget['groundShaderCpuPct']} | {g.get('groundCpuPct')} | {g.get('rung')} | {'over: ' + '; '.join(over) if over else 'within'} |")
+    return [f"material ground: {o}" for o in over]
 
 
 if __name__ == "__main__":
