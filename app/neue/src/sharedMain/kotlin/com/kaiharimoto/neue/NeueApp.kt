@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.PoolProgress
 import com.kaiharimoto.mastertool.core.haptics.DeskEvent
+import com.kaiharimoto.mastertool.core.input.KeyboardLetGo
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.mastertool.core.layout.FormFactor
@@ -362,12 +363,17 @@ private fun ShellIn(h: NeueHolders) {
     }
 
     // The soft keyboard put away by its own key or a swipe: typing is over, so the
-    // field lets go too, and the keys go back to the deck (touch swarm, rec 10).
+    // field lets go too, and the keys go back to the deck (touch swarm, rec 10). Only a keyboard
+    // that stood up, and only the typing it served (`KeyboardLetGo`): a show that failed, or a
+    // close seen after another field took focus, let go of a field the person was typing in
+    // (the walks' focus trace, 2026-12-09). Keyed on the session too, so a field switched to
+    // with the keyboard up is the one it serves.
     val imeOpen = com.kaiharimoto.neue.kit.softKeyboardVisible()
-    var imeWas by remember { mutableStateOf(false) }
-    LaunchedEffect(imeOpen) {
-        if (imeWas && !imeOpen && neue.touchFirst) h.focus?.clearFocus()
-        imeWas = imeOpen
+    val keyboard = com.kaiharimoto.neue.kit.softKeyboardState()
+    val letGo = remember { KeyboardLetGo() }
+    val typing = h.textFocus.session
+    LaunchedEffect(keyboard, typing) {
+        if (letGo.next(keyboard, h.textFocus.session) && neue.touchFirst) h.focus?.clearFocus()
     }
 
     // The tablet's first run (touch swarm, rec 20): the three things a finger does to a

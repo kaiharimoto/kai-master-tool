@@ -36,10 +36,20 @@ class TextFocusTraceTest {
         runOnIdle { field.requestFocus() }
         waitForIdle()
         assertEquals(1, registry.count, "the field's focus was not counted")
+        val first = registry.session
+        assertTrue(first != null, "a field with focus has no typing session")
         runOnIdle { whoLetsGo(manager!!) }
         waitForIdle()
         assertEquals(0, registry.count)
+        assertEquals(null, registry.session, "no field has focus, yet a session is in force")
+        // Taken again, it is a new session: a keyboard that served the first serves nothing of this one (KeyboardLetGo).
+        runOnIdle { field.requestFocus() }
+        waitForIdle()
+        assertTrue((registry.session ?: 0L) > first!!, "a new focus kept the old session")
+        runOnIdle { whoLetsGo(manager!!) }
+        waitForIdle()
         assertTrue(lines.first().startsWith("text focus taken (focus moved), now 1"), lines.toString())
+        assertEquals(4, lines.size, lines.toString())
         val letGo = lines.last()
         assertTrue(letGo.startsWith("text focus let go (focus moved), now 0"), letGo)
         assertTrue("TextFocusTraceTest.whoLetsGo" in letGo, "the line did not name who let go: $letGo")

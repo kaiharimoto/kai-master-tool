@@ -191,7 +191,15 @@ class TextFocus {
      */
     var trace: ((String) -> Unit)? = null
 
+    /** A number each focus taken gets, rising: which typing a soft keyboard served (`KeyboardLetGo`). State, so a field
+     *  switched to with the keyboard up is seen. */
+    private var taken by androidx.compose.runtime.mutableLongStateOf(0L)
+
+    /** The typing session in force: the number of the latest focus taken, or null while no field has focus. */
+    val session: Long? get() = if (any) taken else null
+
     internal fun changed(focused: Boolean, why: String) {
+        if (focused) taken++
         count = (count + if (focused) 1 else -1).coerceAtLeast(0)
         trace?.let { it("text focus ${if (focused) "taken" else "let go"} ($why), now $count: ${callers()}") }
     }
