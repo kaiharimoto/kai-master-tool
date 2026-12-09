@@ -799,8 +799,10 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, 
         if (refused) Label("Not allowed here")
         // How the groups stand (1.0.42, kai: the lens tabs went unused — "repurpose that area
         // for groups instead"): As is, Fitted or Separate, where the tabs were. Chosen with the
-        // groups off, it brings them out. On a phone, one button and the three in its menu.
-        if (neue.phone) ArrangementMenu(state, neue) else ArrangementSwitch(state, neue)
+        // groups off, it brings them out. On a phone, and on any row too tight for the three words (a tablet with the pool
+        // and the side column out), one button and the three in its menu, so the counts line keeps its room (the lead,
+        // 2026-12-08: the whole line shows on a 1280 dp tablet).
+        if (neue.phone || tight) ArrangementMenu(state, neue) else ArrangementSwitch(state, neue)
         // And the column's word at its end: Show groups, Show card or Show Ai.
         if (panes != null && (panes.columnLayer || (panes.holds == PaneBudget.Holds.NONE && !neue.prefs.inspectorVisible))) {
             val word = when {
@@ -858,7 +860,7 @@ private fun ArrangementSwitch(state: DeckBuilderState, neue: NeueState) {
     }
 }
 
-/** The arrangement on a phone (v1.3.5's lens button, 1.0.42's use): the one in use, and the others a tap away. */
+/** The arrangement on a phone or a tight row (v1.3.5's lens button, 1.0.42's use): the one in use, and the others a tap away. */
 @Composable
 private fun ArrangementMenu(state: DeckBuilderState, neue: NeueState) {
     var at by remember { mutableStateOf(Offset.Zero) }

@@ -761,7 +761,9 @@ off, every card face is plain and the glyph is a bare outline. Beside it,
 and the main deck has whatever they give up (`extraVisible`, `sideVisible`); a
 hidden section takes no drops and leaves no slots in zen. The row is the deck's and never clips a tab: narrower
 than 860 px it drops the words "Main deck", narrower than 720 px it shortens
-Archetype, Legality, Extra and Side. The counts take the room that is left (below).
+Archetype, Legality, Extra and Side, and the arrangement (As is, Fitted, Separate) becomes its menu as on a phone,
+`Fitted…` (the lead, 2026-12-08: so the counts line shows whole on a 1280 dp tablet with the pool and the side column
+out). The counts take the room that is left (below).
 
 **The Groups panel is centred down its column** (1.0.16) — the column is taller
 than its groups, and a reach for the first row at the top brought the window's bar
