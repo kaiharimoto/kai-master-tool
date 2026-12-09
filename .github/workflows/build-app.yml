@@ -411,6 +411,8 @@ jobs:
           shoot --page=builder --name=reader-suggest --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=true
           shoot --page=builder --name=reader-suggest-1366 --width=1366 --height=768 --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=true
           shoot --page=builder --name=reader-suggest-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=true
+          shoot --page=builder --name=reader-suggest-move --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=move
+          shoot --page=builder --name=reader-suggest-move-phone --form=phone --width=1080 --height=2400 --density=2.625 --ai=reader --book-sample=textbook --reader-at=text --reader-suggest=move
           ls -l "$out"
 
       # The contact sheet's "moved" means something only if one commit shot twice matches: the Groups panel's slides turned

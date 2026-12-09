@@ -199,6 +199,14 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     // Editor Suggestions (kai, 2026-12-08): the person marks the guide up in passes; nothing here changes the book or cues anyone.
     val suggestions = rememberSuggestions(h, deckId, book)
     val suggesting = h.neue.suggesting && book != null && book.chapters.isNotEmpty()
+    // A suggestion asked to be shown: the outline's entry for it brings itself into view once.
+    LaunchedEffect(h.neue.suggestionShown, suggesting) {
+        val id = h.neue.suggestionShown
+        if (suggesting && id != null) {
+            suggestions.reveal = id
+            h.neue.suggestionShown = null
+        }
+    }
     DisposableEffect(deckId) { onDispose { h.neue.suggesting = false } }
     // Where each block is (its chapter and section): what a suggestion on it points at.
     val targets = remember(book) {

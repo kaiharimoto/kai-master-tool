@@ -293,6 +293,12 @@ class NeueState(
     /** Editor Suggestions on the open reader's guide (2026-12-08): Back leaves the mode before it closes the reader. */
     var suggesting by mutableStateOf(false)
 
+    /**
+     * A suggestion the reader's outline brings into view once, by id (the studio's shot of a move far down the outline; a
+     * jump to one later). The reader takes it and clears it; nothing is stored.
+     */
+    var suggestionShown by mutableStateOf<String?>(null)
+
     /** A line at the bottom right that is the app's rather than the deck's: "Saved", "Copied". */
     var note by mutableStateOf<Note?>(null)
 

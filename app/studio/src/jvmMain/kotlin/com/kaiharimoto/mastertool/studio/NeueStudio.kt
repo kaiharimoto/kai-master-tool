@@ -1123,7 +1123,7 @@ fun neueMain(args: Array<String>) {
             if (map["groups"] == "false") h.setGroups(false)
             if (map["help"] == "true") h.neue.helpOpen = true
             // Ai's panel (1.0.43): --ai=panel (a sample conversation), empty, wizard (--ai-step=KEY:anthropic), setup (the first setup, the same steps), tune or review.
-            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"] == "true") }
+            map["ai"]?.let { mode -> studioAi(h, mode, map["ai-step"], map["book-sample"], map["reader-at"], map["reader-suggest"]?.takeIf { it == "true" || it == "move" }) }
             // Ai's face (1.0.52): --ai-face=wink (any of the twenty), --ai-working="Searching cards" for a turn at work.
             map["ai-working"]?.let { h.ai.pretendWorking(it) }
             map["ai-face"]?.let { id ->
@@ -1730,7 +1730,7 @@ private fun studioSuggestions(book: GuideBook, writer: String, model: String, co
     return s
 }
 
-private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null, suggest: Boolean = false) {
+private fun studioAi(h: com.kaiharimoto.neue.NeueHolders, mode: String, step: String?, sample: String? = null, readerAt: String? = null, suggest: String? = null) {
     val ai = h.ai
     h.neue.update {
         it.copy(ai = it.ai.copy(
@@ -2096,7 +2096,8 @@ The long reasons sit under the first table only where they must; the third is to
                 h.ai.files.write(path, GuideBook.write(book))
                 // --reader-suggest=true (Editor Suggestions, 2026-12-08): the reader in the mode, with two passes — made here,
                 // the studio's own sample, never by anything the app ships; signed as the demo connection would sign it.
-                if (suggest) {
+                // --reader-suggest=move: the same, the outline scrolled to First read's declined move and its thread.
+                if (suggest != null) {
                     val connection = h.neue.prefs.ai.connection
                     val sample = studioSuggestions(
                         book.withIds(), h.ai.name, ModelNames.label(connection?.model.orEmpty(), connection?.provider.orEmpty()),
@@ -2104,6 +2105,7 @@ The long reasons sit under the first table only where they must; the third is to
                     )
                     h.ai.files.write(BookSuggestions.path(deckId), BookSuggestions.write(sample))
                     h.neue.suggesting = true
+                    if (suggest == "move") h.neue.suggestionShown = "s-2"
                 }
                 // Where the reader opens: the Lessons chapter, or the first line with its boards (frame A's rows); with
                 // --reader-at=<kind> or <kind>:<of>, the first block of that kind ("lookup:cannons" the Cannons table, not

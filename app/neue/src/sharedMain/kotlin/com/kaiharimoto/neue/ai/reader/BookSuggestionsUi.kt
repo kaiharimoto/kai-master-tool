@@ -1,9 +1,12 @@
 package com.kaiharimoto.neue.ai.reader
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -24,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -104,6 +109,9 @@ internal class SuggestionsState(
 
     /** The pass's record of cleared and withdrawn suggestions, folded until opened. */
     var showRecord by mutableStateOf(false)
+
+    /** A suggestion to bring into view once, by id: its entry scrolls itself there and clears this. */
+    var reveal by mutableStateOf<String?>(null)
 
     /**
      * The person's change, merged with the file as it is now, under the deck's lock: a writer's answer or comment that
@@ -534,13 +542,23 @@ private fun Change(words: String, onKeep: (String, String) -> Unit, onCancel: ()
  * the person's words (a quote in quotation marks); its thread, the person's lines as "You" and the writer's signed with who
  * wrote them and the model; then Reply, Reopen, Withdraw, Edit or Take back, as its state allows.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Boolean = false, detail: String = "") {
     val c = Mu.colors
     var replying by remember(sg.id) { mutableStateOf(false) }
     var reopening by remember(sg.id) { mutableStateOf(false) }
     var editing by remember(sg.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val seen = remember(sg.id) { BringIntoViewRequester() }
+    LaunchedEffect(s.reveal, sg.id) {
+        if (s.reveal == sg.id) {
+            // Once it is laid out: the outline's scroll (the rail's, or the phone's drawer) brings it into view.
+            withFrameNanos { }
+            seen.bringIntoView()
+            s.reveal = null
+        }
+    }
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(seen).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val kind = when (sg.kind) {
             BookSuggestions.DELETE -> "Strike out"
             BookSuggestions.CHANGE -> "Change"
