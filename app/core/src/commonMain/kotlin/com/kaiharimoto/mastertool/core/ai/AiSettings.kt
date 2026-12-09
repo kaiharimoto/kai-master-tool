@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai
 
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -27,6 +28,7 @@ object AiSettings {
     /** What each setting does, in the words Ai reads. */
     val described: Map<String, String> = linkedMapOf(
         "theme" to "PAPER (light) or INK (dark).",
+        "look" to "Neue UI's look beyond light and dark: null, or \"material\" (a coloured, slowly moving pixel ground between light and dark); light and dark are theme, and Material writes theme as INK for older builds.",
         "scale" to "Interface scale: 0.875, 1, 1.125, 1.25, 1.5, 1.75 or 2.",
         "textScale" to "Text size apart from the interface: 1, 1.15 or 1.3; null is the device's default.",
         "contrast" to "\"standard\" or \"high\" (darker greys and lines).",
@@ -122,9 +124,6 @@ object AiSettings {
         "mapperTrain",
         // Material's tuning (MATERIAL.md §7, §11): its contrast is proved for kai's values; a change that spends the margin is kai's.
         "material",
-        // The look beyond Light and Dark (Material) is held back until kai has seen it (the lead, 2026-12-08): Ai sets the theme,
-        // never the look. When kai has seen it, `look` is described again.
-        "look",
         // The app's logo is no longer a setting (kai, 2026-12-08: the corner shows the page's title alone, and the app's icon
         // is Ai's): the stored field is kept and read, never offered or set.
         "logo",
@@ -150,6 +149,9 @@ object AiSettings {
         // What draws the window (docs/PERFORMANCE.md §1): one that cannot draw on this computer is a window that never
         // opens, so it is the person's alone (Settings › Diagnostics, or Claude at your desk for them), never Ai's.
         "renderer",
+        // Giving memory back at rest (docs/PERFORMANCE.md §2.2j): measured on this computer and switched by the person in
+        // Settings › Diagnostics (or Claude at your desk for them), never by Ai.
+        "restGiveBack",
     )
 
     /**
@@ -209,7 +211,8 @@ object AiSettings {
             root[key] = coerced
         }
         val next = json.decodeFromJsonElement(NeuePreferences.serializer(), JsonObject(root)).sanitised()
-        next
+        // Material is written with the theme Dark, as Settings writes it, so a build from before it reads its nearest flat look.
+        if (key == "look" && next.look == NeuePreferences.LOOK_MATERIAL) next.copy(theme = NeueTheme.INK) else next
     }.recoverCatching { e ->
         throw IllegalArgumentException(e.message?.takeIf { it.length < 300 } ?: "That value does not fit $key.")
     }

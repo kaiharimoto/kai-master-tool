@@ -177,17 +177,12 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     SectionTitle(1, "Appearance")
                     // Three looks (NEUE-UI §9, MATERIAL.md §11): Light and Dark are the theme; Material is a look, written with the
                     // theme Dark so a build from before it reads Dark, its nearest flat look.
+                    // Material is offered to everyone (kai, 2026-12-09), after a release held back.
                     val lookNow = prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }
-                    // Material is built and held back until kai has seen it (the lead, 2026-12-08): it is offered only where it is
-                    // already the look, so a device that chose it can choose again.
-                    val offered = listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK) +
-                        listOfNotNull(NeuePreferences.LOOK_MATERIAL.takeIf { lookNow == it })
-                    val lookHelp = "Light is the default. Dark is its exact inversion." +
-                        if (lookNow == NeuePreferences.LOOK_MATERIAL) " Material is a coloured ground of slowly moving pixels between the two." else ""
-                    SettingRow("Look", lookHelp) {
+                    SettingRow("Look", "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.") {
                         Choice.row(
                             lookNow,
-                            offered,
+                            listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK, NeuePreferences.LOOK_MATERIAL),
                             { when (it) { NeuePreferences.LOOK_DARK -> "Dark"; NeuePreferences.LOOK_MATERIAL -> "Material"; else -> "Light" } },
                             { v ->
                                 neue.update {
@@ -412,6 +407,14 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
                     if (Platform.os != DesktopOs.ANDROID) {
                         SettingRow("Drawing", "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next time the app starts.") {
                             Choice.row(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } })
+                        }
+                        // Giving memory back at rest (docs/PERFORMANCE.md §2.2j, kai, 2026-12-09): on unless turned off here.
+                        SettingRow(
+                            "Memory at rest",
+                            "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at the next " +
+                                "key or click. Off keeps it all. This device only.",
+                        ) {
+                            Toggle(prefs.restGiveBack, { on -> neue.update { it.copy(restGiveBack = on) } }, name = if (prefs.restGiveBack) "On" else "Off")
                         }
                     }
                     // On a tablet or phone the folder is lent to the Files app, read only, without its keys (I.2).

@@ -605,6 +605,12 @@ data class NeuePreferences(
      * (`OperatorReach.REFUSED_PREFS`), never by a variant.
      */
     val lab: LabPrefs = LabPrefs(),
+    /**
+     * Whether the desktop app gives memory back to the system while it rests (`docs/PERFORMANCE.md` §2.2j, `RestGiveBack`):
+     * on by default (kai, 2026-12-09); off, the JVM keeps its own settings at rest. This device's own: it is this
+     * computer's memory, measured here. Android does not read it.
+     */
+    val restGiveBack: Boolean = true,
 ) {
     /**
      * The text size in force: the chosen one, else a size up on a tablet held at arm's

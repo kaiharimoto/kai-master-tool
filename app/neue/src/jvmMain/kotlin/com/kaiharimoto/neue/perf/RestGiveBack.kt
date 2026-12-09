@@ -7,6 +7,8 @@ import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.DiagnosticSystem
 import com.sun.management.HotSpotDiagnosticMXBean
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.lang.management.ManagementFactory
@@ -17,14 +19,16 @@ import java.lang.management.ManagementFactory
  * JVM's own `HotSpotDiagnosticMXBean`, and on the next input it puts back what the JVM started with. G1 alone: another
  * collector is left as it is.
  *
- * Measuring only for now: on with `-Dneue.restGiveBack=true` (the memory soak's `"giveBack"`), off in every shipped start,
- * until its before/after soak has shown memory given back at rest with no frame-time cost on waking.
+ * On by default (kai, 2026-12-09): the person's `restGiveBack` preference (Settings › Diagnostics, this device's own) turns
+ * it off, and turning it off at rest puts back what the JVM started with at once. A soak may decide it for a whole run with
+ * `-Dneue.restGiveBack=true|false` (its `"giveBack"`), over the preference.
  */
 internal object RestGiveBack {
-    val asked: Boolean = System.getProperty("neue.restGiveBack") == "true"
+    /** A soak's decision for the whole run, over the preference; null, the preference decides. */
+    val forced: Boolean? = System.getProperty("neue.restGiveBack")?.toBooleanStrictOrNull()
 
-    suspend fun run() {
-        if (!asked) return
+    /** Runs for the app's life, following [wanted] (the preference) unless [forced]. */
+    suspend fun run(wanted: () -> Boolean) {
         val bean = runCatching { ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean::class.java) }.getOrNull()
         val g1 = runCatching { ManagementFactory.getGarbageCollectorMXBeans().any { it.name.startsWith("G1") } }.getOrDefault(false)
         if (bean == null || !g1) {
@@ -32,18 +36,44 @@ internal object RestGiveBack {
             return
         }
         val started = read(bean)
-        DiagnosticLog.event("rest give-back: on, ${RestGiveBackPlan.HOLD_MS / 60_000} min into a rest (as started: ${RestGiveBackPlan.words(started)})")
-        // not ambient: it waits on Ambient's rest and wake and asks for no frame; the JVM's settings follow them
-        while (true) {
-            snapshotFlow { Ambient.awake }.first { !it }
-            // A rest held this long, not a glance at another window.
-            val woke = withTimeoutOrNull(RestGiveBackPlan.HOLD_MS) { snapshotFlow { Ambient.awake }.first { it } }
-            if (woke != null) continue
-            if (!set(bean, started, RestGiveBackPlan.AT_REST)) return
-            DiagnosticLog.event("rest give-back: at rest, ${RestGiveBackPlan.words(RestGiveBackPlan.AT_REST)} · ${DiagnosticSystem.memory()}")
-            snapshotFlow { Ambient.awake }.first { it }
-            if (!set(bean, RestGiveBackPlan.AT_REST, started)) return
-            DiagnosticLog.event("rest give-back: awake, as started · ${DiagnosticSystem.memory()}")
+        var refused = false
+        snapshotFlow { forced ?: wanted() }.distinctUntilChanged().collectLatest { on ->
+            if (refused) return@collectLatest
+            if (!on) {
+                DiagnosticLog.event("rest give-back: off (${if (forced != null) "-Dneue.restGiveBack=false" else "Settings › Diagnostics"})")
+                return@collectLatest
+            }
+            DiagnosticLog.event("rest give-back: on, ${RestGiveBackPlan.HOLD_MS / 60_000} min into a rest (as started: ${RestGiveBackPlan.words(started)})")
+            if (!rests(bean, started)) refused = true
+        }
+    }
+
+    /**
+     * Gives memory back at each rest and takes the started settings again on waking, until the JVM refuses a setting (false)
+     * or it is cancelled; cancelled at rest, it puts back what the JVM started with before it ends.
+     */
+    private suspend fun rests(bean: HotSpotDiagnosticMXBean, started: Flags): Boolean {
+        var atRest = false
+        try {
+            // not ambient: it waits on Ambient's rest and wake and asks for no frame; the JVM's settings follow them
+            while (true) {
+                snapshotFlow { Ambient.awake }.first { !it }
+                // A rest held this long, not a glance at another window.
+                val woke = withTimeoutOrNull(RestGiveBackPlan.HOLD_MS) { snapshotFlow { Ambient.awake }.first { it } }
+                if (woke != null) continue
+                if (!set(bean, started, RestGiveBackPlan.AT_REST)) return false
+                atRest = true
+                DiagnosticLog.event("rest give-back: at rest, ${RestGiveBackPlan.words(RestGiveBackPlan.AT_REST)} · ${DiagnosticSystem.memory()}")
+                snapshotFlow { Ambient.awake }.first { it }
+                atRest = false
+                if (!set(bean, RestGiveBackPlan.AT_REST, started)) return false
+                DiagnosticLog.event("rest give-back: awake, as started · ${DiagnosticSystem.memory()}")
+            }
+        } finally {
+            // Turned off at rest: the JVM's own settings again now, not at the next wake.
+            if (atRest && set(bean, RestGiveBackPlan.AT_REST, started)) {
+                DiagnosticLog.event("rest give-back: turned off at rest, as started · ${DiagnosticSystem.memory()}")
+            }
         }
     }
 

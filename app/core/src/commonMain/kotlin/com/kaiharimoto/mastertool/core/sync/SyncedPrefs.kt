@@ -67,6 +67,8 @@ object SyncedPrefs {
         "materialMotion",
         // The harness lab's budget (docs/harness/LAB.md): the lab runs on this computer, and its budget is kai's here.
         "lab",
+        // Giving memory back at rest (docs/PERFORMANCE.md §2.2j): this computer's memory, measured here.
+        "restGiveBack",
     )
 
     /** Ai's settings that travel; its connections are this device's (their keys never leave it). */

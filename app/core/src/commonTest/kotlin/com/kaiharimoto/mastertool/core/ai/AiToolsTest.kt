@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.input.KeyChord
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import kotlinx.serialization.json.JsonArray
@@ -179,6 +180,18 @@ class AiToolsTest {
         assertTrue(AiSettings.set(prefs, "nonsense", JsonPrimitive(1)).isFailure)
         val described = AiSettings.describe(prefs, "TCG", true)
         assertEquals(JsonPrimitive("TCG"), described["format"]!!.jsonObject["value"])
+    }
+
+    @Test
+    fun aiChoosesMaterialAsSettingsDoesAndNeverTheGiveBack() {
+        // Material is offered to everyone (kai, 2026-12-09): Ai may choose it, written with the theme Dark as Settings writes it,
+        // so a build from before Material reads its nearest flat look.
+        val material = AiSettings.set(NeuePreferences(), "look", JsonPrimitive(NeuePreferences.LOOK_MATERIAL)).getOrThrow()
+        assertEquals(NeuePreferences.LOOK_MATERIAL, material.look)
+        assertEquals(NeueTheme.INK, material.theme)
+        // Giving memory back at rest is measured on this computer and switched by the person alone.
+        assertTrue("restGiveBack" in AiSettings.INTERNAL)
+        assertTrue(AiSettings.set(NeuePreferences(), "restGiveBack", JsonPrimitive(false)).isFailure)
     }
 
     @Test

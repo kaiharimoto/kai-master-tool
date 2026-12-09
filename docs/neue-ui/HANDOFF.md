@@ -602,11 +602,10 @@ paths to `--ydkw=`. `--opponent=` opens the Siding page, not the dialog.
    (the look in Settings, the shader path, `hold` and `recede` live) and waits on kai's own eye. Slice 9, the docs, is
    under way: NEUE.md §2 and §2d, CLAUDE.md's Neue section, both READMEs and `docs/master-ui/` as history are written;
    §3's budget is re-measured; the README pictures (`shots.yml` on this branch, never on `main`) are what is left of it.
-1. **Before "Neue UI whole" can be a release checkpoint** (the lead's decisions, 2026-12-08 evening): Material is held back
-   from Settings and from Ai's settings until kai has seen it (built, not offered); the phone polish of slice 9's pass goes
-   in first; `main` is merged once the perf session's `FaceCadenceTest` is deterministic there; then the release on both
-   tracks, its notes saying the stored preferences that arrived (`look`, `logo`; no schema change, `OldDataTest` holds both).
-   The APK is at v1.4.98: the next is v1.4.99, and the one after it v1.5.0.
+1. **Shipped** as neue-v1.2.24 / v1.4.99 (from `main` at b2d66a92) with Material held back. **Next** (kai's answers of
+   2026-12-09): Material is offered to everyone, in Settings and to Ai (`material-offered/`); the rest give-back is on by
+   default with a device-only switch, Settings › Diagnostics › Memory at rest (`restGiveBack`); the keyboard's put-away
+   rule lets go only of the typing it served (`KeyboardLetGo`). `docs/releases/next.md` has the notes.
 2. **Owed** (the lead: not now): a studio scene of a Lounge room between games, so the siding strip (`SidingStrip`) is shot
    once. Settings › The Lounge is shot (`slice-9/settings-lounge.png`).
 3. **Done for the checkpoint, kai's words of 2026-12-08 evening** (pictures in `slice-9/`):

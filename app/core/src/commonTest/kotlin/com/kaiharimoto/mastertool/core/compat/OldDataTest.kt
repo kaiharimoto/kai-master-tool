@@ -187,6 +187,17 @@ class OldDataTest {
     }
 
     @Test
+    fun settingsFromBeforeTheGiveBackPreferenceGiveMemoryBack() {
+        // Every document up to Neue 1.2.24 has no `restGiveBack`: the give-back ships on (kai, 2026-12-09), so it reads on;
+        // one turned off stays off, and an older build reading it ignores the key.
+        val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"PAPER","renderer":"auto"}""").sanitised()
+        assertTrue(old.restGiveBack)
+        val off = prefs.decodeFromString(NeuePreferences.serializer(), """{"restGiveBack":false}""").sanitised()
+        assertEquals(false, off.restGiveBack)
+        assertTrue("\"restGiveBack\":false" in prefs.encodeToString(NeuePreferences.serializer(), off))
+    }
+
+    @Test
     fun settingsFromBeforeMaterialReadKaisMaterialWithMotionOn() {
         // Every document before Material (2026-12) has neither field: kai's choice, moving (MATERIAL.md §11).
         val old = prefs.decodeFromString(NeuePreferences.serializer(), """{"theme":"INK","look":"material"}""").sanitised()

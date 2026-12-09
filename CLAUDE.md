@@ -244,8 +244,8 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   Export and Picture are words (Neue UI: no icons in chrome), so the deck's name has room. A selected card stands up out of the page, framed outside its
   edge in paper and ink, above its neighbours. The wheel's notch is 5 %. The lens tabs are
   gone (1.0.42): As is, Fitted and Separate stand in their place over the main deck. The Groups panel stands beside the deck.
-  `NEUE.md` §3 has the budget. The looks are Light and Dark (Material waits on
-  kai), each with a High contrast setting.
+  `NEUE.md` §3 has the budget. The looks are Light, Dark and Material (offered since
+  kai's word of 2026-12-09), each with a High contrast setting.
 - **Groups break the deck into pieces** (`GroupPieces`, 1.0.15): cards of one
   group that touch are a piece, flush inside and aligned across rows; each piece
   shifts as one rigid shape by whole gaps, so there is a gap between any two

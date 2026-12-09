@@ -333,8 +333,9 @@ Reports go to the coordinating session (`@parent`). Item numbers are the coordin
   lower `MaxHeapFreeRatio` at rest) waits on kai.
 - The rest give-back (8b3bb77c, behind `-Dneue.restGiveBack=true`) and its soak (48167558243, `PERFORMANCE.md` §2.2j): about
   130 MB given back at rest in either window state, at the cost of about twice the collections while crews run and a heavier
-  first minute on waking (p95 4.1 against 3.6 ms, worst 32.5 against 17.1, one run each). Shipping it on by default is the
-  lead's call. F2, Settings and the upgrade survey are dropped for now (the lead, 2026-12-08, the weekly limit).
+  first minute on waking (p95 4.1 against 3.6 ms, worst 32.5 against 17.1, one run each). kai's word of 2026-12-09: it
+  ships on by default with a device-only switch to turn it off (`restGiveBack`, Settings › Diagnostics › Memory at rest),
+  measured on kai's PC after it ships and never called fixed before days of rows. F2, Settings and the upgrade survey are dropped for now (the lead, 2026-12-08, the weekly limit).
 
 ### Things learned in this round
 
