@@ -170,7 +170,7 @@ object RemoteMessages {
     fun words(m: RemoteMessage, name: String = "Ai", asked: String = ""): String? = when (m) {
         is RemoteMessage.Answer -> if (m.reply == YES) asked.ifBlank { "Say yes to $name's question" }.trim().take(200).let { if (it.endsWith("?")) it else "$it?" } else null
         is RemoteMessage.Stop -> null
-        is RemoteMessage.Start -> "Start a crew under '${m.profile}' for ${m.minutes} minutes" +
+        is RemoteMessage.Start -> "Start a swarm under '${m.profile}' for ${m.minutes} minutes" +
             (if (m.deckName.isBlank()) "" else " on ${m.deckName.trim().take(80)}") +
             (if (m.insideOnly) ", reading nothing from outside the app" else "") + ": ${m.brief.trim()}?"
         // What the change is goes on the prompt (2026-12): the person signs the change they read, one at a time.
@@ -298,8 +298,8 @@ object RemoteMessages {
             is RemoteMessage.Stop -> null
             is RemoteMessage.Start -> when {
                 m.profile !in profiles -> "no profile called '${m.profile}' is saved on the desk: a profile is chosen there, never sent"
-                m.brief.isBlank() -> "a crew needs a brief"
-                m.minutes !in 1..CrewForm.MAX_MINUTES -> "a crew from the phone runs for 1 to ${CrewForm.MAX_MINUTES} minutes"
+                m.brief.isBlank() -> "a swarm needs a brief"
+                m.minutes !in 1..CrewForm.MAX_MINUTES -> "a swarm from the phone runs for 1 to ${CrewForm.MAX_MINUTES} minutes"
                 else -> null
             }
             // A change is named by its number in its crew's review: anything else is refused before it is read.

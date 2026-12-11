@@ -723,7 +723,7 @@ class AiState(internal val h: NeueHolders) {
         // Nothing from outside the app (IMPROVEMENTS #74): said so the root plans for it; the host and the engine hold it.
         val inside = if (profile.sanitised().insideOnly) " It reads nothing from outside the app: no web, rulings, community lists, course pages or provider search; work from the app and the person's words." else ""
         send(
-            brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}. It may change $may; " +
+            brief.trim() + "\n\n(A swarm run $asker, under '${profile.name}' with a budget of ${profile.budget.words}. It may change $may; " +
                 "your writes and your agents' are kept for the person's review (Keep or Undo), and one made after reading outside the app waits for a Keep.$inside " +
                 "Split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.$plan)",
             // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.

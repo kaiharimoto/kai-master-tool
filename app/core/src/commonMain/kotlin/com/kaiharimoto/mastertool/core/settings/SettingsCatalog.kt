@@ -116,7 +116,7 @@ object SettingsCatalog {
             row(this, "The brain's insights", "learning insight memory")
             row(this, "The brain at the table", "duel playbook")
             row(this, "Cooled items at the table", "sleep cooling duel")
-            row(this, "Studies as crews", "course study research")
+            row(this, "Studies as swarms", "course study research crew crews")
             row(this, "Heavy Swarm", "deck learning advisor study")
             row(this, "Study a line", "draft playbook unit gates")
             row(this, "Campaigns", "standing research stop start")

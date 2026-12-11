@@ -91,13 +91,13 @@ internal fun AiState.resumeRoot(conversation: String) {
     // Cut off mid-answer: the last turn is words or results nobody answered yet.
     if (last.role == Role.ASSISTANT && last.toolUses.isEmpty()) return
     if (s == null || running) {
-        h.operator.tell(OperatorInbox.NOTICE, "crew $conversation's root was cut off when the app closed: open its conversation in the panel to carry it on", listOf("crew:$conversation"))
+        h.operator.tell(OperatorInbox.NOTICE, "swarm $conversation's root was cut off when the app closed: open its conversation in the panel to carry it on", listOf("crew:$conversation"))
         return
     }
     scope.launch {
         delay(CUE_DELAY_MS)
         if (!running && session?.id == conversation) {
-            sendTurn(CrewCarryOn.lead("The app closed while you were answering, and your crew was taken up again: carry on where you were."), CrewCarryOn.BY)
+            sendTurn(CrewCarryOn.lead("The app closed while you were answering, and your swarm was taken up again: carry on where you were."), CrewCarryOn.BY)
         }
     }
 }

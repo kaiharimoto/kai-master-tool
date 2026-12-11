@@ -99,7 +99,7 @@ internal class AiCrewTools(private val ai: AiState) {
                             (if (t.progress.isNotBlank() && !t.state.ended) " — ${t.progress}" else "") +
                             " — ${t.spent.read + t.spent.output} tokens" + (if (t.why.isNotBlank()) " — ${t.why}" else "")
                     },
-                    "Crew: ${s.active.size} working",
+                    "Swarm: ${s.active.size} working",
                 )
             }
             "agent_cancel" -> {
@@ -111,9 +111,9 @@ internal class AiCrewTools(private val ai: AiState) {
             }
             "profile_propose" -> {
                 // The panel's conversation proposes to the person; an agent reports to its starter instead.
-                if (me != null) return fail("Only the conversation the person is in proposes a crew: say it in your report.")
+                if (me != null) return fail("Only the conversation the person is in proposes a swarm: say it in your report.")
                 val brief = ToolArgs.string(i, "brief").orEmpty().trim()
-                if (brief.isEmpty()) return fail("Say what the crew should do.")
+                if (brief.isEmpty()) return fail("Say what the swarm should do.")
                 ai.crewProposal = CrewProposal(
                     brief = brief,
                     preset = ToolArgs.string(i, "preset")?.takeIf { it in RunProfile.PRESETS } ?: RunProfile.LOOK_ONLY,
@@ -122,9 +122,9 @@ internal class AiCrewTools(private val ai: AiState) {
                 )
                 ai.crewStartOpen = true
                 MetaAnswer(
-                    "Shown to the person as the crew's start, filled in. They start it, edit it or close it; you cannot start it. " +
+                    "Shown to the person as the swarm's start, filled in. They start it, edit it or close it; you cannot start it. " +
                         "If they start it, a new conversation begins with it.",
-                    "Proposed a crew",
+                    "Proposed a swarm",
                 )
             }
             else -> null

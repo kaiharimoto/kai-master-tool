@@ -173,7 +173,7 @@ object FxAsks {
      * What a crew's ask leads to (O.4e, the review of slice g): the cards are asked for, and the writing itself starts when
      * the person opens Effects — its cost is that session's, not the crew's budget.
      */
-    const val WRITING_STARTS = "The writing starts when the person opens Effects and writes them: it is spent there, not from the crew's budget."
+    const val WRITING_STARTS = "The writing starts when the person opens Effects and writes them: it is spent there, not from the swarm's budget."
 
     /** Whether [ask] was a crew's, not the person's. */
     fun byProfile(ask: FxAsk?): Boolean = ask?.asker?.startsWith(PROFILE) == true
@@ -190,11 +190,11 @@ object FxAsks {
         val cards = request.cards.distinct().filter { c -> doc.of(c)?.let { it.state == WRITTEN || !byProfile(it) } != true }
         if (cards.isEmpty()) return null to "Every card here is already asked for or written."
         val left = budget - spentBy(doc, crew)
-        if (cards.size > left) return null to "The crew's profile allows ${maxOf(left, 0)} more card${if (left == 1) "" else "s"}' effects; this asks for ${cards.size}. Ask the person."
+        if (cards.size > left) return null to "The swarm's profile allows ${maxOf(left, 0)} more card${if (left == 1) "" else "s"}' effects; this asks for ${cards.size}. Ask the person."
         val asker = profileAsker(crew)
         val made = go(doc, request.copy(cards = cards), FxReviews.PERSON) ?: return null to "It names no card."
         return made.copy(asks = made.asks.map { if (it.card in cards) it.copy(asker = asker) else it }) to
-            "Asked by the crew's profile: ${cards.size} card${if (cards.size == 1) "" else "s"}, ${budget - spentBy(doc, crew) - cards.size} left of its $budget. $WRITING_STARTS"
+            "Asked by the swarm's profile: ${cards.size} card${if (cards.size == 1) "" else "s"}, ${budget - spentBy(doc, crew) - cards.size} left of its $budget. $WRITING_STARTS"
     }
 
     /** [card] begun (its first write or check in a session). */

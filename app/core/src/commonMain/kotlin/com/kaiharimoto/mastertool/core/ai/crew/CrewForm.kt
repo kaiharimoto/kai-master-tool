@@ -40,7 +40,7 @@ object CrewForm {
      * [priced]: the connection's calls can be priced at list prices. [plan]: the connection is a plan's command-line app.
      */
     fun read(f: Fields, priced: Boolean, plan: Boolean): Read {
-        if (f.brief.isBlank()) return Read(refusal = "Say what the crew should do.")
+        if (f.brief.isBlank()) return Read(refusal = "Say what the swarm should do.")
         if (f.preset !in OFFERED) return Read(refusal = "Choose where to start from.")
         if (f.preset == RunProfile.STUDY && f.deck.isNullOrBlank()) return Read(refusal = "Study this deck needs a saved deck open in the builder.")
         // Overnight runs unattended for hours: it is held to a clock the person set, never money or an open end.
@@ -68,7 +68,7 @@ object CrewForm {
         val cards = if (effects == TierPrefs.ALLOW) {
             val n = f.effectsCards.trim().toIntOrNull()
             if (n == null || n <= 0) return Read(refusal = "Say how many cards' effects it may write.")
-            if (n > MAX_EFFECT_CARDS) return Read(refusal = "At most $MAX_EFFECT_CARDS cards' effects a crew.")
+            if (n > MAX_EFFECT_CARDS) return Read(refusal = "At most $MAX_EFFECT_CARDS cards' effects per swarm.")
             n
         } else 0
         return Read(

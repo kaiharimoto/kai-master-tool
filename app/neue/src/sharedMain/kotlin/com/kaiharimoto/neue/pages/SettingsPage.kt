@@ -224,7 +224,7 @@ private fun settingsRowAvailable(topic: SettingsTopic, row: String, neue: NeueSt
             else -> true
         }
         SettingsTopic.MEMORY -> when (row) {
-            "Studies as crews", "Heavy Swarm" -> ai?.crews?.here == true
+            "Studies as swarms", "Heavy Swarm" -> ai?.crews?.here == true
             "Study a line", "Campaigns", "Keep the computer awake", "Start when you log in", "The advisor's journal" ->
                 ai?.crews?.here == true && prefs.ai.heavySwarm
             else -> true
@@ -542,7 +542,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
         }
         SettingRow(
             "Remote",
-            if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s crews, answers their questions and starts or stops them while you are away from the desk — on this network, or away from home when Also through your door is on; every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
+            if (aiOn) "Your phone, paired with this computer, follows ${ai.name}'s swarms, answers their questions and starts or stops them while you are away from the desk — on this network, or away from home when Also through your door is on; every yes signed after you unlock the phone. The door listens only while it is open here. Letters a phone sends through sync are taken at each sync while ${ai.name} is on."
             else "The assistant is off: the door is closed and nothing a phone sends is acted on — not through the door, not through sync. Unpair a phone here.",
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -593,7 +593,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
     ai.phoneRemote?.let { remote ->
         val scope = rememberCoroutineScope()
         var said by remember { mutableStateOf<String?>(null) }
-        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Assistant › Runs & usage › Remote and choose Pair a phone.") {
+        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s swarms there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Assistant › Runs & usage › Remote and choose Pair a phone.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val desk = remote.desk
                 val locked = remember(desk) { remote.refusal() }
@@ -821,7 +821,7 @@ private fun MemorySettings(ai: AiState, neue: NeueState) {
     }
     // h2c: a study as a crew, its row only once the proof re-run held (`StudyCrewProofTest`); crews run on the desk alone.
     if (ai.crews.here) {
-        SettingRow("Studies as crews", "A course study or a self-study runs as a crew of its own, held to its deck (and its course) and kept from writing beside a sleep, an exam or another crew on that deck. What it writes is the same. Off, studies run as before.") {
+        SettingRow("Studies as swarms", "A course study or a self-study runs as a swarm of its own, held to its deck (and its course) and kept from writing beside a sleep, an exam or another swarm on that deck. What it writes is the same. Off, studies run as before.") {
             Toggle(prefs.studyAsCrew, { on -> neue.update { it.copy(ai = it.ai.copy(studyAsCrew = on)) } })
         }
     }
@@ -910,7 +910,7 @@ private fun RunSettings(ai: AiState, neue: NeueState) {
         val sched = ai.crews.schedules
         LaunchedEffect(Unit) { sched.read() }
         val scope = rememberCoroutineScope()
-        SettingRow("Schedules", "Crews ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.") {
+        SettingRow("Schedules", "Swarms ${ai.name} runs on a rhythm, each one a yes of yours. They run on the computer that said yes, while the app is open, each run a new conversation.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (sched.list.isEmpty()) Words("None yet.")
                 sched.list.forEach { s ->

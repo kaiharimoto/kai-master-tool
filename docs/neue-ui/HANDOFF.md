@@ -181,7 +181,7 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   line gone); the countdown without squares; the policy's rules as lines; each check of `Ready to register` with
   `Not yet`, `To do` or `Done` before it. Its heads are Labels across the Practice, Drills, Decklist and Day tabs.
 - **The Ai panel** (board `06`): the head in words — the name with its mark, the model's line (a press opens quick
-  settings), the context's figure (`≈40k`, no cells), `Crew…`, `Seminar…`, `More…`; what were icons (the brain, the
+  settings), the context's figure (`≈40k`, no cells), `Swarm…`, `Seminar…`, `More…`; what were icons (the brain, the
   history, a new conversation, the setup, Close) are in `More…` on every form. `Teach…  Guide  About you…` under it.
   `You` and Ai's name over the words, both in the column (no grey box); what Ai did as one quiet line joined by ` · `,
   a failed step in ink (`Could not: …`); the fact-check as a quiet line that opens; card names under a reply as words.
@@ -243,7 +243,7 @@ slice 1 pushed, slice 2 not begun. Read this, then `NEUE-UI.md` (the system), `P
   1920, 1600, 1440, 1366 and 1280 (laptop), the tablet both ways and the phone. Groups-on is held to "never above the table
   + 0.5" and "never below `tools/budgets.json` `builderCards`" and prints its share of the plain card (decision (a),
   2026-12-08: kai's copy-set rule for Fitted outranks §6's 90 %; LAYOUT §6 amended with the measured shares).
-- **The Ai panel's head** never cuts the model's name: under 400 dp the provider is dropped and `Crew…`/`Seminar…` fold
+- **The Ai panel's head** never cuts the model's name: under 400 dp the provider is dropped and `Swarm…`/`Seminar…` fold
   into `More…`.
 - **Prep**: a value that cannot be typed into (the countdown's date and days) is set in Label in its row; one that can
   stands in Text under its own Label (board `08` is silent; proposed in type and spacing only, shot `prep-paper`).
@@ -438,7 +438,7 @@ events' own times are 60 ms apart), cancelled, or read as a scroll. The trace no
   names as words that add them). Shots `slice-5/{delete-deck,update,goal}-{paper,before}`.
 - **Present's Restyle and Build with Ai**: forms; the ideas and modules words that stay on while chosen; the switches
   `Toggle`s, flush. Shots `slice-5/{restyle,brief}-{paper,before}`; the studio's `--present-mode=brief`.
-- **The crews' starts and the seminars**: Start a crew (a form: what to do, the preset, the budget with its field, the
+- **The swarm starts and the seminars**: Start a swarm (a form: what to do, the preset, the budget with its field, the
   orchestrator and agents' models as `Choice.menu`, card effects); Heavy Swarm's start (each order's connections words that
   stay on while on, `Toggle(bar = true)`, with their model, Only and Up; its `return@forEachIndexed` out of a composable loop
   is gone); the seminars' start, list and reader (the recording plates above them are the page's chrome, left for it). Shots

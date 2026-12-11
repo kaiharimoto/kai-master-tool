@@ -22,6 +22,7 @@ class SettingsCatalogTest {
         val expected = listOf(
             "RESTORE" to SettingsMatch(SettingsTopic.BACKUPS, "Restore", "Backups"),
             "font" to SettingsMatch(SettingsTopic.DISPLAY, "Text size", "Text size"),
+            "crews" to SettingsMatch(SettingsTopic.MEMORY, "Studies as swarms", "Studies as swarms"),
             "delete permissions" to SettingsMatch(SettingsTopic.PERMISSIONS, "Deleting", "Deleting"),
             "offline art" to SettingsMatch(SettingsTopic.OFFLINE, "High-resolution art", "High-resolution art"),
             "speech model" to SettingsMatch(SettingsTopic.TEACHING, "Seminar speech model", "Seminar speech model"),

@@ -54,7 +54,7 @@ class CrewBudget(
     fun spentWords(m: Measure): String = if (m.used == null) "Its budget of ${budget.words} can no longer be measured: ${m.why}." else "Its budget of ${budget.words} is spent."
 
     /** The words of the one question at [ASK_AT]. */
-    fun askWords(m: Measure): String = "The crew has used ${((m.used ?: 1.0) * 100).toInt()} % of its budget of ${budget.words}. Go on to the end of it?"
+    fun askWords(m: Measure): String = "The swarm has used ${((m.used ?: 1.0) * 100).toInt()} % of its budget of ${budget.words}. Go on to the end of it?"
 
     companion object {
         /** The share at which the person is asked, once, whether to go on. */

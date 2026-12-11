@@ -80,7 +80,7 @@ fun RemotePanel(ai: AiState) {
         title = "Your desk",
         onDismiss = { ai.remoteOpen = false },
         width = 560.dp,
-        description = if (remote.connected) "${ai.name}'s crews on your computer, live. Every yes asks you to unlock this phone first." else null,
+        description = if (remote.connected) "${ai.name}'s swarms on your computer, live. Every yes asks you to unlock this phone first." else null,
         footer = {
             Action("Close", { ai.remoteOpen = false })
             if (!remote.connected) Action("Try again", { scope.launch { remote.connect() } }, primary = true)
@@ -172,7 +172,7 @@ private fun Reviews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Strin
 
 @Composable
 private fun Crews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
-    Labelled("Crews") {
+    Labelled("Swarms") {
         if (feed.crews.isEmpty()) Words("None running.", quiet = true)
         feed.crews.forEach { crew ->
             Column(Modifier.padding(vertical = NuGrid.unit)) {
@@ -186,7 +186,7 @@ private fun Crews(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, String)
                         Action("Stop this ${t.role}", { send(RemoteMessage.Stop(crew.conversation, t.id), "") }, Modifier.flushStart(), enabled = !busy)
                     }
                 }
-                if (!crew.over) Action("Stop the crew", { send(RemoteMessage.Stop(crew.conversation), "") }, Modifier.flushStart(), enabled = !busy)
+                if (!crew.over) Action("Stop the swarm", { send(RemoteMessage.Stop(crew.conversation), "") }, Modifier.flushStart(), enabled = !busy)
             }
         }
     }
@@ -206,7 +206,7 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         m == null || m !in 1..CrewForm.MAX_MINUTES -> "Between 1 and ${CrewForm.MAX_MINUTES} minutes."
         else -> null
     }
-    Labelled("Start a crew") {
+    Labelled("Start a swarm") {
         Words("Under a profile saved on your desk; what it may do is set there.", quiet = true)
         Words(if (feed.deckName.isBlank()) "No deck is open on your desk." else "On ${feed.deckName}, the deck open on your desk.")
         Choice.menu(profile, feed.profiles, { it.name }, { profile = it }, name = "Profile")
@@ -216,7 +216,7 @@ private fun StartCrew(feed: RemoteFeed, busy: Boolean, send: (RemoteMessage, Str
         Toggle(insideOnly, { insideOnly = it }, Modifier.flushStart(), name = "Nothing from outside the app", bar = true)
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             Field(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.width(96.dp), label = "Minutes")
-            Action("Start the crew", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName, insideOnly = insideOnly), ""); brief = "" }, primary = true, enabled = !busy && why == null, reason = why)
+            Action("Start the swarm", { send(RemoteMessage.Start(profile.name, brief.trim(), m ?: 0, deck = feed.deck, deckName = feed.deckName, insideOnly = insideOnly), ""); brief = "" }, primary = true, enabled = !busy && why == null, reason = why)
         }
         why?.let { Words(it, quiet = true) }
     }

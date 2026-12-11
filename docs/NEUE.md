@@ -6448,6 +6448,9 @@ shown on the desk, shared on a phone or tablet.
 
 ### 4ψ. Phase O: Ai's crews (O.1; `docs/phases/O.md`)
 
+The app calls this feature **Swarm**. Choose **Swarm…** in the Ai panel to start a one-off job with a brief and a budget.
+**Heavy Swarm** is the standing deck-study feature. Saved runs and integrations retain their original `crew` identifiers.
+
 kai, 2026-11-30: "spawn parallel agents and other agents/or even advisors to help it for any and all tasks … let's have
 this app be a fully fledged harness". O.1 is the mechanism, with agents that only look.
 

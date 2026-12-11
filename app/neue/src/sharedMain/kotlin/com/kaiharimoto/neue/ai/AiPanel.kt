@@ -195,8 +195,8 @@ private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
         if (!ai.wizardOpen && !phone && roomy) {
             // A crew the person starts, under a profile and budget of theirs (O.2): the desk's alone.
             if (ai.crews.here && ai.configured) {
-                Tip("Start a crew: agents working at once, within a budget you set") {
-                    Action("Crew", { ai.crewStartOpen = true }, opens = true)
+                Tip("Start a swarm: agents working at once, within a budget you set") {
+                    Action("Swarm", { ai.crewStartOpen = true }, opens = true)
                 }
             }
             // A seminar (kai, 2026-12): what the person does and says, recorded for Ai to learn from; the desk's alone.
@@ -228,7 +228,7 @@ private fun headMenu(ai: AiState, folded: Boolean = false): List<MenuEntry> = if
 } else {
     listOfNotNull(
         // Folded in from a narrow head: a crew and a seminar, the desk's alone.
-        if (folded && ai.crews.here && ai.configured) MenuEntry("Crew…", hint = "Agents working at once, within a budget you set") { ai.crewStartOpen = true } else null,
+        if (folded && ai.crews.here && ai.configured) MenuEntry("Swarm…", hint = "Agents working at once, within a budget you set") { ai.crewStartOpen = true } else null,
         if (folded && ai.h.seminars.canRecord) {
             if (ai.h.seminarRecording) MenuEntry("Stop seminar") { ai.h.seminars.stop() } else MenuEntry("Seminar…", hint = "Talk through the deck and play it") { ai.h.seminars.asking = true }
         } else {
