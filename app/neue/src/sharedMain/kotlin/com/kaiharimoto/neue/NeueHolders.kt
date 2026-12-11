@@ -520,6 +520,7 @@ class NeueHolders(
         selection = neue.selection != null,
         immersive = neue.immersive,
         offBuilder = neue.page != Page.BUILDER,
+        settingsNavigation = neue.page == Page.SETTINGS && neue.settingsBack != null,
     )
 
     /** Esc unwinds one layer at a time, from the top: overlays, then modes, then focus, then selection. */
@@ -588,6 +589,7 @@ class NeueHolders(
             Unwind.UPDATE_DIALOG -> updates.dialogOpen = false
             Unwind.OVERLAY -> overlays.dismiss()
             Unwind.TOP -> neue.dismissTop()
+            Unwind.SETTINGS_NAVIGATION -> neue.settingsBack?.invoke()
             Unwind.COVER_PICKER -> neue.coverPicking = null
             Unwind.GOAL -> state.cancelGoal()
             Unwind.DRAFT -> state.cancelGroupDraft()

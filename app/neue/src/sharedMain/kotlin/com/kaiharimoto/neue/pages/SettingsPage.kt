@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.pages
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -43,6 +43,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.WarnLine
 import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.data.PoolCheck
 import com.kaiharimoto.mastertool.core.data.PoolProgress
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
@@ -55,6 +56,9 @@ import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.prefs.Renderer
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
+import com.kaiharimoto.mastertool.core.settings.SettingsTopic
+import com.kaiharimoto.mastertool.core.sync.Cloud
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
@@ -79,6 +83,7 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.ScrollbarFor
@@ -144,300 +149,376 @@ class SettingsHost(
     val lab: Labs? = null,
 )
 
-/**
- * Settings (§4): numbered sections, rows of a 260px label and help beside the
- * control, hairlines between. Nothing here needs a Save; every control writes
- * as it changes.
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** Each preference still writes through the same host or device handler as soon as it changes. */
 @Composable
 fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
-    val prefs = neue.prefs
-    val scroll = rememberScrollState()
-    // The studio's picture of a section further down (`--settings-scroll=N`, a negative N counted back from the end); the
-    // app never sets it.
-    LaunchedEffect(Unit) {
-        neue.studioSettingsScroll?.let { n ->
-            // The page's length is known once it is laid out.
-            val max = snapshotFlow { scroll.maxValue }.first { it in 1 until Int.MAX_VALUE }
-            scroll.scrollTo(if (n < 0) (max + n).coerceAtLeast(0) else n.coerceAtMost(max))
+    val ai = host.ai
+    val aiOn = ai != null && neue.prefs.ai.enabled
+    val available = SettingsTopic.entries.filterTo(linkedSetOf()) { topic ->
+        when (topic) {
+            SettingsTopic.CONNECTIONS -> ai != null
+            SettingsTopic.PERMISSIONS, SettingsTopic.TEACHING, SettingsTopic.MEMORY -> aiOn
+            // Unpair stays reachable even while Ai is switched off. The lab has its own host.
+            SettingsTopic.RUNS -> aiOn || host.lab != null ||
+                ai?.hasRemoteSettings() == true
+            SettingsTopic.PICTURES -> Platform.os != DesktopOs.ANDROID
+            SettingsTopic.SYNC -> host.sync != null
+            SettingsTopic.BACKUPS -> host.backups != null
+            SettingsTopic.LOUNGE -> host.lounge?.available == true
+            SettingsTopic.OPERATOR -> host.operator?.available == true
+            SettingsTopic.SITE -> host.site != null
+            else -> true
         }
     }
-    val touch = neue.touchFirst
+    val registerBack: ((() -> Unit)?) -> Unit = remember(neue) { { handler -> neue.settingsBack = handler } }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (touch) "tablet" else "computer"} · v${host.version}")
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            // A phone's page keeps 16 at its edges, not 32: the words need the width (v1.3.5).
-            val edge = if (maxWidth < 600.dp) 16.dp else 32.dp
-            Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(start = edge, end = edge, top = edge, bottom = 64.dp).widthIn(max = 960.dp),
-                verticalArrangement = Arrangement.spacedBy(32.dp),
-            ) {
-                Column {
-                    SectionTitle(1, "Appearance")
-                    // Three looks (NEUE-UI §9, MATERIAL.md §11): Light and Dark are the theme; Material is a look, written with the
-                    // theme Dark so a build from before it reads Dark, its nearest flat look.
-                    // Material is offered to everyone (kai, 2026-12-09), after a release held back.
-                    val lookNow = prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }
-                    SettingRow("Look", "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.") {
-                        Choice.row(
-                            lookNow,
-                            listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK, NeuePreferences.LOOK_MATERIAL),
-                            { when (it) { NeuePreferences.LOOK_DARK -> "Dark"; NeuePreferences.LOOK_MATERIAL -> "Material"; else -> "Light" } },
-                            { v ->
-                                neue.update {
-                                    when (v) {
-                                        NeuePreferences.LOOK_MATERIAL -> it.copy(look = NeuePreferences.LOOK_MATERIAL, theme = NeueTheme.INK)
-                                        NeuePreferences.LOOK_DARK -> it.copy(look = null, theme = NeueTheme.INK)
-                                        else -> it.copy(look = null, theme = NeueTheme.PAPER)
-                                    }
-                                }
-                            },
-                        )
-                    }
-                    // Material's one switch (§11): kai's tuning is the design page's, never sliders here.
-                    if (lookNow == NeuePreferences.LOOK_MATERIAL) SettingRow("Motion", "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.") {
-                        Toggle(prefs.materialMotion, { on -> neue.update { it.copy(materialMotion = on) } }, name = if (prefs.materialMotion) "On" else "Off")
-                    }
-                    // Which way the screen turns (kai, v1.3.5): also one tap in the bar's menu.
-                    if (touch) SettingRow("Screen", "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is respected.") {
-                        Choice.row(neue.orientation, ScreenOrientation.entries, { it.label }, { o -> neue.update { it.copy(orientation = o.key) } })
-                    }
-                    // No Logo row since 2026-12-08 (kai: "top left corner doesnt need the logo … the app icon itself though should
-                    // be Ai"): the corner shows the page's title alone and the app's icon is Ai's, so there is nothing to choose.
-                    // The stored `logo` is still read and kept (OldDataTest).
-                    SettingRow("Contrast", "High darkens the grey text, the outlines of controls and the rules between rows, in both themes.") {
-                        Choice.row(prefs.contrast, listOf(NeuePreferences.CONTRAST_STANDARD, NeuePreferences.CONTRAST_HIGH), { if (it == NeuePreferences.CONTRAST_HIGH) "High" else "Standard" }, { v -> neue.update { it.copy(contrast = v) } })
-                    }
-                    SettingRow(
-                        "Interface scale",
-                        if (touch) "Everything, text and cards alike. For larger text alone, use Text size." else
-                            "Everything, text and cards alike. ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZOOM_IN)} and ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZOOM_OUT)} step through it from anywhere.",
-                    ) {
-                        // Seven steps: the one in force, the rest a press away (NEUE-UI §6.5 B).
-                        Choice.menu(prefs.scale, NeuePreferences.SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { s -> neue.update { it.copy(scale = s) } }, name = "interface scale")
-                    }
-                    // The type alone (touch swarm, rec 26): panes, cards and targets keep their size.
-                    SettingRow("Text size", "The type alone; the panes and the cards keep their size.") {
-                        Choice.row(prefs.textScaleOn(touch, neue.phone), NeuePreferences.TEXT_SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { t -> neue.update { it.copy(textScale = t) } })
-                    }
-                    SettingRow("Foil", if (touch) "The light on a card's face." else "The light on a card's face. It follows the pointer across the card.") {
-                        Choice.row(prefs.foil, Foils.all.map { it.id }, Foils::label, { f -> neue.update { it.copy(foil = f) } })
-                    }
-                    // The foil follows the phone's tilt (kai, v1.3.6).
-                    if (touch) SettingRow("Foil follows the tilt", "Turn the phone and the light on every card moves with it, as a real foil catches a lamp. Held still, it settles in the middle.", onToggle = { neue.update { it.copy(foilTilt = !it.foilTilt) } }) {
-                        Toggle(prefs.foilTilt, { on -> neue.update { it.copy(foilTilt = on) } })
-                    }
-                    SettingRow("Card names", "The name printed across the top of a card, stamped in the same foil as its border. Holographic foil only.") {
-                        Choice.row(prefs.foilNames, NameStyles.all, NameStyles::label, { n -> neue.update { it.copy(foilNames = n) } })
-                    }
-                    SettingRow("Limit marks", "A 1 or 2 in the corner of Limited and Semi-Limited cards. A Forbidden card's 0 always shows.", onToggle = { neue.update { it.copy(limitMarks = !it.limitMarks) } }) {
-                        Toggle(prefs.limitMarks, { on -> neue.update { it.copy(limitMarks = on) } })
-                    }
-                    SettingRow(
-                        "Zen by itself",
-                        "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZEN)}.",
-                        onToggle = { neue.update { it.copy(autoZen = !it.autoZen) } },
-                    ) {
-                        Toggle(prefs.autoZen, { on -> neue.update { it.copy(autoZen = on) } })
-                    }
-                    // A tablet's index is always out (the strip): there is nothing to choose.
-                    if (!touch) SettingRow("Index", "Folded away until the pointer reaches the window's left edge, or always out. ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_BUILDER)} to ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_DUEL)} reach the pages either way.") {
-                        Choice.row(prefs.railPinned, listOf(false, true), { if (it) "Pinned" else "Auto-hide" }, { p -> neue.update { it.copy(railPinned = p) } })
-                    }
-                }
-                Column {
-                    SectionTitle(2, "Building")
-                    SettingRow("Pool columns", "Auto draws the pool's cards the size of the main deck's.") {
-                        Choice.menu(prefs.poolColumns, listOf(0, 3, 4, 5, 6, 8), { if (it == 0) "Auto" else it.toString() }, { n -> neue.update { it.copy(poolColumns = n) } }, name = "pool columns")
-                    }
-                    // The deck's picture is the desktop's: the tablet has no screenshot yet.
-                    if (Platform.os != DesktopOs.ANDROID) {
-                        SettingRow("Screenshot", "Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count and name, made to be read on a phone.") {
-                            Choice.row(prefs.shotStyle, listOf(NeuePreferences.SHOT_PICTURE, NeuePreferences.SHOT_LIST), { if (it == NeuePreferences.SHOT_LIST) "List" else "Picture" }, { v -> neue.update { it.copy(shotStyle = v) } })
-                        }
-                    }
-                    SettingRow("Search card text", "Match the words printed on a card as well as its name. name: and text: in a search choose one.", onToggle = { host.onSearchEffects(!state.searchEffects) }) {
-                        Toggle(state.searchEffects, host.onSearchEffects)
-                    }
-                }
-                host.ai?.let { ai -> Column { AssistantSection(ai, neue) } }
-                // Sync (1.0.68): where this device meets the others.
-                host.sync?.let { sync ->
-                    Column {
-                        SectionTitle(4, "Sync")
-                        SyncSection(sync) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
-                    }
-                }
-                // Backups (1.0.69): everything made, kept safe across versions.
-                host.backups?.let { backups ->
-                    Column {
-                        SectionTitle(5, "Backups")
-                        BackupsSection(backups)
-                    }
-                }
-                // Offline (kai, for a flight): whether the pool is current, bringing it up to
-                // date, every card's picture on this computer, and when all of it is.
-                Column {
-                    SectionTitle(6, "Offline")
-                    val check = state.poolCheck
-                    val clock = check?.let { checkedClock(it.checkedAt) }
-                    val updating = state.poolProgress ?: if (state.isSyncing) PoolProgress.Asking else null
-                    SettingRow("Card pool", Offline.poolLine(check, state.index.size, clock, updating)) {
-                        // These rows wrap: on a phone their buttons were measured last and left with no width (the red team, 2026-10).
-                        FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (updating != null) {
-                                Bar("${(updating.fraction * 100).toInt()}%")
-                            } else {
-                                Action(
-                                    if (state.checkingPool) "Checking" else "Check for updates",
-                                    state::checkCardPool,
-                                    enabled = !state.checkingPool,
-                                    reason = "Asking YGOPRODeck",
-                                )
-                                Action(
-                                    "Update now",
-                                    { state.refreshCardPool(force = true) },
-                                    // Behind, it is the one to press.
-                                    primary = check is PoolCheck.Behind,
-                                )
-                            }
-                        }
-                    }
-                    val art = host.art
-                    if (art != null) {
-                        val count = art.count
-                        SettingRow(
-                            "High-resolution art",
-                            (if (prefs.hdArt && neue.waitingForWifi) "Waiting for Wi-Fi. " else "") +
-                                "${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
-                            onToggle = { neue.update { it.copy(hdArt = !it.hdArt) } },
-                        ) {
-                            FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Toggle(prefs.hdArt, { on -> neue.update { it.copy(hdArt = on) } })
-                                if (count.total > 0 && !count.complete) {
-                                    Bar("${count.percent}%", running = art.running)
-                                }
-                                if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {
-                                    Action(
-                                        "Download all",
-                                        {
-                                            if (!prefs.hdArt) neue.update { it.copy(hdArt = true) }
-                                            art.downloadAll()
-                                        },
-                                    )
-                                }
-                                // A folder is a desktop's to open; Android has nothing to hand one to.
-                                if (Platform.os != DesktopOs.ANDROID) {
-                                    Action("Open folder", { Platform.open(art.dir) })
-                                }
-                            }
-                        }
-                    }
-                    val ready = Offline.readiness(check, state.index.size, art?.count ?: ArtCount.NONE, prefs.hdArt && art != null)
-                    SettingRow(
-                        "Ready for offline",
-                        if (ready.ready) "The card pool is current and every card's picture is on this ${if (Platform.os == DesktopOs.ANDROID) "device" else "computer"}: nothing here needs the network." else ready.words + ".",
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            // The state in a word's weight (NEUE-UI §6.5): Ready in Medium, Not yet quiet.
-                            if (ready.ready) Words("Ready", medium = true) else Words("Not yet", quiet = true)
-                        }
-                    }
-                }
-                // The Lounge: friends at this computer's tables from a browser (docs/LOUNGE.md).
-                host.lounge?.takeIf { it.available }?.let { lounge ->
-                    Column {
-                        SectionTitle(7, "The Lounge")
-                        LoungeSection(lounge) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
-                    }
-                }
-                var next = if (host.lounge?.available == true) 8 else 7
-                // Claude at your desk (Phase K): the operator's switches, the desk's alone.
-                host.operator?.takeIf { it.available }?.let { op ->
-                    Column {
-                        SectionTitle(next, "Claude at your desk")
-                        OperatorSection(op) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
-                    }
-                    next++
-                }
-                // The person's guide on their own site (§4φ): where it goes, the token, what is up.
-                host.site?.let { site ->
-                    Column {
-                        SectionTitle(next, "Your site")
-                        SiteSection(site) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
-                    }
-                    next++
-                }
-                // The harness lab (docs/harness/LAB.md): its budget, kai's alone, and the books waiting for kai's pick.
-                host.lab?.let { lab ->
-                    Column {
-                        SectionTitle(next, "The harness lab")
-                        LabSection(lab, neue.prefs.lab) { label, help, onToggle, control -> SettingRow(label, help, onToggle = onToggle, control = control) }
-                    }
-                    next++
-                }
-                Column {
-                    SectionTitle(next, "Updates and feedback")
-                    SettingRow("Version", host.updateStatus) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Words(host.version)
-                            if (host.checking) Working("Checking")
-                            Action("Check now", host.onCheckUpdates, enabled = !host.checking, reason = "Checking")
-                        }
-                    }
-                    host.onSetupAgain?.let { again ->
-                        SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.") {
-                            Action("Show again", again, goes = true)
-                        }
-                    }
-                    SettingRow("Report an issue", "Opens a new issue on GitHub with the version and the system filled in.") {
-                        Action("Report", host.onReportIssue, goes = true)
-                    }
-                    host.diagnostics?.let { d ->
-                        SettingRow(
-                            "Diagnostics",
-                            "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs — " +
-                                "rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
-                        ) {
-                            Action(d.working ?: "Save the file", d::save, enabled = d.working == null, reason = "Working")
-                        }
-                    }
-                    // What draws the window (docs/PERFORMANCE.md §1): read once, before the first window, so it takes effect at the next start.
-                    if (Platform.os != DesktopOs.ANDROID) {
-                        SettingRow("Drawing", "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next time the app starts.") {
-                            Choice.row(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } })
-                        }
-                        // Giving memory back at rest (docs/PERFORMANCE.md §2.2j, kai, 2026-12-09): on unless turned off here.
-                        SettingRow(
-                            "Memory at rest",
-                            "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at the next " +
-                                "key or click. Off keeps it all. This device only.",
-                        ) {
-                            Toggle(prefs.restGiveBack, { on -> neue.update { it.copy(restGiveBack = on) } }, name = if (prefs.restGiveBack) "On" else "Off")
-                        }
-                    }
-                    // On a tablet or phone the folder is lent to the Files app, read only, without its keys (I.2).
-                    val onDevice = Platform.os == DesktopOs.ANDROID
-                    SettingRow("Data folder", if (onDevice) "In the Files app as Neue Master Tool, read only. Your keys are never in it." else host.dataDir) {
-                        Action("Open", host.onOpenDataDir)
-                    }
-                }
-                Column {
-                    SectionTitle(next + 1, "Licences")
-                    Words("Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from YGOPRODeck. Neue Master Tool is not affiliated with Konami.", quiet = true)
-                }
-            }
-            ScrollbarFor(scroll)
+        PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (neue.touchFirst) "tablet" else "computer"} · v${host.version}")
+        val content: @Composable (SettingsTopic) -> Unit = { topic ->
+            SettingsControls(topic, state, neue, host)
+        }
+        val captureOffset = neue.studioSettingsScroll
+        if (captureOffset == null) {
+            SettingsNavigator(
+                available,
+                registerBack = registerBack,
+                rowAvailable = { topic, row -> settingsRowAvailable(topic, row, neue, host) },
+                content = content,
+            )
+        } else {
+            StudioSettingsCapture(captureOffset, available, content)
         }
     }
 }
 
-/**
- * The assistant (Ai, 1.0.43): on or off — off hides every trace of it — then, while
- * on, its name, its connection, how hard it thinks, whether it asks before deleting,
- * its voice and what it knows.
- */
+private fun AiState.hasRemoteSettings() = (RemoteDoor.available && crews.here) || phoneRemote != null
+
+/** Search only offers destinations that the selected topic can actually show on this host. */
+private fun settingsRowAvailable(topic: SettingsTopic, row: String, neue: NeueState, host: SettingsHost): Boolean {
+    val prefs = neue.prefs
+    val ai = host.ai
+    val connection = prefs.ai.connection
+    val desktop = Platform.os != DesktopOs.ANDROID
+    return when (topic) {
+        SettingsTopic.DISPLAY -> when (row) {
+            "Motion" -> prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL } == NeuePreferences.LOOK_MATERIAL
+            "Screen" -> neue.touchFirst
+            else -> true
+        }
+        SettingsTopic.CARD_TREATMENT -> row != "Foil follows the tilt" || neue.touchFirst
+        SettingsTopic.NAVIGATION -> row != "Index" || !neue.touchFirst
+        SettingsTopic.CONNECTIONS -> when {
+            row == "Assistant" -> true
+            !prefs.ai.enabled -> false
+            row == "Thinking" -> !Providers.byId(connection?.provider)?.efforts.isNullOrEmpty()
+            row == "Advisor on connection" -> connection != null && Advisor.choices(connection.provider, connection.model) { model ->
+                Prices.of(connection, model) != null
+            }.isNotEmpty()
+            else -> true
+        }
+        SettingsTopic.PERMISSIONS -> row != "Limit on connection" || connection != null
+        SettingsTopic.TEACHING -> when (row) {
+            "Cat mode", "Petting sounds" -> prefs.ai.persona == AiPrefs.PERSONA_CHESSY
+            "Seminars", "Seminar speech model", "Seminar language", "Keep a seminar's sound" -> ai?.h?.seminars?.canRecord == true
+            else -> true
+        }
+        SettingsTopic.MEMORY -> when (row) {
+            "Studies as crews", "Heavy Swarm" -> ai?.crews?.here == true
+            "Study a line", "Campaigns", "Keep the computer awake", "Start when you log in", "The advisor's journal" ->
+                ai?.crews?.here == true && prefs.ai.heavySwarm
+            else -> true
+        }
+        SettingsTopic.RUNS -> when (row) {
+            "The harness lab", "Allow trials", "Its budget" -> host.lab != null
+            "Remote" -> ai?.hasRemoteSettings() == true
+            "Agents' models", "Schedules" -> prefs.ai.enabled && ai?.crews?.here == true
+            "Sleep" -> prefs.ai.enabled && connection != null
+            "Python in Ai World" -> prefs.ai.enabled && WorldPython.possible
+            "Python to run" -> prefs.ai.enabled && WorldPython.possible && prefs.world.python
+            else -> ai != null && prefs.ai.enabled
+        }
+        SettingsTopic.SYNC -> {
+            // Opening the topic starts its service chooser on the configured service.
+            val service = host.sync?.prefs?.service
+            when (row) {
+                "Folder" -> service == SyncPrefs.FOLDER
+                "WebDAV" -> service == SyncPrefs.WEBDAV
+                "This device", "Status" -> service == SyncPrefs.FOLDER || service == SyncPrefs.WEBDAV ||
+                    (service != null && Cloud.of(service)?.ready == true)
+                else -> true
+            }
+        }
+        SettingsTopic.OFFLINE -> row != "High-resolution art" || host.art != null
+        SettingsTopic.LOUNGE -> row != "Install cloudflared" ||
+            (LoungeProbe.installLine(Platform.os) != null && host.lounge?.cloudflaredFound == false)
+        SettingsTopic.OPERATOR -> row != "Keep Neue running" || host.operator?.canKeepRunning == true
+        SettingsTopic.UPDATES -> row != "Setup" || host.onSetupAgain != null
+        SettingsTopic.DIAGNOSTICS -> when (row) {
+            "Diagnostics" -> host.diagnostics != null
+            "Drawing", "Memory at rest" -> desktop
+            else -> true
+        }
+        else -> true
+    }
+}
+
+/** The Studio's explicit --settings-scroll capture uses a continuous strip, including end-relative pixel offsets. */
+@Composable
+private fun StudioSettingsCapture(offset: Int, available: Set<SettingsTopic>, content: @Composable (SettingsTopic) -> Unit) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(offset) {
+        val max = snapshotFlow { scroll.maxValue }.first { it < Int.MAX_VALUE }
+        scroll.scrollTo(if (offset < 0) (max + offset).coerceAtLeast(0) else offset.coerceAtMost(max))
+    }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(NuGrid.gutter), verticalArrangement = Arrangement.spacedBy(32.dp)) {
+            available.forEachIndexed { index, topic ->
+                Column {
+                    SectionTitle(index + 1, topic.title)
+                    content(topic)
+                }
+            }
+        }
+        ScrollbarFor(scroll)
+    }
+}
+
+@Composable
+private fun SettingsControls(topic: SettingsTopic, state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
+    val prefs = neue.prefs
+    val touch = neue.touchFirst
+    when (topic) {
+        SettingsTopic.DISPLAY -> {
+            // Three looks (NEUE-UI §9, MATERIAL.md §11): Light and Dark are the theme; Material is a look, written with the
+            // theme Dark so a build from before it reads Dark, its nearest flat look.
+            // Material is offered to everyone (kai, 2026-12-09), after a release held back.
+            val lookNow = prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }
+            SettingRow("Look", "Light is the default. Dark is its exact inversion. Material is a coloured ground of slowly moving pixels between the two.") {
+                Choice.row(
+                    lookNow,
+                    listOf(NeuePreferences.LOOK_LIGHT, NeuePreferences.LOOK_DARK, NeuePreferences.LOOK_MATERIAL),
+                    { when (it) { NeuePreferences.LOOK_DARK -> "Dark"; NeuePreferences.LOOK_MATERIAL -> "Material"; else -> "Light" } },
+                    { v ->
+                        neue.update {
+                            when (v) {
+                                NeuePreferences.LOOK_MATERIAL -> it.copy(look = NeuePreferences.LOOK_MATERIAL, theme = NeueTheme.INK)
+                                NeuePreferences.LOOK_DARK -> it.copy(look = null, theme = NeueTheme.INK)
+                                else -> it.copy(look = null, theme = NeueTheme.PAPER)
+                            }
+                        }
+                    },
+                )
+            }
+            // Material's one switch (§11): kai's tuning is the design page's, never sliders here.
+            if (lookNow == NeuePreferences.LOOK_MATERIAL) SettingRow("Motion", "Material's ground drifts and answers the pointer. Off, it holds one still picture. This device only.") {
+                Toggle(prefs.materialMotion, { on -> neue.update { it.copy(materialMotion = on) } }, name = if (prefs.materialMotion) "On" else "Off")
+            }
+            // Which way the screen turns (kai, v1.3.5): also one tap in the bar's menu.
+            if (touch) SettingRow("Screen", "Portrait stands the phone up, Landscape lays it down, Auto follows how it is held. The rotation lock is respected.") {
+                Choice.row(neue.orientation, ScreenOrientation.entries, { it.label }, { o -> neue.update { it.copy(orientation = o.key) } })
+            }
+            SettingRow("Contrast", "High increases the contrast of quiet text against the ground.") {
+                Choice.row(prefs.contrast, listOf(NeuePreferences.CONTRAST_STANDARD, NeuePreferences.CONTRAST_HIGH), { if (it == NeuePreferences.CONTRAST_HIGH) "High" else "Standard" }, { v -> neue.update { it.copy(contrast = v) } })
+            }
+            SettingRow(
+                "Interface scale",
+                if (touch) "Everything, text and cards alike. For larger text alone, use Text size." else
+                    "Everything, text and cards alike. ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZOOM_IN)} and ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZOOM_OUT)} step through it from anywhere.",
+            ) {
+                // Seven steps: the one in force, the rest a press away (NEUE-UI §6.5 B).
+                Choice.menu(prefs.scale, NeuePreferences.SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { s -> neue.update { it.copy(scale = s) } }, name = "interface scale")
+            }
+            // The type alone (touch swarm, rec 26): panes, cards and targets keep their size.
+            SettingRow("Text size", "The type alone; the panes and the cards keep their size.") {
+                Choice.row(prefs.textScaleOn(touch, neue.phone), NeuePreferences.TEXT_SCALES, { "${kotlin.math.round(it * 100).toInt()}%" }, { t -> neue.update { it.copy(textScale = t) } })
+            }
+        }
+        SettingsTopic.CARD_TREATMENT -> {
+            SettingRow("Foil", if (touch) "The light on a card's face." else "The light on a card's face. It follows the pointer across the card.") {
+                Choice.row(prefs.foil, Foils.all.map { it.id }, Foils::label, { f -> neue.update { it.copy(foil = f) } })
+            }
+            // The foil follows the phone's tilt (kai, v1.3.6).
+            if (touch) SettingRow("Foil follows the tilt", "Turn the phone and the light on every card moves with it, as a real foil catches a lamp. Held still, it settles in the middle.", onToggle = { neue.update { it.copy(foilTilt = !it.foilTilt) } }) {
+                Toggle(prefs.foilTilt, { on -> neue.update { it.copy(foilTilt = on) } })
+            }
+            SettingRow("Card names", "The name printed across the top of a card, stamped in the same foil as its border. Holographic foil only.") {
+                Choice.row(prefs.foilNames, NameStyles.all, NameStyles::label, { n -> neue.update { it.copy(foilNames = n) } })
+            }
+            SettingRow("Limit marks", "A 1 or 2 in the corner of Limited and Semi-Limited cards. A Forbidden card's 0 always shows.", onToggle = { neue.update { it.copy(limitMarks = !it.limitMarks) } }) {
+                Toggle(prefs.limitMarks, { on -> neue.update { it.copy(limitMarks = on) } })
+            }
+        }
+        SettingsTopic.NAVIGATION -> {
+            SettingRow(
+                "Zen by itself",
+                "In immersive mode, idle ten seconds and the deck floats on its own. Off, zen comes only when asked for with ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.ZEN)}.",
+                onToggle = { neue.update { it.copy(autoZen = !it.autoZen) } },
+            ) {
+                Toggle(prefs.autoZen, { on -> neue.update { it.copy(autoZen = on) } })
+            }
+            // A tablet's index is always out (the strip): there is nothing to choose.
+            if (!touch) SettingRow("Index", "Folded away until the pointer reaches the window's left edge, or always out. ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_BUILDER)} to ${chord(com.kaiharimoto.mastertool.core.input.DeskAction.GO_DUEL)} reach the pages either way.") {
+                Choice.row(prefs.railPinned, listOf(false, true), { if (it) "Pinned" else "Auto-hide" }, { p -> neue.update { it.copy(railPinned = p) } })
+            }
+        }
+        SettingsTopic.POOL -> {
+            SettingRow("Pool columns", "Auto draws the pool's cards the size of the main deck's.") {
+                Choice.menu(prefs.poolColumns, listOf(0, 3, 4, 5, 6, 8), { if (it == 0) "Auto" else it.toString() }, { n -> neue.update { it.copy(poolColumns = n) } }, name = "pool columns")
+            }
+            SettingRow("Search card text", "Match the words printed on a card as well as its name. name: and text: in a search choose one.", onToggle = { host.onSearchEffects(!state.searchEffects) }) {
+                Toggle(state.searchEffects, host.onSearchEffects)
+            }
+        }
+        SettingsTopic.PICTURES -> {
+            SettingRow("Screenshot", "Picture is the deck as the builder draws it, groups and all. List is a decklist, each card once with its count and name, made to be read on a phone.") {
+                Choice.row(prefs.shotStyle, listOf(NeuePreferences.SHOT_PICTURE, NeuePreferences.SHOT_LIST), { if (it == NeuePreferences.SHOT_LIST) "List" else "Picture" }, { v -> neue.update { it.copy(shotStyle = v) } })
+            }
+        }
+        SettingsTopic.CONNECTIONS -> host.ai?.let { ConnectionsSettings(it, neue) }
+        SettingsTopic.PERMISSIONS -> host.ai?.let { PermissionSettings(it, neue) }
+        SettingsTopic.TEACHING -> host.ai?.let { TeachingSettings(it, neue) }
+        SettingsTopic.MEMORY -> host.ai?.let { MemorySettings(it, neue) }
+        SettingsTopic.RUNS -> {
+            host.ai?.let { ai ->
+                if (prefs.ai.enabled) RunSettings(ai, neue)
+                RemoteRows(ai, neue, aiOn = prefs.ai.enabled)
+            }
+            host.lab?.let { LabSection(it, prefs.lab) { label, help, toggle, control -> SettingRow(label, help, toggle, control = control) } }
+        }
+        SettingsTopic.SYNC -> host.sync?.let { SyncSection(it) { label, help, toggle, control -> SettingRow(label, help, toggle, control = control) } }
+        SettingsTopic.BACKUPS -> host.backups?.let { BackupsSection(it) }
+        SettingsTopic.OFFLINE -> OfflineSettings(state, neue, host)
+        SettingsTopic.LOUNGE -> host.lounge?.let { LoungeSection(it) { label, help, toggle, control -> SettingRow(label, help, toggle, control = control) } }
+        SettingsTopic.OPERATOR -> host.operator?.let { OperatorSection(it) { label, help, toggle, control -> SettingRow(label, help, toggle, control = control) } }
+        SettingsTopic.SITE -> host.site?.let { SiteSection(it) { label, help, toggle, control -> SettingRow(label, help, toggle, control = control) } }
+        SettingsTopic.UPDATES -> {
+            SettingRow("Version", host.updateStatus) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Words(host.version)
+                    if (host.checking) Working("Checking")
+                    Action("Check now", host.onCheckUpdates, enabled = !host.checking, reason = "Checking")
+                }
+            }
+            host.onSetupAgain?.let { again ->
+                SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.") {
+                    Action("Show again", again, goes = true)
+                }
+            }
+            SettingRow("Report an issue", "Opens a new issue on GitHub with the version and the system filled in.") {
+                Action("Report", host.onReportIssue, goes = true)
+            }
+        }
+        SettingsTopic.DIAGNOSTICS -> DiagnosticsSettings(neue, host)
+        SettingsTopic.LICENCES -> Words(
+            "Instrument Sans, Inter and JetBrains Mono, SIL Open Font License 1.1. Card images and data from YGOPRODeck. Neue Master Tool is not affiliated with Konami.",
+            Modifier.settingsRowAnchor("Licences"),
+            quiet = true,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OfflineSettings(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
+    val prefs = neue.prefs
+    val check = state.poolCheck
+    val clock = check?.let { checkedClock(it.checkedAt) }
+    val updating = state.poolProgress ?: if (state.isSyncing) PoolProgress.Asking else null
+    SettingRow("Card pool", Offline.poolLine(check, state.index.size, clock, updating)) {
+        // These rows wrap: on a phone their buttons were measured last and left with no width (the red team, 2026-10).
+        FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (updating != null) {
+                Bar("${(updating.fraction * 100).toInt()}%")
+            } else {
+                Action(
+                    if (state.checkingPool) "Checking" else "Check for updates",
+                    state::checkCardPool,
+                    enabled = !state.checkingPool,
+                    reason = "Asking YGOPRODeck",
+                )
+                Action(
+                    "Update now",
+                    { state.refreshCardPool(force = true) },
+                    // Behind, it is the one to press.
+                    primary = check is PoolCheck.Behind,
+                )
+            }
+        }
+    }
+    val art = host.art
+    if (art != null) {
+        val count = art.count
+        SettingRow(
+            "High-resolution art",
+            (if (prefs.hdArt && neue.waitingForWifi) "Waiting for Wi-Fi. " else "") +
+                "${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.",
+            onToggle = { neue.update { it.copy(hdArt = !it.hdArt) } },
+        ) {
+            FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Toggle(prefs.hdArt, { on -> neue.update { it.copy(hdArt = on) } })
+                if (count.total > 0 && !count.complete) {
+                    Bar("${count.percent}%", running = art.running)
+                }
+                if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {
+                    Action(
+                        "Download all",
+                        {
+                            if (!prefs.hdArt) neue.update { it.copy(hdArt = true) }
+                            art.downloadAll()
+                        },
+                    )
+                }
+                // A folder is a desktop's to open; Android has nothing to hand one to.
+                if (Platform.os != DesktopOs.ANDROID) {
+                    Action("Open folder", { Platform.open(art.dir) })
+                }
+            }
+        }
+    }
+    val ready = Offline.readiness(check, state.index.size, art?.count ?: ArtCount.NONE, prefs.hdArt && art != null)
+    SettingRow(
+        "Ready for offline",
+        if (ready.ready) "The card pool is current and every card's picture is on this ${if (Platform.os == DesktopOs.ANDROID) "device" else "computer"}: nothing here needs the network." else ready.words + ".",
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // The state in a word's weight (NEUE-UI §6.5): Ready in Medium, Not yet quiet.
+            if (ready.ready) Words("Ready", medium = true) else Words("Not yet", quiet = true)
+        }
+    }
+}
+
+@Composable
+private fun DiagnosticsSettings(neue: NeueState, host: SettingsHost) {
+    val prefs = neue.prefs
+    host.diagnostics?.let { d ->
+        SettingRow(
+            "Diagnostics",
+            "One file to send when something goes wrong: the app's log, a crash it caught, and two weeks of Ai's runs — " +
+                "rounds, tools, time and cost, never a word of a conversation. No decks, notes or keys.",
+        ) {
+            Action(d.working ?: "Save the file", d::save, enabled = d.working == null, reason = "Working")
+        }
+    }
+    // What draws the window (docs/PERFORMANCE.md §1): read once, before the first window, so it takes effect at the next start.
+    if (Platform.os != DesktopOs.ANDROID) {
+        SettingRow("Drawing", "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next time the app starts.") {
+            Choice.row(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } })
+        }
+        // Giving memory back at rest (docs/PERFORMANCE.md §2.2j, kai, 2026-12-09): on unless turned off here.
+        SettingRow(
+            "Memory at rest",
+            "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at the next " +
+                "key or click. Off keeps it all. This device only.",
+        ) {
+            Toggle(prefs.restGiveBack, { on -> neue.update { it.copy(restGiveBack = on) } }, name = if (prefs.restGiveBack) "On" else "Off")
+        }
+    }
+    // On a tablet or phone the folder is lent to the Files app, read only, without its keys (I.2).
+    val onDevice = Platform.os == DesktopOs.ANDROID
+    SettingRow("Data folder", if (onDevice) "In the Files app as Neue Master Tool, read only. Your keys are never in it." else host.dataDir) {
+        Action("Open", host.onOpenDataDir)
+    }
+}
+
 /** The remote's rows (O.3e), the desk's and the phone's; with the assistant off ([aiOn] false), only the ways to stop it. */
 @Composable
 private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
@@ -510,7 +591,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
     ai.phoneRemote?.let { remote ->
         val scope = rememberCoroutineScope()
         var said by remember { mutableStateOf<String?>(null) }
-        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Ai › Remote and choose Pair a phone.") {
+        SettingRow("Remote", "This phone, paired with Neue on your computer, follows ${ai.name}'s crews there, answers their questions and starts or stops them — on the same network, every yes only after you unlock the phone. On the computer, open the door in Settings › Assistant › Runs & usage › Remote and choose Pair a phone.") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val desk = remote.desk
                 val locked = remember(desk) { remote.refusal() }
@@ -548,9 +629,8 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
 }
 
 @Composable
-private fun AssistantSection(ai: AiState, neue: NeueState) {
+private fun ConnectionsSettings(ai: AiState, neue: NeueState) {
     val prefs = neue.prefs.ai
-    SectionTitle(3, "Assistant")
     // Ai's mark by its name, for flavour (1.0.63).
     if (prefs.enabled) AiName(ai.name, Nu.colors.ink, mark = 28.dp)
     SettingRow(
@@ -562,39 +642,7 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         // Off closes the remote's door too (the red team on 680dbe9c): nothing of Ai answers a phone while it is off.
         Toggle(prefs.enabled, { on -> neue.update { it.copy(ai = it.ai.copy(enabled = on)) }; if (!on) RemoteDoor.close() })
     }
-    // Ai off leaves the remote's way to stop in reach (the red team on 680dbe9c): Close the door and Unpair.
-    if (!prefs.enabled) {
-        RemoteRows(ai, neue, aiOn = false)
-        return
-    }
-    // Chessy (kai, 2026-10): who answers, her voice, and her takeover, here as Ai's question says
-    SettingRow("Who answers", "Ai, or Chessy, the cat girl who broke in. The same tools and the same care; Chessy is cute evil about it.") {
-        Choice.row(prefs.persona, AiPrefs.PERSONAS, { if (it == AiPrefs.PERSONA_CHESSY) com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME else prefs.name }, { p -> neue.update { it.copy(ai = it.ai.copy(persona = p)) } })
-    }
-    if (prefs.persona == AiPrefs.PERSONA_CHESSY) {
-        SettingRow("Cat mode", "Her full cat voice in every answer, nya and all (/catmode). Off, only her greetings and asides have it; card names, numbers and rulings never do.", onToggle = { neue.update { it.copy(ai = it.ai.copy(catMode = !it.ai.catMode)) } }) {
-            Toggle(prefs.catMode, { on -> neue.update { it.copy(ai = it.ai.copy(catMode = on)) } })
-        }
-    }
-    SettingRow("Takeover", "How Chessy broke in, played again (/takeover), and whether it plays its sound: the horn, her chime, the glitches.", onToggle = { neue.update { it.copy(ai = it.ai.copy(takeoverSound = !it.ai.takeoverSound)) } }) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Action("Play it", { ai.takeovers.start() })
-            Label("Sound")
-            Toggle(prefs.takeoverSound, { on -> neue.update { it.copy(ai = it.ai.copy(takeoverSound = on)) } })
-        }
-    }
-    if (prefs.persona == AiPrefs.PERSONA_CHESSY) {
-        SettingRow("Petting sounds", "Her meows, purrs and giggles, the toys and the chimes, when you play with her (hold her face in the chat box).", onToggle = { neue.update { it.copy(ai = it.ai.copy(petSound = !it.ai.petSound)) } }) {
-            Toggle(prefs.petSound, { on -> neue.update { it.copy(ai = it.ai.copy(petSound = on)) } })
-        }
-    }
-    var name by androidx.compose.runtime.remember(prefs.name) { androidx.compose.runtime.mutableStateOf(prefs.name) }
-    SettingRow("Name", "What it is called. Ai by default, after the Ignis of VRAINS.") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Field(name, { name = it.take(AiPrefs.MAX_NAME) }, Modifier.width(220.dp), placeholder = "Ai", onSubmit = { if (name.isNotBlank()) ai.rename(name) })
-            if (name.trim() != prefs.name && name.isNotBlank()) Action("Rename", { ai.rename(name) })
-        }
-    }
+    if (!prefs.enabled) return
     val connection = prefs.connection
     val provider = Providers.byId(connection?.provider)
     SettingRow(
@@ -632,44 +680,11 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
             { r -> neue.update { it.copy(ai = it.ai.copy(showReasoning = r)) } },
         )
     }
-    // Seminars (kai, 2026-12): the desk records them; their language, the speech model, and whether the sound is kept.
-    if (ai.h.seminars.canRecord) SeminarSettings(ai, neue)
-    // What Ai may do on its own, by tier (H.4, `ToolTiers`): reading the app always; the rest the person's choice alone.
-    fun policyWords(p: String) = when (p) { TierPrefs.ASK -> "Ask me first"; TierPrefs.OFF -> "Off"; else -> "Allow" }
-    val named = connection?.let { c -> c.label.ifBlank { provider?.label ?: c.provider } }.orEmpty()
-    // A connection's limit is said beside the tier it lowers, so the row never claims more than the connection may do.
-    fun capNote(tier: ToolTier): String =
-        if (ToolTiers.capped(tier, prefs)) " On $named, at most: ${policyWords(ToolTiers.policy(tier, prefs))}." else ""
-    SettingRow("Changes", "Changing your decks, webs, notes, settings and the table. Every change can be undone; Ask me first waits for your OK in the chat each time, and Off leaves ${ai.name} reading only." + capNote(ToolTier.WRITE)) {
-        Choice.row(prefs.tiers.write, TierPrefs.POLICIES, ::policyWords, { v -> neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(write = v))) } })
+    SettingRow("Chat settings", "Choose the model, context window, voice and fact-checking for the assistant.") {
+        Action("Open", { ai.quickOpen = true }, opens = true)
     }
-    SettingRow("Deleting", "Deleting a deck, a web, a deck from a web, or an app of Ai World: it cannot be undone. Ask me first is recommended." + capNote(ToolTier.DESTRUCTIVE)) {
-        val now = ToolTiers.chosen(ToolTier.DESTRUCTIVE, prefs)
-        Choice.row(now, listOf(TierPrefs.ASK, TierPrefs.ALLOW, TierPrefs.OFF), ::policyWords, { v ->
-            neue.update { it.copy(ai = it.ai.copy(alwaysAllow = v == TierPrefs.ALLOW, tiers = it.ai.tiers.copy(destructive = if (v == TierPrefs.OFF) TierPrefs.OFF else TierPrefs.ASK))) }
-        })
-    }
-    SettingRow("Outside the app", "Reaching the web, YGOPRODeck, Yugipedia and Gemini (searches, rulings, the field, videos), and running Python in Ai World, which can reach the network. Off keeps ${ai.name} to the app and what it knows." + capNote(ToolTier.OUTWARD)) {
-        Choice.row(prefs.tiers.outward, TierPrefs.POLICIES, ::policyWords, { v -> neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(outward = v))) } })
-    }
-    // The connection's own ceiling (H.4): it only ever lowers the rows above, for this connection's model alone.
     if (connection != null) {
-        fun ceilingWords(p: String) = when (p) {
-            TierCeiling.ASK_FIRST -> "Ask me first"
-            TierCeiling.NO_WEB -> "No web"
-            TierCeiling.READ_ONLY -> "Read only"
-            else -> "No limit"
-        }
-        SettingRow(
-            "Limit on $named",
-            "The most ${ai.name} may do while this connection answers you, whatever the rows above say — for a model you trust less, " +
-                "such as one on your own machine. It never switches itself to a connection with less of a limit.",
-        ) {
-            Choice.row(connection.ceiling.preset.orEmpty(), TierCeiling.PRESETS.keys.toList(), ::ceilingWords, { v ->
-                val ceiling = TierCeiling.PRESETS.getValue(v)
-                neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(ceiling = ceiling) else c })) }
-            })
-        }
+        val named = connection.label.ifBlank { provider?.label ?: connection.provider }
         // Anthropic's advisor (O.3b): a stronger model the answering one may consult, on a pair Anthropic accepts.
         val advisors = Advisor.choices(connection.provider, connection.model) { m -> Prices.of(connection, m) != null }
         if (advisors.isNotEmpty()) {
@@ -682,6 +697,108 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                     neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(advisor = v) else c })) }
                 })
             }
+        }
+    }
+}
+
+@Composable
+private fun TeachingSettings(ai: AiState, neue: NeueState) {
+    val prefs = neue.prefs.ai
+    // Chessy (kai, 2026-10): who answers, her voice, and her takeover, here as Ai's question says
+    SettingRow("Who answers", "Ai, or Chessy, the cat girl who broke in. The same tools and the same care; Chessy is cute evil about it.") {
+        Choice.row(prefs.persona, AiPrefs.PERSONAS, { if (it == AiPrefs.PERSONA_CHESSY) com.kaiharimoto.mastertool.core.ai.chessy.CHESSY_NAME else prefs.name }, { p -> neue.update { it.copy(ai = it.ai.copy(persona = p)) } })
+    }
+    if (prefs.persona == AiPrefs.PERSONA_CHESSY) {
+        SettingRow("Cat mode", "Her full cat voice in every answer, nya and all (/catmode). Off, only her greetings and asides have it; card names, numbers and rulings never do.", onToggle = { neue.update { it.copy(ai = it.ai.copy(catMode = !it.ai.catMode)) } }) {
+            Toggle(prefs.catMode, { on -> neue.update { it.copy(ai = it.ai.copy(catMode = on)) } })
+        }
+    }
+    SettingRow("Takeover", "How Chessy broke in, played again (/takeover), and whether it plays its sound: the horn, her chime, the glitches.", onToggle = { neue.update { it.copy(ai = it.ai.copy(takeoverSound = !it.ai.takeoverSound)) } }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Action("Play it", { ai.takeovers.start() })
+            Label("Sound")
+            Toggle(prefs.takeoverSound, { on -> neue.update { it.copy(ai = it.ai.copy(takeoverSound = on)) } })
+        }
+    }
+    if (prefs.persona == AiPrefs.PERSONA_CHESSY) {
+        SettingRow("Petting sounds", "Her meows, purrs and giggles, the toys and the chimes, when you play with her (hold her face in the chat box).", onToggle = { neue.update { it.copy(ai = it.ai.copy(petSound = !it.ai.petSound)) } }) {
+            Toggle(prefs.petSound, { on -> neue.update { it.copy(ai = it.ai.copy(petSound = on)) } })
+        }
+    }
+    var name by androidx.compose.runtime.remember(prefs.name) { androidx.compose.runtime.mutableStateOf(prefs.name) }
+    SettingRow("Name", "What it is called. Ai by default, after the Ignis of VRAINS.") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Field(name, { name = it.take(AiPrefs.MAX_NAME) }, Modifier.width(220.dp), placeholder = "Ai", onSubmit = { if (name.isNotBlank()) ai.rename(name) })
+            if (name.trim() != prefs.name && name.isNotBlank()) Action("Rename", { ai.rename(name) })
+        }
+    }
+    // Seminars (kai, 2026-12): the desk records them; their language, the speech model, and whether the sound is kept.
+    if (ai.h.seminars.canRecord) SeminarSettings(ai, neue)
+}
+
+@Composable
+private fun PermissionSettings(ai: AiState, neue: NeueState) {
+    val prefs = neue.prefs.ai
+    val connection = prefs.connection
+    val named = connection?.let { c -> c.label.ifBlank { Providers.byId(c.provider)?.label ?: c.provider } }.orEmpty()
+    if (connection != null) {
+        fun ceilingWords(preset: String) = when (preset) {
+            TierCeiling.NO_LIMIT -> "No limit"
+            TierCeiling.ASK_FIRST -> "Ask me first"
+            TierCeiling.NO_WEB -> "No web"
+            TierCeiling.READ_ONLY -> "Read only"
+            else -> "Custom"
+        }
+        SettingRow("Limit on $named", "This connection can apply a stricter permission.") {
+            Choice.menu(connection.ceiling.preset.orEmpty(), TierCeiling.PRESETS.keys.toList(), ::ceilingWords, { v ->
+                val ceiling = TierCeiling.PRESETS.getValue(v)
+                neue.update { it.copy(ai = it.ai.copy(connections = it.ai.connections.map { c -> if (c.id == connection.id) c.copy(ceiling = ceiling) else c })) }
+            }, name = "connection limit")
+        }
+    }
+    SectionTitle(null, "Default permissions", Modifier.padding(top = NuGrid.line))
+    PermissionRow("Changes", "Edit decks, groups, notes and settings.", ToolTier.WRITE, prefs, named) { v ->
+        neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(write = v))) }
+    }
+    PermissionRow("Deleting", "Delete a deck, web or Ai World app. Deletion is permanent.", ToolTier.DESTRUCTIVE, prefs, named) { v ->
+        neue.update { it.copy(ai = it.ai.copy(alwaysAllow = v == TierPrefs.ALLOW, tiers = it.ai.tiers.copy(destructive = if (v == TierPrefs.OFF) TierPrefs.OFF else TierPrefs.ASK))) }
+    }
+    PermissionRow("Outside the app", "Reach the web and external services, including Python in Ai World.", ToolTier.OUTWARD, prefs, named) { v ->
+        neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(outward = v))) }
+    }
+}
+
+private fun policyWords(policy: String) = when (policy) {
+    TierPrefs.ALLOW -> "Allow"
+    TierPrefs.ASK -> "Ask me first"
+    else -> "Off"
+}
+
+@Composable
+private fun PermissionRow(label: String, help: String, tier: ToolTier, prefs: AiPrefs, connectionName: String, change: (String) -> Unit) {
+    val chosen = ToolTiers.chosen(tier, prefs)
+    val effective = ToolTiers.policy(tier, prefs)
+    val note = if (effective != chosen && connectionName.isNotEmpty()) "With $connectionName · ${policyWords(effective)}" else null
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = LocalPhone.current || maxWidth < 600.dp
+        SettingRow(label, help, detail = note) {
+            if (compact) Choice.menu(chosen, TierPrefs.POLICIES, ::policyWords, change, name = label)
+            else Choice.row(chosen, TierPrefs.POLICIES, ::policyWords, change)
+        }
+    }
+}
+
+@Composable
+private fun MemorySettings(ai: AiState, neue: NeueState) {
+    val prefs = neue.prefs.ai
+    SettingRow("What it knows", "Its voice, what it has learned about you, its own notes, and notes on your decks and webs: markdown files you can read and edit.") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action("Open", { ai.memoryOpen = "USER.md" })
+            Action("Voice", { ai.memoryOpen = Persona.FILE })
+            if (Platform.os != DesktopOs.ANDROID) {
+                Action("Open folder", { ai.files.root.mkdirs(); Platform.open(ai.files.root) })
+            }
+            Action("Forget everything", { ai.forgetAsked = true })
         }
     }
     // A deck's brain (Phase W): the person's switches, never Ai's (`AiSettings.INTERNAL`).
@@ -716,6 +833,11 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
         }
         if (prefs.heavySwarm) SwarmRows(ai)
     }
+}
+
+@Composable
+private fun RunSettings(ai: AiState, neue: NeueState) {
+    val prefs = neue.prefs.ai
     SettingRow("Test scores", "How ${ai.name} scores on questions with known answers — odds, rulings, decklists, card facts and duel puzzles — and on planted mistakes for the fact-checker, all graded by the app, each with a verdict and what a run costs.") {
         Action("Open", { ai.trustOpen = true }, goes = true)
     }
@@ -726,7 +848,6 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
     SettingRow("Usage", "What ${ai.name}'s runs used on this device, by connection: an API's dollars at list prices, and a plan's use as the app counted it — an estimate, since the plan's own meter cannot be read yet.") {
         Column { usage.forEach { Words(it.trim()) } }
     }
-    RemoteRows(ai, neue, aiOn = true)
     // Agents' models (O.3c): the panel's by default; a preset is the person's choice, resolved when a run starts.
     if (ai.crews.here) {
         SettingRow("Agents' models", "Which model ${ai.name}'s agents run on — scouts, workers and advisors, each on any connection you have set up. Same as the panel is the default; a preset names the newest of a family, read from your provider when a run starts, so its price can change when a new model appears. Your own sets each kind of agent by hand. The start dialog shows what each comes to.") {
@@ -806,16 +927,6 @@ private fun AssistantSection(ai: AiState, neue: NeueState) {
                     }
                 }
             }
-        }
-    }
-    SettingRow("What it knows", "Its voice, what it has learned about you, its own notes, and notes on your decks and webs: markdown files you can read and edit.") {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action("Open", { ai.memoryOpen = "USER.md" })
-            Action("Voice", { ai.memoryOpen = Persona.FILE })
-            if (Platform.os != DesktopOs.ANDROID) {
-                Action("Open folder", { ai.files.root.mkdirs(); Platform.open(ai.files.root) })
-            }
-            Action("Forget everything", { ai.forgetAsked = true })
         }
     }
     WorldSettings(neue)
@@ -978,9 +1089,15 @@ private fun SwarmRows(ai: AiState) {
  * is never cut: it says what to type, click or paste, and a cut line hid the end of an instruction (slice 9, The Lounge).
  */
 @Composable
-private fun SettingRow(label: String, help: String, onToggle: (() -> Unit)? = null, control: @Composable () -> Unit) {
+private fun SettingRow(
+    label: String,
+    help: String,
+    onToggle: (() -> Unit)? = null,
+    detail: String? = null,
+    control: @Composable () -> Unit,
+) {
     val whole = onToggle != null && LocalTouchFirst.current
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().settingsRowAnchor(label)) {
     // Narrow (a phone, v1.3.5), the label and its help stand over the control rather than
     // in a 260 column beside it, which left the control a sliver.
     val stacked = maxWidth < 600.dp
@@ -993,6 +1110,7 @@ private fun SettingRow(label: String, help: String, onToggle: (() -> Unit)? = nu
             Column {
                 Words(label)
                 Words(help, quiet = true)
+                if (detail != null) Words(detail, medium = true)
             }
             Box(Modifier.fillMaxWidth()) { control() }
         }
@@ -1007,6 +1125,7 @@ private fun SettingRow(label: String, help: String, onToggle: (() -> Unit)? = nu
             Column(Modifier.width(NuGrid.span(3))) {
                 Words(label)
                 Words(help, quiet = true)
+                if (detail != null) Words(detail, medium = true)
             }
             Box(Modifier.weight(1f)) { control() }
         }

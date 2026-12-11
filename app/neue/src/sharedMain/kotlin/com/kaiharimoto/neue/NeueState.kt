@@ -369,6 +369,9 @@ class NeueState(
      *  the end); null in the app. */
     var studioSettingsScroll: Int? = null
 
+    /** Set while Settings has a search or topic to return to. Cleared when the page leaves composition. */
+    var settingsBack: (() -> Unit)? = null
+
     /** Which way round the window is: on a phone, which builder is drawn. */
     var posture by mutableStateOf(Posture.WIDE)
 

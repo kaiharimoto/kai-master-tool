@@ -19,6 +19,7 @@ enum class Unwind {
     UPDATE_DIALOG,
     OVERLAY,
     TOP,
+    SETTINGS_NAVIGATION,
     COVER_PICKER,
     GOAL,
     DRAFT,
@@ -49,17 +50,18 @@ data class BackFlags(
     val selection: Boolean = false,
     val immersive: Boolean = false,
     val offBuilder: Boolean = false,
+    val settingsNavigation: Boolean = false,
 )
 
 object BackChain {
 
     private val ESC = listOf(
-        Unwind.UPDATE_DIALOG, Unwind.OVERLAY, Unwind.TOP, Unwind.COVER_PICKER, Unwind.GOAL, Unwind.DRAFT,
+        Unwind.UPDATE_DIALOG, Unwind.OVERLAY, Unwind.TOP, Unwind.SETTINGS_NAVIGATION, Unwind.COVER_PICKER, Unwind.GOAL, Unwind.DRAFT,
         Unwind.FOCUS, Unwind.SIDING, Unwind.PALETTES, Unwind.ISOLATION, Unwind.SELECTION, Unwind.IMMERSIVE,
     )
 
     private val BACK = listOf(
-        Unwind.UPDATE_DIALOG, Unwind.OVERLAY, Unwind.TOP, Unwind.COVER_PICKER, Unwind.GOAL, Unwind.DRAFT,
+        Unwind.UPDATE_DIALOG, Unwind.OVERLAY, Unwind.TOP, Unwind.SETTINGS_NAVIGATION, Unwind.COVER_PICKER, Unwind.GOAL, Unwind.DRAFT,
         Unwind.SIDING, Unwind.PALETTES, Unwind.IMMERSIVE, Unwind.TO_BUILDER,
     )
 
@@ -73,6 +75,7 @@ object BackChain {
         Unwind.UPDATE_DIALOG -> updateDialog
         Unwind.OVERLAY -> overlay
         Unwind.TOP -> top
+        Unwind.SETTINGS_NAVIGATION -> settingsNavigation
         Unwind.COVER_PICKER -> coverPicker
         Unwind.GOAL -> goal
         Unwind.DRAFT -> draft
