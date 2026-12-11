@@ -73,7 +73,7 @@ fun CrewStartDialog(ai: AiState) {
     )
     val unrouted = routes.orEmpty().entries.firstOrNull { it.value is Routes.Resolved.Not }
     val why = when {
-        !ai.crews.here -> "Crews run on the desktop app."
+        !ai.crews.here -> "Swarms run on the desktop app."
         connection == null -> "Set up a connection first."
         ai.running -> "Wait for the answer under way."
         unrouted != null -> "The ${unrouted.key}s' model: " + (unrouted.value as Routes.Resolved.Not).why
@@ -88,14 +88,14 @@ fun CrewStartDialog(ai: AiState) {
         ai.crewProposal = null
     }
     NuDialog(
-        title = if (p != null) "${ai.name} proposes a crew" else "Start a crew",
+        title = if (p != null) "${ai.name} proposes a swarm" else "Start a swarm",
         onDismiss = close,
         width = 560.dp,
         description = "${ai.name} works on it with agents of its own, at once. What they may do and spend is yours, set here; " +
             "they never go past your settings in Settings › Ai.",
         footer = {
             Action("Cancel", close)
-            Action("Start the crew", {
+            Action("Start the swarm", {
                 val profile = read.profile
                 if (profile != null) {
                     close()
@@ -183,7 +183,7 @@ fun CrewStartDialog(ai: AiState) {
                 Words(
                     quiet = true,
                     text = if (insideOnly) {
-                        "No web, no rulings or community lists, no course pages, no provider's own search, for the crew and every " +
+                        "No web, no rulings or community lists, no course pages, no provider's own search, for the swarm and every " +
                             "agent. What it writes from your own words and the app's stays an inside write: kept by the review, never " +
                             "waiting on your Keep for an outside source."
                     } else {
@@ -201,7 +201,7 @@ fun CrewStartDialog(ai: AiState) {
                     when (effects) {
                         TierPrefs.ALLOW -> "It may ask for up to that many cards' effects without asking you first" +
                             (effectCards.toIntOrNull()?.takeIf { it > 0 }?.let { n -> " — " + effectsCost(ai, n) } ?: "") +
-                            ". The crew asks; the writing starts when you open Effects, and is spent there, not from the crew's budget. " +
+                            ". The swarm asks; the writing starts when you open Effects, and is spent there, not from the swarm's budget. " +
                             "What is written for its ask is Ai's script until you play it: a line checked through one says so, never \"checked\"."
                         TierPrefs.OFF -> "It writes no card effects: it says in its report which would help."
                         else -> "It asks in the Questions tray before any card's effects are written, with what it would cost."

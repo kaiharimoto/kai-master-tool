@@ -60,7 +60,19 @@ class BackChainTest {
         assertNull(BackChain.esc(BackFlags(offBuilder = true)))
     }
 
+    @Test
+    fun aSettingsResultReturnsToSearchAfterClosingItsOverlays() {
+        val result = BackFlags(settingsNavigation = true, offBuilder = true)
+        for (next in listOf(BackChain::esc, BackChain::back)) {
+            assertEquals(Unwind.OVERLAY, next(result.copy(overlay = true)))
+            assertEquals(Unwind.TOP, next(result.copy(top = true)))
+            assertEquals(Unwind.SETTINGS_NAVIGATION, next(result))
+        }
+        assertEquals(Unwind.TO_BUILDER, BackChain.back(result.copy(settingsNavigation = false)))
+    }
+
     private fun BackFlags.without(step: Unwind) = when (step) {
+        Unwind.SETTINGS_NAVIGATION -> copy(settingsNavigation = false)
         Unwind.UPDATE_DIALOG -> copy(updateDialog = false)
         Unwind.OVERLAY -> copy(overlay = false)
         Unwind.TOP -> copy(top = false)

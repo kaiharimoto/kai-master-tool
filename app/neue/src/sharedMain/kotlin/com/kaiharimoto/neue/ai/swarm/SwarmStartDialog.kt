@@ -66,7 +66,7 @@ fun SwarmStartDialog(h: NeueHolders) {
     ) {
         // Board `04-dialog`: a form; each order a part, its connections words that stay on while on (§6.5 A).
         Form {
-            Words("Each unit is a crew of one agent working on this deck's playbook: ${profile.budget.words} a unit, writing drafts only, never deleting, never asking you.")
+            Words("Each unit is a swarm of one agent working on this deck's playbook: ${profile.budget.words} a unit, writing drafts only, never deleting, never asking you.")
             Column {
                 Order(ai, "Decides", "The planner and the advisor who keeps or undoes each draft, in this order: the next is asked when one runs out.", decides) { decides = it }
                 if (decideSteps.isNotEmpty() && StartOrders.oneMaker(decideSteps, connections)) Words(StartOrders.ONE_MAKER)

@@ -258,7 +258,7 @@ class Labs(
     fun busyNow(): String? = when {
         ai.running -> "Ai is answering in the panel"
         ai.evalJob?.isActive == true -> "Test scores are running"
-        ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a crew is at work"
+        ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a swarm is at work"
         ai.crews.jobsAlive.isNotEmpty() -> "one of the app's own jobs (a sleep, a study, an exam) is running"
         else -> null
     }

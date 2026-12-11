@@ -83,6 +83,7 @@ import com.kaiharimoto.neue.art.ArtCropDialog
 import com.kaiharimoto.neue.art.LocalArt
 import com.kaiharimoto.neue.art.LocalCustomArt
 import com.kaiharimoto.neue.builder.BuilderBar
+import com.kaiharimoto.neue.builder.BuilderGroupsAndCard
 import com.kaiharimoto.neue.builder.BuilderPage
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.builder.CardViewer
@@ -268,6 +269,7 @@ private fun Shell(h: NeueHolders) {
 private fun ShellIn(h: NeueHolders) {
     val neue = h.neue
     val state = h.builder
+    val builderGroups: @Composable (Modifier) -> Unit = { modifier -> BuilderGroupsAndCard(state, neue, modifier) }
     val c = Nu.colors
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -447,7 +449,7 @@ private fun ShellIn(h: NeueHolders) {
                                         if (neue.prefs.ai.enabled) h.ai.carryLearning(from, to)
                                         h.carryMeasurements(from, to)
                                     })
-                                    Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false) })
+                                    Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false, builderGroups = builderGroups) })
                                     Page.SIDING -> SidingPage(h.webs, state, neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
                                     Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, onOpenDeck = h::openDeck)
                                     Page.PREP -> PrepPage(h.prep, h.webs, state, neue, h.decksReload, { day -> h.legalityRules(neue.prefs.copy(legalAsOf = day), state.format) }, rememberMistakes(h))
@@ -536,7 +538,7 @@ private fun ShellIn(h: NeueHolders) {
                 h.drag.held?.let { held -> CarriedCard(h.drag, held, carry, state.format, neue.prefs.foil, state.marks) }
 
                 // Ai on a phone: the whole screen, over the page and under its dialogs (1.0.43).
-                if (neue.aiSheet) AiPanel(h, Modifier.fillMaxSize(), phone = true)
+                if (neue.aiSheet) AiPanel(h, Modifier.fillMaxSize(), phone = true, builderGroups = if (neue.page == Page.BUILDER) builderGroups else null)
                 // The setup offered on opening (1.0.69): under Ai's own setup, which its Ai step can open.
                 if (neue.starting) StartScreen(h, Modifier.fillMaxSize())
                 // Ai's first setup takes the whole window, bars and all (1.0.45).

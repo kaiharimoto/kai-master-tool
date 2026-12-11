@@ -224,7 +224,7 @@ class Crews(private val ai: AiState) {
                     if (synchronized(engines) { c in engines }) return@forEach
                     DiagnosticLog.event("crew $c taken up again at launch")
                     restore(c)
-                    ai.h.operator.tell(OperatorInbox.NOTICE, "crew $c was taken up again at launch (it was working when the app closed)", listOf("crew:$c"))
+                    ai.h.operator.tell(OperatorInbox.NOTICE, "swarm $c was taken up again at launch (it was working when the app closed)", listOf("crew:$c"))
                 }
             }
         }
@@ -245,11 +245,11 @@ class Crews(private val ai: AiState) {
      * connection is gone it stays stopped and says why — under the person's tiers as they are now. Why not, or null.
      */
     suspend fun resume(conversation: String, task: String): String? {
-        val engine = synchronized(engines) { engines[conversation] } ?: return "That crew is not open."
-        val v = engine.snapshot().task(task) ?: return "There is no task $task in this crew."
+        val engine = synchronized(engines) { engines[conversation] } ?: return "That swarm is not open."
+        val v = engine.snapshot().task(task) ?: return "There is no task $task in this swarm."
         val id = v.lane.substringAfter(':', "")
         val connection = ai.prefs.connections.firstOrNull { it.id == id }
-            ?: return "$task began on a connection that is gone: it stays stopped. Start a new crew to do the work again."
+            ?: return "$task began on a connection that is gone: it stays stopped. Start a new swarm to do the work again."
         // Its transcript must be read whole, or it would start again from its brief and run its calls again: refused, for good.
         if (v.state == TaskState.STOPPED && v.resumable && withContext(files) { readTranscript(transcriptOf(conversation, task)) } == null) {
             engine.unresumable(task, "Its transcript could not be read: start it again as a new task.")
@@ -308,7 +308,7 @@ class Crews(private val ai: AiState) {
             planNow = { null },
             ask = { q ->
                 asking {
-                    withContext(Dispatchers.Main) { ai.ask(Confirm("Go on with the crew?", q + "\n\nWhat a run used is never refunded.", action = BUDGET_ACTION)) }
+                    withContext(Dispatchers.Main) { ai.ask(Confirm("Go on with the swarm?", q + "\n\nWhat a run used is never refunded.", action = BUDGET_ACTION)) }
                 }
             },
             profile = profile,
@@ -522,10 +522,10 @@ class Crews(private val ai: AiState) {
             throw c
         }
         thrown?.let { throw it }
-        if (v.state == TaskState.CANCELLED || v.state == TaskState.STOPPED) throw kotlinx.coroutines.CancellationException("The study was stopped from its crew.")
+        if (v.state == TaskState.CANCELLED || v.state == TaskState.STOPPED) throw kotlinx.coroutines.CancellationException("The study was stopped from its swarm.")
         // Ended by the crew itself (stalled, its budget, its limits): said, never read as a study that ran.
-        if (v.state == TaskState.FAILED) error("The study's crew ended it: ${v.why.ifBlank { "it failed" }}")
-        if (v.state != TaskState.DONE) error("The study's crew task ended as ${v.state.name.lowercase()}.")
+        if (v.state == TaskState.FAILED) error("The study's swarm ended it: ${v.why.ifBlank { "it failed" }}")
+        if (v.state != TaskState.DONE) error("The study's swarm task ended as ${v.state.name.lowercase()}.")
         return null
     }
 
@@ -720,7 +720,7 @@ class Crews(private val ai: AiState) {
         if (!ending || crewTold) return crewTold
         DiagnosticLog.event(CrewEnds.crewLine(conversation, s))
         ai.h.operator.tell(OperatorInbox.CREW_ENDED, CrewEnds.crewLine(conversation, s), listOf("crew:$conversation"))
-        CrewEnds.stopped(s)?.let { why -> ai.h.neue.note = com.kaiharimoto.neue.Note("The crew stopped: $why") }
+        CrewEnds.stopped(s)?.let { why -> ai.h.neue.note = com.kaiharimoto.neue.Note("The swarm stopped: $why") }
         return true
     }
 

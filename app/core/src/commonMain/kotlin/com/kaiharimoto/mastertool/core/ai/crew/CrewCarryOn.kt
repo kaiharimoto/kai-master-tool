@@ -71,7 +71,7 @@ object CrewCarryOn {
         val next = Memo(memo.cues + 1, unchanged, maxOf(memo.changes, changes))
         val todo = open.take(3).joinToString("; ")
         val words = when {
-            outOfSteps -> "You ran out of rounds mid-work and the crew's budget is not spent: carry on where you were." +
+            outOfSteps -> "You ran out of rounds mid-work and the swarm's budget is not spent: carry on where you were." +
                 if (open.isNotEmpty()) " Still open: $todo." else ""
             else -> "Not done yet — still open: $todo. Carry on, and mark each part [x] in your plan (todo_write) once it is done."
         }

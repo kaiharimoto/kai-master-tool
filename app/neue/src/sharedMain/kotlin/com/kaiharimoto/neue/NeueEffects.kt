@@ -90,7 +90,7 @@ fun NeueEffects(h: NeueHolders) {
                 addAll(DiagnosticLog.doingNow())
                 if (neue.prefs.ai.enabled) {
                     h.ai.crews.shown.toMap().filterValues { it.active.isNotEmpty() }.forEach { (c, s) ->
-                        add("crew $c: " + s.active.joinToString { t -> "${t.id} (${t.role}) ${t.state.word}" })
+                        add("swarm $c: " + s.active.joinToString { t -> "${t.id} (${t.role}) ${t.state.word}" })
                     }
                     if (h.ai.running) add("Ai is answering in the panel")
                 }

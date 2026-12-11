@@ -19,6 +19,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
@@ -245,8 +247,25 @@ class AiState(internal val h: NeueHolders) {
     /** "Forget everything" waiting on its confirmation. */
     var forgetAsked by mutableStateOf(false)
 
-    /** The list of past conversations is open. */
+    /** This window’s tools and conversation directory, including its place when Groups covers the dock. */
+    internal val directory = AiDirectoryState()
     var historyOpen by mutableStateOf(false)
+    var moreBack by mutableStateOf<(() -> Unit)?>(null)
+        internal set
+
+    internal fun openDirectory() {
+        if (!historyOpen) directory.reset()
+        historyOpen = true
+    }
+
+    internal fun leaveDirectory() {
+        historyOpen = false
+        if (!wizardOpen && !demoOpen) focusTick++
+    }
+
+    internal fun backFromDirectory() {
+        if (directory.previewId != null) directory.previewId = null else leaveDirectory()
+    }
 
     /** Bumped when a conversation is deleted, so the open list reads its files again (the red team, 2026-10). */
     var sessionsRevision by mutableStateOf(0)
@@ -258,8 +277,13 @@ class AiState(internal val h: NeueHolders) {
     /** The last [focusTick] a composer took focus for (plain, read only when one is drawn). */
     var focusTaken = 0
 
-    /** The composer's draft, kept while the panel is closed. */
-    var draft by mutableStateOf("")
+    /** The draft and its selection survive a visit to Groups or More. External inserts place the caret at the end. */
+    internal var composerField by mutableStateOf(TextFieldValue())
+    var draft: String
+        get() = composerField.text
+        set(value) {
+            if (value != composerField.text) composerField = TextFieldValue(value, TextRange(value.length))
+        }
 
     /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */
     var queued by mutableStateOf<List<QueuedMessage>>(emptyList())
@@ -417,11 +441,12 @@ class AiState(internal val h: NeueHolders) {
 
     // ---- the panel ------------------------------------------------------------
 
-    fun toggle() = setOpen(!prefs.panelOpen)
+    fun toggle() = setOpen(!h.neue.aiPanelVisible)
 
     fun setOpen(open: Boolean) {
         h.neue.update { it.copy(ai = it.ai.copy(panelOpen = open)) }
         if (open) {
+            h.neue.showBuilderAiGroups(false)
             if (!configured) openWizard()
             focusTick++
         }
@@ -723,7 +748,7 @@ class AiState(internal val h: NeueHolders) {
         // Nothing from outside the app (IMPROVEMENTS #74): said so the root plans for it; the host and the engine hold it.
         val inside = if (profile.sanitised().insideOnly) " It reads nothing from outside the app: no web, rulings, community lists, course pages or provider search; work from the app and the person's words." else ""
         send(
-            brief.trim() + "\n\n(A crew run $asker, under '${profile.name}' with a budget of ${profile.budget.words}. It may change $may; " +
+            brief.trim() + "\n\n(A swarm run $asker, under '${profile.name}' with a budget of ${profile.budget.words}. It may change $may; " +
                 "your writes and your agents' are kept for the person's review (Keep or Undo), and one made after reading outside the app waits for a Keep.$inside " +
                 "Split the work among agents with agent_spawn where parts can go at once, join their reports, and answer.$plan)",
             // Claude's brief is Claude's words, never the person's (REDTEAM X1): never evidence, never learned as theirs.
@@ -785,6 +810,7 @@ class AiState(internal val h: NeueHolders) {
 
     /** A new conversation, with the memory as it stands now. */
     fun newChat(mode: String = AiSession.MODE_CHAT) {
+        h.neue.showBuilderAiGroups(false)
         stop(keepProfiledCrew = true)
         settleTuning()
         todos = emptyList()
@@ -910,6 +936,7 @@ class AiState(internal val h: NeueHolders) {
 
     fun open(id: String) {
         if (running) return
+        h.neue.showBuilderAiGroups(false)
         // Another conversation opened: the agents of the one left stop (O.1's review: they read the new one's scope).
         // A crew under a profile works on (REDTEAM R1): its agents are headless (O.4b) and its end is said in the tray.
         if (session?.id != id && crews.profileOf(session?.id) == null) crews.stop(session?.id)

@@ -214,9 +214,9 @@ class RemoteTest {
     @Test
     fun thePromptSaysWhatTheYesIsFor() {
         assertEquals("Allow Ai to write to Labrynth?", RemoteMessages.words(RemoteMessage.Answer("s", "q", RemoteMessages.YES), asked = "Allow Ai to write to Labrynth"))
-        assertEquals("Start a crew under 'study' for 45 minutes: read the field?", RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45)))
+        assertEquals("Start a swarm under 'study' for 45 minutes: read the field?", RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45)))
         assertEquals(
-            "Start a crew under 'study' for 45 minutes, reading nothing from outside the app: read the field?",
+            "Start a swarm under 'study' for 45 minutes, reading nothing from outside the app: read the field?",
             RemoteMessages.words(RemoteMessage.Start("study", "read the field", 45, insideOnly = true)),
         )
         assertNull(RemoteMessages.words(RemoteMessage.Stop("s")))

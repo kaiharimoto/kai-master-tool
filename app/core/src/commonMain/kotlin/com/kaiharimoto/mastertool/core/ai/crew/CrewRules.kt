@@ -27,10 +27,10 @@ object CrewRules {
      */
     fun refusal(crew: CrewSnapshot, parent: String, parentRole: AgentRole?, role: AgentRole?, bounds: CrewBounds): String? = when {
         role == null -> "There is no such role. agent_roles lists them."
-        parent != CrewEntry.ROOT && crew.task(parent) == null -> "There is no task $parent in this crew."
+        parent != CrewEntry.ROOT && crew.task(parent) == null -> "There is no task $parent in this swarm."
         parentRole != null && role.name !in parentRole.spawns ->
             "A ${parentRole.name} may not start agents of its own${if (parentRole.spawns.isEmpty()) "" else " other than ${parentRole.spawns.joinToString()}"}."
-        crew.depth(parent) + 1 > bounds.depth -> "That would be ${crew.depth(parent) + 1} agents deep; a crew goes at most ${bounds.depth}."
+        crew.depth(parent) + 1 > bounds.depth -> "That would be ${crew.depth(parent) + 1} agents deep; a swarm goes at most ${bounds.depth}."
         crew.active.size >= bounds.tasks -> "${crew.active.size} agents are working, the most at once. Wait for their reports (agent_wait) and work with them."
         crew.tasks.size >= bounds.lifetime -> "This conversation has started ${crew.tasks.size} agents, its most. Start a new conversation for more."
         else -> null

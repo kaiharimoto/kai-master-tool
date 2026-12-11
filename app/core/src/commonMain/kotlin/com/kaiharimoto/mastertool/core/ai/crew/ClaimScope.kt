@@ -59,7 +59,7 @@ object ClaimScope {
     /** What under a crew stays the person's whole (the red team): undo and redo, and the app's actions, which move cards too. */
     val PERSONS_UNDER_A_CREW: Set<String> = setOf("undo", "run_action")
 
-    const val PROPOSE = "Under a crew a change to a deck's cards is the person's: propose it with deck_propose, and say it in your report. " +
+    const val PROPOSE = "Under a swarm a change to a deck's cards is the person's: propose it with deck_propose, and say it in your report. " +
         "The person applies proposals in order."
 
     /**

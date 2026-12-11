@@ -508,7 +508,7 @@ class NeueHolders(
     private fun backFlags() = BackFlags(
         updateDialog = updates.dialogOpen,
         overlay = overlays.isOpen,
-        top = neue.hasTop,
+        top = neue.hasTop || aiDirectoryBack != null || (neue.phoneAiGroups && builder.groupDraft == null),
         coverPicker = neue.coverPicking != null,
         goal = builder.editingGoal != null,
         draft = builder.groupDraft != null,
@@ -520,6 +520,7 @@ class NeueHolders(
         selection = neue.selection != null,
         immersive = neue.immersive,
         offBuilder = neue.page != Page.BUILDER,
+        settingsNavigation = neue.page == Page.SETTINGS && neue.settingsBack != null,
     )
 
     /** Esc unwinds one layer at a time, from the top: overlays, then modes, then focus, then selection. */
@@ -533,6 +534,7 @@ class NeueHolders(
         if (closesDialog()) return
         // Groups' shares and a builder pane out as a layer go first (LAYOUT.md §2, §3).
         if (neue.sharesAt != null) { neue.sharesAt = null; return }
+        if (dismissAiDirectoryLayer()) return
         if (neue.poolOut || neue.columnOut) { neue.poolOut = false; neue.columnOut = false; return }
         if (com.kaiharimoto.neue.present.dismissPresent(this, esc = true)) return
         // The Spotlight closes first, its field with it (1.0.87).
@@ -560,6 +562,17 @@ class NeueHolders(
     /** The newest dialog on screen, closed, when no menu or anchored list stands over it. */
     private fun closesDialog(): Boolean = neue.menu == null && !overlays.isOpen && overlays.dismissDialog()
 
+    private val aiDirectoryBack: (() -> Unit)?
+        get() = if (neue.prefs.ai.enabled && neue.prefs.ai.panelOpen) ai.moreBack else null
+
+    /** Unwind any overlay above More, then the directory itself, before its Builder column or phone sheet. */
+    private fun dismissAiDirectoryLayer(): Boolean {
+        if (aiDirectoryBack == null) return false
+        val layer = BackChain.back(backFlags()) ?: return false
+        unwind(layer)
+        return true
+    }
+
     fun canGoBack(): Boolean = takeoverPlaying || amieOpen || overlays.dialogOpen || neue.sharesAt != null || neue.poolOut || neue.columnOut || present.playing != null || (neue.page == Page.PRESENT && present.open != null) || BackChain.back(backFlags()) != null
 
     /** Android's Back: one layer, as Esc — never focus or the selection. Returns false when there was nothing. */
@@ -571,6 +584,7 @@ class NeueHolders(
         if (closesDialog()) return true
         // Groups' shares and a builder pane out as a layer go first (LAYOUT.md §2, §3).
         if (neue.sharesAt != null) { neue.sharesAt = null; return true }
+        if (dismissAiDirectoryLayer()) return true
         if (neue.poolOut || neue.columnOut) { neue.poolOut = false; neue.columnOut = false; return true }
         if (com.kaiharimoto.neue.present.dismissPresent(this, esc = false)) return true
         if (com.kaiharimoto.neue.duel.dismissDuel(table)) return true
@@ -587,7 +601,8 @@ class NeueHolders(
         when (step) {
             Unwind.UPDATE_DIALOG -> updates.dialogOpen = false
             Unwind.OVERLAY -> overlays.dismiss()
-            Unwind.TOP -> neue.dismissTop()
+            Unwind.TOP -> neue.dismissTop(beforeAiPanel = aiDirectoryBack)
+            Unwind.SETTINGS_NAVIGATION -> neue.settingsBack?.invoke()
             Unwind.COVER_PICKER -> neue.coverPicking = null
             Unwind.GOAL -> state.cancelGoal()
             Unwind.DRAFT -> state.cancelGroupDraft()

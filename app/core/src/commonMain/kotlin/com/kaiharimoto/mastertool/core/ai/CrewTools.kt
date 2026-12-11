@@ -91,13 +91,13 @@ object CrewTools {
      */
     val propose = ToolSpec(
         "profile_propose",
-        "Propose a crew for work too big for one conversation: what it should do, a preset (look-only reads the app; study " +
+        "Propose a swarm for work too big for one conversation: what it should do, a preset (look-only reads the app; study " +
             "writes about the open deck and reaches the web; free-hand writes and reaches anywhere, asks before deleting; overnight " +
             "runs unattended for hours, assumes no where it would need the person and says so, resumes after a restart, never " +
             "deletes, and needs minutes) and a budget in minutes, or dollars on an API connection. The person sees it filled in and starts it or not, editing " +
             "anything — you cannot start one. Say why in your message.",
         schema {
-            string("brief", "What the crew should do, in the person's terms", required = true)
+            string("brief", "What the swarm should do, in the person's terms", required = true)
             enum("preset", "Where to start from", listOf("look-only", "study", "free-hand", "overnight"))
             integer("minutes", "A time budget", min = 1)
             number("dollars", "A money budget, for an API connection")

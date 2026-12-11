@@ -131,6 +131,10 @@ fun BuilderPage(
     // panes, never the panes; the tablet's pool and inspector are 320 and yield to
     // the deck's floor, and with Groups on the Groups panel takes the inspector's place.
     val scale = neue.prefs.scale
+    // An edit started on the deck or from a shortcut gets its native editor even with chat open.
+    LaunchedEffect(state.groupDraft != null) {
+        if (state.groupDraft != null && (neue.aiDocked || neue.aiSheet)) neue.showBuilderAiGroups(true)
+    }
     // An upright phone (v1.3.5): the deck on top and the pool docked under the thumbs.
     if (neue.phone && neue.posture.isTall) {
         Box(Modifier.fillMaxSize().padding(top = if (neue.immersive) IMMERSIVE_TOP else 0.dp)) {
@@ -144,9 +148,10 @@ fun BuilderPage(
     if (phone) {
         // A phone lying down (v1.3.5): the pool and the deck, no column — a tap opens the card large — and the groups a
         // tab of the pool's.
-        val phonePanes = PaneBudget.phone(maxWidth.value * scale, railOut = false, poolVisible = neue.prefs.poolVisible)
+        val poolVisible = neue.prefs.poolVisible || neue.phoneAiGroups
+        val phonePanes = PaneBudget.phone(maxWidth.value * scale, railOut = false, poolVisible = poolVisible)
         Row(Modifier.fillMaxSize().padding(top = if (neue.immersive) IMMERSIVE_TOP else 0.dp)) {
-            if (neue.prefs.poolVisible) {
+            if (poolVisible) {
                 Box(Modifier.width(physical(phonePanes.pool)).fillMaxHeight()) {
                     PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxSize())
                     ZenShield(asleep)
@@ -172,6 +177,10 @@ fun BuilderPage(
         columnHidden = !neue.prefs.inspectorVisible,
     )
     SideEffect { neue.builderPanes = panes }
+    // On a narrow Builder, an explicit Ai open must expose the layer on the same press.
+    LaunchedEffect(neue.aiDocked, panes.columnLayer) {
+        if (neue.aiDocked && panes.columnLayer) neue.columnOut = true
+    }
     DisposableEffect(Unit) {
         onDispose {
             neue.builderPanes = null
@@ -242,23 +251,26 @@ private fun SideColumn(
 ) {
     when (holds) {
         PaneBudget.Holds.AI -> ai(modifier)
-        PaneBudget.Holds.GROUPS_AND_CARD -> BoxWithConstraints(modifier) {
-            // A finger's rows are twice the desk's: on touch the Groups part is as tall as it needs, leaving the card part
-            // its card and name, and scrolls past that; on the desk it is the twelve lines of §3, so the card part never moves.
-            val part = if (neue.touchFirst) Modifier.heightIn(max = maxOf(GROUPS_PART, maxHeight - CARD_PART_LEAST)) else Modifier.height(GROUPS_PART)
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxWidth().then(part)) {
-                    GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
-                }
-                // The card part a section's gap below (§3): the desk's twelve lines leave it; a finger's part, sized to its
-                // rows, does not (the coordinator, 2026-12-08).
-                if (neue.touchFirst) Spacer(Modifier.height(NuGrid.line))
-                CardPart(state, neue, Modifier.fillMaxWidth().weight(1f))
-            }
-        }
+        PaneBudget.Holds.GROUPS_AND_CARD -> BuilderGroupsAndCard(state, neue, modifier, hide)
         PaneBudget.Holds.GROUPS -> GroupsPanel(state, neue, modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
         PaneBudget.Holds.CARD -> CardPart(state, neue, modifier, hide = hide)
         PaneBudget.Holds.NONE -> Unit
+    }
+}
+
+/** The normal Groups/inspector column, also used by the Groups view of the Builder's open chat. */
+@Composable
+internal fun BuilderGroupsAndCard(state: DeckBuilderState, neue: NeueState, modifier: Modifier, hide: (() -> Unit)? = null) {
+    BoxWithConstraints(modifier) {
+        // Touch rows need room above the card. At the desk, its heading stays on the twelve-line grid.
+        val part = if (neue.touchFirst) Modifier.heightIn(max = maxOf(GROUPS_PART, maxHeight - CARD_PART_LEAST)) else Modifier.height(GROUPS_PART)
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxWidth().then(part)) {
+                GroupsPanel(state, neue, Modifier.zenQuiet().chessySpot(ChessyPoint.GROUPS), column = true, onHide = hide)
+            }
+            if (neue.touchFirst) Spacer(Modifier.height(NuGrid.line))
+            CardPart(state, neue, Modifier.fillMaxWidth().weight(1f))
+        }
     }
 }
 

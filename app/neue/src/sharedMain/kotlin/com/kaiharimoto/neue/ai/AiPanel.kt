@@ -26,15 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiModes
@@ -42,8 +39,6 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.input.DeskAction
-import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.avatar.AiName
@@ -54,8 +49,6 @@ import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
-import com.kaiharimoto.neue.kit.MenuEntry
-import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.keepsPresses
@@ -80,9 +73,11 @@ fun AiPanel(
     phone: Boolean = false,
     /** The rule to drag for its width: not in the builder's column, whose width is whole modules (LAYOUT.md §4). */
     edge: Boolean = true,
+    builderGroups: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val ai = h.ai
-    val c = Nu.colors
+    val hasGroups = builderGroups != null && !ai.wizardOpen
+    val groupsShown = hasGroups && h.neue.builderAiGroups
     // The history's lines read ahead, off the main thread, so the list opens at once (1.0.92).
     LaunchedEffect(ai) { withContext(Dispatchers.IO) { runCatching { ai.files.warm() } } }
     Row(
@@ -106,27 +101,32 @@ fun AiPanel(
                 // the tablet's docked panel too (the red team, 2026-10): its composer sat under the soft keyboard
                 .imePadding()
                 // A picture dropped anywhere on the panel goes with the next message (1.0.55).
-                .let { if (!ai.wizardOpen && ai.configured) it.takesPictures(ai, dropping) else it },
+                .let { if (!ai.wizardOpen && !ai.historyOpen && !groupsShown && ai.configured) it.takesPictures(ai, dropping) else it },
         ) {
-            Head(ai, phone, dropping.value)
-            if (!ai.wizardOpen && AiState.PHASE >= 3 && ai.configured && !typing) Tools(ai)
-            // Study a course: while one is going, what it is doing and the person's few controls.
-            if (!ai.wizardOpen && AiState.PHASE >= 3) com.kaiharimoto.neue.ai.course.CourseStrip(ai)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    ai.demoOpen && !ai.wizardOpen -> AiDemoView(ai, Modifier.fillMaxSize())
-                    ai.wizardOpen -> SetupWizard(ai, Modifier.fillMaxSize())
-                    ai.historyOpen -> SessionList(ai, Modifier.fillMaxSize())
-                    else -> Transcript(ai, Modifier.fillMaxSize())
+            Head(ai, phone, dropping.value, hasGroups)
+            if (groupsShown && builderGroups != null) {
+                builderGroups(Modifier.fillMaxSize())
+            } else if (ai.historyOpen) {
+                AiDirectory(ai, Modifier.fillMaxSize())
+            } else {
+                if (!ai.wizardOpen && AiState.PHASE >= 3 && ai.configured && !typing) Tools(ai)
+                // Study a course: while one is going, what it is doing and the person's few controls.
+                if (!ai.wizardOpen && AiState.PHASE >= 3) com.kaiharimoto.neue.ai.course.CourseStrip(ai)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        ai.demoOpen && !ai.wizardOpen -> AiDemoView(ai, Modifier.fillMaxSize())
+                        ai.wizardOpen -> SetupWizard(ai, Modifier.fillMaxSize())
+                        else -> Transcript(ai, Modifier.fillMaxSize())
+                    }
                 }
+                if (!ai.wizardOpen && !ai.demoOpen) Composer(ai, phone = phone, compact = typing)
             }
-            if (!ai.wizardOpen && !ai.historyOpen && !ai.demoOpen) Composer(ai, phone = phone, compact = typing)
         }
     }
 }
 
 @Composable
-private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
+private fun Head(ai: AiState, phone: Boolean, dropping: Boolean, hasGroups: Boolean) {
     val c = Nu.colors
     val connection = ai.prefs.connection
     val provider = Providers.byId(connection?.provider)
@@ -135,7 +135,8 @@ private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
     // The model is the line's word and is never cut (the coordinator, 2026-12-08): the provider gives way to it, and on a
     // narrow panel Crew and Seminar fold into More… first.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-    val roomy = maxWidth >= HEAD_ROOMY
+    val roomy = maxWidth >= if (hasGroups) HEAD_ROOMY + 128.dp else HEAD_ROOMY
+    val showGauge = !hasGroups || maxWidth >= HEAD_ROOMY
     Row(
         Modifier
             .fillMaxWidth()
@@ -191,12 +192,12 @@ private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
             }
         }
         // How full the model's window is (1.0.56); a click shows what fills it.
-        if (!ai.wizardOpen && ai.configured) ContextGauge(ai)
+        if (!ai.wizardOpen && ai.configured && showGauge) ContextGauge(ai)
         if (!ai.wizardOpen && !phone && roomy) {
             // A crew the person starts, under a profile and budget of theirs (O.2): the desk's alone.
             if (ai.crews.here && ai.configured) {
-                Tip("Start a crew: agents working at once, within a budget you set") {
-                    Action("Crew", { ai.crewStartOpen = true }, opens = true)
+                Tip("Start a swarm: agents working at once, within a budget you set") {
+                    Action("Swarm", { ai.crewStartOpen = true }, opens = true)
                 }
             }
             // A seminar (kai, 2026-12): what the person does and says, recorded for Ai to learn from; the desk's alone.
@@ -207,10 +208,18 @@ private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
                 }
             }
         }
-        // Its brain lives here, with it (1.0.63, kai), with the history, a new conversation, the setup and Close: one word.
-        var moreAt by remember { mutableStateOf(Offset.Zero) }
-        Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-            Action("More", { ai.h.neue.menu = MenuSpec(moreAt, headMenu(ai, folded = !roomy && !phone)) }, opens = true, caption = "${ai.name}'s brain, past conversations, a new one")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (hasGroups) {
+            Action("Chat", {
+                if (!phone && ai.h.neue.builderAiGroups && !ai.historyOpen && ai.draft.isNotEmpty()) ai.focusTick++
+                ai.h.neue.showBuilderAiGroups(false)
+            }, toggled = !ai.h.neue.builderAiGroups)
+            Action("Groups", { ai.h.neue.showBuilderAiGroups(true) }, toggled = ai.h.neue.builderAiGroups)
+        }
+        Action("More...", {
+            if (hasGroups) ai.h.neue.showBuilderAiGroups(false)
+            ai.openDirectory()
+        }, caption = "Find tools and past conversations")
         }
     }
     }
@@ -218,38 +227,6 @@ private fun Head(ai: AiState, phone: Boolean, dropping: Boolean = false) {
 
 /** Under this width the head folds Crew and Seminar into More…, so the model's name keeps its room. */
 private val HEAD_ROOMY = 400.dp
-
-/** The head's More…: the brain, the history, a new conversation, the setup and Close; on a narrow head Crew and Seminar too. */
-private fun headMenu(ai: AiState, folded: Boolean = false): List<MenuEntry> = if (ai.wizardOpen) {
-    listOf(
-        MenuEntry("Back to the conversation") { ai.wizardOpen = false },
-        MenuEntry("Close", hint = DeskShortcuts.chordFor(DeskAction.AI_PANEL)?.let(DeskShortcuts::kbd)) { ai.setOpen(false) },
-    )
-} else {
-    listOfNotNull(
-        // Folded in from a narrow head: a crew and a seminar, the desk's alone.
-        if (folded && ai.crews.here && ai.configured) MenuEntry("Crew…", hint = "Agents working at once, within a budget you set") { ai.crewStartOpen = true } else null,
-        if (folded && ai.h.seminars.canRecord) {
-            if (ai.h.seminarRecording) MenuEntry("Stop seminar") { ai.h.seminars.stop() } else MenuEntry("Seminar…", hint = "Talk through the deck and play it") { ai.h.seminars.asking = true }
-        } else {
-            null
-        },
-        MenuEntry(if (ai.memoryOpen != null) "Close the brain" else "Brain", hint = "What ${ai.name} knows and how it thinks", separatorBefore = folded) {
-            ai.memoryOpen = if (ai.memoryOpen != null) null else "USER.md"
-        },
-        MenuEntry(if (ai.historyOpen) "Back to the conversation" else "Past conversations") { ai.historyOpen = !ai.historyOpen },
-        MenuEntry(
-            "New conversation",
-            hint = "Memory as it stands now",
-            enabled = ai.configured && !ai.running,
-            reason = if (ai.running) "Answering" else "Set up first",
-        ) { ai.newChat() },
-        // The seminars kept (kai, 2026-12): read, written out, deleted; the desk's alone.
-        *(if (ai.h.seminars.canRecord) arrayOf(MenuEntry("Seminars", hint = "What you recorded for ${ai.name} to learn from") { ai.h.seminars.listOpen = true }) else emptyArray()),
-        MenuEntry("Set up…", hint = "Connect ${ai.name} to a model") { ai.openWizard() },
-        MenuEntry("Close", hint = DeskShortcuts.chordFor(DeskAction.AI_PANEL)?.let(DeskShortcuts::kbd)) { ai.setOpen(false) },
-    )
-}
 
 /**
  * The name at the top of the panel, renamed in place (1.0.46, kai: "let me change the name
