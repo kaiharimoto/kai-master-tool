@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.settings.SettingsCatalog
@@ -190,7 +192,19 @@ fun SettingsNavigator(
         val compact = LocalPhone.current || maxWidth < 800.dp
         LaunchedEffect(compact) { if (!compact) pickingTopic = false }
         val margin = if (compact) NuGrid.phoneMargin else NuGrid.margin
-        val navWidth = NuGrid.span(if (maxWidth >= 1320.dp) 3 else 2)
+        // The two setting blocks in board 03. At 1920 the right numeral is at 936;
+        // at a laptop width it moves onto the fifth module, leaving room for the choices.
+        val navWidth = when {
+            maxWidth >= 1680.dp -> NuGrid.span(8) - NuGrid.pane * 2
+            maxWidth >= 1200.dp -> NuGrid.span(4) - NuGrid.gutter
+            else -> NuGrid.span(2)
+        }
+        val wide = !compact && maxWidth >= 1200.dp
+        val sectionInset = when {
+            wide -> NuGrid.module + NuGrid.gutter
+            compact -> (maxWidth - margin * 2 + NuGrid.unit * 2) / 6
+            else -> NuGrid.pane
+        }
         val navScroll = rememberScrollState()
         val searchField: @Composable () -> Unit = {
             Field(
@@ -207,7 +221,7 @@ fun SettingsNavigator(
             )
         }
         val index: @Composable () -> Unit = {
-            SettingsIndex(topics, familyId, topic, searching, navWidth >= NuGrid.span(3) && !compact,
+            SettingsIndex(topics, familyId, topic, searching, wide,
                 { familyId = it.name }, ::selectTopic)
         }
         val body: @Composable () -> Unit = {
@@ -225,7 +239,7 @@ fun SettingsNavigator(
                     SettingsResults(results, resultScroll, focusResultAt, { focusResultAt = null }, ::selectResult)
                 }
             } else key(topic) {
-                SettingsDetail(topic, openedResult, resultRow, resultLabel, query, focusDetail,
+                SettingsDetail(topic, openedResult, resultRow, resultLabel, query, sectionInset, wide, focusDetail,
                     { focusDetail = false }, ::back, content)
             }
         }
@@ -242,7 +256,9 @@ fun SettingsNavigator(
         } else {
             Row(page, horizontalArrangement = Arrangement.spacedBy(NuGrid.pane)) {
                 Column(Modifier.width(navWidth), verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
-                    searchField()
+                    Box(Modifier.padding(start = if (wide) sectionInset else 0.dp).widthIn(max = NuGrid.span(2))) {
+                        searchField()
+                    }
                     Column(Modifier.weight(1f).verticalScroll(navScroll)) { index() }
                 }
                 Box(Modifier.weight(1f)) { body() }
@@ -310,7 +326,8 @@ private fun SettingsResults(
 @Composable
 private fun SettingsDetail(
     topic: SettingsTopic, openedResult: Boolean, row: String?, label: String, query: String,
-    focusDetail: Boolean, didFocus: () -> Unit, back: () -> Unit, content: @Composable (SettingsTopic) -> Unit,
+    sectionInset: Dp, wide: Boolean, focusDetail: Boolean,
+    didFocus: () -> Unit, back: () -> Unit, content: @Composable (SettingsTopic) -> Unit,
 ) {
     val request = remember(openedResult, row) { row?.takeIf { openedResult }?.let(::RequestedRow) }
     val scroll = rememberScrollState()
@@ -328,14 +345,19 @@ private fun SettingsDetail(
         if (openedResult) Action("Back to results", back, Modifier.flushStart(), caption = "Return to results for $query")
         Box(Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = NuGrid.line * 2)) {
-                Label(topic.family.title, quiet = true)
-                Title(topic.title, Modifier.focusRequester(headingFocus).cursor(CursorMode.DEFAULT, showsWords = true)
-                    .semantics { heading() }.focusable(), maxLines = 2)
-                if (laidOut && request != null && !request.mounted) {
-                    Words("“$label” is unavailable with the current setup.", quiet = true,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Row {
+                    Label((topic.family.ordinal + 1).toString().padStart(2, '0'), Modifier.width(sectionInset), quiet = true)
+                    Column {
+                        Label(topic.family.title)
+                        Title(topic.title, Modifier.focusRequester(headingFocus).cursor(CursorMode.DEFAULT, showsWords = true)
+                            .semantics { heading() }.focusable(), maxLines = 2)
+                        if (laidOut && request != null && !request.mounted) {
+                            Words("“$label” is unavailable with the current setup.", quiet = true,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        }
+                    }
                 }
-                Column(Modifier.fillMaxWidth().padding(top = NuGrid.gutter)) {
+                Column(Modifier.fillMaxWidth().padding(start = if (wide) sectionInset else 0.dp, top = NuGrid.line)) {
                     CompositionLocalProvider(LocalRequestedRow provides request) { content(topic) }
                 }
             }

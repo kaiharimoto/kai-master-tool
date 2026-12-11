@@ -26,6 +26,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
@@ -374,7 +376,7 @@ private fun SettingsControls(topic: SettingsTopic, state: DeckBuilderState, neue
             }
         }
         SettingsTopic.CONNECTIONS -> host.ai?.let { ConnectionsSettings(it, neue) }
-        SettingsTopic.PERMISSIONS -> host.ai?.let { PermissionSettings(it, neue) }
+        SettingsTopic.PERMISSIONS -> PermissionSettings(neue)
         SettingsTopic.TEACHING -> host.ai?.let { TeachingSettings(it, neue) }
         SettingsTopic.MEMORY -> host.ai?.let { MemorySettings(it, neue) }
         SettingsTopic.RUNS -> {
@@ -737,7 +739,7 @@ private fun TeachingSettings(ai: AiState, neue: NeueState) {
 }
 
 @Composable
-private fun PermissionSettings(ai: AiState, neue: NeueState) {
+private fun PermissionSettings(neue: NeueState) {
     val prefs = neue.prefs.ai
     val connection = prefs.connection
     val named = connection?.let { c -> c.label.ifBlank { Providers.byId(c.provider)?.label ?: c.provider } }.orEmpty()
@@ -756,7 +758,10 @@ private fun PermissionSettings(ai: AiState, neue: NeueState) {
             }, name = "connection limit")
         }
     }
-    SectionTitle(null, "Default permissions", Modifier.padding(top = NuGrid.line))
+    Label(
+        "Default permissions",
+        Modifier.padding(top = if (LocalPhone.current) 24.dp else 40.dp, bottom = 8.dp).semantics { heading() },
+    )
     PermissionRow("Changes", "Edit decks, groups, notes and settings.", ToolTier.WRITE, prefs, named) { v ->
         neue.update { it.copy(ai = it.ai.copy(tiers = it.ai.tiers.copy(write = v))) }
     }
@@ -1110,7 +1115,7 @@ private fun SettingRow(
             Column {
                 Words(label)
                 Words(help, quiet = true)
-                if (detail != null) Words(detail, medium = true)
+                if (detail != null) Label(detail, Modifier.padding(top = 8.dp), maxLines = Int.MAX_VALUE)
             }
             Box(Modifier.fillMaxWidth()) { control() }
         }
@@ -1125,7 +1130,7 @@ private fun SettingRow(
             Column(Modifier.width(NuGrid.span(3))) {
                 Words(label)
                 Words(help, quiet = true)
-                if (detail != null) Words(detail, medium = true)
+                if (detail != null) Label(detail, Modifier.padding(top = 8.dp), maxLines = Int.MAX_VALUE)
             }
             Box(Modifier.weight(1f)) { control() }
         }
