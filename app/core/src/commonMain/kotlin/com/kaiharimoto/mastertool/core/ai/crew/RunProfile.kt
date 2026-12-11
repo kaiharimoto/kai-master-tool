@@ -116,7 +116,7 @@ data class RunProfile(
         if ("*" in sc) return null
         if (targets != null && targets.isNotEmpty() && targets.all { t -> t in sc && !t.endsWith(":") }) return null
         val allowed = sc.joinToString { it.substringAfter(':') }.ifEmpty { "nothing" }
-        return "This crew may change only what its profile names ($allowed): that change is outside it."
+        return "This swarm may change only what its profile names ($allowed): that change is outside it."
     }
 
     /**
@@ -177,7 +177,7 @@ data class RunProfile(
         const val PART_MAX = 200
 
         /** The host's word to a crew started with nothing from outside (IMPROVEMENTS #74). */
-        const val INSIDE_ONLY_REFUSAL = "This crew was started to read nothing from outside the app: no web, rulings sites, " +
+        const val INSIDE_ONLY_REFUSAL = "This swarm was started to read nothing from outside the app: no web, rulings sites, " +
             "community lists, course pages or replays. Work from the app and the person's own words, and say in your report what " +
             "an outside source would have settled."
 

@@ -806,7 +806,7 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, 
         // And the column's word at its end: Show groups, Show card or Show Ai.
         if (panes != null && (panes.columnLayer || (panes.holds == PaneBudget.Holds.NONE && !neue.prefs.inspectorVisible))) {
             val word = when {
-                panes.holds == PaneBudget.Holds.AI -> "Show Ai"
+                panes.holds == PaneBudget.Holds.AI -> if (neue.builderAiGroups) "Show groups" else "Show Ai"
                 open -> "Show groups"
                 else -> "Show card"
             }
@@ -843,7 +843,12 @@ internal fun showPool(neue: NeueState) {
 
 /** The side column back, as [showPool] brings the pool. */
 internal fun showColumn(neue: NeueState) {
-    if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) neue.columnOut = !neue.columnOut else neue.update { it.copy(inspectorVisible = true) }
+    val panes = neue.builderPanes
+    if (panes?.columnLayer == true && (neue.prefs.inspectorVisible || panes.holds == PaneBudget.Holds.AI)) {
+        neue.columnOut = !neue.columnOut
+    } else {
+        neue.update { it.copy(inspectorVisible = true) }
+    }
 }
 
 /** The three ways the groups stand, as a switch: none chosen while the groups are off, and a press on one brings them out. */

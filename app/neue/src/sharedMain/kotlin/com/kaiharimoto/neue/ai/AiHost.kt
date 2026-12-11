@@ -243,7 +243,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             return result(call, answer)
         }
         // The crew's root, under a budget (O.2): it waits while the person is asked, and stops reaching for tools once spent.
-        ai.session?.id?.let { ai.crews.budgeted(it) }?.beforeRootTool()?.let { return result(call, fail("$it Write your answer now, with what the crew found: no more tools.")) }
+        ai.session?.id?.let { ai.crews.budgeted(it) }?.beforeRootTool()?.let { return result(call, fail("$it Write your answer now, with what the swarm found: no more tools.")) }
         val line = describe(spec, call.input)
         ai.working(line)
         ai.tool = spec.name
@@ -367,7 +367,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         // Under a crew a change to a deck's cards is the person's to apply (O.4b, G.9): the conversation's own included.
         if (profile != null && spec.name in ClaimScope.DECK_CARDS) return fail(ClaimScope.PROPOSE)
         // Undo, redo and the app's own actions move cards too: under a crew they are the person's (the red team).
-        if (profile != null && spec.name in ClaimScope.PERSONS_UNDER_A_CREW) return fail("Under a crew, ${spec.name} is the person's: say in your report what you would do.")
+        if (profile != null && spec.name in ClaimScope.PERSONS_UNDER_A_CREW) return fail("Under a swarm, ${spec.name} is the person's: say in your report what you would do.")
         // And only within its scope: a change to another deck or web than the profile names is refused (O.2a's review, 6).
         if (profile != null && ToolTiers.tiersOf(spec, i).any { it == ToolTier.WRITE || it == ToolTier.DESTRUCTIVE }) {
             profile.scopeRefusal(scopeTargets(spec.name, i))?.let { return fail(it) }

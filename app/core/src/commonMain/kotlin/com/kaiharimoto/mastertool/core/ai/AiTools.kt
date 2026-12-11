@@ -1186,7 +1186,7 @@ object AiTools {
         tool == "consult" -> "consult is closed in this session: what is measured or played here is yours alone, without an advisor's word."
         tool in CourseTools.names -> "$tool is the course study's own, and answers only while a course is studied."
         tool in SeminarTools.names -> "$tool is closed in this session: the person's own words about the deck are held out from it."
-        tool in ClaudeTools.names -> "$tool is closed in this session: only the person's own conversation and a crew's root message Claude."
+        tool in ClaudeTools.names -> "$tool is closed in this session: only the person's own conversation and a swarm's root message Claude."
         tool in SWITCHING_DECKS -> "$tool is closed in this session: it is about the deck open now, and its guide is written to that deck. Stay on it."
         else -> "$tool is closed in this session: the person's decks are not changed here. Propose the change with deck_propose instead: the person applies it when they choose."
     }

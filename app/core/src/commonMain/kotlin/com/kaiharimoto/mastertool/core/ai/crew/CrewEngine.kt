@@ -192,7 +192,7 @@ class CrewEngine(
         if (over || budget == null || !rootIdle || snapshot().active.isNotEmpty()) return
         over = true
         ticker?.cancel()
-        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The crew's run is over.", state = CrewEntry.OVER, why = endedWhy))
+        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))
     }
 
     /** The log so far, in order; every view is a fold or a filter of it. */
@@ -339,7 +339,7 @@ class CrewEngine(
             CrewRules.refusal(crew, parent, parentRole, role, bounds)?.let { return Spawned(refused = it) }
             if (brief.isBlank()) return Spawned(refused = "A brief is needed: what to find, and how to report it.")
             claims.firstOrNull { !Claim.valid(it.resource) }?.let { return Spawned(refused = "“${it.resource}” is not a thing a task can claim.") }
-            if (claims.isNotEmpty() && board == null) return Spawned(refused = "This crew holds no claims: it can only look.")
+            if (claims.isNotEmpty() && board == null) return Spawned(refused = "This swarm holds no claims: it can only look.")
             Triple("t${crew.tasks.size + 1}", role!!, CrewRules.steps(role, steps))
         }
         val (task, r, s) = grant
@@ -386,10 +386,10 @@ class CrewEngine(
      */
     suspend fun resume(task: String, role: AgentRole?, work: suspend (Work) -> Outcome): String? {
         val v = mutex.withLock {
-            if (over) return "This crew's run is over: start a new one."
+            if (over) return "This swarm's run is over: start a new one."
             stopped?.let { return "$it Nothing more is started." }
             CrewFold.fold(log.value).task(task)
-        } ?: return "There is no task $task in this crew."
+        } ?: return "There is no task $task in this swarm."
         if (v.state != TaskState.STOPPED) return "$task is not stopped: it is ${v.state.word}."
         if (!v.resumable) return "$task's transcript passed its cap: it cannot be taken up again, only started anew."
         if (role == null || role.name != v.role) return "$task's role, ${v.role}, is not one this version knows."
@@ -514,7 +514,7 @@ class CrewEngine(
     /** A note from [from] to [to] (a task of this crew or the root); why not, or null when sent. */
     suspend fun send(from: String, to: String, text: String): String? {
         if (text.isBlank()) return "An empty note is not sent."
-        if (to != CrewEntry.ROOT && snapshot().task(to) == null) return "There is no task $to in this crew."
+        if (to != CrewEntry.ROOT && snapshot().task(to) == null) return "There is no task $to in this swarm."
         if (to == from) return "A note to yourself is not sent."
         append(CrewEntry(0, now(), from, to = to, kind = CrewEntry.NOTE, text = text.trim()))
         return null

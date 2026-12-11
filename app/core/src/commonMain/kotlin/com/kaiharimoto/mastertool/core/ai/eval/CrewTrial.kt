@@ -69,17 +69,17 @@ object CrewTrial {
             }
 
         fun words(): List<String> = buildList {
-            add("A crew passed $passCrew of $n ${pct(rangeCrew)}; one loop passed $passLoop of $n ${pct(rangeLoop)}, each held to ${BUDGET / 1000}k tokens an item.")
-            add("They split on ${onlyCrew + onlyLoop} items ($onlyCrew only the crew, $onlyLoop only the loop): exact McNemar p ${fmt(p)}.")
+            add("A swarm passed $passCrew of $n ${pct(rangeCrew)}; one loop passed $passLoop of $n ${pct(rangeLoop)}, each held to ${BUDGET / 1000}k tokens an item.")
+            add("They split on ${onlyCrew + onlyLoop} items ($onlyCrew only the swarm, $onlyLoop only the loop): exact McNemar p ${fmt(p)}.")
             add(
                 when (call) {
-                    Call.CREW_BETTER -> "The crew did better, shown at 95 %."
+                    Call.CREW_BETTER -> "The swarm did better, shown at 95 %."
                     Call.LOOP_BETTER -> "One loop did better, shown at 95 %."
                     Call.NO_DIFFERENCE -> "No difference was shown at 95 % on these items: not the same, just not told apart."
                 },
             )
-            add("Per passed item: the crew ${perPassCrew?.let(Prices::dollars) ?: "price unknown"}, one loop ${perPassLoop?.let(Prices::dollars) ?: "price unknown"}, at list prices.")
-            add("The crew sent $scouts scouts over $n items; past the budget: the crew $overCrew, one loop $overLoop (each graded as not passed).")
+            add("Per passed item: the swarm ${perPassCrew?.let(Prices::dollars) ?: "price unknown"}, one loop ${perPassLoop?.let(Prices::dollars) ?: "price unknown"}, at list prices.")
+            add("The swarm sent $scouts scouts over $n items; past the budget: the swarm $overCrew, one loop $overLoop (each graded as not passed).")
             if (unpaired > 0) add("$unpaired items were graded in one arm only and are left out.")
         }
     }

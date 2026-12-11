@@ -81,12 +81,12 @@ internal class AiEffects(private val h: NeueHolders) {
             }
             TierPrefs.ASK -> {
                 // As the profile's `asks` says (the review of 46658159): the tray, the starter, or assumed no and said.
-                h.ai.crews.ask(agent, "fx_request", "Write ${offer.what}", "${offer.toWrite.size} card${if (offer.toWrite.size == 1) "" else "s"}' effects, $cost. A crew asks; you decide.")
+                h.ai.crews.ask(agent, "fx_request", "Write ${offer.what}", "${offer.toWrite.size} card${if (offer.toWrite.size == 1) "" else "s"}' effects, $cost. A swarm asks; you decide.")
                     ?.let { why -> return fail(if (why == ToolTiers.DENIED) "Not asked: the person did not say yes. Say in your report which cards' effects would help and why." else why) }
                 withContext(Dispatchers.Main) { h.effects.go(request, FxReviews.PERSON) }
                 ok("The person said yes: ${offer.what} is asked for. ${FxAsks.WRITING_STARTS}", "Asked by the person")
             }
-            else -> fail("This crew's profile writes no card effects (Off). Say in your report which cards' effects would help and why.")
+            else -> fail("This swarm's profile writes no card effects (Off). Say in your report which cards' effects would help and why.")
         }
     }
 

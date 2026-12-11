@@ -13,7 +13,7 @@ fun NeueHolders.restartBlockers(): List<String> = buildList {
     val ai = ai
     if (ai.running) add("Ai is answering in the panel")
     runCatching { ai.crews.shown.toMap() }.getOrDefault(emptyMap()).forEach { (c, s) ->
-        if (s.active.isNotEmpty()) add("crew $c: ${s.active.size} task${if (s.active.size == 1) "" else "s"} at work")
+        if (s.active.isNotEmpty()) add("swarm $c: ${s.active.size} task${if (s.active.size == 1) "" else "s"} at work")
     }
     if (swarmStarted) runCatching { swarm.units.size }.getOrDefault(0).takeIf { it > 0 }?.let { add("Heavy Swarm: $it unit${if (it == 1) "" else "s"} at work") }
     if (runCatching { ai.courses.running }.getOrDefault(false)) add("a course study")

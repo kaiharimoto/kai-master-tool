@@ -108,7 +108,7 @@ class RemoteDesk(private val ai: AiState) {
                 priced = false,
                 plan = false,
             )
-            val profile = read.profile ?: error(read.refusal ?: "That crew cannot start.")
+            val profile = read.profile ?: error(read.refusal ?: "That swarm cannot start.")
             withContext(Dispatchers.Main) {
                 if (ai.running) error("The desk is answering something now; try again when it is done.")
                 ai.startCrew(m.brief, profile)
@@ -120,7 +120,7 @@ class RemoteDesk(private val ai: AiState) {
         is RemoteMessage.Review -> {
             val n = m.change.toIntOrNull() ?: error("A change is named by its number.")
             val reviews = ai.crews.reviews
-            val w = reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this crew's review.")
+            val w = reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this swarm's review.")
             if (!w.pending) error("That change is decided already.")
             // What the phone showed is what is kept or undone (the review of slice 10): its print worked out again, live.
             if (change(m.conversation, w).print != m.print) error("That change is not the one your phone showed: open the review again.")
@@ -134,7 +134,7 @@ class RemoteDesk(private val ai: AiState) {
         // The person's one-tap feedback from the phone (AUTONOMY §3): on the change their phone showed, kept as their word.
         is RemoteMessage.Feedback -> {
             val n = m.change.toIntOrNull() ?: error("A change is named by its number.")
-            val w = ai.crews.reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this crew's review.")
+            val w = ai.crews.reviews.of(m.conversation).firstOrNull { it.n == n } ?: error("That change is not in this swarm's review.")
             if (change(m.conversation, w).print != m.print) error("That change is not the one your phone showed: open the review again.")
             withContext(Dispatchers.IO) { ai.feedback.tap(FeedbackTaps.crew(m.conversation, n), m.kind, via = "phone:" + device.name.take(60)) }
                 ?: error("That could not be marked.")

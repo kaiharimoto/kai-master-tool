@@ -28,7 +28,7 @@ internal class AiUsageTools(private val ai: AiState) {
         val s = ai.session?.id?.let { ai.crews.shown[it] } ?: return emptyList()
         val p = s.profile ?: return emptyList()
         return listOfNotNull(
-            "This conversation's crew runs under '${p.name}', with a budget of ${p.budget.words}.",
+            "This conversation's swarm runs under '${p.name}', with a budget of ${p.budget.words}.",
             s.asking?.let { "Waiting for the person: $it" },
             s.limit?.let { "$it" + if (s.overrun.output + s.overrun.read > 0) " Its reports took ${s.overrun.read + s.overrun.output} tokens more." else "" },
         )
