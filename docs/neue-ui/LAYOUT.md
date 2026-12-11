@@ -106,13 +106,15 @@ That is 12 lines and a blank (312) above the gap, so the card part starts 360 be
 
 ## 4. Ai docked
 
-- **Ai replaces the whole column**, both parts, and the column grows from 3 modules to 4. So the deck gives up one module
+- **Chat and Groups share the docked Ai column.** Docking grows the column from 3 modules to 4. So the deck gives up one module
   and a gutter, 120 px: at 1920 × 1080 the deck goes from 1120 to 1000 wide and the card from 101.8 to **94.6**, kai's
   saved state.
 - **Nothing else moves** unless the width calls for a step. At 1366 a docked Ai takes step 1 (the pool narrows to 2
   modules), so the deck stays 566 and the card stays 57.6: there Ai costs the pool a module, not the cards.
-- The deck keeps its groups (their outlines and names on the deck). The questions and the shares are back when Ai goes
-  (Ctrl I, or Ai's `Close`), and meanwhile Ai answers them itself (`hand_odds`).
+- The deck keeps its group outlines and names. **Groups** opens the questions, opening-hand shares, editor and card
+  inspector in that column. **Chat** returns to the conversation or the open directory with its draft and search intact.
+- In Chat, **More...** opens the searchable directory of Ai tools and past conversations. The search and its results
+  stay in the column. **Back to chat** returns to the conversation.
 - Undocking brings the column back exactly as it was: the same card, the same scroll.
 
 ## 5. The deck
@@ -196,7 +198,8 @@ Board 09, with layout 2's column as the dock's tabs:
   - Groups is the column's Groups part, with `More…`.
   - Card is the card part, the card at 140 dp beside its words, showing the last card read.
   - A tap opens the viewer as now (`viewSoon`), and Card keeps what was read.
-- **Ai** is not in the dock: the bar's face opens it over the page, as now.
+- The bar's face opens **Ai** over the page. From that sheet, **Groups** returns to the deck and its Groups dock
+  so cards can be tapped while editing. **Chat** reopens the conversation.
 - **The tab bar**: `Builder  Decks  Duel  Prep  More`.
 - Lying down, the phone keeps `NEUE.md` §1c's layout. That is not part of this spec.
 

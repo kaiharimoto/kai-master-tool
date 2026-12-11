@@ -162,10 +162,11 @@ fixes the frame:
   spent, so the lift does not click, and the name lingers
   `DeskTouch.LABEL_LINGER_MS`. A pen's hover shows it too. A tap on a disabled
   control that knows why says why (`explainsWhenDisabled`, `LocalReasonNote`).
-- **The soft keyboard's key ends editing.** `MuInput` splits a hardware Enter
-  (`onSubmit`, as on the desk) from the IME action, which always hides the
-  keyboard and lets go; searches read **Search**, number fields get the number
-  pad, and the palette's key reads **Go** and runs the highlighted row.
+- **The soft keyboard's key ends editing.** Search Studio's **Search** key hides
+  the keyboard and focuses the first result for the current query and filters,
+  just like hardware Enter. Other fields normally dismiss the keyboard and
+  release focus. Number fields use the number pad, and the palette's **Go** runs
+  the highlighted command.
 - **The keyboard pushes panes, never the deck** (`imePadding` on the pool, the
   Groups panel, the Decks list, dialogs, the palette and toasts). A finger on the
   deck or the inspector, a finger scrolling the pool, or the keyboard put away
@@ -185,7 +186,7 @@ fixes the frame:
 #### Fingers that are sure (1.3.3)
 
 - **Taps are counted by surface, the platform's way** (`core/input/TapBurst`).
-  The pool's grid, each deck section and the search pop-out's grid own one burst:
+  The pool's grid and each deck section own one burst:
   a second press within `DOUBLE_TAP_MS` of the first **lift**, and within 24 dp of
   the first press, is a double-tap on the **first** card wherever it landed; in
   the pool every further tap adds again. The hold is the system's long-press
@@ -323,8 +324,9 @@ and the app could not update itself. kai's four choices are what follows.
 - **The pages** lay themselves out below 600 dp: `PageHeader` drops the title the bar
   already says and wraps its actions; `SettingRow` stands its label over its control;
   a library row is one cover, the name and More; Odds' rates are 84 dp and Stats'
-  columns stand one over the other; the search pop-out's filters and reading pane are
-  sheets over the results. The phone's text size defaults to 100%, not the tablet's 115%.
+  columns stand one over the other. Below 760 dp, Search Studio opens its filters
+  and selected card in separate sheets. **Results** returns to the named index.
+  The phone's text size defaults to 100%, not the tablet's 115%.
 - **The emulator** runs twice (`android-smoke.yml`, a matrix of `pixel_tablet` and
   `pixel_7`); the phone runs `NeueSmokeTest.aPhoneHeldUpright` and the tablet walk
   assumes it is not on one.
@@ -1399,14 +1401,20 @@ and "must be Special Summoned" is a condition, not a summon.
 
 **The search pop-out** (`SearchStudio`; kai: "an advanced card search pop out that
 focuses the screen on searching with a dedicated layout. it should incorporate
-elements from the inspector as well"). `Ctrl Shift F`, the search icon beside the
-pool's field, or the palette. The window is given over to it in three columns:
-every filter, always open; the results, a thousand deep rather than the pool's
-150; and the card being read, large — the inspector's picture, artwork switch,
-heading, text and copies, plus what it is filed under and what it does, each a
-click that filters by it, and the actions. It keeps its own query and filter,
-starting from the pool's, so it does not disturb the pool. A double-click or
-Enter adds, and a right-click is the card's whole menu. Esc or **Done** closes it.
+elements from the inspector as well"). Open it with `Ctrl Shift F`, **Advanced**
+in the pool (under **Filters** on a tablet), or the palette. The desktop has
+three columns. Filters are on the left. The central index shows up to 1,000
+matches with a portrait, full name and type. The right pane keeps the selected
+card in view while the pointer moves. It shows the picture, artwork switch,
+heading and named deck and list actions above the printed text. The card's
+classification and effects still act as filters, with its copies below.
+
+Enter in the search field and the soft keyboard's **Search** submit the current
+query and filters and focus the first match. Arrow keys browse the index. Enter
+on a result focuses the reading pane. Choose **Add to main deck**, **Add to extra
+deck** or **Add to side** there, as appropriate for the card. A right-click opens
+the card's menu. Search Studio keeps its own query and filters between visits,
+starting with the pool's on the first visit. Esc or **Done** closes it.
 
 **Lists of cards kept for consideration** (kai: "a custom list of cards in the
 database for consideration and toggle the custom list … intuitive and easy to
@@ -1421,9 +1429,9 @@ it. **+ List** makes one. Getting a card onto a list:
   list or takes it off. With no list yet, `L` makes "Considering".
 - Every card's menu, in the pool, the deck and the pop-out, has **Put on …** for
   each list.
-- **Add cards** opens the search pop-out adding to that list. There a
-  double-click puts a card on or takes it off, a ✓ marks what is on it, and
-  **On the list** shows only those.
+- **Add cards** opens Search Studio for that list. Choose a result, then **Put
+  on** or **Take off** the named list in the reading pane. The index labels
+  members **On list**, and **On the list** filters to them.
 
 `Shift L` switches the pool between the list and every card. The studio photographs
 all of it: `--filters=true --effect=SEARCH`, `--list=12`, `--nopool=true

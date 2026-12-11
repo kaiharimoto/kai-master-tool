@@ -774,8 +774,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
         ) {
             if (ai.draft.isEmpty()) Words("Ask ${ai.name}…", quiet = true)
             BasicTextField(
-                value = ai.draft,
-                onValueChange = { ai.draft = it },
+                value = ai.composerField,
+                onValueChange = { ai.composerField = it },
                 textStyle = style,
                 cursorBrush = SolidColor(c.ink),
                 interactionSource = source,
@@ -934,55 +934,6 @@ private fun FaceStrip(ai: AiState, phone: Boolean, compact: Boolean = false) {
         Column(Modifier.weight(1f)) {
             Label(ai.name)
             Words(face.kaomoji + (status?.let { "  " + it.replaceFirstChar(Char::lowercaseChar) } ?: ""), quiet = true, maxLines = 1)
-        }
-    }
-}
-
-/** The past conversations, newest first: open one, or delete it. */
-@Composable
-fun SessionList(ai: AiState, modifier: Modifier = Modifier) {
-    // Each conversation's line is read once and kept (1.0.92), and read ahead off the main thread by the panel; read
-    // again when one is deleted, or the deleted row stayed in the list (the red team, 2026-10).
-    val sessions = remember(ai.historyOpen, ai.sessionsRevision) { ai.files.summaries() }
-    // The trash asks once more before it deletes (the red team, 2026-10): a conversation cannot come back.
-    var asking by remember { mutableStateOf<String?>(null) }
-    if (sessions.isEmpty()) {
-        Box(modifier.padding(16.dp)) { Words("No conversations yet.") }
-        return
-    }
-    LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)) {
-        items(sessions, key = { it.id }) { s ->
-            val source = remember { MutableInteractionSource() }
-            // The conversation open now is in Medium (§6.14): no wash behind it, none under the pointer.
-            val current = s.id == ai.session?.id
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .cursorPointer(caption = "Open")
-                    .muClickable(interactionSource = source) { ai.open(s.id) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Words(s.title.ifBlank { "Untitled" }, medium = current, maxLines = 1)
-                    Words(
-                        java.time.Instant.ofEpochMilli(s.updatedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() +
-                            (if (s.mode == AiSession.MODE_TUNE) " · Fine Tuning" else "") +
-                            (if (s.mode == AiSession.MODE_DUEL) " · Duel" else if (s.mode == AiSession.MODE_WORLD) " · World" else if (s.mode == AiSession.MODE_EFFECTS) " · Effects" else if (s.mode == AiSession.MODE_MATCH) " · Ai vs Ai" else "") +
-                            " · ${s.messages} messages",
-                        quiet = true,
-                        maxLines = 1,
-                    )
-                }
-                if (asking == s.id) {
-                    Action("Keep", { asking = null })
-                    Action("Delete", { asking = null; ai.delete(s.id) }, primary = true)
-                } else {
-                    // It asks once more before it deletes: Keep or Delete in its place.
-                    Action("Delete", { asking = s.id }, opens = true)
-                }
-            }
         }
     }
 }
