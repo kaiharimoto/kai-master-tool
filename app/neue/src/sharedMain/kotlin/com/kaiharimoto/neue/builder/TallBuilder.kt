@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -90,7 +91,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         var header by remember { mutableIntStateOf(0) }
-        val groups = groupsOn(state)
+        val groups = groupsOn(state) || neue.phoneAiGroups
         val chrome = with(density) { (GRABBER + (if (groups) DOCK_TABS else 0.dp)).toPx() } + header
         // The deck at its own height, 10×4 at the width of the screen (kai, v1.3.6): at HALF the
         // pool has everything under it.
@@ -203,15 +204,21 @@ fun PhonePool(
     modifier: Modifier = Modifier,
     onHeader: ((Int) -> Unit)? = null,
 ) {
-    val groups = groupsOn(state)
+    val editingFromChat = neue.phoneAiGroups
+    val focus = LocalFocusManager.current
+    val groups = groupsOn(state) || editingFromChat
     // The dock's tabs (LAYOUT.md §7): Cards, Groups while the groups are on, and Card — the card part, keeping the last
     // card read. The groups turned on, or a group being drawn up, is the Groups tab; off, the cards.
     var tab by remember { mutableStateOf(if (groups) DockPane.GROUPS else DockPane.CARDS) }
-    LaunchedEffect(groups, state.groupDraft != null) { tab = if (groups) DockPane.GROUPS else if (tab == DockPane.GROUPS) DockPane.CARDS else tab }
+    LaunchedEffect(groups, state.groupDraft != null, editingFromChat) { tab = if (groups) DockPane.GROUPS else if (tab == DockPane.GROUPS) DockPane.CARDS else tab }
     var lastRead by remember { mutableStateOf<com.kaiharimoto.mastertool.core.model.Card?>(null) }
     neue.inspected?.let { if (it != lastRead) SideEffect { lastRead = it } }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (editingFromChat) DockTab("Chat", false, Modifier.weight(1f)) {
+                focus.clearFocus()
+                neue.showBuilderAiGroups(false)
+            }
             DockTab("Cards", tab == DockPane.CARDS, Modifier.weight(1f)) { tab = DockPane.CARDS }
             if (groups) DockTab("Groups", tab == DockPane.GROUPS, Modifier.weight(1f), count = state.groups.groups.size) { tab = DockPane.GROUPS }
             DockTab("Card", tab == DockPane.CARD, Modifier.weight(1f)) { tab = DockPane.CARD }

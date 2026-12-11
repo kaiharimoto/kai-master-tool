@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.haptics.DeskFeel
 import com.kaiharimoto.mastertool.core.haptics.Haptic
 import com.kaiharimoto.mastertool.core.input.DeskTouch
 import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.PoolStop
 import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.mastertool.core.layout.Revealed
 import com.kaiharimoto.mastertool.core.layout.ScreenOrientation
@@ -163,6 +164,18 @@ class NeueState(
      */
     var poolOut by mutableStateOf(false)
     var columnOut by mutableStateOf(false)
+
+    /** The two views share one Builder column and the same open Ai session. */
+    var builderAiGroups by mutableStateOf(false)
+        private set
+
+    fun showBuilderAiGroups(show: Boolean) {
+        builderAiGroups = show
+        if (page == Page.BUILDER && aiDocked && builderPanes?.columnLayer == true) columnOut = true
+        if (phoneAiGroups && posture.isTall && prefs.phoneDockStop == PoolStop.PEEK.name) {
+            update { it.copy(phoneDockStop = PoolStop.HALF.name) }
+        }
+    }
 
     /** The builder's panes as last laid out: the deck's row reads which `Show …` words it offers. Null off the builder. */
     var builderPanes by mutableStateOf<com.kaiharimoto.mastertool.core.layout.PaneBudget.Panes?>(null)
@@ -325,7 +338,10 @@ class NeueState(
     var studio by mutableStateOf<Studio?>(null)
 
     /** Ai's panel on a phone: a sheet over the page, closed by Back like any other (1.0.43). */
-    val aiSheet: Boolean get() = phone && prefs.ai.enabled && prefs.ai.panelOpen && !aiSetup
+    val aiSheet: Boolean get() = phone && prefs.ai.enabled && prefs.ai.panelOpen && !aiSetup && !phoneAiGroups
+
+    /** On a phone, edit groups beside the actual deck so a tap can assign or remove a card. */
+    val phoneAiGroups: Boolean get() = phone && page == Page.BUILDER && prefs.ai.enabled && prefs.ai.panelOpen && !aiSetup && builderAiGroups
 
     /**
      * Ai's first setup (1.0.45, kai: "it should take over the entire program's UI and focus
@@ -342,6 +358,10 @@ class NeueState(
      * there the same way, and zen waits while it is open.
      */
     val aiDocked: Boolean get() = prefs.ai.enabled && prefs.ai.panelOpen && !phone && !aiSetup
+
+    /** A tucked-away Builder layer still remembers which panel it contains. Its launcher should say Open. */
+    val aiPanelVisible: Boolean get() = prefs.ai.enabled && prefs.ai.panelOpen &&
+        !(page == Page.BUILDER && aiDocked && builderPanes?.columnLayer == true && !columnOut)
 
     val overlayOpen: Boolean
         get() = aiSheet || aiSetup || starting || reading != null || showcase != null || paletteOpen || helpOpen || drawer != null || menu != null || viewing != null || confirmDelete != null || confirmRemoveArt != null || cropping != null || qr != null || studio != null
@@ -513,7 +533,12 @@ class NeueState(
 
     fun update(debounce: Boolean = false, persist: Boolean = true, transform: (NeuePreferences) -> NeuePreferences) {
         loaded = true
+        val wasOpen = prefs.ai.enabled && prefs.ai.panelOpen
         prefs = transform(prefs).sanitised()
+        if (wasOpen && (!prefs.ai.panelOpen || !prefs.ai.enabled)) {
+            builderAiGroups = false
+            columnOut = false
+        }
         // A pinch in flight re-fits the deck on every event, and is written once, on release (rec 21).
         if (!persist) return
         saveJob?.cancel()
@@ -568,7 +593,7 @@ class NeueState(
         get() = aiSheet || aiSetup || starting || reading != null || showcase != null || menu != null || viewing != null || paletteOpen || confirmDelete != null || confirmRemoveArt != null || cropping != null || qr != null || helpOpen || drawer != null || studio != null
 
     /** Closes the top-most thing. Returns false when nothing was open, so Esc can fall through. */
-    fun dismissTop(): Boolean = when {
+    fun dismissTop(beforeAiPanel: (() -> Unit)? = null): Boolean = when {
         showcase != null -> { showcase = null; true }
         cropping != null -> { cropping = null; true }
         menu != null -> { menu = null; true }
@@ -583,6 +608,8 @@ class NeueState(
         reading != null && suggesting -> { suggesting = false; true }
         reading != null -> { reading = null; true }
         starting -> { startLater(); true }
+        phoneAiGroups -> { showBuilderAiGroups(false); true }
+        beforeAiPanel != null -> { beforeAiPanel(); true }
         aiSheet || aiSetup -> { update { it.copy(ai = it.ai.copy(panelOpen = false)) }; true }
         else -> false
     }

@@ -118,11 +118,12 @@ fun Field(
     imeAction: ImeAction = ImeAction.Done,
     keyboardType: androidx.compose.ui.text.input.KeyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
     secret: Boolean = false,
+    onImeSearch: (() -> Unit)? = null,
 ) {
     if (label != null) {
         Column(modifier) {
             Label(label)
-            Field(value, onValueChange, Modifier.fillMaxWidth(), null, placeholder, dense, focusRequester, onFocusChange, onSubmit, textStyle, imeAction, keyboardType, secret)
+            Field(value, onValueChange, Modifier.fillMaxWidth(), null, placeholder, dense, focusRequester, onFocusChange, onSubmit, textStyle, imeAction, keyboardType, secret, onImeSearch)
         }
         return
     }
@@ -211,7 +212,7 @@ fun Field(
             ),
             visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
             keyboardActions = KeyboardActions(onAny = {
-                focusManager.clearFocus()
+                if (imeAction == ImeAction.Search && onImeSearch != null) onImeSearch() else focusManager.clearFocus()
                 keyboard?.hide()
             }),
             // The whole line is the field (§6.11): a press anywhere on it, not only on its words, puts the caret there.

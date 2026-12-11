@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.ClaudeTools
  * connection already made, the start is the connections themselves (1.0.59): use one, or add.
  */
 fun AiState.openWizard(adding: Boolean = false) {
+    h.neue.showBuilderAiGroups(false)
     if (wizard.step == SetupStep.NAME || adding) {
         wizard.name = ownName
         wizard.saved = configured && !adding

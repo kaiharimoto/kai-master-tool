@@ -263,7 +263,9 @@ fun NeueHolders.run(action: DeskAction) {
             neue.note = Note("Groups ${arrangementWords(next).lowercase()}")
         }
         // Ai stands in the inspector's place (1.0.45): asking for the inspector puts Ai away.
-        DeskAction.TOGGLE_INSPECTOR -> if (neue.aiDocked && neue.page == Page.BUILDER) {
+        DeskAction.TOGGLE_INSPECTOR -> if (neue.aiDocked && neue.page == Page.BUILDER && neue.builderPanes?.columnLayer == true) {
+            neue.columnOut = !neue.columnOut
+        } else if (neue.aiDocked && neue.page == Page.BUILDER) {
             neue.update { it.copy(inspectorVisible = true, ai = it.ai.copy(panelOpen = false)) }
         } else if (neue.builderPanes?.columnLayer == true && neue.prefs.inspectorVisible) {
             // The width made the side column a layer: its key brings it out over the deck and puts it away (LAYOUT.md §2).

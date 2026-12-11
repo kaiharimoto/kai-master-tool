@@ -61,7 +61,7 @@ fun AiFaceClock(ai: AiState) {
 @Composable
 fun AiBadge(h: NeueHolders, height: Dp = 40.dp) {
     val ai = h.ai
-    val open = ai.prefs.panelOpen
+    val open = h.neue.aiPanelVisible
     val source = remember { MutableInteractionSource() }
     val face = (height - 4.dp).coerceAtMost(AvatarSizes.bar + 8.dp)
     Tip(

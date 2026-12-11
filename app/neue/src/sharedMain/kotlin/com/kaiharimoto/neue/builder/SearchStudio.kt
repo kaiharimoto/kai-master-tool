@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.builder
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,44 +16,53 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
-import com.kaiharimoto.mastertool.core.input.DeskTouch
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.search.CardFilter
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.search.EffectKinds
 import com.kaiharimoto.mastertool.core.search.SearchOutcome
 import com.kaiharimoto.mastertool.core.search.SearchScope
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.cards.CARD_RATIO
-import com.kaiharimoto.neue.cards.CountMark
 import com.kaiharimoto.neue.cards.NeueCard
+import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
@@ -67,14 +77,12 @@ import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.onContextMenu
-import com.kaiharimoto.neue.kit.onPointer
+import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -84,16 +92,14 @@ import kotlinx.coroutines.withContext
  * card? — in three columns:
  *
  * - **the filters**, every one of them, always open (`FilterPanel`, the pool's own);
- * - **the results**, many to a row and a thousand deep, rather than the pool's 150;
+ * - **the results**, a named index with portraits, up to a thousand cards;
  * - **the card**, read large: the inspector's picture, artwork switch, heading,
  *   text, what it is filed under (a click filters by it, here), what it does
  *   (`EffectKinds`), the copies in the deck — and the actions.
  *
  * It keeps its own query and filter, starting from the pool's, so a search here
- * does not disturb the pool. It adds to the deck, or — opened on a list, which is
- * how kai asked for cards to get onto one ("a separate pop out that lets you
- * search and add cards to the list") — to that list: a double-click is the add,
- * a right-click the card's whole menu. Esc or Done closes it.
+ * does not disturb the pool. Searching and choosing a result only read it.
+ * The reading pane and the card's context menu name each destination explicitly.
  */
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -105,34 +111,52 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
     var filter by remember { mutableStateOf(memory?.filter ?: state.filter.copy(onlyIds = null)) }
     var onlyList by remember { mutableStateOf(memory?.onlyList ?: false) }
     LaunchedEffect(query, filter, onlyList) { neue.studioMemory = com.kaiharimoto.neue.StudioMemory(query, filter, onlyList) }
-    var outcome by remember { mutableStateOf(SearchOutcome.EMPTY) }
     val listIds = list?.ids
-    LaunchedEffect(query, filter, onlyList, listIds, state.index, state.format, state.searchEffects) {
-        delay(90)
-        val f = state.withRules(filter).copy(format = state.format, onlyIds = if (onlyList && listIds != null) listIds.toSet() else null)
-        val scope = if (state.searchEffects) SearchScope.ALL else SearchScope.NAMES
-        outcome = withContext(Dispatchers.Default) { state.index.search(query, f, scope, limit = STUDIO_LIMIT) }
+    val allowed = remember(onlyList, listIds) { listIds?.takeIf { onlyList }?.toSet() }
+    val rules = state.rulesInForce
+    val appliedFilter = remember(filter, rules, state.today, allowed) {
+        state.withRules(filter).copy(format = rules.format, onlyIds = allowed)
     }
-    var hovered by remember { mutableStateOf<Card?>(null) }
-    var picked by remember { mutableStateOf<Card?>(null) }
-    val reading = hovered ?: picked ?: outcome.cards.firstOrNull()
+    val request = StudioQuery(query, state.index, appliedFilter, if (state.searchEffects) SearchScope.ALL else SearchScope.NAMES)
+    var settled by remember(request) { mutableStateOf<SearchOutcome?>(null) }
+    val outcome = settled
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val reading = remember(outcome, picked) {
+        outcome?.cards?.let { cards -> cards.firstOrNull { it.id.value == picked } ?: cards.firstOrNull() }
+    }
+    var focusAt by remember { mutableStateOf<Int?>(null) }
+    var readingOut by remember { mutableStateOf<Int?>(null) }
+    var submitted by remember { mutableStateOf(0) }
+    var submitPending by remember { mutableStateOf(false) }
+    val submit: () -> Unit = { submitPending = true; submitted++ }
+    LaunchedEffect(request, submitted) {
+        val enter = submitPending
+        submitPending = false
+        focusAt = null
+        if (!enter) delay(90)
+        val found = withContext(Dispatchers.Default) { request.index.search(request.text, request.filter, request.scope, limit = STUDIO_LIMIT) }
+        settled = found
+        if (readingOut != null && found.cards.none { it.id.value == readingOut }) readingOut = null
+        if (enter) {
+            picked = found.cards.firstOrNull()?.id?.value
+            if (picked != null) focusAt = 0
+        } else if (found.cards.none { it.id.value == picked }) {
+            picked = found.cards.firstOrNull()?.id?.value
+        }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (studio.focus) runCatching { focus.requestFocus() } }
-
-    // What a double-click and Enter do: into the deck, or onto the list.
-    fun primary(card: Card) {
-        if (list != null) neue.toggleOnList(card, list.id) else CardActions.add(state, card)
-    }
 
     // Narrower than a filter column, the results and a reading pane side by side (a phone,
     // v1.3.5): the results alone, the filters a sheet over them, and a tapped card read
     // in a sheet of its own.
     var filtersOut by remember { mutableStateOf(false) }
-    var readingOut by remember { mutableStateOf(false) }
-    // Narrow, a tap's sheet waits out the double-tap, which adds instead (the red team, 2026-10:
-    // the sheet came up under the second tap). As `NeueState.viewSoon` waits on a phone's tap.
-    val sheetScope = rememberCoroutineScope()
-    val readSoon = remember { arrayOfNulls<Job>(1) }
+    var focusReading by remember { mutableStateOf(false) }
+    val count = when {
+        outcome == null -> "Searching…"
+        outcome.truncated -> "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}"
+        else -> "%,d".format(outcome.matchCount)
+    }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -141,14 +165,20 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
     ) {
         val narrow = maxWidth < 760.dp
-        Column(Modifier.fillMaxSize()) {
+        val compact = maxWidth < 1150.dp
+        val paneGap = if (compact) 12.dp else NuGrid.pane
+        val filterWidth = if (compact) maxWidth * 0.22f else 340.dp
+        val readerWidth = if (compact) maxWidth * 0.28f else 420.dp
+        val scroll = key(request) { rememberLazyListState() }
+        val sheet = narrow && (filtersOut || readingOut != null && reading?.id?.value == readingOut)
+        if (!sheet) Column(Modifier.fillMaxSize()) {
             if (narrow) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = if (list != null) "Add to ${list.name}" else "A name, or text:", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+                    Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = if (list != null) "Add to ${list.name}" else "A name, or text:", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = submit, onImeSearch = submit, imeAction = androidx.compose.ui.text.input.ImeAction.Search)
                     Action("Done", { neue.studio = null }, primary = true)
                 }
                 FlowRow(
@@ -157,7 +187,7 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Label(if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount))
+                    Label(count)
                     Toggle(state.searchEffects, state::onSearchEffectsChange, name = "Text", bar = true)
                     val facets = filter.activeFacetCount
                     Action(if (facets > 0) "Filters ($facets)" else "Filters", { filtersOut = true })
@@ -171,8 +201,8 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Label(if (list != null) "Adding to ${list.name}" else "Search")
-                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = { outcome.cards.firstOrNull()?.let(::primary) }, textStyle = NuType.title(LocalNuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
-                Label(if (outcome.truncated) "${outcome.cards.size} of ${"%,d".format(outcome.matchCount)}" else "%,d".format(outcome.matchCount))
+                Field(value = query, onValueChange = { query = it }, modifier = Modifier.weight(1f), placeholder = "A name, or words from the text — name: and text: choose one", focusRequester = focus, onFocusChange = { neue.searchFocused = it }, onSubmit = submit, onImeSearch = submit, textStyle = NuType.title(LocalNuFonts.current), imeAction = androidx.compose.ui.text.input.ImeAction.Search)
+                Label(count)
                 Tip("Also match the words printed on the card") {
                     Toggle(state.searchEffects, state::onSearchEffectsChange, name = "Text", bar = true)
                 }
@@ -186,86 +216,103 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                 // The filters, always open.
                 val filterScroll = rememberScrollState()
                 if (!narrow) {
-                    Box(Modifier.width(340.dp).fillMaxHeight()) {
+                    Box(Modifier.width(filterWidth).fillMaxHeight()) {
                         FilterPanel(state.withRules(filter), { filter = it.copy(rules = null, today = "", banSource = null) }, state.index, Modifier.verticalScroll(filterScroll).padding(24.dp))
                         ScrollbarFor(filterScroll)
                     }
-                    Space(width = NuGrid.pane)
+                    Space(width = paneGap)
                 }
-                // The results.
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    val grid = rememberLazyGridState()
-                    LaunchedEffect(query, filter, onlyList) { grid.scrollToItem(0) }
-                    if (outcome.cards.isEmpty()) {
+                    if (outcome != null && outcome.cards.isEmpty()) {
+                        val emptyList = onlyList && list?.ids?.isEmpty() == true
                         Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Title(if (onlyList) "Nothing on it yet." else "No matches.", maxLines = 2)
-                            Words(if (onlyList) "Show every card, find one, and double-click it to put it on the list." else "Try fewer words, or turn off a filter.")
+                            Title(if (emptyList) "Nothing on it yet." else "No matches.", maxLines = 2)
+                            Words(if (emptyList) "Show every card, choose one, and put it on the list from the reading pane." else "Try fewer words, or turn off a filter.")
                         }
-                    } else {
-                        val taps = rememberTapSurface(repeats = false)
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(if (narrow) 96.dp else 132.dp),
-                            state = grid,
-                            modifier = Modifier.fillMaxSize().padding(end = if (narrow) 0.dp else 12.dp),
+                    } else if (outcome != null) {
+                        LaunchedEffect(request, focusAt) {
+                            val target = focusAt
+                            if (target != null && scroll.layoutInfo.visibleItemsInfo.none { it.index == target }) scroll.scrollToItem(target)
+                        }
+                        LazyColumn(
+                            state = scroll,
+                            modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(if (narrow) 12.dp else 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            itemsIndexed(outcome.cards, key = { _, card -> card.id.value }) { _, card ->
-                                val onList = listIds?.contains(card.id.value) == true
+                            itemsIndexed(outcome.cards, key = { _, card -> card.id.value }) { index, card ->
+                                val chosen = card.id == reading?.id
+                                val rowFocus = remember { FocusRequester() }
+                                var enterStartedHere by remember { mutableStateOf(false) }
+                                if (focusAt == index) {
+                                    LaunchedEffect(card.id, focusAt) {
+                                        rowFocus.requestFocus()
+                                        focusAt = null
+                                    }
+                                }
                                 var origin by remember { mutableStateOf(Offset.Zero) }
-                                Box(
-                                    Modifier
-                                        .aspectRatio(CARD_RATIO)
-                                        .onGloballyPositioned { origin = it.positionInWindow() }
-                                        .onPointer(PointerEventType.Enter) { hovered = card }
-                                        .onPointer(PointerEventType.Exit) { if (hovered == card) hovered = null }
-                                        .onContextMenu { local -> neue.menu = MenuSpec(origin + local, CardActions.poolMenu(card, state, neue)) }
-                                        .surfaceTaps(taps, onTap = {
-                                            picked = card
-                                            readSoon[0]?.cancel()
-                                            if (narrow) {
-                                                readSoon[0] = sheetScope.launch {
-                                                    delay(DeskTouch.PHONE_VIEW_MS)
-                                                    readingOut = true
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .focusRequester(rowFocus)
+                                        .focusProperties { canFocus = chosen }
+                                        .onPreviewKeyEvent { event ->
+                                            if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                                                if (event.type == KeyEventType.KeyDown) enterStartedHere = true
+                                                if (event.type == KeyEventType.KeyUp && enterStartedHere) {
+                                                    enterStartedHere = false
+                                                    picked = card.id.value
+                                                    readingOut = card.id.value.takeIf { narrow }
+                                                    focusReading = true
                                                 }
+                                                return@onPreviewKeyEvent true
                                             }
-                                        }, onDoubleTap = {
-                                            readSoon[0]?.cancel()
-                                            picked = card
-                                            primary(card)
-                                        })
-                                        .cursorPointer(caption = if (list != null) (if (onList) "Take off" else "Put on") else "Read"),
+                                            val step = when (event.key) {
+                                                Key.DirectionUp -> -1
+                                                Key.DirectionDown -> 1
+                                                else -> return@onPreviewKeyEvent false
+                                            }
+                                            if (event.type == KeyEventType.KeyDown) {
+                                                val next = (index + step).coerceIn(outcome.cards.indices)
+                                                picked = outcome.cards[next].id.value
+                                                focusAt = next
+                                            }
+                                            true
+                                        }
+                                        .onGloballyPositioned { origin = it.positionInWindow() }
+                                        .onContextMenu { local -> neue.menu = MenuSpec(origin + local, CardActions.poolMenu(card, state, neue)) }
+                                        .semantics { selected = chosen }
+                                        .cursorPointer(caption = "Read", showsWords = true)
+                                        .muClickable(role = Role.Button) {
+                                            picked = card.id.value
+                                            readingOut = card.id.value.takeIf { narrow }
+                                        },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    NeueCard(
-                                        card = card,
-                                        modifier = Modifier.fillMaxSize(),
-                                        format = state.format,
-                                        marks = state.marks,
-                                        copies = state.copiesInDeck(card.id),
-                                        selected = card == picked,
-                                        dimmed = list == null && state.remaining(card) <= 0,
-                                        foil = neue.prefs.foil,
-                                    )
-                                    // On the list: a mark in the card's corner (NEUE-UI §12), in words where a tick stood.
-                                    if (onList) CountMark("On list", Modifier.align(Alignment.TopStart).padding(6.dp))
+                                    NeueCard(card, Modifier.width(34.dp).aspectRatio(CARD_RATIO), format = state.format, marks = state.marks,
+                                        copies = state.copiesInDeck(card.id), foil = neue.prefs.foil)
+                                    Column(Modifier.weight(1f)) {
+                                        Words(card.name, medium = chosen)
+                                        Label(card.type, quiet = true, maxLines = 2)
+                                    }
+                                    if (listIds?.contains(card.id.value) == true) Label("On list", quiet = true)
                                 }
                             }
                         }
-                        ScrollbarFor(grid)
+                        ScrollbarFor(scroll)
                     }
                 }
                 if (!narrow) {
-                    Space(width = NuGrid.pane)
+                    Space(width = paneGap)
                     // The card, read large.
-                    Box(Modifier.width(420.dp).fillMaxHeight()) {
-                        reading?.let { card -> Reading(card, state, neue, list?.id, { filter = it }, filter) }
+                    Box(Modifier.width(readerWidth).fillMaxHeight()) {
+                        reading?.let { card -> key(card.id) { Reading(card, state, neue, list?.id, { filter = it }, filter, focusReading) { focusReading = false } } }
                     }
                 }
             }
         }
         // Narrow: the filters and the card read each come up as a sheet over the results.
-        if (narrow && (filtersOut || readingOut && picked != null)) {
+        if (sheet) {
             Column(Modifier.fillMaxSize().hold()) {
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
@@ -273,7 +320,11 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Label(if (filtersOut) "Filters" else "Card", Modifier.weight(1f), quiet = true)
-                    Action("Results", { filtersOut = false; readingOut = false }, primary = true)
+                    Action("Results", {
+                        filtersOut = false
+                        readingOut = null
+                        focusAt = reading?.let { outcome?.cards?.indexOf(it) }?.takeIf { it >= 0 }
+                    }, primary = true)
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (filtersOut) {
@@ -281,13 +332,15 @@ fun SearchStudio(state: DeckBuilderState, neue: NeueState) {
                         FilterPanel(state.withRules(filter), { filter = it.copy(rules = null, today = "", banSource = null) }, state.index, Modifier.verticalScroll(sheetScroll).padding(16.dp))
                         ScrollbarFor(sheetScroll)
                     } else {
-                        picked?.let { card -> Reading(card, state, neue, list?.id, { filter = it; readingOut = false }, filter) }
+                        reading?.let { card -> Reading(card, state, neue, list?.id, { filter = it; readingOut = null }, filter, focusReading) { focusReading = false } }
                     }
                 }
             }
         }
     }
 }
+
+private data class StudioQuery(val text: String, val index: CardIndex, val filter: CardFilter, val scope: SearchScope)
 
 /** How many results the pop-out lists: enough to scroll through a whole archetype and then some. */
 private const val STUDIO_LIMIT = 1000
@@ -298,14 +351,20 @@ private const val STUDIO_LIMIT = 1000
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId: String?, onFilter: (CardFilter) -> Unit, filter: CardFilter) {
+private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId: String?, onFilter: (CardFilter) -> Unit, filter: CardFilter, focusHeading: Boolean, didFocus: () -> Unit) {
     val scroll = rememberScrollState()
-    Box(Modifier.fillMaxSize()) {
+    val heading = remember { FocusRequester() }
+    LaunchedEffect(focusHeading) {
+        if (focusHeading) { heading.requestFocus(); didFocus() }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val portrait = minOf((maxWidth - 48.dp).coerceAtLeast(1.dp), maxHeight * 0.45f * CARD_RATIO)
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            NeueCard(card, Modifier.fillMaxWidth().aspectRatio(CARD_RATIO), format = state.format, foil = neue.prefs.foil, marks = state.marks)
+            NeueCard(card, Modifier.width(portrait).aspectRatio(CARD_RATIO), format = state.format, foil = neue.prefs.foil, marks = state.marks)
             ArtSwitch(card, neue)
-            CardHeading(card, standing = state.standingOf(card))
-            SelectionContainer { Words(card.description.ifBlank { "No card text." }) }
+            Box(Modifier.focusRequester(heading).cursor(CursorMode.DEFAULT, label = card.name, showsWords = true).focusable()) {
+                CardHeading(card, standing = state.standingOf(card))
+            }
             // The actions, the add first — or the list's, when the pop-out is adding to one.
             val home = card.requiredSection()
             val left = state.remaining(card)
@@ -321,6 +380,7 @@ private fun Reading(card: Card, state: DeckBuilderState, neue: NeueState, listId
                     Action(if (list == null) "Put on a new list" else if (onList) "Take off ${list.name}" else "Put on ${list.name}", { neue.toggleOnList(card, list?.id) })
                 }
             }
+            SelectionContainer { Words(card.description.ifBlank { "No card text." }) }
             // What it is filed under: a click narrows the results to it, here.
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label("Filed under", quiet = true)
