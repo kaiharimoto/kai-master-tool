@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -26,6 +27,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.neue.ai.GuideArtwork
+import com.kaiharimoto.neue.kit.Ambient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -35,7 +37,6 @@ import kotlinx.serialization.json.floatOrNull
 import org.jetbrains.skia.FilterTileMode
 import org.jetbrains.skia.Image as SkImage
 import org.jetbrains.skia.Paint
-import org.jetbrains.skia.Rect
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 import org.jetbrains.skia.SamplingMode
@@ -88,7 +89,7 @@ internal actual fun GuideArt(poster: ImageBitmap, home: GuideHome, modifier: Mod
     LaunchedEffect(targets, response) {
         tilt = Offset.Zero
         if (!moving) return@LaunchedEffect
-        val start = if (sweep) withFrameNanos { it } else 0L
+        var phase = 0.0
         var last = 0L
         var aim = Offset.Zero
         while (true) {
@@ -97,12 +98,14 @@ internal actual fun GuideArt(poster: ImageBitmap, home: GuideHome, modifier: Mod
                 aim = targets.receive()
                 last = 0L
             }
+            if (Ambient.restUntilAwake() > 0L) last = 0L
             val now = withFrameNanos { it }
             val elapsed = if (last == 0L) 16f else ((now - last) / 1_000_000f).coerceAtMost(80f)
             last = now
             if (sweep) {
-                val t = (now - start) * 7.8e-10
-                aim = Offset(0.76f * sin(t).toFloat(), 0.28f * sin(t * 2).toFloat())
+                // Advance only by active frame time so resuming keeps the light in place.
+                phase += elapsed * 0.00078
+                aim = Offset(0.76f * sin(phase).toFloat(), 0.28f * sin(phase * 2).toFloat())
             } else targets.tryReceive().getOrNull()?.let { aim = it }
             val change = aim - tilt
             tilt = if (change.getDistanceSquared() < 0.000001f) aim else tilt + change * (1f - exp(-elapsed / response))
@@ -138,11 +141,13 @@ internal actual fun GuideArt(poster: ImageBitmap, home: GuideHome, modifier: Mod
                     shader.uniform("origin", x, y)
                     shader.uniform("extent", w, h)
                     shader.uniform("tilt", tilt.x, tilt.y)
-                    drawIntoCanvas { canvas ->
-                        shader.makeShader().use { frame ->
-                            Paint().use { paint ->
-                                paint.shader = frame
-                                canvas.nativeCanvas.drawRect(Rect.makeXYWH(x, y, w, h), paint)
+                    clipRect(x, y, x + w, y + h) {
+                        drawIntoCanvas { canvas ->
+                            shader.makeShader().use { frame ->
+                                Paint().use { paint ->
+                                    paint.shader = frame
+                                    canvas.nativeCanvas.drawPaint(paint)
+                                }
                             }
                         }
                     }
