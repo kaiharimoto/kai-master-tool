@@ -278,7 +278,7 @@ class ToolTiersTest {
         val actions = guide.schema["properties"]!!.jsonObject["action"]!!.jsonObject["enum"]!!.jsonArray.map { it.jsonPrimitive.content }
         val reading = ToolTiers.READING_ACTIONS.getValue("reader_guide")
         // Editor Suggestions (2026-12-08): reading the person's sent rounds is a read; answering them is a change.
-        assertEquals(setOf("outline", "read_chapter", "facts", "suggestions"), reading)
+        assertEquals(setOf("outline", "read_home", "read_chapter", "facts", "suggestions"), reading)
         assertTrue(actions.containsAll(reading), "a reading action the tool does not have: ${reading - actions.toSet()}")
         actions.forEach { a -> assertEquals(if (a in reading) setOf(ToolTier.READ) else setOf(ToolTier.WRITE), tiers(a), a) }
         // As offered, with no action or one it does not have: the tool's own tier, a change.

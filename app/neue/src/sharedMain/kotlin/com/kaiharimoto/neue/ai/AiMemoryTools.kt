@@ -391,7 +391,11 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             // book is read again and the write refused, to be made again on the book as it is.
             val wrote = BookLocks.with(deckId) {
                 if (ai.files.read(path) != text) false else {
-                    ai.files.write(path, GuideBook.write(result.book.copy(notesHash = notesHash)))
+                    // A design change is independent of the notes on which the guide was written.
+                    val saved = if (result.book.home != book.home && result.book.copy(home = book.home, updatedAt = book.updatedAt) == book) {
+                        result.book
+                    } else result.book.copy(notesHash = notesHash)
+                    ai.files.write(path, GuideBook.write(saved))
                     true
                 }
             }
@@ -410,7 +414,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "replace_block" -> "Fixed a block of the guide"
             "add_section" -> "Added a section to the guide"
             "set_outline" -> "Planned the guide's chapters"
-            "set_front" -> "Set the guide's front"
+            "set_front" -> if (result.book.home != book.home) "Updated the guide home design" else "Set the guide's front"
+            "read_home" -> "Read the guide home design"
             "facts" -> "Read the deck's numbers"
             "remove_chapter" -> "Removed a chapter"
             "plan_upgrade" -> "Planned the guide's upgrade"
@@ -522,7 +527,7 @@ private val BOOK_WRITES = ReaderGuideTool.WRITES
  * Whether the desk writes [deckId]'s book now (the X.3 review): on a phone or tablet, the desk's feed — live, or as it last
  * synced — says a campaign on this deck runs. On the desk itself its own chapters take the book's lock instead.
  */
-private suspend fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
+internal suspend fun swarmWritesOnDesk(ai: AiState, deckId: String): Boolean {
     val remote = ai.phoneRemote ?: return false
     // The live feed while connected; else the sealed one sync carries, read off the tool's thread and believed only while
     // fresh (the off-path review): the desk stops rewriting it when Ai is off or the app is closed, and a campaign left

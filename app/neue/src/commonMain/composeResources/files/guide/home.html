@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; img-src data: blob:; connect-src data: blob:; media-src data: blob:; worker-src blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ · Reader’s guide</title>
+
+<style>
+@font-face { font-family: Instrument; src:url("__FONT_REGULAR__") format("truetype"); font-weight:400; font-display:swap }
+@font-face { font-family: Instrument; src:url("__FONT_MEDIUM__") format("truetype"); font-weight:500; font-display:swap }
+:root {
+  color-scheme:light;
+  font-family:Instrument,Arial,sans-serif;
+  font-size:16px;
+  line-height:24px;
+  color:#000;
+  background:#fff;
+  --gap:16px;
+  --columns:6;
+  --measure:704px;
+  --line:24px;
+}
+* { box-sizing:border-box }
+body,figure,dl,dd,p,h1,h2,h3,h4,ol,ul { margin:0 }
+button,input,select,textarea { font:inherit; color:inherit }
+button { cursor:pointer; padding:0; border:0; background:none }
+a { color:inherit }
+button:hover,a:hover { text-decoration:underline; text-underline-offset:4px }
+:focus-visible { outline:2px solid currentColor; outline-offset:3px }
+[hidden] { display:none !important }
+
+.sheet { width:min(var(--measure),calc(100% - 96px)); margin:auto; padding-bottom:96px }
+.grid { display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr)); column-gap:var(--gap) }
+.running-head { align-items:center; font-size:12px; font-weight:500; line-height:24px; padding-block:12px }
+.running-head p { grid-column:1 / -2 }
+.running-head button { grid-column:-2 / -1; justify-self:end; min-height:48px }
+.skip { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+.skip:focus { width:auto; height:auto; clip-path:none; background:white; padding:8px; z-index:9 }
+.cover { padding-top:48px; row-gap:24px; align-items:start }
+.intro { grid-column:1 / 4; grid-row:1; margin-top:72px }
+.cover h1, #tag-value, dialog h2 {
+  font-weight:400; font-size:24px; line-height:32px; letter-spacing:-.01em;
+}
+.lede { max-width:32ch; margin-top:16px; font-size:16px; line-height:24px; text-wrap:pretty }
+.deck { margin-top:24px; font-size:12px; font-weight:500; line-height:24px }
+.illustration { grid-column:4 / 7; grid-row:1; width:100%; height:384px }
+.art-area { width:100%; height:100% }
+.tagline { grid-row:2; grid-column:1 / -1; display:grid; grid-template-columns:subgrid }
+#tag-copy { grid-column:1 / -1; display:grid; grid-template-columns:subgrid; align-items:start }
+#tag-value { grid-column:1 / 2; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+#tag-text { grid-column:2 / 5; padding-top:1px; font-size:16px; line-height:24px; overflow-wrap:anywhere; text-wrap:pretty }
+#tag-value[hidden] + #tag-text { grid-column:1 / 5 }
+.reader-flow { padding-top:96px }
+.reader-end { display:flex; justify-content:flex-end; margin-top:96px }
+.reader-end a,.dialog-head button,.dialog-foot button { min-height:48px; font-size:12px; font-weight:500; line-height:24px }
+.reader-end a { text-decoration:none }
+
+dialog { border:0; color:inherit; background:#fff; width:min(704px,calc(100vw - 48px)); max-height:84dvh; padding:24px; overflow:auto }
+dialog::backdrop { background:rgb(255 255 255 / .88) }
+.dialog-head,.tagline-dialog .actions { display:flex; gap:24px; justify-content:space-between; align-items:baseline }
+.index-list { list-style:none; padding:0; margin:24px 0 }
+.index-list a { text-decoration:none }
+.tagline-dialog { width:min(400px,calc(100vw - 48px)) }
+.tagline-dialog label { display:block; margin-top:24px; font-size:12px; font-weight:500; line-height:24px }
+.tagline-dialog :is(input,textarea,select) {
+  display:block; width:100%; font:400 16px/24px Instrument,Arial,sans-serif; border:0; border-radius:0; appearance:none; padding:0; background:white; color:inherit;
+}
+.tagline-dialog select { cursor:pointer; min-height:48px }
+.tagline-dialog textarea { min-height:96px; resize:vertical }
+.tagline-dialog .actions { justify-content:flex-end; margin-top:24px }
+.tagline-dialog button { min-height:48px }
+
+@media(min-width:1232px) {
+  :root { --measure:1184px; --columns:10 }
+  .sheet { width:min(var(--measure),calc(100% - 48px)) }
+  .intro { grid-column:2 / 5; margin-top:96px }
+  .illustration { grid-column:6 / 10; height:456px }
+}
+@media(min-width:1600px) {
+  :root { --measure:1504px }
+  .sheet { width:min(var(--measure),calc(100% - 96px)) }
+  .cover { grid-template-columns:256px 32px repeat(10,minmax(0,1fr)) }
+  .intro { grid-column:3 / 6 }
+  .illustration { grid-column:8 / 12; height:480px }
+  #tag-value { grid-column:1 / 2 }
+  #tag-text { grid-column:3 / 6 }
+}
+@media(max-width:799px) {
+  :root { --measure:352px; --gap:8px }
+  .sheet { width:min(var(--measure),calc(100% - 48px)); padding-bottom:48px }
+  .running-head { padding-block:0 }
+  .cover { padding-top:48px }
+  .intro { grid-column:1 / -1; grid-row:1; margin-top:0 }
+  .illustration { grid-column:3 / -1; grid-row:2; height:auto; aspect-ratio:5/6 }
+  .tagline { grid-row:3 }
+  #tag-value { grid-column:1 / 3 }
+  #tag-text { grid-column:3 / -1 }
+  #tag-value[hidden] + #tag-text { grid-column:1 / -1 }
+}
+__COVER_CONTENTS_CSS__
+__LAYOUTS_CSS__
+__GUIDE_READER_CSS__
+__NAV_CSS__
+.guide-art {display:block; border:0; width:100%; height:100%; color-scheme:light}
+.illustration {min-width:0;min-height:0}
+@media (min-width:800px) and (max-width:1231px) {
+  .desktop-large .illustration {min-height:360px}
+}
+#landing {isolation:isolate;overflow-wrap:anywhere}
+.home-extras {grid-column:1/-1;margin-block:24px}
+.cover-image {display:block;width:100%;height:100%;object-fit:contain}
+#landing.no-art .intro {grid-column:1/-1}
+@media(min-width:800px) {
+  .desktop-large #landing.no-art .intro {grid-column:1/4;grid-row:1}
+  .desktop-large #landing.no-art .tagline {grid-column:1/4;grid-row:2}
+  .desktop-large #landing.no-art #cover-contents {grid-column:4/-1;grid-row:1/4;margin:0}
+}
+@media(max-width:799px) {#landing.no-art .tagline {grid-column:1/-1}}
+@scope (#landing) {
+__HOME_CSS__
+}
+</style>
+</head>
+<body class="desktop-__DESKTOP_SIZE__ mobile-__MOBILE_SIZE__">
+<div class="sheet" id="cover">
+<a href="#chapter-1" class="skip">Skip to the guide</a>
+<header class="running-head grid">
+  <p>Reader’s guide</p>
+  <button id="nav-button" type="button" aria-haspopup="dialog" aria-controls="contents">Contents</button>
+</header>
+<main>
+  <div id="landing" class="__ART_CLASS__">
+  <section id="cover-page" class="cover grid" aria-labelledby="cover-title">
+    <div class="intro">
+      <h1 id="cover-title">__TITLE__</h1>
+      <p class="lede">__IDEA__</p>
+      <p __DECK_HIDDEN__ class="deck" id="deck-size"><span id="main-count">__MAIN_DECK_COUNT__</span> cards in the Main Deck</p>
+    </div>
+    __ILLUSTRATION__
+    <section __TAG_HIDDEN__ class="tagline" aria-label="Key tagline">
+      <div id="tag-copy"><p id="tag-value" __VALUE_HIDDEN__>__TAGLINE_VALUE__</p><p id="tag-text">__TAGLINE_TEXT__</p></div>
+    </section>
+  </section>
+  __COVER_CONTENTS__
+  __EXTRAS__
+  </div>
+  <div class="reader-flow">__GUIDE_RAIL__
+__CONTINUOUS_GUIDE__</div>
+  <footer class="reader-end"><a href="#cover">Back to cover ↑</a></footer>
+</main>
+</div>
+<dialog id="contents" aria-labelledby="contents-title">
+ <div class="dialog-head"><h2 id="contents-title">Contents</h2><button id="close-contents" type="button">Close</button></div>
+ <nav aria-label="Guide chapters"><ol class="index-list" id="index-list">__CHAPTER_LINKS__</ol></nav>
+ __TUNER_LINK__
+</dialog>
+
+
+<script>
+const contentsDialog = document.getElementById("contents");
+document.getElementById("nav-button").addEventListener("click", () => contentsDialog.showModal());
+document.getElementById("close-contents").addEventListener("click", () => contentsDialog.close());
+document.getElementById("index-list").addEventListener("click", event => {
+  if (event.target.closest("a")) contentsDialog.close();
+});
+__NAV_JS__
+__ART_SCRIPT__
+</script>
+</body>
+</html>

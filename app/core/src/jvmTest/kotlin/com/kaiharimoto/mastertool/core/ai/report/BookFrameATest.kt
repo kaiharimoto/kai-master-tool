@@ -11,10 +11,13 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSlides
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Face
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen
 import com.kaiharimoto.mastertool.core.ai.report.book.RecordingInk
 import com.kaiharimoto.mastertool.core.ai.report.book.Shape
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
+import java.io.File
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,6 +39,27 @@ class BookFrameATest {
 
     private val phone by lazy { BookPdf.recorded(book, type, marks = marks, extra = BookSample.cannonsExtra, deck = BookSample.textbookMain) }
     private val slides by lazy { BookSlides.recorded(book, type, marks, extra = BookSample.cannonsExtra, deck = BookSample.textbookMain) }
+
+    @Test
+    fun theCustomTaglineFitsTheCoverOfBothPrintEditions() {
+        val caption = "Chance to open Droll or Squeeze, or summon No More Bets on the opponent's first turn when going second."
+        val sample = GuideBook("Custom cover", keyTagline = KeyTagline(KeyTagline.CUSTOM, text = caption, value = "50.0%"))
+        listOf(
+            BookGrid.PHONE to BookPdf.recorded(sample, type).first(),
+            BookGrid.SLIDES to BookSlides.recorded(sample, type).first(),
+        ).forEach { (grid, cover) ->
+            val text = cover.flat().filterIsInstance<Drawing.Text>()
+            val words = text.joinToString(" ") { it.text }
+            assertTrue("Key tagline" in words && "50.0%" in words && caption in words, words)
+            assertTrue("Computed" !in words)
+            text.forEach { t ->
+                val right = t.x + faces.byWeight.getValue(t.weight).width(t.text, t.size, t.tracking)
+                assertTrue(t.x >= 0f && right <= grid.width && t.baseline in 0f..grid.height, t.text)
+            }
+        }
+        File("build/report-samples").apply { mkdirs() }.resolve("custom-key-tagline.pdf")
+            .writeBytes(BookPdf.render(sample, type, { null }, null))
+    }
 
     /**
      * Every word a page sets: outside any group, and inside a chart's or a formula's (`figure`, `math`), which are set by

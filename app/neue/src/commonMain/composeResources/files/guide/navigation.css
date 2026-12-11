@@ -1,0 +1,87 @@
+
+.running-head { position:sticky; top:0; z-index:3; background:#fff }
+.running-head > p {
+  grid-row:1; opacity:clamp(0,calc(1 - 2 * var(--head-progress,0)),1);
+}
+.running-head #nav-button { grid-row:1; font:inherit }
+.running-location {
+  position:absolute; inset-inline:0 7em; top:50%; transform:translateY(-50%); text-align:start;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:none;
+  opacity:clamp(0,calc(2 * var(--head-progress,0) - 1),1);
+}
+/* The reading label shares the cover label’s baseline. Contents keeps its hit area in both views. */
+.running-head.is-reading #nav-button::before { content:""; position:absolute; inset:0 }
+.guide-rail { display:none }
+.reader-flow :is(.cg-chapter,.cg-section h3) { scroll-margin-top:var(--nav-offset,72px) }
+.guide-rail ol,.plain-contents ol,#index-list .nav-sections { list-style:none; padding:0; margin:0 }
+.guide-rail,.plain-contents,#index-list { --number-column:40px; color:#000 }
+:is(.guide-rail,.plain-contents,#index-list) .nav-chapter > a {
+  display:grid; grid-template-columns:var(--number-column) minmax(0,1fr); column-gap:0;
+  align-items:baseline; color:inherit; padding:0; min-height:24px; font:400 16px/24px Instrument, sans-serif; text-decoration:none;
+}
+:is(.guide-rail,.plain-contents,#index-list) .nav-chapter .nav-ordinal { font-size:16px; font-weight:500 }
+:is(.guide-rail,.plain-contents,#index-list) .nav-sections a {
+  display:block; margin-left:var(--number-column); padding:0; min-height:24px;
+  font:400 16px/24px Instrument,sans-serif; color:inherit; text-decoration:none;
+}
+:is(.guide-rail,.plain-contents,#index-list) .nav-chapter a:hover { text-decoration:underline }
+:is(.guide-rail,#index-list) .nav-chapter.is-current > a,
+:is(.guide-rail,#index-list) .nav-chapter a[aria-current] { font-weight:500 }
+.guide-rail .nav-chapter + .nav-chapter,.plain-contents .nav-chapter + .nav-chapter { margin-top:24px }
+.guide-rail.is-tracked .nav-chapter:not(.is-current) > ol { display:none }
+#index-list { display:block; columns:2; column-gap:48px }
+#index-list > li { break-inside:avoid-column; margin:0 0 24px }
+#contents:not([open]) { display:none }
+.plain-contents { margin-bottom:48px }
+.plain-contents summary { font-weight:500; font-size:12px; line-height:24px; cursor:pointer }
+@media (max-width:799px) {
+  #index-list { columns:1 }
+  #index-list .nav-chapter a,.plain-contents .nav-chapter a { padding-block:12px; min-height:48px }
+}
+/* A narrow mark inside a native drag target, with the paper showing through the track. */
+@media (forced-colors:none) {
+  :is(.guide-rail,#contents) {
+    scrollbar-color:var(--scroll-ink) transparent;
+  }
+  #contents { --scroll-ink:#858585; scrollbar-width:thin }
+  #contents:is(:hover,:focus-within) { --scroll-ink:#535353 }
+  .guide-rail { --scroll-ink:transparent }
+  .guide-rail:is(:active,:focus-visible,:has(:focus-visible)) { --scroll-ink:#535353 }
+  @media (any-hover:hover) {
+    .guide-rail:hover { --scroll-ink:#535353 }
+  }
+  @supports selector(::-webkit-scrollbar) {
+    :is(.guide-rail,#contents) { scrollbar-color:auto; scrollbar-width:auto }
+    :is(.guide-rail,#contents)::-webkit-scrollbar { width:20px; background:transparent }
+    :is(.guide-rail,#contents)::-webkit-scrollbar-track { background:transparent }
+    :is(.guide-rail,#contents)::-webkit-scrollbar-button { display:none; width:0; height:0 }
+    :is(.guide-rail,#contents)::-webkit-scrollbar-thumb {
+      min-height:40px; border:solid transparent; border-width:6px 8px; border-radius:0;
+      background-color:var(--scroll-ink); background-clip:padding-box;
+    }
+    :is(.guide-rail,#contents)::-webkit-scrollbar-thumb:active { background-color:#242424 }
+  }
+}
+@media (min-width:1232px) {
+  .reader-flow { display:grid; grid-template-columns:minmax(0,344px) minmax(0,704px); justify-content:space-between }
+  .reader-flow > noscript { display:contents }
+  .reader-flow > .cg-reader { grid-column:2; grid-row:1; width:100%; min-width:0 }
+  .guide-rail { grid-column:1; grid-row:1; display:block; align-self:start; position:sticky;
+    top:var(--nav-offset,72px); max-height:calc(100dvh - var(--nav-offset,72px) - 24px);
+    overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; --number-column:120px;
+    /* Use the inter-column gap for the scrollbar, keeping the chapter labels on the grid. */
+    margin-inline:-4px -24px; padding-inline:4px 24px; padding-block-end:24px;
+    --rail-reveal:12px; scroll-padding-block:var(--rail-reveal); }
+  .guide-rail.is-tracked { opacity:var(--rail-progress,0) }
+  .guide-rail.is-tracked:not(.is-entering) { visibility:hidden }
+  .guide-rail.is-tracked:is(:focus-visible,:has(:focus-visible)) { opacity:1 }
+  .plain-contents { display:none }
+}
+@media (min-width:1600px) {
+  .reader-flow { grid-template-columns:256px minmax(0,1184px); column-gap:64px }
+  .guide-rail { --number-column:40px }
+}
+@media print {
+  .running-head,.guide-rail,.plain-contents { display:none }
+  .reader-flow { display:block }
+}

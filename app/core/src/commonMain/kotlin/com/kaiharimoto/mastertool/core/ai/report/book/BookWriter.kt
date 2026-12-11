@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.report.book
 
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -38,6 +39,8 @@ object BookWriter {
         val older = ctx?.let { BookFreshness.of(book, it.deckPrint, it.notesHash).olderDeck.toSet() }.orEmpty()
         appendLine("# ${book.title}" + if (book.subtitle.isNotBlank()) " — ${book.subtitle}" else "")
         if (book.bigIdea.isNotBlank()) appendLine("Big idea: ${book.bigIdea}")
+        appendLine(GuidePages.tagline(book))
+        appendLine(GuidePages.home(book))
         appendLine("Roles: " + if (book.roles.isEmpty()) "none yet (set_front)" else book.roles.joinToString("; ") { r -> "${r.name} ${r.cards.sumOf { it.copies }}" })
         if (book.chapters.isEmpty()) appendLine("No chapters yet: set_outline first.")
         book.chapters.forEachIndexed { i, c ->
@@ -97,6 +100,30 @@ object BookWriter {
     /** The front of the book: its title, the line under it, the big idea, the deck by role. */
     fun setFront(book: GuideBook, input: JsonObject, ctx: Context): Result {
         fun str(key: String) = input[key]?.jsonPrimitive?.content
+        val home = when {
+            ToolArgs.bool(input, "reset_home") == true -> {
+                if ("home" in input) return Result(book, "Use home or reset_home in one edit.", false)
+                GuideHome()
+            }
+            "home" in input -> {
+                val patch = ToolArgs.obj(input, "home") ?: return Result(book, "home needs a design object.", false)
+                val next = GuideHome.patch(book.home, patch)
+                    ?: return Result(book, "Check the field names and types in home. Use read_home for the current design.", false)
+                next.problem()?.let { return Result(book, it, false) }
+                next
+            }
+            else -> book.home
+        }
+        val tagline = input["key_tagline"]?.let { raw ->
+            if (raw !is JsonObject || "template" !in raw) {
+                return Result(book, "key_tagline needs an object with a template.", false)
+            }
+            val read = runCatching { GuideBook.json.decodeFromJsonElement(KeyTagline.serializer(), raw) }.getOrElse {
+                return Result(book, "key_tagline did not read. Supply template and optional text and value as strings.", false)
+            }
+            read.problem()?.let { return Result(book, it, false) }
+            read
+        } ?: book.keyTagline
         val roles = (input["roles"] as? kotlinx.serialization.json.JsonArray)?.let { arr ->
             runCatching { arr.map { GuideBook.json.decodeFromJsonElement(ReaderGuide.Role.serializer(), it) } }.getOrElse {
                 return Result(book, "roles did not read: each is {\"name\": \"Starters\", \"cards\": [{\"card\": \"…\", \"copies\": 3, \"note\": \"…\"}]}. ${it.message}", false)
@@ -108,6 +135,8 @@ object BookWriter {
             title = str("title")?.takeIf { it.isNotBlank() } ?: book.title,
             subtitle = str("subtitle") ?: book.subtitle,
             bigIdea = str("big_idea") ?: book.bigIdea,
+            keyTagline = tagline,
+            home = home,
             roles = roles?.map { r -> r.copy(cards = r.cards.map { c -> c.copy(card = ctx.known(c.card) ?: c.card) }) } ?: book.roles,
             updatedAt = ctx.now,
             // The roles are what the deck is read through: they were set on this deck.
@@ -789,6 +818,7 @@ object BookReview {
         val a = was?.chapters.orEmpty().associateBy(::key)
         val b = now?.chapters.orEmpty().associateBy(::key)
         val front = if (was != null && now != null && front(was) != front(now)) listOf(Change(FRONT, null, true)) else emptyList()
+        val home = if (was != null && now != null && was.home != now.home) listOf(Change(HOME, null, true)) else emptyList()
         val added = b.values.mapNotNull { c ->
             val old = a[key(c)]
             when {
@@ -798,7 +828,7 @@ object BookReview {
             }
         }
         val removed = a.values.filter { key(it) !in b }.map { Change(if (it.written) it.title else "${it.title} (planned)", key(it), false) }
-        return front + added + removed
+        return front + home + added + removed
     }
 
     /**
@@ -807,11 +837,13 @@ object BookReview {
      * before — the file goes, as Undo all did. An entry the texts no longer list leaves [now] as it is.
      */
     fun revert(before: String?, now: String?, entry: String, added: Boolean): String? {
-        val change = changes(before, now).firstOrNull { it.entry == entry && it.added == added } ?: return now
+        val currentEntry = if (entry == "The front: title, big idea and roles") FRONT else entry
+        val change = changes(before, now).firstOrNull { it.entry == currentEntry && it.added == added } ?: return now
         val was = GuideBook.read(before)
         val book = GuideBook.read(now) ?: return now
         val put = when {
-            change.chapter == null -> was?.let { book.copy(title = it.title, subtitle = it.subtitle, bigIdea = it.bigIdea, roles = it.roles) } ?: book
+            change.chapter == null && change.entry == HOME -> was?.let { book.copy(home = it.home) } ?: book
+            change.chapter == null -> was?.let { book.copy(title = it.title, subtitle = it.subtitle, bigIdea = it.bigIdea, roles = it.roles, keyTagline = it.keyTagline) } ?: book
             else -> {
                 val old = was?.chapters?.firstOrNull { key(it) == change.chapter }
                 val at = book.chapters.indexOfFirst { key(it) == change.chapter }
@@ -831,11 +863,12 @@ object BookReview {
         return if (before == null && put.chapters.isEmpty()) null else GuideBook.write(put)
     }
 
-    const val FRONT = "The front: title, big idea and roles"
+    const val FRONT = "Guide cover"
+    const val HOME = "Guide home design"
 
     private fun key(c: GuideBook.Chapter) = c.id.ifBlank { c.title }
 
-    private fun front(b: GuideBook) = listOf(b.title, b.subtitle, b.bigIdea, b.roles.toString())
+    private fun front(b: GuideBook) = listOf(b.title, b.subtitle, b.bigIdea, b.roles, b.keyTagline)
 
     private fun changed(old: GuideBook.Chapter, now: GuideBook.Chapter): String {
         val sections = now.sections.filter { s -> old.sections.firstOrNull { it.id == s.id && it.id.isNotEmpty() } != s }.map { it.title } +

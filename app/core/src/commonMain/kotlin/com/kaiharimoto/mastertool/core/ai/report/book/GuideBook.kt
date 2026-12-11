@@ -47,6 +47,10 @@ data class GuideBook(
      * Empty in a book written before the app recorded it: the deck is then unknown, never stale for ever ([BookFreshness]).
      */
     val deckPrint: String = "",
+    /** Before covers were editable, they showed the five-card starter chance when the deck had a starters role. */
+    val keyTagline: KeyTagline = KeyTagline(),
+    /** The reusable home design belongs to the book and travels with its JSON. Older books keep their existing cover. */
+    val home: GuideHome = GuideHome(),
 ) {
     /**
      * A chapter; planned (its outline set, nothing written yet) while it has no sections. [deckPrint] and [notesHash] are

@@ -165,6 +165,7 @@ object AiDocs {
     suspend fun bookHtml(
         h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(),
         extra: List<String>? = null, side: List<String>? = null,
+        preview: Boolean = false,
     ): String {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, String>()
@@ -174,7 +175,7 @@ object AiDocs {
             drawn(book, extra, side).forEach { name ->
                 h.builder.index.byName(name)?.let { card ->
                     uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true))?.let { pictures[name] = it }
-                    if (name == hero) uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 600, jpeg = true))?.let { large[name] = it }
+                    if (name == hero && (!book.home.enabled || book.home.artwork == "cover")) uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 600, jpeg = true))?.let { large[name] = it }
                 }
             }
         }
@@ -185,6 +186,14 @@ object AiDocs {
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)
+        if (book.home.enabled && book.home.problem() == null) {
+            return withContext(Dispatchers.Default) {
+                GuideHomePage.render(
+                    book, raw, deck, notes, { pictures[it] }, extra, marks,
+                    hero?.let { large[it] ?: pictures[it] }, preview = preview,
+                )
+            }
+        }
         val back = cardBack()?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
         withContext(Dispatchers.Default) {
             coverPictures(h, book, marks).forEach { (name, card) ->
@@ -194,6 +203,30 @@ object AiDocs {
         return withContext(Dispatchers.Default) {
             BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback, extra = extra, side = side)
         }
+    }
+
+    suspend fun guidePoster(home: com.kaiharimoto.mastertool.core.ai.report.book.GuideHome): ByteArray =
+        withContext(Dispatchers.IO) { GuideArtwork.poster(home.assetId) }
+
+    /** Local interactive edition. A preview carries the editable finish in a companion page.
+     * A shared HTML export stays a single file, with no editor links or private preview state. */
+    suspend fun openGuideHome(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, tuner: Boolean = false) {
+        val home = book.home
+        require(home.enabled) { "Enable Custom in Guide design first." }
+        home.problem()?.let { throw IllegalArgumentException(it) }
+        val saved = if (deckId == h.builder.deckId) null else withContext(Dispatchers.IO) {
+            h.deps.deckRepository.byId(deckId)?.entry?.deck
+        }
+        fun names(section: DeckSection) = deckNames(h, deckId, section)
+            ?: saved?.get(section)?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() }
+        val main = deck ?: names(DeckSection.MAIN)
+        val html = bookHtml(h, book, main, notesOf(h, deckId), names(DeckSection.EXTRA), names(DeckSection.SIDE), preview = true)
+        val finish = if (home.artwork == "custom" && GuideArtwork.hasTuner(home.assetId)) withContext(Dispatchers.Default) {
+            val type = bookType()
+            val fonts = mapOf(Weight.REGULAR to type.regular.bytes, Weight.MEDIUM to type.medium.bytes)
+            GuideHomePage.render(book, fonts, main, tuner = true)
+        } else null
+        presentGuideHome(html, finish, tuner)
     }
 
     suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {

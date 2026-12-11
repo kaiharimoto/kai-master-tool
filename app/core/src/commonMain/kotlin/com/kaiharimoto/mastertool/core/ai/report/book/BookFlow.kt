@@ -114,6 +114,9 @@ class BookFlow(
     private fun prose(text: String): String = marks.body(text)
     private val T = grid.type
     private val L = BookGrid.LINE
+    // The hierarchy chosen for custom homes is a screen treatment. PDF and slide measurements remain unchanged.
+    val hierarchy = scroll != null && book.home.enabled
+    private val sectionType = if (hierarchy) T.body.copy(weight = Weight.MEDIUM) else T.big
 
     /** Column [n]'s left edge in a block's drawing, and the width from column [from] to column [to]. */
     private fun c(n: Int) = grid.col(n)
@@ -185,7 +188,8 @@ class BookFlow(
             set(two(ci + 1), c(1), 0f, w(1, 1), big)
             var h = set(c.title, c(2), 0f, w(2), big)
             // Each one line under what stands above it, however many lines that took (a title may wrap).
-            if (c.summary.isNotBlank()) h = (h + L).let { at -> at + set(c.summary, c(2), at, w(2), T.body) }
+            val summaryCol = if (hierarchy) body else 2
+            if (c.summary.isNotBlank()) h = (h + L).let { at -> at + set(c.summary, c(summaryCol), at, w(summaryCol), T.body) }
             if (!c.written) h = (h + L).let { at -> at + set("Not written yet.", c(2), at, w(2), T.body) }
             h
         }), Gap.NONE, id = c.id)
@@ -242,8 +246,8 @@ class BookFlow(
     fun section(ci: Int, si: Int, c: GuideBook.Chapter, s: GuideBook.Section, ordinal: Int = 0): Section {
         val items = mutableListOf<Item>()
         val first = s.blocks.firstOrNull { it !is Block.Unknown }
-        val ownHead = first is Block.Lesson || first is Block.Ledger || (first is Block.Line && same(first.line.name, s.title))
-        if (!ownHead) items += Item(listOf(piece { set(s.title, c(body), 0f, ww(body), T.big) }), Gap.FIELD, id = s.id)
+        val ownHead = first is Block.Lesson || first is Block.Ledger || (!hierarchy && first is Block.Line && same(first.line.name, s.title))
+        if (!ownHead) items += Item(listOf(piece { set(s.title, c(body), 0f, ww(body), sectionType) }), Gap.FIELD, id = s.id)
         // What the section says already, a line under it need not say again: its title, its words.
         said = setOf(s.title.trim()) + s.blocks.filterIsInstance<Block.Text>().map { it.text.trim() }
         val drawnOnOpener = if (si == 0) openerAbstract(c) else null
@@ -252,14 +256,21 @@ class BookFlow(
             val its = block(b, s.title, if (b === first) ordinal else 0)
             its.forEachIndexed { k, item ->
                 // A section starts on a field; its first item is its head when it has no title of its own.
-                items += if (bi == 0 && k == 0 && ownHead) Item(item.pieces, Gap.FIELD, item.block, item.id.ifBlank { s.id }) else item
+                val newTopic = hierarchy && k == 0 && bi > 0 && (b is Block.Callout || b is Block.Line ||
+                    b is Block.Text && b.label.isNotBlank() || b is Block.Checklist && b.title.isNotBlank() ||
+                    b is Block.Odds && b.title.isNotBlank() || s.blocks[bi - 1] is Block.Callout)
+                items += when {
+                    bi == 0 && k == 0 && ownHead -> Item(item.pieces, Gap.FIELD, item.block, item.id.ifBlank { s.id })
+                    newTopic && item.lines > 0 -> Item(item.pieces, Gap.TWO, item.block, item.id, item.wide, item.side)
+                    else -> item
+                }
             }
         }
         said = emptySet()
         // Its notes gathered at its end, numbered in the chapter's order (TEXTBOOK.md §3.9).
         val notes = s.blocks.filterIsInstance<Block.Note>()
         if (notes.isNotEmpty()) items += notesItem(notes)
-        return Section(s.id, s.title, marginalia(items))
+        return Section(s.id, s.title, if (hierarchy) items else marginalia(items))
     }
 
     // ---- the front page (§8, `01-cover`) ---------------------------------------------------------------------------
@@ -274,21 +285,20 @@ class BookFlow(
         maxOf(y, if (cover != null) w(1, 2) else 0f)
     }
 
-    /** The chance to open a starter going first, when the deck has a starters role: the cover's one figure. */
-    val starterOdds: Double?
-        get() {
-            val role = facts.roles.firstOrNull { it.name.contains("starter", ignoreCase = true) } ?: return null
-            if (facts.deckSize <= 0 || role.count <= 0) return null
-            return GuideFacts.odds(role.count, facts.deckSize, 5)
-        }
-
-    /** The cover's figure at 24/32 in columns 1–2, its words beside it at column 3 and its proof's word under them. */
+    /** A figure with its caption, or a line of text across the cover. All four readers share the same resolved tagline. */
     fun coverFigure(): Piece? {
-        val p = starterOdds ?: return null
+        val line = book.keyTagline.resolve(facts) ?: return null
         return piece {
-            set(GuideFacts.percent(p), c(1), 0f, w(1, 2), T.big)
-            val h = set("of hands start, going first.", c(3), 0f, w(3), T.body)
-            h + label("Computed", c(3), h, w(3))
+            val top = label("Key tagline", c(1), 0f, width)
+            val beside = line.value.isNotEmpty() && faces.regular.width(line.value, T.big.size) <= w(1, 2)
+            val figureRoom = if (beside) w(1, 2) else width
+            val value = wrappedWords(line.value, figureRoom, faces.regular, T.big.size).joinToString("\n")
+            val figure = set(value, c(1), top, figureRoom, T.big)
+            val col = if (beside) 3 else 1
+            val at = if (beside) top else top + figure
+            val caption = wrappedWords(line.text, w(col), faces.regular, T.body.size).joinToString("\n")
+            val end = at + set(caption, c(col), at, w(col), T.body)
+            maxOf(top + figure, end + if (line.computed) label("Computed", c(col), end, w(col)) else 0f)
         }
     }
 
@@ -884,6 +894,7 @@ class BookFlow(
     /** Words: a label at column 2 above them, then each paragraph at 16/24 from column 2 (a few lines a piece). */
     private fun text(t: Block.Text): List<Item> {
         if (t.text.isBlank()) return emptyList()
+        if (hierarchy) return hierarchyText(t)
         val lines = pen.layout(prose(refs.text(t)), ww(body), T.body)
         val chunks = lines.chunked(CHUNK)
         val pieces = chunks.mapIndexed { k, chunk ->
@@ -897,11 +908,33 @@ class BookFlow(
         return listOf(Item(pieces, block = t, id = t.id))
     }
 
+    /** Keep the block's id and annotations while giving each paragraph its own line of space.
+     * An existing bold lead-in such as “Their plan:” takes the label column on a desk. */
+    private fun hierarchyText(t: Block.Text): List<Item> {
+        val pieces = mutableListOf<Piece>()
+        refs.text(t).split(PARAGRAPH).filter { it.isNotBlank() }.forEachIndexed { p, paragraph ->
+            val authored = if (p == 0) t.label else ""
+            val cue = if (authored.isBlank()) CUE.matchEntire(paragraph.trim()) else null
+            val caption = cue?.groupValues?.get(1) ?: authored
+            val text = cue?.groupValues?.get(2) ?: paragraph
+            val lines = pen.layout(prose(text), ww(body), T.body)
+            lines.chunked(CHUNK).forEachIndexed { k, chunk ->
+                pieces += piece {
+                    val top = if (p > 0 && k == 0) L else 0f
+                    val (above, hung) = if (k == 0) kicker(caption, top) else 0f to 0f
+                    chunk.forEachIndexed { i, l -> line(l, c(body), top + above + i * L, T.body) }
+                    top + maxOf(above + chunk.size * L, hung)
+                }
+            }
+        }
+        return listOf(Item(pieces, block = t, id = t.id))
+    }
+
     /** A lesson (§8, `02-lesson`): its ordinal and maxim at 24/32; on the next field its card's art beside its label and number. */
     private fun lesson(l: Block.Lesson, ordinal: Int): List<Item> {
         val head = Item(listOf(piece {
-            if (ordinal > 0) set(ordinal.toString(), c(1), 0f, w(1, 1), T.big)
-            set(l.maxim, c(2), 0f, w(2), T.big)
+            if (ordinal > 0) set(ordinal.toString(), c(1), 0f, w(1, 1), sectionType)
+            set(l.maxim, c(2), 0f, w(2), sectionType)
         }), block = l, id = l.id)
         if (l.card.isBlank() && l.number.isBlank()) return listOf(head)
         val drawn = l.card.isNotBlank() && !aside
@@ -925,7 +958,8 @@ class BookFlow(
         return Item(listOf(piece {
             val (above, hung) = kicker(o.title)
             var y = above
-            o.rows.forEach { row ->
+            o.rows.forEachIndexed { i, row ->
+                if (hierarchy && i > 0) y += L
                 val pct = GuideFacts.percent(GuideFacts.odds(count(row), facts.deckSize, o.hand))
                 val room = wordsRight - c(body) - faces.regular.width(pct, T.body.size) - grid.gutter
                 // The row's words, then each of its cards' thumbnails, a mark with no name after it.
@@ -992,9 +1026,9 @@ class BookFlow(
         val name = l.name.takeIf { it.isNotBlank() && said.none { t -> same(t, it) } }
         val note = l.note.takeIf { it.isNotBlank() && it.trim() !in said }
         return Item(listOf(piece {
-            var h = if (name != null) set(name, c(body), 0f, ww(body), T.big) else 0f
+            var h = if (name != null) set(name, c(body), 0f, ww(body), if (hierarchy) T.label else T.big) else 0f
             // The note one line under the name's last line: a name that wraps pushes it down (kai's formatting error, 4 Dec).
-            if (note != null) h = (if (h > 0f) h + L else 0f).let { at -> at + set(prose(note), c(body), at, ww(body), T.body) }
+            if (note != null) h = (if (h > 0f && !hierarchy) h + L else h).let { at -> at + set(prose(note), c(body), at, ww(body), T.body) }
             h
         }), if (name == null && note == null) Gap.NONE else Gap.LINE, block = b, id = b.id)
     }
@@ -1004,7 +1038,7 @@ class BookFlow(
         var theirsBefore = false
         return l.steps.mapIndexed { i, s ->
             val theirs = s.phase.startsWith("Their", ignoreCase = true)
-            val gap = if (i > 0 && theirs && !theirsBefore) Gap.TWO else Gap.LINE
+            val gap = if (i > 0 && (hierarchy || theirs && !theirsBefore)) Gap.TWO else Gap.LINE
             theirsBefore = theirs
             Item(listOf(step(i, s, w(2))), gap, b, if (b != null) "${b.id}/step/${i + 1}" else "")
         }
@@ -1012,7 +1046,7 @@ class BookFlow(
 
     /** One step at [x] in [width]: its number in column 1, its phase over its words. */
     fun step(i: Int, s: ReaderGuide.Step, room: Float, x: Float = c(2), number: Float = c(1)): Piece = piece {
-        set((i + 1).toString(), number, 0f, w(1, 1), T.big)
+        set((i + 1).toString(), number, 0f, w(1, 1), if (hierarchy) T.body else T.big)
         var y = 0f
         if (s.phase.isNotBlank()) y += label(s.phase, x, 0f, room)
         y += set(stepWords(s), x, y, room, T.body)
@@ -1081,7 +1115,7 @@ class BookFlow(
         out += Item(listOf(piece {
             if (art != null) square(art, c(1), 0f, w(1, artCols))
             label("vs", x, 0f, wordsRight - x)
-            var y = L + set(side.matchup, x, L, wordsRight - x, T.big)
+            var y = L + set(side.matchup, x, L, wordsRight - x, sectionType)
             if (side.theirChoke.isNotBlank()) {
                 y = maxOf(y + L, 3 * L)
                 y += label("Their choke", x, y, wordsRight - x)
@@ -1159,6 +1193,39 @@ class BookFlow(
     private fun table(t: Block.Table): Item {
         val cols = maxOf(t.header.size, t.rows.maxOfOrNull { it.size } ?: 0)
         if (cols == 0) return Item(emptyList(), block = t, id = t.id)
+        if (hierarchy && body == 1 && cols >= 3) {
+            // Narrow screens use labelled records. Put two short numeric keys on the same line when they fit.
+            val joined = t.rows.isNotEmpty() && t.rows.all { row ->
+                (0..1).all { i ->
+                    val value = row.getOrNull(i).orEmpty()
+                    val name = t.header.getOrNull(i).orEmpty()
+                    name.isNotBlank() && NUMBER.matches(value) &&
+                        faces.medium.width(name, T.label.size) + grid.gutter + faces.medium.width(value, T.body.size) <= w(1, 3)
+                }
+            }
+            val pieces = t.rows.mapIndexed { r, row ->
+                piece {
+                    var y = if (r == 0) 0f else 2 * L
+                    if (joined) {
+                        for (i in 0..1) {
+                            val x = c(1 + 3 * i)
+                            label(t.header[i], x, y, w(1, 3))
+                            right(row[i], x + w(1, 3), y, T.body, faces.medium)
+                        }
+                        y += L
+                    }
+                    for (i in (if (joined) 2 else 0) until cols) {
+                        val value = row.getOrNull(i).orEmpty()
+                        if (value.isBlank()) continue
+                        val name = t.header.getOrNull(i).orEmpty()
+                        if (name.isNotBlank()) y += label(name, 0f, y, width)
+                        y += set(value, 0f, y, width, T.body)
+                    }
+                    y
+                }
+            }
+            return Item(pieces, block = t, id = t.id)
+        }
         val natural = (0 until cols).map { k -> (listOf(t.header.getOrElse(k) { "" }) + t.rows.map { it.getOrElse(k) { "" } }).maxOf { faces.regular.width(Pen.clean(it), T.body.size) } }
         val spans = spans(natural)
         // A piece a row, so a page breaks between rows: the header with the first.
@@ -1239,17 +1306,23 @@ class BookFlow(
                     square(rc.card, c(from), 0f, grid.column)
                     val copies = if (rc.copies > 0) "×${rc.copies}" else ""
                     val cw = if (copies.isEmpty()) 0f else faces.regular.width(copies, T.body.size) + grid.gutter
-                    var y = set(rc.card, x, 0f, edge - x - cw, T.body, faces.medium)
+                    var y = set(rc.card, x, 0f, edge - x - cw, if (hierarchy) T.label else T.body, faces.medium)
                     if (copies.isNotEmpty()) right(copies, edge, 0f, T.body)
                     y += set(prose(rc.note), x, y, edge - x, T.body)
                     maxOf(y, grid.column)
                 }
-            }), block = b, id = if (r == 0) b.id else "")
+            }), gap = if (hierarchy && r > 0) Gap.TWO else Gap.LINE, block = b, id = if (r == 0) b.id else "")
         }
     }
 
     /** A callout: its kind as a label over its words; its card's art two columns at column 1 when it has one. */
     private fun callout(b: Block.Callout): Item = Item(listOf(piece {
+        if (hierarchy) {
+            val title = listOf(b.kind, b.card).filter { it.isNotBlank() }.joinToString(if (hang) "\n" else " · ")
+            val (above, hung) = kicker(title)
+            if (b.card.isNotBlank()) ink.tag("card:" + b.card, 0f, 0f, if (hang) w(1, 1) else width, maxOf(hung, above))
+            return@piece maxOf(hung, above + set(prose(b.text), c(body), above, ww(body), T.body))
+        }
         val kindWord = when (b.kind.lowercase()) {
             "misplay" -> "Common misplay"
             "ruling" -> "Ruling"
@@ -1373,7 +1446,7 @@ class BookFlow(
         val names = HashMap<String, List<String>>()
         rows.forEach { row ->
             val offset = (grid.columns - row.size) / 2
-            row.forEachIndexed { i, name -> names[name] = nameLines(pen.short(name), if (offset + i + 1 == grid.columns) side else side + grid.gutter) }
+            row.forEachIndexed { i, name -> names[name] = wrappedWords(pen.short(name), if (offset + i + 1 == grid.columns) side else side + grid.gutter, faces.medium, T.label.size) }
         }
         // A row: the card, every line of its names under it (16 apart), then a line the arrows cross.
         fun rowLines(row: List<String>): Int = cardLines + grid.linesOf(pen.heightOf(row.maxOf { names.getValue(it).size }, T.label)) + 1
@@ -1435,13 +1508,10 @@ class BookFlow(
     }
 
     /**
-     * A card's name under its picture in [room] (§2: never shrink, never clip): broken between words, and a word wider than
-     * the room broken with a hyphen — every line kept, the row as tall as its names.
+     * Plain words on the cover or under a card (§2): wrap between words, hyphenating a word only when it exceeds the room.
      */
-    private fun nameLines(name: String, room: Float): List<String> {
-        val f = faces.medium
-        val size = T.label.size
-        val fits: (String) -> Boolean = { f.width(it, size) <= room }
+    private fun wrappedWords(name: String, room: Float, face: Face, size: Float): List<String> {
+        val fits: (String) -> Boolean = { face.width(it, size) <= room }
         val lines = mutableListOf<String>()
         var line = ""
         name.split(' ').filter { it.isNotEmpty() }.forEach { word ->
@@ -1523,6 +1593,8 @@ class BookFlow(
         /** The zones a board fills from the centre outward (§8, `05-board`): centre, left, right, then the outer two. */
         val ORDER = listOf(2, 1, 3, 0, 4)
 
+        private val PARAGRAPH = Regex("""\r?\n[ \t]*\r?\n""")
+        private val CUE = Regex("""^\*\*([^*\r\n]{1,80}:)\*\*\s+(.+)$""", RegexOption.DOT_MATCHES_ALL)
         /** A table cell that is a number: right-aligned. */
         val NUMBER = Regex("""[+−\-]?[\d.,]+\s?%?(\s?[→–-]\s?[\d.,]+\s?%?)?""")
 

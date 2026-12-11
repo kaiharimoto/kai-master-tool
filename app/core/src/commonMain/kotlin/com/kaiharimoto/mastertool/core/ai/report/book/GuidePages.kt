@@ -116,6 +116,8 @@ object GuidePages {
     /** The book's plan with each chapter's size in characters of words, for choosing what to read. */
     fun outline(book: GuideBook): String = buildString {
         append("# ${book.title}\n")
+        appendLine(tagline(book))
+        appendLine(home(book))
         book.chapters.forEachIndexed { i, c ->
             val us = units(c)
             val chars = us.sumOf { words(it).length }
@@ -124,6 +126,31 @@ object GuidePages {
             append('\n')
         }
     }.trim()
+
+    internal fun home(book: GuideBook): String = "Guide home " +
+        (if (book.home.enabled) "enabled (${book.home.artwork})" else "off") +
+        ". Use reader_guide read_home for the design or set_front with home to edit it."
+
+    /** Return small designs as plain JSON. Large ones carry UTF-16 offsets and slices of the same JSON.
+     * Account for the second layer of quoting and never split a supplementary character across results. */
+    internal fun homeJson(home: GuideHome, from: Int): String {
+        val text = GuideHome.write(home)
+        if (text.length <= PAGE) return text
+        fun boundary(at: Int): Int = if (at in 1 until text.length && text[at].isLowSurrogate() && text[at - 1].isHighSurrogate()) at - 1 else at
+        val start = boundary(from.coerceIn(0, text.length))
+        val end = boundary(minOf(text.length, start + (PAGE - 200) / 2))
+        return buildJsonObject {
+            put("from", start)
+            put("chunk", text.substring(start, end))
+            if (end < text.length) put("next_from", end)
+        }.toString()
+    }
+
+    internal fun tagline(book: GuideBook): String = "Key tagline (key_tagline): " + buildJsonObject {
+        put("template", book.keyTagline.template)
+        if (book.keyTagline.text.isNotBlank()) put("text", book.keyTagline.text)
+        if (book.keyTagline.value.isNotBlank()) put("value", book.keyTagline.value)
+    }
 
     private fun words(u: Unit): String = "- (${(u.json as? JsonObject)?.get("type")?.let { (it as? JsonPrimitive)?.content } ?: "block"} ${u.block.id}) " +
         strings(u.json).filter { it.isNotBlank() && it != u.block.id }.joinToString(" · ")

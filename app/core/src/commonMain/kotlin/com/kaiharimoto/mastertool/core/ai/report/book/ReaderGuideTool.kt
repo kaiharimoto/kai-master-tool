@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 object ReaderGuideTool {
     val ACTIONS = listOf(
         "outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose",
-        "plan_upgrade",
+        "plan_upgrade", "read_home",
     )
 
     /** The actions that change the book: the app's handler and the harness lab read this one list. */
@@ -72,6 +72,7 @@ object ReaderGuideTool {
         }
         return when (action) {
             "outline" -> BookWriter.Result(book, w.outline(book, ctx))
+            "read_home" -> BookWriter.Result(book, GuidePages.homeJson(book.home, ToolArgs.int(input, "from") ?: 0))
             "set_outline" -> w.setOutline(book, ToolArgs.objects(input, "chapters"))
             "set_front" -> w.setFront(book, input, ctx)
             "write_chapter" -> w.writeChapter(book, ToolArgs.element(input, "chapter"), ctx)

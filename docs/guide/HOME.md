@@ -1,0 +1,71 @@
+# Custom guide homes
+
+Open a deck’s reader and choose **Contents → Guide design → Custom**. Set the artwork and the two sizes independently. Preview the draft and save it to this guide. **Standard** turns the design off and keeps the draft. **Copy design** and **Import design** transfer layout, component, styling and settings. The destination keeps its own chapters, counts and key tagline.
+
+## What the reader shows
+
+The home lists every chapter. Scrolling enters the first chapter, and the contents rail fades in on wide screens. Layout B uses Instrument Sans in three sizes. Chapters are 24/32, sections 16/24 Medium and labels 12. Body text remains 16/24. A new paragraph, named topic, section and chapter usually start after 24, 48, 72 and 120 pixels. On phones labels move above their paragraphs.
+
+The native reader retains its controls, notes and checklists. Desktop can animate a poster with a depth map. Android uses the poster. **Open guide** shows the interactive edition including CSS, component scripts and the full tuner. PDF and slides retain the print layout.
+
+## Styling
+
+Use **Home elements** for text and a quoted class attribute. For example, `<p class="caption">Tournament notes</p>` adds a paragraph under the index. **Custom CSS** is scoped to `#landing`. Try the following.
+
+```css
+.home-extras .caption { font-weight: 500 }
+.illustration .guide-art { max-width: 100% }
+@media (max-width: 799px) {
+  .intro .lede { max-width: 26ch }
+}
+```
+
+Other hooks include `#cover-title`, `.deck`, `.tagline`, `#tag-value`, `#tag-text` and `#cover-contents`. The main page accepts static elements only. Keep styles and scripts for the illustration inside its component.
+
+## Artwork and code
+
+Choose **Custom art**. Import a PNG, WebP, JPEG, HTML file or ZIP. You can also paste a complete HTML fragment with CSS and JavaScript in the component field. Inline code takes precedence over the ZIP's index.html. For example, with a pack that contains portrait.png, this makes a self-contained interactive cover.
+
+```html
+<style>
+  img { width:100%; height:100%; object-fit:contain }
+</style>
+<img src="portrait.png" alt="Cover">
+<script>
+  const image = document.querySelector('img')
+  image.onpointermove = e => {
+    image.style.filter = 'brightness(' + (1 + 0.1 * e.clientX / innerWidth) + ')'
+  }
+  image.onpointerleave = () => image.style.filter = ''
+</script>
+```
+
+A ZIP can include the following files.
+
+- **index.html** runs in the artwork area. Use local relative paths for scripts, styles, images and fonts. Bundle module dependencies before import. In scripts use `asset("images/portrait.png")` to get a data URL, or `fetch(asset("surface.frag"))` to read a shader.
+- **poster.webp**, **poster.png** or **poster.jpg** supplies the native still frame. **depth.png** adds a registered depth field for desktop motion.
+- **tuner.html** adds an optional editor. Read `window.guideFinish` for this design's JSON. From a button handler call `window.guidePreview(settings)` to see the cover with draft settings. Copy the JSON into Guide design and save to persist it.
+
+The frame runs with scripts in an isolated origin. It has no app bridge or access to the host DOM. Supply dependencies locally. Packs are limited to 24 MiB compressed, 40 MiB expanded and 128 entries. Use a separate folder for material intended to travel with the design.
+
+## Storage and sharing
+
+Master Tool stores each imported pack privately in its data folder under `guide-art/<sha256>.zip`. The guide JSON references that file by its digest. Use the pack export and import controls to move art between devices. A standalone HTML export or a published web guide carries copies of the selected artwork and component assets. Only include files you want those readers to receive.
+
+The connector can use `reader_guide` with `action: "read_home"` to read a design, then `action: "set_front"` with `home` to change selected fields. It can reference the id of a previously imported pack. The following example makes an inline component without a pack.
+
+```json
+{
+  "action": "set_front",
+  "home": {
+    "enabled": true,
+    "artwork": "custom",
+    "desktopSize": "large",
+    "mobileSize": "medium",
+    "component": "<style>body{display:grid;place-items:center}</style><strong>First turn</strong>",
+    "assetId": ""
+  }
+}
+```
+
+Omitting a home field keeps it unchanged. Setting `finish` replaces the component settings object. To clear the design, use `action: "set_front"` with `reset_home: true`. Standard guides continue using the original layout.

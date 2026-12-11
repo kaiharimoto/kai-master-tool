@@ -5,6 +5,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookReview
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -78,6 +80,25 @@ class BookWriterTest {
         assertEquals(1, second.book.chapters.size)
         assertEquals(2, second.book.chapters.single().sections.size)
         assertEquals(first.book.chapters.single().id, second.book.chapters.single().id)
+    }
+
+    @Test
+    fun aConnectorCanReadSetAndUndoOnlyTheKeyTagline() {
+        val before = BookSample.labrynth
+        val request = obj("""{"action":"set_front","key_tagline":{"template":"custom","text":"Turn-zero access","value":"58.9%"}}""")
+        val result = ReaderGuideTool.run(before, request, ctx)
+        assertTrue(result.ok, result.message)
+        assertEquals(before.copy(keyTagline = KeyTagline(template = KeyTagline.CUSTOM, text = "Turn-zero access", value = "58.9%"), updatedAt = ctx.now), result.book)
+        assertTrue("58.9%" in BookWriter.outline(result.book))
+        assertEquals(result.book.keyTagline, BookWriter.setFront(result.book, obj("""{"subtitle":"Update"}"""), ctx).book.keyTagline)
+        val rejected = ReaderGuideTool.run(result.book, obj("""{"action":"set_front","title":"Other","key_tagline":{"template":"unrecognized"}}"""), ctx)
+        assertFalse(rejected.ok)
+        assertEquals(result.book, rejected.book)
+        val oldJson = GuideBook.write(before)
+        val newJson = GuideBook.write(result.book)
+        val change = BookReview.changes(oldJson, newJson).single()
+        val reverted = GuideBook.read(BookReview.revert(oldJson, newJson, change.entry, change.added))
+        assertEquals(before.keyTagline, reverted?.keyTagline)
     }
 
     @Test

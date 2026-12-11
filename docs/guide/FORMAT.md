@@ -147,9 +147,10 @@ Areas are (line, column, lines deep, columns wide) on §2's phone grid.
 
 **Front page** (`01-cover`). Head: the book's `subtitle` as one label from column 1 (no chapter, no folio). The deck's
 cover art (c) at (1, 1, 5, 2); beside it the label "A guide to the deck" (1, 3), the book's `title` at 24/32 (2, 3) and
-its `bigIdea` at 16/24 from line 4, column 3. On line 11, the cover's figure at 24/32 in columns 1–2 with its words
-beside it at column 3 and its proof's word under them — only when `GuideFacts` can say the chance to open a starter
-going first (the deck has a starters role); else the cover has no figure. On the web page's desk layout the figure stands
+its `bigIdea` at 16/24 from line 4, column 3. On line 11, **Key tagline** labels the guide's chosen figure or text.
+The default is the chance to open a starter going first when the deck has a starters role. Other templates show starter
+access through the first draw going second, Main Deck size, or custom text with an optional value. Choosing None omits
+the tagline. Computed templates appear when the deck supplies their data. On the web page's desk layout the tagline stands
 a line under the art, not on the next field: the art's square is taller than a field of nine, and the field after it
 left ten empty lines. The contents end on line 28: number (Medium,
 column 1), title (columns 2–5), page (column 6, right), one line each, kept chapters only; more than fit start a page of
@@ -229,8 +230,8 @@ and a board row are cards in play: printed; a role card or a callout's card: art
   the label and words at column 3.
 - **Role cards**: the art 2 columns at column 1, the name in Medium at column 3 with ×copies right in column 6, the note
   under the name at column 3 (the chapter opener's field row).
-- **One row of odds outside a lesson**: the cover's figure — 24/32 in columns 1–2, the row's words at column 3, the
-  proof's word under them.
+- **The cover's key tagline** uses a 24/32 value in columns 1–2 and its caption at column 3. A wider value sits above
+  the caption. A text-only tagline begins at column 1. The “Computed” label belongs to figures calculated from the deck.
 - **A matchup with no deck art**: their choke's square art in its place; with neither, the head's words start at
   column 2.
 

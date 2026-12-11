@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.code.CodeTools
 import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
+import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.present.ai.PresentWriter
@@ -1006,21 +1008,21 @@ object AiTools {
 
     val readerGuide = ToolSpec(
         "reader_guide",
-        "Writes the open deck's guide: a book the person reads in the app and shares as a PDF (your notes stay in memory scope " +
-            "guide). outline: what is written and planned. set_outline: chapters, each a title and summary. set_front: title, " +
-            "subtitle, big_idea, roles (the deck by job, every card with copies). write_chapter: a whole chapter as JSON {title, " +
+        "Edits the open deck's guide. Notes stay in memory scope guide. outline lists chapters. set_outline sets titles " +
+            "and summaries. set_front edits title, subtitle, big_idea, roles (each card by job with copies), key_tagline " +
+            "or home design. read_home returns the design. For large designs join chunk strings using next_from. write_chapter: JSON {title, " +
             "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
             "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
             "abstract, objectives, term, caption, note; fields in the write-guide skill). read_chapter: whole blocks from `from`, " +
             "the last giving `base`; write_chapter and revise_prose rewrite a chapter only with that base. replace_block: one " +
-            "block (id, block, with). add_section: a section (id, section, after, base). plan_upgrade: what newer blocks would add. " +
+            "block (id, block, with). add_section (id, section, after, base). plan_upgrade: what newer blocks would add. " +
             "facts: the deck's odds and counts; quote these, never your own sums. suggestions: the person's Editor Suggestions " +
             "(`pass`, else the latest), only when asked; answer_suggestion done after the change, or declined with why; " +
             "comment_suggestion.",
         schema {
             enum(
                 "action", "What to do",
-                listOf("outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade",
+                listOf("outline", "set_outline", "set_front", "read_home", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade",
                     "suggestions", "answer_suggestion", "comment_suggestion"),
                 required = true,
             )
@@ -1031,7 +1033,7 @@ object AiTools {
             }
             any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: the chapter read to its end, only its words rewritten")
             string("id", "read_chapter, replace_block, add_section, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
-            integer("from", "read_chapter: the block to start the page at (the last page's next_from)", min = 0)
+            integer("from", "read_chapter or read_home: continue at the previous page's next_from.", min = 0)
             string("for", "read_chapter: \"prose\" for the prose pass — its last page then gives the style to write to")
             string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave")
             string("block", "replace_block: the block's id")
@@ -1041,6 +1043,23 @@ object AiTools {
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
+            obj("key_tagline", "set_front: replace the cover's Key tagline. Omit to keep it.") {
+                enum("template", "The figure to show. starter_second includes your first draw.", KeyTagline.templates.keys.toList(), required = true)
+                string("text", "Words beside the figure. Required for custom and optional for computed templates.")
+                string("value", "Custom figure as displayed, including its unit, e.g. 58.9%. Omit for text alone.")
+            }
+            boolean("reset_home", "With set_front, clear the home design and return to the original cover. Omit home when resetting.")
+            obj("home", "With set_front, change only the following top-level design fields. Omitted fields retain their values.") {
+                boolean("enabled", "Use the custom home on this guide. False keeps the design for later.")
+                enum("artwork", "Choose the deck cover, a custom component or asset pack, or no illustration.", GuideHome.artworkChoices)
+                enum("desktopSize", "Artwork size on desktop.", GuideHome.sizes)
+                enum("mobileSize", "Artwork size on phones.", GuideHome.sizes)
+                string("css", "Local CSS scoped to #landing, up to ${GuideHome.CSS_LIMIT} characters. Style #cover-title, .intro, .illustration, .lede, .deck, .tagline, #tag-value, #tag-text, #cover-contents and .home-extras. No URLs or imports.")
+                string("elements", "Static HTML in .home-extras, up to ${GuideHome.ELEMENTS_LIMIT} characters. Balanced tags ${GuideHome.TAGS}. Only a quoted class attribute is allowed.")
+                string("assetId", "An imported pack's lowercase SHA-256, or empty to detach it. Use Guide design to import larger assets.")
+                string("component", "Up to 32 KiB of HTML, CSS and JavaScript for the sandboxed custom artwork frame. Use window.guideFinish for settings, window.asset(name) for a data URI or a relative src for a pack file.")
+                any("finish", "Replace the component settings with a JSON object of up to 8 KiB. Supply {} to clear.")
+            }
             any("roles", "set_front: [{name, cards: [{card, copies, note}]}], the first role the starters")
             string("pass", "suggestions: the pass's name, as the person called it (none: the latest)")
             string("suggestion", "answer_suggestion, comment_suggestion: the suggestion's id, as suggestions lists it")
