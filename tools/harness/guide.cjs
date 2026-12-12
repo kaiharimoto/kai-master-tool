@@ -32,6 +32,13 @@ async function checkIndex(page, width, fixed = false) {
     assert.equal(await preview.locator('.cg-profile-details').textContent(), blue.details)
     assert.equal(await preview.locator('svg use').getAttribute('href'), '#' + blue.picture)
     assert.ok(await preview.evaluate(inBounds))
+    // Cross straight into the popup. It must never take over the hover from its name.
+    const box = await preview.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    assert.ok(await preview.isHidden(), 'Leaving a name must immediately dismiss its preview')
+    assert.equal(await hit.getAttribute('aria-describedby'), null)
+    await hit.hover()
+    await preview.waitFor()
     await page.keyboard.press('Escape')
     await preview.waitFor({ state: 'hidden' })
     await hit.focus()
