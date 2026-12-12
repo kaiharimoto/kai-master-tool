@@ -6421,6 +6421,10 @@ reading column, a line's board after each play two across. The app's fonts and e
 are inside it (`AiDocs.bookHtml`), so it opens in any browser, offline. `BookHtmlTest` holds it to the drawings: as many
 SVGs as the blocks have pictures, each well-formed, every number one a browser reads.
 
+For a [custom guide home](guide/HOME.md), `AiDocs.bookHtml` uses `GuideHomePage` with `GuideReadingHtml` for the
+chapters. This path reflows the text in the browser. Preview, export and site publishing share that renderer.
+The [guide checks](guide/FORMAT.md#13-checking-guide-changes) cover both HTML paths.
+
 **Your own marks in the reader** (H.6, `core/ai/report/book/BookNotes`): under any block, **Highlight** and **Note** (shown as
 the pointer passes, always on a touch screen and once a block is marked). A highlight is an ink bar in the margin beside the
 block; a note a box under it in your words. Kept beside the book as `guides/<deck>.notes.json` (synced, backed up, copied

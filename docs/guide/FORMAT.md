@@ -96,6 +96,10 @@ what went). Where these words and a picture disagree, the picture wins. kai's ca
   every painter without a font feature. Compared numbers are right-aligned.
 - Labels stand **above** what they name, a title and a figure included (a kicker): under a one-line 24/32 title a label
   would sit 7.5 below its baseline.
+- **Use sentence case for headings and labels.** Keep the stored kind codes lowercase. Resolve their labels once in
+  the book model for the reader, both HTML paths and print. A callout of kind `note` reads **Note**, `misplay` reads
+  **Common misplay** and `choke` reads **Choke point**. A blank kind adds no label. Preserve custom wording, acronyms
+  and printed card names. A numbered source note (`[[^ref]]`) keeps its number.
 
 ## 4. Edges
 
@@ -278,3 +282,24 @@ Tests hold: every size and leading drawn is one of §3's; every word's left edge
 fill is drawn outside a card, a mark or the engine's edges (a recording of the sample book); no `.notdef`; the Set
 fade's stops; old books still read (`OldDataTest`). The release notes fragment (`docs/releases/guide-format.md`) is
 rewritten for this look, not appended to.
+
+## 13. Checking guide changes
+
+Run the relevant suites from `app/`. Standard HTML uses `BookHtmlTest`. Custom HTML uses `GuideReadingHtmlTest`
+and `GuideHomePageTest`. Check the shared drawings with `BookFrameATest`, `BookSpacingTest` and `BookLayoutLawTest`.
+For the offline browser check, run `./gradlew :neue:jvmTest --tests '*GuideBrowserTest' --rerun -Pmastertool.android=true`
+from `app/`. From the repository root run `NODE_PATH="$PWD/tools/lounge/node_modules" node tools/harness/guide.cjs`
+with Playwright and Chromium installed as in the browser CI job. Review both widths under `shots/guide/`.
+
+1. Add a regression example to the renderer tests alongside each formatting fix. Use the same small book and local
+   pictures for a standard and a [custom home](HOME.md). Include a `note` callout with a card, another without one,
+   `[[Card Name]]` in prose and a card entry. These examples must work even in a book with no board or stepper.
+2. Compare the native reader, **Open guide** and an offline HTML export at desktop and phone widths. Follow a
+   contents link into a chapter. Check the expected sections and blocks, the visible **Note** label, the card next
+   to its name, wrapping, spacing and the absence of page overflow. Check the affected print output as well.
+3. Verify pictures **in the reading body**. Count placements separately from distinct sources. For SVG, follow each
+   `<use>` to its definition. Check that the referenced pictures decode and display at a positive size. A cover,
+   an unused image library or chapter counts alone cannot show that a reader sees the cards. With a picture missing,
+   its name must still read correctly.
+4. For a site update, repeat the body checks on the live page. Compare like sections with the previous export and
+   account for any lost pictures. Keep reader notes, highlights and private chapters out of the public page.

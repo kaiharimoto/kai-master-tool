@@ -58,6 +58,68 @@ class GuideReadingHtmlTest {
         assertFalse("My &lt;note&gt;" in next)
     }
 
+    @Test fun renderedLabelsAreNotStorageCodesOrManualTitleCase() {
+        val labels = mapOf("note" to "Note", "tip" to "Tip", "ruling" to "Ruling", "misplay" to "Common misplay",
+            "choke" to "Choke point", "warning" to "Warning", "warn" to "Not ready", "TCG FAQ" to "TCG FAQ")
+        for ((code, heading) in labels) {
+            val body = GuideReadingHtml.render(book(
+                Block.Callout("Body", code), Block.Callout("Second", code, "aBC & X/Y"),
+                Block.Callout("Card only", "", "aBC & X/Y"),
+            ), null)
+            assertTrue("<h4>$heading</h4>" in body && "<h4>$heading<span" in body, code)
+            assertEquals(2, Regex(">aBC &amp; X/Y</span>").findAll(body).count())
+            assertEquals(1, Regex("class=\"dot\"").findAll(body).count())
+        }
+        val claims = GuideReadingHtml.render(book(Block.Claim("Read the card."), Block.Claim("Check.", "weakness")), null)
+        assertTrue("<h4>Strength</h4>" in claims && "<h4>Weakness</h4>" in claims)
+    }
+
+    @Test fun proseCalloutsAndCardNotesShareArtWithoutAFieldOrStepper() {
+        val card = "A & B"
+        val uri = "data:image/png;base64,AQ=="
+        val sample = book(
+            Block.Text("Play [[A & B]]."),
+            Block.Callout("See [[A & B]].", "note", card),
+            Block.CardNotes(listOf(ReaderGuide.RoleCard(card, "Keep.", 2), ReaderGuide.RoleCard("Missing", "Read."))),
+            Block.Odds(listOf(Block.Odds.Row("First", listOf(card)))),
+        )
+        val body = GuideReadingHtml.render(sample, listOf(card), art = { if (it == card) uri else null })
+        assertEquals(1, body.split(uri).size - 1)
+        assertEquals(5, Regex("<use href=\"#p1\"").findAll(body).count())
+        assertEquals(2, Regex("cg-art cg-tile").findAll(body).count())
+        assertEquals(2, Regex("cg-art cg-inline").findAll(body).count())
+        assertTrue("data-card=\"A &amp; B\"" in body && "<dt>Missing</dt>" in body)
+        assertTrue("<image id=\"p1\"" in body && "</svg>Note" in body)
+        val noArt = GuideReadingHtml.render(sample, null)
+        assertFalse("<use " in noArt || "<image " in noArt)
+        assertTrue("A &amp; B × 2" in noArt)
+    }
+
+    @Test fun onlyTheFirstSetActionInBodyWordsGetsABack() {
+        val sample = book(Block.Text("[[Set Rotation]] **Set** it. Set another.\n\nA set of cards.", label = "Set"))
+        val back = "data:image/jpeg;base64,Ag=="
+        val body = GuideReadingHtml.render(sample, null, marks = BookMarks.TERMS, back = back)
+        assertEquals(1, body.split("cg-art cg-set").size - 1)
+        assertTrue("</svg>Set</strong>" in body && "<h4>Set</h4>" in body)
+        assertFalse("cg-set" in GuideReadingHtml.render(sample, null, back = back))
+    }
+
+    @Test fun printedDeckAndLineRetainCopiesSetCardsAndMissingNames() {
+        val sample = book(Block.Cells(), Block.Line(ReaderGuide.Line("Resolve", steps =
+            listOf(ReaderGuide.Step("Trap", "Put it down.", stoppedBy = listOf("Response"))),
+            endBoard = listOf("One"), endSet = listOf("Trap")))).copy(
+                roles = listOf(ReaderGuide.Role("Start", listOf(ReaderGuide.RoleCard("One", copies = 1)))),
+            )
+        val body = GuideReadingHtml.render(sample, listOf("One", "One"),
+            art = { if (it == "Unavailable") null else "data:image/jpeg;base64,Ag==" },
+            extra = listOf("Extra"), side = listOf("Unavailable"), back = "data:image/png;base64,AQ==",
+            kind = { if (it == "Trap") 'T' else 'M' })
+        assertEquals(3, Regex("class=\"cg-deck-row\"").findAll(body).count())
+        assertEquals(3, Regex("data-card=\"One\"").findAll(body).count())
+        assertTrue("Extra Deck" in body && "Side Deck" in body && "Unavailable" in body)
+        assertTrue("data-card=\"Response\"" in body && "data:image/png;base64,AQ==" in body)
+    }
+
     @Test fun guideCopyAndAttributesStayDataAndImagesStayOffline() {
         val sample = book(
             Block.Text("**<b>** [[<img>]] <script>alert(1)</script> [[#=broken]]", id = "x\" onload=\"go"),

@@ -592,6 +592,10 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   **Phase H, H.6**: the book as one HTML page (`BookHtml`; pictures the same `Drawing`s as SVG by `SvgInk`, fonts and art
   inside) and the person's marks (`BookNotes`, `guides/<deck>.notes.json`, by block id; a mark a rewrite orphans waits, never
   dropped; Ai reads, never writes them). A new place that deletes or copies a deck's book does the same for its notes.
+  **Guide changes** must keep both HTML paths working. Custom homes use `GuideHomePage` and `GuideReadingHtml`.
+  Follow [the guide checks](docs/guide/FORMAT.md#13-checking-guide-changes) on desktop and phone. Check the body
+  beyond the cover, including card art and sentence-case labels (`note` reads **Note**). For each correction, update
+  the shared rule, its regression test and the relevant instructions together. Keep private books and art out of fixtures.
   **The textbook** (2026-12-08, kai: "like a scientific paper or a textbook"; `docs/guide/TEXTBOOK.md`): new block kinds
   only (an older build keeps each as Unknown), never a field on an old kind — `chart` (`BookCharts`), `formula` (`BookMath`),
   `worked`, `matrix`, `lookup` (`Lookups`: Cannons from the Extra Deck, Small World from the main deck, each card's stats

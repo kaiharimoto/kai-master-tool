@@ -1008,15 +1008,16 @@ object AiTools {
 
     val readerGuide = ToolSpec(
         "reader_guide",
-        "Edits the open deck's guide. Notes stay in memory scope guide. outline lists chapters. set_outline sets titles " +
-            "and summaries. set_front edits title, subtitle, big_idea, roles (each card by job with copies), key_tagline " +
-            "or home design. read_home returns the design. For large designs join chunk strings using next_from. write_chapter: JSON {title, " +
+        "Edits the open deck's guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). " +
+            "Notes stay in memory scope guide. outline lists chapters. set_outline sets titles and summaries. set_front edits " +
+            "title, subtitle, big_idea, roles (cards by job with copies), key_tagline or home design. read_home returns the " +
+            "design (join chunks via next_from). write_chapter: JSON {title, " +
             "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
             "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
-            "abstract, objectives, term, caption, note; fields in the write-guide skill). read_chapter: whole blocks from `from`, " +
-            "the last giving `base`; write_chapter and revise_prose rewrite a chapter only with that base. replace_block: one " +
-            "block (id, block, with). add_section (id, section, after, base). plan_upgrade: what newer blocks would add. " +
-            "facts: the deck's odds and counts; quote these, never your own sums. suggestions: the person's Editor Suggestions " +
+            "abstract, objectives, term, caption, note; see write-guide). read_chapter: whole blocks from `from`, " +
+            "last gives `base` required by write_chapter and revise_prose. replace_block (id, block, with). " +
+            "add_section (id, section, after, base). plan_upgrade: possible additions. " +
+            "facts: quote deck odds and counts, never your own sums. suggestions: Editor Suggestions " +
             "(`pass`, else the latest), only when asked; answer_suggestion done after the change, or declined with why; " +
             "comment_suggestion.",
         schema {

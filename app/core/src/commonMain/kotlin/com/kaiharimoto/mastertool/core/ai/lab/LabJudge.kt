@@ -43,6 +43,8 @@ object LabJudge {
         if (l.endBoard.isNotEmpty() || l.endSet.isNotEmpty()) append("\n  End board: ${l.endBoard.joinToString()}" + if (l.endSet.isNotEmpty()) "; set: ${l.endSet.joinToString()}" else "")
     }
 
+    private fun labelled(label: String, words: String) = if (label.isBlank()) words else "$label: $words"
+
     private fun block(b: Block): String = when (b) {
         is Block.Text -> (if (b.label.isNotBlank()) "${b.label}: " else "") + b.text
         is Block.Lesson -> "Lesson: ${b.maxim}" + (if (b.card.isNotBlank()) " (${b.card})" else "") + (if (b.number.isNotBlank()) " — ${b.number} ${b.label}" else "")
@@ -59,7 +61,7 @@ object LabJudge {
         is Block.Checklist -> (if (b.title.isNotBlank()) "${b.title}:\n" else "") + b.items.joinToString("\n") { "- $it" }
         is Block.Table -> (listOf(b.header) + b.rows).joinToString("\n") { it.joinToString(" | ") }
         is Block.CardNotes -> b.cards.joinToString("\n") { "- ${card(it)}" }
-        is Block.Callout -> "${b.kind.replaceFirstChar { it.uppercase() }}: ${b.text}" + if (b.card.isNotBlank()) " (${b.card})" else ""
+        is Block.Callout -> labelled(b.kindLabel, b.text) + if (b.card.isNotBlank()) " (${b.card})" else ""
         // The textbook's blocks (checkpoint 3): written ones in their words; what the app works out from the deck when it
         // draws is named, as the cells are, so both books are read the same way.
         is Block.Chart -> if (b.computed) "[A chart the app draws: ${b.kind} of ${b.role.ifBlank { b.cards.joinToString() }} in ${b.hand} cards]" else
@@ -81,7 +83,7 @@ object LabJudge {
                     (f.you?.let { " You: ${(it.monsters + it.spells).joinToString().ifEmpty { "nothing" }}, ${it.hand} in hand." } ?: "") +
                     (f.them?.let { " Them: ${(it.monsters + it.spells).joinToString().ifEmpty { "nothing" }}, ${it.hand} in hand." } ?: "")
             }.joinToString("")
-        is Block.Claim -> "${b.kind.replaceFirstChar { it.uppercase() }}: ${b.claim}" + (if (b.mechanism.isNotBlank()) " How: ${b.mechanism}" else "") +
+        is Block.Claim -> labelled(b.kindLabel, b.claim) + (if (b.mechanism.isNotBlank()) " How: ${b.mechanism}" else "") +
             (if (b.evidence.isNotBlank()) " Evidence: ${b.evidence}" else "") + if (b.consequence.isNotBlank()) " So: ${b.consequence}" else ""
         is Block.Choice -> "Card choice: ${b.card}" + (if (b.copies > 0) " ×${b.copies}" else "") + (if (b.why.isNotBlank()) " — ${b.why}" else "") +
             (if (b.count.isNotBlank()) " Count: ${b.count}" else "") + if (b.instead.isNotEmpty()) " Considered instead: ${b.instead.joinToString()}" else ""

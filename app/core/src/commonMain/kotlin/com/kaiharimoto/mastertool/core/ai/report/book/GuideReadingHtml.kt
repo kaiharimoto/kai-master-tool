@@ -17,21 +17,27 @@ object GuideReadingHtml {
         art: (String) -> String? = { null },
         extra: List<String>? = null,
         marks: BookMarks = BookMarks.NONE,
-    ): String = Reader(book.withIds(), deck, notes, art, extra, marks).render()
+        side: List<String>? = null,
+        kind: CardKind? = null,
+        back: String? = null,
+    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back), extra, marks, side, kind ?: guessKind(book)).render()
 
     private const val DOT = "<span class=\"dot\"> · </span>"
     private val LIST = Regex("""^\s*(-|\d+\.)\s+(.+)""")
     private val CUE = Regex("""^\*\*([^*\r\n]+:)\*\*(?=.)""")
     private val EMPHASIS = Regex("""\*\*([^*\n]+)\*\*|\*([^*\n]+)\*""")
     private val NAME = Regex("""\[\[([^\]\n]+)]]""")
+    private val SET = Regex("""\bSet\b""")
 
     private class Reader(
         val book: GuideBook,
         val deck: List<String>?,
         val notes: BookNotes,
-        val art: (String) -> String?,
+        val art: GuideCardArt,
         val extra: List<String>?,
         val marks: BookMarks,
+        val side: List<String>?,
+        val kind: CardKind,
     ) {
         private val refs = BookRefs(book)
         private val facts by lazy { GuideFacts.of(book.roles, deck) }
@@ -71,6 +77,7 @@ object GuideReadingHtml {
                 }
                 append("</footer>")
             }
+            append(art.library())
             append("</div>")
         }
 
@@ -91,32 +98,40 @@ object GuideReadingHtml {
         }
 
         // Parse only the book's emphasis and [[names]]. Neither authored text nor a name becomes HTML.
-        private fun names(text: String): String = buildString {
+        private fun names(text: String, words: (String) -> String = { esc(it) }): String = buildString {
             var start = 0
             NAME.findAll(text).forEach { match ->
-                append(esc(text.substring(start, match.range.first)))
+                append(words(text.substring(start, match.range.first)))
                 val name = match.groupValues[1]
                 val link = if (name.startsWith(BookRefs.TERM) && '|' !in name) null else refs.link(name)
                 when {
                     link != null -> append("<a href=\"#d-${attr(link.second)}\">${esc(link.first)}</a>")
                     name.startsWith('#') || name.startsWith('^') -> append(esc(match.value))
-                    else -> append("<span class=\"cg-card\">${esc(name)}</span>")
+                    else -> append("<span class=\"cg-card\">${art.named(name)}</span>")
                 }
                 start = match.range.last + 1
             }
-            append(esc(text.substring(start)))
+            append(words(text.substring(start)))
         }
 
-        private fun inline(text: String): String = buildString {
+        private fun inline(text: String, body: Boolean = false): String = buildString {
+            // The first Set action takes a card back. Skip headings, labels, references and printed names.
+            var markSet = body && marks.marksTerms
+            fun words(run: String): String {
+                val match = if (markSet) SET.find(run) else null
+                if (match == null) return esc(run)
+                markSet = false
+                return esc(run.take(match.range.first)) + art.setMark() + esc(run.drop(match.range.first))
+            }
             var start = 0
             EMPHASIS.findAll(text).forEach { match ->
-                append(names(text.substring(start, match.range.first)))
+                append(names(text.substring(start, match.range.first), ::words))
                 val bold = match.groupValues[1]
-                if (bold.isNotEmpty()) append("<strong>${names(bold)}</strong>")
-                else append("<em>${names(match.groupValues[2])}</em>")
+                if (bold.isNotEmpty()) append("<strong>${names(bold, ::words)}</strong>")
+                else append("<em>${names(match.groupValues[2], ::words)}</em>")
                 start = match.range.last + 1
             }
-            append(names(text.substring(start)))
+            append(names(text.substring(start), ::words))
         }
 
         /** Group consecutive list lines. A lead-in belongs beside its explanation on desktop. */
@@ -132,9 +147,9 @@ object GuideReadingHtml {
                         append("<strong class=\"cue\">${names(cue.groupValues[1])}</strong><span class=\"explanation\">")
                         lines[0] = lines[0].drop(cue.value.length)
                     }
-                    append(lines.joinToString("<br>") { inline(it) })
+                    append(inline(lines.joinToString("\n"), body = true).replace("\n", "<br>"))
                     if (cue != null) append("</span>")
-                } else lines.forEach { append("<li>${inline(it)}</li>") }
+                } else lines.forEach { append("<li>${inline(it, body = true)}</li>") }
                 append("</$tag>")
                 lines.clear()
             }
@@ -162,17 +177,24 @@ object GuideReadingHtml {
                 is Block.Text -> append(head(b.label) + prose(refs.text(b), labels = b.label.isBlank()))
                 is Block.Callout -> {
                     append("<aside class=\"cg-callout\">")
-                    if (b.kind.isNotBlank() && b.card.isNotBlank())
-                        append("<h4>${inline(b.kind)}$DOT<span class=\"subject\">${inline(b.card)}</span></h4>")
-                    else append(head(b.kind.ifBlank { b.card }))
-                    append(prose(b.text))
-                    append("</aside>")
+                    if (b.kindLabel.isNotBlank() || b.card.isNotBlank()) {
+                        append("<h4>")
+                        append(art.tile(b.card))
+                        append(inline(b.kindLabel))
+                        if (b.card.isNotBlank()) {
+                            if (b.kindLabel.isNotBlank()) append(DOT)
+                            append("<span class=\"subject\">${esc(b.card)}</span>")
+                        }
+                        append("</h4>")
+                    }
+                    // Treat the prose as a single grid cell even when the label is taller than its first line.
+                    append("<div class=\"cg-callout-copy\">${prose(b.text)}</div></aside>")
                 }
                 is Block.Table -> append(table(b.header, b.rows))
                 is Block.CardNotes -> {
                     append("<dl class=\"cg-cards\">")
                     b.cards.forEach { c ->
-                        append("<div><dt>${inline(c.card)}")
+                        append("<div><dt>${art.tile(c.card)}${esc(c.card)}")
                         if (c.copies > 0) append(" × ${c.copies}")
                         append("</dt><dd>${prose(c.note)}</dd></div>")
                     }
@@ -186,26 +208,32 @@ object GuideReadingHtml {
                     b.rows.forEach { r ->
                         val count = group(r.role, r.cards).count
                         val chance = GuideFacts.percent(GuideFacts.odds(count, facts.deckSize, b.hand))
-                        append("<div><dt>${inline(r.label)}</dt><dd>$chance</dd></div>")
+                        append("<div><dt>${inline(r.label)}${art.strip(r.cards, full = false)}</dt><dd>$chance</dd></div>")
                     }
                     append("</dl>")
                 }
-                is Block.Line -> append(line(b.line))
+                is Block.Line -> append(line(b.line, showBoard = b.frames || b.line.endBoard.isNotEmpty() || b.line.endSet.isNotEmpty()))
                 is Block.Lanes -> append(line(b.line))
                 is Block.Lesson -> {
-                    append(head(b.card))
+                    if (b.card.isNotBlank()) append("<h4>${art.tile(b.card)}${esc(b.card)}</h4>")
                     append(prose(b.maxim))
                     append(prose("${b.number} ${b.label}"))
                 }
-                is Block.Cells -> append(table(listOf("Role", "Cards"), facts.roles.map { listOf(it.name, it.count.toString()) }))
+                is Block.Cells -> {
+                    guideDeckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side).forEach { (role, names) ->
+                        append("<div class=\"cg-deck-row\"><h4>${inline(role)}<span>${names.size}</span></h4>")
+                        append(art.strip(names, keepMissing = true))
+                        append("</div>")
+                    }
+                }
                 is Block.Engine -> append(table(listOf("From", "Action", "To"), b.edges.map { listOf(it.from, it.verb, it.to) }))
                 is Block.Board -> {
                     append(cardRow("Face up", b.up))
-                    append(cardRow("Set", b.down))
+                    append(cardRow("Set", b.down, down = true))
                     append(prose(b.caption))
                 }
                 is Block.Ledger -> with(b.side) {
-                    append(head(matchup))
+                    append(head(marks.titled(matchup)))
                     append(label("Their key card", theirChoke))
                     append(label("Plan", plan))
                     append(label("In", counted(GuideFacts.counted(sideIn))))
@@ -216,7 +244,7 @@ object GuideReadingHtml {
                     val hands = b.hands.ifEmpty { facts.hands.map { Block.Hands.Hand(it.cards, it.verdict.label, it.starter.orEmpty()) } }
                     append("<ol>")
                     hands.forEachIndexed { index, hand ->
-                        append("<li>${inline(hand.cards.joinToString())}")
+                        append("<li>${inline(hand.cards.joinToString())}${art.strip(hand.cards)}")
                         if (hand.verdict.isNotBlank() || hand.answer.isNotBlank()) {
                             append("<details><summary>Answer</summary>${prose(hand.verdict)}${prose(hand.answer)}</details>")
                         }
@@ -242,7 +270,7 @@ object GuideReadingHtml {
                 is Block.Lookup -> append(lookup(b))
                 is Block.Stepper -> append(stepper(b))
                 is Block.Claim -> {
-                    append(head(b.kind))
+                    append(head(b.kindLabel))
                     append(prose(b.claim))
                     append(label("How", b.mechanism))
                     append(label("Evidence", b.evidence))
@@ -275,21 +303,25 @@ object GuideReadingHtml {
             append("</ul>")
         }
 
-        private fun line(line: ReaderGuide.Line): String = buildString {
+        private fun line(line: ReaderGuide.Line, showBoard: Boolean = false): String = buildString {
             append(head(line.name))
             append(prose(line.note))
             append("<ol class=\"cg-steps\">")
             line.steps.forEach { s ->
-                append("<li><strong>${inline(s.card)}</strong>")
+                append("<li><strong>${art.named(s.card)}</strong>")
                 if (s.phase.isNotBlank()) append("$DOT<span class=\"phase\">${inline(s.phase)}</span>")
                 append(prose(s.action))
-                append(label("Stopped by", s.stoppedBy.joinToString()))
+                if (s.stoppedBy.isNotEmpty()) append("<p><strong>Stopped by</strong> ${s.stoppedBy.joinToString { art.named(it) }}</p>")
                 append(prose(s.ifStopped))
                 append("</li>")
             }
             append("</ol>")
             append(label("End board", line.endBoard.joinToString()))
             append(label("Set", line.endSet.joinToString()))
+            if (showBoard) frameStates(line, kind).lastOrNull()?.let { board ->
+                append(art.strip(board.up))
+                append(art.strip(board.down, down = true))
+            }
         }
 
         /** A pair of short numeric keys can share one line on the phone, whatever a guide calls them. */
@@ -318,17 +350,10 @@ object GuideReadingHtml {
             names.joinToString { (name, n) -> if (n > 1) "$name × $n" else name }
 
         /** Keep exports offline. A card still reads by name when it has no bundled picture. */
-        private fun cardRow(title: String, names: List<String>): String = buildString {
+        private fun cardRow(title: String, names: List<String>, down: Boolean = false): String = buildString {
             if (names.isEmpty()) return@buildString
             append(label(title, names.joinToString()))
-            val pictures = names.mapNotNull(art).filter {
-                it.startsWith("data:image/jpeg;base64,") || it.startsWith("data:image/png;base64,") || it.startsWith("data:image/webp;base64,")
-            }
-            if (pictures.isNotEmpty()) {
-                append("<p aria-hidden=\"true\">")
-                pictures.forEach { append("<img loading=\"lazy\" width=\"52\" alt=\"\" src=\"${attr(it)}\"> ") }
-                append("</p>")
-            }
+            append(art.strip(names, down = down))
         }
 
         private fun limit(name: String) = (marks.statsOf(name)?.limit ?: BookFlow.MAX_COPIES).coerceIn(0, BookFlow.MAX_COPIES)
@@ -346,7 +371,7 @@ object GuideReadingHtml {
 
         private fun choice(b: Block.Choice): String = buildString {
             val n = if (b.copies > 0) b.copies else copies[b.card.lowercase()] ?: 0
-            append(head(if (n > 0) "${b.card} × $n" else b.card))
+            append("<h4>${art.tile(b.card)}${esc(b.card)}${if (n > 0) " × $n" else ""}</h4>")
             append(prose(b.why))
             append(label("Copies", b.count))
             if (n > 0 && facts.deckSize >= 5) {

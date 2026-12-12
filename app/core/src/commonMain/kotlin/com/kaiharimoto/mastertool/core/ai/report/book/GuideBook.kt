@@ -277,7 +277,6 @@ sealed interface Block {
         override fun cards() = cards.map { it.card }
     }
 
-    /** A boxed aside: a tip, a misplay, a ruling, a note; about [card] when there is one. */
     /**
      * A block this build cannot read — a kind from a later version, or one written wrong — kept as the JSON it was
      * (2026-12, the guide's format): drawn as nothing, written back unchanged, so an older device never loses it.
@@ -291,9 +290,22 @@ sealed interface Block {
         override fun withId(id: String) = Unknown(JsonObject(json + ("id" to JsonPrimitive(id))))
     }
 
+    /** An aside about [card] when there is one. Keep the writer's [kind] intact in saved books. */
     @Serializable
     @SerialName("callout")
     data class Callout(val text: String, val kind: String = "tip", val card: String = "", override val id: String = "") : Block {
+        /** All readers use this label. An authored title keeps its spelling, and an empty kind has no label. */
+        val kindLabel: String get() = when (kind.trim().lowercase()) {
+            "tip" -> "Tip"
+            "misplay" -> "Common misplay"
+            "ruling" -> "Ruling"
+            "choke" -> "Choke point"
+            "note" -> "Note"
+            "warn" -> "Not ready"
+            "warning" -> "Warning"
+            else -> kind.trim()
+        }
+
         override fun withId(id: String) = copy(id = id)
         override fun cards() = listOf(card) + named(text)
     }
@@ -476,6 +488,9 @@ sealed interface Block {
         val consequence: String = "",
         override val id: String = "",
     ) : Block {
+        val kindLabel: String get() = kind.trim().lowercase().takeIf { it in KINDS }
+            ?.replaceFirstChar { it.uppercase() } ?: kind.trim()
+
         override fun withId(id: String) = copy(id = id)
         override fun cards() = listOf(claim, mechanism, evidence, consequence).flatMap { named(it) }
 

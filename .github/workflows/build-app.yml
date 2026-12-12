@@ -21,6 +21,7 @@ on:
   pull_request:
     paths:
       - 'app/**'
+      - 'tools/harness/guide.cjs'
       - 'tools/mapper-train/**'
   workflow_dispatch:
     inputs:
@@ -134,6 +135,20 @@ jobs:
       - name: Playwright's Chromium
         working-directory: tools/lounge
         run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+
+      # Regenerate the page even when Gradle has cached the test report. No personal guide or art is used.
+      - name: Guide labels and artwork on desktop and phone
+        run: |
+          (cd app && ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.ai.GuideBrowserTest' --rerun -Pmastertool.android=true --stacktrace)
+          NODE_PATH="$PWD/tools/lounge/node_modules" node tools/harness/guide.cjs
+
+      - name: Upload the guide's screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-smoke
+          path: shots/guide
+          if-no-files-found: ignore
 
       - name: The Lounge end to end
         run: tools/lounge/smoke.sh

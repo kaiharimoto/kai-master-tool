@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.CardKind
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml
@@ -59,6 +60,9 @@ internal object GuideHomePage {
         coverImage: String? = null,
         tuner: Boolean = false,
         preview: Boolean = false,
+        side: List<String>? = null,
+        kind: CardKind? = null,
+        back: String? = null,
     ): String {
         val book = GuideBook.forExport(source).withIds()
         val home = book.home
@@ -105,7 +109,7 @@ internal object GuideHomePage {
         values["COVER_CONTENTS_CSS"] = text("contents.css")
         values["GUIDE_READER_CSS"] = text("reader.css")
         navigation(book.chapters, values)
-        values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(book, deck, notes, art, extra, marks)
+        values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(book, deck, notes, art, extra, marks, side, kind, back)
         return template("home.html", values)
     }
 }

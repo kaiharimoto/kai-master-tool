@@ -4,6 +4,19 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.hand.HandOdds
 import kotlin.random.Random
 
+/** The same printed rows for every reader. Preserve role order and group duplicates beside the first copy. */
+internal fun guideDeckRows(
+    book: GuideBook, copies: (String) -> Int, extra: List<String>?, side: List<String>?,
+): List<Pair<String, List<String>>> {
+    fun together(cards: List<String>) = cards.groupBy { it }.values.flatten()
+    return (book.roles.map { role ->
+        role.name to role.cards.flatMap { rc -> List(copies(rc.card).takeIf { it > 0 } ?: maxOf(1, rc.copies)) { rc.card } }
+    } + listOfNotNull(
+        extra?.let { "Extra Deck" to together(it) },
+        side?.let { "Side Deck" to together(it) },
+    )).filter { it.second.isNotEmpty() }
+}
+
 /**
  * The numbers a reader's guide draws, worked out rather than written (1.0.67): Ai writes the words,
  * the arithmetic is the app's. The deck is the guide's own roles — every card with its copies — so a

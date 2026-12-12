@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSlides
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
@@ -128,7 +129,11 @@ object AiDocs {
         val marks = bookMarks(h)
         val back = cardBack()
         // A deck named in the words is drawn with its cover: its picture fetched with the cards'.
-        withContext(Dispatchers.Default) { coverPictures(h, book, marks).forEach { (name, card) -> GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures.putIfAbsent(name, it) } } }
+        withContext(Dispatchers.Default) {
+            mentionedPictures(h, book, marks).forEach { (name, card) ->
+                if (name !in pictures) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.let { pictures[name] = it }
+            }
+        }
         return withContext(Dispatchers.Default) {
             // The slides (2026-12): the same book, kept chapters only, on 16 : 9 pages — and never the person's notes.
             if (slides) BookSlides.render(book, f, { pictures[it] }, JvmZlib, updated, deck, kind, { large[it] ?: pictures[it] }, marks, back = back, extra = extra, side = side)
@@ -186,18 +191,21 @@ object AiDocs {
         val updated = date(book.updatedAt.takeIf { it > 0 } ?: System.currentTimeMillis())
         val kind = kind(h)
         val marks = bookMarks(h)
+        val back = cardBack()?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
+        withContext(Dispatchers.Default) {
+            mentionedPictures(h, book, marks).forEach { (name, card) ->
+                if (name !in pictures) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.jpeg?.let {
+                    pictures[name] = "data:image/jpeg;base64," + Base64.encode(it)
+                }
+            }
+        }
         if (book.home.enabled && book.home.problem() == null) {
             return withContext(Dispatchers.Default) {
                 GuideHomePage.render(
                     book, raw, deck, notes, { pictures[it] }, extra, marks,
                     hero?.let { large[it] ?: pictures[it] }, preview = preview,
+                    side = side, kind = kind, back = back,
                 )
-            }
-        }
-        val back = cardBack()?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
-        withContext(Dispatchers.Default) {
-            coverPictures(h, book, marks).forEach { (name, card) ->
-                GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.jpeg?.let { pictures.putIfAbsent(name, "data:image/jpeg;base64," + Base64.encode(it)) }
             }
         }
         return withContext(Dispatchers.Default) {
@@ -239,11 +247,17 @@ object AiDocs {
         deliverFile("${safe(book.title)} · reader's guide.html", "text/html", text.encodeToByteArray())?.let { h.neue.note = Note(it) }
     }
 
-    /** The cover card of every deck [book] names in `[[…]]` or as a matchup, by the cover's own name, so its art is fetched. */
-    private fun coverPictures(h: NeueHolders, book: GuideBook, marks: BookMarks): List<Pair<String, com.kaiharimoto.mastertool.core.model.Card>> {
-        val named = Regex("""\[\[([^\]]+)]]""").findAll(GuideBook.write(book)).map { it.groupValues[1] } +
+    /** Include deck covers and cards mentioned only in prose such as a table cell. Skip design code. */
+    private fun mentionedPictures(h: NeueHolders, book: GuideBook, marks: BookMarks): List<Pair<String, com.kaiharimoto.mastertool.core.model.Card>> {
+        val named = Block.named(GuideBook.write(book.copy(home = GuideHome()))).asSequence() +
             book.chapters.asSequence().flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().map { it.side.matchup }
-        return named.distinct().mapNotNull { (marks.resolve(it) as? BookMark.Deck)?.cover }.distinct()
+        return named.distinct().mapNotNull {
+            when (val mark = marks.resolve(it)) {
+                is BookMark.Deck -> mark.cover
+                is BookMark.Card -> mark.card
+                else -> null
+            }
+        }.distinct()
             .mapNotNull { cover -> h.builder.index.byName(cover)?.let { cover to it } }.toList()
     }
 

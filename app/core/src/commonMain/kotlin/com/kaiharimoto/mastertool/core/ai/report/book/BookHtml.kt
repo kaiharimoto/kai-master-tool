@@ -448,16 +448,9 @@ object SvgInk {
         return "#$h$h$h"
     }
 
-    /**
-     * Writes drawings for one document: [faces] measure a missing card's name as the PDF does and say which characters the
-     * family lacks, [art] and [hero] give each card's picture by name; clip paths are numbered across the whole document.
-     */
-    class Writer(private val faces: Faces, private val art: (String) -> String?, private val hero: (String) -> String? = art, private val back: String? = null) {
-        private var clips = 0
-
-        /** Whether any words written needed the fallback family: only then does the page carry it. */
-        var fellBack = false
-            private set
+    /** One offline picture per address, whether a fixed drawing or a reflowing paragraph uses it. */
+    internal class Pictures {
+        fun id(href: String) = pictures.getOrPut(href) { "p${pictures.size + 1}" }
 
         /** Each picture's address to its id in [library]: a card drawn forty times is one picture in the file (2026-12). */
         private val pictures = LinkedHashMap<String, String>()
@@ -473,6 +466,22 @@ object SvgInk {
             }
             append("</defs></svg>")
         }
+    }
+
+    /**
+     * Writes drawings for one document: [faces] measure a missing card's name as the PDF does and say which characters the
+     * family lacks, [art] and [hero] give each card's picture by name; clip paths are numbered across the whole document.
+     */
+    class Writer(private val faces: Faces, private val art: (String) -> String?, private val hero: (String) -> String? = art, private val back: String? = null) {
+        private var clips = 0
+
+        /** Whether any words written needed the fallback family: only then does the page carry it. */
+        var fellBack = false
+            private set
+
+        private val pictures = Pictures()
+
+        fun library(): String = pictures.library()
 
         fun svg(d: Drawing, cls: String? = null): String = buildString {
             append("<svg xmlns=\"http://www.w3.org/2000/svg\"")
@@ -568,7 +577,7 @@ object SvgInk {
 
         /** A picture in its box: a use of its one copy in [library], moved and scaled there. */
         private fun StringBuilder.image(href: String, x: Float, top: Float, w: Float, h: Float) {
-            val id = pictures.getOrPut(href) { "p${pictures.size + 1}" }
+            val id = pictures.id(href)
             append("<use href=\"#").append(id).append("\" transform=\"translate(").append(n(x)).append(' ').append(n(top))
                 .append(") scale(").append(n(w)).append(' ').append(n(h)).append(")\"/>")
         }

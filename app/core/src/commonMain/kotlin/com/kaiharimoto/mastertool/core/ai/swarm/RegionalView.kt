@@ -77,7 +77,7 @@ object RegionalView {
         val matchups = i.matchups.sortedByDescending { it.part.weight }.flatMap { m ->
             buildList {
                 add(Block.Text("**${m.part.words}**" + if (m.chapter.isNotBlank()) " — chapter “${m.chapter}”" else "", id = "$ID/m/${m.part.target}/head"))
-                if (m.missing.isNotEmpty()) add(Block.Callout("Not ready: " + m.missing.joinToString("; "), "warn", id = "$ID/m/${m.part.target}/missing"))
+                if (m.missing.isNotEmpty()) add(Block.Callout(m.missing.joinToString("; "), "warn", id = "$ID/m/${m.part.target}/missing"))
                 if (m.theirPlan.isNotBlank()) add(Block.Text(m.theirPlan, label = "Their plan", id = "$ID/m/${m.part.target}/plan"))
                 if (m.yourLine.isNotBlank()) add(Block.Text(m.yourLine, label = "Your line", id = "$ID/m/${m.part.target}/line"))
                 if (m.side.isNotBlank()) add(Block.Text(m.side, label = "Side", id = "$ID/m/${m.part.target}/side"))

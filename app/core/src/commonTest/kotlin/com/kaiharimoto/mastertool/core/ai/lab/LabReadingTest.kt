@@ -102,9 +102,11 @@ class LabReadingTest {
             Block.Chart("copies", role = "Starters"),
             Block.Abstract("What the chapter holds"), Block.Objectives(listOf("count your outs")), Block.Term("Out", "a card that wins"),
             Block.Caption("The board after turn one"), Block.Note("Per the rulebook", source = "Konami"),
+            Block.Callout("Too early.", "misplay"), Block.Callout("Plain words.", ""),
         )
         val text = LabJudge.text(GuideBook("Deck", chapters = listOf(GuideBook.Chapter("c1", "The math", sections = listOf(GuideBook.Section("s1", "All", blocks))))))
         listOf(
+            "Common misplay: Too early.\nPlain words.",
             "Strength: The deck wins long games How: traps recur", "Card choice: Arianna the Labrynth Servant ×3", "Formula (4.1): F + 2R = N",
             "[A worked example the app writes: at-least-one for Starters", "Result: one in three", "Their field × Your hand", "2 | fire",
             "[A table the app works out from the deck: cannons]", "1. Set the Cannons", "Maliss 62% (55–69)", "[A chart the app draws: copies of Starters",

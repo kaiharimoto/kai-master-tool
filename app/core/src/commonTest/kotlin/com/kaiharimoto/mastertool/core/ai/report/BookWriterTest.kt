@@ -28,6 +28,27 @@ class BookWriterTest {
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
 
     @Test
+    fun guideLabelsBelongToTheReaderAndNeverChangeTheStoredKinds() {
+        val kinds = mapOf(
+            "tip" to "Tip", "misplay" to "Common misplay", "choke" to "Choke point",
+            "ruling" to "Ruling", "note" to "Note", " NOTE " to "Note", "warning" to "Warning",
+            "warn" to "Not ready", "GY ruling" to "GY ruling", "eXceed" to "eXceed", "  " to "",
+        )
+        val blocks = kinds.keys.joinToString { """{"type":"callout","kind":"$it","text":"Wait."}""" }
+        val request = obj("""{"action":"write_chapter","chapter":{"title":"Plan","sections":[{"title":"Labels","blocks":[$blocks]}]}}""")
+        val result = ReaderGuideTool.run(GuideBook("Labels"), request, ctx)
+        assertTrue(result.ok, result.message)
+        val raw = GuideBook.write(result.book)
+        assertFalse("kindLabel" in raw)
+        val saved = assertNotNull(GuideBook.read(raw))
+        val callouts = saved.chapters.single().sections.single().blocks.map { it as Block.Callout }
+        assertEquals(kinds.keys.toList(), callouts.map { it.kind })
+        assertEquals(kinds.values.toList(), callouts.map { it.kindLabel })
+        val claims = Block.Claim.KINDS.map { Block.Claim("A claim.", kind = it) }
+        assertEquals(listOf("Thesis", "Strength", "Weakness"), claims.map { it.kindLabel })
+    }
+
+    @Test
     fun theOutlineComesFirstAndKeepsWrittenChapters() {
         val r = BookWriter.setOutline(GuideBook("Labrynth"), listOf(obj("""{"title":"Lessons","summary":"What decides games"}"""), obj("""{"title":"Lines"}""")))
         assertTrue(r.ok)

@@ -8,6 +8,8 @@ The home lists every chapter. Scrolling enters the first chapter, and the conten
 
 The native reader retains its controls, notes and checklists. Desktop can animate a poster with a depth map. Android uses the poster. **Open guide** shows the interactive edition including CSS, component scripts and the full tuner. PDF and slides retain the print layout.
 
+The artwork setting controls the cover. Card pictures in the chapters come from the deck and card library. Before publishing, use **Open guide** and follow a contents link. Check the thumbnails in the text, the square artwork beside card entries and the labels above callouts. A `note` callout reads **Note**.
+
 ## Styling
 
 Use **Home elements** for text and a quoted class attribute. For example, `<p class="caption">Tournament notes</p>` adds a paragraph under the index. **Custom CSS** is scoped to `#landing`. Try the following.

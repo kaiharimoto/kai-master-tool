@@ -42,7 +42,9 @@ never one that is merely short.
 
 ## 4. Cards and terms
 
-- A card is `[[its printed name]]`, every time. Never a nickname in brackets; a nickname may follow in plain words.
+- In prose, write `[[its printed name]]` for each card. A nickname may follow in plain words outside the brackets.
+- In a block's `card` field, use the printed name alone. Write headings and labels in sentence case. Leave the
+  callout kind in its field and start the text with the point. The [renderer supplies the label](FORMAT.md#3-type).
 - A defined term (`term` block) is linked at its first use in the chapter. Define a term once, where the reader first
   needs it, not in a list at the start.
 

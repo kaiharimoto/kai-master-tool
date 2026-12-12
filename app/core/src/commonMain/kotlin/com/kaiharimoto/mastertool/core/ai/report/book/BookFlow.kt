@@ -445,9 +445,8 @@ class BookFlow(
 
     /** A claim argued (§3.7): its kind as a label, the claim at 24/32, then How, Evidence and What follows, each over its words. */
     private fun claim(b: Block.Claim): List<Item> {
-        val kindWord = when (b.kind.lowercase()) { "thesis" -> "Thesis"; "weakness" -> "Weakness"; else -> "Strength" }
         val out = mutableListOf(Item(listOf(piece {
-            val (above, hung) = kicker(kindWord)
+            val (above, hung) = kicker(b.kindLabel)
             maxOf(above + set(Pen.clean(refs.resolve(b.claim)), c(body), above, ww(body), T.big), hung)
         }), block = b, id = b.id))
         listOf("How" to b.mechanism, "Evidence" to b.evidence, "What follows" to b.consequence).filter { it.second.isNotBlank() }.forEach { (word, text) ->
@@ -1315,27 +1314,27 @@ class BookFlow(
         }
     }
 
-    /** A callout: its kind as a label over its words; its card's art two columns at column 1 when it has one. */
+    /** In layout B, the label hangs under the card at a desk. On phones they share a row above the words. */
     private fun callout(b: Block.Callout): Item = Item(listOf(piece {
         if (hierarchy) {
-            val title = listOf(b.kind, b.card).filter { it.isNotBlank() }.joinToString(if (hang) "\n" else " · ")
-            val (above, hung) = kicker(title)
-            if (b.card.isNotBlank()) ink.tag("card:" + b.card, 0f, 0f, if (hang) w(1, 1) else width, maxOf(hung, above))
-            return@piece maxOf(hung, above + set(prose(b.text), c(body), above, ww(body), T.body))
-        }
-        val kindWord = when (b.kind.lowercase()) {
-            "misplay" -> "Common misplay"
-            "ruling" -> "Ruling"
-            "choke" -> "Choke point"
-            "note" -> "Note"
-            "warn" -> "Not ready"
-            else -> "Tip"
+            if (b.card.isBlank()) return@piece labelled(b.kindLabel, prose(b.text))
+            square(b.card, c(1), 0f, grid.column)
+            val below = grid.linesOf(grid.column) * L
+            val title = listOf(b.kindLabel, b.card).filter { it.isNotBlank() }.joinToString(if (hang) "\n" else " · ")
+            val x = if (hang) c(1) else c(2)
+            val top = if (hang) below else 0f
+            val span = if (hang) grid.column else ww(2)
+            val height = label(title, x, top, span)
+            ink.tag("card:" + b.card, x, top, span, height)
+            val heading = maxOf(below, top + height)
+            val start = if (hang) 0f else heading
+            return@piece maxOf(heading, start + set(prose(b.text), c(body), start, ww(body), T.body))
         }
         // The scroll's art is a column's square, the words beside it (board B: art sized to its words).
         val artCols = if (scroll != null) 1 else 2
         val x = if (b.card.isNotBlank()) c(artCols + 1) else c(body)
         if (b.card.isNotBlank()) square(b.card, c(1), 0f, w(1, artCols))
-        var y = label(kindWord, x, 0f, wordsRight - x)
+        var y = label(b.kindLabel, x, 0f, wordsRight - x)
         if (b.card.isNotBlank()) y += set(b.card, x, y, wordsRight - x, T.body, faces.medium)
         y += set(prose(b.text), x, y, wordsRight - x, T.body)
         maxOf(y, if (b.card.isNotBlank()) w(1, artCols) else 0f)
@@ -1382,22 +1381,9 @@ class BookFlow(
      * Deck when the deck is known. A piece a row of cards, so a page breaks between rows.
      */
     private fun cells(b: Block.Cells): List<Item> {
-        val lists = book.roles.map { role ->
-            role.name to role.cards.flatMap { rc -> List(copies(rc.card).takeIf { it > 0 } ?: maxOf(1, rc.copies)) { rc.card } }
-        } + listOfNotNull(
-            extra?.takeIf { it.isNotEmpty() }?.let { "Extra Deck" to together(it) },
-            side?.takeIf { it.isNotEmpty() }?.let { "Side Deck" to together(it) },
-        )
-        return lists.filter { it.second.isNotEmpty() }.mapIndexed { i, (name, cards) ->
+        return guideDeckRows(book, copies, extra, side).mapIndexed { i, (name, cards) ->
             Item(deckRows(name, cards), Gap.LINE, b, if (i == 0) b.id else "")
         }
-    }
-
-    /** [cards] with every copy of a card beside its first, in the order the cards first appear. */
-    private fun together(cards: List<String>): List<String> {
-        val n = LinkedHashMap<String, Int>()
-        cards.forEach { n[it] = (n[it] ?: 0) + 1 }
-        return n.flatMap { (card, k) -> List(k) { card } }
     }
 
     /** A list of cards as rows of printed cards a column wide, [name] over them at column 1 with their count right. */

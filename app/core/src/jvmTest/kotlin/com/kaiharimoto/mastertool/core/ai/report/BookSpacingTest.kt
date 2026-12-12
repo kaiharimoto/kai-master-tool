@@ -38,6 +38,43 @@ class BookSpacingTest {
 
     private fun texts(d: Drawing) = d.flat().filterIsInstance<Drawing.Text>()
 
+    @Test
+    fun customHomeKeepsTheCardAndItsLabelAcrossReadingWidths() {
+        val sample = book.copy(home = book.home.copy(enabled = true))
+        val note = Block.Callout("Wait.", "note", "HERO of the Long Journey")
+        val entry = Block.CardNotes(listOf(ReaderGuide.RoleCard(note.card, "One copy.")))
+        for ((grid, layout) in listOf(
+            BookGrid.PHONE to BookFlow.Scroll.PHONE,
+            BookGrid.DESK to BookFlow.Scroll.DESK,
+            BookGrid.DESK to BookFlow.Scroll.WIDE,
+        )) {
+            val f = BookFlow.of(faces, sample, grid = grid, scroll = layout)
+            fun draw(b: Block) = f.block(b).single().pieces.single().drawing
+            val d = draw(note)
+            val art = d.flat().filterIsInstance<Drawing.Artwork>().single()
+            assertEquals(Drawing.Artwork(note.card, 0f, 0f, grid.column, grid.column), art)
+            assertTrue(d.flat().any { it is Drawing.Tag && it.tag == "card:" + note.card && it.x == art.x && it.top == art.top })
+            val labels = texts(d).filter { it.size == 12f }
+            val label = labels.joinToString(" ") { it.text }
+            assertTrue(label.startsWith("Note") && note.card in label, label)
+            val words = texts(d).first { it.text == note.text }
+            assertEquals(f.bodyX, words.x)
+            if (layout.hang) {
+                assertTrue(labels.all { it.x == 0f && it.baseline >= art.h })
+            } else {
+                assertTrue(labels.all { it.x > art.w })
+                assertTrue(words.baseline > maxOf(art.h, labels.last().baseline))
+            }
+            assertTrue(texts(d).all { it.baseline < d.height })
+            assertEquals(note.card, draw(entry).flat().filterIsInstance<Drawing.Artwork>().single().name)
+            val cardOnly = texts(draw(note.copy(kind = ""))).filter { it.size == 12f }.joinToString(" ") { it.text }
+            assertEquals(note.card, cardOnly)
+            val noCard = draw(note.copy(card = ""))
+            assertTrue(noCard.flat().none { it is Drawing.Artwork })
+            assertTrue(texts(noCard).any { it.text == "Note" })
+        }
+    }
+
     /** The labelled paragraph of the sample's "Where it breaks": "In the lines" over its words. */
     private fun labelled(f: BookFlow): BookFlow.Item = items(f).first { (it.block as? Block.Text)?.label == "In the lines" }
 
