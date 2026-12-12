@@ -13,6 +13,7 @@ svg.cg-mention:target, g.cg-mention:is(:hover,:target), .cg-strip .cg-mention:is
 }
 .cg-profile :is(p,h2), .cg-references :is(ol,h2,h3,h4) { margin:0 }
 #cg-card-preview {
+  pointer-events:none;
   position:fixed; z-index:8; padding:24px; width:min(456px,calc(100vw - 32px))
 }
 .cg-profile {

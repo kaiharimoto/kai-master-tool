@@ -258,7 +258,10 @@
   document.addEventListener('focusin', event => {
     const hit = event.target.closest(selector);
     if (!trigger && hit?.matches(':focus-visible')) {
-      timer = setTimeout(() => peek(hit, hit.getBoundingClientRect()), 0);
+      hide();
+      timer = setTimeout(() => {
+        if (hit.matches(':focus-visible')) peek(hit, hit.getBoundingClientRect());
+      }, 0);
     }
   });
   document.addEventListener('focusout', hide);
@@ -267,17 +270,18 @@
     if (!hit || event.pointerType === 'touch' || hit.contains(event.relatedTarget)) return;
     hide();
     const anchor = event.target.closest('.cg-art') || hit;
-    timer = setTimeout(() => peek(hit, anchor.getBoundingClientRect()), 120);
+    timer = setTimeout(() => {
+      if (hit.matches(':hover')) peek(hit, anchor.getBoundingClientRect());
+    }, 120);
   });
   document.addEventListener('pointerout', event => {
     const hit = event.target.closest(selector);
     if (!hit || hit.contains(event.relatedTarget)) return;
-    clearTimeout(timer);
-    timer = setTimeout(hide, 180);
+    hide();
   });
-  preview.addEventListener('pointerenter', () => clearTimeout(timer));
-  preview.addEventListener('pointerleave', hide);
+  document.addEventListener('pointercancel', hide);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
+  window.addEventListener('blur', hide);
   window.addEventListener('scroll', () => { if (shown) hide(); }, {passive: true});
   window.addEventListener('resize', () => {
     hide();
