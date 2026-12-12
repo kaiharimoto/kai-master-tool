@@ -45,6 +45,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -985,23 +986,32 @@ class NeueSmokeTest {
             on { it.neue!!.neue.go(Page.BUILDER) }
 
             // Take multiple frames of the live Android background. A light or blank flash changes the
-            // average across the entire display far more than ordinary movement in the halftone.
+            // average in the exposed margin far more than ordinary movement in the halftone.
             val beforeLook = on { it.neue!!.neue.prefs.look }
             on { it.neue!!.neue.update(persist = false) { p -> p.copy(look = "material") } }
             assertTrue("Material ground never started", until(80) { com.kaiharimoto.neue.theme.MaterialGroundState.lastPath == "cpu" })
-            shoot("08-material.png")
-            val levels = List(8) {
-                Thread.sleep(125)
+            // Selecting a renderer precedes its first finished tile. In the empty left margin
+            // alongside the first two rows, flat fallback paper has only one colour.
+            fun backgroundSample(): Pair<Double, Int> {
                 val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
-                val scaled = Bitmap.createScaledBitmap(image, 48, 80, true)
-                val sample = checkNotNull(scaled.copy(Bitmap.Config.ARGB_8888, false))
-                val pixels = IntArray(48 * 80)
-                sample.getPixels(pixels, 0, 48, 0, 0, 48, 80)
+                val start = image.height / 4
+                val strip = Bitmap.createBitmap(image, (density * 2).toInt(), start, (density * 6).toInt(), image.height / 8)
+                val sample = checkNotNull(strip.copy(Bitmap.Config.ARGB_8888, false))
+                val pixels = IntArray(sample.width * sample.height)
+                sample.getPixels(pixels, 0, sample.width, 0, 0, sample.width, sample.height)
                 sample.recycle()
-                if (scaled !== image) scaled.recycle()
+                strip.recycle()
                 image.recycle()
-                pixels.map { android.graphics.Color.green(it) }.average()
+                return pixels.map { android.graphics.Color.green(it) }.average() to pixels.distinct().size
             }
+            val textured = until(35) { backgroundSample().second >= 4 }
+            assertTrue("The Material texture never appeared. Worker error: ${com.kaiharimoto.neue.theme.MaterialGroundState.lastFailure}", textured)
+            shoot("08-material.png")
+            val samples = List(8) { Thread.sleep(125); backgroundSample() }
+            assertTrue("Material lost its texture: $samples", samples.all { it.second >= 4 })
+            val levels = samples.map { it.first }
+            android.util.Log.i("NeueSmoke", "Material margin frames (mean green, distinct colours) $samples")
+            assertNull("Material renderer failed", com.kaiharimoto.neue.theme.MaterialGroundState.lastFailure)
             assertTrue("Material flashed between frames $levels", levels.max() - levels.min() < 24)
             on { it.neue!!.neue.update(persist = false) { p -> p.copy(look = beforeLook) } }
 

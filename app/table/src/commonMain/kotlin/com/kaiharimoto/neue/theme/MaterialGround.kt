@@ -280,6 +280,8 @@ class MaterialGroundState(
 
     /** Steps the ground for one window size until cancelled (a new size, new settings, the window gone). */
     internal suspend fun run(widthPx: Int, heightPx: Int, k: Float, settings: MaterialSettings, motion: Boolean, shaderAllowed: Boolean) {
+        failed = false
+        lastFailure = null
         fun fresh() = MaterialTile(widthPx / k.toDouble(), heightPx / k.toDouble(), k.toDouble(), widthPx, heightPx, settings)
         // The shader path where it compiles and may run (§4.3); the CPU path is its fallback rung, with its own budget (§4.4).
         if (shaderAllowed && !shaderBroke && shader != null) {
@@ -497,6 +499,10 @@ class MaterialGroundState(
         @Volatile var lastPath: String? = null
             private set
 
+        /** Diagnostics for the Android walk. Never retain the worker or its buffers. */
+        @Volatile var lastFailure: String? = null
+            internal set
+
         /** The hash window's margin in cells each way (§4.3: about a minute and a half of Weather's drift). */
         private const val MARGIN = 64
 
@@ -570,7 +576,8 @@ fun MaterialGround(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            // Never the app's end: the ground becomes its flat paper.
+            // Hold the last completed CPU tile through a failure. Retry when size or settings change.
+            MaterialGroundState.lastFailure = e::class.simpleName
             state.failed = true
         }
     }
@@ -636,7 +643,7 @@ internal fun DrawScope.drawGround(state: MaterialGroundState, paper: Color, alph
         }.also { state.brushFor = step }
         val brush = state.brush
         if (brush != null) drawRect(brush, size = whole, alpha = alpha) else drawRect(paper, size = whole, alpha = alpha)
-    } else if (tile == null || state.failed) {
+    } else if (tile == null) {
         drawRect(paper, size = whole, alpha = alpha)
     } else {
         val pp = tile.pp

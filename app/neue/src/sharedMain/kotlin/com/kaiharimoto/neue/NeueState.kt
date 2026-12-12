@@ -154,6 +154,8 @@ class NeueState(
         it.form = FormFactor.PHONE
     }
     var companionOpen by mutableStateOf(false)
+    var companionLook by mutableStateOf<com.kaiharimoto.neue.theme.NuLook?>(null)
+        internal set
     var companionBack: (() -> Boolean)? = null
 
     fun openCompanion() {

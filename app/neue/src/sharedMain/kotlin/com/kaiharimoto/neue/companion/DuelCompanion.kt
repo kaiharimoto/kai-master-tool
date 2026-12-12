@@ -81,6 +81,7 @@ fun DuelCompanion(h: NeueHolders, modifier: Modifier = Modifier, close: () -> Un
         }
         onDispose {
             h.neue.companionBack = null
+            h.neue.companionLook = null
             h.cursor.moved(null, false)
         }
     }
@@ -88,6 +89,7 @@ fun DuelCompanion(h: NeueHolders, modifier: Modifier = Modifier, close: () -> Un
     val match = CompanionStore.match
     val standby = page == CompanionPage.STANDBY
     val look = if (standby) NuLook.DARK else match?.session?.look?.let { NuLook.of(it) } ?: Nu.colors.look
+    androidx.compose.runtime.SideEffect { h.neue.companionLook = look }
     val material = look == NuLook.MATERIAL
     val ground = rememberMaterialGround()
     val focused = LocalWindowInfo.current.isWindowFocused

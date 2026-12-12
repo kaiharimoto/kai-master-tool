@@ -34,6 +34,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
+import com.kaiharimoto.neue.theme.MaterialLook
+import com.kaiharimoto.neue.theme.NuLook
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -349,16 +352,21 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 LaunchedEffect(calm) {
                     window.attributes = window.attributes.apply { preferredRefreshRate = if (calm) 60f else 0f }
                 }
-                // The bars' icons follow the theme: dark on Paper, light on Ink.
-                val paper = h.neue.prefs.theme == com.kaiharimoto.mastertool.core.prefs.NeueTheme.PAPER
-                LaunchedEffect(paper) {
+                // Keep the edge-to-edge strips in the active look, including Companion's independent
+                // look and its dark standby screen, even if the underlying preference is Light.
+                val look = h.neue.companionLook?.takeIf { h.neue.companionOpen }
+                    ?: NuLook.of(h.neue.prefs.lookInForce { it == "material" })
+                LaunchedEffect(look) {
+                    val paper = look == NuLook.LIGHT
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = paper
                         isAppearanceLightNavigationBars = paper
                     }
-                    // The strips under the bars are the window's background: on Ink it stayed the theme's white, and
-                    // the light icons on it were white on white (the red team, 2026-10).
-                    window.decorView.setBackgroundColor(getColor(if (paper) R.color.paper else R.color.ink))
+                    window.decorView.setBackgroundColor(when (look) {
+                        NuLook.LIGHT -> getColor(R.color.paper)
+                        NuLook.DARK -> getColor(R.color.ink)
+                        NuLook.MATERIAL -> MaterialLook.paper.toArgb()
+                    })
                 }
                 // A deck opened from another app, once the builder is there to take it.
                 LaunchedEffect(h) {
