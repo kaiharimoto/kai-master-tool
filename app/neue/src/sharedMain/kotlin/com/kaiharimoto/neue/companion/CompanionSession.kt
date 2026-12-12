@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -170,10 +171,14 @@ internal object CompanionStore {
     val match = loadedMatch.asStateFlow()
 
     init {
-        Background.scope("Duel companion", Dispatchers.IO).launch {
-            val loaded = runCatching {
-                val file = CompanionFile(File(Platform.dataDir, "companion/match.json"))
-                file to file.read()
+        // Construct and publish MatchState on the UI thread between compositions. Otherwise
+        // a fast disk read can hand the initial composition state newer than its snapshot.
+        Background.scope("Duel companion", Dispatchers.Main).launch {
+            val loaded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = CompanionFile(File(Platform.dataDir, "companion/match.json"))
+                    file to file.read()
+                }
             }
             if (loaded.isFailure) {
                 // Keep a session written by a newer app intact. A match can still be tracked in memory.
@@ -186,7 +191,8 @@ internal object CompanionStore {
                 val active = MatchState(sessionAtOpen) { pending.trySend(it) }
                 loadedMatch.value = active
                 for (session in pending) {
-                    active.problem = if (runCatching { file.write(session) }.isSuccess) null
+                    val saved = withContext(Dispatchers.IO) { runCatching { file.write(session) }.isSuccess }
+                    active.problem = if (saved) null
                     else "Could not save this match. Check device storage. The next change will retry."
                 }
             }
