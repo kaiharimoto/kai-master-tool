@@ -58,6 +58,7 @@ import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.BookLocks
+import com.kaiharimoto.neue.ai.bookChanged
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
@@ -111,6 +112,17 @@ internal class SuggestionsState(
     /** A suggestion to bring into view once, by id: its entry scrolls itself there and clears this. */
     var reveal by mutableStateOf<String?>(null)
 
+    /** A remote reply or a change to the book must not switch the pass being worked on. */
+    fun refresh() {
+        locked {
+            val disk = load()
+            if (disk != doc) {
+                doc = disk
+                if (disk.pass(pass) == null) pass = disk.latest?.id.orEmpty()
+            }
+        }
+    }
+
     /**
      * The person's change, merged with the file as it is now, under the deck's lock: a writer's answer or comment that
      * arrived while the reader was open (or a sync) is kept, never written over by the copy the reader held — the same
@@ -126,8 +138,8 @@ internal class SuggestionsState(
             }
             val out = if (disk == doc) s
             else BookSuggestions.merge(BookSuggestions.write(doc), BookSuggestions.write(s), BookSuggestions.write(disk))?.let { BookSuggestions.read(it) } ?: s
-            doc = out
             save(out)
+            doc = out
         }
     }
 
@@ -220,17 +232,22 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
     val ai = h.ai
     val version = ai.bookVersion
     val current by rememberUpdatedState(book)
-    return remember(deckId, version) {
+    val state = remember(deckId) {
         val path = BookSuggestions.path(deckId)
         SuggestionsState(
             load = { BookSuggestions.read(ai.files.read(path)) },
-            save = { s -> ai.files.write(path, BookSuggestions.write(s)) },
+            save = { s ->
+                ai.files.write(path, BookSuggestions.write(s))
+                ai.bookChanged()
+            },
             initial = BookSuggestions.read(ai.files.read(path)),
             book = { current },
             locked = { block -> BookLocks.with(deckId, block) },
             refused = { h.neue.note = Note("This guide's suggestions cannot be read by this version of Neue, so nothing is written over them. Update Neue on this device.") },
         )
     }
+    LaunchedEffect(state, version) { state.refresh() }
+    return state
 }
 
 private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM, HH:mm")
@@ -461,10 +478,18 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
 @Composable
 private fun Ask(placeholder: String, initial: String = "", empty: Boolean = false, onKeep: (String) -> Unit, onCancel: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
+    var base by remember { mutableStateOf(initial) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Field(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = placeholder, imeAction = ImeAction.Default)
+        if (base != initial) {
+            Label("Saved elsewhere")
+            Words(initial)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Word("Keep", enabled = empty || text.isNotBlank()) { onKeep(text) }
+            if (base != initial) {
+                Word("Use saved") { text = initial; base = initial }
+                Word("Keep draft") { base = initial }
+            } else Word("Keep", enabled = empty || text.isNotBlank()) { onKeep(text) }
             Word("Cancel") { onCancel() }
         }
     }

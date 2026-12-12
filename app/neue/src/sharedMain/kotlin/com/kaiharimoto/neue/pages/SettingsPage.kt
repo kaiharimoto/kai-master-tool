@@ -257,6 +257,7 @@ private fun settingsRowAvailable(topic: SettingsTopic, row: String, neue: NeueSt
         SettingsTopic.DIAGNOSTICS -> when (row) {
             "Diagnostics" -> host.diagnostics != null
             "Drawing", "Memory at rest" -> desktop
+            "Phone preview" -> desktop && !neue.isPhonePreview
             else -> true
         }
         else -> true
@@ -502,6 +503,17 @@ private fun DiagnosticsSettings(neue: NeueState, host: SettingsHost) {
     }
     // What draws the window (docs/PERFORMANCE.md §1): read once, before the first window, so it takes effect at the next start.
     if (Platform.os != DesktopOs.ANDROID) {
+        if (!neue.isPhonePreview) {
+            SettingRow("Phone preview", "Open the touch layout beside this window. Both windows edit the same deck and guides.") {
+                Row {
+                    val view = neue.preview
+                    if (view != null) Action("Rotate", { neue.preview = view.rotate() })
+                    Action(if (view == null) "Open phone" else "Close phone", {
+                        neue.preview = if (view == null) com.kaiharimoto.neue.PhoneViewport() else null
+                    })
+                }
+            }
+        }
         SettingRow("Drawing", "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next time the app starts.") {
             Choice.row(prefs.renderer, Renderer.offered(Platform.os), Renderer::label, { r -> neue.update { it.copy(renderer = r) } })
         }

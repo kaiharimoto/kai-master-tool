@@ -193,6 +193,7 @@ object SettingsCatalog {
         with(SettingsTopic.DIAGNOSTICS) {
             row(this, "Diagnostics", "export logs trace crash diagnostic file")
             row(this, "Drawing", "graphics renderer backend gpu")
+            row(this, "Phone preview", "android mobile layout touch window")
             row(this, "Memory at rest", "ram performance idle")
             row(this, "Data folder", "storage files path directory")
         }

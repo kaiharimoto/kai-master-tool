@@ -286,6 +286,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // clears both; Maximized is re-applied a frame later.
     val borderless = Platform.os == DesktopOs.WINDOWS
     var host by remember { mutableStateOf<java.awt.Window?>(null) }
+    h.neue.preview?.let { PhonePreview(h, it, host) }
     // The windows on screen, the newest last: one, but for the moment of a handover.
     var shown by remember { mutableStateOf(listOf(Shown(0, null))) }
     var before by remember { mutableStateOf(WindowPlacement.Floating) }

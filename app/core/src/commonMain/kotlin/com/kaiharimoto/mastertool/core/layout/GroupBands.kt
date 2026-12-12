@@ -198,7 +198,7 @@ object GroupBands {
             solves.packs = PackMemo(groups)
         }
         val packs: (Int, Int) -> Block? = when {
-            !packMemo -> { q, w -> pack(groups[q].sets, w) }
+            !packMemo -> { q, w -> pack(groups[q].sets, w, groups[q].fixedOrder) }
             solves != null -> solves.packs!!::get
             else -> PackMemo(groups)::get
         }
@@ -239,7 +239,7 @@ object GroupBands {
     // ---- groups and copy sets ------------------------------------------------------
 
     /** A group of the deck: its key and copy sets in order, and which positions hold it. */
-    internal class Group(val key: String?, val sets: List<Pair<Int, Int>>, val positions: List<Int>) {
+    internal class Group(val key: String?, val sets: List<Pair<Int, Int>>, val positions: List<Int>, val fixedOrder: Boolean = false) {
         val size: Int get() = positions.size
     }
 
@@ -259,7 +259,7 @@ object GroupBands {
                 val sets = counts.map { it.key to it.value }.withIndex()
                     .sortedWith(compareBy({ placed[it.value.first] ?: Int.MAX_VALUE }, { it.index }))
                     .map { it.value }
-                Group(key, sets, positions)
+                Group(key, sets, positions, fixedOrder = sets.any { it.first in placed })
             }
     }
 
@@ -269,7 +269,7 @@ object GroupBands {
     internal class Block(val width: Int, val height: Int, val cells: List<Triple<Int, Int, Int>>, val holes: Int, val clean: Boolean, val moves: Int)
 
     /** The best block [width] wide for [sets], in order, or null when none is. */
-    internal fun pack(sets: List<Pair<Int, Int>>, width: Int): Block? {
+    internal fun pack(sets: List<Pair<Int, Int>>, width: Int, fixedOrder: Boolean = false): Block? {
         val total = sets.sumOf { it.second }
         var best: Block? = null
         var bestKey = Triple(Int.MAX_VALUE, Float.MAX_VALUE, Int.MAX_VALUE)
@@ -325,8 +325,8 @@ object GroupBands {
             val next = options(remaining[0].second)
             next.forEach { place(0, it, moves) }
             if (next.isEmpty()) {
-                // The next set does not fit here: the first later one that does moves up.
-                for (idx in 1 until remaining.size) {
+                // Automatic packing can fill a hole. Never jump over an explicitly positioned set.
+                if (!fixedOrder) for (idx in 1 until remaining.size) {
                     val opts = options(remaining[idx].second)
                     if (opts.isNotEmpty()) {
                         opts.forEach { place(idx, it, moves + 1) }
@@ -412,7 +412,7 @@ object GroupBands {
         fun get(group: Int, width: Int): Block? {
             val key = (group.toLong() shl 32) or width.toLong()
             if (packs.containsKey(key)) return packs[key]
-            return pack(groups[group].sets, width).also { packs[key] = it }
+            return pack(groups[group].sets, width, groups[group].fixedOrder).also { packs[key] = it }
         }
     }
 

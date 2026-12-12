@@ -42,8 +42,7 @@ data class GridGeometry(
     val count: Int,
     /**
      * Where each card sits from [origin], when the grid is not even — the deck
-     * in pieces (`GroupPieces`). Null for the plain grid. While a card is being
-     * reordered, where each is drawn in the preview, which is what the pointer is over.
+     * in pieces (`GroupPieces`). Null for the plain grid. Only measured resting places belong here.
      */
     val placed: List<Offset>? = null,
     /** Each position's card (passcode). */
@@ -65,7 +64,7 @@ data class GridGeometry(
 }
 
 /**
- * Drag and drop for a mouse.
+ * Drag and drop for a mouse, pen or finger.
  *
  * The tablet's `DragController` waits 120 ms before a press in the pool may
  * become a drag, because on glass a drag and a scroll start the same way. A
@@ -74,16 +73,15 @@ data class GridGeometry(
  * the tablet uses — [GridDropResolver] for the gap, `DeckBuilderState` for the
  * rule — so the two apps cannot disagree about where a card lands.
  *
- * The deck here is never scrolled (it is fitted to the window), so a grid's
- * boxes are arithmetic rather than a lazy list's visible items.
+ * The grid origin follows scrolling. The positions relative to that origin stay still through a carry.
  */
 class NeueDrag(private val state: DeckBuilderState) {
     var held by mutableStateOf<Held?>(null)
         private set
 
     /**
-     * A card being moved within its own section, as the deck will be if it is let go now
-     * (1.0.39): the deck opens a slot where it will land and its old place closes up.
+     * A card being moved within its own section, as the deck will be if it is let go now.
+     * The preview supplies the edit on release. It never moves the targets under the pointer.
      */
     sealed interface Preview {
         val section: DeckSection
@@ -111,6 +109,8 @@ class NeueDrag(private val state: DeckBuilderState) {
 
     private val grids = mutableMapOf<DeckSection, GridGeometry>()
     private var poolBounds: Rect = Rect.Zero
+    private var session: DeckReorder.Session? = null
+    private var unchanged: (() -> Boolean)? = null
 
     fun register(section: DeckSection, geometry: GridGeometry) {
         grids[section] = geometry
@@ -130,6 +130,15 @@ class NeueDrag(private val state: DeckBuilderState) {
     }
 
     fun start(held: Held, at: Offset) {
+        cancel()
+        val deck = state.deck
+        val id = state.deckId
+        val lens = state.lens
+        val groups = state.groupsWithDraft
+        unchanged = { state.deckId == id && state.deck == deck && state.lens == lens && state.groupsWithDraft == groups }
+        session = held.from?.let { grids[it] }?.let { grid ->
+            DeckReorder.Session(grid.copy(origin = Offset.Zero).boxes(), held.index, grid.ids, grid.bandKeys, grid.bandSets)
+        }
         this.held = held
         pointer = at
         hover = resolve(landing(at, held), held)
@@ -158,6 +167,26 @@ class NeueDrag(private val state: DeckBuilderState) {
     /** A drop that would be refused: the carried card is hatched (rec 12). */
     val refused: Boolean get() = hover?.accepted == false
 
+    /** A steady caption above the deck, away from the card under the pointer or finger. */
+    fun destination(): String {
+        val active = held ?: return ""
+        val where = hover ?: return "Choose a drop position"
+        val section = where.section ?: return "Release to remove this copy"
+        val grouped = grids[section]?.bandKeys != null
+        if (!where.accepted) return if (grouped && active.from == section) "Move within the same group" else "Not allowed here"
+        val name = when (section) {
+            DeckSection.MAIN -> "Main"
+            DeckSection.EXTRA -> "Extra"
+            DeckSection.SIDE -> "Side"
+        }
+        if (grouped && active.from != section) return "$name · Place by group"
+        val edge = mark ?: return "$name · Original position"
+        val card = state.deck[section].getOrNull(edge.first)?.let { state.index.byId(it)?.name }
+            ?: return "Drop into the $name deck"
+        val verb = if (edge.second) "After" else "Before"
+        return if (grouped) "$name · Move set ${verb.lowercase()} $card" else "$name · $verb $card"
+    }
+
     private fun drawn(at: Offset, held: Held) = CarryOffset.carried(
         at.x, at.y, held.size.width.toFloat(), held.size.height.toFloat(), held.finger, held.density,
     )
@@ -171,6 +200,8 @@ class NeueDrag(private val state: DeckBuilderState) {
         hover = null
         preview = null
         mark = null
+        session = null
+        unchanged = null
     }
 
     /**
@@ -181,10 +212,9 @@ class NeueDrag(private val state: DeckBuilderState) {
         val active = held ?: return null
         val landed = hover
         val shown = preview
-        held = null
-        hover = null
-        preview = null
-        mark = null
+        val valid = unchanged?.invoke() == true
+        cancel()
+        if (!valid) return DeskEvent.DROP_REFUSED
         if (landed == null) return null
         if (!landed.accepted) return DeskEvent.DROP_REFUSED
         val target = landed.section
@@ -201,6 +231,7 @@ class NeueDrag(private val state: DeckBuilderState) {
                 is Sets -> {
                     if (shown.section != target) return null
                     state.setFittedOrder(shown.sets.map { CardId(it) })
+                    if (active.finger) state.revealAt(target, active.index)
                     DeskEvent.DROPPED
                 }
                 // Let go where it started: nothing to do.
@@ -237,9 +268,9 @@ class NeueDrag(private val state: DeckBuilderState) {
     private fun resolve(point: Offset, active: Held): DropHover? {
         grids.entries.firstOrNull { it.value.bounds.contains(point) }?.let { (section, grid) ->
             if (section == active.from && grid.count > 0) {
-                mark = null
-                return reorder(section, grid, point, active)
+                return reorder(section, grid, point)
             }
+            session?.leave()
             preview = null
             val previous = hover?.takeIf { it.section == section }?.index
             val items = grid.boxes()
@@ -253,9 +284,10 @@ class NeueDrag(private val state: DeckBuilderState) {
                 hysteresis = CarryOffset.HYSTERESIS_DP * active.density,
                 previous = previous,
             )
-            mark = GridDropResolver.anchor(items, point.y, rowTolerance, index)
+            mark = if (grid.bandKeys == null) GridDropResolver.anchor(items, point.y, rowTolerance, index) else null
             return DropHover(section, index, state.canDrop(active.card, active.from, section))
         }
+        session?.leave()
         preview = null
         mark = null
         // Back onto the pool: the copy leaves the deck. A pool no longer drawn has an empty rect
@@ -270,36 +302,13 @@ class NeueDrag(private val state: DeckBuilderState) {
      * group's block in bands, where a card of another group refuses it (kai's choice).
      * Between cards, nothing changes.
      */
-    private fun reorder(section: DeckSection, grid: GridGeometry, point: Offset, active: Held): DropHover {
-        val boxes = grid.boxes()
-        val over = DeckReorder.hit(boxes, point.x, point.y)
-        val keys = grid.bandKeys
-        val sets = grid.bandSets
-        if (keys != null && sets != null) {
-            val shown = (preview as? Sets)?.takeIf { it.section == section }
-            val mine = grid.ids.getOrNull(active.index)
-            fun here(sets: List<Int>) = DropHover(section, mine?.let { sets.indexOf(it) } ?: active.index, true)
-            if (over == null || mine == null) return hover?.takeIf { it.section == section && it.accepted } ?: here(shown?.sets ?: sets)
-            if (keys.getOrNull(over) != keys.getOrNull(active.index)) {
-                preview = null
-                return DropHover(section, active.index, false)
-            }
-            val next = DeckReorder.moveSet(shown?.sets ?: sets, mine, grid.ids[over])
-            preview = if (next == sets) null else Sets(section, next)
-            return here(next)
-        }
-        val identity = (0 until grid.count).toList()
-        val shown = (preview as? Cells)?.takeIf { it.section == section }
-        val base = shown?.order ?: identity
-        val slot = when {
-            over == active.index -> null
-            over != null -> base.indexOf(over)
-            DeckReorder.pastEnd(boxes, point.x, point.y) -> grid.count - 1
-            else -> null
-        } ?: return DropHover(section, base.indexOf(active.index), true)
-        val next = DeckReorder.moveCell(base, active.index, slot)
-        preview = if (next == identity) null else Cells(section, next)
-        return DropHover(section, next.indexOf(active.index), true)
+    private fun reorder(section: DeckSection, grid: GridGeometry, point: Offset): DropHover {
+        val moves = session ?: return DropHover(section, 0, false)
+        val position = point - grid.origin
+        val target = moves.at(position.x, position.y)
+        mark = target.edge
+        preview = target.order?.let { if (moves.grouped) Sets(section, it) else Cells(section, it) }
+        return DropHover(section, target.index, target.accepted)
     }
 
 }

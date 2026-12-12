@@ -95,7 +95,14 @@ class NeueHolders(
     val webs: Webs,
     /** Tournament prep (1.0.50): events, the test games log, drills. */
     val prep: Prep,
+    /** Only the desktop preview has a parent. Its navigation, gestures and focus belong to its own window. */
+    internal val desktop: NeueHolders? = null,
 ) {
+    internal val phoneView: NeueHolders by lazy {
+        check(desktop == null)
+        NeueHolders(deps, builder, layout, neue.phoneState(), NeueDrag(builder), updates, art, shots, webs, prep, this)
+    }
+    internal val bookChanges: androidx.compose.runtime.MutableState<Int> = desktop?.bookChanges ?: mutableStateOf(0)
     /** Keys down now; the key handler itself is `NeueKeys.kt`. */
     internal val held = mutableSetOf<androidx.compose.ui.input.key.Key>()
     var focus: FocusManager? = null
@@ -129,7 +136,7 @@ class NeueHolders(
     val zen = ZenLayer()
 
     /** Pictures the person added to cards themselves (1.0.18). */
-    val customArt = CustomArt(java.io.File(Platform.dataDir, "custom-art")).also { neue.customArt = it }
+    val customArt: CustomArt = (desktop?.customArt ?: CustomArt(java.io.File(Platform.dataDir, "custom-art"))).also { neue.customArt = it }
 
     /** Present (1.0.70): the presentations, the one open in the editor, and the one playing. */
     private val presentHolder = lazy { Presentations(java.io.File(Platform.dataDir, "present")) }
@@ -284,7 +291,7 @@ class NeueHolders(
     }
 
     /** Claude at your desk (Phase K): the operator's server, its switches and what it was asked. The desk's alone. */
-    val operator: OperatorCenter by lazy { OperatorCenter(this) }
+    val operator: OperatorCenter by lazy { desktop?.operator ?: OperatorCenter(this) }
     /** The person's guide on their own site (2026-12, `NEUE.md` §4φ): put up, updated and taken down by their click alone. */
     val site: SitePublisher by lazy { SitePublisher(this) }
     /** The harness lab (`docs/harness/LAB.md`): trials of Ai's own harness on copies, started by Claude at the desk or kai; never by Ai. */
@@ -365,7 +372,7 @@ class NeueHolders(
     val field: FieldCache by lazy { FieldCache(java.io.File(Platform.dataDir, "field"), this) }
 
     /** Every deck's versions (Phase G, G.8): `<data>/deckversions/<deck>/<print>.json`, synced and backed up. */
-    val versions: DeckVersionStore by lazy { DeckVersionStore(java.io.File(Platform.dataDir, DeckVersions.FOLDER)) }
+    val versions: DeckVersionStore by lazy { desktop?.versions ?: DeckVersionStore(java.io.File(Platform.dataDir, DeckVersions.FOLDER)) }
 
     /** Whether the library held a deck as the app opened: someone new has none (1.0.69, the setup). */
     var decksKnown = false
@@ -388,7 +395,7 @@ class NeueHolders(
     }
 
     /** Sync across devices (1.0.68): where to, what the last sync did, signing in. */
-    val sync: SyncCenter by lazy { SyncCenter(this) }
+    val sync: SyncCenter by lazy { desktop?.sync ?: SyncCenter(this) }
 
     /** The assistant (Ai, 1.0.43): the conversation, its model and its tools, for the app's lifetime. */
     val ai: AiState by lazy { AiState(this) }
@@ -424,7 +431,8 @@ class NeueHolders(
         if (was == ZenPhase.DEEP) zen.forget()
         return was
     }
-    var decksReload by mutableStateOf(0)
+    private val deckChanges: androidx.compose.runtime.MutableState<Int> = desktop?.deckChanges ?: mutableStateOf(0)
+    var decksReload by deckChanges
 
     fun setFormat(format: Format) {
         builder.onFormatChange(format)
@@ -573,10 +581,14 @@ class NeueHolders(
         return true
     }
 
-    fun canGoBack(): Boolean = takeoverPlaying || amieOpen || overlays.dialogOpen || neue.sharesAt != null || neue.poolOut || neue.columnOut || present.playing != null || (neue.page == Page.PRESENT && present.open != null) || BackChain.back(backFlags()) != null
+    fun canGoBack(): Boolean = neue.companionOpen || takeoverPlaying || amieOpen || overlays.dialogOpen || neue.sharesAt != null || neue.poolOut || neue.columnOut || present.playing != null || (neue.page == Page.PRESENT && present.open != null) || BackChain.back(backFlags()) != null
 
     /** Android's Back: one layer, as Esc — never focus or the selection. Returns false when there was nothing. */
     fun back(): Boolean {
+        if (neue.companionOpen) {
+            if (!closesDialog() && neue.companionBack?.invoke() != true) neue.companionOpen = false
+            return true
+        }
         wake()
         if (takeoverPlaying) { takeoverBack(); return true }
         if (amieOpen && ai.giftDrawer) { ai.giftDrawer = false; return true }

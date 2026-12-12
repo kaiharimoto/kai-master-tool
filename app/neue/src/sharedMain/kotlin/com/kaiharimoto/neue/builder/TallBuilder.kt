@@ -35,8 +35,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
-import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.mastertool.core.layout.DockMetrics
+import com.kaiharimoto.mastertool.core.layout.PhoneDeck
 import com.kaiharimoto.mastertool.core.layout.PoolDock
 import com.kaiharimoto.mastertool.core.layout.PoolStop
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
@@ -50,21 +49,9 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.NuMotion
 import kotlin.math.roundToInt
 
-/**
- * The dock's grabber: a finger's target (`TouchMetrics.ICON`, the red team, 2026-10: 24 was
- * under a thumb's width), with the same small bar drawn in its middle. The dock's furniture
- * is measured with it, so its peek grows to match.
- */
-private val GRABBER = TouchMetrics.ICON.dp
-
-/** The least of the results the dock at half shows: a row of the pool's cards (`DockMetrics.halfResults`). */
-private val HALF_RESULTS = 120.dp
-
-/** The Cards and Groups tabs over the pool, when the groups are out. */
-private val DOCK_TABS = 40.dp
-
-/** The least of the deck the dock at half leaves, when the deck is taller than the window allows. */
-private val MIN_DECK = 200.dp
+/** The dock selector and tab row are each a full touch target. */
+private val GRABBER = PhoneDeck.ROW_DP.dp
+private val DOCK_TABS = PhoneDeck.ROW_DP.dp
 
 /** How far ahead of a released flick the dock aims, so a short fast throw reaches its stop. */
 private const val FLICK_SECONDS = 1f / 12f
@@ -76,8 +63,8 @@ private const val FLICK_SECONDS = 1f / 12f
  * *The pool goes where the thumbs are.* On a tablet the pool is a pane down the
  * left; on a 412dp phone there is no left to put it in, and the top of the
  * screen is where a thumb cannot go. So the deck takes the top — fitted width
- * first and scrolling ([DeckColumn], five cards across) — and the pool is a dock
- * with three stops ([PoolDock]): its search alone, half the screen, or all of
+ * first and scrolling ([DeckColumn]) — and the pool is a dock
+ * with three stops ([PoolDock]): the deck alone, half the screen, or all of
  * it. A finger in the search field takes it to the top, since typing means the
  * pool; letting go brings the deck back, never all the way down over the
  * results just found ([PoolDock.afterTyping]).
@@ -89,17 +76,18 @@ private const val FLICK_SECONDS = 1f / 12f
 @Composable
 fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSearchEffects: (Boolean) -> Unit) {
     val density = LocalDensity.current
+    val focus = LocalFocusManager.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         var header by remember { mutableIntStateOf(0) }
-        val groups = groupsOn(state) || neue.phoneAiGroups
-        val chrome = with(density) { (GRABBER + (if (groups) DOCK_TABS else 0.dp)).toPx() } + header
-        // The deck at its own height, 10×4 at the width of the screen (kai, v1.3.6): at HALF the
-        // pool has everything under it.
-        val natural = naturalDeckHeight(state, neue, maxWidth)
+        val available = (maxWidth.value - PhoneDeck.MARGIN_DP * 2).coerceAtLeast(1f)
+        val poolColumns = neue.phoneCardSize.poolColumns(available, neue.prefs.poolColumns)
         val metrics = with(density) {
-            val window = maxHeight.toPx()
-            val deck = natural.toPx().coerceAtMost((window - chrome).coerceAtLeast(0f))
-            DockMetrics(windowHeight = window, chrome = chrome, minDeck = minOf(MIN_DECK.toPx(), deck), deck = deck, halfResults = HALF_RESULTS.toPx())
+            val scale = 1.dp.toPx()
+            val shape = PhoneDeck.dock(maxHeight.value, header / scale, available / poolColumns * (86f / 59f))
+            shape.copy(
+                windowHeight = maxHeight.toPx(), chrome = shape.chrome * scale,
+                minDeck = shape.minDeck * scale, halfResults = shape.halfResults * scale,
+            )
         }
         val stored = PoolStop.entries.firstOrNull { it.name == neue.prefs.phoneDockStop } ?: PoolStop.HALF
         // Typing is a stop the dock is in, never one it is set to: a process killed with the
@@ -108,6 +96,12 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         val settled = if (typing) PoolDock.whileTyping() else stored
         // Only on the way out of the field: a dock left at its lowest stays there on opening.
         var wasTyping by remember { mutableStateOf(false) }
+        fun choose(stop: PoolStop) {
+            // A deliberate stop wins over the usual return from a search.
+            wasTyping = false
+            focus.clearFocus()
+            neue.update { it.copy(phoneDockStop = stop.name) }
+        }
         LaunchedEffect(typing) {
             if (wasTyping && !typing) {
                 val after = PoolDock.afterTyping(stored)
@@ -165,25 +159,20 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                                 dock.snapTo(released)
                                 dragging = null
                                 val stop = PoolDock.nearest(released - velocity * FLICK_SECONDS, metrics)
-                                neue.update { it.copy(phoneDockStop = stop.name) }
+                                choose(stop)
                                 dock.animateTo(PoolDock.height(stop, metrics), tween(NuMotion.PANEL, easing = NuMotion.ease))
                             } else {
                                 dragging = null
                             }
                         },
-                    )
-                    // A tap steps it: down to half from the top, up to half from the bottom, and up from half.
-                    .muClickable {
-                        val next = when (stored) {
-                            PoolStop.PEEK -> PoolStop.HALF
-                            PoolStop.HALF -> PoolStop.FULL
-                            PoolStop.FULL -> PoolStop.HALF
-                        }
-                        neue.update { it.copy(phoneDockStop = next.name) }
-                    },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
-                // No grabber bar (NEUE-UI §1): the strip itself drags and steps the dock, and the cursor names it.
+                Row(Modifier.fillMaxSize().padding(horizontal = PhoneDeck.MARGIN_DP.dp)) {
+                    DockTab("Deck", settled == PoolStop.PEEK, Modifier.weight(1f)) { choose(PoolStop.PEEK) }
+                    DockTab("Split", settled == PoolStop.HALF, Modifier.weight(1f)) { choose(PoolStop.HALF) }
+                    DockTab("Pool", settled == PoolStop.FULL, Modifier.weight(1f)) { choose(PoolStop.FULL) }
+                }
             }
             PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxWidth().weight(1f), onHeader = { header = it })
         }
@@ -207,7 +196,7 @@ fun PhonePool(
     val editingFromChat = neue.phoneAiGroups
     val focus = LocalFocusManager.current
     val groups = groupsOn(state) || editingFromChat
-    // The dock's tabs (LAYOUT.md §7): Cards, Groups while the groups are on, and Card — the card part, keeping the last
+    // The dock's tabs (LAYOUT.md §7): Cards, Groups while the groups are on, and Details — the card part, keeping the last
     // card read. The groups turned on, or a group being drawn up, is the Groups tab; off, the cards.
     var tab by remember { mutableStateOf(if (groups) DockPane.GROUPS else DockPane.CARDS) }
     LaunchedEffect(groups, state.groupDraft != null, editingFromChat) { tab = if (groups) DockPane.GROUPS else if (tab == DockPane.GROUPS) DockPane.CARDS else tab }
@@ -221,7 +210,7 @@ fun PhonePool(
             }
             DockTab("Cards", tab == DockPane.CARDS, Modifier.weight(1f)) { tab = DockPane.CARDS }
             if (groups) DockTab("Groups", tab == DockPane.GROUPS, Modifier.weight(1f), count = state.groups.groups.size) { tab = DockPane.GROUPS }
-            DockTab("Card", tab == DockPane.CARD, Modifier.weight(1f)) { tab = DockPane.CARD }
+            DockTab("Details", tab == DockPane.CARD, Modifier.weight(1f)) { tab = DockPane.CARD }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
@@ -239,7 +228,6 @@ private fun DockTab(label: String, active: Boolean, modifier: Modifier, count: I
     Row(
         modifier
             .fillMaxHeight()
-            .padding(vertical = 4.dp)
             .semantics { selected = active }
             .cursorPointer(caption = label)
             .muClickable(onClick = onClick),

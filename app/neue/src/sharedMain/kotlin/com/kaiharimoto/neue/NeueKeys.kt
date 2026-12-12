@@ -31,6 +31,9 @@ import com.kaiharimoto.neue.shootout.runShootout
 /** The window's key handler: one table, one resolve, one dispatch (`DeskShortcuts`). */
 fun NeueHolders.onKey(event: KeyEvent): Boolean {
     Ambient.input()
+    if (neue.companionOpen) {
+        return event.key == androidx.compose.ui.input.key.Key.Escape && event.type == KeyEventType.KeyDown && back()
+    }
     if (event.type == KeyEventType.KeyUp) {
         held.remove(event.key)
         // Ctrl let go while the World's strip of windows is out: the one chosen comes forward (DESKTOP.md §9.1).

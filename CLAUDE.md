@@ -643,7 +643,17 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   another's file), `SyncPlan` three ways, decks keep both, settings merge (`JsonMerge`), files newer-wins.
   **Every `NeuePreferences`/`AiPrefs` field must be in `SyncedPrefs.SYNCED` or `DEVICE`** (`SyncTest`
   fails otherwise). Keys never sync (`SecretStore`, `ai/credentials.*`). `NeueSyncLocal` turns the app's
-  state into items; `SyncCenter` runs it on opening, 20 s after a change, every three minutes.
+  state into items. `SyncCenter` queues edits made during sync, checks shortly after a save and polls
+  Drive device stamps every 10 s in the reader or remote and every 20 s otherwise. See `docs/SYNC.md`.
+  **Reader editing** always targets a saved deck ID. Keep stable chapter, section and block IDs,
+  preserve unknown JSON, use `BookLocks`, reread before writing and call `bookChanged()` after saving.
+  Keep suggestions separate. Check `GuideSyncTest`, `GuideDeviceSyncTest` and `GuideTextEditTest` when
+  changing guide storage. Custom packs are content-addressed blobs, never named by user paths.
+- **Phone layout on the desktop** lives under Settings › Diagnostics & performance › Phone preview.
+  With the operator enabled, use `desk_action {"action":"PHONE_OPEN"}`, then `"window":"phone"` on
+  `desk_tree`, `desk_screenshot` and `desk_action`. `PHONE_ROTATE` swaps axes and `PHONE_CLOSE` closes it.
+  The live builder, settings and storage are shared. Use a test profile for destructive exercises.
+  See `docs/PHONE.md` for preview limits, the Android launcher shortcut and Duel Companion.
 
 - **Setup on opening and backups** (1.0.69, `NEUE.md` §4n): `StartSteps` offers someone new every step
   and someone updating only what arrived after `StartPrefs.seen` (each `StartStep` names its desktop and APK

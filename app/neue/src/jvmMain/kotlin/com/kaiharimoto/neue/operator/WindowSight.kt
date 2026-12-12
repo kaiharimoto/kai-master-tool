@@ -19,6 +19,7 @@ import javax.accessibility.AccessibleState
  * the person sees is the one read. Bounds are in the window's pixels, as desk_screenshot's are.
  */
 object WindowSight {
+    internal var phone: Window? = null
     /** Nodes read at most, and how deep: a pool of thousands of cards is counted past it, never walked whole. */
     const val NODES = 6_000
     const val DEPTH = 60
@@ -26,7 +27,7 @@ object WindowSight {
     /** How long a minimised window is given to draw what changed while it drew nothing, before it is read. */
     private const val CATCH_UP_MS = 250L
 
-    suspend fun tree(): Result<SightNode> = runCatching {
+    suspend fun tree(phoneOnly: Boolean = false): Result<SightNode> = runCatching {
         withTimeoutOrNull(WAIT_MS) {
             withContext(Dispatchers.Main) {
                 // A minimised window draws nothing (MinimisedStop), and Compose builds its semantics on a frame: so the
@@ -35,15 +36,15 @@ object WindowSight {
                 val behind = MinimisedStop.stopped
                 MinimisedStop.drawing {
                     if (behind) delay(CATCH_UP_MS)
-                    read()
+                    read(phoneOnly)
                 }
             }
         }
             ?: error("The window did not answer in ${WAIT_MS / 1000} s (its thread is busy or hung)")
     }
 
-    private fun read(): SightNode {
-        val windows = Window.getWindows().filter { it.isShowing }
+    private fun read(phoneOnly: Boolean): SightNode {
+        val windows = Window.getWindows().filter { it.isShowing && ((it === phone) == phoneOnly) }
         if (windows.isEmpty()) error("No window is open")
         val budget = intArrayOf(NODES)
         val read = windows.map { w ->

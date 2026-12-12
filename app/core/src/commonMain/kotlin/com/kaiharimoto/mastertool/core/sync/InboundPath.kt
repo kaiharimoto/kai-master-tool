@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 
 /**
@@ -24,7 +25,21 @@ object InboundPath {
      * brought back by a restore — and (Phase K) `crashes/`, the crash journal, and `updates/`, the release notes read here — and (2026-12) `lab/`,
      * the harness lab's trials (`docs/harness/LAB.md`): copies of a deck's guide written by trial runs, never a store.
      */
-    val DEVICE_FOLDERS = setOf("secrets", "cli-run", "banlists", "fxcache", "field", "seminar-audio", "site", "operator", "crashes", "updates", "lab")
+    val DEVICE_FOLDERS = setOf("secrets", "cli-run", "banlists", "fxcache", "field", "seminar-audio", "site", "operator", "crashes", "updates", "lab",
+        // Imported by hash through GuideArtwork's archive checks, never by a manifest-supplied filename.
+        "guide-art")
+
+    /** A guide and its two companion files use the same deck lock. No nested or temporary paths. */
+    fun guideDeck(path: String): String? {
+        if (!path.startsWith("ai/guides/")) return null
+        val leaf = path.removePrefix("ai/guides/")
+        val id = leaf.substringBefore('.')
+        if (id.isEmpty() || id != AiMemory.safeId(id)) return null
+        return when (leaf.substringAfter('.', "")) {
+            "book.json", "notes.json", "suggestions.json" -> id
+            else -> null
+        }
+    }
 
     /** Under Ai's folder (`ai/`), what never travels: [rel] is the path inside it. */
     fun aiPrivate(rel: String): Boolean =

@@ -42,6 +42,7 @@ fun NeueHolders.phoneMenu(at: Offset): List<MenuEntry> {
         // Ai World's own first, on its page (DESKTOP.md §2.5): the world picker, New world, Follow, Skip, Close this app.
         if (neue.page == Page.WORLD) addAll(com.kaiharimoto.neue.world.worldPhoneMenu(this@phoneMenu, at))
         add(MenuEntry("Search cards and commands", hint = "Search", separatorBefore = neue.page == Page.WORLD) { neue.paletteOpen = true })
+        add(MenuEntry("Duel Companion", hint = "Life points, timer and cards") { neue.openCompanion() })
         if (neue.prefs.ai.enabled) add(MenuEntry(ai.name, hint = "Your assistant") { ai.setOpen(true) })
         if (neue.prefs.ai.enabled) add(MenuEntry("Look into ${ai.name}", hint = "What it knows") { ai.memoryOpen = "USER.md" })
         if (neue.prefs.ai.enabled) add(MenuEntry("${ai.name}'s test scores", hint = "Known answers") { ai.trustOpen = true })
@@ -176,6 +177,7 @@ fun NeueHolders.commands(query: String): List<Command> {
             ) else emptyList()
         ),
         Page.DUEL to listOf(
+            Command("Duel", "Duel Companion · life points, timer and cards") { neue.openCompanion() },
             Command("Duel", "New duel") { neue.go(Page.DUEL); duel.setupOpen = true },
             Command("Duel", "Test hand: the builder's deck, one player") { neue.go(Page.DUEL); com.kaiharimoto.neue.duel.testHand(this) },
             Command("Duel", "Replays: keep this duel, watch one again") { neue.go(Page.DUEL); duel.libraryOpen = true },

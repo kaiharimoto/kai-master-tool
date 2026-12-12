@@ -221,7 +221,11 @@ actual object Platform {
     actual val picksDays: Boolean
         get() = dayPicker != null
 
-    actual val groundShader: Boolean = true
+    // The moving background rebinds three mutable shader inputs on every frame. Android may
+    // replay the preceding display list after those inputs have changed. Submit the completed
+    // tile instead, using the adaptive worker and the same motion, lighting and touch settings.
+    // Card effects still use the GPU.
+    actual val groundShader: Boolean = false
 
     actual suspend fun pickDay(initial: String?, dark: Boolean): String? = dayPicker?.invoke(initial, dark)
 

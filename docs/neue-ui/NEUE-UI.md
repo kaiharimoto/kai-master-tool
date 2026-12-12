@@ -322,9 +322,10 @@ of more. Long words (Settings, a log) end with the next line cut, the same promi
 
 ### 6.17 Drop targets
 
-**Cards make way** — they may move: a carried card opens a slot where it would land, as reordering does today
-(`DeckReorder`). A section a card can be dropped into says so in its label while a card is carried (`Drop into the Side
-Deck`, Medium). The duel's zones are §12.
+**The cards stay still during a drag.** Keep the measured slots and group order from pickup. Scrolling moves
+the grid origin. Show the insertion edge in ink on paper and name the destination above the deck. In Fitted and
+Separate, mark the edge of the whole copy set. A refused group stays refused through the gap. Apply the marked
+order once on release. See [the builder review](phone-review.md) for mouse and touch checks. The duel's zones are §12.
 
 ### 6.18 Counts and keys
 

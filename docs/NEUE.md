@@ -3498,7 +3498,7 @@ meets the others in a place the person already has. **`docs/SYNC.md` is the auth
   (from Phone)"), settings and Prep merge key by key (`JsonMerge`), files go to the newer; an edit beats a
   deletion; a device's first sync takes what the store holds. The open deck with unsaved edits is never
   written under: what came in is kept beside it.
-- **When**: on opening, 20 s after anything that travels changes, every three minutes while open
+- **When**: on opening, on foreground return, 1.5 s after watched changes, with 10 s checks while reading and 20 s Drive checks otherwise. See [SYNC.md](SYNC.md) for merge rules, acknowledgement, artwork and recovery
   (`SyncCenter`, `NeueEffects`). `tools/shoot.sh --sync=<folder> --device=Name` runs the real sync and
   prints what it did; two runs with different `--data` and `XDG_DATA_HOME` are two devices.
 - New stored state, device-only: `NeuePreferences.sync` (`SyncPrefs`, internal to Ai) and `<data>/sync/`

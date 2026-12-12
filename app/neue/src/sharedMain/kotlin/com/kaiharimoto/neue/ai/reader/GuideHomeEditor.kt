@@ -104,7 +104,7 @@ internal fun GuideHomeEditor(
     var installed by remember(customArt, assetId, importVersion) { mutableStateOf<Boolean?>(null) }
     var hasTuner by remember(customArt, assetId, importVersion) { mutableStateOf(false) }
     var packMessage by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(customArt, assetId, importVersion) {
+    LaunchedEffect(customArt, assetId, importVersion, h.ai.bookVersion) {
         if (customArt && assetId.isNotBlank()) {
             val (available, tuner) = withContext(Dispatchers.IO) {
                 val available = GuideArtwork.installed(assetId)
@@ -268,7 +268,7 @@ internal fun GuideHomeEditor(
                         Action("Copy design", {
                             if (candidate != null) {
                                 Platform.copy(GuideHome.write(candidate))
-                                feedback = if (customArt && assetId.isNotBlank()) "Design copied. Use Copy pack to transfer the imported files separately." else "Design copied."
+                                feedback = if (customArt && assetId.isNotBlank()) "Design copied. Use Copy pack if the other device does not sync this guide." else "Design copied."
                             }
                         }, Modifier.flushStart(), enabled = problem == null, reason = problem)
                         Action("Import design", { importing = !importing }, toggled = importing)

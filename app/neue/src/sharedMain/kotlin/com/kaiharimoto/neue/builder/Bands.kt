@@ -44,55 +44,37 @@ internal class BandCache {
         setOrder: List<Int>,
         /** Separate (1.0.40): each group on rows of its own ([GroupRows]); else fitted bands. */
         separate: Boolean,
+        columns: Int? = null,
     ): BandLayout? {
         if (deckId != deck) {
             deck = deckId
             memory = null
             inputs = null
         }
-        val key = listOf(ids, keys, order, pane, otherRows, gaps, setOrder, separate)
+        val key = listOf(ids, keys, order, pane, otherRows, gaps, setOrder, separate, columns)
         if (key == inputs) return result
         inputs = key
         // The memory is for edits: a new pane (a window resized, a tablet turned, the extra
         // deck shown) is laid out afresh, or the first frame's size would hold for ever.
-        val here = listOf(pane, otherRows, gaps, separate)
+        val here = listOf(pane, otherRows, gaps, separate, columns)
         if (here != room) memory = null
         room = here
-        result = if (separate) {
-            GroupRows.layout(ids, keys, order, pane, otherRows, gapY = gaps.second, setOrder = setOrder)
-        } else {
-            GroupBands.layout(ids, keys, order, pane, otherRows, memory = memory, gapX = gaps.first, gapY = gaps.second, setOrder = setOrder, solves = solves)
+        val widths = columns?.let { it..it }
+        fun rows() = GroupRows.layout(ids, keys, order, pane, otherRows, gapY = gaps.second, setOrder = setOrder, widths = widths)
+        result = if (separate) rows() else {
+            GroupBands.layout(
+                ids, keys, order, pane, otherRows, memory = memory, gapX = gaps.first, gapY = gaps.second,
+                setOrder = setOrder, solves = solves, widths = widths,
+            ) ?: if (columns != null || setOrder.isNotEmpty()) rows() else null
         }
         result?.let { memory = it.memory }
         return result
-    }
-
-    /**
-     * The bands as they would be with [setOrder] (1.0.39): a card being moved within its
-     * group, before it is let go. Laid out at the width shown now, so the deck does not
-     * re-fit under the pointer, and not kept.
-     */
-    fun preview(setOrder: List<Int>): BandLayout? {
-        val shown = result ?: return null
-        @Suppress("UNCHECKED_CAST")
-        val key = inputs as? List<Any?> ?: return null
-        val ids = key[0] as List<Int>
-        val keys = key[1] as List<String?>
-        val order = key[2] as List<String>
-        val pane = key[3] as Pair<Float, Float>
-        val otherRows = key[4] as Int
-        val gaps = key[5] as Pair<Float, Float>
-        if (key[7] == true) return GroupRows.layout(ids, keys, order, pane, otherRows, gapY = gaps.second, setOrder = setOrder, widths = shown.columns..shown.columns)
-        return GroupBands.layout(
-            ids, keys, order, pane, otherRows, memory = shown.memory, widths = shown.columns..shown.columns,
-            gapX = gaps.first, gapY = gaps.second, setOrder = setOrder,
-        )
     }
 }
 
 /** Whether the main deck is laid out in bands now: the groups out, Fitted or Separate, not being drawn up. */
 internal fun bandsOn(state: DeckBuilderState, neue: NeueState, phoneColumns: Int?): Boolean =
-    state.lens == Lens.ROLES && state.groupDraft == null && phoneColumns == null &&
+    state.lens == Lens.ROLES && state.groupDraft == null && (phoneColumns == null || neue.phone) &&
         neue.prefs.arrangement != GroupArrangement.AS_IS
 
 /**
@@ -116,18 +98,17 @@ internal fun mainBands(
     if (keying.keyOfCell.none { it != null }) return null
     val ids = state.deck[DeckSection.MAIN].map { it.value }
     val others = listOf(neue.prefs.extraVisible, neue.prefs.sideVisible).count { it }
-    // A phone upright sizes its deck to the width and gives the dock the rest (v1.3.6), so
-    // its pane is as tall as the plain deck at that width, ten across and fifteen under it,
-    // and a gap or two: Fitted is held to the plain deck's full-width cards (1.0.38).
-    val height = if (!neue.phone) paneHeight else {
-        val rows = (maxOf(ids.size, DeckSection.MAIN.minSize) + 9) / 10
-        paneWidth * (rows * CARD_TALL / 10f + others * CARD_TALL / 15f) + gapY * 2
+    // The phone fixes a readable column count, so only the width constrains its scrollable rows.
+    val height = if (phoneColumns == null) paneHeight else {
+        val rows = (ids.size + phoneColumns - 1) / phoneColumns
+        paneWidth * ((rows + others) * CARD_TALL / phoneColumns) + gapY * 2
     }
     fun step(v: Float) = ((v / 40f).roundToInt() * 40).toFloat().coerceAtLeast(40f)
     return neue.bandCache.layout(
         state.deckId, ids, keying.keyOfCell, keying.keyOrder, step(paneWidth) to step(height), others, gapX to gapY,
         state.groups.fitted.map { it.value },
         separate = neue.prefs.arrangement == GroupArrangement.SEPARATE,
+        columns = phoneColumns,
     )
 }
 

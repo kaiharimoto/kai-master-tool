@@ -108,7 +108,7 @@ class AiState(internal val h: NeueHolders) {
 
     /** Chessy's takeover, when it plays (kai, 2026-10): its clock, its choice, its sound. */
     val takeovers = com.kaiharimoto.neue.ai.chessy.Takeovers(this)
-    val files = AiFiles(File(Platform.dataDir, "ai"))
+    val files: AiFiles = h.desktop?.ai?.files ?: AiFiles(File(Platform.dataDir, "ai"))
 
     /** Every run of Ai, traced (H.8): this launch's for the Context panel, two weeks' on this device's disk. */
     val traces: AiTraces by lazy { AiTraces { File(files.root, TraceBook.FOLDER) } }
@@ -876,7 +876,7 @@ class AiState(internal val h: NeueHolders) {
     var tuneMode by mutableStateOf<String?>(null)
 
     /** Bumped when the open deck's book is written: the reader reads it again. */
-    var bookVersion by mutableStateOf(0)
+    var bookVersion by h.bookChanges
         internal set
 
     /** Where the reader was in each deck's book: kept while the app runs (the boxes ticked are the person's marks, H.6). */

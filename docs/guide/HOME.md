@@ -52,7 +52,9 @@ The frame runs with scripts in an isolated origin. It has no app bridge or acces
 
 ## Storage and sharing
 
-Master Tool stores each imported pack privately in its data folder under `guide-art/<sha256>.zip`. The guide JSON references that file by its digest. Use the pack export and import controls to move art between devices. A standalone HTML export or a published web guide carries copies of the selected artwork and component assets. Only include files you want those readers to receive.
+Master Tool keeps each imported pack in `guide-art/<sha256>.zip` and stores its digest in the guide. When you enable a custom home and sync the guide, the selected pack travels through your sync store. Unused imports stay on this device. A receiving device checks the digest and validates the archive before installing it. If the guide arrives before its artwork, sync the source device and then the receiving device again. You can also use the pack export and import controls to transfer it manually.
+
+A standalone HTML export or a published web guide carries copies of the selected artwork and component assets. Only include files you want those readers to receive.
 
 The connector can use `reader_guide` with `action: "read_home"` to read a design, then `action: "set_front"` with `home` to change selected fields. It can reference the id of a previously imported pack. The following example makes an inline component without a pack.
 

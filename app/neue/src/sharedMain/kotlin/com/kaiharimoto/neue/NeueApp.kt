@@ -236,7 +236,7 @@ private fun NeueWindowContent(h: NeueHolders) {
     val tilt = com.kaiharimoto.neue.kit.rememberDeviceTilt(
         // Not on Settings or Ai's World, which draw no foiled card: the sensor woke the phone fifty times a
         // second there for nothing (the red team, 2026-10). The full-screen card is a builder page's.
-        on = neue.touchFirst && neue.prefs.foilTilt && neue.prefs.foil != Foils.OFF &&
+        on = !neue.companionOpen && neue.touchFirst && neue.prefs.foilTilt && neue.prefs.foil != Foils.OFF &&
             (neue.showcase != null || (neue.page != Page.SETTINGS && neue.page != Page.WORLD)),
     )
     // Under the full-screen card the light holds where it was (1.0.92): nobody sees those cards until it closes.
@@ -251,7 +251,10 @@ private fun NeueWindowContent(h: NeueHolders) {
     }, LocalCustomArt provides h.customArt, LocalCustomPictures provides h.customArt, LocalEffectsHolders provides h) {
         NuTheme(NuLook.of(neue.prefs.lookInForce { it == NeuePreferences.LOOK_MATERIAL }), high = neue.prefs.contrast == NeuePreferences.CONTRAST_HIGH) {
             ProvideTextMenus {
-                Shell(h)
+                if (!neue.isPhonePreview) AutoSave(h)
+                if (neue.companionOpen) {
+                    com.kaiharimoto.neue.companion.DuelCompanion(h, Modifier.fillMaxSize()) { neue.companionOpen = false }
+                } else Shell(h)
             }
         }
     }
@@ -387,15 +390,14 @@ private fun ShellIn(h: NeueHolders) {
     // The tablet's first run (touch swarm, rec 20): the three things a finger does to a
     // card, once, with the way to the rest.
     LaunchedEffect(neue.ready) {
-        if (neue.ready && neue.touchFirst && !neue.prefs.touchIntroSeen) {
+        if (neue.ready && neue.touchFirst && !neue.isPhonePreview && !neue.prefs.touchIntroSeen) {
             neue.note = Note(DeskWords.TOUCH_INTRO, "All gestures", lastsMs = 12_000) { neue.helpOpen = true }
             neue.update { it.copy(touchIntroSeen = true) }
         }
     }
 
     ZenClockwork(h)
-    AutoSave(h)
-    PoolSource(h)
+    if (!neue.isPhonePreview) PoolSource(h)
     // The cursor's triangle is the window's pointer, over every child's own icon (NEUE-UI §8): its own scope, so a new
     // pointer (a press, a field entered) recomposes the box alone and never the window's content.
     // Material's ground (docs/neue-ui/MATERIAL.md) is the window's own, under the page; a flat look's is its paper.
@@ -445,7 +447,7 @@ private fun ShellIn(h: NeueHolders) {
                             LaunchedEffect(state.deckId) { if (h.webs.sidingDeckId != null && h.webs.sidingDeckId != state.deckId) h.webs.sidingDeckId = null }
                             Crossfade(neue.page, animationSpec = tween(NuMotion.PAGE, easing = NuMotion.ease), label = "page") { page ->
                                 when (page) {
-                                    Page.DECKS -> DecksPage(h.deps, state, neue, h.decksReload, hidden = h.webs.library.deckIds, onDuplicated = { from, to ->
+                                    Page.DECKS -> DecksPage(h.deps, state, neue, h.decksReload, h.ai, hidden = h.webs.library.deckIds, onDuplicated = { from, to ->
                                         if (neue.prefs.ai.enabled) h.ai.carryLearning(from, to)
                                         h.carryMeasurements(from, to)
                                     })
@@ -477,8 +479,8 @@ private fun ShellIn(h: NeueHolders) {
                                             lounge = h.lounge,
                                             diagnostics = h.diagnostics,
                                             site = h.site,
-                                            operator = if (OperatorPlatform.available) h.operator else null,
-                                            lab = if (OperatorPlatform.available) h.lab else null,
+                                            operator = if (OperatorPlatform.available && !neue.isPhonePreview) h.operator else null,
+                                            lab = if (OperatorPlatform.available && !neue.isPhonePreview) h.lab else null,
                                             onSetupAgain = { scope.launch { h.offerStart(again = true) } },
                                         ),
                                     )

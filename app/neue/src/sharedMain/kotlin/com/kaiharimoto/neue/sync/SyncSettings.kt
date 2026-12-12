@@ -201,8 +201,13 @@ private fun status(sync: SyncCenter): String {
     sync.problem?.let { return it }
     if (!sync.on) return if (p.service == SyncPrefs.OFF) "Off." else "Not set up yet."
     if (sync.running) return "Syncing…"
-    val last = sync.last ?: return "Syncs on opening, a little after anything changes, and every few minutes" + if (p.auto) "." else " when By itself is on."
-    return describe(last)
+    val last = sync.last ?: return if (p.auto) "Checks on opening, after saves and while you work." else "Tap Sync now to check both devices."
+    val art = sync.guideArt
+    return describe(last) + when {
+        art.failed > 0 -> " Guide artwork pending. Sync the device with the original, then try again."
+        art.sent + art.received > 0 -> " Guide artwork this session · ${art.sent} sent · ${art.received} received."
+        else -> ""
+    }
 }
 
 fun describe(r: SyncReport): String {
@@ -211,12 +216,13 @@ fun describe(r: SyncReport): String {
         if (r.received > 0) add("${r.received} received")
         if (r.merged > 0) add("${r.merged} merged")
         if (r.copies > 0) add("${r.copies} kept as copies")
+        if (r.recoveries.isNotEmpty()) add("guide originals kept in ai/guide-recovery")
     }
     val with = if (r.devices.isEmpty()) " No other device has synced here yet." else " With ${r.devices.joinToString(", ")}."
     return "Synced " + clock(r.at) + (if (parts.isEmpty()) ", nothing changed." else ": " + parts.joinToString(", ") + ".") + with
 }
 
-private fun clock(at: Long): String =
+internal fun clock(at: Long): String =
     java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())).let { "at $it" }
 
 private fun serviceLabel(id: String): String = when (id) {

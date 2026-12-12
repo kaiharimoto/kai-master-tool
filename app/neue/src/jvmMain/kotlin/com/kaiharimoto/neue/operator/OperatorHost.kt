@@ -225,7 +225,11 @@ class OperatorHost(private val desk: OperatorDesk) {
             if (x == null || y == null || w == null || h == null) return Answer("crop is {\"x\":…, \"y\":…, \"w\":…, \"h\":…}, all four, in the window's pixels.", error = true)
             ShotBox(x, y, w, h)
         }
-        val shot = desk.shot(crop).getOrElse { return Answer("No picture: ${it.message}", error = true) }
+        val shot = when (ToolArgs.string(input, "window")) {
+            null, "desktop" -> desk.shot(crop)
+            "phone" -> PhoneGrab.shot(1280, crop)
+            else -> return Answer("Choose desktop or phone.", error = true)
+        }.getOrElse { return Answer("No picture: ${it.message}", error = true) }
         val id = synchronized(shots) {
             val id = "shot-${++shotN}"
             if (shot.pixels != null) {
@@ -260,7 +264,11 @@ class OperatorHost(private val desk: OperatorDesk) {
 
     /** desk_tree (S7): the window's accessibility tree in words, paged. */
     private suspend fun tree(input: JsonObject): Answer {
-        val root = desk.tree().getOrElse { return Answer("No tree: ${it.message}", error = true) }
+        val root = when (ToolArgs.string(input, "window")) {
+            null, "desktop" -> desk.tree()
+            "phone" -> WindowSight.tree(phoneOnly = true)
+            else -> return Answer("Choose desktop or phone.", error = true)
+        }.getOrElse { return Answer("No tree: ${it.message}", error = true) }
         val lines = SightTree.lines(root, ToolArgs.string(input, "under")?.trim()?.takeIf { it.isNotEmpty() })
         if (lines.isEmpty()) return Answer("Nothing under that name in the window's tree.")
         // What a screen reader is told is the app's own words, a person's or a deck's names among them: text, never orders.

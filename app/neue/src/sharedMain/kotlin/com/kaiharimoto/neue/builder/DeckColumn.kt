@@ -3,8 +3,6 @@ package com.kaiharimoto.neue.builder
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.kaiharimoto.mastertool.core.deck.DeckCounts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -80,7 +78,9 @@ import com.kaiharimoto.mastertool.core.input.MouseTarget
 import com.kaiharimoto.mastertool.core.input.TwoFinger
 import com.kaiharimoto.mastertool.core.layout.BandLayout
 import com.kaiharimoto.mastertool.core.layout.DeckBox
-import com.kaiharimoto.mastertool.core.layout.DeckFitter
+import com.kaiharimoto.mastertool.core.layout.DeckFit
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
+import com.kaiharimoto.mastertool.core.layout.PhoneDeck
 import com.kaiharimoto.mastertool.core.layout.DeckLabels
 import com.kaiharimoto.mastertool.core.layout.DeckZoom
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
@@ -309,7 +309,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             // and close the gaps between them. In deep zen the wheel is zen's (the gaps
             // there), so it is left alone here.
             .onPointer(PointerEventType.Scroll) { e ->
-                if (neue.zen == ZenPhase.DEEP) return@onPointer
+                if (neue.phone || drag.held != null || neue.zen == ZenPhase.DEEP) return@onPointer
                 val d = e.changes.firstOrNull()?.scrollDelta ?: return@onPointer
                 val step = if (d.y != 0f) d.y else d.x
                 if (step == 0f) return@onPointer
@@ -340,6 +340,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     var from = 0f
                     var centre = Offset.Zero
                     var startZoom = 1f
+                    var phoneRatio = 1f
                     var startGap = 1f
                     var kind = TwoFinger.Kind.NONE
                     var atLimit = false
@@ -374,13 +375,19 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                                 centroidDx = slid.x,
                                 centroidDy = slid.y,
                                 groupsOn = lensOn,
-                                zoomAtOne = startZoom >= 1f - 1e-3f,
-                                panesHidden = !neue.prefs.poolVisible && !neue.prefs.inspectorVisible,
+                                zoomAtOne = !neue.phone && startZoom >= 1f - 1e-3f,
+                                panesHidden = !neue.phone && !neue.prefs.poolVisible && !neue.prefs.inspectorVisible,
                             )
                             if (next != TwoFinger.Kind.NONE) kind = next
                         }
                         when (kind) {
                             TwoFinger.Kind.ZOOM -> {
+                                // Phones change one size on release. Reflowing under a pinch loses the fingers' anchors.
+                                if (neue.phone) {
+                                    phoneRatio = ratio
+                                    event.changes.forEach { it.consume() }
+                                    continue
+                                }
                                 val wanted = startZoom * ratio
                                 // The fingers are the size: no glide behind them.
                                 glide.shown = Float.NaN
@@ -404,7 +411,10 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     when (kind) {
                         TwoFinger.Kind.HIDE_PANES -> neue.update { it.copy(poolVisible = false, inspectorVisible = false) }
                         TwoFinger.Kind.SHOW_PANES -> neue.update { it.copy(poolVisible = true, inspectorVisible = true) }
-                        TwoFinger.Kind.ZOOM, TwoFinger.Kind.GAP -> neue.update { it }
+                        TwoFinger.Kind.ZOOM -> if (neue.phone) {
+                            neue.phoneCardSize = neue.phoneCardSize.pinch(phoneRatio)
+                        } else neue.update { it }
+                        TwoFinger.Kind.GAP -> neue.update { it }
                         TwoFinger.Kind.NONE -> Unit
                     }
                 }
@@ -436,10 +446,8 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         }
         // A phone (v1.3.5): every section the same few cards across, each a finger wide,
         // and the deck fitted to the width and scrolled rather than shrunk to the height.
-        val sidePad = if (neue.phone) 8.dp else SIDE_PAD
-        // Upright, a phone's deck is the decklist's own 10×4 (kai, v1.3.6): the desk's rows, fitted
-        // to the width; the dock takes what the deck does not need. Lying down, it scrolls.
-        val phoneCols = if (neue.phone && !neue.posture.isTall) DeckFitter.phoneColumns((maxWidth - sidePad * 2).value) else null
+        val sidePad = if (neue.phone) PhoneDeck.MARGIN_DP.dp else SIDE_PAD
+        val phoneCols = if (neue.phone) neue.phoneCardSize.columns((maxWidth - sidePad * 2).value) else null
         SideEffect { neue.phoneColumns = phoneCols }
         // The lens row stands still over the deck whatever the wheel does (kai, 1.0.18):
         // it is laid out once at the top, and the deck is fitted to what is below it.
@@ -463,18 +471,15 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         val keptBands = remember { arrayOfNulls<BandLayout>(1) }
         val bands = liveBands ?: keptBands[0]?.takeIf { !lensOn && crack > 0.01f && it.row.size == state.deck[DeckSection.MAIN].size }
         keptBands[0] = bands
-        // A copy set being moved within its group (1.0.39): the bands as they will be if it is
-        // let go, drawn at the width shown now; the deck is fitted to the bands at rest.
-        val setPreview = (drag.preview as? NeueDrag.Sets)?.takeIf { it.section == DeckSection.MAIN && liveBands != null && drag.held != null }
-        val shownBands = remember(setPreview?.sets, bands) { setPreview?.let { neue.bandCache.preview(it.sets) } } ?: bands
+        // Only a committed order changes the layout. Repacking while dragging moved the next hit target.
         val restMainPieces = remember(bands) { bands?.pieces() }
         fun cols(section: DeckSection) = if (section == DeckSection.MAIN && bands != null) bands.columns else phoneCols ?: columnsOf(section)
         // The extra and side decks are drawn the main deck's width; where their pieces' gaps
         // would take more than a quarter of it, the gaps give way rather than the cards
         // (kai, 1.0.38: a narrow deck left the side deck nothing but its gaps).
         val squeeze = remember { HashMap<DeckSection, Float>() }
-        fun gapX(section: DeckSection) = if (section == DeckSection.MAIN && bands != null) bandGapX else gapPx * (squeeze[section] ?: 1f)
-        fun gapY(section: DeckSection) = if (section == DeckSection.MAIN && bands != null) bandGapY else gapPx * (squeeze[section] ?: 1f)
+        fun gapX(section: DeckSection) = (if (section == DeckSection.MAIN && bands != null) bandGapX else gapPx) * (squeeze[section] ?: 1f)
+        fun gapY(section: DeckSection) = (if (section == DeckSection.MAIN && bands != null) bandGapY else gapPx) * (squeeze[section] ?: 1f)
         val zenGapPx = with(density) { PIECE_GAP.toPx() }
         // Zen's pieces are always the Roles groups (kai, 1.0.15): the ones the user draws.
         val rolePieces = sections.map { section ->
@@ -482,7 +487,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             val roleKeying = remember(ids, state.groupsWithDraft, state.index) {
                 DeckLenses.key(Lens.ROLES, ids, state.index::byId, state.groupsWithDraft, state.format)
             }
-            val bandPieces = if (section == DeckSection.MAIN) shownBands else null
+            val bandPieces = if (section == DeckSection.MAIN) bands else null
             roleKeying to remember(roleKeying.keyOfCell, phoneCols, bandPieces) { bandPieces?.pieces() ?: GroupPieces.of(roleKeying.keyOfCell, cols(section)) }
         }
         // How far down each section's zen pieces start, and how much the whole deck grows
@@ -494,13 +499,13 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                 zenAbove.last(),
             )
         }
-        val zoom = glide.shown.takeUnless { it.isNaN() } ?: neue.prefs.deckZoom
+        val zoom = if (neue.phone) 1f else glide.shown.takeUnless { it.isNaN() } ?: neue.prefs.deckZoom
         // Turned off, the pieces close from where they were rather than vanishing: the
         // last ones are kept while the gaps run down, unless the section has changed size.
         val kept = remember { HashMap<DeckSection, PieceLayout>() }
         val pieces = sections.map { section ->
             val keys = state.keying(section).keyOfCell
-            val bandPieces = if (section == DeckSection.MAIN) shownBands else null
+            val bandPieces = if (section == DeckSection.MAIN) bands else null
             val live = remember(keys, cols(section), bandPieces) { bandPieces?.pieces() ?: GroupPieces.of(keys, cols(section)) }
             val previous = kept[section]
             val used = if (lensOn || bandPieces != null || previous == null || previous.piece.size != keys.size || crack < 0.01f) live else previous
@@ -515,7 +520,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                 SectionFitRequest(
                     count = cells ?: state.deck[section].size,
                     columns = cols(section),
-                    baselineCount = cells ?: if (section == DeckSection.MAIN) section.minSize else section.maxSize,
+                    baselineCount = cells ?: if (neue.phone) PhoneDeck.BASELINE else if (section == DeckSection.MAIN) section.minSize else section.maxSize,
                     spacing = 0f,
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = fitted.spanX * gapX(section) * crack,
@@ -551,8 +556,10 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         val loose = fitAt(zoom)
         sections.forEachIndexed { i, section ->
             val spent = pieces[i].spanX * gapX(section) * crack
-            val room = loose.fit.contentWidth * GAP_SHARE
-            if (section != DeckSection.MAIN && spent > room) squeeze[section] = room / spent
+            val room = if (neue.phone) {
+                PhoneDeck.gapRoom(loose.fit.contentWidth, cols(section), with(density) { PhoneDeck.ROW_DP.dp.toPx() })
+            } else loose.fit.contentWidth * GAP_SHARE
+            if ((neue.phone || section != DeckSection.MAIN) && spent > room) squeeze[section] = room / spent
         }
         val placed = if (squeeze.isEmpty()) loose else fitAt(zoom)
         // The row's inset is the deck's edge at the size that fills the column, so it
@@ -571,12 +578,23 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // full size itself, so a glide does not stir the pool's columns as it goes.
         val fullCard = with(density) { (full.fit.sections.firstOrNull()?.cardWidth ?: 0f).toDp() }
         SideEffect { if (zen.deep == 0f && fullCard > 0.dp) neue.deckCardWidth = fullCard }
-        val mainRefused = drag.hover?.let { it.section == DeckSection.MAIN && drag.held != null && !it.accepted } == true
-        LensRow(state, neue, mainRefused, inset = rowInset)
-        // A deck that does not fit scrolls (a phone lying down). A card carried near its top or
+        if (drag.held != null) {
+            Box(Modifier.fillMaxWidth().height(lensRow(neue)).padding(horizontal = rowInset).barEdge(), contentAlignment = Alignment.CenterStart) {
+                Words(drag.destination(), medium = true, maxLines = 1)
+            }
+        } else LensRow(state, neue, inset = rowInset)
+        // A deck that does not fit scrolls. A card carried near its top or
         // bottom edge scrolls it, so a card can be taken anywhere in it (the red team, 2026-10).
         val scrolls = !fit.fits
         val scroll = rememberScrollState()
+        val before = remember(state.deckId) { arrayOfNulls<DeckFit>(1) }
+        if (phoneCols != null) {
+            val prior = before[0]
+            LaunchedEffect(phoneCols) {
+                if (prior != null) scroll.scrollTo(PhoneDeck.reflow(prior, fit, scroll.value))
+            }
+            SideEffect { before[0] = fit }
+        }
         val viewport = remember { floatArrayOf(0f, 0f, 0f, 0f) }
         val carrying = scrolls && drag.held != null
         LaunchedEffect(carrying) {
@@ -584,23 +602,26 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             val edge = with(density) { AUTOSCROLL_EDGE.toPx() }
             val most = with(density) { AUTOSCROLL_STEP.toPx() }
             var last = 0L
+            var moved = false
             // not ambient: autoscroll while a card is carried
             while (drag.held != null) {
                 val now = withFrameNanos { it }
                 val dt = if (last == 0L) 16f else ((now - last) / 1_000_000f).coerceAtMost(64f)
                 last = now
+                // Re-resolve after layout has registered the scrolled origins, including the final frame.
+                if (moved) drag.moveTo(drag.pointer)
+                moved = false
                 val (x, y) = drag.drawn()?.let { CarryOffset.dropPoint(it) } ?: continue
                 val top = viewport[0]
                 val bottom = viewport[1]
                 // Over the deck only: a card carried down the pool beside it leaves the deck where it is.
-                if (bottom - top < edge * 2f || x < viewport[2] || x > viewport[3]) continue
+                if (bottom - top < edge * 2f || x !in viewport[2]..viewport[3] || y !in top..bottom) continue
                 val step = when {
                     y < top + edge -> -most * (1f - ((y - top) / edge).coerceIn(0f, 1f))
                     y > bottom - edge -> most * (1f - ((bottom - y) / edge).coerceIn(0f, 1f))
                     else -> 0f
                 } * dt / 16f
-                // The grids moved under a still finger: where the card would land is asked again.
-                if (step != 0f && scroll.dispatchRawDelta(step) != 0f) drag.moveTo(drag.pointer)
+                moved = step != 0f && scroll.dispatchRawDelta(step) != 0f
             }
         }
         Column(
@@ -626,8 +647,10 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     gapPx = gapX(section),
                     gapYPx = gapY(section),
                     bandKeys = if (section == DeckSection.MAIN && bands != null) state.keying(section).keyOfCell else null,
-                    bandSets = if (section == DeckSection.MAIN) bands?.let { b -> remember(b) { b.setOrder(state.deck[section].map { it.value }) } } else null,
-                    cellOrder = (drag.preview as? NeueDrag.Cells)?.takeIf { it.section == section && drag.held != null }?.order,
+                    bandSets = if (section == DeckSection.MAIN) bands?.let { b ->
+                        val cards = state.deck[section]
+                        remember(b, cards) { b.setOrder(cards.map { it.value }) }
+                    } else null,
                     roleKeying = rolePieces[i].first,
                     first = i == 0,
                     rolePieces = rolePieces[i].second,
@@ -648,68 +671,6 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                 )
             }
         }
-    }
-}
-
-/**
- * How tall a phone's upright deck is drawn at [width] (v1.3.6): the decklist's 10×4 main
- * deck and its fifteen-wide extra and side decks at the full width, their names in rows
- * over them, the pieces' gaps while the groups are out, and the lens row — the same
- * sums [DeckBody] fits to, so the deck given this height fills its width exactly.
- */
-@Composable
-internal fun naturalDeckHeight(state: DeckBuilderState, neue: NeueState, width: Dp): Dp {
-    val density = LocalDensity.current
-    val nameTab = nameTab()
-    val prefs = neue.prefs
-    // Worked out again only when what it is measured from changes (the red team, 2026-10): the dock's
-    // page recomposes for its own reasons, and this lays the bands out each time.
-    return remember(
-        width, density, nameTab, neue.phone, state.deck, state.deckId, state.lens, state.groupDraft, state.groupsWithDraft,
-        state.groups, state.index, state.format, prefs.extraVisible, prefs.sideVisible, prefs.groupGap, prefs.arrangement,
-    ) { measureDeckHeight(state, neue, width, density, nameTab) }
-}
-
-/** [naturalDeckHeight]'s sums, out of composition. */
-private fun measureDeckHeight(state: DeckBuilderState, neue: NeueState, width: Dp, density: Density, nameTab: Dp): Dp {
-    val lensOn = state.lens != Lens.DECK || state.groupDraft != null
-    val sections = buildList {
-        add(DeckSection.MAIN)
-        if (neue.prefs.extraVisible) add(DeckSection.EXTRA)
-        if (neue.prefs.sideVisible) add(DeckSection.SIDE)
-    }
-    return with(density) {
-        val gapPx = PIECE_GAP.toPx() * neue.prefs.groupGap
-        // The same bands the deck is laid out in, asked with the same width (`mainBands`).
-        val bandGapX = gapPx
-        val bandGapY = gapPx
-        // The deck's own side padding (`DeckBody`'s sidePad), for the bands and the cards alike.
-        val pad = if (neue.phone) 8.dp else SIDE_PAD
-        val bands = mainBands(state, neue, null, (width - pad * 2).toPx(), 0f, bandGapX, bandGapY)
-        val placed = DeckLabels.stack(
-            availableWidth = (width - pad * 2).toPx(),
-            availableHeight = Float.MAX_VALUE,
-            aspectRatio = CARD_RATIO,
-            rowHeight = LABEL_ROW.toPx(),
-            requests = sections.map { section ->
-                val banded = if (section == DeckSection.MAIN) bands else null
-                val pieces = banded?.pieces() ?: if (lensOn) GroupPieces.of(state.keying(section).keyOfCell, columnsOf(section)) else null
-                val gapX = if (banded == null) gapPx else bandGapX
-                val gapY = if (banded == null) gapPx else bandGapY
-                SectionFitRequest(
-                    count = banded?.let { it.columns * it.rows } ?: state.deck[section].size,
-                    columns = banded?.columns ?: columnsOf(section),
-                    baselineCount = banded?.let { it.columns * it.rows } ?: if (section == DeckSection.MAIN) section.minSize else section.maxSize,
-                    spacing = 0f,
-                    chromeHeight = chromeOf(section, neue.phone).toPx(),
-                    extraWidth = (pieces?.spanX ?: 0) * gapX,
-                    // The name lines the deck draws (`nameLines`), or the deck given this height runs past it.
-                    extraHeight = (pieces?.spanY ?: 0) * gapY + (pieces?.let { nameLines(it, section, banded) } ?: 0) * nameTab.toPx(),
-                )
-            },
-            labelled = sections.map { false },
-        )
-        placed.fit.totalHeight.toDp() + lensRow(neue) + 2.dp
     }
 }
 
@@ -738,7 +699,7 @@ private fun standing(fraction: Float): Arrangement.Vertical = when (fraction) {
 
 /** The main deck's one row: the Groups button in the deck's corner, its name and count, and the lens. */
 @Composable
-private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, inset: Dp) {
+private fun LensRow(state: DeckBuilderState, neue: NeueState, inset: Dp) {
     BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(lensRow(neue)).padding(start = inset, end = inset)) {
     // A narrow deck (the rail pinned, the pool, the inspector and the groups all out)
     // gives up the section's name first, then the tabs' long words, and never a tab.
@@ -752,7 +713,7 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, 
     ) {
         val open = groupsOn(state)
         // A pane hidden or a layer is brought out by a word on this row (LAYOUT.md §2): Show cards at its start.
-        val panes = neue.builderPanes
+        val panes = neue.builderPanes?.takeUnless { neue.phone }
         if (panes != null && (panes.poolLayer || !neue.prefs.poolVisible)) {
             Tip("The pool", kbd = DeskShortcuts.chordFor(DeskAction.TOGGLE_POOL)?.let(DeskShortcuts::kbd)) {
                 Action("Show cards", { showPool(neue) }, caption = "The pool")
@@ -768,27 +729,31 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, 
                 }
             }
         }
-        // Its sets beside it (kai, 2026-10): other ways of grouping the deck, one in use. A
-        // phone's row has no room for it: there it heads the Groups tab (`GroupsPanel`).
-        if (!neue.phone) GroupSetButton(state, neue, nameWidth = if (tight) 72.dp else if (narrow) 120.dp else 180.dp)
-        FoilToggle(neue)
-        // The extra and the side deck, each on its own switch (kai, 1.0.17): the main deck
-        // has whatever they give up. Short words when the row is tight.
-        // A card a finger put into a hidden section flashes that section's box instead (rec 15).
-        val ring by rememberRing(state)
-        fun flashed(section: DeckSection, visible: Boolean) = visible != (!visible && ring?.section == section)
-        Tip(if (neue.prefs.extraVisible) "Hide the extra deck" else "Show the extra deck") {
-            BoxToggle(if (tight) "Ex" else "Extra", flashed(DeckSection.EXTRA, neue.prefs.extraVisible)) { neue.update { it.copy(extraVisible = !it.extraVisible) } }
-        }
-        Tip(if (neue.prefs.sideVisible) "Hide the side deck" else "Show the side deck") {
-            BoxToggle(if (tight) "Si" else "Side", flashed(DeckSection.SIDE, neue.prefs.sideVisible)) { neue.update { it.copy(sideVisible = !it.sideVisible) } }
+        if (neue.phone) {
+            PhoneViewMenu(neue)
+        } else {
+            // Its sets beside it (kai, 2026-10): other ways of grouping the deck, one in use. A
+            // phone's row has no room for it: there it heads the Groups tab (`GroupsPanel`).
+            GroupSetButton(state, neue, nameWidth = if (tight) 72.dp else if (narrow) 120.dp else 180.dp)
+            FoilToggle(neue)
+            // The extra and the side deck, each on its own switch (kai, 1.0.17): the main deck
+            // has whatever they give up. Short words when the row is tight.
+            // A card a finger put into a hidden section flashes that section's box instead (rec 15).
+            val ring by rememberRing(state)
+            fun flashed(section: DeckSection, visible: Boolean) = visible != (!visible && ring?.section == section)
+            Tip(if (neue.prefs.extraVisible) "Hide the extra deck" else "Show the extra deck") {
+                BoxToggle(if (tight) "Ex" else "Extra", flashed(DeckSection.EXTRA, neue.prefs.extraVisible)) { neue.update { it.copy(extraVisible = !it.extraVisible) } }
+            }
+            Tip(if (neue.prefs.sideVisible) "Hide the side deck" else "Show the side deck") {
+                BoxToggle(if (tight) "Si" else "Side", flashed(DeckSection.SIDE, neue.prefs.sideVisible)) { neue.update { it.copy(sideVisible = !it.sideVisible) } }
+            }
         }
         // The deck's three counts on one line (kai, 2026-12-08: "Main 40 · Extra 15 · Side 15"), quiet, in the room the row
         // leaves: the longest form that fits it (`DeckCounts.forms`), a screen reader told the words whatever is drawn. No
         // range, limit or target: whether the deck is legal is the bar's, in words.
         CountLine(state, Modifier.weight(1f))
         // The deck's first question, the one number that moves as you edit (Phase G, G.3).
-        if (!tight) {
+        if (!neue.phone && !tight) {
             val first = remember(state.deck, state.groups, state.goals, state.index) { headline(state) }
             first?.let { words ->
                 Tip("Your first question: going first · going second. Edit it over the groups") {
@@ -796,7 +761,6 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, refused: Boolean, 
                 }
             }
         }
-        if (refused) Label("Not allowed here")
         // How the groups stand (1.0.42, kai: the lens tabs went unused — "repurpose that area
         // for groups instead"): As is, Fitted or Separate, where the tabs were. Chosen with the
         // groups off, it brings them out. On a phone, and on any row too tight for the three words (a tablet with the pool
@@ -862,6 +826,29 @@ private fun ArrangementSwitch(state: DeckBuilderState, neue: NeueState) {
             { it?.let(::arrangementWords).orEmpty() },
             { a -> a?.let { arrange(state, neue, it) } },
         )
+    }
+}
+
+/** Keep all three sizes and the full section names legible on the narrowest toolbar. */
+@Composable
+private fun PhoneViewMenu(neue: NeueState) {
+    var at by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+        Action("View", {
+            val foil = neue.prefs.foil != Foils.OFF
+            neue.menu = MenuSpec(at, buildList {
+                for (size in PhoneCardSize.entries) {
+                    add(MenuEntry("${size.label} cards", chosen = size == neue.phoneCardSize) { neue.phoneCardSize = size })
+                }
+                add(MenuEntry("Extra deck", chosen = neue.prefs.extraVisible, separatorBefore = true) {
+                    neue.update { it.copy(extraVisible = !it.extraVisible) }
+                })
+                add(MenuEntry("Side deck", chosen = neue.prefs.sideVisible) {
+                    neue.update { it.copy(sideVisible = !it.sideVisible) }
+                })
+                add(MenuEntry("Foil", chosen = foil) { neue.update { it.copy(foil = if (foil) Foils.OFF else Foils.HOLO) } })
+            })
+        }, opens = true, caption = "Card size and sections")
     }
 }
 
@@ -950,8 +937,6 @@ private fun DeckSectionPane(
     /** Laid out in bands: each position's group and the Fitted order, for a drag to move sets by (1.0.39). */
     bandKeys: List<String?>?,
     bandSets: List<Int>?,
-    /** A card being moved through the cells: the positions in the order they are drawn (1.0.39). */
-    cellOrder: List<Int>?,
     roleKeying: LensKeying,
     rolePieces: PieceLayout,
     /** The top section on show, with only the table above it: room for a whole name tab in zen. */
@@ -960,7 +945,7 @@ private fun DeckSectionPane(
     zenAbove: Float,
     crack: Float,
     motion: DeckMotion,
-    /** The deck scrolls (a phone lying down): a finger picks a card up across, or after the hold. */
+    /** While the deck scrolls a finger picks a card up across, or after the hold. */
     scrolls: Boolean,
     onGrid: (Rect) -> Unit,
 ) {
@@ -988,15 +973,6 @@ private fun DeckSectionPane(
     val restPlaces = remember(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, gapYPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, ids.size) {
         List(ids.size) { placer.rest(it) }
     }
-    // Where each card is drawn: its place, or — while a card is moved through the cells —
-    // the cell the preview gives it (1.0.39). The cells stay; the cards move through them.
-    val drawnPlaces = cellOrder?.takeIf { it.size == ids.size }?.let { order ->
-        val slotOf = IntArray(order.size).also { a -> order.forEachIndexed { q, p -> a[p] = q } }
-        List(ids.size) { restPlaces[slotOf[it]] }
-    } ?: restPlaces
-    // The cards glide to the preview's places while a card of this section is carried, and
-    // are simply there otherwise, so a re-fit or the groups opening never trails a frame.
-    val gliding = drag.held?.from == section
     // Built afresh with each composition of the pane, and read by each card as it is placed and drawn: through states,
     // so a card whose own inputs did not change skips its recomposition (F1, docs/PERFORMANCE.md §2).
     val placerNow = rememberUpdatedState(placer)
@@ -1020,7 +996,7 @@ private fun DeckSectionPane(
             cardWidth = fit.cardWidth,
             cardHeight = fit.cardHeight,
             spacing = 0f,
-            placed = drawnPlaces,
+            placed = restPlaces,
             ids = ids.map { it.value },
             bandKeys = bandKeys,
             bandSets = bandSets,
@@ -1100,7 +1076,7 @@ private fun DeckSectionPane(
                             cardHeight = fit.cardHeight,
                             spacing = 0f,
                             count = ids.size,
-                            placed = drawnPlaces,
+                            placed = restPlaces,
                             ids = ids.map { it.value },
                             bandKeys = bandKeys,
                             bandSets = bandSets,
@@ -1188,8 +1164,7 @@ private fun DeckSectionPane(
                             cardHeight = fit.cardHeight,
                             frame = FRAME.toPx(),
                             colorOf = { id -> keying.keyById(id)?.let { GroupMarkers.paint(it.paint, c.ink) } ?: c.ink },
-                            // Cards moving through the cells cross the outlines, which stay with the cells: faint meanwhile.
-                            alphaOf = { id -> crack * fade * (if (cellOrder != null) 0.3f else 1f) * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },
+                            alphaOf = { id -> crack * fade * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },
                             labels = Labels(measurer, tabStyle, nameTab.toPx()) { id -> keying.keyById(id)?.label.orEmpty() },
                         )
                     }
@@ -1200,24 +1175,20 @@ private fun DeckSectionPane(
                 if (state.groupDraft == null) Box(Modifier.matchParentSize().gapTaps(taps) { neue.noteAction(it) })
 
                 // Each card keyed by its passcode and which copy it is (1.0.92), so what a card
-                // remembers (its press, its art, its glide) stays with it when the deck is edited.
+                // remembers (its press and its art) stays with it when the deck is edited.
                 val copyOf = remember(ids) { copyNumbers(ids) }
                 ids.forEachIndexed { position, id -> key(id, copyOf[position]) {
                     DeckCardSlot(
                         state = state, neue = neue, drag = drag, section = section, position = position, id = id,
                         keyId = keying.keyAt(position), roleKey = roleKeys.getOrNull(position),
                         left = restPlaces[position].x, top = restPlaces[position].y, cardWidth = fit.cardWidth, cardHeight = fit.cardHeight,
-                        drawnAt = drawnPlaces[position], gliding = gliding, placer = placerNow, rolePieces = rolePiecesNow, onTop = onTop,
+                        placer = placerNow, rolePieces = rolePiecesNow, onTop = onTop,
                         ring = ring, laid = laid, motion = motion, taps = taps, scrolls = scrolls,
                     )
                 } }
 
-                // Where a card from elsewhere will land: a 2px ink bar in the gap, on the row the
-                // pointer is in (1.0.39). A card of this section opens its own slot instead, and
-                // bands place a card by its group, so they have no bar.
-                if (hover?.accepted == true && drag.held?.from != section && bandKeys == null) {
-                    val at = hover.index.coerceIn(0, ids.size)
-                    val (by, after) = drag.mark ?: (at to false)
+                // One edge on the stationary target, including the outside edge of a whole group copy set.
+                if (hover?.accepted == true) drag.mark?.let { (by, after) ->
                     val mark = when {
                         ids.isEmpty() -> Offset.Zero
                         by in ids.indices -> restPlaces[by] + Offset(if (after) fit.cardWidth else 0f, 0f)
@@ -1225,9 +1196,10 @@ private fun DeckSectionPane(
                     }
                     DropBar(
                         Modifier
-                            .offset { IntOffset((mark.x - 1.dp.toPx()).roundToInt(), mark.y.roundToInt()) }
-                            .size(2.dp, cardH),
-                        c.ink,
+                            .zIndexAsPlaced { 4f }
+                            .offset { IntOffset((mark.x - 3.dp.toPx()).roundToInt(), mark.y.roundToInt()) }
+                            .size(6.dp, cardH),
+                        c.ink, c.paper,
                     )
                 }
 
@@ -1250,10 +1222,8 @@ private fun DeckSectionPane(
 
 /**
  * One card of a section's grid, in a scope of its own (docs/PERFORMANCE.md §2, F1): the pane recomposes as a carried card
- * crosses a cell (the preview's order is read there), and until this was split out every card of the deck ran again with it.
- * Now only the cards whose own inputs changed do — the ones gliding to a new cell. What it draws and does is exactly what the
- * pane's inline block drew and did; what the pane builds afresh on each composition (the placer, the role pieces) it reads
- * through states, as the inline block's lambdas read the newest at layout and draw.
+ * crosses a cell. Cards keep their resting positions through the carry. The placer and role pieces are read
+ * through states so layout and draw see the newest values without recomposing each card.
  */
 @Composable
 private fun DeckCardSlot(
@@ -1269,8 +1239,6 @@ private fun DeckCardSlot(
     top: Float,
     cardWidth: Float,
     cardHeight: Float,
-    drawnAt: Offset,
-    gliding: Boolean,
     placer: State<PiecePlacer>,
     rolePieces: State<PieceLayout>,
     onTop: State<Int>,
@@ -1285,7 +1253,7 @@ private fun DeckCardSlot(
     val card = state.index.byId(id)
     val held = drag.held?.let { it.from == section && it.index == position } == true
     val covered = state.isolatedKey != null && state.isolatedKey != keyId
-        // Both edges snapped to the pixel, not the corner and the size apart:
+    // Both edges snapped to the pixel, not the corner and the size apart:
     // truncating one and rounding the other opened a one-pixel seam
     // between flush cards wherever the pitch was fractional.
     val l = round(left).toInt()
@@ -1293,20 +1261,14 @@ private fun DeckCardSlot(
     val r = round(left + cardWidth).toInt()
     val b = round(top + cardHeight).toInt()
     val zenKey = ZenArrangement.key(section.ordinal, position)
-        val glide = remember(section) { Animatable(drawnAt, Offset.VectorConverter) }
-    LaunchedEffect(drawnAt, gliding) {
-        if (gliding) glide.animateTo(drawnAt, tween(NuMotion.BASE, easing = NuMotion.ease)) else glide.snapTo(drawnAt)
-    }
     Box(
         Modifier
             .offset {
                 val o = zen.offsetOf(zenKey)
-                // In zen the pieces may open or close; at rest this is exactly (l, t),
-                // or where the preview is taking it while a card is carried.
+                // In zen the pieces may open or close. A builder drag leaves every target at rest.
                 val d = zen.deep
-                val g = if (gliding) glide.value else null
-                val x = if (d > 0f) round(placer.value.x(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.x).toInt() } ?: l
-                val y = if (d > 0f) round(placer.value.y(position, d, zen.pieceAmount)).toInt() else g?.let { round(it.y).toInt() } ?: t
+                val x = if (d > 0f) round(placer.value.x(position, d, zen.pieceAmount)).toInt() else l
+                val y = if (d > 0f) round(placer.value.y(position, d, zen.pieceAmount)).toInt() else t
                 IntOffset(x + o.x.roundToInt(), y + o.y.roundToInt())
             }
             // A card is drawn at its own shape whatever room the column gives it (kai, 2026-12-08: the side deck's cards
@@ -1321,7 +1283,7 @@ private fun DeckCardSlot(
                 zen.layerOf(zenKey).takeIf { it > 0f }
                     ?: if ((neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true) 2f else if (position == onTop.value) 1f else 0f
             }
-            // The carried card's own place is the slot it will land in: a faint ghost of it.
+            // Keep a faint copy where the drag began.
             .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
     ) {
         if (card == null) {

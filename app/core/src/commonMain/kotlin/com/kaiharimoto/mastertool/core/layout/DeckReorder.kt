@@ -2,11 +2,8 @@ package com.kaiharimoto.mastertool.core.layout
 
 /**
  * Reordering by drag (1.0.39, kai: "dragging and dropping cards to adjust card order is
- * finnicky"). The deck opens a slot where the carried card will land and its old place
- * closes up, so what is drawn is what the drop does. The rule that keeps that steady
- * under the pointer is sortable's: **the carried card takes the place of the card it is
- * over** — after which it is the card under the pointer, so nothing changes again until
- * the pointer reaches another.
+ * finnicky"). Keep the original targets still, mark the insertion edge and apply the
+ * indicated order once, on release. A preview must never become the next hit map.
  *
  * Two shapes of it:
  *
@@ -18,6 +15,62 @@ package com.kaiharimoto.mastertool.core.layout
  *   the deck's own. An order is card passcodes, each once.
  */
 object DeckReorder {
+    /** The insertion edge is on the original target card. A null order means no edit. */
+    data class Landing(
+        val index: Int,
+        val order: List<Int>? = null,
+        val edge: Pair<Int, Boolean>? = null,
+        val accepted: Boolean = true,
+    )
+
+    /**
+     * A single drag in section-local pixels. The origin may move as the pane scrolls. The boxes, groups
+     * and starting order stay fixed. Crossing a gutter retains the last decision, including a refusal.
+     */
+    class Session(
+        private val boxes: List<ItemBox>,
+        private val source: Int,
+        private val ids: List<Int> = emptyList(),
+        private val groups: List<String?>? = null,
+        sets: List<Int>? = null,
+    ) {
+        val grouped = groups != null && sets != null
+        private val original = if (grouped) sets.orEmpty() else boxes.indices.toList()
+        private val carried = if (grouped) ids.getOrNull(source) else source
+        private val home = carried?.let(original::indexOf) ?: -1
+        private var last = -1
+        private var current = Landing(home, accepted = home >= 0)
+
+        fun leave() {
+            last = -1
+            current = Landing(home, accepted = home >= 0)
+        }
+
+        fun at(x: Float, y: Float): Landing {
+            if (home < 0 || carried == null || boxes.isEmpty()) return current
+            val target = hit(boxes, x, y) ?: if (!grouped && pastEnd(boxes, x, y)) boxes.lastIndex else return current
+            if (last == target) return current
+            last = target
+            val id = if (grouped) ids.getOrNull(target) else target
+            val slot = id?.let(original::indexOf) ?: -1
+            current = when {
+                id == null || slot < 0 || groups?.getOrNull(target) != groups?.getOrNull(source) -> Landing(home, accepted = false)
+                slot == home -> Landing(home)
+                else -> {
+                    val after = slot > home
+                    // In a band the whole set moves. Anchor the bar to the first or last visible copy,
+                    // including a double stacked vertically and sets wrapping onto the next row.
+                    val by = if (grouped) {
+                        val copies = boxes.filter { ids.getOrNull(it.index) == id }.sortedWith(compareBy({ it.top }, { it.left }))
+                        (if (after) copies.last() else copies.first()).index
+                    } else target
+                    val order = if (grouped) moveSet(original, carried, id) else moveCell(original, source, slot)
+                    Landing(slot, order, by to after)
+                }
+            }
+            return current
+        }
+    }
 
     /**
      * The box [x], [y] is over, shrunk by [inset] of its size on every side, or null —

@@ -541,6 +541,8 @@ data class NeuePreferences(
      * (`docs/classic/DEVICES.md` §6).
      */
     val phoneDockStop: String = DEFAULT_DOCK_STOP,
+    /** Device-local phone grid. Desktop zoom never sets the finger target size. */
+    val phoneCardSize: String = "STANDARD",
     /**
      * The foil follows the phone's tilt (kai, v1.3.6): the light on every card moves as
      * the phone is turned, read off gravity (`TiltFilter`). On unless turned off; only
@@ -657,6 +659,7 @@ data class NeuePreferences(
         arts = arts.filter { (card, art) -> card != art },
         orientation = orientation?.takeIf { it in ORIENTATIONS },
         phoneDockStop = phoneDockStop.takeIf { it in DOCK_STOPS } ?: DEFAULT_DOCK_STOP,
+        phoneCardSize = phoneCardSize.takeIf { it in setOf("STANDARD", "LARGE", "COMPACT") } ?: "STANDARD",
         textScale = textScale?.takeIf { it.isFinite() }?.let { t -> TEXT_SCALES.minBy { kotlin.math.abs(it - t) } },
         ai = ai.sanitised(),
         operator = operator.sanitised(),

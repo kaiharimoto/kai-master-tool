@@ -16,6 +16,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -38,8 +39,7 @@ import kotlinx.coroutines.isActive
  * whole deck leans without one recomposition — the recipe the play stage uses
  * (bulk state in one place, per-card reads in the layer).
  *
- * It follows the pointer over the deck, and the card in the air while one is
- * being carried, so the deck makes way for a card as it passes over. In zen a
+ * It follows the pointer over the deck. During a carry the targets stay flat. In zen a
  * second field takes over — slower to follow, slower to fade, and wider
  * (`DeskLean.dreamy`) — and follows the pointer anywhere in the window, so the
  * floating deck turns toward it like things on water.
@@ -64,7 +64,7 @@ class DeckMotion(private val drag: NeueDrag, private val zen: ZenLayer) {
     /** Where the builder's bump is aimed this instant: nowhere once zen has the deck. */
     fun aim(): Offset? = when {
         zen.deep > 0.5f -> null
-        drag.held != null -> drag.pointer
+        drag.held != null -> null
         else -> hover
     }
 
@@ -77,6 +77,7 @@ class DeckMotion(private val drag: NeueDrag, private val zen: ZenLayer) {
      * bump is measured where the card is actually drawn.
      */
     fun poseAt(centre: Offset, width: Float = cardWidth): LeanPose {
+        if (drag.held != null) return LeanPose.REST
         val w = width.coerceAtLeast(1f)
         val p = presence
         val builder = if (p > 0f) DeskLean.toward((x - centre.x) / w, (y - centre.y) / w, p) else LeanPose.REST
@@ -207,7 +208,8 @@ fun CarriedCard(drag: NeueDrag, held: Held, carry: CarryMotion, format: Format, 
     ) {
         NeueCard(
             held.card,
-            Modifier.fillMaxSize(),
+            // The insertion edge and the target art stay visible beneath the carried card.
+            Modifier.fillMaxSize().alpha(if (drag.mark != null && !drag.refused) 0.55f else 1f),
             format = format,
             marks = marks,
             foil = foil,

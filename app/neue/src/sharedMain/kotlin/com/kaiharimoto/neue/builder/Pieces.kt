@@ -223,8 +223,11 @@ internal fun DrawScope.drawGroupLabel(
 internal fun Modifier.landingRing(accepted: Boolean, aimed: Boolean, ink: Color, quiet: Color): Modifier =
     if (accepted) border(1.dp, ink) else if (aimed) border(1.dp, quiet) else this
 
-/** Where a card from elsewhere will land (1.0.39): an ink bar the size of [modifier], in the gap between two cards. */
+/** Ink on paper keeps the insertion edge readable over both light and dark card artwork. */
 @Composable
-internal fun DropBar(modifier: Modifier, ink: Color) {
-    Box(modifier.drawBehind { drawRect(ink) })
+internal fun DropBar(modifier: Modifier, ink: Color, paper: Color) {
+    Box(modifier.drawBehind {
+        drawRect(paper)
+        drawRect(ink, Offset(size.width / 4, 0f), Size(size.width / 2, size.height))
+    })
 }

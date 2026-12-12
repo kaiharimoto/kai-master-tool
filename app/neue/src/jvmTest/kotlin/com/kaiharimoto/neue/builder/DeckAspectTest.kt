@@ -1,9 +1,6 @@
 package com.kaiharimoto.neue.builder
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -84,14 +81,7 @@ class DeckAspectTest {
                 }
                 setContent {
                     NuTheme(NuLook.LIGHT) {
-                        if (phone) {
-                            // As `TallBuilder` gives it: the height the deck needs at the phone's width.
-                            BoxWithConstraints(Modifier.fillMaxSize()) {
-                                DeckColumn(h.builder, h.neue, h.drag, Modifier.fillMaxWidth().height(naturalDeckHeight(h.builder, h.neue, maxWidth)), groupsBeside = false)
-                            }
-                        } else {
-                            DeckColumn(h.builder, h.neue, h.drag, Modifier.fillMaxSize())
-                        }
+                        DeckColumn(h.builder, h.neue, h.drag, Modifier.fillMaxSize(), groupsBeside = !phone)
                     }
                 }
                 mainClock.advanceTimeBy(2_000)
@@ -99,7 +89,13 @@ class DeckAspectTest {
                 val root = onRoot().fetchSemanticsNode().boundsInRoot
                 val cards = onAllNodesMatching()
                     .fetchSemanticsNodes()
-                    .map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() to it.boundsInRoot }
+                    .map {
+                        // Phone rows scroll. Measure each actual node before the viewport clips offscreen rows.
+                        val bounds = if (phone) {
+                            Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat()))
+                        } else it.boundsInRoot
+                        it.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull() to bounds
+                    }
                     .filter { (name, _) -> name in names }
                     // A card's name is said by its cursor and again by what it wraps, on one box: each card once.
                     .distinctBy { (_, box) -> box }
@@ -112,12 +108,19 @@ class DeckAspectTest {
                         abs(box.width / box.height - CARD_RATIO) <= tolerance,
                         "$name drawn ${box.width} × ${box.height}, not a card's shape ($where)",
                     )
-                    // The paper kept under the last section on the desk (1.0.41, kai: "a bit of a safety zone"); a phone's deck
-                    // ends at the pool's dock.
-                    val foot = root.bottom - if (phone) 0f else PaneBudget.FOOT / 2f * density
-                    assertTrue(box.bottom <= foot + 0.5f, "$name drawn into the paper under the deck: ${box.bottom} > $foot ($where)")
+                    if (phone) {
+                        assertTrue(box.width >= 48f * density - 1, "$name too narrow to touch ($where)")
+                        assertTrue(box.left >= root.left && box.right <= root.right, "$name too wide for the phone ($where)")
+                    } else {
+                        val foot = root.bottom - PaneBudget.FOOT / 2f * density
+                        assertTrue(box.bottom <= foot + 0.5f, "$name drawn into the paper under the deck: ${box.bottom} > $foot ($where)")
+                    }
                 }
                 val boxes = cards.map { it.second }
+                if (phone) {
+                    assertTrue(boxes.any { it.top in root.top..root.bottom })
+                    assertTrue(boxes.any { it.top > root.bottom }, "a full deck should scroll at phone width ($where)")
+                }
                 boxes.forEachIndexed { i, a ->
                     boxes.drop(i + 1).forEach { b ->
                         assertTrue(!a.inset(1f).overlaps(b.inset(1f)), "two cards over each other: $a and $b ($where)")
@@ -154,4 +157,7 @@ class DeckAspectTest {
 
     @Test
     fun aPhonesDeck() = cardsAt(1080, 2400, density = 2.625f, phone = true)
+
+    @Test
+    fun aNarrowGroupedPhone() = cardsAt(720, 1280, density = 2f, phone = true, groups = "FITTED")
 }

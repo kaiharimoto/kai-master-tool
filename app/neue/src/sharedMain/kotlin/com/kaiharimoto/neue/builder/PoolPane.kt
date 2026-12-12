@@ -51,7 +51,7 @@ import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.MouseAction
 import com.kaiharimoto.mastertool.core.input.MouseTarget
 import com.kaiharimoto.mastertool.core.input.TouchMetrics
-import com.kaiharimoto.mastertool.core.layout.DeckFitter
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Selection
@@ -113,7 +113,7 @@ fun PoolPane(
     DisposableEffect(drag) { onDispose { drag.registerPool(Rect.Zero) } }
 
     // Zen: the search and its controls fade with the chrome; the pool, cards and all, goes at ten seconds.
-    val gutter = if (neue.railPinned && !neue.immersive) 0.dp else RAIL_GUTTER
+    val gutter = if (neue.phone || (neue.railPinned && !neue.immersive)) 0.dp else RAIL_GUTTER
     Column(
         modifier
             .zenDeep()
@@ -255,11 +255,14 @@ fun PoolPane(
                     // The pool's taps are counted together: a double-tap adds, each tap after it adds again (rec 11).
                     val taps = rememberTapSurface(repeats = true)
                     val deckWidth = neue.deckCardWidth
-                    // A phone's deck card is ~35dp upright: the pool at that size was ten across, too small
-                    // for a finger. There it is at least the phone's least card, about five across (the red team, 2026-10).
+                    // On phones use the actual pool width, including a narrow pane in landscape.
                     val target = if (deckWidth.isSpecified) deckWidth else 96.dp
                     LazyVerticalGrid(
-                        columns = if (columns > 0) GridCells.Fixed(columns) else DeckSized(if (neue.phone) maxOf(target, DeckFitter.PHONE_CARD_MIN_DP.dp) else target),
+                        columns = when {
+                            neue.phone -> DeckSized(target, neue.phoneCardSize, columns)
+                            columns > 0 -> GridCells.Fixed(columns)
+                            else -> DeckSized(target)
+                        },
                         state = grid,
                         modifier = Modifier.fillMaxSize().padding(end = 12.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, top = 12.dp, bottom = 16.dp, end = 4.dp),
@@ -336,17 +339,15 @@ private val RAIL_GUTTER = 32.dp
  * a pool read at the deck's own scale. `Adaptive` would only ever round the
  * count down, and so draw every card larger than asked.
  */
-private class DeckSized(private val target: Dp) : GridCells {
+private data class DeckSized(private val target: Dp, val phone: PhoneCardSize? = null, val requested: Int = 0) : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
         val want = target.roundToPx().coerceAtLeast(1)
-        val count = kotlin.math.round((availableSize + spacing).toFloat() / (want + spacing)).toInt().coerceIn(2, 12)
+        val count = phone?.poolColumns(availableSize.toDp().value, requested)
+            ?: kotlin.math.round((availableSize + spacing).toFloat() / (want + spacing)).toInt().coerceIn(2, 12)
         val cell = (availableSize - spacing * (count - 1)) / count
         val extra = (availableSize - spacing * (count - 1)) % count
         return List(count) { if (it < extra) cell + 1 else cell }
     }
-
-    override fun equals(other: Any?) = other is DeckSized && other.target == target
-    override fun hashCode() = target.hashCode()
 }
 
 /**

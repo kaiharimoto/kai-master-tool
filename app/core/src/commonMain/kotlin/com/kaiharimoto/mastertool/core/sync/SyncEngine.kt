@@ -20,28 +20,61 @@ class SyncEngine(
     suspend fun run(state: SyncState): Pair<SyncState, SyncReport> {
         // A manifest whose content stamp is the one it had when last read is that same manifest (1.0.92).
         val stamps = if (known != null) store.stamps(Sync.DEVICES) else null
-        val manifests = store.list(Sync.DEVICES).filter { it.endsWith(".json") }.mapNotNull { name ->
+        val manifests = store.list(Sync.DEVICES).filter { it.endsWith(".json") }.map { name ->
+            if ('/' in name || '\\' in name) throw SyncException("Invalid device filename. Check the sync folder.")
             val stamp = stamps?.get(name)
-            known?.get(name, stamp) ?: store.read("${Sync.DEVICES}/$name")?.let { bytes ->
-                runCatching { Sync.json.decodeFromString(Manifest.serializer(), bytes.decodeToString()) }.getOrNull()
-                    ?.also { known?.put(name, stamp, it) }
+            known?.get(name, stamp) ?: run {
+                val bytes = store.read("${Sync.DEVICES}/$name") ?: throw SyncException("A device list changed during sync. Try again.")
+                val m = runCatching { Sync.json.decodeFromString(Manifest.serializer(), bytes.decodeToString(throwOnInvalidSequence = true)) }
+                    .getOrElse { throw SyncException("Could not read devices/$name. Wait for it to finish syncing and try again.", it) }
+                if (m.format != Manifest.FORMAT || m.device.isBlank() || m.items.values.any {
+                        it.at == Long.MAX_VALUE || (if (it.deleted) it.hash.isNotEmpty() else !validHash(it.hash))
+                    }) throw SyncException("Invalid or unsupported device list in devices/$name. Check the other device and sync again.")
+                known?.put(name, stamp, m)
+                m
             }
         }
         val names = manifests.associate { it.device to it.name.ifBlank { "another device" } }
-        val remote = Sync.latest(manifests)
+        val mine = manifests.firstOrNull { it.device == device }
         val snapshot = local.snapshot()
-        val steps = SyncPlan.plan(state.items, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote)
+        val baseItems = GuideHistory.resume(state.items, mine, snapshot)
+        val remote = GuideHistory.peers(manifests, baseItems)
+        val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote)
 
-        // The store's blobs, listed only when something is to be sent or merged (1.0.92): a sync with
-        // nothing new here never needs to know them.
+        // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
         var listed: HashSet<String>? = null
         suspend fun blobs(): HashSet<String> = listed ?: store.list(Sync.BLOBS).toHashSet().also { listed = it }
-        val agreed = HashMap(state.items)
+        val agreed = HashMap(baseItems)
         var sent = 0
         var received = 0
         var merged = 0
         var conflicts = 0
         var copies = 0
+        val recoveries = mutableListOf<String>()
+
+        // A clock behind another writer must not undo an edit, or revive a deletion, on the next sync.
+        fun version(path: String, hash: String, at: Long, deleted: Boolean = false): Version {
+            val previous = baseItems[path]
+            val peer = remote[path]
+            val parent = maxOf(previous?.at ?: 0L, peer?.at ?: 0L)
+            if (parent >= Long.MAX_VALUE - 1 || at == Long.MAX_VALUE) throw SyncException("A sync timestamp is invalid. Check the device clocks.")
+            val history = if (InboundPath.guideDeck(path) != null) GuideHistory.after(previous, peer) else null
+            return Version(hash, maxOf(at, parent + 1), device, deleted, history)
+        }
+
+        suspend fun current(path: String): ByteArray {
+            val here = snapshot.getValue(path)
+            val bytes = here.bytes()
+            if (InboundPath.guideDeck(path) != null && Sha256.hex(bytes) != here.hash) {
+                throw SyncException("The guide changed during sync. Sync again to include the edit.")
+            }
+            return bytes
+        }
+
+        suspend fun install(path: String, bytes: ByteArray?) {
+            if (InboundPath.guideDeck(path) != null) local.applyGuide(path, bytes, snapshot[path]?.hash)
+            else local.apply(path, bytes)
+        }
 
         suspend fun send(path: String, bytes: ByteArray, at: Long): Version {
             val hash = Sha256.hex(bytes)
@@ -51,35 +84,76 @@ class SyncEngine(
                 there += hash
             }
             sent++
-            return Version(hash, at, device)
+            return version(path, hash, at)
         }
 
         suspend fun fetch(v: Version): ByteArray {
+            if (!validHash(v.hash)) throw SyncException("A file has an invalid sync identifier. Check the other device.")
             val bytes = store.read("${Sync.BLOBS}/${v.hash}") ?: throw SyncException("A file another device sent is missing from the store. Sync that device again, then this one.")
             if (Sha256.hex(bytes) != v.hash) throw SyncException("A file in the store did not arrive whole. Try again in a moment.")
             return bytes
         }
 
-        suspend fun take(path: String, v: Version) {
-            local.apply(path, if (v.content == null) null else fetch(v))
+        suspend fun recover(path: String, bytes: ByteArray) {
+            val hash = Sha256.hex(bytes)
+            val copy = "${Sync.GUIDE_RECOVERY}/${path.substringAfterLast('/')}/$hash.json"
+            if (copy in recoveries) return
+            if (snapshot[copy]?.hash != hash) local.apply(copy, bytes)
+            if (agreed[copy]?.content != hash || hash !in blobs()) agreed[copy] = send(copy, bytes, clock())
+            recoveries += copy
+        }
+
+        suspend fun take(path: String, v: Version, republish: Boolean = false) {
+            val bytes = if (v.content == null) null else fetch(v)
+            val rule = local.rule(path)
+            if (bytes != null && rule.isGuide && GuideMerge.read(rule, bytes) == null) {
+                val keep = if (path in snapshot) current(path) else null
+                if (keep == null || GuideMerge.read(rule, keep) == null) {
+                    throw SyncException("Cannot read $path. The original is still in the store. Check the guide on the other device.")
+                }
+                recover(path, bytes)
+                conflicts++
+                agreed[path] = send(path, keep, clock())
+                return
+            }
+            install(path, bytes)
+            if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
-            agreed[path] = v
+            agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
         }
 
         for (step in steps) {
             when (step) {
                 is SyncPlan.Step.Agree -> agreed[step.path] = step.version
-                is SyncPlan.Step.Send -> agreed[step.path] = send(step.path, snapshot.getValue(step.path).bytes(), step.at)
+                is SyncPlan.Step.Send -> {
+                    val bytes = current(step.path)
+                    val rule = local.rule(step.path)
+                    if (rule.isGuide && GuideMerge.read(rule, bytes) == null) {
+                        throw SyncException("Cannot read ${step.path} on this device. Check the local file before syncing it.")
+                    }
+                    agreed[step.path] = send(step.path, bytes, step.at)
+                }
                 is SyncPlan.Step.Tombstone -> {
-                    agreed[step.path] = Version("", clock(), device, deleted = true)
+                    agreed[step.path] = version(step.path, "", clock(), deleted = true)
                     sent++
                 }
-                is SyncPlan.Step.Take -> take(step.path, step.version)
+                is SyncPlan.Step.Take -> take(step.path, step.version, step.republish)
                 is SyncPlan.Step.Conflict -> {
                     conflicts++
-                    val mine = snapshot.getValue(step.path).bytes()
+                    val mine = current(step.path)
                     val theirs = fetch(step.remote)
-                    when (local.rule(step.path)) {
+                    when (val rule = local.rule(step.path)) {
+                        ConflictRule.GUIDE_BOOK, ConflictRule.GUIDE_NOTES -> {
+                            val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { fetch(it) }
+                            val result = SyncMerges.guide(rule, base, mine, theirs, step.localWins)
+                            if (result.recover || (step.base?.content != null && base == null)) {
+                                recover(step.path, mine)
+                                recover(step.path, theirs)
+                            }
+                            if (!result.bytes.contentEquals(mine)) install(step.path, result.bytes)
+                            agreed[step.path] = send(step.path, result.bytes, clock())
+                            merged++
+                        }
                         ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS -> {
                             val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { runCatching { fetch(it) }.getOrNull() }
                             val result = when (local.rule(step.path)) {
@@ -99,10 +173,10 @@ class SyncEngine(
                                 // Not JSON on one side: the newer wins whole.
                                 if (step.localWins) agreed[step.path] = send(step.path, mine, step.local!!.at) else take(step.path, step.remote)
                             } else if (result.contentEquals(theirs)) {
-                                take(step.path, step.remote)
+                                take(step.path, step.remote, republish = step.base != baseItems[step.path])
                             } else {
-                                local.apply(step.path, result)
-                                agreed[step.path] = send(step.path, result, maxOf(clock(), step.remote.at + 1))
+                                install(step.path, result)
+                                agreed[step.path] = send(step.path, result, clock())
                                 merged++
                             }
                         }
@@ -121,15 +195,32 @@ class SyncEngine(
             }
         }
 
+        // A partial store restore can leave a correct manifest pointing to a missing blob.
+        for ((path, v) in agreed) {
+            if (v.content == null || InboundPath.guideDeck(path) == null || snapshot[path]?.hash != v.content || v.hash in blobs()) continue
+            store.write("${Sync.BLOBS}/${v.hash}", current(path))
+            blobs() += v.hash
+            sent++
+        }
+        local.syncGuideArt(store, agreed, listed)
         val now = clock()
         val manifest = Manifest(device, deviceName, now, agreed)
-        val mine = manifests.firstOrNull { it.device == device }
         if (mine == null || mine.items != agreed || mine.name != deviceName) {
             store.write("${Sync.DEVICES}/$device.json", Sync.json.encodeToString(Manifest.serializer(), manifest).encodeToByteArray())
         }
-        val report = SyncReport(sent, received, merged, conflicts, copies, now, manifests.filter { it.device != device }.map { it.name.ifBlank { "another device" } })
+        val others = manifests.filter { it.device != device }
+        val books = agreed.filter { (path, v) -> v.content != null && path.endsWith(".book.json") && InboundPath.guideDeck(path) != null }
+        val peers = books.keys.associateWith { path ->
+            val prefix = path.removeSuffix("book.json")
+            val files = listOf(path, "${prefix}notes.json", "${prefix}suggestions.json")
+            others.filter { m -> files.all { m.items[it]?.content == agreed[it]?.content } }.map { it.name.ifBlank { "another device" } }
+        }
+        val report = SyncReport(sent, received, merged, conflicts, copies, now, others.map { it.name.ifBlank { "another device" } }, recoveries, peers)
         return SyncState(device, agreed, now) to report
     }
+
+    private val ConflictRule.isGuide get() = this == ConflictRule.GUIDE_BOOK || this == ConflictRule.GUIDE_NOTES
+    private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
 
     private fun merge(base: ByteArray?, mine: ByteArray, theirs: ByteArray, localNewer: Boolean): ByteArray? {
         fun obj(b: ByteArray?) = b?.let { runCatching { Sync.json.parseToJsonElement(it.decodeToString()) as? JsonObject }.getOrNull() }

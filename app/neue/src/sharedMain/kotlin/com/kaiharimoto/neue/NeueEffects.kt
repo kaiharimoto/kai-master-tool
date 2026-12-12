@@ -38,7 +38,7 @@ import com.kaiharimoto.neue.ai.carryLearning
 import com.kaiharimoto.neue.ai.foldIntoWeb
 import com.kaiharimoto.neue.ai.shutDown
 import com.kaiharimoto.neue.platform.Platform
-import com.kaiharimoto.neue.sync.SyncCenter
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.filterNotNull
@@ -263,15 +263,13 @@ fun NeueEffects(h: NeueHolders) {
             h.backups.onOpen()
             h.offerStart()
         }
-        // Sync (1.0.68): once everything is read, then every few minutes while the app is open…
-        LaunchedEffect(neue.ready, neue.prefs.sync.service, neue.prefs.sync.auto) {
-            if (!neue.ready || !neue.prefs.sync.auto) return@LaunchedEffect
+        // Resume on a phone. A desk keeps listening for the phone even with the window in the background.
+        val active = Platform.os != DesktopOs.ANDROID || androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
+        val syncPrefs = neue.prefs.sync
+        LaunchedEffect(neue.ready, syncPrefs, active) {
+            if (!neue.ready || !syncPrefs.auto || syncPrefs.service == SyncPrefs.OFF || !active) return@LaunchedEffect
             snapshotFlow { h.webs.loaded && h.prep.loaded }.first { it }
-            // not ambient: work, not motion: a sync every SyncCenter.EVERY_MS while sync is on; it writes only what came in
-            while (true) {
-                h.sync.syncNow(quiet = true)
-                kotlinx.coroutines.delay(SyncCenter.EVERY_MS)
-            }
+            h.sync.followDevices()
         }
         // …and a little after anything that travels changes: a deck saved, a setting, a web, prep, Ai's notes.
         LaunchedEffect(neue.ready) {

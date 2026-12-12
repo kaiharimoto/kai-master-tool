@@ -98,9 +98,10 @@ internal fun GuideHomeCover(
     val home = flow.book.home
     // HTML-only components have no native image. Keep the full text and chapter links, with Open guide above them.
     val custom = home.artwork == "custom" && home.assetId.isNotBlank()
-    val poster = if (custom) key(home.assetId, revision) {
-        val result by produceState<Result<ImageBitmap?>?>(null) {
-            value = withContext(Dispatchers.IO) { runCatching { decodePicture(AiDocs.guidePoster(home)) } }
+    val poster = if (custom) key(home.assetId) {
+        val result by produceState<Result<ImageBitmap?>?>(null, revision) {
+            // A sync may deliver missing art later. Keep an already decoded immutable poster across text and note saves.
+            if (value?.getOrNull() == null) value = withContext(Dispatchers.IO) { runCatching { decodePicture(AiDocs.guidePoster(home)) } }
         }
         result
     } else null

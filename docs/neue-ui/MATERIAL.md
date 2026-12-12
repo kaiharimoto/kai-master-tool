@@ -190,7 +190,7 @@ everything:
 
 ### 4.3 The shader path (primary)
 
-Wherever `compileStageShader` answers (the desktop on a GPU, Android 13+), the ground is one rectangle filled by
+Where the shader is enabled and `compileStageShader` answers (the desktop on a GPU), the ground is one rectangle filled by
 `material.sksl`.
 
 - **Each step, the CPU makes** (`MaterialShaderInputs`):
@@ -211,7 +211,7 @@ Wherever `compileStageShader` answers (the desktop on a GPU, Android 13+), the g
   - one texel of the colour table as the colour.
   The colour is the table's own bytes, so the shader's output is never a colour the CPU path could not draw.
 - **Where its output is kept.**
-  - On Android the ground's node is a hardware layer re-recorded once a step, so the shader runs 15 times a second.
+  - The Android app uses §4.4 on all API levels. RuntimeShader stays covered by the parity test.
   - On the desktop Compose replays the ground's recorded drawing on every window frame, so the shader runs once per
     window frame. Its GPU time is then held per frame (below), and if it is over, its output is drawn once a step into a
     GPU image and that image is drawn per frame.
@@ -227,7 +227,7 @@ Wherever `compileStageShader` answers (the desktop on a GPU, Android 13+), the g
 ### 4.4 The CPU path (fallback)
 
 Where there is no shader the ground is drawn as `material.js` draws it: the tile baked by the CPU, one `drawImage` a
-step. That covers Android 12 and older, a driver that refuses, desktops on software rendering (a VM, a remote desktop)
+step. That covers the Android app, a driver that refuses, desktops on software rendering (a VM, a remote desktop)
 and the studio, whose software Skia runs the shader at about half a second a frame at 1920 × 1080 (51 ms at 640 × 360,
 measured with skia-python).
 
@@ -265,6 +265,7 @@ measured with skia-python).
     Material on minus off (`groundMs`). The page measured 2.63 ms in headless Chromium, which includes an upload of the
     pixels the app does not make, so the app's figure is the studio's. **If the studio measures over 2 ms, kai is told
     before it ships.** The pixel stays kai's 1.
+- **Android stability**. The worker publishes a complete opaque tile and its pixel pitch together. The previous frame stays visible until its replacement is ready. This avoids partially updated shader inputs and density resampling when the tile size changes. The phone walk samples consecutive Material frames for flashes.
 - **Android on this path**: the same loop and ladder. Each step writes one of two bitmaps (`setPixels`), uploaded as a
   texture: 1.2 MB a step on a phone. The emulator walk (`NeueSmokeTest` on an image below API 33) holds the rung chosen, the draw
   at most 1 ms, and 0 frames at rest.

@@ -102,24 +102,42 @@ class GoogleDriveStore(http: HttpClient, token: suspend () -> String, account: S
     /** Drive's MD5 of each file's content, by name, as listed: [stamps]. Forgotten for a file this store writes. */
     private val sums = HashMap<String, String>()
 
-    private suspend fun index(): MutableMap<String, String> {
-        ids?.let { return it }
+    /** Check the device files alone between full syncs. Never seed the blob index from a partial listing. */
+    suspend fun deviceStamps(): Map<String, String>? {
+        val checks = HashMap<String, String>()
+        val devices = listing(checks, devicesOnly = true)
+        return devices.keys.filter { it.startsWith("${Sync.DEVICES}/") && it.endsWith(".json") }
+            .associate { it.removePrefix("${Sync.DEVICES}/") to (checks[it] ?: return null) }
+    }
+
+    private suspend fun index(): MutableMap<String, String> =
+        ids ?: listing(sums, devicesOnly = false).also { ids = it }
+
+    private suspend fun listing(checks: MutableMap<String, String>, devicesOnly: Boolean): MutableMap<String, String> {
         val out = HashMap<String, String>()
+        val modified = HashMap<String, String>()
+        val query = if (devicesOnly) "trashed = false and name contains '${Sync.DEVICES}/'" else "trashed = false"
         var page: String? = null
         do {
-            val url = "$API?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,md5Checksum)" + (page?.let { "&pageToken=${it.encodeURLParameter()}" } ?: "")
+            val url = "$API?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,md5Checksum,modifiedTime)" +
+                "&q=${query.encodeURLParameter()}" + (page?.let { "&pageToken=${it.encodeURLParameter()}" } ?: "")
             val r = call(HttpMethod.Get, url)
             check(r, "list its files")
             val o = json(r)
             o["files"]?.jsonArray?.forEach { f ->
                 val name = f.jsonObject["name"]!!.jsonPrimitive.content
-                out[name] = f.jsonObject["id"]!!.jsonPrimitive.content
+                val id = f.jsonObject["id"]!!.jsonPrimitive.content
+                // Drive permits duplicate names, e.g. after retrying a create whose response was lost.
+                val change = f.jsonObject["modifiedTime"]?.jsonPrimitive?.content.orEmpty()
+                if (name in out && (modified.getValue(name) > change ||
+                        (modified[name] == change && out.getValue(name) >= id))) return@forEach
+                modified[name] = change
+                out[name] = id
                 val sum = f.jsonObject["md5Checksum"]?.jsonPrimitive?.content
-                if (sum.isNullOrBlank()) sums.remove(name) else sums[name] = sum
+                if (sum.isNullOrBlank()) checks.remove(name) else checks[name] = sum
             }
             page = o["nextPageToken"]?.jsonPrimitive?.content
         } while (page != null)
-        ids = out
         return out
     }
 

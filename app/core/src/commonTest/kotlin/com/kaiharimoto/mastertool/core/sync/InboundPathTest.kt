@@ -7,6 +7,23 @@ import kotlin.test.assertNull
 /** The red team's paths (1.0.97): nothing from another device or a backup lands outside its folder or in Ai's own. */
 class InboundPathTest {
     @Test
+    fun onlyTheThreeGuideDocumentsShareTheDeckLock() {
+        for (kind in listOf("book", "notes", "suggestions")) {
+            val path = "ai/guides/my_Deck-2.$kind.json"
+            assertEquals("my_Deck-2", InboundPath.guideDeck(path))
+            assertEquals(path, InboundPath.safe(path))
+        }
+        listOf("guides/a.book.json", "ai/guides/.book.json", "ai/guides/x/y.book.json",
+            "ai/guides/a.book.json.tmp", "ai/guides/.a.book.json", "ai/guides/a.md", "ai/guides/a.v1.notes.json",
+            "ai/guide-recovery/a.book.json", "ai/guides/../a.book.json").forEach {
+            assertNull(InboundPath.guideDeck(it), it)
+        }
+        val archive = "guide-art/" + "a".repeat(64) + ".zip"
+        assertNull(InboundPath.safe(archive))
+        assertNull(InboundPath.restorable(archive))
+    }
+
+    @Test
     fun ordinaryPathsPass() {
         listOf("decks/abc.json", "ai/MEMORY.md", "ai/guides/d1.md", "world/w1/files/lib/odds.js", "duel/replays/r.json", "custom-art/12.png")
             .forEach { assertEquals(it, InboundPath.safe(it)) }

@@ -151,6 +151,8 @@ fun NeueCard(
     marks: CardMarks? = null,
     /** Where the card stands in the deck, for a card drawn there: only a card in the deck can wear `✕`. */
     section: DeckSection? = null,
+    /** A reader can switch to printed text if neither the small render nor a local original decoded. */
+    onUnavailable: (() -> Unit)? = null,
 ) {
     // The artwork chosen for this card (1.0.14): the same card with another picture,
     // under that picture's passcode, so the originals and the name masks keep apart.
@@ -174,7 +176,7 @@ fun NeueCard(
     val limitMarks = LocalLimitMarks.current
     val rules = marks ?: remember(limits, format) { CardMarks(DeckRules(format, limits = limits)) }
     val corner = rules.of(card, section, limitMarks)
-    NeueCardFace(drawn, modifier, copies, selected, dimmed, foil, marker, outlined, motion, chip, corner)
+    NeueCardFace(drawn, modifier, copies, selected, dimmed, foil, marker, outlined, motion, chip, corner, onUnavailable)
 }
 
 /** Steps a card's artwork: provided by the window, which owns the choice (`NeueState.stepArt`). */
@@ -201,6 +203,7 @@ private fun NeueCardFace(
     artChip: ArtChip? = null,
     /** What stands in the top-left corner: a failure's `✕`, Genesys points or the list's mark ([CardMarks]). */
     corner: CornerMark? = null,
+    onUnavailable: (() -> Unit)? = null,
 ) {
     val c = Nu.colors
     var art by remember(card.id) { mutableStateOf(ArtState.LOADING) }
@@ -233,6 +236,9 @@ private fun NeueCardFace(
     }
     val hd by remember(card.id, library) {
         derivedStateOf { library?.let { it.version; it.fileFor(card.id.value) } }
+    }
+    if (onUnavailable != null && art == ArtState.FAILED && (hd == null || original == ArtState.FAILED)) {
+        LaunchedEffect(card.id) { onUnavailable() }
     }
     // A finished picture (an export, Ai's look at a slide) waits on this card's art (1.1.x, ArtWaits): its
     // original when the library has one, else its small render. Nothing is counted where none is provided.

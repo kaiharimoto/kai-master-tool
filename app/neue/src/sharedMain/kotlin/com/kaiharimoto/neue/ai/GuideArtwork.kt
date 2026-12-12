@@ -15,9 +15,9 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** A book references private artwork by digest. No package entry ever becomes a filesystem path.
- * Call from an IO dispatcher. Only explicit exports carry a copy of the archive. */
+ * Call from an IO dispatcher. A synced book can carry a reference to one immutable archive. */
 internal object GuideArtwork {
-    private val store by lazy { GuideArtworkStore(File(Platform.dataDir, "guide-art")) }
+    internal val store by lazy { GuideArtworkStore(File(Platform.dataDir, "guide-art")) }
 
     fun installed(id: String) = store.installed(id)
     fun hasTuner(id: String) = store.hasTuner(id)
@@ -66,7 +66,19 @@ internal class GuideArtworkStore(private val directory: File) {
     }
 
     @Synchronized
-    fun install(bytes: ByteArray, name: String): String {
+    fun install(bytes: ByteArray, name: String): String = importPack(bytes, name, null)
+
+    /** A remote blob must match the book's exact digest before it can enter the local library. */
+    @Synchronized
+    fun installSynced(id: String, bytes: ByteArray) {
+        require(ID.matches(id)) { "Invalid guide artwork reference." }
+        importPack(bytes, "art.zip", id)
+    }
+
+    /** Check even a manually copied archive before sharing it. Never enumerate the art folder. */
+    fun exportSynced(id: String): ByteArray = export(id).also { validatePack(archive(id), it) }
+
+    private fun importPack(bytes: ByteArray, name: String, expected: String?): String {
         require(bytes.size in 1..PACK_LIMIT) { "Choose a nonempty file up to 24 MiB." }
         val pack = when (val ext = name.substringAfterLast('.', "").lowercase()) {
             "zip" -> bytes.copyOf()
@@ -76,6 +88,7 @@ internal class GuideArtworkStore(private val directory: File) {
         }
         require(pack.size <= PACK_LIMIT) { "The art pack must fit in 24 MiB." }
         val id = digest(pack)
+        require(expected == null || expected == id) { "Guide artwork did not match the book." }
         val file = archive(id)
         if (Files.exists(file, NOFOLLOW_LINKS)) {
             export(id) // Never replace a different file, even if the name matches.
@@ -85,18 +98,22 @@ internal class GuideArtworkStore(private val directory: File) {
         val temporary = Files.createTempFile(root, ".pack-", ".tmp")
         try {
             Files.write(temporary, pack)
-            // Check the central directory as well as the streamed entries, including truncated archives.
-            ZipFile(temporary.toFile()).use { zip ->
-                require(zip.size() in 1..ENTRY_LIMIT) { "An art pack holds up to 128 entries." }
-                val entries = zip.entries().asSequence().associateBy { it.name }
-                require(entries.size == zip.size()) { "Keep just one copy of each file in the art pack." }
-                unpack(pack, POSTERS + "depth.png", entries)
-            }
+            validatePack(temporary, pack)
             Files.move(temporary, file, ATOMIC_MOVE)
         } finally {
             Files.deleteIfExists(temporary)
         }
         return id
+    }
+
+    // Check the central directory as well as the streamed entries, including truncated archives.
+    private fun validatePack(file: Path, pack: ByteArray) {
+        ZipFile(file.toFile()).use { zip ->
+            require(zip.size() in 1..ENTRY_LIMIT) { "An art pack holds up to 128 entries." }
+            val entries = zip.entries().asSequence().associateBy { it.name }
+            require(entries.size == zip.size()) { "Keep just one copy of each file in the art pack." }
+            unpack(pack, POSTERS + "depth.png", entries)
+        }
     }
 
     /** Only keep the requested bytes in memory. Count actual decoded bytes, even for discarded entries. */

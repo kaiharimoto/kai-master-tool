@@ -66,15 +66,18 @@ fun RemotePanel(ai: AiState) {
     DisposableEffect(Unit) { onDispose { remote.closed() } }
     // With no line to the desk, the same actions go as signed letters through sync (2026-12), the desk's feed as it last wrote it.
     // Read on IO, never in composition (the re-check of f3caf14a): its size, its seal, then its words.
-    val fromSync by produceState<PhoneRemote.Synced?>(null, remote.connected, remote.busy) {
+    val fromSync by produceState<PhoneRemote.Synced?>(null, remote.connected, remote.busy, ai.bookVersion) {
         value = if (remote.connected) null else withContext(Dispatchers.IO) { remote.synced() }
     }
-    val replies by produceState(emptyList<RemoteMail.Reply>(), remote.connected, remote.busy) {
+    val replies by produceState(emptyList<RemoteMail.Reply>(), remote.connected, remote.busy, ai.bookVersion) {
         value = if (remote.connected) emptyList() else withContext(Dispatchers.IO) { remote.syncedReplies() }
     }
     val synced = fromSync?.feed
     val send: (RemoteMessage, String) -> Unit = { m, asked ->
-        scope.launch { if (remote.connected) remote.send(m, System.currentTimeMillis(), asked) else remote.sendBySync(m, System.currentTimeMillis(), asked) }
+        scope.launch {
+            if (remote.connected) remote.send(m, System.currentTimeMillis(), asked)
+            else if (remote.sendBySync(m, System.currentTimeMillis(), asked) && ai.h.sync.prefs.auto) ai.h.sync.syncNow(quiet = true)
+        }
     }
     NuDialog(
         title = "Your desk",

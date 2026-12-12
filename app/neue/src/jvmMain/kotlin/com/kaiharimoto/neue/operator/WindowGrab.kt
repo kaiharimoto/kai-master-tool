@@ -33,7 +33,11 @@ import org.jetbrains.skia.Surface
  * [com.kaiharimoto.neue.Handover] keeps its last frame — the app's pixels, whatever covers the window on screen, on Windows
  * as on the Mac. A minimised window draws nothing (`MinimisedStop`), so a grab lifts that for its frames.
  */
-object WindowGrab {
+object WindowGrab : WindowCapture()
+internal object PhoneGrab : WindowCapture()
+
+/** Separate request queues keep a phone frame from answering a desktop screenshot. */
+open class WindowCapture {
     private val waiting = ArrayList<CompletableDeferred<Image?>>()
     /** Asked for: read in the draw, so a request makes the window draw again through the layer. */
     private var asked by mutableIntStateOf(0)
@@ -100,7 +104,7 @@ object WindowGrab {
         ) { content() }
     }
 
-    private const val WAIT_MS = 4_000L
+    private val WAIT_MS = 4_000L
 }
 
 /** A picture as a JPEG at most so wide (`K.md` §3: 1280), its shape kept. */

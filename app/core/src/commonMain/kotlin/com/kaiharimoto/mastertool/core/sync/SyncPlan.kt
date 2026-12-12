@@ -22,7 +22,7 @@ object SyncPlan {
         data class Tombstone(override val path: String) : Step
 
         /** Another device's version comes in ([version] is a deletion when it removed the item). */
-        data class Take(override val path: String, val version: Version) : Step
+        data class Take(override val path: String, val version: Version, val republish: Boolean = false) : Step
 
         /** Both sides hold the same; [version] is what to remember. */
         data class Agree(override val path: String, val version: Version) : Step
@@ -54,6 +54,13 @@ object SyncPlan {
         val localChanged = localHash != baseHash
         // An item no device has published, or a store emptied since: what this device holds goes out.
         if (r == null) return if (localHash != null) Step.Send(path, localHash, l.at) else null
+        if (b != null && InboundPath.guideDeck(path) != null && GuideHistory.diverge(b, r)) {
+            // Each device already published its own edit. Neither published version is the common base.
+            if (localHash == null) return Step.Take(path, r, republish = true)
+            if (remoteHash == null) return Step.Send(path, localHash, l.at)
+            val common = b.guide!!.bases.firstOrNull { it in r.guide!!.bases }?.let { Version(it) }
+            return Step.Conflict(path, l, r, common, localWins = if (localChanged) l.at > r.at else b.newerThan(r))
+        }
         val remoteChanged = remoteHash != baseHash || b == null
         return when {
             localChanged && !remoteChanged -> if (localHash != null) Step.Send(path, localHash, l.at) else Step.Tombstone(path)

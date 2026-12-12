@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.operator.DecisionLaw
 import com.kaiharimoto.neue.ai.answerClaude
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.PhoneViewport
 import com.kaiharimoto.mastertool.core.operator.ClaudeSettings
 import com.kaiharimoto.mastertool.core.operator.DecisionLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPaging
@@ -159,6 +160,47 @@ class OperatorOperate(private val h: NeueHolders) {
 
     private suspend fun action(input: JsonObject): Operated {
         val name = ToolArgs.string(input, "action")?.trim() ?: return Operated("Which action? action is required.", true)
+        val target = ToolArgs.string(input, "window") ?: "desktop"
+        if (target != "desktop" && target != "phone") return Operated("Choose desktop or phone.", true)
+        when (name.lowercase()) {
+            "phone_open" -> return onMain {
+                val view = runCatching {
+                    PhoneViewport(ToolArgs.int(input, "width_dp") ?: 390, ToolArgs.int(input, "height_dp") ?: 780)
+                }.getOrElse { return@onMain Operated(it.message ?: "Invalid phone size.", true) }
+                h.neue.preview = view
+                Operated("Opening the phone preview at ${view.width} × ${view.height} dp. Use window=phone. Both windows edit the same data.")
+            }
+            "phone_close" -> return onMain {
+                h.neue.preview = null
+                Operated("Closed the phone preview.")
+            }
+            "phone_rotate" -> return onMain {
+                val view = h.neue.preview ?: return@onMain Operated("Open the phone preview first with PHONE_OPEN.", true)
+                h.neue.preview = view.rotate()
+                Operated("Rotated the phone preview.")
+            }
+        }
+        if (target == "phone" && h.neue.preview == null) return Operated("Open the phone preview first with PHONE_OPEN.", true)
+        if (target == "phone") return onMain {
+            if (h.neue.preview == null) return@onMain Operated("Phone preview closed.", true)
+            runAction(h.phoneView, name)
+        }
+        return runAction(h, name)
+    }
+
+    private suspend fun runAction(target: NeueHolders, name: String): Operated {
+        if (name.equals("DUEL_COMPANION", true)) return onMain {
+            if (target.desktop?.neue?.companionOpen == true || (target === h && h.neue.preview != null && h.phoneView.neue.companionOpen)) {
+                return@onMain Operated("Companion is open in the other window.", true)
+            }
+            target.neue.openCompanion()
+            Operated("Opened Duel Companion.")
+        }
+        if (name.equals("OPEN_GUIDE", true)) return onMain {
+            val deck = target.builder.deckId ?: return@onMain Operated("Open a saved deck first.", true)
+            target.neue.reading = deck
+            Operated("Opened the saved deck's reader.")
+        }
         val action = DeskAction.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
             ?: return Operated("No action named $name. Names are DeskShortcuts' (SAVE, UNDO, GO_DUEL…).", true)
         if (action in DeskAction.AI) OperatorReach.shellRefusal(providersInPlay(), action.name)?.let { return Operated(it, true) }
@@ -166,16 +208,19 @@ class OperatorOperate(private val h: NeueHolders) {
         if (action == DeskAction.UNDO || action == DeskAction.REDO) {
             val refused = withTimeoutOrNull(MAIN_MS) {
                 withContext(Dispatchers.Main) {
-                    if (h.neue.page == Page.PRESENT || h.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(h, action == DeskAction.REDO)
+                    if (target.neue.page == Page.PRESENT || target.neue.page == Page.DUEL) null else OperatorDeckLaw.steps(target, action == DeskAction.REDO)
                 }
             }
             refused?.let { return Operated(it, true) }
         }
         return onMain {
-            val python = action == DeskAction.WORLD_RUN && h.worldStarted && h.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
+            val python = action == DeskAction.WORLD_RUN && target.worldStarted && target.world.editorPath?.let { WorldPaths.lang(it) == WorldPaths.LANG_PY } == true
             OperatorReach.actionRefusal(action, python)?.let { return@onMain Operated(it, true) }
-            OperatorActing.asOperator { h.run(action) }
-            Operated("Ran ${action.name}." + (h.neue.note?.message?.let { " The app says: $it" } ?: ""))
+            if (target.neue.companionOpen && action != DeskAction.DISMISS) return@onMain Operated("Dismiss Duel Companion first.", true)
+            OperatorActing.asOperator {
+                if (target.neue.companionOpen) target.back() else target.run(action)
+            }
+            Operated("Ran ${action.name}." + (target.neue.note?.message?.let { " The app says: $it" } ?: ""))
         }
     }
 

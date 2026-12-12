@@ -309,6 +309,13 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                         }
                     }
                 }
+                LaunchedEffect(h) {
+                    val launch = intent
+                    if (launch?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
+                        h.neue.openCompanion()
+                        launch.action = Intent.ACTION_MAIN
+                    }
+                }
                 SideEffect {
                     holders = h
                     h.neue.hardwareKeyboard = hasHardwareKeyboard(resources.configuration)
@@ -318,7 +325,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                 }
                 // The Screen setting (v1.3.5): Portrait, Landscape or Auto, one tap from the bar's menu.
                 // Present lies down whatever the setting (1.0.70): its slides are 16:9.
-                val presenting = h.neue.page == com.kaiharimoto.neue.Page.PRESENT || h.present.playing != null
+                val presenting = !h.neue.companionOpen && (h.neue.page == com.kaiharimoto.neue.Page.PRESENT || h.present.playing != null)
                 LaunchedEffect(h.neue.ready, h.neue.prefs.orientation, presenting) {
                     if (h.neue.ready) applyOrientation(h.neue.prefs.orientation, presenting)
                 }
@@ -415,8 +422,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     /** What keeps the screen on: deep zen, a card full screen, a presentation playing. */
     private fun keepsScreenOn(h: NeueHolders): Boolean =
-        h.neue.immersive && h.neue.zen == com.kaiharimoto.mastertool.core.motion.ZenPhase.DEEP ||
-            h.neue.showcase != null || h.present.playing != null
+        !h.neue.companionOpen && (h.neue.immersive && h.neue.zen == com.kaiharimoto.mastertool.core.motion.ZenPhase.DEEP ||
+            h.neue.showcase != null || h.present.playing != null)
 
     /**
      * Going (2026-12, the activity leak): the app's static seams let go of this activity's closures, and its own scope of
@@ -462,6 +469,10 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
+            holders?.neue?.openCompanion() ?: setIntent(intent)
+            return
+        }
         // Back from signing in to a cloud (sync, 1.0.68): the app is in front again, and that is all.
         if (intent.data?.scheme == "neuemastertool") return
         val file = intent.data?.let(::readDeckFile) ?: return

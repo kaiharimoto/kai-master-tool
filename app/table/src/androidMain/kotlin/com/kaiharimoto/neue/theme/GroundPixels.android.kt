@@ -6,7 +6,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 
 /** Android: a bitmap made once, its pixels set each step (`setPixels` wants ARGB words; the tile is little-endian RGBA). */
 actual class GroundPixels actual constructor(private val cols: Int, private val rows: Int) {
-    private val bitmap: Bitmap = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888)
+    private val bitmap: Bitmap = Bitmap.createBitmap(cols, rows, Bitmap.Config.ARGB_8888).apply {
+        density = Bitmap.DENSITY_NONE
+        setHasAlpha(false)
+    }
     private val argb = IntArray(cols * rows)
 
     actual val image: ImageBitmap = bitmap.asImageBitmap()

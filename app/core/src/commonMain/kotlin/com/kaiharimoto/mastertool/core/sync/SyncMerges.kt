@@ -23,6 +23,10 @@ import kotlinx.serialization.json.Json
  * learning with the other's). Memory files are lists of entries, reports a list of filings: both merge naturally.
  */
 object SyncMerges {
+    /** Unlike a settings merge, competing edits to a guide field keep the original files for recovery. */
+    internal fun guide(rule: ConflictRule, base: ByteArray?, mine: ByteArray, theirs: ByteArray, mineNewer: Boolean) =
+        GuideMerge.merge(rule, base, mine, theirs, mineNewer)
+
     /**
      * Sleep's marks of a deck, both sides' (2026-12, `W.md` §12.9): pins and cold marks each a set's three-way merge since
      * [base], **biased to keep** — a mark either side added stays, and one taken away on one side goes only where the other

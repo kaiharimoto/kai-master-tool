@@ -73,7 +73,7 @@ fun LivingDocDialog(ai: AiState) {
     when (open) {
         is LivingDoc.Guide -> {
             // Read and sorted off the frame thread (1.1.11): the guide has no cap, and may be thousands of entries.
-            val read by androidx.compose.runtime.produceState<GuideRead?>(null, open, stamp.intValue) {
+            val read by androidx.compose.runtime.produceState<GuideRead?>(null, open, stamp.intValue, ai.bookVersion) {
                 val deck = h.builder.deck.takeIf { h.builder.deckId == open.deckId }
                 val print = deck?.let { Ledger.fingerprint(it, h.builder.index::byId) }
                 val earlier = deck?.let { setOf(Ledger.fingerprintV1(it)) }.orEmpty()

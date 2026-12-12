@@ -30,6 +30,8 @@ data class Version(
     val at: Long = 0,
     val device: String = "",
     val deleted: Boolean = false,
+    /** Present on guide edits only. Null also reads manifests written before guides merged. */
+    val guide: GuideHistory? = null,
 ) {
     /** Later first by time, then by device, so every device picks the same newest. */
     fun newerThan(o: Version): Boolean = at > o.at || (at == o.at && device > o.device)
@@ -139,6 +141,9 @@ enum class ConflictRule {
      * ([SyncMerges.suggestions], `BookSuggestions.merge`).
      */
     SUGGESTIONS,
+
+    /** The editable guide and the reader's separate marks, each merged by stable id. */
+    GUIDE_BOOK, GUIDE_NOTES,
 }
 
 /** This device's side of a sync: what it holds, and how it takes in what others changed. */
@@ -148,6 +153,15 @@ interface SyncLocal {
 
     /** Writes [bytes] as the item at [path], or deletes it when null. */
     suspend fun apply(path: String, bytes: ByteArray?)
+
+    /** A guide may have changed while its remote blob was downloading. File owners check under their write lock. */
+    suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?) {
+        if (snapshot()[path]?.hash != expectedHash) throw SyncException("The guide changed during sync. Sync again to include the edit.")
+        apply(path, bytes)
+    }
+
+    /** Make the artwork for the agreed books available before publishing this manifest. */
+    suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>? = null) {}
 
     /** Keeps the losing side of a conflict beside the winner, as a new item; false where there is no such thing. */
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
@@ -164,6 +178,7 @@ object Sync {
 
     const val DEVICES = "devices"
     const val BLOBS = "blobs"
+    const val GUIDE_RECOVERY = "ai/guide-recovery"
 
     fun rule(path: String): ConflictRule = when {
         path.startsWith("decks/") -> ConflictRule.KEEP_BOTH
@@ -176,6 +191,8 @@ object Sync {
         path.startsWith("ai/evidence/") && path.endsWith(".json") -> ConflictRule.LEDGER
         path == "ai/" + Schedules.PATH -> ConflictRule.SCHEDULES
         path == "ai/" + Feedback.FILE -> ConflictRule.FEEDBACK
+        path.endsWith(".book.json") && InboundPath.guideDeck(path) != null -> ConflictRule.GUIDE_BOOK
+        path.endsWith(".notes.json") && InboundPath.guideDeck(path) != null -> ConflictRule.GUIDE_NOTES
         path.startsWith("ai/guides/") && path.endsWith(".suggestions.json") -> ConflictRule.SUGGESTIONS
         // The remote's letters and the desk's answers (2026-12): each file written by one device alone, so the newer is the one.
         path.startsWith("ai/mail/") -> ConflictRule.NEWER
@@ -203,6 +220,10 @@ data class SyncReport(
     val at: Long = 0,
     /** The other devices that have synced, by name. */
     val devices: List<String> = emptyList(),
+    /** Original files kept for reviewing a guide conflict, relative to the app's data directory. */
+    val recoveries: List<String> = emptyList(),
+    /** Other manifests already holding the agreed book, reader marks and suggestions, by full book path. */
+    val guidePeers: Map<String, List<String>> = emptyMap(),
 ) {
     val nothing: Boolean get() = sent + received + merged + conflicts == 0
 }

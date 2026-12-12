@@ -188,16 +188,15 @@ Today's builder at 1920 × 1080 measures 82 (the slice-2 shot: 80), and 33 at 13
 
 Board 09, with layout 2's column as the dock's tabs:
 - **The bar**: `lab`, `Undo  Redo  More`.
-- **The deck's row**: `Groups  Set 1…  Foil  Extra  Side`, then the count.
-- **The deck at full width**: 380 dp at 412, ten across, or Fitted's bands with groups on.
-  - It is held to half the height between its row and the tab bar, so the dock keeps the other half.
-  - Extra and Side are below it, 15 across.
-  - Main card **34.5 dp** with groups on and **38.0** with groups off; Extra and Side 25.3.
-- **The dock: `Cards · Groups · Card`.**
-  - Cards is the pool, five across.
-  - Groups is the column's Groups part, with `More…`.
-  - Card is the card part, the card at 140 dp beside its words, showing the last card read.
-  - A tap opens the viewer as now (`viewSoon`), and Card keeps what was read.
+- The **deck row** holds Groups, View, the counts that fit and the arrangement menu. View offers Compact,
+  Standard and Large cards, plus Extra deck, Side deck and Foil. Pinching changes one size on release.
+- The deck uses 16 dp margins. Standard at 412 dp fits five cards of 76 dp before group gaps. Main, Extra and
+  Side use the same column count and scroll together. Group gaps shrink to leave a 48 dp touch target.
+- **Deck**, **Split** and **Pool** select the dock height. The selector also drags. Split leaves room for a
+  row of results when height permits. Search temporarily takes the whole screen.
+  - Cards shows the pool. Groups opens the group editor while groups are on.
+  - Details keeps the last card read. A tap on a card opens the viewer.
+  - Check widths and drag behavior using [the builder review](phone-review.md).
 - The bar's face opens **Ai** over the page. From that sheet, **Groups** returns to the deck and its Groups dock
   so cards can be tapped while editing. **Chat** reopens the conversation.
 - **The tab bar**: `Builder  Decks  Duel  Prep  More`.

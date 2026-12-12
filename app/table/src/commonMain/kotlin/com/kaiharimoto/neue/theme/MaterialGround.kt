@@ -115,8 +115,8 @@ class MaterialGroundState(
     internal fun wall(): Long = origin.elapsedNow().inWholeNanoseconds
 
     /** The picture on screen, and its pixel in device pixels: read by the draw, written by the worker. */
-    @Volatile internal var shown: ImageBitmap? = null
-    @Volatile internal var pp: Int = 1
+    internal class TileFrame(val image: ImageBitmap, val pp: Int)
+    @Volatile internal var shown: TileFrame? = null
 
     /** A step presented: read by the draw alone, so a step redraws the ground's layer and nothing else. */
     internal var frame by mutableIntStateOf(0)
@@ -303,15 +303,14 @@ class MaterialGroundState(
             if (t === tile) {
                 val b = buffers[which]
                 b.write(t.tile)
-                shown = b.image
+                shown = TileFrame(b.image, t.pp)
                 which = 1 - which
             } else {
                 val b = coarseBuffers!![coarseWhich]
                 b.write(t.tile)
-                shown = b.image
+                shown = TileFrame(b.image, t.pp)
                 coarseWhich = 1 - coarseWhich
             }
-            pp = t.pp
             frame += 1
         }
         fun toCoarse() {
@@ -607,7 +606,8 @@ private fun GroundTilt(state: MaterialGroundState) {
  * (§10), so a menu's ground and a dialog's are the very pixels under them.
  */
 internal fun DrawScope.drawGround(state: MaterialGroundState, paper: Color, alpha: Float = 1f) {
-    val img = state.shown
+    // Both values must come from the same step, even if the worker just switched resolution.
+    val tile = state.shown
     val step = state.shaderStep
     val shader = state.shader
     val whole = Size(state.size.width.toFloat(), state.size.height.toFloat()).takeIf { it.width > 0 } ?: size
@@ -636,10 +636,13 @@ internal fun DrawScope.drawGround(state: MaterialGroundState, paper: Color, alph
         }.also { state.brushFor = step }
         val brush = state.brush
         if (brush != null) drawRect(brush, size = whole, alpha = alpha) else drawRect(paper, size = whole, alpha = alpha)
-    } else if (img == null || state.failed) {
+    } else if (tile == null || state.failed) {
         drawRect(paper, size = whole, alpha = alpha)
     } else {
-        val pp = state.pp
+        val pp = tile.pp
+        val img = tile.image
+        // Cover a resize while the worker waits for the new dimensions to settle.
+        if (img.width * pp < whole.width || img.height * pp < whole.height) drawRect(paper, size = whole, alpha = alpha)
         drawImage(
             img,
             srcOffset = IntOffset.Zero,

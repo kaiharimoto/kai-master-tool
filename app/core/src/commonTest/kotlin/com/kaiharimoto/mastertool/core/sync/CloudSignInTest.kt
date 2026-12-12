@@ -14,6 +14,33 @@ import kotlin.test.assertTrue
 
 class CloudSignInTest {
     @Test
+    fun driveChecksOnlyManifestsAndDoesNotPoisonTheFullIndex() = runTest {
+        var calls = 0
+        val engine = MockEngine { req ->
+            val query = req.url.parameters["q"].orEmpty()
+            val result = when (++calls) {
+                1 -> {
+                    assertTrue("name contains 'devices/'" in query)
+                    """{"nextPageToken":"next","files":[{"id":"a","name":"devices/p.json","md5Checksum":"new","modifiedTime":"2026-02-12T00:00:00Z"}]}"""
+                }
+                2 -> {
+                    assertEquals("next", req.url.parameters["pageToken"])
+                    """{"files":[{"id":"b","name":"devices/p.json","md5Checksum":"old","modifiedTime":"2026-02-11T00:00:00Z"}]}"""
+                }
+                else -> {
+                    assertTrue("name contains" !in query)
+                    """{"files":[{"id":"c","name":"blobs/item"}]}"""
+                }
+            }
+            respond(result, HttpStatusCode.OK, headersOf("Content-Type", "application/json"))
+        }
+        val drive = GoogleDriveStore(HttpClientFactory.create(engine), { "token" })
+        assertEquals(mapOf("p.json" to "new"), drive.deviceStamps())
+        assertEquals(listOf("item"), drive.list("blobs"))
+        assertEquals(3, calls)
+    }
+
+    @Test
     fun pkceChallengeIsSha256InBase64Url() {
         // The same verifier through Python's hashlib and urlsafe_b64encode, padding stripped.
         assertEquals("mMQcRmOojlA7_yAFV9fzLs8IgoNAJJIL6pUl2z-R3QQ", CloudSignIn.challenge("dBjftJeZ4CVP-mJ92C9rG7ksoT8NFdBCQ4rDBwkUu2O"))

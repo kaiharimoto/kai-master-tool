@@ -52,7 +52,10 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             val said = if (m == null) "Refused: ${j.refusal}" else runCatching { withContext(Dispatchers.Main) { desk.apply(device, m) } }.fold({ it }, { "Not done: ${it.message}" })
             RemoteMail.Reply(j.letter.seq, now, m != null && !said.startsWith("Not done"), said)
         }
-        if (fresh.isNotEmpty()) files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)))
+        if (fresh.isNotEmpty()) {
+            files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)))
+            if (h.sync.prefs.auto) h.sync.syncNow(quiet = true)
+        }
     }
     // The feed is written only while Ai is on: off, the phone is shown nothing of it.
     if (!h.neue.prefs.ai.enabled) return

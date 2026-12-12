@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.haptics.DeskFeel
 import com.kaiharimoto.mastertool.core.haptics.Haptic
 import com.kaiharimoto.mastertool.core.input.DeskTouch
 import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.PoolStop
 import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.mastertool.core.layout.Revealed
@@ -138,10 +139,31 @@ data class StudioMemory(
 class NeueState(
     private val repository: PreferencesRepository,
     private val scope: CoroutineScope,
+    private val desktop: NeueState? = null,
 ) {
     var page by mutableStateOf(Page.BUILDER)
+    var phoneCardSize: PhoneCardSize
+        get() = PhoneCardSize.entries.firstOrNull { it.name == prefs.phoneCardSize } ?: PhoneCardSize.STANDARD
+        set(size) { if (phoneCardSize != size) update { it.copy(phoneCardSize = size.name) } }
 
-    var prefs by mutableStateOf(NeuePreferences.DEFAULT)
+    val isPhonePreview: Boolean get() = desktop != null
+    var preview by mutableStateOf<PhoneViewport?>(null)
+    internal fun phoneState(): NeueState = NeueState(repository, scope, this).also {
+        it.touchOverride = true
+        it.formOverride = FormFactor.PHONE
+        it.form = FormFactor.PHONE
+    }
+    var companionOpen by mutableStateOf(false)
+    var companionBack: (() -> Boolean)? = null
+
+    fun openCompanion() {
+        menu = null
+        paletteOpen = false
+        companionOpen = true
+    }
+
+    private val settings: androidx.compose.runtime.MutableState<NeuePreferences> = desktop?.settings ?: mutableStateOf(NeuePreferences.DEFAULT)
+    var prefs by settings
         private set
 
     var paletteOpen by mutableStateOf(false)
@@ -523,7 +545,8 @@ class NeueState(
     private var loaded = false
 
     /** Whether the stored settings have been read: what the builder waits on to know which deck to open. */
-    var ready by mutableStateOf(false)
+    private val loadedSettings: androidx.compose.runtime.MutableState<Boolean> = desktop?.loadedSettings ?: mutableStateOf(false)
+    var ready by loadedSettings
         private set
     private var saveJob: Job? = null
     private val flushScope = Background.scope("the preferences")
@@ -539,6 +562,10 @@ class NeueState(
     }
 
     fun update(debounce: Boolean = false, persist: Boolean = true, transform: (NeuePreferences) -> NeuePreferences) {
+        if (desktop != null) {
+            desktop.update(debounce, persist, transform)
+            return
+        }
         loaded = true
         val wasOpen = prefs.ai.enabled && prefs.ai.panelOpen
         prefs = transform(prefs).sanitised()

@@ -82,6 +82,39 @@ class OperatorOperateTest {
     }
 
     @Test
+    fun phoneTargetsShareTheDeckButNeverSilentlyNavigateTheDesktop() = runBlocking {
+        val h = TestHolders.make(scope)
+        suspend fun request(s: String) = h.op(OperatorTools.ACTION, s)
+        val decks = """{"action":"GO_DECKS","window":"phone"}"""
+        assertTrue(request(decks).error)
+        assertTrue(request("""{"action":"PHONE_OPEN","width_dp":900,"height_dp":900}""").error)
+        assertFalse(request("""{"action":"PHONE_OPEN","width_dp":360,"height_dp":740}""").error)
+        assertFalse(request(decks).error)
+        h.main {
+            assertEquals(Page.BUILDER, neue.page)
+            assertEquals(Page.DECKS, phoneView.neue.page)
+            assertTrue(phoneView.neue.phone && phoneView.neue.touchFirst)
+            assertTrue(phoneView.deps === deps && phoneView.builder === builder && phoneView.sync === sync)
+            assertTrue(phoneView.ai.files === ai.files)
+            assertTrue(phoneView.drag !== drag && phoneView.overlays !== overlays)
+            phoneView.ai.bookVersion++
+            assertEquals(phoneView.ai.bookVersion, ai.bookVersion)
+            phoneView.neue.update(persist = false) { it.copy(theme = NeueTheme.INK) }
+            assertEquals(NeueTheme.INK, neue.prefs.theme)
+        }
+        assertFalse(request("""{"action":"PHONE_ROTATE"}""").error)
+        assertEquals(740, h.main { neue.preview?.width })
+        assertFalse(request("""{"action":"DUEL_COMPANION","window":"phone"}""").error)
+        assertTrue(h.main { phoneView.neue.companionOpen && !neue.companionOpen })
+        assertFalse(request("""{"action":"DISMISS","window":"phone"}""").error)
+        assertFalse(h.main { phoneView.neue.companionOpen })
+        assertFalse(request("""{"action":"PHONE_CLOSE"}""").error)
+        assertTrue(request(decks).error)
+        assertTrue(request("""{"action":"GO_DECKS","window":"invalid"}""").error)
+        assertEquals(Page.BUILDER, h.main { neue.page })
+    }
+
+    @Test
     fun aNoteAndAnActionRunAsKaisDo() = runBlocking {
         val h = TestHolders.make(scope)
         assertFalse(h.op(OperatorTools.NOTE, """{"text":"Back in five minutes"}""").error)

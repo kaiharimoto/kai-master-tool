@@ -11,10 +11,13 @@ import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
+import com.kaiharimoto.mastertool.core.sync.SyncStore
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
+import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
@@ -38,6 +41,7 @@ import java.io.File
  */
 class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : SyncLocal {
     private val ai get() = h.ai.files.root
+    private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
 
     /** Present's presentations and their pictures (1.0.70): files, the newer one kept. */
@@ -63,6 +67,8 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     /** What came in this sync, so the screens showing it can be told once at the end. */
     val changed = mutableSetOf<String>()
+    var guideArt = GuideArtTransfers()
+        private set
 
     override suspend fun snapshot(): Map<String, LocalItem> {
         val out = HashMap<String, LocalItem>()
@@ -82,7 +88,9 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             // A course study (Study a course) is this device's: its browser and login are here, and another device that
             // took its record up would study it logged out. What it learned travels in the deck's guide; the study is backed up.
             // A seat's conversation never travels (O.5c), by its mode as well as its path: one kept before `seat-` ids too.
-            files(ai, "ai/") { rel -> !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/") && !seatSession(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
+            files(ai, "ai/") { rel -> !privateToDevice(rel) && !rel.startsWith(CoursePaths.ROOT + "/") && !seatSession(rel) }.forEach { (path, f) ->
+                out[path] = if (InboundPath.guideDeck(path) != null) guides.snapshot(path) else seen.file(path, f)
+            }
             files(art, "art/") { true }.forEach { (path, f) -> out[path] = seen.file(path, f) }
             // Takes (1.1.13) are this device's own: minutes of camera, never synced (`TakePaths.syncs`).
             files(present, "present/") { rel -> !rel.endsWith(".tmp") && TakePaths.syncs(rel) }.forEach { (path, f) -> out[path] = seen.file(path, f) }
@@ -95,8 +103,24 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         return out
     }
 
+    override suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?) {
+        withContext(Dispatchers.IO) { guides.apply(path, bytes, expectedHash) }
+        seen.forget(path)
+        changed += "ai"
+        changed += "guides"
+    }
+
+    override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) {
+        guideArt = withContext(Dispatchers.IO) { guides.syncArt(store, agreed, knownBlobs) }
+        if (guideArt.received > 0) {
+            changed += "ai"
+            changed += "guides"
+        }
+    }
+
     override suspend fun apply(path: String, bytes: ByteArray?) {
         requireNotNull(InboundPath.safe(path)) { "A path this device does not take: $path" }
+        require(InboundPath.guideDeck(path) == null) { "Use the checked guide writer for $path" }
         when {
             // Before the decks' branch, so no version is ever read as a deck.
             path.startsWith("${DeckVersions.FOLDER}/") -> {

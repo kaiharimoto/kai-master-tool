@@ -40,8 +40,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.kaiharimoto.neue.ai.recheckMatchups
 import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -49,13 +50,20 @@ import java.io.File
  * Sync, for the app's lifetime (1.0.68): where this device syncs to (`NeuePreferences.sync`, with any
  * password or token in `SecretStore`), one sync at a time, what the last one did, and the sign-in to the
  * clouds. Settings › Sync is its face; it runs by itself on opening, a little after anything is saved,
- * and every few minutes while the app is open.
+ * and on a change to another device's manifest while the app is open.
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
     private val stateFile = File(dir, "state.json")
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
-    private val lock = Mutex()
+    private val queue = SyncQueue()
+    private var checks = SyncChecks()
+    private var activeGuide by mutableStateOf<String?>(null)
+    private var checkedVersion by mutableStateOf(-1)
+    private var checkedPlace by mutableStateOf<String?>(null)
+    private var recoveryFiles by mutableStateOf(emptySet<String>())
+    var guideArt by mutableStateOf(GuideArtTransfers())
+        private set
     private val scope = Background.scope("sync", Dispatchers.Default)
     private val http by lazy { HttpClientFactory.create() }
 
@@ -88,10 +96,72 @@ class SyncCenter(private val h: NeueHolders) {
 
     fun update(change: (SyncPrefs) -> SyncPrefs) = h.neue.update { it.copy(sync = change(it.sync)) }
 
-    /** Sync now, unless one is running; [quiet] keeps a failure off the screen's note (the automatic ones). */
-    fun syncNow(quiet: Boolean = false) {
-        if (!on || lock.isLocked) return
-        scope.launch { run(quiet) }
+    fun openGuide(deckId: String) {
+        activeGuide = deckId
+        if (prefs.auto) syncNow(quiet = true)
+    }
+
+    fun closeGuide(deckId: String) {
+        if (activeGuide != deckId) return
+        activeGuide = null
+        if (prefs.auto && checkedVersion != h.ai.bookVersion) syncNow(quiet = true)
+    }
+
+    fun guideRecoveries(deckId: String): List<String> {
+        val prefix = GuideBook.path(deckId).substringAfterLast('/').removeSuffix("book.json")
+        return recoveryFiles.filter { path ->
+            val leaf = path.substringBeforeLast('/').substringAfterLast('/')
+            (leaf == "${prefix}book.json" || leaf == "${prefix}notes.json") &&
+                path == "${Sync.GUIDE_RECOVERY}/$leaf/${path.substringAfterLast('/')}" &&
+                path.substringAfterLast('/').matches(Regex("[a-f0-9]{64}\\.json"))
+        }.sorted()
+    }
+
+    /** Sending a file and receiving a second device's acknowledgement are different states. */
+    fun guideStatus(deckId: String): String {
+        if (!on) return "On this device. Connect both devices in Settings › Sync."
+        if (running) return "Checking this guide…"
+        problem?.let { return "Saved here. $it" }
+        val report = last?.takeIf { checkedPlace == place(prefs) }
+            ?: return if (prefs.auto) "Waiting for the first sync." else "Automatic sync is off. Tap Sync now."
+        val path = "ai/" + GuideBook.path(deckId)
+        if (checkedVersion != h.ai.bookVersion) return if (prefs.auto) "Saved here. Waiting to sync…" else "Saved here. Tap Sync now."
+        val peers = report.guidePeers[path] ?: return "Checked ${clock(report.at)}. No guide for this deck on the connected devices."
+        val result = if (peers.isEmpty()) "Synced ${clock(report.at)}. Waiting for another device."
+            else "Matched ${peers.joinToString()} ${clock(report.at)}."
+        return if (guideArt.failed > 0) "$result Artwork pending." else result
+    }
+
+    suspend fun followDevices() {
+        syncNow(quiet = true)
+        // not ambient: the paired desk must hear a remote edit even while its window is idle.
+        snapshotFlow { activeGuide != null || h.ai.remoteOpen }.collectLatest { reading ->
+            val every = when {
+                reading -> 10_000L
+                prefs.service == SyncPrefs.GOOGLE_DRIVE -> 20_000L
+                else -> 180_000L
+            }
+            // not ambient: polls the sync store while automatic sync is on, cancelled on phone background.
+            while (true) {
+                delay(every)
+                request(SyncQueue.Request.CHECK)
+            }
+        }
+    }
+
+    fun syncNow(quiet: Boolean = false) =
+        request(if (quiet) SyncQueue.Request.SAVE else SyncQueue.Request.MANUAL)
+
+    private fun request(request: SyncQueue.Request) {
+        if (prefs.service == SyncPrefs.OFF || !queue.offer(request)) return
+        scope.launch {
+            // A sync before the web and Prep loads could publish deletions of those files.
+            snapshotFlow { h.neue.ready && h.webs.loaded && h.prep.loaded }.first { it }
+            while (true) {
+                val next = queue.next() ?: break
+                run(next)
+            }
+        }
     }
 
     /**
@@ -107,7 +177,7 @@ class SyncCenter(private val h: NeueHolders) {
             .distinctUntilChanged()
             .drop(1)
             .collectLatest {
-                delay(20_000)
+                delay(1_500)
                 if (h.neue.prefs.sync.auto) syncNow(quiet = true)
             }
     }
@@ -129,36 +199,68 @@ class SyncCenter(private val h: NeueHolders) {
     private var manifests = ManifestCache()
     private var manifestsAt: String? = null
 
-    private suspend fun run(quiet: Boolean) = lock.withLock {
-        running = true
+    private suspend fun run(request: SyncQueue.Request) {
+        val quiet = request != SyncQueue.Request.MANUAL
+        var local: NeueSyncLocal? = null
+        var reloaded = false
         try {
-            settleOpenDeck()
-            val store = store() ?: return@withLock
-            val state = readState()
-            val local = NeueSyncLocal(h, seen)
-            val where = place(prefs)
+            val p = prefs
+            if (!configured(p) || (quiet && !p.auto)) return
+            val where = place(p)
             if (where != manifestsAt) {
                 manifests = ManifestCache()
                 manifestsAt = where
+                checks = SyncChecks()
+                last = null
+                problem = null
+                guideArt = GuideArtTransfers()
             }
-            val (next, report) = SyncEngine(store, local, state.device, deviceName, { h.deps.now() }, manifests).run(state)
-            // Written only when what was agreed moved (1.0.92): `lastSync` alone is never read back.
-            if (onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || placeFile().readTextOrNull() != where) writeState(next)
+            val now = h.deps.now()
+            val store = store(p) ?: return
+            if (request == SyncQueue.Request.CHECK) {
+                if (!checks.ready(now)) return
+                if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
+                    val mine = onDisk?.device + ".json"
+                    if (checks.unchanged(store.deviceStamps()?.minus(mine))) return
+                }
+            }
+            running = true
+            settleOpenDeck()
+            val state = readState(where)
+            val version = h.ai.bookVersion
+            val files = NeueSyncLocal(h, seen)
+            local = files
+            val (next, report) = SyncEngine(store, files, state.device, deviceName, { h.deps.now() }, manifests).run(state)
+            if (where != place(prefs)) return
+            // The comparison excludes time alone to avoid rewriting the entire state on an idle desk.
+            if (onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || placeFile().readTextOrNull() != where) writeState(next, where)
             seen.save()
-            withContext(Dispatchers.Main) { reload(local.changed) }
-            // The remote through sync (2026-12): the phones' letters read and answered, on the desk alone — with Ai off, each
-            // answered "Ai is off" and its number spent, never kept to apply days later (the re-check of f3caf14a).
+            val others = if (store is GoogleDriveStore) store.stamps(Sync.DEVICES)
+                .filterKeys { it.endsWith(".json") && it != "${state.device}.json" } else null
+            checks.complete(report.at, others)
+            val originals = next.items.filter { (name, v) -> name.startsWith("${Sync.GUIDE_RECOVERY}/") && v.content != null }.keys + report.recoveries
+            withContext(Dispatchers.Main) {
+                val unedited = version == h.ai.bookVersion
+                reloaded = true
+                reload(files.changed)
+                if (unedited) checkedVersion = h.ai.bookVersion
+                checkedPlace = where
+                recoveryFiles = originals
+                guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)
+                last = report
+                problem = null
+            }
             runCatching { h.ai.remoteMailDesk() }
-            last = report
-            problem = null
-        } catch (e: SyncException) {
-            problem = e.message
-            if (!quiet) h.neue.note = com.kaiharimoto.neue.Note(e.message ?: "Sync could not finish")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            problem = "Sync could not finish: ${e.message ?: e::class.simpleName}"
-            if (!quiet) h.neue.note = com.kaiharimoto.neue.Note("Sync could not finish")
+            checks.failed(h.deps.now())
+            problem = if (e is SyncException) e.message else "Sync could not finish: ${e.message ?: e::class.simpleName}"
+            if (!quiet) h.neue.note = com.kaiharimoto.neue.Note(problem ?: "Sync could not finish")
         } finally {
             running = false
+            // Files installed before an unrelated download failed are already readable.
+            if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
         }
     }
 
@@ -204,7 +306,10 @@ class SyncCenter(private val h: NeueHolders) {
         SyncPrefs.FOLDER -> p.folder?.takeIf { it.isNotBlank() }?.let { SyncPlatform.folderStore(it) }
         SyncPrefs.WEBDAV -> SecretStore.get(WEBDAV_KEY)?.let { WebDavStore(http, p.webdavUrl, p.webdavUser, it, label = "WebDAV · ${host(p.webdavUrl)}") }
         else -> Cloud.of(p.service)?.let { cloud ->
-            val token: suspend () -> String = { access(cloud) }
+            val token: suspend () -> String = {
+                if (place(p) != place(prefs)) throw SyncException("The sync account changed. Sync again.")
+                access(cloud)
+            }
             when (cloud) {
                 Cloud.GOOGLE_DRIVE -> GoogleDriveStore(http, token, p.account)
             }
@@ -325,20 +430,21 @@ class SyncCenter(private val h: NeueHolders) {
     /** The state as `state.json` holds it, read or written last. */
     private var onDisk: SyncState? = null
 
-    private fun readState(): SyncState {
+    private fun readState(where: String): SyncState {
         val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
         onDisk = stored
-        val where = place(prefs)
         // Each place is met afresh: a device moved to another store has agreed nothing with it yet.
         return if (stored != null && stored.device.isNotBlank() && placeFile().readTextOrNull() == where) stored
         else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
     }
 
-    private fun writeState(state: SyncState) {
-        dir.mkdirs()
-        stateFile.writeText(Sync.json.encodeToString(SyncState.serializer(), state))
+    private fun writeState(state: SyncState, where: String) {
+        val files = com.kaiharimoto.neue.ai.AiFiles(dir)
+        val moved = placeFile().readTextOrNull() != where
+        if (moved) files.write(placeFile().name, "")
+        files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
+        if (moved) files.write(placeFile().name, where)
         onDisk = state
-        placeFile().writeText(place(prefs))
     }
 
     private fun placeFile() = File(dir, "place.txt")
@@ -361,9 +467,6 @@ class SyncCenter(private val h: NeueHolders) {
         /** Where a phone's browser hands back to the app once signed in (`MainActivity`'s intent filter). */
         const val RETURN = "neuemastertool://signed-in"
         private const val SIGN_IN = "sign-in"
-
-        /** How often the app syncs by itself while it is open. */
-        const val EVERY_MS = 3 * 60_000L
 
         fun key(cloud: Cloud) = "sync:${cloud.id}"
     }

@@ -14,6 +14,19 @@ Everything is free on the person's side. Google Drive needs the app registered w
 until its keys are in the repository's secrets it is not offered. Dropbox and OneDrive sign-ins were built and taken
 out (kai: not popular enough); their desktop apps still work as a synced folder.
 
+## Working on one guide from a phone and desktop
+
+1. Update both apps in place. Choose the same Google account under **Settings › Sync › Google Drive** on both devices. Leave **By itself** on. Use **Sync now** to check immediately.
+2. In **Decks**, tap **Guide** under the deck name. The chapter count identifies a deck with a book. Two copies of the same deck can have identical titles and separate books. Opening a different guide leaves the current builder draft in place.
+3. Choose **Edit** and a heading or passage, then **Save**. Choose **Suggest** for a proposed change in a review pass. Suggestions leave the published wording alone. Neither operation updates a public site.
+4. A local save can finish offline. The guide reports when a sync is pending, when the store has the guide, and when another device has acknowledged matching book, reader marks and suggestions. Open the app again after losing connectivity. Keep it open until the first download finishes. Android can suspend a backgrounded app.
+
+Each saved passage travels as part of the book. The editor checks the latest copy before writing, keeps a draft when a passage changes, and preserves unknown JSON fields. The engine merges changes to different fields by stable chapter, section, block and mark IDs. An overlapping edit keeps both originals under `ai/guide-recovery/<source filename>/<sha256>.json`. Choose **Review copies** to read, copy or export them. Keep both apps current for simultaneous edits. A guide version can include the writers already incorporated and up to 16 recent ancestor hashes. Older manifests still load.
+
+The current custom home points to its own immutable art pack. Sync verifies the pack's SHA-256 and validates the archive on import. An existing guide can receive missing artwork without a text edit. A pending pack leaves the text readable. A signed-in store shares the selected guide assets, including custom code. Other local packs stay on that device.
+
+The separate **Your desk** remote still requires a paired phone and a running desktop. It uses the existing signed requests when connected through sync. Google sign-in alone grants no control of the desktop.
+
 ## What travels, and what stays
 
 - **Travels:** saved decks (`decks/<id>.json`: name, sections in order, notes, the `.ydkx` payload),
@@ -43,8 +56,7 @@ out (kai: not popular enough); their desktop apps still work as a synced folder.
   An edit always beats a deletion. A device meeting a store for the first time takes what is there.
 - Blobs go up before the manifest that names them; the state is saved only at the end; a failure part
   way is redone next time. A pulled blob is checked against its hash.
-- It runs on opening, 20 seconds after anything that travels changes, and every three minutes while
-  the app is open (`SyncCenter`, `NeueEffects`); Settings has Sync now and the last result.
+- Automatic sync runs at startup, on Android foreground return, on opening a guide, and about 1.5 seconds after a watched change settles. A save during a transfer queues another pass. A phone in the foreground or a running desktop checks Drive device manifests every 20 seconds, every 10 seconds with a guide or remote open. Full passes also run at least every three minutes while active and online. Other stores check every 10 seconds in the reader or remote and every three minutes otherwise. Network failures back off. **Sync now** bypasses that delay.
 
 ## Registering the app with Google
 

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -49,6 +50,8 @@ import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
+import com.kaiharimoto.neue.ai.AiState
+import com.kaiharimoto.neue.ai.reader.guideChapters
 import com.kaiharimoto.neue.builder.CardActions
 import com.kaiharimoto.neue.cards.CARD_RATIO
 import com.kaiharimoto.neue.cards.NeueCard
@@ -66,11 +69,14 @@ import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.collectIsHotAsState
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * `02 Decks`: every saved deck as a ruled list, newest first. The deck on the
@@ -91,6 +97,7 @@ fun DecksPage(
     state: DeckBuilderState,
     neue: NeueState,
     reload: Int,
+    ai: AiState,
     hidden: Set<String> = emptySet(),
     onDuplicated: (String, String) -> Unit = { _, _ -> },
 ) {
@@ -102,6 +109,10 @@ fun DecksPage(
     // A web's decks are the web's (Format, 1.0.33): the library is your own.
     LaunchedEffect(reload, state.deckId, bump, hidden) {
         decks = deps.deckRepository.all().filter { it.entry.id !in hidden }.sortedByDescending { it.entry.updatedAtEpochMs }
+    }
+    val guides by produceState(emptyMap<String, Int>(), decks, ai.bookVersion) {
+        val ids = decks.orEmpty().map { it.entry.id }
+        value = withContext(Dispatchers.IO) { guideChapters(ai.files, ids) }
     }
     // Tags follow the card pool: until it has loaded, a deck's cards have no types.
     val tags = remember(decks, state.index) {
@@ -211,6 +222,7 @@ fun DecksPage(
             at,
             listOf(
                 MenuEntry("Open", onClick = open),
+                MenuEntry("Reader's guide") { neue.reading = stored.entry.id },
                 MenuEntry("Duplicate") { duplicate(stored) },
                 // Its versions and the games at each (Phase G, G.8).
                 MenuEntry("Versions…") { neue.versionsOf = stored.entry.id to stored.entry.name },
@@ -312,6 +324,8 @@ fun DecksPage(
                                 neue.update { it.copy(defaultDeckId = if (it.defaultDeckId == id) null else id) }
                             },
                             onOpen = { openDeck(stored.entry.id) },
+                            chapters = guides[stored.entry.id],
+                            onGuide = { neue.reading = stored.entry.id },
                             onDelete = { neue.confirmDelete = stored.entry.id to stored.entry.name },
                             onCovers = { neue.coverPicking = stored },
                             onDuplicate = { duplicate(stored) },
@@ -422,6 +436,8 @@ private fun DeckRow(
     onTag: (String) -> Unit,
     onDefault: () -> Unit,
     onOpen: () -> Unit,
+    chapters: Int?,
+    onGuide: () -> Unit,
     onDelete: () -> Unit,
     onCovers: () -> Unit,
     onDuplicate: () -> Unit,
@@ -480,6 +496,9 @@ private fun DeckRow(
             if (phone) {
                 Label("$counts · ${ago(stored.entry.updatedAtEpochMs, now)}", quiet = true)
                 if (tags.isNotEmpty()) TagWords(tags, tagFilter, null)
+            }
+            if (chapters != null) {
+                Action(if (chapters == 1) "Guide · 1 chapter" else "Guide · $chapters chapters", onGuide, Modifier.flushStart(), goes = true)
             }
             // Found by a card in it rather than by its name: which ones.
             if (matched.isNotEmpty()) {

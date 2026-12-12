@@ -887,13 +887,15 @@ class NeueSmokeTest {
             Thread.sleep(4000)
             shoot("01-builder.png")
 
-            // The deck's second row, its fifth card: under the bar (48), the lens row (40) and a row of
-            // cards, ten across the width less 16 each side (v1.3.6: the decklist's 10×4).
+            // The phone has adjustable columns. Exercise the same real hit boxes as a finger.
             val (top, bottom) = insets()
             val (w, h) = screenDp()
-            val card = (w - 32f) / 10f
-            val deckY = top + 48f + 40f + 6f + card / 0.686f * 1.5f
-            val deckX = w / 2f - card / 2f
+            fun cardCenter(index: Int): Pair<Float, Float> = on { a ->
+                val d = a.resources.displayMetrics.density
+                val rect = checkNotNull(a.neue!!.drag.boxOf(com.kaiharimoto.mastertool.core.model.DeckSection.MAIN, index))
+                rect.center.x / d to rect.center.y / d
+            }
+            val (deckX, deckY) = cardCenter(1)
             val before = mainCount()
             answerSystemDialogs()
             val tapped = SystemClock.uptimeMillis()
@@ -911,7 +913,7 @@ class NeueSmokeTest {
                 on { it.neue!!.neue.viewing == null },
             )
             Thread.sleep(500)
-            fingers(listOf(deckX - 3 * card to deckY, deckX + 3 * card to deckY))
+            fingers(listOf(cardCenter(0), cardCenter(2)))
             assertEquals("a two-finger tap did not undo", before, countBecomes(before))
             assertTrue(
                 "the double-tap opened the viewer: " + on { it.neue!!.neue.viewTrace.joinToString(" | ") },
@@ -981,6 +983,49 @@ class NeueSmokeTest {
             on { it.neue!!.neue.go(Page.SIDING) }
             shoot("07-siding.png")
             on { it.neue!!.neue.go(Page.BUILDER) }
+
+            // Take multiple frames of the live Android background. A light or blank flash changes the
+            // average across the entire display far more than ordinary movement in the halftone.
+            val beforeLook = on { it.neue!!.neue.prefs.look }
+            on { it.neue!!.neue.update(persist = false) { p -> p.copy(look = "material") } }
+            assertTrue("Material ground never started", until(80) { com.kaiharimoto.neue.theme.MaterialGroundState.lastPath == "cpu" })
+            shoot("08-material.png")
+            val levels = List(8) {
+                Thread.sleep(125)
+                val image = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+                val scaled = Bitmap.createScaledBitmap(image, 48, 80, true)
+                val sample = checkNotNull(scaled.copy(Bitmap.Config.ARGB_8888, false))
+                val pixels = IntArray(48 * 80)
+                sample.getPixels(pixels, 0, 48, 0, 0, 48, 80)
+                sample.recycle()
+                if (scaled !== image) scaled.recycle()
+                image.recycle()
+                pixels.map { android.graphics.Color.green(it) }.average()
+            }
+            assertTrue("Material flashed between frames $levels", levels.max() - levels.min() < 24)
+            on { it.neue!!.neue.update(persist = false) { p -> p.copy(look = beforeLook) } }
+
+            // Launch the shortcut intent against the existing task, then leave through Android Back.
+            app.startActivity(android.content.Intent(app, MainActivity::class.java)
+                .setAction(com.kaiharimoto.neue.companion.OPEN_COMPANION)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            assertTrue("shortcut did not open Companion", until { on { it.neue!!.neue.companionOpen } })
+            shoot("09-companion.png")
+            fun press(label: String) {
+                var target: android.graphics.Rect? = null
+                assertTrue("Companion missing $label", until(60) { target = find(label); target != null })
+                tap(target!!.exactCenterX() / density, target!!.exactCenterY() / density)
+            }
+            press("Cards")
+            shoot("10-cards.png")
+            back()
+            assertTrue("Back skipped the match", on { it.neue!!.neue.companionOpen })
+            press("Standby")
+            shoot("11-standby.png")
+            back()
+            back()
+            assertTrue("Companion did not close", until { !on { it.neue!!.neue.companionOpen } })
+            assertEquals("Companion changed the deck", before, mainCount())
 
             // Turned: Landscape asks the screen to lie down, and Neue lays itself out for it.
             on { it.neue!!.neue.update { p -> p.copy(orientation = "landscape") } }
