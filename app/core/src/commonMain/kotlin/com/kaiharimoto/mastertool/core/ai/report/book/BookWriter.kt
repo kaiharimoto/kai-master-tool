@@ -3,7 +3,9 @@ package com.kaiharimoto.mastertool.core.ai.report.book
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -41,6 +43,7 @@ object BookWriter {
         if (book.bigIdea.isNotBlank()) appendLine("Big idea: ${book.bigIdea}")
         appendLine(GuidePages.tagline(book))
         appendLine(GuidePages.home(book))
+        appendLine(GuidePages.names(book))
         appendLine("Roles: " + if (book.roles.isEmpty()) "none yet (set_front)" else book.roles.joinToString("; ") { r -> "${r.name} ${r.cards.sumOf { it.copies }}" })
         if (book.chapters.isEmpty()) appendLine("No chapters yet: set_outline first.")
         book.chapters.forEachIndexed { i, c ->
@@ -131,18 +134,69 @@ object BookWriter {
         }
         val unknown = roles.orEmpty().flatMap { r -> r.cards.map { it.card } }.filter { ctx.known(it) == null }
         if (unknown.isNotEmpty()) return Result(book, "Not cards: ${unknown.joinToString()}. Use names as printed (resolve_cards finds them).", false)
+        val names = try {
+            patchNames(book, input, ctx)
+        } catch (e: IllegalArgumentException) {
+            return Result(book, e.message ?: "Check card_aliases and archetypes.", false)
+        }
         val next = book.copy(
             title = str("title")?.takeIf { it.isNotBlank() } ?: book.title,
             subtitle = str("subtitle") ?: book.subtitle,
             bigIdea = str("big_idea") ?: book.bigIdea,
             keyTagline = tagline,
             home = home,
+            cardAliases = names.cardAliases,
+            archetypes = names.archetypes,
             roles = roles?.map { r -> r.copy(cards = r.cards.map { c -> c.copy(card = ctx.known(c.card) ?: c.card) }) } ?: book.roles,
             updatedAt = ctx.now,
             // The roles are what the deck is read through: they were set on this deck.
             deckPrint = if (roles != null) ctx.deckPrint else book.deckPrint,
         )
         return Result(next, "Front set." + mismatch(next, ctx))
+    }
+
+    /** Edit just the supplied keys. Resolve against the final maps so a name and its aliases can change together. */
+    private fun patchNames(book: GuideBook, input: JsonObject, ctx: Context): GuideBook {
+        if ("card_aliases" !in input && "archetypes" !in input) return book
+        fun printed(name: String) = ctx.known(name)?.takeIf { guideNameKey(it) == guideNameKey(name) }
+        fun patch(field: String, saved: Map<String, String>): Map<String, String> {
+            val changes = input[field] ?: return saved
+            require(changes is JsonObject) { "$field needs an object. Use null for an entry to remove it." }
+            val keys = saved.keys.associateBy(::guideNameKey)
+            val seen = mutableSetOf<String>()
+            val next = saved.toMutableMap()
+            for ((raw, value) in changes) {
+                val name = raw.trim()
+                val key = guideNameKey(name)
+                require(name.any { it.isLetterOrDigit() } && name.none { it.isISOControl() } && "[[" !in name && "]]" !in name) {
+                    "Each name in $field must be plain text on one line."
+                }
+                require(!key.startsWith('#') && !key.startsWith('^')) { "The prefixes # and ^ are reserved for guide references." }
+                require(seen.add(key)) { "Give $name only once in $field. Capitalization and apostrophe style are ignored." }
+                keys[key]?.let { next.remove(it) }
+                if (value == JsonNull) continue
+                require(value is JsonPrimitive && value.isString && value.content.isNotBlank()) { "Use a string for $name in $field or null to remove it." }
+                // A printed name may register itself when it only occurs in plain prose. Never redirect it.
+                require(printed(name) == null || (field == "card_aliases" && key == guideNameKey(value.content))) {
+                    "$name already names a card. Choose a distinct name in $field."
+                }
+                next[name] = value.content.trim()
+            }
+            return next
+        }
+        val archetypes = patch("archetypes", book.archetypes)
+        val canonical = archetypes.keys.associateBy(::guideNameKey)
+        val previous = book.archetypes.keys.mapTo(mutableSetOf(), ::guideNameKey)
+        val aliases = patch("card_aliases", book.cardAliases).mapValues { (name, target) ->
+            require(guideNameKey(name) !in canonical) { "$name already names an archetype. Choose a distinct short form." }
+            val key = guideNameKey(target)
+            // An older card can be absent from this device's catalog. Preserve existing links through unrelated edits.
+            canonical[key] ?: when {
+                key !in previous && book.cardAliases[name] == target -> target
+                else -> requireNotNull(printed(target)) { "For $name, use a printed card name or a registered archetype instead of $target." }
+            }
+        }
+        return book.copy(cardAliases = aliases, archetypes = archetypes)
     }
 
     /** One chapter written: replaces the chapter of the same id or title, or fills the planned one. */
@@ -819,6 +873,8 @@ object BookReview {
         val b = now?.chapters.orEmpty().associateBy(::key)
         val front = if (was != null && now != null && front(was) != front(now)) listOf(Change(FRONT, null, true)) else emptyList()
         val home = if (was != null && now != null && was.home != now.home) listOf(Change(HOME, null, true)) else emptyList()
+        val names = if (now != null && (was?.cardAliases.orEmpty() != now.cardAliases || was?.archetypes.orEmpty() != now.archetypes))
+            listOf(Change(NAMES, null, true)) else emptyList()
         val added = b.values.mapNotNull { c ->
             val old = a[key(c)]
             when {
@@ -828,7 +884,7 @@ object BookReview {
             }
         }
         val removed = a.values.filter { key(it) !in b }.map { Change(if (it.written) it.title else "${it.title} (planned)", key(it), false) }
-        return front + home + added + removed
+        return front + home + names + added + removed
     }
 
     /**
@@ -843,6 +899,7 @@ object BookReview {
         val book = GuideBook.read(now) ?: return now
         val put = when {
             change.chapter == null && change.entry == HOME -> was?.let { book.copy(home = it.home) } ?: book
+            change.chapter == null && change.entry == NAMES -> book.copy(cardAliases = was?.cardAliases.orEmpty(), archetypes = was?.archetypes.orEmpty())
             change.chapter == null -> was?.let { book.copy(title = it.title, subtitle = it.subtitle, bigIdea = it.bigIdea, roles = it.roles, keyTagline = it.keyTagline) } ?: book
             else -> {
                 val old = was?.chapters?.firstOrNull { key(it) == change.chapter }
@@ -865,6 +922,7 @@ object BookReview {
 
     const val FRONT = "Guide cover"
     const val HOME = "Guide home design"
+    const val NAMES = "Card aliases and archetypes"
 
     private fun key(c: GuideBook.Chapter) = c.id.ifBlank { c.title }
 

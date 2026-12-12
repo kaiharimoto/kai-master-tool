@@ -448,9 +448,11 @@ The person reads this in the app and shares it with players who want to learn th
 Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard**: all but the full card-by-card of 5 and the rulings. **Deep**: everything, every card, every line, every matchup in the field.
 
 ## Writing a chapter
-- Write headings, table headers and labels in sentence case. Preserve acronyms and printed names. A callout stores a lowercase kind such as `note`. The reader supplies “Note” and the artwork. Put the printed name in `card` without brackets and start the body with the point, without repeating its label.
+- Write headings, table headers and labels in sentence case. Preserve acronyms and printed names. A callout stores a lowercase kind such as "note". The reader supplies “Note” and the artwork. Put the printed name in "card" without brackets and start the body with the point, without repeating its label.
 - One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
-- Card names exactly as printed; in words, write them as [[Card Name]]. Use `resolve_cards` when unsure.
+- Use exact printed names in card fields and [[Printed Name]] in prose, including cards outside the deck. Check uncertain names with `resolve_cards`. Write short forms as plain words.
+- Index mentions in every chapter, including headings, tables and captions. Read `reader_guide` outline with for="names". Use set_front to register each archetype in "archetypes" with a brief description supported only by this guide. Register each clear short form in "card_aliases" with its printed card name or registered archetype as the value. These objects update only the supplied entries. Use null on a key to remove it.
+- Check each short form across the whole book. If it could mean two cards, an archetype or an ordinary word, spell out the intended name and leave that short form unregistered. Never guess. After a prose pass check new short forms and whether the archetype descriptions still fit.
 
 ## A chapter is a chapter of a textbook
 - It opens with an "abstract" (what it holds, in two or three sentences) as its first block, and ends with "objectives" (what the reader can now do, each a verb: "Work out …", "Say why …").

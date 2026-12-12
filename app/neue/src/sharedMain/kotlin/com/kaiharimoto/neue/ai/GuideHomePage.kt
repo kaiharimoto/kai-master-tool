@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.CardKind
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
+import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
@@ -63,6 +65,7 @@ internal object GuideHomePage {
         side: List<String>? = null,
         kind: CardKind? = null,
         back: String? = null,
+        card: ((String) -> Card?)? = null,
     ): String {
         val book = GuideBook.forExport(source).withIds()
         val home = book.home
@@ -94,7 +97,10 @@ internal object GuideHomePage {
         values["MOBILE_SIZE"] = home.mobileSize
         values["HOME_CSS"] = home.css
         values["EXTRAS"] = if (home.elements.isBlank()) "" else """<div class="home-extras">${home.elements}</div>"""
-        values["IDEA"] = esc(book.bigIdea.ifBlank { book.subtitle })
+        val links = card?.let { GuideCardLinks(book, deck.orEmpty() + extra.orEmpty() + side.orEmpty(), it) }
+        fun words(s: String) = links?.words(s) ?: esc(s)
+        values["IDEA"] = words(book.bigIdea.ifBlank { book.subtitle })
+        values["COVER_TITLE"] = words(book.title)
         val facts = GuideFacts.of(book.roles, deck)
         val tagline = book.keyTagline.resolve(facts)
         values["MAIN_DECK_COUNT"] = facts.deckSize.toString()
@@ -102,14 +108,16 @@ internal object GuideHomePage {
         values["TAG_HIDDEN"] = hidden(tagline == null)
         values["VALUE_HIDDEN"] = hidden(tagline?.value.isNullOrBlank())
         values["TAGLINE_VALUE"] = esc(tagline?.value.orEmpty())
-        values["TAGLINE_TEXT"] = esc(tagline?.text.orEmpty())
+        values["TAGLINE_TEXT"] = words(tagline?.text.orEmpty())
+        values["CARD_CSS"] = if (links != null) text("cards.css") else ""
+        values["CARD_JS"] = if (links != null) text("cards.js") else ""
         values["NAV_CSS"] = text("navigation.css")
         values["NAV_JS"] = text("navigation.js")
         values["LAYOUTS_CSS"] = text("layouts.css")
         values["COVER_CONTENTS_CSS"] = text("contents.css")
         values["GUIDE_READER_CSS"] = text("reader.css")
         navigation(book.chapters, values)
-        values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(book, deck, notes, art, extra, marks, side, kind, back)
+        values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(book, deck, notes, art, extra, marks, side, kind, back, links)
         return template("home.html", values)
     }
 }

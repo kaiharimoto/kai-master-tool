@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -87,16 +88,17 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.FirstMention
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardIndex
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
-import com.kaiharimoto.neue.Viewing
 import com.kaiharimoto.neue.ai.AiDocs
 import com.kaiharimoto.neue.ai.LocalCardLink
 import com.kaiharimoto.neue.ai.styled
@@ -169,7 +171,18 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     // The Extra and Side Decks the deck list shows after the roles (FORMAT.md §9, 4 Dec): drawn, never stored in the book.
     val extra = remember(current, h.builder.index) { current?.extra?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val side = remember(current, h.builder.index) { current?.side?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
-    val cards: (String) -> Card? = remember(h.builder.index) { { name -> h.builder.index.byName(name) } }
+    val pool = h.builder.index
+    val index = remember(book, pool, deck, extra, side) {
+        book?.let { GuideCardIndex.build(it, deck.orEmpty() + extra.orEmpty() + side.orEmpty()) { n -> pool.byName(n)?.id?.value } }
+    }
+    val cards: (String) -> Card? = remember(pool, index) {
+        { name ->
+            when (val id = index?.id(name)) {
+                null -> pool.byName(name)
+                else -> if (id > 0) pool.byId(CardId(id)) else null
+            }
+        }
+    }
     val covers by produceState(emptyMap<String, String>(), deckId) {
         value = withContext(Dispatchers.IO) { AiDocs.deckCovers(h) }
     }
@@ -181,7 +194,6 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         val f = faces
         if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks) else null
     }
-    val open: (String) -> Unit = { name -> cards(name)?.let { h.neue.viewing = Viewing(it, null, 0) } }
     val write = {
         h.neue.reading = null
         ai.setOpen(true)
@@ -265,10 +277,24 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         }
         DisposableEffect(deckId) { onDispose { if (placed) ai.bookPlaces[deckId] = list.firstVisibleItemIndex } }
         val chapter by remember(rows) { derivedStateOf { rows.getOrNull(list.firstVisibleItemIndex)?.chapter?.takeIf { it < Int.MAX_VALUE - 1 } ?: -1 } }
-        val jump: (String) -> Unit = { id ->
-            val at = rows.rowOf(id)
+        fun moveTo(at: Int) {
             if (at >= 0) scope.launch { list.scrollToItem(at, under(at)) }
             if (!wide) contents = false
+        }
+        val jump: (String) -> Unit = { id -> moveTo(rows.rowOf(id)) }
+        // An open viewer survives a rotation or resize. Its links use the rows in the current layout.
+        val currentJump by rememberUpdatedState<(GuidePassage, Int) -> Unit> { passage, cardId ->
+            val at = rows.rowOf(passage.destination) { row ->
+                index != null && row.pieces.any { piece -> piece.drawing.mentions(index, cardId) }
+            }.takeIf { it >= 0 } ?: rows.rowOf(passage.group)
+            frameOf(rows.getOrNull(at)?.item)?.let { (block, frame) -> StepperFrames.at[block.id] = frame }
+            moveTo(at)
+        }
+        val refs = remember(index, pool) {
+            if (book != null && index != null) GuideReferences(book, index, pool, h.neue) { p, id -> currentJump(p, id) } else null
+        }
+        val open: (String) -> Unit = { name ->
+            refs?.topic("card:" + name)?.let { refs.open(it) }
         }
 
         Column(Modifier.fillMaxSize()) {
@@ -350,7 +376,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         Box(Modifier.width(gap))
                     }
                     Box(Modifier.width(page).fillMaxHeight()) {
-                        CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides jump) {
+                        CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides jump, LocalGuideReferences provides refs) {
                             LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
                                     // A stepper shows one frame at a time (TEXTBOOK.md §3.6): the others take no room. Never a
@@ -420,6 +446,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 }
             }
         }
+        if (refs != null) GuideReferenceOverlay(refs)
         // A narrow window's contents: a drawer over the page, from the left.
         val f = railFlow
         if (book != null && f != null && contents && !wide) {
@@ -473,7 +500,7 @@ private const val ORPHANS = "orphans"
  * A row of the reader's list: [before] whole lines above it, then a flow [item] (with [part], its place among its block's
  * items) or loose [pieces] — the cover's, a chapter's head. [chapter] is the chapter it is in, for the bar's count.
  */
-private class Row(
+private data class Row(
     val id: String,
     val chapter: Int,
     val before: Int,
@@ -484,14 +511,23 @@ private class Row(
     val unwritten: Boolean = false,
     /** Part of a chapter's opener: the running head waits until it has gone under it. */
     val opener: Boolean = false,
+    /** Where a lesson provides the section's heading, or a single drawing holds all endnotes. */
+    val aliases: Set<String> = emptySet(),
 )
 
 /**
  * The row that shows [id]: its own, its block's, or the one a margin piece stands beside — on the wide desk a callout is not
  * a row of its own (board B), and a landing or a reference on it goes to the row it stands by.
  */
-private fun List<Row>.rowOf(id: String): Int = indexOfFirst { r ->
-    r.id == id || r.item?.block?.id == id || r.item?.side?.let { s -> s.id == id || s.block?.id == id } == true
+private fun List<Row>.rowOf(id: String, prefer: ((Row) -> Boolean)? = null): Int {
+    var first = -1
+    for ((i, r) in withIndex()) {
+        if (r.id == id || r.item?.block?.id == id || id in r.aliases || r.item?.side?.let { s -> s.id == id || s.block?.id == id } == true) {
+            if (prefer == null || prefer(r)) return i
+            if (first < 0) first = i
+        }
+    }
+    return first
 }
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
@@ -530,12 +566,18 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
         ch.opener.forEachIndexed { k, item -> put(item, ch.id, k, opener = true) }
         ch.sections.forEachIndexed { si, s ->
             line = 1
-            s.items.forEachIndexed { k, item -> put(if (k == 0) BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id.ifBlank { s.id }, item.wide, item.side) else item, s.id, k) }
+            val first = size
+            s.items.forEachIndexed { k, item ->
+                put(if (k == 0) BookFlow.Item(item.pieces, BookFlow.Gap.NONE, item.block, item.id.ifBlank { s.id }, item.wide, item.side) else item, s.id, k)
+                if (item.id.endsWith("/notes")) {
+                    val notes = f.book.chapters[ci].sections[si].blocks.filterIsInstance<Block.Note>()
+                    this[lastIndex] = last().copy(aliases = notes.mapTo(mutableSetOf()) { it.id })
+                }
+            }
             // Three lines before a section in Hierarchy B. Its first heading sits closer to the summary on a phone.
-            val first = indexOfLast { it.id == s.items.firstOrNull()?.id?.ifBlank { s.id } || it.id == s.id }
             val afterSummary = g == BookGrid.PHONE && si == 0 && f.book.chapters[ci].summary.isNotBlank()
             val before = if (f.hierarchy && !afterSummary) 3 else 2
-            if (first >= 0) this[first] = this[first].let { r -> Row(r.id, r.chapter, before, r.item, r.pieces, r.part, r.cover, r.unwritten) }
+            if (first < size) this[first] = this[first].copy(before = before, aliases = this[first].aliases + s.id)
         }
     }
     // The glossary at the back (TEXTBOOK.md §3.9): four lines under the last chapter, an entry a line apart.

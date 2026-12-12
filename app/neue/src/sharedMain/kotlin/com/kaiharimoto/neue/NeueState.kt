@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -103,7 +104,13 @@ sealed interface Selection {
  * opened from, so what the viewer offers is the menu for that place — a deck
  * position, or a pool row when [section] is null.
  */
-data class Viewing(val card: Card, val section: DeckSection?, val index: Int)
+data class Viewing(
+    val card: Card,
+    val section: DeckSection?,
+    val index: Int,
+    /** Context supplied by the opener, immediately after the printed text in either orientation. */
+    val afterText: (@Composable () -> Unit)? = null,
+)
 
 /** The search pop-out, open (1.0.19). [listId] is the list it adds to, or null for the deck. */
 /**

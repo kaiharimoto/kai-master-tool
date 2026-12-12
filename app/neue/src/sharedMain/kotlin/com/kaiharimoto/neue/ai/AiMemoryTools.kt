@@ -391,10 +391,12 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             // book is read again and the write refused, to be made again on the book as it is.
             val wrote = BookLocks.with(deckId) {
                 if (ai.files.read(path) != text) false else {
-                    // A design change is independent of the notes on which the guide was written.
-                    val saved = if (result.book.home != book.home && result.book.copy(home = book.home, updatedAt = book.updatedAt) == book) {
-                        result.book
-                    } else result.book.copy(notesHash = notesHash)
+                    // The design and the name index do not refresh the notes on which the prose was written.
+                    val metadataChanged = result.book.home != book.home || result.book.cardAliases != book.cardAliases || result.book.archetypes != book.archetypes
+                    val metadataOnly = metadataChanged && result.book.copy(
+                        home = book.home, cardAliases = book.cardAliases, archetypes = book.archetypes, updatedAt = book.updatedAt,
+                    ) == book
+                    val saved = if (metadataOnly) result.book else result.book.copy(notesHash = notesHash)
                     ai.files.write(path, GuideBook.write(saved))
                     true
                 }
@@ -404,7 +406,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         // The person's own marks in the reader (H.6): with the outline all of them, with a chapter that chapter's.
         val marks = when (ToolArgs.string(i, "action")) {
-            "outline" -> BookNotes.words(BookNotes.read(ai.files.read(BookNotes.path(deckId))), result.book)
+            "outline" -> if (ToolArgs.string(i, "for") == "names") "" else BookNotes.words(BookNotes.read(ai.files.read(BookNotes.path(deckId))), result.book)
             "read_chapter" -> BookNotes.words(BookNotes.read(ai.files.read(BookNotes.path(deckId))), result.book, ToolArgs.string(i, "id"))
             else -> ""
         }
@@ -414,7 +416,11 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "replace_block" -> "Fixed a block of the guide"
             "add_section" -> "Added a section to the guide"
             "set_outline" -> "Planned the guide's chapters"
-            "set_front" -> if (result.book.home != book.home) "Updated the guide home design" else "Set the guide's front"
+            "set_front" -> when {
+                result.book.home != book.home -> "Updated the guide home design"
+                result.book.cardAliases != book.cardAliases || result.book.archetypes != book.archetypes -> "Updated card aliases and archetypes"
+                else -> "Set the guide's front"
+            }
             "read_home" -> "Read the guide home design"
             "facts" -> "Read the deck's numbers"
             "remove_chapter" -> "Removed a chapter"

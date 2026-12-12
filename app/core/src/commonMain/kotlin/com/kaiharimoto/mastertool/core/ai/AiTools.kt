@@ -1009,8 +1009,8 @@ object AiTools {
     val readerGuide = ToolSpec(
         "reader_guide",
         "Edits the open deck's guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). " +
-            "Notes stay in memory scope guide. outline lists chapters. set_outline sets titles and summaries. set_front edits " +
-            "title, subtitle, big_idea, roles (cards by job with copies), key_tagline or home design. read_home returns the " +
+            "Notes stay in memory scope guide. outline lists chapters or (for=names) the name index. set_outline sets titles and summaries. " +
+            "set_front edits title, subtitle, big_idea, roles, card_aliases, archetypes, key_tagline or home. read_home returns the " +
             "design (join chunks via next_from). write_chapter: JSON {title, " +
             "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
             "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
@@ -1034,8 +1034,8 @@ object AiTools {
             }
             any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: the chapter read to its end, only its words rewritten")
             string("id", "read_chapter, replace_block, add_section, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
-            integer("from", "read_chapter or read_home: continue at the previous page's next_from.", min = 0)
-            string("for", "read_chapter: \"prose\" for the prose pass — its last page then gives the style to write to")
+            integer("from", "read_chapter, read_home or outline for names: continue at the previous page's next_from.", min = 0)
+            string("for", "outline with \"names\" reads card_aliases and archetypes as JSON. Join chunks via next_from. read_chapter with \"prose\" gives the style on the last page.")
             string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave")
             string("block", "replace_block: the block's id")
             any("with", "replace_block: the new block, as an object with its \"type\"")
@@ -1044,6 +1044,8 @@ object AiTools {
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
+            any("card_aliases", "set_front patches {short form: printed card name or registered archetype}. Use only unambiguous forms. Omit to keep, null per key to remove.")
+            any("archetypes", "set_front patches {archetype: brief description drawn only from this guide}. Omit to keep, null per key to remove.")
             obj("key_tagline", "set_front: replace the cover's Key tagline. Omit to keep it.") {
                 enum("template", "The figure to show. starter_second includes your first draw.", KeyTagline.templates.keys.toList(), required = true)
                 string("text", "Words beside the figure. Required for custom and optional for computed templates.")

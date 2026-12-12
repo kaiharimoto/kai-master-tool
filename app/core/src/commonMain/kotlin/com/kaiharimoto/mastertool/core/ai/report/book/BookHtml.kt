@@ -85,9 +85,12 @@ object BookHtml {
         fallback: Map<Weight, ByteArray> = emptyMap(),
         extra: List<String>? = null,
         side: List<String>? = null,
+        links: GuideCardLinks? = null,
+        cardCss: String = "",
+        cardJs: String = "",
     ): String {
         @Suppress("NAME_SHADOWING") val book = GuideBook.forExport(book, kept)
-        val svg = SvgInk.Writer(faces, art, hero, back)
+        val svg = SvgInk.Writer(faces, art, hero, back, links)
         val body = StringBuilder()
         LAYS.forEach { lay ->
             val grid = lay.grid
@@ -135,11 +138,12 @@ object BookHtml {
             // The book's one family, Regular and Medium; a figures' face handed in (an older caller's monospace) is left out.
             fonts.filterKeys { it == Weight.REGULAR || it == Weight.MEDIUM }.forEach { (w, bytes) -> face(SvgInk.FAMILY, w, bytes) }
             if (svg.fellBack) fallback.filterKeys { it == Weight.REGULAR || it == Weight.MEDIUM }.forEach { (w, bytes) -> face(SvgInk.FALLBACK, w, bytes) }
-            append(STYLE).append("</style></head><body>")
+            append(STYLE).append(cardCss).append("</style></head><body>")
             append(body)
             append("<script>").append(SCRIPT).append("</script>")
             // Every card's picture, once: the drawings of both layouts use it where they show the card.
             append(svg.library())
+            if (links != null) append("<script>").append(cardJs).append("</script>")
             append("</body></html>")
         }
     }
@@ -202,7 +206,7 @@ object BookHtml {
                     out.append("<a href=\"#").append(attr(pre + t.tag.removePrefix("chapter:"))).append("\" style=\"top:").append(pct(t.top, p.drawing.height))
                         .append(";height:").append(pct(t.h, p.drawing.height)).append("\" aria-label=\"").append(attr(chapterTitle(t.tag))).append("\"></a>")
                 }
-                out.append(svg.svg(p.drawing)).append("</div>")
+                out.append(svg.svg(p.drawing, interactive = false)).append("</div>")
             } else out.append(svg.svg(p.drawing))
             out.append("</figure>")
         }
@@ -256,7 +260,9 @@ object BookHtml {
 
         fun chapter(ci: Int, c: GuideBook.Chapter) {
             val ch = flow.chapter(ci, c)
-            out.append("<section class=\"chapter\" id=\"").append(attr(pre + c.id)).append("\">")
+            out.append("<section class=\"chapter\" id=\"").append(attr(pre + c.id)).append('"')
+            if (svg.indexed) out.append(" data-title=\"").append(attr(Pen.clean(c.title))).append('"')
+            out.append('>')
             line = 1
             out.append("<div class=\"opener\">")
             ch.opener.forEach { item(it) }
@@ -266,9 +272,13 @@ object BookHtml {
             // button that opens the contents over the page.
             out.append("<div class=\"head\"><div class=\"bar\"><button type=\"button\" class=\"tocb\" aria-expanded=\"false\" aria-controls=\"")
                 .append(toc).append("\" aria-label=\"").append(attr("${two(ci + 1)} ${Pen.clean(c.title)}: contents")).append("\">")
-                .append(svg.svg(flow.runningHead(ci + 1, c.title, CONTENTS).drawing)).append("</button></div></div>")
+                .append(svg.svg(flow.runningHead(ci + 1, c.title, CONTENTS).drawing, interactive = false)).append("</button></div></div>")
             ch.sections.forEach { s ->
-                out.append("<article id=\"").append(attr(pre + s.id)).append("\">")
+                out.append("<article id=\"").append(attr(pre + s.id)).append('"')
+                if (svg.indexed) c.sections.firstOrNull { it.id == s.id }?.let {
+                    out.append(" data-title=\"").append(attr(Pen.clean(it.title))).append('"')
+                }
+                out.append('>')
                 line = 1
                 s.items.forEach { i -> marked(i).forEach { item(it) } }
                 out.append("</article>")
@@ -472,7 +482,8 @@ object SvgInk {
      * Writes drawings for one document: [faces] measure a missing card's name as the PDF does and say which characters the
      * family lacks, [art] and [hero] give each card's picture by name; clip paths are numbered across the whole document.
      */
-    class Writer(private val faces: Faces, private val art: (String) -> String?, private val hero: (String) -> String? = art, private val back: String? = null) {
+    class Writer(private val faces: Faces, private val art: (String) -> String?, private val hero: (String) -> String? = art,
+                 private val back: String? = null, private val links: GuideCardLinks? = null) {
         private var clips = 0
 
         /** Whether any words written needed the fallback family: only then does the page carry it. */
@@ -481,9 +492,12 @@ object SvgInk {
 
         private val pictures = Pictures()
 
-        fun library(): String = pictures.library()
+        val indexed get() = links != null
+        private var active: GuideCardLinks? = null
+        fun library(): String = links?.catalog { name -> art(name)?.let { pictures.id(it) }.orEmpty() }.orEmpty() + pictures.library()
 
-        fun svg(d: Drawing, cls: String? = null): String = buildString {
+        fun svg(d: Drawing, cls: String? = null, interactive: Boolean = true): String = buildString {
+            active = if (interactive) links else null
             append("<svg xmlns=\"http://www.w3.org/2000/svg\"")
             if (cls != null) append(" class=\"").append(cls).append('"')
             append(" viewBox=\"0 0 ").append(n(d.width)).append(' ').append(n(d.height))
@@ -504,8 +518,8 @@ object SvgInk {
                     is Drawing.Fill -> append("<path d=\"").append(path(o.shape)).append("\" fill=\"").append(gray(o.gray)).append("\"/>")
                     is Drawing.Stroke -> append("<path d=\"").append(path(o.shape)).append("\" fill=\"none\"").append(stroke(o.gray, o.width, o.dash, o.round)).append("/>")
                     is Drawing.Text -> text(o.weight, o.size, o.x, o.baseline, o.text, o.gray, o.tracking)
-                    is Drawing.Card -> card(o)
-                    is Drawing.Artwork -> artwork(o)
+                    is Drawing.Card -> if (active == null) card(o) else append(active!!.wrap(o.name, buildString { card(o) }, "g"))
+                    is Drawing.Artwork -> if (active == null) artwork(o) else append(active!!.wrap(o.name, buildString { artwork(o) }, "g"))
                     is Drawing.Back -> if (back != null) image(back, o.x, o.top, o.w, o.h) else append("<rect x=\"").append(n(o.x)).append("\" y=\"").append(n(o.top))
                         .append("\" width=\"").append(n(o.w)).append("\" height=\"").append(n(o.h)).append("\" fill=\"").append(gray(0.2f)).append("\"/>")
                     is Drawing.Clip -> {
@@ -542,7 +556,8 @@ object SvgInk {
             append("<text x=\"").append(n(x)).append("\" y=\"").append(n(baseline)).append("\" font-family=\"").append(family(w)).append(", ").append(FALLBACK)
                 .append("\" font-weight=\"").append(weight(w)).append("\" font-size=\"").append(n(size)).append('"')
             if (tracking != 0f) append(" letter-spacing=\"").append(n(tracking)).append('"')
-            append(" fill=\"").append(gray(g)).append("\" xml:space=\"preserve\">").append(BookHtml.esc(text)).append("</text>")
+            append(" fill=\"").append(gray(g)).append("\" xml:space=\"preserve\">")
+                .append(active?.words(text, svg = true) ?: BookHtml.esc(text)).append("</text>")
         }
 
         /** A card's picture filling its box; with none, a pale box with its name, as the PDF draws it. */

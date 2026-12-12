@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -38,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardIndex
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen
 import com.kaiharimoto.mastertool.core.ai.report.book.Shape
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
@@ -83,7 +86,27 @@ internal fun DrawingView(
     val fonts = rememberGuideFamily()
     val measurer = rememberTextMeasurer(cacheSize = 128)
     val layers = remember(drawing) { layers(drawing) }
-    val tags = remember(drawing) { drawing.tags().sortedByDescending { it.w * it.h } }
+    val refs = LocalGuideReferences.current
+    val density = LocalDensity.current.density
+    val tags = remember(drawing, refs, fonts, density, z, measurer, onTag != null) {
+        val placed = drawing.tags()
+        val words = if (refs == null || onTag == null) emptyList() else {
+            val scale = density * z
+            guideWordTargets(layers, placed, refs.index) { o, start, end ->
+                // Exactly the same shaping as the canvas, including kerning and the reader's fixed type scale.
+                val layout = textLayout(o, scale, density, fonts, measurer)
+                val first = layout.getBoundingBox(start)
+                val last = layout.getBoundingBox(end - 1)
+                Rect(
+                    o.x + minOf(first.left, last.left) / scale,
+                    o.baseline + (first.top - layout.firstBaseline) / scale,
+                    o.x + maxOf(first.right, last.right) / scale,
+                    o.baseline + (first.bottom - layout.firstBaseline) / scale,
+                )
+            }
+        }
+        (placed + words).sortedByDescending { it.w * it.h }
+    }
     Box(modifier.size((drawing.width * z).dp, (drawing.height * z).dp)) {
         layers.forEachIndexed { k, layer ->
             when (layer) {
@@ -102,20 +125,64 @@ internal fun DrawingView(
         if (onTag != null) {
             tags.forEach { tag ->
                 val kind = tag.tag.substringBefore(':')
-                Box(
-                    Modifier
-                        .offset((tag.x * z).dp, (tag.top * z).dp)
-                        .size((tag.w * z).dp, (tag.h * z).dp)
-                        .cursorPointer(
-                            caption = when (kind) {
-                                "card" -> "Open"
-                                "check" -> "Tick"
-                                else -> "Show"
-                            },
-                        )
-                        .muClickable { onTag(tag.tag) },
-                )
+                val area = Modifier.offset((tag.x * z).dp, (tag.top * z).dp).size((tag.w * z).dp, (tag.h * z).dp)
+                val topic = remember(refs, tag.tag) { refs?.topic(tag.tag) }
+                if (refs != null && topic != null) {
+                    GuideTarget(area, refs, topic)
+                } else {
+                    Box(
+                        area.cursorPointer(caption = when (kind) {
+                            "card" -> "Open"
+                            "check" -> "Tick"
+                            else -> "Show"
+                        }).muClickable { onTag(tag.tag) },
+                    )
+                }
             }
+        }
+    }
+}
+
+/**
+ * A wrapped name is still one reference. Match the paper's words in reading order, then project each match
+ * back onto its own runs. Existing chapter links, cross-references and explicit card targets keep priority.
+ */
+internal fun guideWordTargets(
+    layers: List<Layer>, placed: List<Drawing.Tag>, index: GuideCardIndex,
+    bounds: (Drawing.Text, Int, Int) -> Rect,
+): List<Drawing.Tag> = buildList {
+    val text = StringBuilder()
+    val runs = mutableListOf<Pair<Int, Mark>>()
+    var last: Drawing.Text? = null
+    for (layer in layers) if (layer is Layer.Marks) for (mark in layer.marks) {
+        val op = mark.op as? Drawing.Text ?: continue
+        if (op.text.isBlank() || mark.alpha <= 0f) continue
+        val prev = last
+        if (prev != null) {
+            val dy = op.baseline - prev.baseline
+            val continuous = op.size == prev.size && dy in 0f..(op.size * 2f) &&
+                (dy > 0f || op.x > prev.x)
+            text.append(if (continuous) ' ' else '\n')
+        }
+        runs += text.length to mark
+        text.append(op.text)
+        last = op
+    }
+    val fixed = placed.filter { it.tag.startsWith("chapter:") || it.tag.startsWith("link:") || it.tag.startsWith("card:") }
+    var i = 0
+    for (match in index.matches(text.toString())) {
+        while (i + 1 < runs.size && runs[i + 1].first <= match.start) i++
+        var j = i
+        while (j < runs.size && runs[j].first < match.end) {
+            val (offset, mark) = runs[j++]
+            val op = mark.op as Drawing.Text
+            val a = maxOf(match.start - offset, 0)
+            val b = minOf(match.end - offset, op.text.length)
+            if (a >= b) continue
+            val area = bounds(op, a, b)
+            val rect = mark.clip?.intersect(area) ?: area
+            if (rect.isEmpty || fixed.any { rect.center.x in it.x..(it.x + it.w) && rect.center.y in it.top..(it.top + it.h) }) continue
+            add(Drawing.Tag("entry:" + match.cardId, rect.left, rect.top, rect.width, rect.height))
         }
     }
 }
@@ -333,7 +400,12 @@ private fun path(shape: Shape, s: Float): Path = Path().apply {
  * the system's text scale, since the picture was measured without it.
  */
 private fun text(o: Drawing.Text, s: Float, color: Color, fonts: FontFamily, measurer: TextMeasurer, d: DrawScope) {
-    val density = Density(d.density, 1f)
+    val layout = textLayout(o, s, d.density, fonts, measurer)
+    d.drawText(layout, color, Offset(o.x * s, o.baseline * s - layout.firstBaseline))
+}
+
+private fun textLayout(o: Drawing.Text, s: Float, pixels: Float, fonts: FontFamily, measurer: TextMeasurer): TextLayoutResult {
+    val density = Density(pixels, 1f)
     val style = with(density) {
         TextStyle(
             fontFamily = fonts,
@@ -345,7 +417,6 @@ private fun text(o: Drawing.Text, s: Float, color: Color, fonts: FontFamily, mea
             letterSpacing = (o.tracking * s).toSp(),
         )
     }
-    val layout = measurer.measure(o.text, style, softWrap = false, maxLines = 1, density = density)
-    d.drawText(layout, color, Offset(o.x * s, o.baseline * s - layout.firstBaseline))
+    return measurer.measure(o.text, style, softWrap = false, maxLines = 1, density = density)
 }
 

@@ -301,5 +301,10 @@ with Playwright and Chromium installed as in the browser CI job. Review both wid
    `<use>` to its definition. Check that the referenced pictures decode and display at a positive size. A cover,
    an unused image library or chapter counts alone cannot show that a reader sees the cards. With a picture missing,
    its name must still read correctly.
-4. For a site update, repeat the body checks on the live page. Compare like sections with the previous export and
+4. Test [guide names](STYLE.md#guide-names) with a full card name, a registered short form and an archetype.
+   Check that the longest whole phrase wins regardless of case, including curly and straight apostrophes. Leave
+   unrelated substrings and ambiguous unregistered words alone. Where the viewer is available, check hover text,
+   open the entry by click or tap, follow its mention links to the right passages and return to the reading position.
+   Check the index again after an unrelated edit, undo and export. Only public chapters belong in a public list of mentions.
+5. For a site update, repeat the body checks on the live page. Compare like sections with the previous export and
    account for any lost pictures. Keep reader notes, highlights and private chapters out of the public page.

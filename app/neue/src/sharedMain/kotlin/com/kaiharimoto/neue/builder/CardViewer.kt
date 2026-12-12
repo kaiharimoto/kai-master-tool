@@ -135,6 +135,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                         art = { NeueCard(card = card, modifier = Modifier.fillMaxSize(), format = state.format, foil = neue.prefs.foil, marks = state.marks) },
                         body = { style -> SelectionContainer { NuText(text, style = style, color = c.ink) } },
                     )
+                    viewing.afterText?.invoke()
                     // Where a rule stood, the space doubles (NEUE-UI §6.13): an empty item takes a second gap.
                     Space()
                     Label("Do")
@@ -182,6 +183,7 @@ fun CardViewer(state: DeckBuilderState, neue: NeueState) {
                     SelectionContainer {
                         Words(card.description.ifBlank { "No card text." })
                     }
+                    viewing.afterText?.invoke()
                     Space()
                     ArtSwitch(card, neue)
                     CardTags(card, state)

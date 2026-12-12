@@ -118,6 +118,7 @@ object GuidePages {
         append("# ${book.title}\n")
         appendLine(tagline(book))
         appendLine(home(book))
+        appendLine(names(book))
         book.chapters.forEachIndexed { i, c ->
             val us = units(c)
             val chars = us.sumOf { words(it).length }
@@ -131,10 +132,25 @@ object GuidePages {
         (if (book.home.enabled) "enabled (${book.home.artwork})" else "off") +
         ". Use reader_guide read_home for the design or set_front with home to edit it."
 
-    /** Return small designs as plain JSON. Large ones carry UTF-16 offsets and slices of the same JSON.
+    /** Keep long indexes out of the chapter list. An explicit read is paged just like a home design. */
+    internal fun names(book: GuideBook): String {
+        val text = nameIndex(book)
+        return if (text.length <= 2_000) "Guide names $text" else
+            "Guide names (${book.cardAliases.size} card_aliases, ${book.archetypes.size} archetypes). Use reader_guide outline with for=\"names\"."
+    }
+
+    private fun nameIndex(book: GuideBook): String = buildJsonObject {
+        put("card_aliases", JsonObject(book.cardAliases.mapValues { JsonPrimitive(it.value) }))
+        put("archetypes", JsonObject(book.archetypes.mapValues { JsonPrimitive(it.value) }))
+    }.toString()
+
+    internal fun namesJson(book: GuideBook, from: Int): String = pageJson(nameIndex(book), from)
+
+    internal fun homeJson(home: GuideHome, from: Int): String = pageJson(GuideHome.write(home), from)
+
+    /** Return small objects as plain JSON. Large ones carry UTF-16 offsets and slices of the same JSON.
      * Account for the second layer of quoting and never split a supplementary character across results. */
-    internal fun homeJson(home: GuideHome, from: Int): String {
-        val text = GuideHome.write(home)
+    private fun pageJson(text: String, from: Int): String {
         if (text.length <= PAGE) return text
         fun boundary(at: Int): Int = if (at in 1 until text.length && text[at].isLowSurrogate() && text[at - 1].isHighSurrogate()) at - 1 else at
         val start = boundary(from.coerceIn(0, text.length))

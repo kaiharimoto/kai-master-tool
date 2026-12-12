@@ -596,6 +596,10 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   Follow [the guide checks](docs/guide/FORMAT.md#13-checking-guide-changes) on desktop and phone. Check the body
   beyond the cover, including card art and sentence-case labels (`note` reads **Note**). For each correction, update
   the shared rule, its regression test and the relevant instructions together. Keep private books and art out of fixtures.
+  **Guide names** belong to each book. Read `reader_guide` outline with `for="names"` and patch `card_aliases` and
+  `archetypes` with `set_front`. Keep printed names exact and register only short forms with a single meaning throughout
+  the guide. Base every archetype description on the guide itself. Follow [the authoring rules](docs/guide/STYLE.md#guide-names)
+  and check the reader's links and mention locations after every pass. Preserve both maps across unrelated edits and exports.
   **The textbook** (2026-12-08, kai: "like a scientific paper or a textbook"; `docs/guide/TEXTBOOK.md`): new block kinds
   only (an older build keeps each as Unknown), never a field on an old kind — `chart` (`BookCharts`), `formula` (`BookMath`),
   `worked`, `matrix`, `lookup` (`Lookups`: Cannons from the Extra Deck, Small World from the main deck, each card's stats

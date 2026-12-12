@@ -5,6 +5,11 @@ import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
+import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
+import com.kaiharimoto.mastertool.core.ai.report.book.Faces
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
 import kotlinx.coroutines.runBlocking
 import java.awt.image.BufferedImage
@@ -30,15 +35,21 @@ class GuideBrowserTest {
         val red = "X/Y, the Red Comet"
         val missing = "Star Without Art"
         val pictures = mapOf(blue to picture(0x2060dc), red to picture(0xdc4820))
+        val cards = listOf(
+            Card(CardId(101), blue, "Effect Monster", "effect", "Add one star to your hand.", atk = 1300, def = 600, level = 3),
+            Card(CardId(102), red, "Trap Card", "trap", "Return one star to the Deck.", race = "Normal"),
+        ).associateBy { it.name }
         fun chapter(title: String, heading: String, vararg blocks: Block) = GuideBook.Chapter(
             title = title, sections = listOf(GuideBook.Section(title = heading, blocks = blocks.toList())),
         )
         val book = GuideBook(
             title = "The comet guide",
             home = GuideHome(enabled = true, artwork = "none"),
+            cardAliases = mapOf("Comet A" to blue),
+            archetypes = mapOf("Celestial" to "Celestial cards build a hand of stars over two turns."),
             chapters = listOf(
                 chapter("Opening turns", "The first decision",
-                    Block.Text("Keep [[$blue]] for the last action."),
+                    Block.Text("Keep [[$blue]] for the last action. Celestial cards reward patience."),
                     Block.Callout("Wait for the next turn.", kind = "note", card = red),
                 ),
                 chapter("Card choices", "Cards to keep",
@@ -46,6 +57,7 @@ class GuideBrowserTest {
                         ReaderGuide.RoleCard(blue, "This copy closes the turn.", 2),
                         ReaderGuide.RoleCard(missing, "An alternative when the first card is unavailable."),
                     )),
+                    Block.Text("Comet A starts the Celestial turn."),
                 ),
             ),
         )
@@ -53,8 +65,13 @@ class GuideBrowserTest {
         val page = GuideHomePage.render(
             book, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             listOf(blue, blue, red, missing), art = pictures::get, marks = BookMarks(card = { it }),
+            card = cards::get,
         )
         for (data in pictures.values) assertTrue(data in page, "The guide dropped a card picture")
         File("build/guide-browser/index.html").apply { parentFile.mkdirs() }.writeText(page)
+        val fixed = BookHtml.render(book.withIds(), mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
+            cardJs = GuideHomePage.bytes("cards.js").decodeToString(), cardCss = GuideHomePage.bytes("cards.css").decodeToString())
+        File("build/guide-browser/fixed.html").writeText(fixed)
     }
 }

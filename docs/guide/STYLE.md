@@ -20,6 +20,29 @@ Length is welcome when it teaches (kai: "don't be afraid of lengthy prose as lon
 A sentence that could be cut without the reader losing anything is cut. `BookWriter` refuses a chapter that is thin and
 never one that is merely short.
 
+### Guide names
+
+Use the printed name in card fields and `[[Printed Name]]` in prose, including cards outside the deck. Short forms
+and archetype names stay in plain text. Check the entire guide for other meanings before teaching the reader a
+short form. If two cards share a nickname, it also names an archetype, or it occurs as ordinary prose, spell out
+the intended names instead. Never infer an alias from a prefix or a fuzzy match.
+
+Read the index with `reader_guide` and `{"action":"outline","for":"names"}`. For a large result, join each
+`chunk` in order, supplying `next_from` as `from` until the last page. Use `set_front` to patch the two objects.
+
+- `archetypes` maps canonical names to concise descriptions supported by the guide's own text. Leave a description
+  out when the guide provides no explanation. Recheck it after rewriting or removing a chapter.
+- `card_aliases` maps each clear short form to a printed card name or a registered archetype name. Multiple short
+  forms can share a target. Each short form points directly to that target. Keep the capitalization readers know.
+
+For example, in a guide that teaches how to use Ash Blossom, the patch
+`{"action":"set_front","card_aliases":{"Ash":"Ash Blossom & Joyous Spring"}}` registers the short form.
+For a printed name that appears only as plain text, register the name as both key and value. A printed name
+can only point to itself. Prefer `[[Card Name]]` in new prose so readers also see its inline image.
+Unmentioned keys stay in place. To remove it, supply `{"action":"set_front","card_aliases":{"Ash":null}}`.
+Remove or redirect dependent aliases in the same edit as an archetype removal. Check headings, labels, tables,
+captions and body text after editing so every unambiguous mention still leads to the intended entry.
+
 ## 2. Figures, tables and equations
 
 - **Refer to a figure by its reference**, `[[#ref]]`, which the book numbers when it is drawn ("Figure 3.2"). Never "the

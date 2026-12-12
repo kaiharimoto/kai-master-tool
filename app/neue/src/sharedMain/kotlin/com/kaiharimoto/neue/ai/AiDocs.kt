@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSlides
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -177,9 +178,9 @@ object AiDocs {
         val large = HashMap<String, String>()
         withContext(Dispatchers.Default) {
             fun uri(p: PdfImage?) = p?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
-            drawn(book, extra, side).forEach { name ->
+            (drawn(book, extra, side) + deck.orEmpty()).distinct().forEach { name ->
                 h.builder.index.byName(name)?.let { card ->
-                    uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true))?.let { pictures[name] = it }
+                    uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 480, jpeg = true))?.let { pictures[name] = it }
                     if (name == hero && (!book.home.enabled || book.home.artwork == "cover")) uri(GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 600, jpeg = true))?.let { large[name] = it }
                 }
             }
@@ -194,7 +195,7 @@ object AiDocs {
         val back = cardBack()?.jpeg?.let { "data:image/jpeg;base64," + Base64.encode(it) }
         withContext(Dispatchers.Default) {
             mentionedPictures(h, book, marks).forEach { (name, card) ->
-                if (name !in pictures) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 240, jpeg = true)?.jpeg?.let {
+                if (name !in pictures) GuideExport.picture(card.id, h.builder, h.neue, h.art, h.customArt, 480, jpeg = true)?.jpeg?.let {
                     pictures[name] = "data:image/jpeg;base64," + Base64.encode(it)
                 }
             }
@@ -204,12 +205,15 @@ object AiDocs {
                 GuideHomePage.render(
                     book, raw, deck, notes, { pictures[it] }, extra, marks,
                     hero?.let { large[it] ?: pictures[it] }, preview = preview,
-                    side = side, kind = kind, back = back,
+                    side = side, kind = kind, back = back, card = { h.builder.index.byName(it) },
                 )
             }
         }
         return withContext(Dispatchers.Default) {
-            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back, fallback = fallback, extra = extra, side = side)
+            val links = GuideCardLinks(GuideBook.forExport(book), deck.orEmpty() + extra.orEmpty() + side.orEmpty()) { h.builder.index.byName(it) }
+            BookHtml.render(book, raw, Faces.of(f), { pictures[it] }, updated, deck, kind, { large[it] ?: pictures[it] }, notes, marks, back,
+                fallback = fallback, extra = extra, side = side, links = links, cardCss = GuideHomePage.bytes("cards.css").decodeToString(),
+                cardJs = GuideHomePage.bytes("cards.js").decodeToString())
         }
     }
 

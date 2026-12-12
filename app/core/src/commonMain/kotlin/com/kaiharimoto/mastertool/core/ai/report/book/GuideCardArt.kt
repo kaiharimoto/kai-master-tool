@@ -8,13 +8,17 @@ internal class GuideCardArt(
     private val art: (String) -> String?,
     private val marks: BookMarks,
     back: String?,
+    private val links: GuideCardLinks?,
 ) {
     private val pictures = SvgInk.Pictures()
     private val resolved = mutableMapOf<String, String>()
     private val backId by lazy { pictureId(back) }
     private val crop = Pen.coverArt(0f, 0f, 1f, 1f)
 
-    fun library(): String = pictures.library()
+    fun library(): String = links?.catalog(::id).orEmpty() + pictures.library()
+
+    fun words(text: String): String = links?.words(text) ?: esc(text)
+    fun mention(name: String, html: String) = links?.wrap(name, html) ?: html
 
     // No network loads or active content in the offline book. An unavailable picture takes no space.
     private fun pictureId(uri: String?): String {
@@ -46,7 +50,8 @@ internal class GuideCardArt(
 
     fun tile(name: String) = image(name, "cg-tile", full = false)
     fun inline(name: String) = image(name, "cg-inline", full = false)
-    fun named(name: String) = inline(name) + esc(name)
+    fun named(name: String) = mention(name, inline(name) + esc(name))
+    fun entry(name: String) = mention(name, tile(name) + esc(name))
 
     fun setMark(): String = if (!marks.marksTerms || backId.isEmpty()) "" else
         "<svg class=\"cg-art cg-set\" aria-hidden=\"true\" viewBox=\"0 0 1 1\" preserveAspectRatio=\"none\"><use href=\"#$backId\"/></svg>"
@@ -55,9 +60,10 @@ internal class GuideCardArt(
     fun strip(names: List<String>, full: Boolean = true, down: Boolean = false, keepMissing: Boolean = false): String {
         if (names.isEmpty()) return ""
         val items = names.joinToString("") { name ->
-            image(name, if (full) "cg-print" else "cg-icon", full, standalone = true, down = down).ifEmpty {
+            val item = image(name, if (full) "cg-print" else "cg-icon", full, standalone = true, down = down).ifEmpty {
                 if (keepMissing) "<span class=\"cg-no-art\">${esc(name)}</span>" else ""
             }
+            if (item.isBlank()) "" else mention(name, item)
         }
         if (items.isEmpty()) return ""
         return "<span class=\"cg-strip\">$items</span>"

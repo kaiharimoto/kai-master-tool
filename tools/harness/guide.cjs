@@ -10,6 +10,81 @@ const root = path.join(__dirname, '../..')
 const guide = pathToFileURL(path.join(root, 'app/neue/build/guide-browser/index.html')).href
 const shots = path.join(root, 'shots/guide')
 
+async function checkIndex(page, width, fixed = false) {
+  const cards = await page.locator('#cg-catalog').evaluate(el => JSON.parse(el.textContent))
+  const blue = cards.find(card => card.name === 'aBC & the Blue Comet')
+  const family = cards.find(card => card.name === 'Celestial')
+  assert.ok(blue?.text && blue.details && blue.picture)
+  assert.ok(family?.id < 0 && family.text && !family.picture)
+  const mentions = card => page.locator((fixed ? '.lay:visible main ' : '.cg-reader ') +
+    '.cg-mention[data-card-id="' + card.id + '"]')
+  const hit = mentions(blue).first()
+  const viewer = page.locator('#cg-card-viewer')
+  const preview = page.locator('#cg-card-preview')
+  const links = viewer.locator('.cg-references a')
+  const mobile = width < 800
+  const inBounds = el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight + 1
+  if (!mobile) {
+    await hit.hover()
+    await preview.waitFor()
+    assert.equal(await preview.locator('.cg-profile-title').textContent(), blue.name)
+    assert.equal(await preview.locator('.cg-profile-text').textContent(), blue.text)
+    assert.equal(await preview.locator('.cg-profile-details').textContent(), blue.details)
+    assert.equal(await preview.locator('svg use').getAttribute('href'), '#' + blue.picture)
+    assert.ok(await preview.evaluate(inBounds))
+    await page.keyboard.press('Escape')
+    await preview.waitFor({ state: 'hidden' })
+    await hit.focus()
+    await preview.waitFor()
+    assert.equal(await hit.getAttribute('aria-describedby'), 'cg-card-preview')
+    await hit.press('Enter')
+  } else {
+    await hit.tap()
+  }
+  await viewer.waitFor()
+  assert.equal(await viewer.locator('#cg-card-title').textContent(), blue.name)
+  assert.equal(await viewer.locator('.cg-profile-text').textContent(), blue.text)
+  assert.ok(await viewer.evaluate(inBounds))
+  assert.equal(await links.count(), await mentions(blue).count(), 'Count only the current layout')
+  if (!fixed) {
+    assert.equal(await links.count(), 3)
+    assert.equal(await viewer.locator('.cg-ref-group').count(), 2)
+    assert.deepEqual(await viewer.locator('.cg-ref-group h4').allTextContents(), ['The first decision', 'Cards to keep'])
+    assert.match(await links.nth(1).textContent(), /× 2 This copy closes the turn/)
+    assert.match(await links.last().textContent(), /Comet A/)
+    await page.screenshot({ path: path.join(shots, 'index-' + width + '.png') })
+  }
+  if (mobile) await page.evaluate(() => history.back())
+  else await page.keyboard.press('Escape')
+  await viewer.waitFor({ state: 'hidden' })
+  assert.ok(await hit.evaluate(el => el === document.activeElement), 'Restore focus to the original mention')
+  if (fixed) return
+
+  const tile = page.locator('.cg-cards .cg-tile').first()
+  await tile.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  const start = await tile.evaluate(el => ({ y: scrollY, id: el.closest('.cg-mention').id }))
+  if (mobile) await tile.tap()
+  else await tile.click()
+  await viewer.waitFor()
+  const id = await mentions(blue).last().getAttribute('id')
+  await links.last().click()
+  await viewer.waitFor({ state: 'hidden' })
+  await page.waitForFunction(id => {
+    const rect = document.getElementById(id).getBoundingClientRect()
+    return location.hash === '#' + id && document.activeElement.id === id && rect.top >= 0 && rect.bottom <= innerHeight
+  }, id)
+  await page.evaluate(() => history.back())
+  await page.waitForFunction(({ y, id }) => Math.abs(scrollY - y) < 2 && document.activeElement.id === id, start)
+  await mentions(family).first().click()
+  await viewer.waitFor()
+  assert.equal(await links.count(), 2)
+  assert.equal(await viewer.locator('.cg-profile-type').textContent(), 'Archetype')
+  assert.equal(await viewer.locator('.cg-profile-text').textContent(), family.text)
+  assert.equal(await viewer.locator('svg').count(), 0)
+  await viewer.locator('#cg-card-close').click()
+  await viewer.waitFor({ state: 'hidden' })
+}
+
 async function check(browser, width, height) {
   const page = await browser.newPage({
     viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce',
@@ -68,9 +143,12 @@ async function check(browser, width, height) {
     const title = document.querySelector('#chapter-2 h2').getBoundingClientRect()
     return location.hash === '#chapter-2' && title.top >= 0 && title.bottom <= innerHeight
   })
+  await checkIndex(page, width)
+  await page.goto(new URL('fixed.html', guide).href)
+  await checkIndex(page, width, true)
   assert.deepEqual(errors, [])
   await page.close()
-  console.log('Guide at ' + width + 'px passed labels, card pixels, fallback, layout and navigation')
+  console.log('Guide at ' + width + 'px passed labels, pixels, fallback, layout, navigation and card indexes')
 }
 
 async function main() {

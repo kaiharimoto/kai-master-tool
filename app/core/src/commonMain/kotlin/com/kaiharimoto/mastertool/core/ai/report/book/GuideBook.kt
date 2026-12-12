@@ -17,6 +17,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
+/** Compare guide names without changing the spelling the author or reader sees. */
+fun guideNameKey(name: String): String = name.trim().lowercase().replace('’', '\'').replace('‘', '\'')
+
 /**
  * A deck's guide written for people, as a book (1.0.67, kai: "There should be no limit to the
  * length of the guides, but it must be well organized. A table of contents is crucial … true mastery
@@ -51,6 +54,10 @@ data class GuideBook(
     val keyTagline: KeyTagline = KeyTagline(),
     /** The reusable home design belongs to the book and travels with its JSON. Older books keep their existing cover. */
     val home: GuideHome = GuideHome(),
+    /** Unambiguous short forms mapped to printed card names or to the exact keys of [archetypes]. */
+    val cardAliases: Map<String, String> = emptyMap(),
+    /** Canonical archetype names and short descriptions drawn from this guide. */
+    val archetypes: Map<String, String> = emptyMap(),
 ) {
     /**
      * A chapter; planned (its outline set, nothing written yet) while it has no sections. [deckPrint] and [notesHash] are
@@ -82,6 +89,8 @@ data class GuideBook(
     fun cards(): List<String> = buildList {
         roles.forEach { r -> r.cards.forEach { add(it.card) } }
         chapters.forEach { c -> c.sections.forEach { s -> s.blocks.forEach { addAll(it.cards()) } } }
+        val families = archetypes.keys.mapTo(mutableSetOf(), ::guideNameKey)
+        cardAliases.values.filterTo(this) { guideNameKey(it) !in families }
     }.filter { it.isNotBlank() }.distinct()
 
     /** Ids where they are missing: a chapter's from its title, a section's and a block's from their place. */
