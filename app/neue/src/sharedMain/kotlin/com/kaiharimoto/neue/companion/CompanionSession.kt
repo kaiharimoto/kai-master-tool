@@ -10,6 +10,8 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -162,22 +164,27 @@ internal class MatchState(initial: CompanionSession, private val onChange: (Comp
  * contains the whole match. The writer sleeps between changes, even with a running clock.
  */
 internal object CompanionStore {
-    var match by mutableStateOf<MatchState?>(null)
-        private set
+    // The first screen can finish composing after the file read. Replay the result to new
+    // subscribers instead of updating a Compose snapshot created in that unfinished screen.
+    private val loadedMatch = MutableStateFlow<MatchState?>(null)
+    val match = loadedMatch.asStateFlow()
 
     init {
         Background.scope("Duel companion", Dispatchers.IO).launch {
-            val file = CompanionFile(File(Platform.dataDir, "companion/match.json"))
-            val loaded = runCatching { file.read() }
+            val loaded = runCatching {
+                val file = CompanionFile(File(Platform.dataDir, "companion/match.json"))
+                file to file.read()
+            }
             if (loaded.isFailure) {
                 // Keep a session written by a newer app intact. A match can still be tracked in memory.
-                match = MatchState(CompanionSession()) {}.apply {
+                loadedMatch.value = MatchState(CompanionSession()) {}.apply {
                     problem = "The saved match could not be opened. Changes will only last while the app is open."
                 }
             } else {
                 val pending = Channel<CompanionSession>(Channel.CONFLATED)
-                val active = MatchState(loaded.getOrThrow()) { pending.trySend(it) }
-                match = active
+                val (file, sessionAtOpen) = loaded.getOrThrow()
+                val active = MatchState(sessionAtOpen) { pending.trySend(it) }
+                loadedMatch.value = active
                 for (session in pending) {
                     active.problem = if (runCatching { file.write(session) }.isSuccess) null
                     else "Could not save this match. Check device storage. The next change will retry."

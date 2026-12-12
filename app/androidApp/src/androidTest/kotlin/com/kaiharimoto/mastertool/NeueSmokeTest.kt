@@ -1020,6 +1020,7 @@ class NeueSmokeTest {
                 .setAction(com.kaiharimoto.neue.companion.OPEN_COMPANION)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             assertTrue("shortcut did not open Companion", until { on { it.neue!!.neue.companionOpen } })
+            assertTrue("Companion never presented the match board", until(60) { find("Cards") != null && find("Standby") != null })
             shoot("09-companion.png")
             fun press(label: String) {
                 var target: android.graphics.Rect? = null

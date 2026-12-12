@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -86,7 +87,7 @@ fun DuelCompanion(h: NeueHolders, modifier: Modifier = Modifier, close: () -> Un
         }
     }
 
-    val match = CompanionStore.match
+    val match = CompanionStore.match.collectAsState().value
     val standby = page == CompanionPage.STANDBY
     val look = if (standby) NuLook.DARK else match?.session?.look?.let { NuLook.of(it) } ?: Nu.colors.look
     androidx.compose.runtime.SideEffect { h.neue.companionLook = look }
