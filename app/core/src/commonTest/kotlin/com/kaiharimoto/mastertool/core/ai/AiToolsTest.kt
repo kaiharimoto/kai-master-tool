@@ -174,6 +174,8 @@ class AiToolsTest {
         val prefs = NeuePreferences()
         val larger = AiSettings.set(prefs, "phoneCardSize", JsonPrimitive("LARGE")).getOrThrow()
         assertEquals("LARGE", larger.phoneCardSize)
+        assertFalse(larger.phoneOverview)
+        assertTrue(AiSettings.set(larger, "phoneOverview", JsonPrimitive(true)).getOrThrow().phoneOverview)
         assertEquals(prefs.deckZoom, larger.deckZoom)
         assertEquals("STANDARD", AiSettings.set(larger, "phoneCardSize", JsonPrimitive("unknown")).getOrThrow().phoneCardSize)
         assertEquals(1.25f, AiSettings.set(prefs, "scale", JsonPrimitive("1.25")).getOrThrow().scale)

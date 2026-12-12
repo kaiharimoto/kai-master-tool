@@ -143,8 +143,14 @@ class NeueState(
 ) {
     var page by mutableStateOf(Page.BUILDER)
     var phoneCardSize: PhoneCardSize
-        get() = PhoneCardSize.entries.firstOrNull { it.name == prefs.phoneCardSize } ?: PhoneCardSize.STANDARD
-        set(size) { if (phoneCardSize != size) update { it.copy(phoneCardSize = size.name) } }
+        get() = if (prefs.phoneOverview) PhoneCardSize.OVERVIEW else
+            PhoneCardSize.entries.firstOrNull { it.name == prefs.phoneCardSize } ?: PhoneCardSize.STANDARD
+        set(size) {
+            if (phoneCardSize != size) update {
+                if (size == PhoneCardSize.OVERVIEW) it.copy(phoneOverview = true)
+                else it.copy(phoneOverview = false, phoneCardSize = size.name)
+            }
+        }
 
     val isPhonePreview: Boolean get() = desktop != null
     var preview by mutableStateOf<PhoneViewport?>(null)

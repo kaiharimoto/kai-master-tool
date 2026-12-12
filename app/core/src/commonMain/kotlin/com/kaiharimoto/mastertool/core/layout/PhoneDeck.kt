@@ -2,15 +2,16 @@ package com.kaiharimoto.mastertool.core.layout
 
 import kotlin.math.roundToInt
 
-/** A phone changes its row count with zoom. It always uses the width between the page margins. */
+/** Overview fits all sections. Enlarged sizes stack full-width rows that scroll. */
 enum class PhoneCardSize(val label: String) {
-    COMPACT("Compact"), STANDARD("Standard"), LARGE("Large");
+    OVERVIEW("Overview"), COMPACT("Compact"), STANDARD("Standard"), LARGE("Large");
 
     /** [widthDp] excludes the margins. Standard keeps four or five cards across on 320–430 dp phones. */
     fun columns(widthDp: Float): Int {
         if (!widthDp.isFinite() || widthDp <= 0f) return 1
         val standard = (widthDp / 72f).toInt().coerceIn(1, 10)
         return when (this) {
+            OVERVIEW -> 10
             COMPACT -> (widthDp / 56f).toInt().coerceIn(1, 12)
             STANDARD -> standard
             LARGE -> (widthDp / 104f).toInt().coerceIn(1, (standard - 1).coerceAtLeast(1))
@@ -18,8 +19,10 @@ enum class PhoneCardSize(val label: String) {
     }
 
     /** A fixed count chosen on desktop can otherwise make the phone pool too small for a finger. */
-    fun poolColumns(widthDp: Float, requested: Int): Int =
-        if (requested > 0) requested.coerceAtMost(columns(widthDp)) else columns(widthDp)
+    fun poolColumns(widthDp: Float, requested: Int): Int {
+        val limit = if (this == OVERVIEW) COMPACT.columns(widthDp) else columns(widthDp)
+        return if (requested > 0) requested.coerceAtMost(limit) else limit
+    }
 
     /** One step on release. Small variations in finger spacing leave the grid alone. */
     fun pinch(ratio: Float): PhoneCardSize = when {
@@ -53,10 +56,11 @@ object PhoneDeck {
     }
 
     /** Split shows the stop selector, tabs, search and one row of results when space allows. */
-    fun dock(windowDp: Float, headerDp: Float, cardHeightDp: Float) = DockMetrics(
+    fun dock(windowDp: Float, headerDp: Float, cardHeightDp: Float, overview: Boolean = false) = DockMetrics(
         windowHeight = windowDp,
         chrome = ROW_DP.toFloat(),
-        minDeck = ROW_DP + cardHeightDp.coerceIn(120f, 176f),
+        // A tall header or a saved pool column count must not squeeze an overview down to a single row.
+        minDeck = if (overview) windowDp * 0.55f else ROW_DP + cardHeightDp.coerceIn(120f, 176f),
         halfResults = ROW_DP + headerDp + cardHeightDp + 12f,
     )
 }

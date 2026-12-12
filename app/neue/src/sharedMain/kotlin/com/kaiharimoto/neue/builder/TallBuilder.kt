@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.layout.PhoneDeck
+import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.PoolDock
 import com.kaiharimoto.mastertool.core.layout.PoolStop
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
@@ -62,8 +63,8 @@ private const val FLICK_SECONDS = 1f / 12f
  *
  * *The pool goes where the thumbs are.* On a tablet the pool is a pane down the
  * left; on a 412dp phone there is no left to put it in, and the top of the
- * screen is where a thumb cannot go. So the deck takes the top — fitted width
- * first and scrolling ([DeckColumn]) — and the pool is a dock
+ * screen is where a thumb cannot go. The deck fits above the pool by default.
+ * Larger sizes scroll in [DeckColumn]. The pool is a dock
  * with three stops ([PoolDock]): the deck alone, half the screen, or all of
  * it. A finger in the search field takes it to the top, since typing means the
  * pool; letting go brings the deck back, never all the way down over the
@@ -83,7 +84,10 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         val poolColumns = neue.phoneCardSize.poolColumns(available, neue.prefs.poolColumns)
         val metrics = with(density) {
             val scale = 1.dp.toPx()
-            val shape = PhoneDeck.dock(maxHeight.value, header / scale, available / poolColumns * (86f / 59f))
+            val shape = PhoneDeck.dock(
+                maxHeight.value, header / scale, available / poolColumns * (86f / 59f),
+                overview = neue.phoneCardSize == PhoneCardSize.OVERVIEW,
+            )
             shape.copy(
                 windowHeight = maxHeight.toPx(), chrome = shape.chrome * scale,
                 minDeck = shape.minDeck * scale, halfResults = shape.halfResults * scale,

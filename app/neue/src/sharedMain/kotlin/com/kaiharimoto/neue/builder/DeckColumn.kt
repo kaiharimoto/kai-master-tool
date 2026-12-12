@@ -79,6 +79,9 @@ import com.kaiharimoto.mastertool.core.input.TwoFinger
 import com.kaiharimoto.mastertool.core.layout.BandLayout
 import com.kaiharimoto.mastertool.core.layout.DeckBox
 import com.kaiharimoto.mastertool.core.layout.DeckFit
+import com.kaiharimoto.mastertool.core.layout.DeckFitter
+import com.kaiharimoto.mastertool.core.layout.LabelPlace
+import com.kaiharimoto.mastertool.core.layout.LabeledFit
 import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.PhoneDeck
 import com.kaiharimoto.mastertool.core.layout.DeckLabels
@@ -444,10 +447,11 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
             if (neue.prefs.extraVisible) add(DeckSection.EXTRA)
             if (neue.prefs.sideVisible) add(DeckSection.SIDE)
         }
-        // A phone (v1.3.5): every section the same few cards across, each a finger wide,
-        // and the deck fitted to the width and scrolled rather than shrunk to the height.
+        // The overview shares decklist columns with desktop and fits the available height.
+        // Only an enlarged phone grid fixes a single width across all sections and scrolls.
         val sidePad = if (neue.phone) PhoneDeck.MARGIN_DP.dp else SIDE_PAD
-        val phoneCols = if (neue.phone) neue.phoneCardSize.columns((maxWidth - sidePad * 2).value) else null
+        val overview = neue.phone && neue.phoneCardSize == PhoneCardSize.OVERVIEW
+        val phoneCols = if (neue.phone && !overview) neue.phoneCardSize.columns((maxWidth - sidePad * 2).value) else null
         SideEffect { neue.phoneColumns = phoneCols }
         // The lens row stands still over the deck whatever the wheel does (kai, 1.0.18):
         // it is laid out once at the top, and the deck is fitted to what is below it.
@@ -458,7 +462,10 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // into their reading order on the bands' width before the deck is plain again.
         // The deck in pieces by the lens (GroupPieces): what width and height the gaps
         // between them take, declared to the fitter so the cards pay for them honestly.
-        val gapPx = with(density) { PIECE_GAP.toPx() } * neue.prefs.groupGap
+        val gapPx = with(density) {
+            val requested = PIECE_GAP.toPx() * neue.prefs.groupGap
+            if (overview) minOf(requested, 5.dp.toPx()) else requested
+        }
         // Fitted and Separate both stand a whole gap apart, the Shift-wheel's (1.0.40, kai:
         // "the current fitted doesn't have enough space between them").
         val bandGapX = gapPx
@@ -466,7 +473,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         // The pane less what is drawn over and between the sections whatever the cards: each
         // section's padding and rule, the other sections' names, the name tabs over the top
         // band — or a tall deck is chosen for room it will not have (1.0.38).
-        val chrome = sections.fold(0.dp) { sum, s -> sum + chromeOf(s, neue.phone) } + nameTab
+        val chrome = sections.fold(0.dp) { sum, s -> sum + chromeOf(s, neue.phone) } + if (overview) 0.dp else nameTab
         val liveBands = with(density) { mainBands(state, neue, phoneCols, (maxWidth - sidePad * 2).toPx(), (deckHeight - chrome).toPx(), bandGapX, bandGapY) }
         val keptBands = remember { arrayOfNulls<BandLayout>(1) }
         val bands = liveBands ?: keptBands[0]?.takeIf { !lensOn && crack > 0.01f && it.row.size == state.deck[DeckSection.MAIN].size }
@@ -525,13 +532,22 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     chromeHeight = chromeOf(section, neue.phone).toPx(),
                     extraWidth = fitted.spanX * gapX(section) * crack,
                     // A name line over each band (LAYOUT.md §5); one over a plain deck's pieces.
-                    extraHeight = fitted.spanY * gapY(section) * crack + nameLines(fitted, section, bands) * nameTab.toPx() * crack,
+                    extraHeight = fitted.spanY * gapY(section) * crack +
+                        if (overview) 0f else nameLines(fitted, section, bands) * nameTab.toPx() * crack,
                 )
             }
             // The extra and side decks carry no names or counts (1.0.41, kai: "players know
             // intuitively that the extra deck and side deck are what they are"): their room is the cards'.
             val labelled = sections.map { false }
-            if (phoneCols != null) {
+            if (overview) {
+                LabeledFit(
+                    LabelPlace.ROWS,
+                    DeckFitter.plan(
+                        requests, (maxWidth - sidePad * 2).toPx(),
+                        deckHeight.toPx() - sections.size, CARD_RATIO,
+                    ),
+                )
+            } else if (phoneCols != null) {
                 DeckLabels.stack(
                     availableWidth = (maxWidth - sidePad * 2).toPx() * z,
                     availableHeight = deckHeight.toPx(),
@@ -556,7 +572,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
         val loose = fitAt(zoom)
         sections.forEachIndexed { i, section ->
             val spent = pieces[i].spanX * gapX(section) * crack
-            val room = if (neue.phone) {
+            val room = if (phoneCols != null) {
                 PhoneDeck.gapRoom(loose.fit.contentWidth, cols(section), with(density) { PhoneDeck.ROW_DP.dp.toPx() })
             } else loose.fit.contentWidth * GAP_SHARE
             if ((neue.phone || section != DeckSection.MAIN) && spent > room) squeeze[section] = room / spent
@@ -644,6 +660,7 @@ private fun DeckBody(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, m
                     contentWidth = contentWidth,
                     gridLeft = gridLeft,
                     pieces = pieces[i],
+                    overview = overview,
                     gapPx = gapX(section),
                     gapYPx = gapY(section),
                     bandKeys = if (section == DeckSection.MAIN && bands != null) state.keying(section).keyOfCell else null,
@@ -829,7 +846,7 @@ private fun ArrangementSwitch(state: DeckBuilderState, neue: NeueState) {
     }
 }
 
-/** Keep all three sizes and the full section names legible on the narrowest toolbar. */
+/** Keep Overview, the three enlarged sizes and section names legible on the narrowest toolbar. */
 @Composable
 private fun PhoneViewMenu(neue: NeueState) {
     var at by remember { mutableStateOf(Offset.Zero) }
@@ -838,7 +855,8 @@ private fun PhoneViewMenu(neue: NeueState) {
             val foil = neue.prefs.foil != Foils.OFF
             neue.menu = MenuSpec(at, buildList {
                 for (size in PhoneCardSize.entries) {
-                    add(MenuEntry("${size.label} cards", chosen = size == neue.phoneCardSize) { neue.phoneCardSize = size })
+                    val title = if (size == PhoneCardSize.OVERVIEW) size.label else "${size.label} cards"
+                    add(MenuEntry(title, chosen = size == neue.phoneCardSize) { neue.phoneCardSize = size })
                 }
                 add(MenuEntry("Extra deck", chosen = neue.prefs.extraVisible, separatorBefore = true) {
                     neue.update { it.copy(extraVisible = !it.extraVisible) }
@@ -932,6 +950,7 @@ private fun DeckSectionPane(
     contentWidth: Dp,
     gridLeft: Dp,
     pieces: PieceLayout,
+    overview: Boolean,
     gapPx: Float,
     gapYPx: Float,
     /** Laid out in bands: each position's group and the Fitted order, for a drag to move sets by (1.0.39). */
@@ -963,7 +982,9 @@ private fun DeckSectionPane(
     val taps = rememberTapSurface(repeats = false, key = section)
     // How each finger's tap on the section was counted, in the trace the tablet's walk keeps (2026-12-08).
     taps.trace = { neue.noteAction("$section $it") }
-    val labelRoom = if (pieces.pieces > 1) with(density) { nameTab.toPx() } else 0f
+    // At decklist scale a name tab can cover the next row. Keep colour and outline,
+    // with the full names in the Groups tab and in each enlarged view.
+    val labelRoom = if (!overview && pieces.pieces > 1) with(density) { nameTab.toPx() } else 0f
     val placer = PiecePlacer(fit.columns, fit.cardWidth, fit.cardHeight, gapPx, pieces, crack, rolePieces, zenGapPx, zenAbove, labelRoom, gapY = gapYPx)
     // Room for every group's name twice over: zen measures them on every frame it floats.
     val measurer = rememberTextMeasurer(cacheSize = 48)
@@ -1162,10 +1183,10 @@ private fun DeckSectionPane(
                             at = { restPlaces[it] },
                             cardWidth = fit.cardWidth,
                             cardHeight = fit.cardHeight,
-                            frame = FRAME.toPx(),
+                            frame = if (overview) 2.dp.toPx() else FRAME.toPx(),
                             colorOf = { id -> keying.keyById(id)?.let { GroupMarkers.paint(it.paint, c.ink) } ?: c.ink },
                             alphaOf = { id -> crack * fade * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },
-                            labels = Labels(measurer, tabStyle, nameTab.toPx()) { id -> keying.keyById(id)?.label.orEmpty() },
+                            labels = if (overview) null else Labels(measurer, tabStyle, nameTab.toPx()) { id -> keying.keyById(id)?.label.orEmpty() },
                         )
                     }
                 }

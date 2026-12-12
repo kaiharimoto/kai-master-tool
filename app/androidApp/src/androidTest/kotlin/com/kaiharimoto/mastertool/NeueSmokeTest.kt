@@ -14,8 +14,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import com.kaiharimoto.mastertool.core.data.PoolRecord
+import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.deck.Lens
 import com.kaiharimoto.mastertool.core.present.Element
 import com.kaiharimoto.mastertool.core.present.Para
@@ -796,18 +799,20 @@ class NeueSmokeTest {
         val app = ApplicationProvider.getApplicationContext<MasterToolApplication>()
         skipStart(app)
         org.junit.Assume.assumeTrue("a tablet: see aFingerFindsRoomAndWaysOut", isPhone(app))
+        // Ten duplicate copies, sixty different faces. The four-card gallery of the old
+        // fixture never scrolled and therefore never exercised paused grid precomposition.
+        val ids = List(60) { CardId(90_001_000 + it) }
         val deck = Deck(
-            main = List(40) { CardId(listOf(14558127, 23434538, 27204311, 81497285)[it % 4]) },
-            extra = emptyList(),
-            side = emptyList(),
+            main = ids.take(30) + ids.take(10),
+            extra = ids.subList(30, 45),
+            side = ids.takeLast(15),
         )
         runBlocking { app.deckRepository.save("phone-deck", "Phone deck", deck, null) }
-        seedPool(app, listOf(14558127, 23434538, 27204311, 81497285))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.executeShellCommand("settings put global hide_error_dialogs 1").close()
-
-        launchByClock(app).let { _ ->
-          try {
+        val releasePool = seedPhonePool(app, deck)
+        try {
+            launchByClock(app)
             fun <T> on(read: (MainActivity) -> T): T = onNeue(app, read)
             fun until(tries: Int = 40, cond: () -> Boolean): Boolean {
                 repeat(tries) {
@@ -893,8 +898,38 @@ class NeueSmokeTest {
             val (w, h) = screenDp()
             fun cardCenter(index: Int): Pair<Float, Float> = on { a ->
                 val d = a.resources.displayMetrics.density
-                val rect = checkNotNull(a.neue!!.drag.boxOf(com.kaiharimoto.mastertool.core.model.DeckSection.MAIN, index))
+                val rect = checkNotNull(a.neue!!.drag.boxOf(DeckSection.MAIN, index))
                 rect.center.x / d to rect.center.y / d
+            }
+            // On first opening, even the last Side card must be above the pool dock.
+            // boxOf is the unclipped rectangle used for hit testing, in window pixels.
+            val density = app.resources.displayMetrics.density
+            val screen = android.graphics.Rect(0, 0, (w * density).toInt(), (h * density).toInt())
+            fun find(label: String): android.graphics.Rect? {
+                val root = instrumentation.uiAutomation.rootInActiveWindow ?: return null
+                val queue = ArrayDeque(listOf(root))
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    val text = (node.text ?: node.contentDescription)?.toString().orEmpty()
+                    if (text.equals(label, ignoreCase = true)) return android.graphics.Rect().also(node::getBoundsInScreen)
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                }
+                return null
+            }
+            answerSystemDialogs()
+            var split: android.graphics.Rect? = null
+            assertTrue("The phone builder dock never appeared", until { split = find("Split"); split != null })
+            val dockTop = split!!.top
+            for (section in DeckSection.entries) {
+                val boxes = on { a -> deck[section].indices.map { a.neue!!.drag.boxOf(section, it) } }
+                for ((i, rect) in boxes.withIndex()) {
+                    val box = checkNotNull(rect) { "Missing $section card $i" }
+                    assertTrue(
+                        "$section card $i at $box outside the visible deck above $dockTop",
+                        box.width > 0f && box.height > 0f && box.left >= -1 && box.right <= screen.width() + 1 &&
+                            box.top >= top * density - 1 && box.bottom <= dockTop + 1,
+                    )
+                }
             }
             val (deckX, deckY) = cardCenter(1)
             val before = mainCount()
@@ -951,19 +986,6 @@ class NeueSmokeTest {
             on { it.neue!!.updates.offer(it.neue!!.updates.sample()) }
             Thread.sleep(1500)
             shoot("04-update.png")
-            val density = app.resources.displayMetrics.density
-            val screen = android.graphics.Rect(0, 0, (w * density).toInt(), (h * density).toInt())
-            fun find(label: String): android.graphics.Rect? {
-                val root = instrumentation.uiAutomation.rootInActiveWindow ?: return null
-                val queue = ArrayDeque(listOf(root))
-                while (queue.isNotEmpty()) {
-                    val node = queue.removeFirst()
-                    val text = (node.text ?: node.contentDescription)?.toString().orEmpty()
-                    if (text.equals(label, ignoreCase = true)) return android.graphics.Rect().also(node::getBoundsInScreen)
-                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
-                }
-                return null
-            }
             var download: android.graphics.Rect? = null
             until(50) { download = find("Download"); download != null }
             assertNotNull("the update dialog has no Download a finger can find", download)
@@ -1016,6 +1038,7 @@ class NeueSmokeTest {
             on { it.neue!!.neue.update(persist = false) { p -> p.copy(look = beforeLook) } }
 
             // Launch the shortcut intent against the existing task, then leave through Android Back.
+            val beforeCompanion = on { it.neue!!.builder.deck }
             app.startActivity(android.content.Intent(app, MainActivity::class.java)
                 .setAction(com.kaiharimoto.neue.companion.OPEN_COMPANION)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1028,7 +1051,37 @@ class NeueSmokeTest {
                 tap(target!!.exactCenterX() / density, target!!.exactCenterY() / density)
             }
             press("Cards")
+            assertTrue("The gallery did not deduplicate all three sections", until(60) { find("In this deck · ${ids.size}") != null })
             shoot("10-cards.png")
+            // Use touch swipes rather than jumping to a list position: Android's lazy-grid
+            // prefetch can pause a card partway through composing its face (1.5.3).
+            val device = UiDevice.getInstance(instrumentation)
+            val last = "Card ${deck.side.last().value}"
+            assertNull("The last Side card should start off screen", find(last))
+            fun swipeCards(up: Boolean) {
+                answerSystemDialogs()
+                val x = screen.centerX()
+                val high = screen.height() * 35 / 100
+                val low = screen.height() * 80 / 100
+                assertTrue("Could not swipe the card gallery", device.swipe(x, if (up) low else high, x, if (up) high else low, 28))
+                Thread.sleep(500)
+            }
+            swipeCards(true)
+            swipeCards(true)
+            swipeCards(false)
+            for (attempt in 1..16) {
+                if (find(last)?.let { it.centerY() < screen.height() - bottom * density } == true) break
+                swipeCards(true)
+            }
+            assertTrue("The last Side card never scrolled into view", until { find(last) != null })
+            shoot("10b-cards-scrolled.png")
+            press(last)
+            assertTrue("The card did not open on its cached face", until { find("English text") != null })
+            shoot("10c-face.png")
+            press("English text")
+            assertTrue("The viewer opened the wrong card", until { find(last) != null && find("Card") != null })
+            back()
+            assertTrue("Back did not restore the scrolled gallery", until { find("Deck") != null && find(last) != null })
             back()
             assertTrue("Back skipped the match", on { it.neue!!.neue.companionOpen })
             press("Standby")
@@ -1036,7 +1089,7 @@ class NeueSmokeTest {
             back()
             back()
             assertTrue("Companion did not close", until { !on { it.neue!!.neue.companionOpen } })
-            assertEquals("Companion changed the deck", before, mainCount())
+            assertEquals("Companion changed the deck", beforeCompanion, on { it.neue!!.builder.deck })
 
             // Turned: Landscape asks the screen to lie down, and Neue lays itself out for it.
             on { it.neue!!.neue.update { p -> p.copy(orientation = "landscape") } }
@@ -1053,9 +1106,12 @@ class NeueSmokeTest {
             )
 
             assertFalse("the activity recorded a crash", File(app.filesDir, "last-crash.txt").exists())
-          } finally {
-            readActivity { it.finish() }
-          }
+        } finally {
+            try {
+                readActivity { it.finish() }
+            } finally {
+                releasePool()
+            }
         }
     }
 
@@ -1288,14 +1344,68 @@ private fun skipStart(app: MasterToolApplication) = runBlocking {
     app.preferencesRepository.saveNeue(prefs.copy(start = com.kaiharimoto.mastertool.core.start.StartPrefs(seen = "999.0.0")))
 }
 
-/** Plain effect monsters under [ids], written into the card pool the way a sync writes them. */
-private fun seedPool(app: MasterToolApplication, ids: List<Int>) {
-    val database = com.kaiharimoto.mastertool.core.data.DatabaseFactory.create(AndroidDatabaseDriverFactory(app))
+/** The phone walk exercises Coil's local image path without depending on a card service. */
+private fun seedPhonePool(app: MasterToolApplication, deck: Deck): () -> Unit {
+    val ids = (deck.main + deck.extra + deck.side).distinct().map { it.value }
+    val dir = File(app.filesDir, "card-art-hd").apply { mkdirs() }
+    val driver = AndroidDatabaseDriverFactory(app).create()
+    val database = MasterToolDatabase(driver)
+    val previous = database.cardQueries.selectSyncState().executeAsOneOrNull()
+    val previousRecord = database.preferenceQueries.selectByKey(PoolRecord.KEY).executeAsOneOrNull()
+    val originalIds = database.cardQueries.selectAll().executeAsList().map { it.id.toInt() }.toSet()
+    val added = ids.filterNot { it in originalIds }
+    val pictures = ids.map { File(dir, "$it.jpg") }.filterNot { it.exists() }
+    val image = Bitmap.createBitmap(236, 344, Bitmap.Config.ARGB_8888)
+    try {
+        val canvas = android.graphics.Canvas(image)
+        val pen = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 18f }
+        pictures.forEachIndexed { i, file ->
+            image.eraseColor(android.graphics.Color.rgb(236, 218, 193))
+            pen.color = android.graphics.Color.HSVToColor(floatArrayOf(i * 137.5f % 360f, 0.65f, 0.65f))
+            canvas.drawRect(12f, 40f, 224f, 252f, pen)
+            pen.color = android.graphics.Color.BLACK
+            canvas.drawText("Card ${file.nameWithoutExtension}", 12f, 27f, pen)
+            canvas.drawText("Draw one card.", 12f, 282f, pen)
+            file.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+        }
+    } finally {
+        image.recycle()
+    }
+    seedPool(app, added, database, deck.extra.toSet())
+    // Mark the fixture as fresh so startup cannot replace the catalogue during the scroll.
+    database.cardQueries.upsertSyncState(System.currentTimeMillis(), database.cardQueries.countAll().executeAsOne())
+    database.preferenceQueries.upsert(PoolRecord.KEY, """{"misc":true}""")
+    return {
+        try {
+            database.transaction {
+                for (id in added) driver.execute(null, "DELETE FROM cardEntity WHERE id = ?", 1) { bindLong(0, id.toLong()) }
+                if (previous != null) database.cardQueries.upsertSyncState(previous.lastSyncEpochMs, previous.cardCount)
+                else driver.execute(null, "DELETE FROM cardSyncState WHERE id = 1", 0)
+                if (previousRecord != null) database.preferenceQueries.upsert(PoolRecord.KEY, previousRecord)
+                else database.preferenceQueries.deleteByKey(PoolRecord.KEY)
+            }
+        } finally {
+            driver.close()
+            pictures.forEach { it.delete() }
+        }
+    }
+}
+
+/** Plain monsters under [ids], written into the card pool the way a sync writes them. */
+private fun seedPool(
+    app: MasterToolApplication,
+    ids: List<Int>,
+    database: MasterToolDatabase = com.kaiharimoto.mastertool.core.data.DatabaseFactory.create(AndroidDatabaseDriverFactory(app)),
+    extra: Set<CardId> = emptySet(),
+) {
     database.transaction {
         ids.forEach { id ->
+            val fusion = CardId(id) in extra
             database.cardQueries.insert(
-                id = id.toLong(), name = "Card $id", type = "Effect Monster", frameType = "effect",
-                description = "", race = "Spellcaster", attribute = "DARK", atk = 0L, def = 0L, level = 4L,
+                id = id.toLong(), name = "Card $id", type = if (fusion) "Fusion Monster" else "Effect Monster",
+                frameType = if (fusion) "fusion" else "effect",
+                description = if (extra.isEmpty()) "" else "Draw one card.",
+                race = "Spellcaster", attribute = "DARK", atk = 0L, def = 0L, level = 4L,
                 linkValue = null, linkMarkers = "", pendulumScale = null, archetype = null,
                 imageUrl = null, imageUrlSmall = null, tcgBanStatus = "UNLIMITED", ocgBanStatus = "UNLIMITED",
                 alternateIds = "$id",

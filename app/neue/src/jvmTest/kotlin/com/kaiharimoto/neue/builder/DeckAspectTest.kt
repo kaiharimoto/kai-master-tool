@@ -57,13 +57,16 @@ class DeckAspectTest {
         side = List(15) { CardId(mainIds[(it + 2) % mainIds.size]) },
     )
 
-    private fun cardsAt(width: Int, height: Int, density: Float = 1f, groups: String? = null, phone: Boolean = false) {
+    private fun cardsAt(
+        width: Int, height: Int, density: Float = 1f, groups: String? = null,
+        phone: Boolean = false, enlarged: Boolean = false, mainCount: Int = 40,
+    ) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             runSkikoComposeUiTest(Size(width.toFloat(), height.toFloat()), Density(density)) {
                 mainClock.autoAdvance = false
                 val h = TestHolders.make(scope)
-                h.builder.setCards(deck())
+                h.builder.setCards(deck().copy(main = List(mainCount) { CardId(mainIds[it % mainIds.size]) }))
                 if (groups != null) {
                     h.builder.updateGroups {
                         DeckGroups(
@@ -78,6 +81,8 @@ class DeckAspectTest {
                     h.neue.formOverride = FormFactor.PHONE
                     h.neue.form = FormFactor.PHONE
                     h.neue.posture = Posture.TALL
+                    h.neue.touchOverride = true
+                    if (enlarged) h.neue.update(persist = false) { it.copy(phoneOverview = false) }
                 }
                 setContent {
                     NuTheme(NuLook.LIGHT) {
@@ -90,7 +95,7 @@ class DeckAspectTest {
                 val cards = onAllNodesMatching()
                     .fetchSemanticsNodes()
                     .map {
-                        // Phone rows scroll. Measure each actual node before the viewport clips offscreen rows.
+                        // Inspect the real layout bounds to catch a card hanging out of the viewport.
                         val bounds = if (phone) {
                             Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat()))
                         } else it.boundsInRoot
@@ -100,7 +105,7 @@ class DeckAspectTest {
                     // A card's name is said by its cursor and again by what it wraps, on one box: each card once.
                     .distinctBy { (_, box) -> box }
                 val where = "${width}x$height at $density${groups?.let { ", groups $it" } ?: ""}${if (phone) ", a phone" else ""}"
-                assertEquals(70, cards.size, "every card of the deck drawn ($where)")
+                assertEquals(mainCount + 30, cards.size, "every card of the deck drawn ($where)")
                 cards.forEach { (name, box) ->
                     // The slots round each edge to the pixel, so a card may be a pixel off either way.
                     val tolerance = 1.5f / box.height + 1.5f * box.width / (box.height * box.height)
@@ -109,7 +114,8 @@ class DeckAspectTest {
                         "$name drawn ${box.width} × ${box.height}, not a card's shape ($where)",
                     )
                     if (phone) {
-                        assertTrue(box.width >= 48f * density - 1, "$name too narrow to touch ($where)")
+                        if (enlarged) assertTrue(box.width >= 48f * density - 1, "$name too narrow to touch ($where)")
+                        else assertTrue(box.top >= root.top && box.bottom <= root.bottom, "$name outside the overview $box ($where)")
                         assertTrue(box.left >= root.left && box.right <= root.right, "$name too wide for the phone ($where)")
                     } else {
                         val foot = root.bottom - PaneBudget.FOOT / 2f * density
@@ -117,9 +123,9 @@ class DeckAspectTest {
                     }
                 }
                 val boxes = cards.map { it.second }
-                if (phone) {
+                if (enlarged) {
                     assertTrue(boxes.any { it.top in root.top..root.bottom })
-                    assertTrue(boxes.any { it.top > root.bottom }, "a full deck should scroll at phone width ($where)")
+                    assertTrue(boxes.any { it.top > root.bottom }, "an enlarged deck scrolls ($where)")
                 }
                 boxes.forEachIndexed { i, a ->
                     boxes.drop(i + 1).forEach { b ->
@@ -156,8 +162,17 @@ class DeckAspectTest {
     fun theDeckAsIs() = cardsAt(1060, 1000, groups = "AS_IS")
 
     @Test
-    fun aPhonesDeck() = cardsAt(1080, 2400, density = 2.625f, phone = true)
+    fun aPhonesDeck() = cardsAt(1080, 884, density = 2.625f, phone = true)
 
     @Test
-    fun aNarrowGroupedPhone() = cardsAt(720, 1280, density = 2f, phone = true, groups = "FITTED")
+    fun aNarrowGroupedPhone() = cardsAt(720, 524, density = 2f, phone = true, groups = "FITTED")
+
+    @Test
+    fun theOverviewIncludesSideWithSeparateGroups() = cardsAt(720, 524, density = 2f, phone = true, groups = "SEPARATE")
+
+    @Test
+    fun theOverviewIncludesSideWithSixtyMainCards() = cardsAt(720, 524, density = 2f, phone = true, groups = "AS_IS", mainCount = 60)
+
+    @Test
+    fun aPhoneCanStillEnlargeTheCards() = cardsAt(720, 1280, density = 2f, phone = true, groups = "FITTED", enlarged = true)
 }

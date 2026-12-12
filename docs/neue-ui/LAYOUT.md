@@ -188,10 +188,12 @@ Today's builder at 1920 × 1080 measures 82 (the slice-2 shot: 80), and 33 at 13
 
 Board 09, with layout 2's column as the dock's tabs:
 - **The bar**: `lab`, `Undo  Redo  More`.
-- The **deck row** holds Groups, View, the counts that fit and the arrangement menu. View offers Compact,
-  Standard and Large cards, plus Extra deck, Side deck and Foil. Pinching changes one size on release.
-- The deck uses 16 dp margins. Standard at 412 dp fits five cards of 76 dp before group gaps. Main, Extra and
-  Side use the same column count and scroll together. Group gaps shrink to leave a 48 dp touch target.
+- The **deck row** holds Groups, View, the counts that fit and the arrangement menu. **Overview** opens by
+  default. Fit Main, Extra and Side together above the pool, including in grouped layouts. The plain deck
+  uses ten Main cards and fifteen Extra or Side cards per row. Show groups with slim colour outlines.
+- **View** also offers Compact, Standard and Large cards, plus Extra deck, Side deck and Foil. Pinching changes
+  one size on release. The deck uses 16 dp margins. At the three enlarged sizes all sections share a column
+  count and scroll together. Group gaps give way to keep a 48 dp touch target. Pool cards stay touch sized.
 - **Deck**, **Split** and **Pool** select the dock height. The selector also drags. Split leaves room for a
   row of results when height permits. Search temporarily takes the whole screen.
   - Cards shows the pool. Groups opens the group editor while groups are on.

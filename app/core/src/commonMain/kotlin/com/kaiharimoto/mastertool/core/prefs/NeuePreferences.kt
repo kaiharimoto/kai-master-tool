@@ -543,6 +543,8 @@ data class NeuePreferences(
     val phoneDockStop: String = DEFAULT_DOCK_STOP,
     /** Device-local phone grid. Desktop zoom never sets the finger target size. */
     val phoneCardSize: String = "STANDARD",
+    /** The previous app saved STANDARD even on untouched phones. Retain explicit Compact or Large choices. */
+    val phoneOverview: Boolean = phoneCardSize == "STANDARD",
     /**
      * The foil follows the phone's tilt (kai, v1.3.6): the light on every card moves as
      * the phone is turned, read off gravity (`TiltFilter`). On unless turned off; only

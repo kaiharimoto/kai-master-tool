@@ -1,5 +1,14 @@
 # Working on the phone
 
+## Deck building
+
+The default **Overview** fits Main, Extra and Side together. **Deck** gives the deck more room. **Split** keeps
+the pool below it. **Pool** fills the screen with search results. The dock can also be dragged between stops.
+
+For precise placement, spread two fingers over the deck or choose **View › Compact cards**, **Standard cards**
+or **Large cards**. Use **View › Overview** or pinch back down to see the full deck. The phone remembers the
+choice locally. Turning groups on keeps the colour outlines in Overview. Open **Groups** for names and details.
+
 ## Duel Companion
 
 Open **More › Duel Companion**. On Android, open **More › Add shortcut** inside Companion and confirm with the launcher. If the launcher supports pinned shortcuts, drag it into a folder like any other shortcut. A shortcut opens the same activity and keeps the current match.

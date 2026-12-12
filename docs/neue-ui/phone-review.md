@@ -2,10 +2,14 @@
 
 ## Card size and navigation
 
-The old portrait layout squeezed ten Main cards and fifteen Extra or Side cards across the screen. The same
-desktop zoom value could shrink those rows further. Phone sizing now uses the available width and an independent
-size choice. At 360 dp, the 328 dp between margins fits five Compact, four Standard or three Large cards.
-The pool also caps a saved desktop column count at the selected phone size.
+The phone opens in Overview. Fit every enabled section together in the space above the dock. Use ten Main
+cards per row and fifteen per row in Extra and Side. Fitted and Separate may choose a different Main width.
+Keep the group colours, with the names in Groups and the enlarged views. Split gives the deck at least 55%
+of the space between the bars. This keeps the full deck visible when a search header needs several lines.
+
+View offers three enlarged grids for precise editing. At 360 dp the 328 dp between margins fit five Compact,
+four Standard or three Large cards. Desktop zoom is independent. Overview uses the Compact limit for the pool
+so that the results stay large enough for a finger.
 
 The old dock offered an empty drag strip. Its 48 dp selector now names each stop. The Cards and Details tabs
 also have full-height touch targets. View keeps the size choices and section names together on narrow phones.
@@ -22,8 +26,9 @@ screens an oversized group can use separate rows. A deck change during the carry
 
 ## Regression checks
 
-- Open a full deck at 320, 360, 390 and 412 dp. Check the three sizes, a pinch in each direction, the return to
-  a scrolled section and all three dock stops. Reopen the deck and check the selected size.
+- Open a full deck at 320, 360, 390 and 412 dp. Check all 70 cards in Split and Deck with groups on and off.
+  Repeat with 60 Main cards. Check the three enlarged sizes, a pinch in each direction, the return to a scrolled
+  section and all three dock stops. Reopen the deck and check the selected size.
 - On a phone and desktop, drag slowly past a card in each arrangement. Hold over the edge and reverse direction.
   Check the marker, destination words and released order. Undo once.
 - Drag across a triple, a vertical pair, a different group and the gap after it. The refusal must survive the gap.

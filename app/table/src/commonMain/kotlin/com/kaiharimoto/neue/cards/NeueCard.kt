@@ -1,7 +1,9 @@
 package com.kaiharimoto.neue.cards
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -258,11 +260,13 @@ private fun NeueCardFace(
     // family's base duration: light moving, never the card.
     // The frame round the artwork moves with the card's template, so the foil lands on it.
     val artFrame = remember(card.frameType) { ArtFrame.of(card.frameType) }
-    // Animated in a scope of its own (1.0.92), so a pointer moving over the card recomposes
-    // that and not the whole card; the light is read in the draw below.
-    val animated = remember { Animated() }
-    FollowLight(feelState, animated)
-    val light by animated.light!!
+    // Lazy grids can pause a child composition during prefetch. Own both animation values
+    // here so a card can always draw, even before its pointer effect runs. Thumbnails need none.
+    val light = if (foil == Foils.HOLO) {
+        val value = remember { Animatable(Offset.Zero, Offset.VectorConverter, label = "light") }
+        FollowLight(feelState, value)
+        value
+    } else null
     // A finger's art chip (touch swarm, rec 7): it comes only once the selection has
     // stood past a double-tap, so the second tap lands on the card, and only on a
     // card wide enough for the chip not to be most of what the finger aims at.
@@ -284,17 +288,17 @@ private fun NeueCardFace(
     val tilt = LocalTilt.current
     // The selected card stands up out of the page (1.0.41, kai: "it's a bit hard to tell
     // which card is being selected"): a little larger than its neighbours, and framed.
-    // Animated in its own scope too, and read in the layer: only its leaving and reaching
-    // zero recomposes the card (whether the card needs a layer at all).
-    FollowRaise(selected, animated)
-    val raiseState = animated.raise!!
+    // Read in the layer. Only leaving and reaching zero changes whether a layer is needed.
+    val raiseState = animateFloatAsState(
+        if (selected) SELECT_RAISE else 0f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "raise",
+    )
     val raised by remember(raiseState) { derivedStateOf { raiseState.value != 0f } }
     // How the card leans, read in the layer and the draw: through one derived value per card
     // (1.0.92), so the deck's lean moving elsewhere redraws only the cards whose pose it changes.
     val currentMotion = rememberUpdatedState(motion)
     val leanPose = remember { derivedStateOf { currentMotion.value?.invoke() } }
     // The foil's path and brushes, kept between draws for this card's size and frame.
-    val holo = remember { HoloCache() }
+    val holo = if (foil == Foils.OFF) null else remember { HoloCache() }
 
     Box(
         modifier
@@ -367,14 +371,14 @@ private fun NeueCardFace(
                 .fillMaxSize()
                 .drawWithContent {
                     drawContent()
-                    if (art == ArtState.READY || original == ArtState.READY) {
+                    if (holo != null && (art == ArtState.READY || original == ArtState.READY)) {
                         // The pointer's own light on this card, plus the lean it shares with its
                         // neighbours — so a card beside the pointer catches light as it turns.
                         val lean = leanPose.value?.light(DeskLean.MAX_DEGREES)
                         val tipped = if (feel == null) tilt?.value else null
                         val own = when {
                             tipped != null -> Offset(tipped.x, tipped.y)
-                            foil == Foils.HOLO -> light
+                            light != null -> light.value
                             else -> feel
                         }
                         val lit = when {
@@ -530,25 +534,16 @@ private fun NeueCardFace(
     }
 }
 
-/** A card's two animations, each set by the small composable that runs it ([FollowLight], [FollowRaise]). */
-private class Animated {
-    var light: State<Offset>? = null
-    var raise: State<Float>? = null
-}
-
 /**
  * The light following the pointer over the card ([feel]), settling back when it leaves, over the
  * family's base duration. A scope of its own, so each move recomposes this and nothing else.
  */
 @Composable
-private fun FollowLight(feel: State<Offset?>, into: Animated) {
-    into.light = animateOffsetAsState(feel.value ?: Offset.Zero, tween(NuMotion.BASE, easing = NuMotion.ease), label = "light")
-}
-
-/** The selected card standing up out of the page, as it rises and settles: a scope of its own. */
-@Composable
-private fun FollowRaise(selected: Boolean, into: Animated) {
-    into.raise = animateFloatAsState(if (selected) SELECT_RAISE else 0f, tween(NuMotion.BASE, easing = NuMotion.ease), label = "raise")
+private fun FollowLight(feel: State<Offset?>, light: Animatable<Offset, AnimationVector2D>) {
+    val target = feel.value ?: Offset.Zero
+    LaunchedEffect(target) {
+        if (light.value != target) light.animateTo(target, tween(NuMotion.BASE, easing = NuMotion.ease))
+    }
 }
 
 /** The memory-cache keys of the decodes a card last showed: the placeholders for its next, sharper ones. */

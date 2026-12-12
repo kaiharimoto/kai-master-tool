@@ -303,18 +303,13 @@ and the app could not update itself. kai's four choices are what follows.
   full screen, theme, gestures, check for updates). The pages are `TabBar`, tabs (Shootout joined them in 1.1.2, seven with Settings, their words at 9 sp)
   along the bottom, hidden while the soft keyboard is up; lying down they are a
   strip down the left, where the height is the deck's.
-- **The builder upright** (`builder/TallBuilder.kt`): the deck on top, the pool docked
-  along the bottom (`PoolDock`: PEEK is the grabber and the pool's header, measured;
-  HALF keeps 200 dp of deck; FULL is the screen). Typing is FULL; letting go of the
-  field never drops below HALF (`PoolDock.afterTyping`); the stop is
-  `NeuePreferences.phoneDockStop`; a drag or a flick on the grabber chooses one, a
-  tap steps it. `imePadding` is outside the dock's height, so the keyboard lifts the
-  dock rather than eating its field. The deck is fitted width first and scrolls
-  (`DeckLabels.stack` over `DeckFitter.stack`), every section `DeckFitter.phoneColumns`
-  across — five on a 412 dp phone, each card at least 72 dp — and `NeueState.phoneColumns`
-  keeps the arrow keys' grid the same. The lens tabs are one **Lens ▾** button.
-  While the groups are out the dock has two tabs, **Cards** and **Groups**
-  (`PhonePool`); the Groups panel is never beside the deck on a phone.
+- **The builder upright** (`builder/TallBuilder.kt`) opens in Overview. `DeckFitter.plan` fits all visible
+  sections above the dock. Group outlines identify the blocks. The three enlarged sizes in View use
+  `DeckLabels.stack` and scroll. Both `phoneOverview` and the last enlarged `phoneCardSize` are device-local.
+  When upgrading from 1.5.3 the saved Standard default opens in Overview. Compact and Large stay selected.
+- **The dock** in `NeuePreferences.phoneDockStop` has three positions. Deck (PEEK) leaves just the selector,
+  Split (HALF) keeps at least 55% of the space for Overview and Pool (FULL) shows the pool. Typing temporarily
+  opens Pool. The Cards, Groups and Details tabs live inside the dock.
 - **No inspector on a phone**: a finger's tap opens the card large
   (`NeueState.viewSoon`) once `DeskTouch.PHONE_VIEW_MS` has passed without a second
   tap, so a double-tap still adds or removes. The viewer stacks the art over the
@@ -333,11 +328,8 @@ and the app could not update itself. kai's four choices are what follows.
 
 **1.3.6, kai's three:**
 
-- **Upright, the deck is the decklist's 10×4** — the desk's rows (`columnsOf`, ten and
-  fifteen) fitted to the phone's width by `DeckLabels.place`, the whole deck on screen
-  with no scroll. `naturalDeckHeight` sums it the way `DeckBody` fits it, and the dock
-  is told (`DockMetrics.deck`): at HALF the pool has everything under the deck, where
-  it had half the window. Lying down the deck keeps `phoneColumns` and scrolls.
+- **The plain decklist** uses a 10×4 Main layout for 40 cards. Extra and Side each use one row of fifteen.
+  The current Overview fits the deck to both dimensions and honours each section's visibility switch.
 - **The foil follows the phone** (`NeuePreferences.foilTilt`, on). `TiltFilter` (core)
   turns gravity — `TYPE_GRAVITY`, else the accelerometer; no permission, no drift —
   into the screen's tilt about a rest that follows the hand over 2.5 s, so held still
@@ -4957,8 +4949,11 @@ size, loops that sleep — but a few patterns repeated over every card or every 
   card unskippable. `cursor`/`cursorPointer` (`CursorNode`) and `onPointer` are nodes; the cursor hook keeps its bounds
   out of composition (`target()` puts the live box in).
 - **Read what moves where it is used**: a pointer, a drag, an animation, a z-order — in `offset {}`, `layout {}`,
-  `graphicsLayer {}` or the draw, not the body (`CarriedCard`, `zIndexAsPlaced`, `FollowLight`/`FollowRaise`, the duel's
+  `graphicsLayer {}` or the draw, not the body (`CarriedCard`, `zIndexAsPlaced`, `FollowLight`, the duel's
   `CarriedCard`, `FocusRing`, `SpotlightDim`). Deck cards are `key`ed by copy.
+- **Lazy grid prefetch can pause any child composable.** Keep animation state in the card that draws it. Never rely
+  on a child having assigned that state before the parent reads it. The card prefetch test deliberately pauses
+  composition of a thumbnail, a holographic card and a selected card before their first measurement.
 - **Each card's lean is one derived value**, so the bump moving elsewhere redraws only the cards it changes; a lean under
   `DeskLean.FLAT_DEGREES` (0.05°) is flat, keeping far cards off the perspective path.
 - **The foil keeps its work**: `HoloCache` (the path per size and frame), `BrushMemo` (the desk's shader reused while its

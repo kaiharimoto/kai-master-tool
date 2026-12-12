@@ -7,6 +7,21 @@ import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class NeuePreferencesTest {
+    @Test
+    fun aSavedDefaultOpensOnOverviewButAnEnlargementCanBeChosenAgain() {
+        val codec = kotlinx.serialization.json.Json { encodeDefaults = true }
+        fun read(text: String) = codec.decodeFromString(NeuePreferences.serializer(), text).sanitised()
+        assertTrue(NeuePreferences.DEFAULT.phoneOverview)
+        assertTrue(read("{}").phoneOverview)
+        val upgraded = read("""{"phoneCardSize":"STANDARD"}""")
+        assertTrue(upgraded.phoneOverview)
+        for (choice in listOf("LARGE", "COMPACT")) {
+            assertFalse(read("""{"phoneCardSize":"$choice"}""").phoneOverview)
+        }
+        val chosen = upgraded.copy(phoneOverview = false)
+        assertFalse(read(codec.encodeToString(NeuePreferences.serializer(), chosen)).phoneOverview)
+    }
+
 
     @Test
     fun defaultsAreAlreadySanitised() {

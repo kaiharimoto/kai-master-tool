@@ -72,7 +72,8 @@ object AiSettings {
         "activeList" to "The list a card goes onto with L, by id.",
         "orientation" to "Which way a phone's or tablet's screen may turn: portrait, landscape or auto; null is the device's default.",
         "phoneDockStop" to "Where the phone's pool dock rests: PEEK, HALF or FULL.",
-        "phoneCardSize" to "Card size in the portrait phone builder and pool on this device. Choose STANDARD, LARGE or COMPACT.",
+        "phoneOverview" to "Fit the full deck on screen on this phone. Turn off to use the last enlarged size.",
+        "phoneCardSize" to "Select a scrolling phone grid and its pool size. Choose STANDARD, LARGE or COMPACT. Turn on phoneOverview to fit the entire deck.",
         "ai.enabled" to "The assistant is on. Off hides every trace of it (and ends this conversation).",
         "ai.name" to "The assistant's name.",
         "ai.active" to "The connection in use, by id (see ai.connections in get_settings).",
@@ -212,6 +213,7 @@ object AiSettings {
             root[key] = coerced
         }
         val next = json.decodeFromJsonElement(NeuePreferences.serializer(), JsonObject(root)).sanitised()
+        if (key == "phoneCardSize") return@runCatching next.copy(phoneOverview = false)
         // Material is written with the theme Dark, as Settings writes it, so a build from before it reads its nearest flat look.
         if (key == "look" && next.look == NeuePreferences.LOOK_MATERIAL) next.copy(theme = NeueTheme.INK) else next
     }.recoverCatching { e ->

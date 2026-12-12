@@ -58,7 +58,7 @@ object SyncedPrefs {
         "scale", "poolVisible", "inspectorVisible", "poolWidth", "inspectorWidth", "poolColumns", "filtersOpen",
         "sound", "railPinned", "hdArt", "lensKeys", "groupsPanel", "inspectorFolded", "window", "extraSideVisible",
         "extraVisible", "sideVisible", "deckZoom", "groupGap", "touchIntroSeen", "poolList", "textScale",
-        "orientation", "phoneDockStop", "phoneCardSize", "foilTilt", "sync", "start", "world", "record", "lounge", "mapperTrain",
+        "orientation", "phoneDockStop", "phoneCardSize", "phoneOverview", "foilTilt", "sync", "start", "world", "record", "lounge", "mapperTrain",
         // Claude at your desk (Phase K): opening this computer to Claude is this device's decision, never synced.
         "operator",
         // What draws the window (docs/PERFORMANCE.md §1): this computer's graphics card, never another's.
