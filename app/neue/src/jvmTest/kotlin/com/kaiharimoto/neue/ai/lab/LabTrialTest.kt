@@ -232,7 +232,7 @@ class LabTrialTest {
         val baseline = firsts[0]
         assertEquals(shippedSystem, baseline.system)
         assertEquals(shippedTools.map { it.name }, baseline.tools.map { it.name })
-        assertTrue("Write the reader's guide for “Lab deck”" in baseline.history.single().text)
+        assertTrue("Write the player's guide for “Lab deck”" in baseline.history.single().text)
         // The variant's: the skill written in, seven tools, nothing else of the prompt moved.
         val scoped = firsts[1]
         assertEquals(listOf("reader_guide", "memory_read", "memory", "get_deck", "card_info", "hand_odds", "calculate").sorted(), scoped.tools.map { it.name }.sorted())

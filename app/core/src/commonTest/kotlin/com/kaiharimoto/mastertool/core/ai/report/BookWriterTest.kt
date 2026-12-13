@@ -27,6 +27,22 @@ class BookWriterTest {
 
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
 
+    @Test fun partsSurviveReorderingAndWritingAndOnlyStartOnce() {
+        val outline = listOf("A", "B").map { obj("""{"title":"$it","part":"Learn & play"}""") }
+        val book = BookWriter.setOutline(GuideBook("Guide"), outline).book
+        val chapter = obj("""{"title":"B","sections":[{"title":"Section","blocks":[{"type":"text","text":"Draw a card."}]}]}""")
+        val written = BookWriter.writeChapter(book, chapter, ctx)
+        assertTrue(written.ok, written.message)
+        val next = BookWriter.setOutline(written.book, listOf(obj("""{"title":"B"}"""), obj("""{"title":"A"}"""))).book
+        assertTrue(next.chapters.first().written)
+        assertEquals(listOf("Learn & play", "Learn & play"), next.chapters.map { it.part })
+        val html = com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml.render(next, null)
+        assertEquals(1, html.split("Learn &amp; play").size - 1)
+        assertTrue("Part — Learn & play" in BookWriter.outline(next))
+        val clear = BookWriter.setOutline(next, listOf(obj("""{"title":"B","part":""}"""))).book
+        assertEquals("", clear.chapters.first().part)
+    }
+
     @Test
     fun guideLabelsBelongToTheReaderAndNeverChangeTheStoredKinds() {
         val kinds = mapOf(

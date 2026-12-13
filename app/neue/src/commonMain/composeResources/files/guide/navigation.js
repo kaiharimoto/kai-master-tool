@@ -12,6 +12,51 @@
   }
   const chapters = Array.from(document.querySelectorAll('.cg-reader > .cg-chapter'));
   const sections = chapters.map(chapter => Array.from(chapter.querySelectorAll('.cg-section h3[id]')));
+  // Filter the dialog only. Keep the scroll-following rail and reading position intact.
+  const search = document.getElementById('passage-search');
+  const status = document.getElementById('passage-status');
+  const fold = text => text.toLowerCase().replace(/[’‘]/g, "'").trim();
+  let index;
+  function buildIndex() {
+    return Array.from(dialog.querySelectorAll('.nav-chapter'), (item, i) => {
+      const article = chapters[i];
+      const part = item.dataset.part || '';
+      const title = fold(item.querySelector('a').textContent);
+      const summary = fold(article.querySelector('.cg-summary')?.textContent || '');
+      const rows = Array.from(item.querySelectorAll('.nav-sections li'), (row, j) => {
+        const section = sections[i][j].closest('.cg-section');
+        const text = Array.from(section.children, el => el.textContent).join(' ').replace(/\s+/g, ' ').trim();
+        return {row, text, folded:fold(text), label:fold(row.textContent)};
+      });
+      return {item, parent:fold(part) + ' ' + title, summary, rows};
+    });
+  }
+  search.addEventListener('input', () => {
+    const terms = fold(search.value).split(/\s+/).filter(Boolean);
+    if (!index) index = buildIndex();
+    let found = false;
+    for (const {item, parent, summary, rows} of index) {
+      const remaining = terms.filter(word => !parent.includes(word));
+      let show = remaining.every(word => summary.includes(word));
+      for (const {row, text, folded, label} of rows) {
+        row.querySelector('.passage-match')?.remove();
+        row.hidden = !remaining.every(word => folded.includes(word));
+        if (row.hidden) continue;
+        show = true;
+        const word = remaining.find(term => !label.includes(term));
+        if (!word) continue;
+        const at = folded.indexOf(word);
+        const start = Math.max(0, at - 20), end = Math.min(text.length, at + word.length + 48);
+        const snippet = document.createElement('span');
+        snippet.className = 'passage-match';
+        snippet.textContent = (start ? '…' : '') + text.slice(start, end).trim() + (end < text.length ? '…' : '');
+        row.append(snippet);
+      }
+      item.hidden = !show;
+      if (show) found = true;
+    }
+    status.textContent = found ? '' : 'No matching passages';
+  });
   const location = document.createElement('span');
   location.className = 'running-location';
   location.id = 'reader-location';

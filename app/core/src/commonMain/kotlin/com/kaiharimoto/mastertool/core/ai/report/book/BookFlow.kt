@@ -1381,7 +1381,7 @@ class BookFlow(
      * Deck when the deck is known. A piece a row of cards, so a page breaks between rows.
      */
     private fun cells(b: Block.Cells): List<Item> {
-        return guideDeckRows(book, copies, extra, side).mapIndexed { i, (name, cards) ->
+        return guideDeckRows(book, copies, extra, side, main.takeIf { b.layout == "fitted" }).mapIndexed { i, (name, cards) ->
             Item(deckRows(name, cards), Gap.LINE, b, if (i == 0) b.id else "")
         }
     }

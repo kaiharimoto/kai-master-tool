@@ -52,7 +52,7 @@ object LabBriefs {
         } else {
             "Add it to the outline with set_outline (the written chapters stay) and write it."
         }
-        return "Write one chapter of the reader's guide for “$deck”: “$title” — $what. $how " +
+        return "Write one chapter of the player's guide for “$deck”: “$title” — $what. $how " +
             "Write this chapter alone and leave every other chapter as it is. Long prose is welcome wherever it teaches; padding is " +
             "not. Every number from reader_guide facts, hand_odds or calculate."
     }
@@ -69,7 +69,7 @@ object LabBriefs {
                 "chapters it does not have yet (set_outline keeps the written ones), and leave the written chapters as they are."
         }
         val focus = focusCard.trim().ifEmpty { "the card in this deck that is hardest to use well (choose it, and say why)" }
-        return "Write the reader's guide for “$deck” as a textbook a player studies to master the deck. Intensity: ${intensity.label}. It teaches, with the deck's own numbers:\n" +
+        return "Write the player's guide for “$deck”. Intensity: ${intensity.label}. It teaches, with the deck's own numbers:\n" +
             "1. The thesis: why the deck is good, in a paragraph, and what it gives up for it.\n" +
             "2. Its strengths and its weaknesses, each as a claim, the mechanism that makes it so (the cards and rules), the evidence " +
             "(a computed number, a line, a ruling) and the consequence (what the player does about it).\n" +

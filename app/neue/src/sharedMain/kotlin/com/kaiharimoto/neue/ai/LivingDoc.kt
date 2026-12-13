@@ -99,7 +99,7 @@ fun LivingDocDialog(ai: AiState) {
                         ai.askTune(AiSession.MODE_REFACTOR)
                     }, opens = true, enabled = h.builder.deckId == open.deckId && !doc.isEmpty, reason = if (doc.isEmpty) "Nothing to refactor yet" else "Open the deck in the builder first")
                     // The reader's guide (1.0.67): the book written for people from these notes.
-                    Action(if (h.neue.reading == open.deckId) "Back to guide" else "Reader's guide", {
+                    Action(if (h.neue.reading == open.deckId) "Back to guide" else "Player's guide", {
                         ai.docOpen = null
                         ai.openBook(open.deckId)
                     }, goes = true)

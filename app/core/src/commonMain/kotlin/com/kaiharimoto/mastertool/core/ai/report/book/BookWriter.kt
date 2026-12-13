@@ -48,6 +48,7 @@ object BookWriter {
         appendLine("Roles: " + if (book.roles.isEmpty()) "none yet (set_front)" else book.roles.joinToString("; ") { r -> "${r.name} ${r.cards.sumOf { it.copies }}" })
         if (book.chapters.isEmpty()) appendLine("No chapters yet: set_outline first.")
         book.chapters.forEachIndexed { i, c ->
+            if (c.part.isNotBlank() && c.part != book.chapters.getOrNull(i - 1)?.part) appendLine("Part — ${c.part}")
             appendLine(
                 "${i + 1}. [${c.id}] ${c.title} — " + (if (c.written) "${c.sections.size} sections, ${c.sections.sumOf { it.blocks.size }} blocks" else "planned") +
                     if (c.id in older) " — written on an older deck: check it and write it again" else "",
@@ -87,13 +88,16 @@ object BookWriter {
     /** The order of the chapters and the ones still to write. Written chapters keep their sections; none is dropped here. */
     fun setOutline(book: GuideBook, chapters: List<JsonObject>): Result {
         if (chapters.isEmpty()) return Result(book, "set_outline needs chapters: each a title, and a summary of what it will hold.", false)
-        val wanted = chapters.mapNotNull { o ->
+        val placed = chapters.mapNotNull { o ->
             val title = o["title"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            GuideBook.Chapter(id = o["id"]?.jsonPrimitive?.content.orEmpty(), title = title, summary = o["summary"]?.jsonPrimitive?.content.orEmpty())
-        }
-        val placed = wanted.map { w ->
-            val had = book.chapters.firstOrNull { (w.id.isNotBlank() && it.id == w.id) || it.title.equals(w.title, ignoreCase = true) }
-            had?.copy(title = w.title, summary = w.summary.ifBlank { had.summary }) ?: w
+            val id = o["id"]?.jsonPrimitive?.content.orEmpty()
+            val had = book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || it.title.equals(title, ignoreCase = true) }
+            val chapter = had ?: GuideBook.Chapter(id = id, title = title)
+            chapter.copy(
+                title = title,
+                summary = o["summary"]?.jsonPrimitive?.content.orEmpty().ifBlank { chapter.summary },
+                part = o["part"]?.jsonPrimitive?.content?.trim() ?: chapter.part,
+            )
         }
         val kept = book.chapters.filter { c -> c.written && placed.none { it.id == c.id && c.id.isNotBlank() } && placed.none { it.title.equals(c.title, ignoreCase = true) } }
         val next = book.copy(chapters = placed + kept).withIds()
@@ -223,7 +227,10 @@ object BookWriter {
             dangling(book, read).map { "$it names nothing: a reference is a caption's or a formula's ref, a note's ref, or a chapter's id." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and write it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         // Written on this deck, from these notes: the app's stamp, whatever the chapter Ai sent says.
-        val c = canonical(read, ctx).copy(deckPrint = ctx.deckPrint, notesHash = ctx.notesHash)
+        val c = canonical(read, ctx).copy(
+            deckPrint = ctx.deckPrint, notesHash = ctx.notesHash,
+            part = if ("part" in obj) read.part.trim() else had?.part.orEmpty(),
+        )
         val at = book.chapters.indexOfFirst { (c.id.isNotBlank() && it.id == c.id) || it.title.equals(c.title, ignoreCase = true) }
         val chapters = if (at >= 0) book.chapters.toMutableList().also { it[at] = c.copy(id = it[at].id) } else book.chapters + c
         val next = book.copy(chapters = chapters, updatedAt = ctx.now).withIds()

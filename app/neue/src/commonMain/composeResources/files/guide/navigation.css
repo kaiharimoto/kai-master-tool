@@ -33,6 +33,11 @@
 #index-list > li { break-inside:avoid-column; margin:0 0 24px }
 #contents:not([open]) { display:none }
 .plain-contents { margin-bottom:48px }
+.guide-part { grid-column:1 / -1; font:500 14px/24px Instrument,sans-serif; color:#626262; margin-bottom:12px }
+#passage-search { display:block; width:100%; min-height:44px; margin:0 0 24px; padding:0; border:0; border-bottom:1px solid #ccc; border-radius:0; font:400 16px/24px Instrument,sans-serif; color:#121212; background:white }
+#passage-status:not(:empty) { margin:0 0 24px }
+#index-list [hidden] { display:none }
+#index-list .passage-match { display:block; margin-left:var(--number-column); font:400 14px/20px Instrument,sans-serif; color:#595959; padding-bottom:12px }
 .plain-contents summary { font-weight:500; font-size:12px; line-height:24px; cursor:pointer }
 @media (max-width:799px) {
   #index-list { columns:1 }

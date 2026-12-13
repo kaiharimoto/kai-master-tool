@@ -120,7 +120,7 @@ internal fun AiState.directoryTools(): List<DirectoryRow> = buildList {
             tool("Teach this deck", "Teach", "Teach Ai the open deck or let it study", "training tuning tutor") { askTune() }
             tool("About you", "Teach", "Learn about you and keep your profile", "interview profile") { profileAsk = true }
         }
-        tool("Read the deck guide", "Read", "Open the reader’s guide for the current deck", "guide reader book handbook") { openBook() }
+        tool("Read the deck guide", "Read", "Open the player’s guide for the current deck", "guide reader book handbook player's reader's reader’s") { openBook() }
         if (h.seminars.canRecord) {
             tool("Read past seminars", "Read", "Read the seminars you recorded", "recordings recorded lessons") { h.seminars.listOpen = true }
         }

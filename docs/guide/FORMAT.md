@@ -1,6 +1,6 @@
 # The guide's format — what kai chose (2026-12-03, second round)
 
-The reader's guide (`GuideBook`, drawn by `BookPdf`, `BookSlides`, `BookHtml` and `BookReader`) is drawn in **frame A,
+The player's guide (`GuideBook`, drawn by `BookPdf`, `BookSlides`, `BookHtml` and `BookReader`) is drawn in **frame A,
 Fields**: a Müller-Brockmann grid of columns and lines, three sizes of one family, black on white, and nothing drawn to
 organise the page: the cards are the only colour and the only large things on it. kai's test is the Heavy Swarm's:
 *can I read the guide and know how to win a regional*.
@@ -13,6 +13,15 @@ phone PDF and the slides, kept chapters only in exports, marks resolved when dra
 `01-cover`, `02-lesson`, `03-chapter`, `04-line`, `05-board`, `06-matchup` (each also `-grid`, with the grid shown),
 `07-slide` (and `-grid`), `08-cards` (the three kinds of card picture) and `09-rules` (the rules in kai's words, and
 what went). Where these words and a picture disagree, the picture wins. kai's canvas is "Guide layouts".
+
+### Reading paths
+
+Use the optional chapter field `part` for consecutive chapters with a shared heading in Contents.
+Opening chapters can stand alone. Put the recurring decisions and their odds in **Fundamentals**.
+Group exceptions and matchup questions under **Mastery** with short, searchable section titles.
+The app and the interactive web guide can find words inside sections. A result jumps to its section.
+Use stable chapter and section IDs when renaming or reordering. Omit `part` on an existing chapter to
+preserve its heading. An explicit empty string clears it.
 
 ## 1. kai's decisions
 
@@ -216,6 +225,9 @@ and a board row are cards in play: printed; a role card or a callout's card: art
   card together in the role's order. Then the **Extra Deck** and the **Side Deck**, each labelled with its count, every
   card, when the deck is known as the page is drawn — passed to the painters as the main deck is, never stored in the
   book. A row of cards a piece, so a page breaks between rows. Cards keep their chosen artwork.
+  The optional `{"type":"cells","layout":"fitted"}` uses the builder's live groups and fitted order in the app.
+  Web and print keep the role rows when they match the deck and show the current list when roles fall behind.
+  Older readers use the regular cells view. Keep role definitions up to date for them and for the odds.
 - **A count of copies down a list** (a matchup's In and Out, and any list of cards with counts but the deck list): the
   count in column 1 in Medium ("3"), the card's thumbnail and name at column 2, one card a line — the contents' form. A
   block of them is named by a label at column 2, its total right in column 6.

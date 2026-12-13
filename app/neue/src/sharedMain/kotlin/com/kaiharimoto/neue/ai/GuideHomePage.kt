@@ -37,7 +37,11 @@ internal object GuideHomePage {
             val title = esc(c.title)
             val href = "#chapter-${i + 1}"
             cover.append("""<li><a href="$href"><span class="cover-ordinal">$number</span><span>$title</span></a></li>""")
-            links.append("""<li class="nav-chapter"><a href="$href"><span class="nav-ordinal">$number</span><span>$title</span></a>""")
+            links.append("""<li class="nav-chapter" data-part="${esc(c.part)}">""")
+            if (c.part.isNotBlank() && c.part != chapters.getOrNull(i - 1)?.part) {
+                links.append("""<div class="guide-part">${esc(c.part)}</div>""")
+            }
+            links.append("""<a href="$href"><span class="nav-ordinal">$number</span><span>$title</span></a>""")
             if (c.sections.isNotEmpty()) {
                 links.append("""<ol class="nav-sections">""")
                 c.sections.forEach { s -> links.append("""<li><a href="#d-${esc(s.id)}">${esc(s.title)}</a></li>""") }
@@ -76,9 +80,9 @@ internal object GuideHomePage {
             "FONT_MEDIUM" to uri("font/ttf", fonts.getValue(Weight.MEDIUM)),
             "ART_SCRIPT" to "", "TUNER_LINK" to "",
         )
+        val bundle = if (home.artwork == "custom") GuideArtwork.files(home.assetId) else emptyMap()
         val image = when {
             home.artwork == "custom" -> {
-                val bundle = GuideArtwork.files(home.assetId)
                 val canTune = preview && "tuner.html" in bundle
                 if (tuner) require("tuner.html" in bundle) { "No tuner in this design." }
                 val component = GuideComponent(home, bundle, tuner)
@@ -117,7 +121,10 @@ internal object GuideHomePage {
         values["COVER_CONTENTS_CSS"] = text("contents.css")
         values["GUIDE_READER_CSS"] = text("reader.css")
         navigation(book.chapters, values)
-        values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(book, deck, notes, art, extra, marks, side, kind, back, links)
+        values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(
+            book, deck, notes, art, extra, marks, side, kind, back, links,
+            imageBytes = { name -> GuideArtwork.store.illustration(bundle, name) },
+        )
         return template("home.html", values)
     }
 }

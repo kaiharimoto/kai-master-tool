@@ -80,7 +80,9 @@ class GuideCardIndex private constructor(
                     for (block in section.blocks) {
                         if (block is Block.Unknown) continue
                         if (block is Block.Cells) {
-                            (book.roles.flatMap { role -> role.cards.map { it.card } } + deck).distinct()
+                            val names = if (block.layout == "fitted" && deck.isNotEmpty()) deck
+                                else book.roles.flatMap { role -> role.cards.map { it.card } } + deck
+                            names.distinct()
                                 .forEach { index(it, section.id, block.id) }
                             continue
                         }

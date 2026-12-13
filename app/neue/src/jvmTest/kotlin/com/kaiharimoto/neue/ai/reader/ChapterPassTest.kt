@@ -77,6 +77,25 @@ class ChapterPassTest {
     }
 
     @Test
+    fun passageEditsLeaveTheImageAndExternalLinksOutOfThePromptAndIntactOnDisk() = fixture {
+        val source = raw.replace(""""future":"keep"""", """
+            "future":"keep", "links":[{"label":"Visit", "url":"https://example.org"}],
+            "imageAsset":"sample.png", "imageAlt":"Author photograph"
+        """)
+        write(path, source)
+        val opened = assertNotNull(GuideBook.read(source)).withIds()
+        val chapter = opened.chapters.first()
+        val before = chapter.sections.first().blocks.first() as Block.Text
+        val review = ChapterPass("first", opened, chapter)
+        val prompt = review.request(review.lines, "", "test").history.single().text
+        assertFalse("sample.png" in prompt || "example.org" in prompt || "Author photograph" in prompt)
+        val replacement = "An opponent opens [[Ogre]] in 58.9% of hands."
+        review.apply(this, readPassChanges(review.lines, """{"2":"$replacement"}"""))
+        val updated = assertNotNull(GuideBook.read(read(path)))
+        assertEquals(before.copy(text = replacement), updated.chapters.first().sections.first().blocks.first())
+    }
+
+    @Test
     fun nestedPassagesKeepHandsAndChecklistStructure() = fixture {
         val source = raw.replace("""{"type":"future","text":"Untouchable"}""", """
             {"type":"hands","hands":[{"cards":["Ogre"],"verdict":"Keep.","answer":"Wait."}]},

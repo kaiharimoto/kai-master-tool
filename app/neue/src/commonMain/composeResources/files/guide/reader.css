@@ -135,6 +135,11 @@
 .cg-back {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:var(--reader-gap);margin-top:120px}
 .cg-reader a{color:inherit}
 .cg-reader img{max-width:100%;height:auto}
+.cg-reader .cg-photo { justify-self:start; max-width:min(100%, 384px); max-height:216px; margin-bottom:16px }
+.cg-links { display:flex; flex-wrap:wrap; gap:0 24px; margin-top:8px; font-size:12px; font-weight:500 }
+.cg-links a { padding:8px 0; text-decoration:none; min-width:0 }
+@media (pointer:coarse) { .cg-links a { padding:12px 0 } }
+.cg-links a:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px }
 
 /* Printed names stay selectable. An unavailable picture never reserves a blank column. */
 .cg-art { display: block; overflow: hidden; flex: none; max-width: 100% }

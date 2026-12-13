@@ -280,7 +280,7 @@ object PromptBuilder {
         }
         if (s.mode == "write") {
             appendLine()
-            appendLine("## This conversation writes the reader's guide: a book about the deck, for people")
+            appendLine("## This conversation writes the player's guide")
             appendLine(
                 "Read the skill write-guide with skill_view first and follow it: the outline first, then one whole chapter per reader_guide " +
                     "write_chapter, every number from reader_guide facts, every card as printed. Say in a line what each chapter covers as you go. " +

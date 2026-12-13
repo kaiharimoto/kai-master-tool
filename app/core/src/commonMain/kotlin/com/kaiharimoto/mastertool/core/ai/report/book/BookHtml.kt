@@ -162,7 +162,11 @@ object BookHtml {
     private fun list(book: GuideBook, pre: String): String = buildString {
         append("<ol class=\"lst\">")
         book.chapters.forEachIndexed { i, c ->
-            append("<li><a href=\"#").append(attr(pre + c.id)).append("\"><span class=\"n\">").append(two(i + 1)).append("</span><span class=\"t\">")
+            append("<li>")
+            if (c.part.isNotBlank() && c.part != book.chapters.getOrNull(i - 1)?.part) {
+                append("<div class=\"guide-part\">").append(esc(c.part)).append("</div>")
+            }
+            append("<a href=\"#").append(attr(pre + c.id)).append("\"><span class=\"n\">").append(two(i + 1)).append("</span><span class=\"t\">")
                 .append(esc(Pen.clean(c.title))).append("</span></a>")
             if (c.sections.isNotEmpty()) {
                 append("<ol>")
@@ -400,6 +404,7 @@ object BookHtml {
         .tocb{display:block;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
         .toc{position:fixed;inset:0;z-index:2;background:#fff;overflow:auto;overscroll-behavior:contain}
         .lst,.lst ol{list-style:none;margin:0;padding:0}
+        .guide-part{font-size:.9em;font-weight:500;opacity:.76;padding:.9em 0 .6em}
         .lst,.rail .lst{font-size:${u(16f)};line-height:${u(l)}}
         .lst>li+li{margin-top:${u(l)}}
         .lst a{display:block;color:#000;text-decoration:none}

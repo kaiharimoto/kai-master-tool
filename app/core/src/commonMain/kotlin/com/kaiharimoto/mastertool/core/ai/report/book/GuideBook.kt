@@ -73,6 +73,8 @@ data class GuideBook(
         val sections: List<Section> = emptyList(),
         val deckPrint: String = "",
         val notesHash: String = "",
+        /** Optional reading path label, shared by consecutive chapters. */
+        val part: String = "",
     ) {
         val written: Boolean get() = sections.isNotEmpty()
     }
@@ -175,6 +177,24 @@ data class GuideBook(
     }
 }
 
+/** A reader-initiated external link. Imported guides cannot launch applications or local files. */
+@Serializable
+data class GuideLink(val label: String, val url: String) {
+    val safe: Boolean get() {
+        if (label.isBlank() || label.length > 80 || label.any { it.isISOControl() }) return false
+        if (url.length > 2048 || !url.startsWith("https://", ignoreCase = true)) return false
+        if (url.any { it.isWhitespace() || it.isISOControl() || it in "\\\"<>" }) return false
+        val host = url.drop(8).takeWhile { it !in "/?#" }
+        return host.length <= 253 && '.' in host && host.split('.').all { hostLabel.matches(it) }
+    }
+
+    companion object {
+        private val hostLabel = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+    }
+}
+
+private val rasterName = Regex("""[a-zA-Z0-9][a-zA-Z0-9._ -]{0,119}\.(?:png|jpe?g|webp)""", RegexOption.IGNORE_CASE)
+
 /**
  * One block of a section. Text blocks are words; the rest are pictures, laid out by the app from
  * their data and the deck's facts. Ai writes them as JSON, `"type"` naming the kind.
@@ -189,7 +209,16 @@ sealed interface Block {
     /** Words, with `[[Card]]` and `**bold**`; [label] in the margin ("Why", "In practice"). */
     @Serializable
     @SerialName("text")
-    data class Text(val text: String, val label: String = "", override val id: String = "") : Block {
+    data class Text(
+        val text: String,
+        val label: String = "",
+        override val id: String = "",
+        val links: List<GuideLink> = emptyList(),
+        /** A raster at the root of the guide's existing art pack, never a URL or a filesystem path. */
+        val imageAsset: String = "",
+        val imageAlt: String = "",
+    ) : Block {
+        val imageName: String? get() = imageAsset.takeIf { rasterName.matches(it) && ".." !in it }
         override fun withId(id: String) = copy(id = id)
         override fun cards() = named(text)
     }
@@ -213,10 +242,10 @@ sealed interface Block {
         override fun cards() = rows.flatMap { it.cards }
     }
 
-    /** The deck as cells, one a card, filled by role. */
+    /** One cell per copy. "fitted" asks the app to show the builder's groups. Older readers draw role rows. */
     @Serializable
     @SerialName("cells")
-    data class Cells(override val id: String = "") : Block {
+    data class Cells(override val id: String = "", val layout: String = "") : Block {
         override fun withId(id: String) = copy(id = id)
     }
 

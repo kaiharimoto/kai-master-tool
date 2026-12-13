@@ -9,6 +9,7 @@ import com.kaiharimoto.neue.ai.openGuideNotes
 import com.kaiharimoto.neue.ai.writing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.hoverable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -48,6 +50,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +64,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -99,12 +103,14 @@ import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
+import com.kaiharimoto.mastertool.core.data.StoredDeck
+import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiDocs
+import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.ai.LocalCardLink
 import com.kaiharimoto.neue.ai.styled
 import com.kaiharimoto.neue.cursor.cursorPointer
@@ -121,6 +127,8 @@ import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.recede
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.platform.decodePicture
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.Dispatchers
@@ -160,10 +168,10 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val faces by produceState<Faces?>(null) { value = Faces.of(AiDocs.bookType()) }
     val onBuilder = h.builder.deckId == deckId
     // The deck as it is now: the builder's while it is open there, else the saved one (1.0.99).
-    val saved by produceState<Deck?>(null, deckId, onBuilder, h.decksReload) {
-        value = if (onBuilder) null else withContext(Dispatchers.IO) { runCatching { h.deps.deckRepository.byId(deckId)?.entry?.deck }.getOrNull() }
+    val saved by produceState<StoredDeck?>(null, deckId, onBuilder, h.decksReload) {
+        value = if (onBuilder) null else withContext(Dispatchers.IO) { runCatching { h.deps.deckRepository.byId(deckId) }.getOrNull() }
     }
-    val current = if (onBuilder) h.builder.deck else saved
+    val current = if (onBuilder) h.builder.deck else saved?.entry?.deck
     // The numbers the pictures draw are worked out from that deck, never the one the book was written on.
     val deck = remember(current, h.builder.index) { current?.main?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val openGuide: () -> Unit = {
@@ -184,8 +192,19 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
     val extra = remember(current, h.builder.index) { current?.extra?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val side = remember(current, h.builder.index) { current?.side?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val pool = h.builder.index
-    val index = remember(book, pool, deck, extra, side) {
-        book?.let { GuideCardIndex.build(it, deck.orEmpty() + extra.orEmpty() + side.orEmpty()) { n -> pool.byName(n)?.id?.value } }
+    val wantsFitted = remember(book) {
+        book?.chapters?.any { ch -> ch.sections.any { s -> s.blocks.any { it is Block.Cells && it.layout == "fitted" } } } == true
+    }
+    val fitted = if (wantsFitted && current != null && current.totalCards > 0) {
+        val groups = if (onBuilder) h.builder.groups else remember(saved) { DeckGroupsCodec.read(saved?.extended).groups }
+        remember(deckId, current, groups, pool, onBuilder, h.neue.bandCache.last) {
+            val shown = if (onBuilder) h.neue.bandCache.fittedFor(deckId, current.main, groups) else null
+            FittedGuideDeck(current, groups, shown) { pool.byId(it)?.name }
+        }
+    } else null
+    val deckCards = remember(deck, extra, side) { deck.orEmpty() + extra.orEmpty() + side.orEmpty() }
+    val index = remember(book, pool, deckCards) {
+        book?.let { GuideCardIndex.build(it, deckCards) { n -> pool.byName(n)?.id?.value } }
     }
     val cards: (String) -> Card? = remember(pool, index) {
         { name ->
@@ -279,7 +298,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks, grid = lay.grid, extra = extra, side = side, scroll = lay.scroll) else null
         }
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
-        val rows = remember(flow, orphans.isNotEmpty()) { flow?.let { rowsOf(it) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
+        val rows = remember(flow, fitted, orphans.isNotEmpty()) { flow?.let { rowsOf(it, fitted) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
         val firstChapter = remember(rows) { rows.indexOfFirst { it.chapter == 0 } }
         val reading by remember(list, firstChapter) {
@@ -345,7 +364,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
         val showProgress = maxWidth >= 350.dp
         val style = {
             more = false
-            val title = (if (onBuilder) h.builder.deckName else ai.deckNames[deckId]).orEmpty().ifBlank { "Reader's guide" }
+            val title = (if (onBuilder) h.builder.deckName else ai.deckNames[deckId]).orEmpty().ifBlank { "Player's guide" }
             editingText = (book ?: GuideBook(title)).editAt(GuidePlace(style = true))
                 ?.copy(newGuideTitle = title.takeIf { book == null })
         }
@@ -370,7 +389,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                 if (hasPages) Action("Contents", { contents = !contents }, toggled = contents)
                 Column(Modifier.weight(1f)) {
                     if (!compact || !hasPages) {
-                        Label(if (ai.writing && onBuilder) "${ai.name} is writing" else "Reader's guide", quiet = true)
+                        Label(if (ai.writing && onBuilder) "${ai.name} is writing" else "Player's guide", quiet = true)
                         Words(book?.title ?: h.builder.deckName, medium = true, maxLines = 1)
                     }
                 }
@@ -423,7 +442,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     }
                 }
                 Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
-                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides jump, LocalGuideReferences provides refs, LocalGuideEdit provides edit) {
+                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides jump, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version) {
                         Box(Modifier.fillMaxSize()) {
                             LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
@@ -515,7 +534,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                             } else {
                                 // Expand the first chapter during the fade, before it reaches the running head.
                                 val railChapter = if (chapter < 0 && list.firstVisibleItemIndex < firstChapter) 0 else chapter
-                                GuideContents(book, f.refs.hasGlossary, railChapter, place.second, jump) { GuideSync(h, deckId, reviewCopies) }
+                                GuideContents(book, f.refs.hasGlossary, railChapter, place.second, jump, deckCards) { GuideSync(h, deckId, reviewCopies) }
                             }
                         }
                     }
@@ -536,7 +555,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     }
                 } else {
                     Box(Modifier.weight(1f).padding(start = 24.dp, top = 16.dp, end = 12.dp)) {
-                        GuideContents(book, flow.refs.hasGlossary, chapter, place.second, jump) { GuideSync(h, deckId, reviewCopies) }
+                        GuideContents(book, flow.refs.hasGlossary, chapter, place.second, jump, deckCards) { GuideSync(h, deckId, reviewCopies) }
                     }
                 }
             }
@@ -645,6 +664,7 @@ private data class Row(
     val aliases: Set<String> = emptySet(),
     /** The section a row belongs to, including later fragments of a block or stepper. */
     val section: String? = null,
+    val fitted: FittedGuideDeck? = null,
 )
 
 /**
@@ -663,7 +683,7 @@ private fun List<Row>.rowOf(id: String, prefer: ((Row) -> Boolean)? = null): Int
 }
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
-private fun rowsOf(f: BookFlow): List<Row> = buildList {
+private fun rowsOf(f: BookFlow, fitted: FittedGuideDeck?): List<Row> = buildList {
     val g = f.grid
     // The cover (§8): its head, its art and name, its figure, its contents.
     // The page's top (§2): the head on the line 24 below the scroll's edge.
@@ -689,11 +709,14 @@ private fun rowsOf(f: BookFlow): List<Row> = buildList {
         fun put(item: BookFlow.Item, idPrefix: String, k: Int, opener: Boolean = false) {
             val before = if (opener && k == 0) (if (f.hierarchy) 5 else 4) else f.gapLines(item.gap, line)
             val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
+            // Replace all printable role rows with one live deck at the same block anchor.
+            val deck = fitted?.takeIf { (item.block as? Block.Cells)?.layout == "fitted" }
+            if (deck != null && part > 0) return
             // An item with no id of its own (a lookup's later parts) is named apart from every block's: "<section>/<k>" is the
             // shape `withIds` gives blocks, and the Cannons' "How to read it" took the visual's id after it, so a landing or a
             // reference on the visual went to that row (2026-12-08).
             val id = item.id.ifBlank { "$idPrefix/item-$k" }
-            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener, section = section))
+            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener, section = section, fitted = deck))
             line += before + item.lines
         }
         ch.opener.forEachIndexed { k, item -> put(item, ch.id, k, opener = true) }
@@ -752,6 +775,39 @@ private fun Pieces(pieces: List<BookFlow.Piece>, z: Float, cards: (String) -> Ca
 }
 
 private val LocalGuideEdit = staticCompositionLocalOf<((GuideEdit) -> Unit)?> { null }
+private val LocalGuideRevision = compositionLocalOf { 0 }
+
+/** The illustration belongs to the same immutable pack as the cover. Missing art leaves the prose intact. */
+@Composable
+private fun TextPhoto(home: GuideHome, b: Block.Text, indent: Dp) {
+    val name = b.imageName ?: return
+    if (!home.enabled || home.artwork != "custom" || home.assetId.isBlank() || home.problem() != null) return
+    key(home.assetId, name) {
+        val image by produceState<ImageBitmap?>(null, LocalGuideRevision.current) {
+            // Retry a missing pack after sync without decoding an unchanged image again on each save.
+            if (value == null) value = withContext(Dispatchers.IO) {
+                runCatching { GuideArtwork.store.illustration(home.assetId, name)?.let(::decodePicture) }.getOrNull()
+            }
+        }
+        image?.let {
+            Image(it, b.imageAlt.takeIf(String::isNotBlank), Modifier.padding(start = indent, bottom = 16.dp)
+                .widthIn(max = 384.dp).heightIn(max = 216.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TextLinks(b: Block.Text, indent: Dp) {
+    val links = remember(b.links) { b.links.filter { it.safe } }
+    if (links.isNotEmpty()) {
+        FlowRow(Modifier.padding(start = indent, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            links.forEach { link ->
+                Action(link.label, { Platform.browse(link.url) }, Modifier.flushStart(), goes = true, caption = link.url)
+            }
+        }
+    }
+}
 
 /** Each painted row offers only its own passages, including a section named by its first lesson. */
 private fun editChoices(book: GuideBook, row: Row): List<GuideEdit> = buildList {
@@ -831,7 +887,9 @@ private fun ItemView(
     val mark = if (head) notes.of(b!!.id) else null
     Column {
         if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
+        if (head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
         when {
+            row.fitted != null -> FittedDeckView(row.fitted, cards, openTag)
             b is Block.Checklist -> {
                 val ticks = notes.of(b.id)?.ticks.orEmpty().toSet()
                 val d = remember(f, b, ticks) { f.checklist(b, ticks).pieces.first().drawing }
@@ -864,6 +922,7 @@ private fun ItemView(
             }
             else -> Pieces(item.pieces, z, cards, openTag)
         }
+        if (head && b is Block.Text && b.links.isNotEmpty()) TextLinks(b, (f.bodyX * z).dp)
         if (head && olderDeck) TypedOnOlderDeck(f, b!!, aiName, z, cards)
         val target = if (head) targets?.get(b!!.id) else null
         when {
@@ -1123,7 +1182,7 @@ private fun GuideSync(h: NeueHolders, deckId: String, reviewCopies: () -> Unit, 
 private fun Empty(h: NeueHolders, deckId: String, onBuilder: Boolean, reviewCopies: () -> Unit, write: () -> Unit) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Label("Reader's guide", quiet = true)
+            Label("Player's guide", quiet = true)
             Title("No guide yet")
             GuideSync(h, deckId, reviewCopies)
             OtherDeckGuides(h, deckId)
@@ -1132,7 +1191,7 @@ private fun Empty(h: NeueHolders, deckId: String, onBuilder: Boolean, reviewCopi
                     "where it breaks, each matchup and hands to solve — a chapter at a time, from what it knows of the deck.",
             )
             Action(
-                "Write the reader's guide", write, Modifier.flushStart(), primary = true, goes = true,
+                "Write the player's guide", write, Modifier.flushStart(), primary = true, goes = true,
                 enabled = onBuilder && h.ai.configured,
                 reason = if (!onBuilder) "Open the deck in the builder first" else "Set up ${h.ai.name} first",
             )

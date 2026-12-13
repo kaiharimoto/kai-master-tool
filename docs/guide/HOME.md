@@ -50,6 +50,23 @@ A ZIP can include the following files.
 
 The frame runs with scripts in an isolated origin. It has no app bridge or access to the host DOM. Supply dependencies locally. Packs are limited to 24 MiB compressed, 40 MiB expanded and 128 entries. Use a separate folder for material intended to travel with the design.
 
+## A photo and links beside a paragraph
+
+The connector can attach an optional photo and a row of links to a `text` block. Keep the paragraph’s existing ID when editing it.
+
+```json
+{
+  "type": "text",
+  "id": "author",
+  "text": "I test these hands with friends at locals.",
+  "imageAsset": "portrait.jpg",
+  "imageAlt": "The author at a local tournament",
+  "links": [{"label": "Results", "url": "https://example.org/results"}]
+}
+```
+
+Add the PNG, JPEG or WebP to the root of the current custom artwork ZIP, keeping its cover files. Import the revised ZIP and select it for the guide. Use the exact filename, including case. The native app and interactive HTML skip missing images and show the text and HTTPS links. A writing pass keeps these fields. To remove a photo from a published pack, remove the file from the ZIP too.
+
 ## Storage and sharing
 
 Master Tool keeps each imported pack in `guide-art/<sha256>.zip` and stores its digest in the guide. When you enable a custom home and sync the guide, the selected pack travels through your sync store. Unused imports stay on this device. A receiving device checks the digest and validates the archive before installing it. If the guide arrives before its artwork, sync the source device and then the receiving device again. You can also use the pack export and import controls to transfer it manually.

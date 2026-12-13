@@ -34,13 +34,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.guideNameKey
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
@@ -67,41 +71,148 @@ internal fun guideRailOpacity(top: Int, height: Int): Float =
 
 internal data class GuideTitle(
     val id: String, val text: String, val number: Int? = null, val section: Boolean = false, val match: Boolean = true,
+    val part: String = "", val excerpt: String = "",
 )
 
-/** Show the current chapter's sections while reading. A search reaches all sections, with their parent for context. */
-internal fun guideTitles(book: GuideBook, glossary: Boolean, chapter: Int, query: String): List<GuideTitle> {
-    val terms = query.trim().split(Regex("""\s+""")).filter { it.isNotBlank() }
-    fun matches(title: String) = terms.all { title.contains(it, ignoreCase = true) }
-    return buildList {
-        book.chapters.forEachIndexed { i, ch ->
-            val direct = matches(ch.title)
-            val sections = when {
-                terms.isNotEmpty() -> ch.sections.filter { section ->
-                    // A query can qualify a section with its chapter, e.g. “second Arias”.
-                    if (direct) matches(section.title) else terms.all {
-                        ch.title.contains(it, ignoreCase = true) || section.title.contains(it, ignoreCase = true)
-                    }
-                }
-                chapter == i -> ch.sections
-                else -> emptyList()
+private val reference = Regex("""\[\[[#^][^\]]+]]""")
+private val whitespace = Regex("""\s+""")
+
+private fun String.readableText() = replace(reference, "").replace("[[", "").replace("]]", "").replace("**", "")
+    .replace(whitespace, " ").trim()
+
+/** Only reader-visible fields. In particular, never search JSON, author instructions, ids or visual design notes. */
+private fun GuideBook.Section.searchText(book: GuideBook, deckCards: List<String>): String = buildList<String> {
+    fun words(vararg values: String) { addAll(values) }
+    fun line(value: ReaderGuide.Line) {
+        words(value.name, value.note)
+        value.steps.forEach { words(it.action, it.phase, it.ifStopped) }
+    }
+    for (b in blocks) {
+        addAll(b.cards())
+        when (b) {
+            is Block.Text -> words(b.label, b.text)
+            is Block.Lesson -> words(b.label, b.maxim, b.number)
+            is Block.Odds -> {
+                add(b.title)
+                b.rows.forEach { add(it.label) }
             }
-            if (direct || sections.isNotEmpty()) {
-                add(GuideTitle(ch.id, ch.title, i + 1, match = direct))
-                sections.forEach { add(GuideTitle(it.id, it.title, section = true)) }
+            is Block.Cells -> {
+                addAll(deckCards.distinct())
+                // A fitted list can replace obsolete role rows with the live deck.
+                if (b.layout != "fitted" || deckCards.isEmpty()) for (role in book.roles) {
+                    add(role.name)
+                    role.cards.forEach { add(it.card) }
+                }
+            }
+            is Block.Engine -> b.edges.forEach { add(it.verb) }
+            is Block.Line -> line(b.line)
+            is Block.Lanes -> line(b.line)
+            is Block.Board -> add(b.caption)
+            is Block.Ledger -> words(b.side.matchup, b.side.why, b.side.plan)
+            is Block.Hands -> b.hands.forEach { words(it.verdict, it.answer) }
+            is Block.Checklist -> addAll(b.items + b.title)
+            is Block.Table -> addAll(b.header + b.rows.flatten())
+            is Block.CardNotes -> b.cards.forEach { add(it.note) }
+            is Block.Callout -> words(b.kindLabel, b.text)
+            is Block.Chart -> {
+                words(b.title, b.x, b.unit)
+                b.bars.forEach { add(it.label) }
+                b.series.forEach { add(it.name) }
+            }
+            is Block.Formula -> words(b.math, b.words)
+            is Block.Worked -> {
+                add(b.title)
+                b.steps.forEach { words(it.math, it.words) }
+                b.result?.let { words(it.value, it.words) }
+            }
+            is Block.Matrix -> {
+                words(b.title, b.rows.label, b.cols.label)
+                addAll(b.rows.heads + b.cols.heads + b.cells.flatten())
+            }
+            is Block.Lookup -> add(b.title)
+            is Block.Stepper -> {
+                add(b.title)
+                b.frames.forEach { words(it.words, it.math) }
+            }
+            is Block.Claim -> words(b.kindLabel, b.claim, b.mechanism, b.evidence, b.consequence)
+            is Block.Choice -> words(b.why, b.count)
+            is Block.Abstract -> add(b.text)
+            is Block.Objectives -> addAll(b.items + b.title)
+            is Block.Term -> addAll(b.also + b.term + b.definition)
+            is Block.Caption -> add(b.text)
+            is Block.Note -> words(b.text, b.source)
+            is Block.Unknown, is Block.Visual -> Unit
+        }
+    }
+}.joinToString(" ").readableText()
+
+/** Build once on the first search, independent of the reading position and the current query. */
+internal class GuideSearch(book: GuideBook, deckCards: List<String> = emptyList()) {
+    class Body(val text: String) {
+        val folded = guideNameKey(text)
+        fun excerpt(term: String): String {
+            val at = folded.indexOf(term)
+            val from = (at - 12).coerceIn(0, text.length)
+            val to = (at + term.length + 40).coerceAtMost(text.length)
+            return (if (from == 0) "" else "…") + text.substring(from, to).trim() + if (to == text.length) "" else "…"
+        }
+    }
+    val sections by lazy { book.chapters.map { ch -> ch.sections.map { Body(it.searchText(book, deckCards)) } } }
+}
+
+/** Keep the chapter with its matching sections. A direct chapter hit takes precedence over an incidental mention. */
+internal fun guideTitles(
+    book: GuideBook, glossary: Boolean, chapter: Int, query: String, search: GuideSearch = GuideSearch(book),
+): List<GuideTitle> {
+    val terms = guideNameKey(query).split(whitespace).filter { it.isNotBlank() }
+    val groups = book.chapters.mapIndexedNotNull { i, ch ->
+        val parent = guideNameKey(ch.part + " " + ch.title)
+        val remaining = terms.filterNot { it in parent }
+        val direct = remaining.isEmpty()
+        val summary = if (direct || ch.summary.isBlank()) null else GuideSearch.Body(ch.summary.readableText())
+            .takeIf { body -> remaining.all { it in body.folded } }
+        // “Mastery Arias” can match the part and a section. A part name alone should only show its chapters.
+        val needed = if (direct) terms else remaining
+        val sections = if (terms.isEmpty() && chapter != i) emptyList() else ch.sections.mapIndexedNotNull { j, s ->
+            val title = GuideTitle(s.id, s.title, section = true)
+            val label = guideNameKey(s.title)
+            val missing = needed.filterNot { it in label }
+            if (missing.isEmpty()) title
+            else {
+                val body = search.sections[i][j]
+                if (missing.all { it in body.folded }) title.copy(excerpt = body.excerpt(missing.first())) else null
             }
         }
-        if (glossary && matches("Glossary")) add(GuideTitle(BookFlow.GLOSSARY, "Glossary"))
+        if (!direct && summary == null && sections.isEmpty()) null else {
+            val title = GuideTitle(ch.id, ch.title, i + 1, match = direct || summary != null, part = ch.part.trim(),
+                excerpt = summary?.excerpt(remaining.first()).orEmpty())
+            title to sections.sortedBy { it.excerpt.isNotEmpty() }
+        }
+    }.sortedBy { (title, sections) -> when {
+        title.match && title.excerpt.isEmpty() -> 0
+        title.match || sections.firstOrNull()?.excerpt.isNullOrEmpty() -> 1
+        else -> 2
+    } }
+    return buildList {
+        var lastPart = ""
+        for ((title, sections) in groups) {
+            add(if (title.part == lastPart) title.copy(part = "") else title)
+            lastPart = title.part
+            addAll(sections)
+        }
+        if (glossary && terms.all { it in "glossary" }) add(GuideTitle(BookFlow.GLOSSARY, "Glossary"))
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GuideContents(
-    book: GuideBook, glossary: Boolean, chapter: Int, section: String?, jump: (String) -> Unit, sync: @Composable () -> Unit,
+    book: GuideBook, glossary: Boolean, chapter: Int, section: String?, jump: (String) -> Unit,
+    deckCards: List<String> = emptyList(), sync: @Composable () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val entries = remember(book, glossary, chapter, query) { guideTitles(book, glossary, chapter, query) }
+    val search = remember(book, deckCards) { GuideSearch(book, deckCards) }
+    val entries = remember(book, glossary, chapter, query, search) { guideTitles(book, glossary, chapter, query, search) }
     val focus = LocalFocusManager.current
     val scroll = rememberScrollState()
     val active = book.chapters.getOrNull(chapter)?.id
@@ -132,17 +243,21 @@ internal fun GuideContents(
     }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Field(
-                query, { query = it }, Modifier.weight(1f).semantics { contentDescription = "Search chapter and section titles" },
-                placeholder = "Find a title", onSubmit = submit, imeAction = ImeAction.Search, onImeSearch = submit,
+                query, { query = it }, Modifier.weight(1f).semantics { contentDescription = "Search guide text, titles and cards" },
+                placeholder = "Search guide", onSubmit = submit, imeAction = ImeAction.Search, onImeSearch = submit,
             )
             if (query.isEmpty()) Action("Cover", { go("cover/head") }, goes = true)
             else Action("Clear", { query = "" })
         }
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = 12.dp, bottom = 24.dp)) {
-                if (entries.isEmpty()) Words("No matching titles", quiet = true)
-                entries.forEach { entry ->
+                if (entries.isEmpty()) Words("No matches", quiet = true)
+                entries.forEachIndexed { i, entry ->
                     key(entry.id) {
+                        if (entry.part.isNotEmpty()) {
+                            Words(entry.part, Modifier.padding(top = if (i == 0) 0.dp else 24.dp, bottom = 8.dp)
+                                .semantics { heading() }, medium = true)
+                        }
                         val isCurrent = entry.id == active || entry.id == here
                         val tracked = if (query.isBlank() && entry.id == here) Modifier.bringIntoViewRequester(follow) else Modifier
                         var focused by remember { mutableStateOf(false) }
@@ -159,7 +274,10 @@ internal fun GuideContents(
                             val medium = isCurrent || focused
                             val quiet = !medium && (entry.section || !entry.match)
                             Words(entry.number?.toString()?.padStart(2, '0').orEmpty(), Modifier.width(32.dp), medium = medium, quiet = quiet)
-                            Words(entry.text, Modifier.weight(1f), medium = medium, quiet = quiet)
+                            Column(Modifier.weight(1f)) {
+                                Words(entry.text, medium = medium, quiet = quiet && entry.excerpt.isEmpty())
+                                if (entry.excerpt.isNotEmpty()) Words(entry.excerpt, quiet = true, maxLines = 2)
+                            }
                         }
                     }
                 }

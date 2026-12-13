@@ -139,7 +139,7 @@ fun TuneLauncher(ai: AiState) {
             ) { mode = AiSession.MODE_PRINCIPLES }
             // The reader's guide (1.0.67): a book for people, written a chapter at a time from what it knows.
             Option(
-                "Write the reader's guide",
+                "Write the player's guide",
                 "${ai.name} writes a book about the deck for you to read — the lessons, every line with the board after each play, " +
                     "where it breaks, each matchup, hands to solve — a chapter at a time, from its notes and the cards. Read it in the app or as a PDF.",
                 selected = mode == AiSession.MODE_WRITE,

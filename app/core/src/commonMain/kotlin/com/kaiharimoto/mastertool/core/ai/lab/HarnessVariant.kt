@@ -150,7 +150,8 @@ fun HarnessVariant.problems(sections: List<String>, skills: Set<String>, shipped
     if (id == HarnessVariant.BASELINE && !isBaseline) add("\"baseline\" is the shipped harness: a variant that changes anything needs its own id.")
     if (id != HarnessVariant.BASELINE && note.isBlank()) add("note: say what it changes and the problem it names (AUTONOMY A8).")
     if (loop.stepsLeft !in 0..LoopOptions.STEPS_LEFT_MAX) add("loop.steps_left: 0 (off) to ${LoopOptions.STEPS_LEFT_MAX}.")
-    prompt.forEachIndexed { i, e ->
+    prompt.forEachIndexed { i, stored ->
+        val e = LabPrompt.resolve(stored, sections)
         val at = "prompt[$i]"
         if (e.op !in PromptEdit.OPS) add("$at: op is one of ${PromptEdit.OPS.joinToString()}.")
         when (e.op) {

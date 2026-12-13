@@ -72,6 +72,22 @@ class GuideArtworkTest {
         }
     }
 
+    @Test fun inlineImagesUseTheSameCheckedPackAndDoNotReplaceTheCover() = temporary { store, _ ->
+        val photo = raster("jpeg")
+        val cover = raster("png")
+        val id = store.install(pack("poster.png" to cover, "sample.jpg" to photo,
+            "bad.png" to html, "large.png" to raster("png").apply { this[17] = 1 },
+            "nested/photo.jpg" to photo, "index.html" to html), "art.zip")
+        val files = store.files(id)
+        assertContentEquals(cover, store.poster(id))
+        assertContentEquals(photo, store.illustration(id, "sample.jpg"))
+        assertContentEquals(photo, store.illustration(files, "sample.jpg"))
+        for (name in listOf("bad.png", "large.png", "missing.png", "index.html", "nested/photo.jpg")) {
+            assertNull(store.illustration(id, name))
+            assertNull(store.illustration(files, name))
+        }
+    }
+
     @Test fun standaloneCodeAndLooseFilesNeedNoSpecialFilenames() = temporary { store, _ ->
         assertTrue(store.files("").isEmpty())
         assertNull(store.depth(""))

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; img-src data: blob:; connect-src data: blob:; media-src data: blob:; worker-src blob:; font-src data:; style-src 'unsafe-inline' data:; script-src 'unsafe-inline' data: blob:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>__TITLE__ · Reader’s guide</title>
+<title>__TITLE__ · Player’s guide</title>
 
 <style>
 @font-face { font-family: Instrument; src:url("__FONT_REGULAR__") format("truetype"); font-weight:400; font-display:swap }
@@ -127,7 +127,7 @@ __HOME_CSS__
 <div class="sheet" id="cover">
 <a href="#chapter-1" class="skip">Skip to the guide</a>
 <header class="running-head grid">
-  <p>Reader’s guide</p>
+  <p>Player’s guide</p>
   <button id="nav-button" type="button" aria-haspopup="dialog" aria-controls="contents">Contents</button>
 </header>
 <main>
@@ -153,6 +153,8 @@ __CONTINUOUS_GUIDE__</div>
 </div>
 <dialog id="contents" aria-labelledby="contents-title">
  <div class="dialog-head"><h2 id="contents-title">Contents</h2><button id="close-contents" type="button">Close</button></div>
+ <input type="search" id="passage-search" aria-label="Search the guide" placeholder="Find a passage" aria-controls="index-list" autocomplete="off">
+ <div id="passage-status" role="status"></div>
  <nav aria-label="Guide chapters"><ol class="index-list" id="index-list">__CHAPTER_LINKS__</ol></nav>
  __TUNER_LINK__
 </dialog>

@@ -158,7 +158,7 @@ private fun Head(ai: AiState, phone: Boolean, dropping: Boolean, hasGroups: Bool
                 provider == null -> "Not connected"
                 ai.profiling -> "Learn About You · $who"
                 ai.refactoring -> "Refactor guide · $who"
-                ai.writing -> "Reader's guide · $who"
+                ai.writing -> "Player's guide · $who"
                 // A mode with a heading of its own (the duel table, Ai World, writing effects, Shootout's interview): AiModes.
                 ai.session?.mode?.let { AiModes.of(it).heading } != null -> AiModes.of(ai.session!!.mode).heading + " · $who"
                 ai.tuning -> "Fine Tuning · " + when (ai.session?.mode) {
@@ -352,7 +352,7 @@ private fun Tools(ai: AiState) {
             Tip("Fine Tuning: teach ${ai.name} the open deck, let it study it, learn it from first principles, or refactor its guide") {
                 Action("Teach", { ai.askTune() }, opens = true)
             }
-            Tip(if (saved) "Open the reader’s guide for ${ai.h.builder.deckName}" else "Save the deck first to open its guide") {
+            Tip(if (saved) "Open the player’s guide for ${ai.h.builder.deckName}" else "Save the deck first to open its guide") {
                 Action("Guide", { ai.openBook() })
             }
             Tip("Learn About You: ${ai.name} interviews you, and keeps your profile") {

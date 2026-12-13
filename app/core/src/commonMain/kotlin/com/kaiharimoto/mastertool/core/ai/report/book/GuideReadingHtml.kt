@@ -3,6 +3,8 @@ package com.kaiharimoto.mastertool.core.ai.report.book
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml.attr
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml.esc
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * Reading layout B. The chapter article is the cover link's target and each title retains its
@@ -21,7 +23,8 @@ object GuideReadingHtml {
         kind: CardKind? = null,
         back: String? = null,
         links: GuideCardLinks? = null,
-    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book)).render()
+        imageBytes: (String) -> ByteArray? = { null },
+    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book), imageBytes).render()
 
     private const val DOT = "<span class=\"dot\"> · </span>"
     private val LIST = Regex("""^\s*(-|\d+\.)\s+(.+)""")
@@ -39,7 +42,10 @@ object GuideReadingHtml {
         val marks: BookMarks,
         val side: List<String>?,
         val kind: CardKind,
+        val imageBytes: (String) -> ByteArray?,
     ) {
+        // Repeated references in an imported guide must not expand beyond the artwork pack's decoded budget.
+        private var remainingImageBytes = 40 * 1024 * 1024
         private val refs = BookRefs(book)
         private val facts by lazy { GuideFacts.of(book.roles, deck) }
         private val copies by lazy {
@@ -54,6 +60,9 @@ object GuideReadingHtml {
                 val n = i + 1
                 val id = "d-${attr(chapter.id)}"
                 append("<article class=\"cg-chapter\" id=\"chapter-$n\" aria-labelledby=\"$id\">")
+                if (chapter.part.isNotBlank() && chapter.part != book.chapters.getOrNull(i - 1)?.part) {
+                    append("<div class=\"guide-part\">${esc(chapter.part)}</div>")
+                }
                 append("<header class=\"cg-heading\"><span class=\"cg-num\" aria-label=\"Chapter $n\">")
                 append(n.toString().padStart(2, '0'))
                 append("</span><h2 id=\"$id\">${inline(chapter.title)}</h2></header>")
@@ -170,12 +179,35 @@ object GuideReadingHtml {
         private fun label(title: String, text: String) =
             if (text.isBlank()) "" else "<p><strong>${esc(title)}</strong> ${inline(text)}</p>"
 
+        @OptIn(ExperimentalEncodingApi::class)
+        private fun StringBuilder.textBlock(b: Block.Text) {
+            append(head(b.label))
+            b.imageName?.let { name ->
+                val bytes = imageBytes(name)
+                if (bytes != null && bytes.size in 1..remainingImageBytes) {
+                    remainingImageBytes -= bytes.size
+                    val format = name.substringAfterLast('.').lowercase().let { if (it == "jpg") "jpeg" else it }
+                    append("""<img class="cg-photo" loading="lazy" decoding="async" alt="${attr(b.imageAlt)}" src="data:image/$format;base64,""")
+                    append(Base64.encode(bytes)).append("\">")
+                }
+            }
+            append(prose(refs.text(b), labels = b.label.isBlank()))
+            val links = b.links.filter { it.safe }
+            if (links.isNotEmpty()) {
+                append("""<div class="cg-links">""")
+                links.forEach { link ->
+                    append("""<a href="${attr(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label)}<span aria-hidden="true"> →</span></a>""")
+                }
+                append("</div>")
+            }
+        }
+
         private fun block(b: Block): String = buildString {
             val mark = notes.of(b.id)
             append("<div class=\"cg-block\" id=\"d-${attr(b.id)}\">")
             if (mark?.highlight == true) append("<p><strong>Highlighted</strong></p>")
             when (b) {
-                is Block.Text -> append(head(b.label) + prose(refs.text(b), labels = b.label.isBlank()))
+                is Block.Text -> textBlock(b)
                 is Block.Callout -> {
                     append("<aside class=\"cg-callout\">")
                     if (b.kindLabel.isNotBlank() || b.card.isNotBlank()) {
@@ -223,7 +255,7 @@ object GuideReadingHtml {
                     append(prose("${b.number} ${b.label}"))
                 }
                 is Block.Cells -> {
-                    guideDeckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side).forEach { (role, names) ->
+                    guideDeckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side, deck.takeIf { b.layout == "fitted" }).forEach { (role, names) ->
                         append("<div class=\"cg-deck-row\"><h4>${inline(role)}<span>${names.size}</span></h4>")
                         append(art.strip(names, keepMissing = true))
                         append("</div>")

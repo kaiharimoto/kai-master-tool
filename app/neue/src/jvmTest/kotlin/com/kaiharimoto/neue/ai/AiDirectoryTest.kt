@@ -78,6 +78,10 @@ class AiDirectoryTest {
             ai.wizardOpen = false
             h.builder.newDeck()
             val guide = ai.directoryTools().single { it.title == "Read the deck guide" }
+            for (query in listOf("player's guide", "player’s guide", "reader's guide", "reader’s guide")) {
+                assertTrue(DirectoryQuery(query).matches(guide), query)
+                assertTrue(h.commands(query).any { it.label == "Read this deck's guide" }, query)
+            }
             guide.choose()
             assertNull(h.neue.reading)
             assertNull(ai.docOpen)

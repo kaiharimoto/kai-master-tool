@@ -222,7 +222,7 @@ fun DecksPage(
             at,
             listOf(
                 MenuEntry("Open", onClick = open),
-                MenuEntry("Reader's guide") { neue.reading = stored.entry.id },
+                MenuEntry("Player's guide") { neue.reading = stored.entry.id },
                 MenuEntry("Duplicate") { duplicate(stored) },
                 // Its versions and the games at each (Phase G, G.8).
                 MenuEntry("Versions…") { neue.versionsOf = stored.entry.id to stored.entry.name },

@@ -34,6 +34,13 @@ object LabPrompt {
     /** The headings of [prompt], in order; "" first when text stands before the first heading. */
     fun sections(prompt: String): List<String> = pieces(prompt).map { it.heading }
 
+    /** Saved variants identify sections by the exact heading used when the variant was created. */
+    internal fun resolve(edit: PromptEdit, headings: List<String>): PromptEdit {
+        val old = "This conversation writes the reader's guide: a book about the deck, for people"
+        val current = "This conversation writes the player's guide"
+        return if (edit.section == old && old !in headings && current in headings) edit.copy(section = current) else edit
+    }
+
     /**
      * [shipped] with [variant]'s edits, then the skills it writes in ([HarnessVariant.skillsInPrompt], as [skills] reads them
      * after the variant's skill edits). An edit that no longer fits the prompt (a section gone, words not found once) throws:
@@ -41,7 +48,8 @@ object LabPrompt {
      */
     fun apply(variant: HarnessVariant, shipped: String, skills: List<Skill> = emptyList()): String {
         var pieces = pieces(shipped)
-        for (e in variant.prompt) {
+        for (stored in variant.prompt) {
+            val e = resolve(stored, pieces.map { it.heading })
             pieces = when (e.op) {
                 PromptEdit.REPLACE_SECTION -> one(pieces, e.section).let { at ->
                     pieces.toMutableList().also { it[at] = Piece(e.section, headingLine(pieces[at]) + body(e.text)) }

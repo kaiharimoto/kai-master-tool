@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.builder
 
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.Lens
 import com.kaiharimoto.mastertool.core.layout.BandLayout
 import com.kaiharimoto.mastertool.core.layout.BandMemory
@@ -7,6 +8,7 @@ import com.kaiharimoto.mastertool.core.layout.BandSolves
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
 import com.kaiharimoto.mastertool.core.layout.GroupBands
 import com.kaiharimoto.mastertool.core.layout.GroupRows
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
@@ -27,6 +29,15 @@ internal class BandCache {
 
     /** The bands last laid out, for the screenshot to draw what the builder shows. */
     val last: BandLayout? get() = result
+    private data class Fitted(val ids: List<Int>, val keys: List<String?>, val order: List<String>, val setOrder: List<Int>)
+    private var fitted: Fitted? = null
+
+    /** A guide can reuse these exact cells only while the deck, role assignments and both orders still match. */
+    fun fittedFor(deckId: String, main: List<CardId>, groups: DeckGroups): BandLayout? {
+        if (deck != deckId || fitted == null) return null
+        val wanted = Fitted(main.map { it.value }, main.map(groups::groupOf), groups.ordered().map { it.id }, groups.fitted.map { it.value })
+        return result?.takeIf { fitted == wanted }
+    }
     private var memory: BandMemory? = null
     private var room: Any? = null
 
@@ -54,6 +65,7 @@ internal class BandCache {
         val key = listOf(ids, keys, order, pane, otherRows, gaps, setOrder, separate, columns)
         if (key == inputs) return result
         inputs = key
+        fitted = if (separate) null else Fitted(ids, keys, order, setOrder)
         // The memory is for edits: a new pane (a window resized, a tablet turned, the extra
         // deck shown) is laid out afresh, or the first frame's size would hold for ever.
         val here = listOf(pane, otherRows, gaps, separate, columns)

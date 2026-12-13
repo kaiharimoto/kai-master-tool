@@ -7,11 +7,18 @@ import kotlin.random.Random
 /** The same printed rows for every reader. Preserve role order and group duplicates beside the first copy. */
 internal fun guideDeckRows(
     book: GuideBook, copies: (String) -> Int, extra: List<String>?, side: List<String>?,
+    fittedMain: List<String>? = null,
 ): List<Pair<String, List<String>>> {
     fun together(cards: List<String>) = cards.groupBy { it }.values.flatten()
-    return (book.roles.map { role ->
+    val roles = book.roles.map { role ->
         role.name to role.cards.flatMap { rc -> List(copies(rc.card).takeIf { it > 0 } ?: maxOf(1, rc.copies)) { rc.card } }
-    } + listOfNotNull(
+    }
+    // A fitted list follows the live deck. Keep the printable role rows when they cover it exactly,
+    // otherwise print the actual list, including unassigned cards and excluding retired ones.
+    val main = if (fittedMain != null && roles.flatMap { it.second }.groupingBy { it }.eachCount() != fittedMain.groupingBy { it }.eachCount()) {
+        listOf("Main Deck" to fittedMain)
+    } else roles
+    return (main + listOfNotNull(
         extra?.let { "Extra Deck" to together(it) },
         side?.let { "Side Deck" to together(it) },
     )).filter { it.second.isNotEmpty() }

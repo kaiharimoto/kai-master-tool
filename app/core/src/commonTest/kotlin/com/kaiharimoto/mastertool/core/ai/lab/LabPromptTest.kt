@@ -18,7 +18,18 @@ class LabPromptTest {
         PromptBuilder.Setup("Ai", soul, "Plays Labrynth.", "- Likes tables.", Skills.index(BuiltInSkills.upTo(3)), "desktop", mode = mode),
     )
 
-    private val writeSection = "This conversation writes the reader's guide: a book about the deck, for people"
+    private val writeSection = "This conversation writes the player's guide"
+
+    @Test
+    fun savedEditsStillTargetTheRenamedGuideSection() {
+        val p = shipped()
+        val old = "This conversation writes the reader's guide: a book about the deck, for people"
+        val edit = PromptEdit(PromptEdit.REPLACE_SECTION, section = old, text = "New guidance.")
+        val v = HarnessVariant("classic", "Replace the original section", prompt = listOf(edit))
+        assertTrue(v.problems(LabPrompt.sections(p), emptySet(), emptySet()).isEmpty())
+        assertTrue("## $writeSection\nNew guidance.\n" in LabPrompt.apply(v, p))
+        assertTrue("## $old\nNew guidance.\n" in LabPrompt.apply(v, p.replace(writeSection, old)))
+    }
 
     @Test
     fun theBaselineIsTheShippedPromptByteForByte() {

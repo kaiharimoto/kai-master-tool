@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
 import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
@@ -48,6 +50,92 @@ class GuideContentsTest {
             GuideBook.Section("beyond", "After the first turn"),
         )),
     ))
+
+    private val grouped = book.copy(
+        writingStyle = "PrivateAdvice",
+        roles = listOf(ReaderGuide.Role("Traps", listOf(ReaderGuide.RoleCard("Trap Trick")))),
+        chapters = listOf(
+            book.chapters.first(),
+            GuideBook.Chapter("list", "The deck", part = "Fundamentals", sections = listOf(
+                GuideBook.Section("grid", "List", listOf(Block.Cells())),
+                GuideBook.Section("turn", "Going first", listOf(
+                    Block.Text("Count your opponent’s cards for **Cannons**. [[#draftref]]", id = "blockhash"),
+                    Block.Text("Count again before resolving Cannons."),
+                )),
+            )),
+            GuideBook.Chapter("choices", "Card choices", summary = "Ratios for traps.", part = "Fundamentals", sections = listOf(
+                GuideBook.Section("monsters", "Monsters", listOf(Block.Choice("Lava Golem", why = "Tribute two monsters."))),
+            )),
+            GuideBook.Chapter("rules", "Cannons", part = "Mastery", notesHash = "underlyinghash", sections = listOf(
+                GuideBook.Section("multi", "Timing", listOf(
+                    Block.Callout("Check the chain at resolution.", card = "Transaction Rollback"),
+                    Block.Visual("comparison", desk = "designmemo"),
+                )),
+                GuideBook.Section("math", "Levels", listOf(Block.Table(listOf("Rank"), listOf(listOf("Twelve"))))),
+            )),
+        ),
+    )
+
+    @Test
+    fun partsHeadConsecutiveChaptersWithoutChangingDestinationsOrNumbering() {
+        val entries = guideTitles(grouped, false, 1, "")
+        assertEquals(listOf("start", "list", "grid", "turn", "choices", "rules"), entries.map { it.id })
+        assertEquals(listOf("", "Fundamentals", "", "Mastery"), entries.filterNot { it.section }.map { it.part })
+        assertEquals(listOf(1, 2, 3, 4), entries.mapNotNull { it.number })
+        assertEquals(listOf("list", "choices"), guideTitles(grouped, false, 0, "Fundamentals").map { it.id })
+        assertEquals("Fundamentals", guideTitles(grouped, false, 0, "Lava").first().part)
+    }
+
+    @Test
+    fun bodySearchKeepsOneHitPerSectionAndPrioritizesTheChapterOverAnEarlierMention() {
+        val search = GuideSearch(grouped, listOf("No More Bets"))
+        fun hits(query: String) = guideTitles(grouped, false, 0, query, search).filter { it.match }
+        assertEquals(listOf("rules", "turn"), hits("CANNONS").map { it.id })
+        assertTrue("Cannons" in hits("cannons").last().excerpt)
+        assertEquals("turn", hits("opponent's cards").single().id)
+        assertEquals("choices", hits("ratios").single().id)
+        assertEquals("multi", hits("mastery rollBACK timing").single().id)
+        assertEquals("math", hits("twelve").single().id)
+        assertEquals("monsters", hits("tribute golem").single().id)
+        assertEquals("grid", hits("trap trick").single().id)
+        assertEquals("grid", hits("no more bets").single().id)
+        for (privateWord in listOf("PrivateAdvice", "blockhash", "draftref", "underlyinghash", "designmemo")) {
+            assertTrue(hits(privateWord).isEmpty(), privateWord)
+        }
+    }
+
+    @Test
+    fun aFittedListSearchesTheCurrentDeckAndFallsBackToRolesOnlyWhenOffline() {
+        val fitted = grouped.copy(chapters = listOf(GuideBook.Chapter("list", "Deck", sections = listOf(
+            GuideBook.Section("grid", "List", listOf(Block.Cells(layout = "fitted"))),
+        ))))
+        val live = GuideSearch(fitted, listOf("Lava Golem"))
+        assertTrue(guideTitles(fitted, false, 0, "Trap Trick", live).isEmpty())
+        assertEquals("grid", guideTitles(fitted, false, 0, "Lava Golem", live).last().id)
+        assertEquals("grid", guideTitles(fitted, false, 0, "Trap Trick").last().id)
+    }
+
+    @Test
+    fun partLabelsAreVisibleAndSubmittingBodyTextJumpsToItsSection() = runComposeUiTest {
+        val destinations = mutableListOf<String>()
+        setContent {
+            NuTheme(NuLook.LIGHT) {
+                Box(Modifier.size(300.dp, 500.dp)) {
+                    GuideContents(grouped, false, 0, "five", { destinations.add(it) }) {}
+                }
+            }
+        }
+        onNodeWithText("Fundamentals").assertIsDisplayed()
+        onNodeWithText("Mastery").assertIsDisplayed()
+        val field = onNode(hasSetTextAction())
+        field.performTextReplacement("chain at resolution")
+        onNodeWithText("Timing").assertIsDisplayed()
+        onNodeWithText("Fundamentals").assertDoesNotExist()
+        field.performImeAction()
+        field.performTextReplacement("cannons")
+        field.performImeAction()
+        runOnIdle { assertEquals(listOf("multi", "rules"), destinations) }
+    }
 
     @Test
     fun railLeavesRoomForThePageAndArrivesWithTheFirstChapter() {
@@ -140,7 +228,7 @@ class GuideContentsTest {
         val field = onNode(hasSetTextAction())
         field.performClick()
         field.performTextReplacement("nothing here")
-        onNodeWithText("No matching titles").assertIsDisplayed()
+        onNodeWithText("No matches").assertIsDisplayed()
         field.performKeyInput { keyDown(Key.Escape); keyUp(Key.Escape) }
         onNodeWithText("After the first turn").assertIsSelected()
         field.performTextReplacement("Opening")

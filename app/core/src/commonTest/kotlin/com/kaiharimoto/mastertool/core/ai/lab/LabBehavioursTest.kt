@@ -135,7 +135,7 @@ class LabBehavioursTest {
     @Test
     fun theWriteBriefIsTheShippedOne() {
         assertEquals(
-            "Write the reader's guide for “Deck”: the book a player reads to master it. Intensity: Quick — chapters 1 to 4 and 7, the main lines only. Nothing is written yet.",
+            "Write the player's guide for “Deck”. Intensity: Quick — chapters 1 to 4 and 7, the main lines only. Nothing is written yet.",
             WriteBrief.of("Deck", TuneIntensity.QUICK, null),
         )
         assertTrue("Written so far: 0 of 1 chapters" in WriteBrief.of("Deck", TuneIntensity.DEEP, GuideBook("x", chapters = listOf(GuideBook.Chapter("a", "A")))))

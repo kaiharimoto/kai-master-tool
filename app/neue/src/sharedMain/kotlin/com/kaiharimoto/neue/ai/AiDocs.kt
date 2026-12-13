@@ -149,7 +149,7 @@ object AiDocs {
             h.neue.note = Note("The guide could not be made")
             return
         }
-        deliverFile("${safe(book.title)} · reader's guide.pdf", "application/pdf", bytes)?.let { h.neue.note = Note(it) }
+        deliverFile("${safe(book.title)} · player's guide.pdf", "application/pdf", bytes)?.let { h.neue.note = Note(it) }
     }
 
     /** A reader's guide as desktop slides (2026-12): 16 : 9 pages to present from, offered beside the phone's PDF. */
@@ -248,7 +248,7 @@ object AiDocs {
             h.neue.note = Note("The guide could not be made")
             return
         }
-        deliverFile("${safe(book.title)} · reader's guide.html", "text/html", text.encodeToByteArray())?.let { h.neue.note = Note(it) }
+        deliverFile("${safe(book.title)} · player's guide.html", "text/html", text.encodeToByteArray())?.let { h.neue.note = Note(it) }
     }
 
     /** Include deck covers and cards mentioned only in prose such as a table cell. Skip design code. */
@@ -303,7 +303,7 @@ object AiDocs {
     /** The book as its own file, JSON: what another copy of the app, or anything else, can read. */
     suspend fun deliverBookJson(h: NeueHolders, book: GuideBook) {
         val bytes = GuideBook.write(SwarmBook.shared(book)).encodeToByteArray()
-        deliverFile("${safe(book.title)} · reader's guide.json", "application/json", bytes)?.let { h.neue.note = Note(it) }
+        deliverFile("${safe(book.title)} · player's guide.json", "application/json", bytes)?.let { h.neue.note = Note(it) }
     }
 
     suspend fun reportBytes(h: NeueHolders, report: SessionReport): ByteArray {

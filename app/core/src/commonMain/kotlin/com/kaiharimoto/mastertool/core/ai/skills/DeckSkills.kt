@@ -415,14 +415,14 @@ Keep the person's own teaching over anything inferred, unless the cards prove it
 """
 
     const val WRITE_GUIDE_NAME = "write-guide"
-    const val WRITE_GUIDE_DESCRIPTION = "Write the reader's guide as a textbook about the deck: why it is good, its strengths and weaknesses argued, the theory of every card and count, the mathematics worked out, lines, matchups and hands."
+    const val WRITE_GUIDE_DESCRIPTION = "Write the player's guide. Explain why the deck works, its weak points, the card choices and counts, the odds, lines, matchups and hands."
 
     /**
      * Writing the reader's guide (1.0.67, kai: "true mastery is way deeper and extensive … why we need Ai"; 2026-12-08, kai:
      * "this should be like a scientific paper or a textbook": why it is good, strengths and weaknesses, the theory behind the
      * card choices, the detailed math and ratios, Simultaneous Equation Cannons taught with visual aids). docs/guide/TEXTBOOK.md.
      */
-    const val WRITE_GUIDE: String = """# Write the reader's guide: a textbook about the deck
+    const val WRITE_GUIDE: String = """# Write the player's guide
 
 The person reads this in the app and shares it with players who want to learn the deck: as a PDF, as slides and as a web page. Write it as a textbook, not notes. A player who reads it should know why the deck is good, where it is weak and why, why every card and every count is what it is, the odds behind each hand, and how to play it. Long prose is welcome where it teaches; padding is not. A chapter that argues in few words is kept; a long one that only asserts is refused.
 
@@ -432,13 +432,14 @@ The person reads this in the app and shares it with players who want to learn th
 3. `reader_guide` set_front: the title (the deck's name), the subtitle (who played it and where, when known), the big idea (one sentence under twenty words), and the roles: every card of the main deck in exactly one job, with its copies — starters first, then engine, interruption, going second, tech.
 4. `reader_guide` facts: every number you may quote in words, worked out from the deck — each role's odds in five and six cards, at least one and at least two, none, exactly k, one copy fewer or more, and two roles at once.
 5. `reader_guide` set_outline, sized to the intensity in the first message.
+   For a long guide, set the same optional `part` on consecutive chapters to group them in Contents. Put the decisions a player needs every game and the odds behind them in Fundamentals. Save exceptions, matchup details and worked examples for Mastery. Use short, searchable headings. Preserve the author’s divisions when editing. Omit `part` to keep it or send an empty string to clear it.
 
 ## The chapters
-1. **The deck on one page**: a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence), an "odds" block for the starters, the "cells" block, and a "checklist" (before you pass).
+1. **The deck**: the "cells" block first, a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence), and an "odds" block for the starters.
 2. **Why it is good**: each strength a "claim": the claim, how it works card by card, the evidence, what follows for the player.
 3. **Where it is weak**: each weakness a "claim" of kind weakness, then what the deck and its side deck do about it.
 4. **How it works**: the "engine" map (who finds whom, verbs on the arrows), the plan going first and second, and every card's job.
-5. **The card choices**: every main-deck card a "choice": why it is here, why that many copies and not one fewer or more, what was considered instead. The app draws what one copy more or fewer changes beside each. A "chart" of kind copies for the cards whose count is a real decision.
+5. **Card choices**: every main-deck card a "choice": why it is here, why that many copies and not one fewer or more, what was considered instead. The app draws what one copy more or fewer changes beside each. A "chart" of kind copies for the cards whose count is a real decision.
 6. **The mathematics of the deck**, from zero: drawing without replacement ("formula", then a "worked" example with compute at-least-one), two things at once ("worked" with compute both), how many of a role a hand holds ("chart" of kind distribution), going second and each draw ("chart" of kind hand), bricks, and what one copy changes. Every number the app's.
 7. **A card used by a method**, taught from zero — Simultaneous Equation Cannons when the deck plays it: the card's text in plain words, the two equations ("formula": F + 2R = N and F + R = T, solved R = N - T and F = 2T - N), the table for this Extra Deck ("lookup" of cannons), one real board worked through ("stepper" of cannons with a position and a target), the mistakes ("callout" kind misplay), and objectives.
 8. **Lessons**: the few things that decide games, each a "lesson" (maxim, card, number, label), the picture that proves it, then a "text" with label "Why".
@@ -448,6 +449,7 @@ The person reads this in the app and shares it with players who want to learn th
 Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard**: all but the full card-by-card of 5 and the rulings. **Deep**: everything, every card, every line, every matchup in the field.
 
 ## Writing a chapter
+- Call it “this guide” in prose. Name the topic or decision directly. Use “The deck”, “Going first” or “Going second”. Leave page counts and step counts out of titles. Start with what the player needs to decide. Save edge cases for the reference sections.
 - Write headings, table headers and labels in sentence case. Preserve acronyms and printed names. A callout stores a lowercase kind such as "note". The reader supplies “Note” and the artwork. Put the printed name in "card" without brackets and start the body with the point, without repeating its label.
 - One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
 - Use exact printed names in card fields and [[Printed Name]] in prose, including cards outside the deck. Check uncertain names with `resolve_cards`. Write short forms as plain words.
@@ -478,10 +480,10 @@ Once a chapter is kept and its facts are settled, read it back with `reader_guid
 Start with `reader_guide` plan_upgrade: it finds the chapters by title and names, by section and block id, what the textbook's blocks would add, and what each needs that nobody has written yet. Show the plan before writing anything. Then write each chapter whole with write_chapter, keeping every block and every word that is there; the new blocks go beside the words they draw from, never in place of them.
 
 ## Blocks (each an object with "type")
-- "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice").
+- "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice"). Use links [{label, url}] only for HTTPS destinations you have verified. For an author-supplied photo use imageAsset (PNG, JPEG or WebP filename at the root of the selected custom art pack) and imageAlt. Preserve these fields on prose edits.
 - "lesson": maxim, card, number ("74 → 90%"), label (what the number is).
 - "odds": rows [{label, cards [names] or role}], hand (5), title.
-- "cells": nothing else; the deck as printed cards by role.
+- "cells" shows one printed card per copy, by role. Use {"type":"cells","layout":"fitted"} for the builder's live fitted groups in the app. Keep roles current for the printed view and odds.
 - "engine": edges [{from, to, verb}].
 - "line": line {name, note, steps [{card, action, phase ("Your Main Phase 1" / "Their Main Phase 1"), stoppedBy [cards], ifStopped}], endBoard [cards], endSet [cards]}, frames (true).
 - "lanes": line (as above), your turn and theirs.

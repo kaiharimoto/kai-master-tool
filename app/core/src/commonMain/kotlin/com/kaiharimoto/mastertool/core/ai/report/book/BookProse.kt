@@ -82,10 +82,15 @@ object BookProse {
     fun kept(before: GuideBook.Chapter, after: GuideBook.Chapter): GuideBook.Chapter = after.copy(
         id = before.id,
         title = before.title,
+        part = before.part,
         deckPrint = before.deckPrint,
         notesHash = before.notesHash,
         sections = after.sections.zip(before.sections).map { (s, was) ->
-            s.copy(id = was.id, blocks = s.blocks.zip(was.blocks).map { (b, wb) -> if (b.id == wb.id) b else b.withId(wb.id) })
+            s.copy(id = was.id, blocks = s.blocks.zip(was.blocks).map { (b, wb) ->
+                // The prose pass owns the words alone. Keep the author's links, illustration and alternative text.
+                if (b is Block.Text && wb is Block.Text) wb.copy(text = b.text)
+                else if (b.id == wb.id) b else b.withId(wb.id)
+            })
         },
     )
 

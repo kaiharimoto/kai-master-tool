@@ -22,7 +22,7 @@ class GuideHomePageTest {
         keyTagline = KeyTagline(KeyTagline.DECK_SIZE),
         chapters = listOf(
             GuideBook.Chapter("closed", "Private outline"),
-            GuideBook.Chapter("start", "New & old", sections = listOf(
+            GuideBook.Chapter("start", "New & old", part = "Play & learn", sections = listOf(
                 GuideBook.Section("now", "An example", listOf(Block.Text("**Their plan:** The first move.")))
             )),
         ),
@@ -34,6 +34,8 @@ class GuideHomePageTest {
         assertTrue("""id="tag-value" >43</p>""" in page)
         assertTrue("#chapter-1" in page && "#d-now" in page && "Private outline" !in page)
         assertTrue("cg-reader new b" in page && "New &amp; old" in page)
+        assertTrue("id=\"passage-search\"" in page)
+        assertTrue("""class="guide-part">Play &amp; learn</div>""" in page)
         assertTrue("class=\"cue\"" in page && "@scope (#landing)" in page)
         assertTrue(home.elements in page && home.css in page)
         assertTrue("sandbox=\"allow-scripts\"" in page && "allow-same-origin" !in page)

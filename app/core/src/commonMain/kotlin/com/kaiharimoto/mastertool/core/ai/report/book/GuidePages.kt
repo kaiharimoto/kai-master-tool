@@ -71,6 +71,7 @@ object GuidePages {
         val body = buildJsonObject {
             put("id", c.id)
             put("title", c.title)
+            if (c.part.isNotBlank()) put("part", c.part)
             put("summary", c.summary)
             put("sections", buildJsonArray {
                 page.groupBy { it.section.id.ifBlank { it.section.title } }.values.forEach { us ->

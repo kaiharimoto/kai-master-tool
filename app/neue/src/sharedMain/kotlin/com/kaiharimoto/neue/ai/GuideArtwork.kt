@@ -51,6 +51,16 @@ internal class GuideArtworkStore(private val directory: File) {
 
     fun files(id: String): Map<String, ByteArray> = if (id.isBlank()) emptyMap() else unpack(export(id))
 
+    /** Native readers load only the requested raster. HTML export reuses the already unpacked cover. */
+    fun illustration(id: String, name: String): ByteArray? =
+        illustration(unpack(export(id), setOf(name.lowercase())), name)
+
+    fun illustration(bundle: Map<String, ByteArray>, name: String): ByteArray? {
+        if ('/' in name || '\\' in name || name.substringAfterLast('.').lowercase() !in setOf("png", "jpg", "jpeg", "webp")) return null
+        val bytes = bundle[name] ?: return null
+        return runCatching { validateImage(name.lowercase(), bytes); bytes }.getOrNull()
+    }
+
     /** Read the exact content that we hash, including for the native poster and depth map. */
     fun export(id: String): ByteArray {
         val file = archive(id)

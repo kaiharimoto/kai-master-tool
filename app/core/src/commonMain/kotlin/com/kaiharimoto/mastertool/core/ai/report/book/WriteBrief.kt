@@ -17,6 +17,6 @@ object WriteBrief {
             book == null || book.chapters.isEmpty() -> "Nothing is written yet."
             else -> "Written so far: ${book.chapters.count { it.written }} of ${book.chapters.size} chapters; continue from the outline."
         }
-        return "Write the reader's guide for “$deck”: the book a player reads to master it. Intensity: ${intensity.label} — $scope. $sofar"
+        return "Write the player's guide for “$deck”. Intensity: ${intensity.label} — $scope. $sofar"
     }
 }
