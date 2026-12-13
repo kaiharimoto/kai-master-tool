@@ -103,10 +103,11 @@ module's edge. A range is written: `51–65%`. A minus is U+2212. Pages are two-
 ### 3.3 Words in place of icons
 
 There are no icons in chrome. Every icon today (`Icons.kt`, 37 shapes, 182 uses) becomes its verb: Undo, Redo, History,
-Import…, Export…, Picture…, Search, Filters…, Hide, Settings, Full screen, Delete, Edit. Two conventions carry what an
+Import, Export, Picture, Search, Filters…, Hide, Settings, Full screen, Delete, Edit. Two conventions carry what an
 icon's shape carried:
 
-- **`…` after an action that asks before it acts** (opens a menu or a dialog): `Export…`, `New group…`, `Set 1…`.
+- **`…` after an action that asks before it acts**. Examples include `More…`, `New group…` and `Set 1…`.
+  Keep repeated toolbar verbs plain. Builder uses `Import`, `Export` and `Picture`. Chat uses `Teach`, `About you` and `Picture`.
 - **`→` after an action that goes somewhere else**: `All decks →`, `Open in the Duel →`.
 
 **Glyphs that are type** may stand alone where a word would be absurd: `← ↑ → ↓` for direction (move a group up), `×`
@@ -116,8 +117,9 @@ reader name them (`label = "Move up"`). Instrument Sans has `→ ← ↑ ↓ ↗
 ⌘ ⇧ ● ■ ▲ ▼ ½`: those are words now (`Done`, `On`, `Ctrl`, `Shift`), or come from Inter through the fallback in content
 only (card names).
 
-**Where a word cannot fit** — the phone's bar at 360 dp — the action moves into **More**, the overflow (`phoneMenu`),
-never into an icon. The phone's bar holds the page's or deck's name, `Undo` and `More`; that fits at 360 with 16 margins.
+**Where a word cannot fit**, move the action into **More**. Keep Guide available on the Builder bar at every width,
+including when Ai is off. The title bar uses the type glyph `↗` for Full screen and turns it inward for Leave full screen.
+Both states have a plain-language label for the pointer and screen reader.
 
 ### 3.4 Fallback
 
@@ -345,11 +347,12 @@ The boards are the authority; these are the rules they follow.
 
 - **The bar** (2 lines, 48): the page's numeral (Label) and name (Text) from the margin; the page's own subject (the
   deck's name in Title) from the deck's pane edge, so the title and the deck below it start on one edge; actions on the
-  right, in groups two gutters apart (`Undo Redo History`, `TCG OCG Genesys`, `Import… Export… Picture…`, `Auto save
-  Saved`), Ai's face, `Full screen`. The bar has no rule under it; the page's first line starts directly under the bar, the bar's words and the page's a line and a half apart.
+  right, grouped by purpose. Builder has `Guide`, `Undo Redo History`, a single format menu (TCG, OCG or Genesys),
+  `Import Export Picture` and `Auto save Saved`, followed by Ai's face and Full screen. Within a group the actions' own
+  padding separates them. The bar has no rule under it.
 - **The rail** (2 modules): the pages as numerals in Label and names in Text, the current page in Medium; it still folds
   away and comes out *over* the page.
-- **The phone**: the bar (title, `Undo`, `More`), the deck, the dock with `Cards  Groups` and the search, the tab bar of
+- **The phone** has the bar (title, `Guide`, `Undo Redo` when space permits, `More…`), the deck, the dock with `Cards  Groups` and the search, the tab bar of
   words along the bottom on a ground of paper (`Builder Decks Duel Prep More`, the current page in Medium).
 - **Every page** puts its subject in the bar at the deck's edge and its body on the modules. Boards: `01`–`10`.
 

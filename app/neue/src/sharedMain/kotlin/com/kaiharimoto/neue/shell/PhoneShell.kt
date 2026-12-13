@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.shell
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -24,12 +25,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.builder.DeckNameField
+import com.kaiharimoto.neue.builder.GuideAction
 import com.kaiharimoto.neue.builder.Standing
+import com.kaiharimoto.neue.builder.UndoRedo
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Label
@@ -49,7 +53,7 @@ import com.kaiharimoto.neue.theme.widthOf
  * desk's bar holds about 1400dp of tools; on a 412dp phone it ran off the edge,
  * and the Update pill with it — the app could not update itself. So this is a
  * different bar, not a squeezed copy: the page's name (or, in the builder, the
- * deck's, editable where it stands, with its standing), undo and redo, the
+ * deck's, editable where it stands, with its standing), Guide, the
  * Update chip whenever there is one, and the overflow — which holds every tool
  * the desk's bar has.
  */
@@ -59,6 +63,7 @@ fun PhoneBar(
     state: DeckBuilderState,
     update: String?,
     onUpdate: () -> Unit,
+    onGuide: () -> Unit,
     menu: (Offset) -> List<MenuEntry>,
     modifier: Modifier = Modifier,
     working: Boolean = false,
@@ -68,8 +73,8 @@ fun PhoneBar(
     title: (@Composable RowScope.() -> Unit)? = null,
 ) {
     var moreAt by remember { mutableStateOf(Offset.Zero) }
-    // Board `09-phone-builder`: the deck's name in Title with its standing under it, `Undo  Redo`, Ai's face and `More`,
-    // on paper with no rule under it (NEUE-UI §7).
+    // Measure the trailing actions first. An update, a running sync and the assistant
+    // can all be present at once, even on the smallest phone.
     Row(
         modifier
             .fillMaxWidth()
@@ -80,12 +85,18 @@ fun PhoneBar(
         horizontalArrangement = Arrangement.spacedBy(NuGrid.phoneGutter),
     ) {
         if (neue.page == Page.BUILDER) {
-            Column(Modifier.weight(1f)) {
-                DeckNameField(state, Modifier.fillMaxWidth())
-                Standing(state, neue)
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val room = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.phoneGutter)) {
+                    Column(Modifier.weight(1f)) {
+                        DeckNameField(state, Modifier.fillMaxWidth(), small = true)
+                        if (working) Label("Sync", quiet = true) else Standing(state, neue, compact = true)
+                    }
+                    GuideAction(state, onGuide)
+                    // Both also live together at the start of More on a phone.
+                    if (room >= 316.dp) UndoRedo(state)
+                }
             }
-            Action("Undo", state::undo, enabled = state.canUndo, reason = "Nothing to undo")
-            Action("Redo", state::redo, enabled = state.canRedo, reason = "Nothing to redo")
         } else {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                 if (title != null) {
@@ -97,7 +108,7 @@ fun PhoneBar(
             }
         }
         // The pool syncing: a word, while it is true.
-        if (working) Label("Sync", quiet = true)
+        if (working && neue.page != Page.BUILDER) Label("Sync", quiet = true)
         if (update != null) {
             // Never in the overflow: an update is what a phone that cannot fit the bar missed.
             Tip("A newer build is ready: read what changed and install it") {
@@ -108,7 +119,7 @@ fun PhoneBar(
         if (ai != null) ai(update != null)
         Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
             Tip("Everything else: import, export, save, search, rotate, updates") {
-                Action("More", { neue.menu = MenuSpec(moreAt, menu(moreAt)) })
+                Action("More", { neue.menu = MenuSpec(moreAt, menu(moreAt)) }, opens = true)
             }
         }
     }

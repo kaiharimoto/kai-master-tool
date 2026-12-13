@@ -317,14 +317,11 @@ private fun PanelEdge(h: NeueHolders) {
 }
 
 /**
- * Under the head (1.0.54): what Ai learns and keeps — Teach (Fine Tuning of the open deck, three
- * ways), its Guide to that deck, and About you (the person's profile, Learn About You). While one
- * of them runs, Finish ends it.
+ * Teach and About you belong to chat. The deck's guide opens from Builder.
+ * While a lesson runs, Finish ends it and Read follows a guide in progress.
  */
 @Composable
 private fun Tools(ai: AiState) {
-    val c = Nu.colors
-    val saved = ai.h.builder.deckId != null
     Row(
         Modifier
             .fillMaxWidth()
@@ -350,13 +347,10 @@ private fun Tools(ai: AiState) {
             )
         } else {
             Tip("Fine Tuning: teach ${ai.name} the open deck, let it study it, learn it from first principles, or refactor its guide") {
-                Action("Teach", { ai.askTune() }, opens = true)
-            }
-            Tip(if (saved) "Open the player’s guide for ${ai.h.builder.deckName}" else "Save the deck first to open its guide") {
-                Action("Guide", { ai.openBook() })
+                Action("Teach", { ai.askTune() })
             }
             Tip("Learn About You: ${ai.name} interviews you, and keeps your profile") {
-                Action("About you", { ai.profileAsk = true }, opens = true, toggled = (ai.docOpen == LivingDoc.Profile).takeIf { it })
+                Action("About you", { ai.profileAsk = true }, toggled = (ai.docOpen == LivingDoc.Profile).takeIf { it })
             }
         }
     }

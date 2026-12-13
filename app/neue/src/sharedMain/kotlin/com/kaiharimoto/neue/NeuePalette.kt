@@ -29,6 +29,66 @@ import com.kaiharimoto.neue.shell.Command
 
 // Every tool in one list, on [NeueHolders]: the phone's overflow menu and the command palette.
 
+private fun NeueHolders.undoRedoEntries() = listOf(
+    MenuEntry("Undo", enabled = builder.canUndo, reason = "Nothing to undo") { builder.undo() },
+    MenuEntry("Redo", enabled = builder.canRedo, reason = "Nothing to redo") { builder.redo() },
+)
+
+internal fun NeueHolders.showHistory(at: Offset) {
+    val saved = builder.deckId?.let { versions.of(it) }.orEmpty()
+    neue.menu = MenuSpec(at, historyMenu(builder, touch = neue.touchFirst, versions = saved) { n, v ->
+        builder.setCards(v.deck, "Put v$n back. Save to keep it.")
+    })
+}
+
+private fun NeueHolders.historyEntry(at: Offset) =
+    MenuEntry("History…", enabled = builder.canUndo || builder.canRedo || builder.deckId != null, reason = "Nothing changed yet") { showHistory(at) }
+
+private fun NeueHolders.playEntry(at: Offset) =
+    MenuEntry("Play: ${play.label}", hint = "The region, or Genesys") { neue.menu = MenuSpec(at, playMenu()) }
+
+private fun NeueHolders.legalityEntry(): MenuEntry {
+    val errors = builder.validation.errors.size
+    val notes = builder.validation.warnings.size
+    val hint = when {
+        errors > 0 -> if (errors == 1) "1 issue" else "$errors issues"
+        notes > 0 -> if (notes == 1) "1 note" else "$notes notes"
+        else -> builder.rulesInForce.short()
+    }
+    return MenuEntry("Legality", hint = hint) { neue.drawer = Drawer.ISSUES }
+}
+
+private fun NeueHolders.saveEntry() =
+    MenuEntry(if (builder.dirty) "Save" else "Saved", separatorBefore = true, enabled = builder.dirty || !neue.prefs.autoSave) { run(DeskAction.SAVE) }
+
+private fun NeueHolders.autoSaveEntry() =
+    MenuEntry("Auto save: ${if (neue.prefs.autoSave) "on" else "off"}", hint = "Turn ${if (neue.prefs.autoSave) "off" else "on"}") {
+        neue.update { it.copy(autoSave = !it.autoSave) }
+    }
+
+private fun NeueHolders.fileEntries(at: Offset) = buildList {
+    if (neue.touchFirst) {
+        add(MenuEntry("Import", hint = "File, QR code") { neue.menu = MenuSpec(at, CardActions.importMenu(builder, neue)) })
+    } else {
+        add(MenuEntry("Import", hint = ".ydk or .ydkx") { builder.importFromFile() })
+    }
+    add(MenuEntry("Export", hint = "File, code, text, QR") { neue.menu = MenuSpec(at, CardActions.exportMenu(builder, neue)) })
+    if (!neue.touchFirst) add(MenuEntry("Picture", hint = "A picture of the deck") { run(DeskAction.SCREENSHOT) })
+}
+
+/** Only the actions displaced by a narrower Builder bar. Submenus reopen at the same place. */
+internal fun NeueHolders.builderMore(at: Offset, minimal: Boolean) = buildList {
+    if (minimal) addAll(undoRedoEntries())
+    add(historyEntry(at))
+    if (minimal) {
+        add(playEntry(at))
+        add(legalityEntry())
+    }
+    addAll(fileEntries(at))
+    if (minimal) add(saveEntry())
+    add(autoSaveEntry())
+}
+
 /**
  * The phone's overflow (v1.3.5): every tool of the desk's bar, which a phone has no
  * room to lay out, in one menu under the thumb. [at] is where it opened, so its
@@ -39,6 +99,7 @@ fun NeueHolders.phoneMenu(at: Offset): List<MenuEntry> {
     val onBuilder = neue.page == Page.BUILDER
     val next = neue.orientation.next()
     return buildList {
+        if (onBuilder) addAll(undoRedoEntries())
         // Ai World's own first, on its page (DESKTOP.md §2.5): the world picker, New world, Follow, Skip, Close this app.
         if (neue.page == Page.WORLD) addAll(com.kaiharimoto.neue.world.worldPhoneMenu(this@phoneMenu, at))
         add(MenuEntry("Search cards and commands", hint = "Search", separatorBefore = neue.page == Page.WORLD) { neue.paletteOpen = true })
@@ -55,38 +116,19 @@ fun NeueHolders.phoneMenu(at: Offset): List<MenuEntry> {
         if (onBuilder) {
             add(MenuEntry(if (groupsOn(state)) "Hide the groups" else "Groups", hint = "The deck in pieces") { run(DeskAction.TOGGLE_KEYS) })
             add(MenuEntry("Sets of groups…", hint = state.groupSets.current.name) { neue.menu = MenuSpec(at, groupSetMenu(state, neue)) })
-            add(MenuEntry("History…", enabled = state.canUndo || state.canRedo || state.deckId != null, reason = "Nothing changed yet") {
-                // And the saved versions (Phase G, G.8), each put back as one step of undo.
-                val saved = state.deckId?.let { versions.of(it) }.orEmpty()
-                neue.menu = MenuSpec(at, historyMenu(state, touch = true, versions = saved) { n, v -> state.setCards(v.deck, "Put v$n back. Save to keep it.") })
-            })
-            // One row for what is played (1.1.8): TCG, OCG or Genesys, chosen from a second menu where this one opened.
-            add(MenuEntry("Play: ${play.label}", hint = "The region, or Genesys") {
-                neue.menu = MenuSpec(at, playMenu())
-            })
-            // Always there (1.1.1): what the deck is checked against is chosen in the drawer.
-            // In words, as the bar says it (NEUE-UI §3.3): the family has no cross.
-            val errors = state.validation.errors.size
-            val notes = state.validation.warnings.size
-            val hint = when {
-                errors > 0 -> if (errors == 1) "1 issue" else "$errors issues"
-                notes > 0 -> if (notes == 1) "1 note" else "$notes notes"
-                else -> state.rulesInForce.short()
-            }
-            add(MenuEntry("Legality", hint = hint) { neue.drawer = Drawer.ISSUES })
+            add(historyEntry(at))
+            add(playEntry(at))
+            add(legalityEntry())
         }
-        add(MenuEntry(if (state.dirty) "Save" else "Saved", separatorBefore = true, enabled = state.dirty || !neue.prefs.autoSave) { run(DeskAction.SAVE) })
-        add(MenuEntry("Auto save: ${if (neue.prefs.autoSave) "on" else "off"}", hint = "Turn ${if (neue.prefs.autoSave) "off" else "on"}") {
-            neue.update { it.copy(autoSave = !it.autoSave) }
-        })
+        add(saveEntry())
+        add(autoSaveEntry())
         add(MenuEntry("New deck") { run(DeskAction.NEW_DECK) })
         // A deck of a web (1.0.33): the phone's switcher, one entry each way.
         webs.webOf(state.deckId)?.takeIf { onBuilder && it.entries.size > 1 }?.let { web ->
             add(MenuEntry("Previous deck in ${web.name}", hint = "${web.position(state.deckId!!)}/${web.entries.size}") { stepWeb(-1) })
             add(MenuEntry("Next deck in ${web.name}") { stepWeb(1) })
         }
-        add(MenuEntry("Import…", hint = "File, QR code") { neue.menu = MenuSpec(at, CardActions.importMenu(state, neue)) })
-        add(MenuEntry("Export…", hint = "File, code, text, QR") { neue.menu = MenuSpec(at, CardActions.exportMenu(state, neue)) })
+        addAll(fileEntries(at))
         add(MenuEntry("Rotate: ${next.label}", hint = "Now ${neue.orientation.label}", separatorBefore = true) { neue.rotate() })
         add(MenuEntry(if (neue.immersive) "Leave full screen" else "Full screen") { run(DeskAction.IMMERSIVE) })
         add(MenuEntry(if (neue.prefs.theme == NeueTheme.PAPER) "Ink, the dark theme" else "Paper, the light theme") { neue.toggleTheme() })
