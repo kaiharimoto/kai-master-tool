@@ -6,7 +6,7 @@ package com.kaiharimoto.mastertool.core.ai.report.book
  * as "Figure 4.2" and a note's number; and a defined term's first use in each chapter set in Medium, frame A's one emphasis.
  * Nothing of it is stored: it is read off the book each time it is drawn.
  */
-class BookRefs(val book: GuideBook) {
+class BookRefs(val book: GuideBook, namedChapters: Boolean = false) {
     /** What a `[[#ref]]` reads as: "Figure 4.2", "Table 4.1", "(4.3)", "Chapter 4". */
     val labels: Map<String, String>
 
@@ -42,7 +42,7 @@ class BookRefs(val book: GuideBook) {
         book.chapters.forEachIndexed { ci, c ->
             val n = ci + 1
             if (c.id.isNotBlank()) {
-                labels[c.id] = "Chapter $n"
+                labels[c.id] = c.title.takeIf { namedChapters && it.isNotBlank() } ?: "Chapter $n"
                 anchors[c.id] = c.id
             }
             var figures = 0
@@ -50,6 +50,11 @@ class BookRefs(val book: GuideBook) {
             var eqs = 0
             var noteN = 0
             c.sections.forEach { s ->
+                // A full section ID stays stable when the author renames or reorders the topic.
+                if (s.id.isNotBlank() && s.title.isNotBlank() && s.id !in labels) {
+                    labels[s.id] = s.title
+                    anchors[s.id] = s.id
+                }
                 s.blocks.forEachIndexed { bi, b ->
                     when (b) {
                         is Block.Caption -> {

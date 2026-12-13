@@ -60,6 +60,8 @@ data class GuideBook(
     val archetypes: Map<String, String> = emptyMap(),
     /** Private editorial preferences for this guide. Sync with the book, never include in a reader export. */
     val writingStyle: String = "",
+    /** Reader paper for this guide only. An empty value inherits the app's selected appearance. */
+    val readerTheme: String = "",
 ) {
     /**
      * A chapter; planned (its outline set, nothing written yet) while it has no sections. [deckPrint] and [notesHash] are
@@ -180,16 +182,29 @@ data class GuideBook(
 /** A reader-initiated external link. Imported guides cannot launch applications or local files. */
 @Serializable
 data class GuideLink(val label: String, val url: String) {
+    private val host: String get() = url.drop(8).takeWhile { it !in "/?#" }
+
     val safe: Boolean get() {
         if (label.isBlank() || label.length > 80 || label.any { it.isISOControl() }) return false
         if (url.length > 2048 || !url.startsWith("https://", ignoreCase = true)) return false
         if (url.any { it.isWhitespace() || it.isISOControl() || it in "\\\"<>" }) return false
-        val host = url.drop(8).takeWhile { it !in "/?#" }
-        return host.length <= 253 && '.' in host && host.split('.').all { hostLabel.matches(it) }
+        val name = host
+        return name.length <= 253 && '.' in name && name.split('.').all { hostLabel.matches(it) }
     }
+
+    /** A fixed, decorative 24 × 17 path. Never infer a brand from an author's label or accept arbitrary SVG. */
+    val youtubeMark: String? get() = if (safe && host.lowercase() in youtubeHosts) youtubePath else null
 
     companion object {
         private val hostLabel = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+        private val youtubeHosts = setOf(
+            "youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be",
+            "youtube-nocookie.com", "www.youtube-nocookie.com",
+        )
+        private const val youtubePath = "M12 0 C12 0 4.5 0 2.6 .5 C1.6 .8 .8 1.6 .5 2.6 C0 4.5 0 8.5 0 8.5 " +
+            "C0 8.5 0 12.5 .5 14.4 C.8 15.4 1.6 16.2 2.6 16.5 C4.5 17 12 17 12 17 " +
+            "C12 17 19.5 17 21.4 16.5 C22.4 16.2 23.2 15.4 23.5 14.4 C24 12.5 24 8.5 24 8.5 " +
+            "C24 8.5 24 4.5 23.5 2.6 C23.2 1.6 22.4 .8 21.4 .5 C19.5 0 12 0 12 0 Z M9.6 4.9 L15.8 8.5 L9.6 12.1 Z"
     }
 }
 

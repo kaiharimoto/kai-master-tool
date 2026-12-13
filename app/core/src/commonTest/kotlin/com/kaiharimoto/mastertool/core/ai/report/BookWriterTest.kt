@@ -27,6 +27,16 @@ class BookWriterTest {
 
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
 
+    @Test fun readerAppearanceIsLocalToItsBookAndSurvivesOtherEdits() {
+        val first = GuideBook("A")
+        val light = BookWriter.setFront(first, obj("""{"reader_theme":"light"}"""), ctx).book
+        assertEquals("light", GuideBook.read(GuideBook.write(light))?.readerTheme)
+        assertEquals("light", BookWriter.setFront(light, obj("""{"title":"B"}"""), ctx).book.readerTheme)
+        assertFalse(BookWriter.setFront(light, obj("""{"reader_theme":"invalid"}"""), ctx).ok)
+        assertEquals("", BookWriter.setFront(light, obj("""{"reader_theme":""}"""), ctx).book.readerTheme)
+        assertEquals("", first.readerTheme)
+    }
+
     @Test fun partsSurviveReorderingAndWritingAndOnlyStartOnce() {
         val outline = listOf("A", "B").map { obj("""{"title":"$it","part":"Learn & play"}""") }
         val book = BookWriter.setOutline(GuideBook("Guide"), outline).book

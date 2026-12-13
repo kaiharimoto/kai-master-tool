@@ -91,6 +91,9 @@ class BookProseTest {
         assertTrue(read.ok && read.message.startsWith("{") && "revise_prose" in read.message, read.message)
         assertEquals(BookWriter.readChapter(book, chapter.id).message, read.message.substringBefore("\n\nRewrite"))
         assertTrue(BookStyle.full().isNotBlank() && BookStyle.full() in read.message)
+        assertTrue(BookStyle.EDITORIAL in read.message)
+        assertTrue(BookStyle.EDITORIAL in com.kaiharimoto.mastertool.core.ai.skills.DeckSkills.WRITE_GUIDE)
+        assertTrue("sentence case" in BookStyle.EDITORIAL && "printed card names" in BookStyle.EDITORIAL)
 
         // Paragraphs are prose only: the claim's words, never a card count or a chart's data.
         val paragraphs = BookProse.paragraphs(chapter)

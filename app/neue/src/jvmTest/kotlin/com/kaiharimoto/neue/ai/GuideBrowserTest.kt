@@ -49,7 +49,7 @@ class GuideBrowserTest {
             archetypes = mapOf("Celestial" to "Celestial cards build a hand of stars over two turns."),
             chapters = listOf(
                 chapter("Opening turns", "The first decision",
-                    Block.Text("Keep [[$blue]] for the last action. Celestial cards reward patience."),
+                    Block.Text("Keep [[$blue]] for the last action. Celestial cards reward patience. See [[#card-choices]]."),
                     Block.Callout("Wait for the next turn.", kind = "note", card = red),
                 ),
                 chapter("Card choices", "Cards to keep",
@@ -57,7 +57,7 @@ class GuideBrowserTest {
                         ReaderGuide.RoleCard(blue, "This copy closes the turn.", 2),
                         ReaderGuide.RoleCard(missing, "An alternative when the first card is unavailable."),
                     )),
-                    Block.Text("Comet A starts the Celestial turn."),
+                    Block.Text("Comet A starts the Celestial turn. See [[#opening-turns/the-first-decision]]."),
                 ),
             ),
         )

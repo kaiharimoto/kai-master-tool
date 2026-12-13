@@ -12,15 +12,15 @@
 /* The reading label shares the cover label’s baseline. Contents keeps its hit area in both views. */
 .running-head.is-reading #nav-button::before { content:""; position:absolute; inset:0 }
 .guide-rail { display:none }
-.reader-flow :is(.cg-chapter,.cg-section h3) { scroll-margin-top:var(--nav-offset,72px) }
+.reader-flow :is(.cg-chapter,.cg-section h3,[tabindex="-1"]) { scroll-margin-top:var(--nav-offset,72px) }
 .guide-rail ol,.plain-contents ol,#index-list .nav-sections { list-style:none; padding:0; margin:0 }
 .guide-rail,.plain-contents,#index-list { --number-column:40px; color:#000 }
-:is(.guide-rail,.plain-contents,#index-list) .nav-chapter > a {
+:where(.guide-rail,.plain-contents,#index-list) .nav-chapter > a {
   display:grid; grid-template-columns:var(--number-column) minmax(0,1fr); column-gap:0;
   align-items:baseline; color:inherit; padding:0; min-height:24px; font:400 16px/24px Instrument, sans-serif; text-decoration:none;
 }
-:is(.guide-rail,.plain-contents,#index-list) .nav-chapter .nav-ordinal { font-size:16px; font-weight:500 }
-:is(.guide-rail,.plain-contents,#index-list) .nav-sections a {
+:where(.guide-rail,.plain-contents,#index-list) .nav-chapter .nav-ordinal { font-size:16px; font-weight:500 }
+:where(.guide-rail,.plain-contents,#index-list) .nav-sections a {
   display:block; margin-left:var(--number-column); padding:0; min-height:24px;
   font:400 16px/24px Instrument,sans-serif; color:inherit; text-decoration:none;
 }
@@ -67,26 +67,106 @@
     :is(.guide-rail,#contents)::-webkit-scrollbar-thumb:active { background-color:#242424 }
   }
 }
-@media (min-width:1232px) {
-  .reader-flow { display:grid; grid-template-columns:minmax(0,344px) minmax(0,704px); justify-content:space-between }
+/* The continuous guide has its own grid. Let it extend beyond the sheet without resizing the cover. */
+@media screen {
+  .reader-flow {
+    --contents-width:20vw;
+    --reading-gap:2vw;
+    --art-width:clamp(155px,18vw,350px);
+    --reading-width:94vw;
+    width:var(--reading-width);
+    margin-inline:calc((100% - var(--reading-width)) / 2);
+    color:#171817; background:#faf9f6;
+    box-shadow:0 0 0 10vw #faf9f6; clip-path:inset(0 -10vw);
+    padding-bottom:96px;
+  }
+  .reader-end { margin-top:0 }
+  .running-head { background:color-mix(in srgb,white,#faf9f6 calc(100% * var(--head-progress,0))) }
+  /* Mask content scrolling past either side of the narrower cover header. */
+  .running-head::before {
+    content:""; position:absolute; z-index:-1; inset-block:0; left:50%; transform:translateX(-50%);
+    width:max(100%,96vw); background:inherit; pointer-events:none;
+  }
+}
+@media screen and (min-width:841px) {
+  .reader-flow { display:grid; grid-template-columns:var(--contents-width) minmax(0,1fr); column-gap:var(--reading-gap) }
   .reader-flow > noscript { display:contents }
-  .reader-flow > .cg-reader { grid-column:2; grid-row:1; width:100%; min-width:0 }
+  .reader-flow > .cg-reader { grid-column:2; grid-row:1; justify-self:center; max-width:calc(36em + var(--art-width) + var(--reading-gap)) }
   .guide-rail { grid-column:1; grid-row:1; display:block; align-self:start; position:sticky;
     top:var(--nav-offset,72px); max-height:calc(100dvh - var(--nav-offset,72px) - 24px);
-    overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; --number-column:120px;
-    /* Use the inter-column gap for the scrollbar, keeping the chapter labels on the grid. */
-    margin-inline:-4px -24px; padding-inline:4px 24px; padding-block-end:24px;
+    overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; --number-column:36px;
+    padding:0 8px 24px 4px; overflow-wrap:anywhere; color:inherit;
     --rail-reveal:12px; scroll-padding-block:var(--rail-reveal); }
+  .reader-flow .guide-rail .nav-chapter > a, .reader-flow .guide-rail .nav-sections a {
+    font-size:14.28px; line-height:1.35; padding-block:9px; font-variant-numeric:tabular-nums;
+  }
+  .reader-flow .guide-rail .nav-ordinal { font-size:inherit }
+  .guide-rail .nav-chapter + .nav-chapter { margin-top:0 }
+  .guide-rail .guide-part { padding-top:22px; margin-bottom:5px }
+  .reader-flow .guide-rail .nav-sections a { font-size:13.5px; padding-block:5px; color:#66645d }
+  .reader-flow .guide-rail .nav-sections a[aria-current] { color:inherit }
+  .running-location { inset-inline-start:calc(50% - 47vw + 4px) }
   .guide-rail.is-tracked { opacity:var(--rail-progress,0) }
   .guide-rail.is-tracked:not(.is-entering) { visibility:hidden }
   .guide-rail.is-tracked:is(:focus-visible,:has(:focus-visible)) { opacity:1 }
   .plain-contents { display:none }
 }
-@media (min-width:1600px) {
-  .reader-flow { grid-template-columns:256px minmax(0,1184px); column-gap:64px }
-  .guide-rail { --number-column:40px }
+@media screen and (max-width:840px) {
+  .reader-flow { --reading-width:90vw }
+  .reader-flow > .cg-reader { max-width:36em; margin-inline:auto }
 }
 @media print {
   .running-head,.guide-rail,.plain-contents { display:none }
   .reader-flow { display:block }
+  #passage-preview { display:none !important }
+}
+
+/* In-text references have their own scroll surface. Leave the source column at its
+   original measure so closing a preview returns to the same line, even halfway down a page. */
+@media screen {
+  html:has(#passage-preview[open]) { overflow:hidden }
+  .cg-reader a[aria-haspopup="dialog"] { -webkit-tap-highlight-color:transparent }
+  #passage-preview {
+    --edge:clamp(20px,4vw,72px);
+    position:fixed; inset:0 0 0 auto; padding:0; margin:0;
+    color:#171817; background:#faf9f6; overflow:hidden;
+    width:100%; max-width:none; height:100dvh; max-height:none;
+  }
+  #passage-preview[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+  #passage-preview::backdrop { background:rgb(18 19 18 / .14) }
+  #passage-preview > :is(header,footer) {
+    display:flex; align-items:center; justify-content:space-between; gap:18px;
+    padding-inline:var(--edge); font-size:15px; font-weight:500;
+  }
+  #passage-preview > header { padding-top:max(8px,env(safe-area-inset-top)) }
+  #passage-preview > footer { padding-bottom:max(8px,env(safe-area-inset-bottom)) }
+  #passage-preview button { min-height:48px; flex:none }
+  #passage-continue { margin-left:auto }
+  #passage-title {
+    font:inherit; color:#66645d; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  }
+  #passage-body {
+    overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:28px var(--edge) 48px;
+    outline-offset:-3px; scroll-padding-top:28px;
+  }
+  #passage-body .cg-reader { margin-inline:auto; max-width:36em }
+  #passage-body :is(.cg-chapter,.cg-section) { display:flow-root; margin-top:0 }
+  #passage-body .cg-chapter .cg-section { margin-top:var(--rhythm) }
+  #passage-body .cg-heading { font-size:1.9em }
+  #passage-body .cg-cards { grid-template-columns:minmax(0,1fr) }
+  #passage-body .cg-section .cg-block { padding-inline-end:0 }
+  #passage-body .cg-section :is(.cg-photo,h4) { float:none; width:auto; margin-inline-end:0; max-width:100% }
+  #passage-body .cg-section .cg-photo { margin-bottom:20px }
+  #passage-body .cg-deck-row .cg-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
+  .running-head:has(#passage-return:not([hidden])) :is(p,.running-location) { visibility:hidden }
+  .running-head #passage-return {
+    position:absolute; z-index:1; left:0; grid-column:1/-1; max-width:calc(100% - 7em);
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left;
+  }
+}
+@media screen and (min-width:961px) {
+  #passage-preview { width:44vw }
+  html:has(#passage-preview[open]) .reader-flow :is(.guide-rail,[data-margin],.cg-photo) { visibility:hidden }
+  html:has(#passage-preview[open]) .reader-flow > .cg-reader { transform:translateX(-23vw) }
+  .running-head #passage-return { left:calc(50% - 47vw + 4px) }
 }

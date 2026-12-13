@@ -129,6 +129,7 @@ __HOME_CSS__
 <header class="running-head grid">
   <p>Player’s guide</p>
   <button id="nav-button" type="button" aria-haspopup="dialog" aria-controls="contents">Contents</button>
+  <button id="passage-return" type="button" hidden></button>
 </header>
 <main>
   <div id="landing" class="__ART_CLASS__">
@@ -157,6 +158,15 @@ __CONTINUOUS_GUIDE__</div>
  <div id="passage-status" role="status"></div>
  <nav aria-label="Guide chapters"><ol class="index-list" id="index-list">__CHAPTER_LINKS__</ol></nav>
  __TUNER_LINK__
+</dialog>
+<dialog id="passage-preview" aria-labelledby="passage-title">
+ <header>
+  <button id="passage-back" type="button" hidden>← Back</button>
+  <h2 id="passage-title">Preview</h2>
+  <button id="passage-close" type="button" autofocus>Close</button>
+ </header>
+ <div id="passage-body" tabindex="0" role="region" aria-labelledby="passage-title"></div>
+ <footer><button id="passage-continue" type="button">Continue here →</button></footer>
 </dialog>
 
 

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
-import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.guideNameKey
 import com.kaiharimoto.neue.cursor.cursorPointer
@@ -52,10 +51,6 @@ import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.ScrollbarFor
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
-
-/** Reserve the rail once per window size so an arriving or dismissed rail never reflows the chapters. */
-internal fun guideRailRoom(width: Float): Float =
-    if (width < 1000f) 0f else minOf(width - BookGrid.DESK.width, 320f)
 
 /** The top of the first chapter travels up with the cover, then sticks to the top of the reading area. */
 internal fun LazyListState.guideRailTop(first: Int): Int {

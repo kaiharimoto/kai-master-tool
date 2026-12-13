@@ -43,7 +43,12 @@ class BookFlow(
      * over words ([hang]) stands in column 1 beside their first line. On the wide desk ([wide]) a block too wide for the
      * words' columns lies across its ten, and callouts and a formula's words stand in the margin from column [margin].
      */
-    class Scroll(val body: Int, val hang: Boolean, val wide: BookGrid? = null, val margin: Int? = null) {
+    class Scroll(
+        val body: Int, val hang: Boolean, val wide: BookGrid? = null, val margin: Int? = null,
+        /** A responsive screen layout. Unset for fixed grids and paginated exports. */
+        val reading: Reading? = null,
+    ) {
+        class Reading(val spacing: Float, val heading: Float, val annotation: BookGrid? = null, val cardWidth: Float = 0f)
         companion object {
             val PHONE = Scroll(body = 1, hang = false)
             val DESK = Scroll(body = 2, hang = true)
@@ -105,7 +110,7 @@ class BookFlow(
     class Chapter(val id: String, val number: Int, val title: String, val opener: List<Item>, val sections: List<Section>)
 
     /** The apparatus read off the book as it is drawn (TEXTBOOK.md §3.9): numbers, references, first uses. */
-    val refs = BookRefs(book)
+    val refs = BookRefs(book, namedChapters = scroll?.reading != null)
 
     // The pen reads references as links: "Figure 4.2" where `[[#ref]]` is written, a tag over it to where it goes.
     val pen = Pen(faces, RecordingInk(), book.title, grid).also { it.marks = marks.withRefs(refs::link) }
@@ -113,10 +118,15 @@ class BookFlow(
     /** Body words as drawn: the glossary's symbols marked; references stay `[[#…]]`, which the pen reads as links. */
     private fun prose(text: String): String = marks.body(text)
     private val T = grid.type
-    private val L = BookGrid.LINE
+    private val L = grid.line
+    private val reading = scroll?.reading
     // The hierarchy chosen for custom homes is a screen treatment. PDF and slide measurements remain unchanged.
     val hierarchy = scroll != null && book.home.enabled
-    private val sectionType = if (hierarchy) T.body.copy(weight = Weight.MEDIUM) else T.big
+    private val sectionType = when {
+        reading != null -> T.body.copy(size = T.body.size * 1.14f, weight = Weight.MEDIUM)
+        hierarchy -> T.body.copy(weight = Weight.MEDIUM)
+        else -> T.big
+    }
 
     /** Column [n]'s left edge in a block's drawing, and the width from column [from] to column [to]. */
     private fun c(n: Int) = grid.col(n)
@@ -147,7 +157,9 @@ class BookFlow(
 
     /** The margin's flow: what stands beside a block on the wide desk, on its own four columns. */
     private val marginFlow: BookFlow? by lazy {
-        scroll?.margin?.let { BookFlow(faces, book, facts, kind, copies, marks, BookGrid.MARGIN, aside, extra, side, main, Scroll(2, false)) }
+        reading?.annotation?.let { g ->
+            BookFlow(faces, book, facts, kind, copies, marks, g, aside, extra, side, main, Scroll(1, false))
+        } ?: scroll?.margin?.let { BookFlow(faces, book, facts, kind, copies, marks, BookGrid.MARGIN, aside, extra, side, main, Scroll(2, false)) }
     }
 
     /** The wide desk's margin, for a painter's own pieces there (a mark on a callout); null where there is none. */
@@ -172,7 +184,7 @@ class BookFlow(
     private fun piece(draw: Pen.() -> Float): Piece {
         val d = pen.record(width, draw)
         val lines = grid.linesOf(d.height)
-        return Piece(Drawing(d.width, lines * L, d.ops), lines)
+        return Piece(if (reading == null) Drawing(d.width, lines * L, d.ops) else d, lines)
     }
 
     // ---- the book -------------------------------------------------------------------------------------------------
@@ -184,12 +196,22 @@ class BookFlow(
         val opener = mutableListOf<Item>()
         // Its number at 24/32 in column 1, its title from column 2 on line 1; its summary from line 3 (§8).
         opener += Item(listOf(piece {
-            val big = T.big
-            set(two(ci + 1), c(1), 0f, w(1, 1), big)
-            var h = set(c.title, c(2), 0f, w(2), big)
+            var h = if (reading != null) {
+                val title = BookGrid.Type(reading.heading, reading.heading * 1.08f, Weight.MEDIUM)
+                val number = title.copy(size = title.size * 0.55f, weight = Weight.REGULAR)
+                val indent = regular.width(two(ci + 1), number.size) + title.size * 0.65f
+                val y = baseline(0f, title) - baseline(0f, number)
+                set(two(ci + 1), 0f, y, indent, number, gray = 0.35f)
+                val count = lineCount(c.title, width - indent, title).coerceAtLeast(1)
+                set(c.title, indent, 0f, width - indent, title)
+                count * title.lead
+            } else {
+                set(two(ci + 1), c(1), 0f, w(1, 1), T.big)
+                set(c.title, c(2), 0f, w(2), T.big)
+            }
             // Each one line under what stands above it, however many lines that took (a title may wrap).
-            val summaryCol = if (hierarchy) body else 2
-            if (c.summary.isNotBlank()) h = (h + L).let { at -> at + set(c.summary, c(summaryCol), at, w(summaryCol), T.body) }
+            val summaryCol = if (hierarchy || reading != null) body else 2
+            if (c.summary.isNotBlank()) h = (h + (reading?.spacing ?: L)).let { at -> at + set(c.summary, c(summaryCol), at, w(summaryCol), T.body) }
             if (!c.written) h = (h + L).let { at -> at + set("Not written yet.", c(2), at, w(2), T.body) }
             h
         }), Gap.NONE, id = c.id)
@@ -270,7 +292,7 @@ class BookFlow(
         // Its notes gathered at its end, numbered in the chapter's order (TEXTBOOK.md §3.9).
         val notes = s.blocks.filterIsInstance<Block.Note>()
         if (notes.isNotEmpty()) items += notesItem(notes)
-        return Section(s.id, s.title, if (hierarchy) items else marginalia(items))
+        return Section(s.id, s.title, if (hierarchy || reading != null) items else marginalia(items))
     }
 
     // ---- the front page (§8, `01-cover`) ---------------------------------------------------------------------------
@@ -893,7 +915,7 @@ class BookFlow(
     /** Words: a label at column 2 above them, then each paragraph at 16/24 from column 2 (a few lines a piece). */
     private fun text(t: Block.Text): List<Item> {
         if (t.text.isBlank()) return emptyList()
-        if (hierarchy) return hierarchyText(t)
+        if (hierarchy || reading != null) return hierarchyText(t)
         val lines = pen.layout(prose(refs.text(t)), ww(body), T.body)
         val chunks = lines.chunked(CHUNK)
         val pieces = chunks.mapIndexed { k, chunk ->
@@ -919,7 +941,7 @@ class BookFlow(
             val lines = pen.layout(prose(text), ww(body), T.body)
             lines.chunked(CHUNK).forEachIndexed { k, chunk ->
                 pieces += piece {
-                    val top = if (p > 0 && k == 0) L else 0f
+                    val top = if (p > 0 && k == 0) reading?.let { it.spacing * 0.64f } ?: L else 0f
                     val (above, hung) = if (k == 0) kicker(caption, top) else 0f to 0f
                     chunk.forEachIndexed { i, l -> line(l, c(body), top + above + i * L, T.body) }
                     top + maxOf(above + chunk.size * L, hung)
@@ -1314,8 +1336,30 @@ class BookFlow(
         }
     }
 
-    /** In layout B, the label hangs under the card at a desk. On phones they share a row above the words. */
+    /** A responsive scroll can put a printed, tappable card and its note in a separate column. */
+    fun annotation(b: Block.Callout): Item? {
+        val flow = marginFlow ?: return null
+        val cardWidth = reading?.cardWidth ?: return null
+        return Item(listOf(flow.piece {
+            var top = 0f
+            if (b.card.isNotBlank()) {
+                val size = minOf(cardWidth, flow.width)
+                printed(b.card, 0f, 0f, size)
+                top += size * CARD + 14f
+            }
+            val heading = listOf(b.kindLabel, b.card).filter { it.isNotBlank() }.joinToString("\n")
+            top += set(heading, 0f, top, flow.width, flow.grid.type.label, gray = 0.35f) + 10f
+            top + set(prose(b.text), 0f, top, flow.width, flow.grid.type.body)
+        }), Gap.NONE, b, b.id)
+    }
+
     private fun callout(b: Block.Callout): Item = Item(listOf(piece {
+        if (reading != null && reading.annotation == null && b.card.isNotBlank()) {
+            val size = minOf(reading.cardWidth, width)
+            printed(b.card, 0f, 0f, size)
+            val top = size * CARD + 15f
+            return@piece top + labelled(b.kindLabel, prose(b.text), top)
+        }
         if (hierarchy) {
             if (b.card.isBlank()) return@piece labelled(b.kindLabel, prose(b.text))
             square(b.card, c(1), 0f, grid.column)

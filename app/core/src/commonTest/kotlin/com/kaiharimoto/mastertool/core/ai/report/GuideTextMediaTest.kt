@@ -48,6 +48,26 @@ class GuideTextMediaTest {
         assertTrue("Opening words." in noPack && "cg-links" in noPack)
     }
 
+    @Test fun youtubeMarkIsLocalDecorativeAndDependsOnTheExactHttpsHost() {
+        val channel = GuideLink("Match videos", "https://WWW.YouTube.com/@sample")
+        val path = requireNotNull(channel.youtubeMark)
+        for (host in listOf("youtube.com", "youtu.be", "m.youtube.com", "music.youtube.com", "www.youtube-nocookie.com")) {
+            assertEquals(path, channel.copy(url = "https://$host/watch?v=example").youtubeMark)
+        }
+        val others = listOf(
+            "https://youtube.com.example.org", "https://example.org/?next=https://youtube.com",
+            "https://example.org/youtu.be", "https://youtube.com@example.org", "http://youtube.com",
+        ).map { GuideLink("YouTube", it) }
+        assertTrue(others.all { it.youtubeMark == null })
+        val sample = guide(example.copy(links = listOf(channel) + others, imageAsset = ""))
+        val html = GuideReadingHtml.render(sample, null)
+        assertEquals(1, Regex("cg-youtube").findAll(html).count())
+        assertTrue("""aria-hidden="true" focusable="false"""" in html)
+        assertTrue("""fill="currentColor"""" in html && """d="$path"""" in html)
+        assertTrue("</svg>Match videos" in html)
+        assertFalse("youtubeMark" in GuideBook.write(sample) || "<img" in html)
+    }
+
     @Test fun unsafeLinksAndImagePathsNeverReachTheReaderOrTheAssetLookup() {
         val bad = listOf(
             "javascript:alert(1)", "file:///path", "http://example.org", "//example.org",

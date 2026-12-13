@@ -40,7 +40,7 @@ data class BookGrid(
     }
 
     /** A line of the grid: every space is a whole number of them. */
-    val line: Float get() = LINE
+    val line: Float get() = type.body.lead
 
     /** The width between the margins. */
     val content: Float get() = width - 2 * margin
@@ -55,7 +55,7 @@ data class BookGrid(
     fun col(n: Int): Float = (n - 1) * (column + gutter)
 
     /** Line [n]'s top (1-based) on a page. */
-    fun lineY(n: Int): Float = top + (n - 1) * LINE
+    fun lineY(n: Int): Float = top + (n - 1) * line
 
     /** The field line [n] stands in, from 1, and the line each field starts on: 1, 1 + (field + 1), … */
     fun nextField(n: Int): Int {
@@ -64,7 +64,7 @@ data class BookGrid(
     }
 
     /** [h] points as the lines it takes, rounded up: what a block occupies. */
-    fun linesOf(h: Float): Int = kotlin.math.ceil(h / LINE - 1e-3f).toInt().coerceAtLeast(0)
+    fun linesOf(h: Float): Int = kotlin.math.ceil(h / line - 1e-3f).toInt().coerceAtLeast(0)
 
     companion object {
         const val LINE = 24f

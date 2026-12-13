@@ -4,7 +4,9 @@ Open a deck’s reader and choose **Contents → Guide design → Custom**. Set 
 
 ## What the reader shows
 
-The home lists every chapter. Scrolling enters the first chapter, and the contents rail fades in on wide screens. Layout B uses Instrument Sans in three sizes. Chapters are 24/32, sections 16/24 Medium and labels 12. Body text remains 16/24. A new paragraph, named topic, section and chapter usually start after 24, 48, 72 and 120 pixels. On phones labels move above their paragraphs.
+The home lists every chapter. Scrolling enters the first chapter, and the contents rail fades in on wide screens. In the interactive HTML guide, layout B reserves 20% of the viewport for Contents and 2% for each gutter. The text and the illustration margin sit together in the centre of the remaining space. Body text uses Instrument Sans at 17 px with 1.55 line spacing and a maximum measure of 36 em (612 px). A 54 px rhythm sets the spacing for headings, paragraphs and sections.
+
+An author photo or the first callout beside a passage can use the right margin. A standalone ruling keeps its text in the reading column. At 840 px and below, artwork and notes appear inline in reading order. The Contents button still opens the searchable index. The same screen rules apply to preview, exported HTML and published sites.
 
 The native reader retains its controls, notes and checklists. Desktop can animate a poster with a depth map. Android uses the poster. **Open guide** shows the interactive edition including CSS, component scripts and the full tuner. PDF and slides retain the print layout.
 

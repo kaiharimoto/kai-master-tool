@@ -1011,7 +1011,7 @@ object AiTools {
         "reader_guide",
         "Edits the open deck's guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). " +
             "Notes use memory scope guide. outline lists chapters and private writing_style (for=names lists names). set_outline sets titles and summaries. " +
-            "set_front edits title, subtitle, big_idea, roles, writing_style, card_aliases, archetypes, key_tagline or home. read_home returns the " +
+            "set_front edits title, subtitle, big_idea, roles, writing_style, reader_theme, card_aliases, archetypes, key_tagline or home. read_home returns the " +
             "design (join chunks via next_from). write_chapter: JSON {title, " +
             "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
             "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
@@ -1046,6 +1046,7 @@ object AiTools {
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
             string("writing_style", "set_front: private voice and perspective for this guide, up to ${GuideBook.WRITING_STYLE_MAX} characters. Change only on request. Omit to keep, empty string to clear.")
+            string("reader_theme", "set_front: native guide appearance. Use light, dark or an empty string to follow the app. Omit to keep.")
             any("card_aliases", "set_front patches {short form: printed card name or registered archetype}. Use only unambiguous forms. Omit to keep, null per key to remove.")
             any("archetypes", "set_front patches {archetype: brief description drawn only from this guide}. Omit to keep, null per key to remove.")
             obj("key_tagline", "set_front: replace the cover's Key tagline. Omit to keep it.") {

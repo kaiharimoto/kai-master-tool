@@ -10,6 +10,47 @@ const root = path.join(__dirname, '../..')
 const guide = pathToFileURL(path.join(root, 'app/neue/build/guide-browser/index.html')).href
 const shots = path.join(root, 'shots/guide')
 
+async function checkReadingGrid(page, width) {
+  const layout = await page.evaluate(() => {
+    const one = selector => document.querySelector(selector)
+    const rect = selector => one(selector).getBoundingClientRect().toJSON()
+    const text = getComputedStyle(one('#chapter-1 .cg-block > p'))
+    return {
+      rail: rect('.guide-rail'), reader: rect('.cg-reader'), flow: rect('.reader-flow'),
+      copy: rect('#chapter-1 .cg-block > p'), note: rect('#chapter-1 .cg-callout'),
+      art: rect('#chapter-1 .cg-callout .cg-tile'),
+      font: parseFloat(text.fontSize), leading: parseFloat(text.lineHeight),
+      spacing: parseFloat(getComputedStyle(one('.cg-section')).marginTop),
+      gutter: parseFloat(getComputedStyle(one('.reader-flow')).columnGap),
+    }
+  })
+  const near = (actual, expected, name) =>
+    assert.ok(Math.abs(actual - expected) < 1, name + ' at ' + width + 'px was ' + actual + ', expected ' + expected)
+  const { rail, reader, flow, copy, note, art } = layout
+  near(layout.font, 17, 'Body type')
+  near(layout.leading, 17 * 1.55, 'Leading')
+  near(layout.spacing, 54 * 1.58, 'Section spacing')
+  if (width > 840) {
+    near(rail.width, width * .2, 'Contents')
+    near(layout.gutter, width * .02, 'Gutter')
+    const start = rail.right + layout.gutter
+    near(reader.left - start, flow.right - reader.right, 'Centred reading area')
+    const side = Math.min(350, Math.max(155, width * .18))
+    near(copy.width, Math.min(36 * 17, flow.right - start - side - layout.gutter), 'Text measure')
+    near(note.left - copy.right, layout.gutter, 'Note gutter')
+    near(note.top, copy.top, 'Note alignment')
+    near(art.left, note.left, 'Card in the margin')
+    near(art.height, art.width * 76 / 52, 'Full card proportions')
+  } else {
+    assert.equal(rail.width, 0)
+    near(copy.width, Math.min(36 * 17, width * .9), 'Phone measure')
+    near(note.left, copy.left, 'Inline note')
+    near(note.width, copy.width, 'Inline note width')
+    assert.ok(note.top >= copy.bottom, 'Phone note follows its passage')
+    assert.ok(art.left >= copy.left && art.right <= copy.right, 'Phone artwork fits the reading column')
+  }
+}
+
 async function checkIndex(page, width, fixed = false) {
   const cards = await page.locator('#cg-catalog').evaluate(el => JSON.parse(el.textContent))
   const blue = cards.find(card => card.name === 'aBC & the Blue Comet')
@@ -92,6 +133,84 @@ async function checkIndex(page, width, fixed = false) {
   await viewer.waitFor({ state: 'hidden' })
 }
 
+async function checkPassages(page, width) {
+  const origin = page.locator('#chapter-1 a[href="#d-card-choices"]')
+  const panel = page.locator('#passage-preview')
+  const viewer = page.locator('#cg-card-viewer')
+  const mobile = width < 800
+  const press = link => mobile ? link.tap() : link.click()
+  const position = el => ({hash:location.hash, y:scrollY, top:el.getBoundingClientRect().top})
+  // A reader often arrives from a chapter URL and then scrolls to a different paragraph.
+  await page.evaluate(() => { location.hash = 'chapter-1' })
+  await page.waitForFunction(() => location.hash === '#chapter-1')
+  await origin.evaluate(el => el.scrollIntoView({block:'center'}))
+  const start = await origin.evaluate(position)
+  async function returned() {
+    await panel.waitFor({state:'hidden'})
+    await page.waitForFunction(y => Math.abs(scrollY - y) < 2, start.y)
+    assert.deepEqual(await origin.evaluate(position), start, 'Resume the exact line and URL')
+    await page.waitForFunction(el => document.activeElement === el, await origin.elementHandle())
+  }
+  await press(origin)
+  await panel.waitFor()
+  assert.deepEqual(await origin.evaluate(position), start, 'Opening a passage does not navigate')
+  assert.equal(await panel.locator('.cg-heading h2').innerText(), 'Card choices')
+  assert.ok(await page.evaluate(() => {
+    const ids = Array.from(document.querySelectorAll('[id]'), el => el.id)
+    return new Set(ids).size === ids.length
+  }), 'A preview must not duplicate anchors or card ids')
+  const bounds = await panel.boundingBox()
+  assert.equal(bounds.x === 0, mobile, 'A full sheet on phones, a side pane on desktop')
+  assert.ok(await panel.locator('#passage-body').evaluate(el => el.scrollWidth <= el.clientWidth))
+  await page.screenshot({path:path.join(shots, 'passage-' + width + '.png')})
+  const nested = panel.locator('a[href="#d-opening-turns/the-first-decision"]')
+  await press(nested)
+  assert.equal(await panel.locator('h3').innerText(), 'The first decision')
+  await press(panel.locator('#passage-back'))
+  assert.ok(await nested.evaluate(el => el === document.activeElement))
+  const card = panel.locator('.cg-mention[data-card-id="101"]').first()
+  if (!mobile) {
+    await card.hover()
+    await panel.locator('#cg-card-preview').waitFor()
+  }
+  await press(card)
+  await viewer.waitFor()
+  assert.equal(await viewer.locator('.cg-references a').count(), 3, 'Preview mentions do not multiply the card index')
+  await page.keyboard.press('Escape')
+  await viewer.waitFor({state:'hidden'})
+  assert.ok(await card.evaluate(el => el === document.activeElement))
+  if (mobile) await page.evaluate(() => history.back())
+  else await page.keyboard.press('Escape')
+  await returned()
+  await press(origin)
+  await press(panel.locator('#passage-close'))
+  await returned()
+  await press(origin)
+  await press(panel.locator('#passage-continue'))
+  await panel.waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(() => location.hash), '#d-card-choices')
+  assert.ok(await page.locator('#d-card-choices').evaluate(el => el === document.activeElement))
+  await press(page.locator('#passage-return'))
+  await returned()
+  // Fill a long block without adding artificial words to the export or the card index.
+  await page.locator('#chapter-2 .cg-block').last().evaluate(el => {
+    for (let i = 1; i <= 36; ++i) {
+      const p = document.createElement('p')
+      p.className = 'test-paragraph'
+      p.textContent = 'Paragraph ' + i
+      el.append(p)
+    }
+  })
+  await press(origin)
+  await panel.locator('.test-paragraph').nth(14).evaluate(el => el.scrollIntoView({block:'start'}))
+  await press(panel.locator('#passage-continue'))
+  await panel.waitFor({state:'hidden'})
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Paragraph 15')
+  await page.evaluate(() => history.back())
+  await returned()
+  await page.locator('.test-paragraph').evaluateAll(nodes => nodes.forEach(el => el.remove()))
+}
+
 async function check(browser, width, height) {
   const page = await browser.newPage({
     viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce',
@@ -102,6 +221,7 @@ async function check(browser, width, height) {
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(guide)
   await page.evaluate(() => document.fonts.ready)
+  await checkReadingGrid(page, width)
   const shot = await page.screenshot({ fullPage: true, path: path.join(shots, width + '.png') })
 
   // A valid image definition or an empty SVG box alone does not prove a picture reached the reader.
@@ -160,6 +280,7 @@ async function check(browser, width, height) {
     const title = document.querySelector('#chapter-2 h2').getBoundingClientRect()
     return location.hash === '#chapter-2' && title.top >= 0 && title.bottom <= innerHeight
   })
+  await checkPassages(page, width)
   await checkIndex(page, width)
   await page.goto(new URL('fixed.html', guide).href)
   await checkIndex(page, width, true)
@@ -172,6 +293,7 @@ async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
+    await check(browser, 1920, 1080)
     await check(browser, 1440, 900)
     await check(browser, 390, 844)
   } finally {

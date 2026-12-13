@@ -102,7 +102,7 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
     fun leadOf(type: BookGrid.Type): Float = if (type.weight == Weight.MEDIUM && type.size < 16f) type.wrapLead else type.lead
 
     /** [n] lines of [type] as the grid lines they take. */
-    fun heightOf(n: Int, type: BookGrid.Type): Float = if (n <= 0) 0f else grid.linesOf(leadOf(type) * (n - 1) + BookGrid.LINE) * BookGrid.LINE
+    fun heightOf(n: Int, type: BookGrid.Type): Float = if (n <= 0) 0f else grid.linesOf(leadOf(type) * (n - 1) + grid.line) * grid.line
 
     /** [text] (paragraphs split on new lines) as laid-out lines: words, marks before named things, Medium for `**`. */
     fun layout(text: String, width: Float, type: BookGrid.Type, face: Face = face(type)): List<MarkedLine> {
@@ -120,7 +120,7 @@ class Pen(val faces: Faces, var ink: Ink, val deck: String, val grid: BookGrid =
                     val f = if (r.medium) medium else face
                     ink.text(f, type.size, x + r.x, base, r.text, gray, tracking(type))
                     // A reference: a place a reader can touch that goes where it names (the PDF links it, the page and the reader too).
-                    if (r.link != null) ink.tag("link:${r.link}", x + r.x, lineTop, f.width(r.text, type.size, tracking(type)), BookGrid.LINE)
+                    if (r.link != null) ink.tag("link:${r.link}", x + r.x, lineTop, f.width(r.text, type.size, tracking(type)), grid.line)
                 }
                 is MarkedRun.Mark -> BookMarks.draw(ink, r.mark, x + r.x, base, face.capHeight(type.size))
             }

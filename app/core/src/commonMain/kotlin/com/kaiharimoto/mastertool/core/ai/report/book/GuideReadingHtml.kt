@@ -46,7 +46,7 @@ object GuideReadingHtml {
     ) {
         // Repeated references in an imported guide must not expand beyond the artwork pack's decoded budget.
         private var remainingImageBytes = 40 * 1024 * 1024
-        private val refs = BookRefs(book)
+        private val refs = BookRefs(book, namedChapters = true)
         private val facts by lazy { GuideFacts.of(book.roles, deck) }
         private val copies by lazy {
             deck?.groupingBy { it.lowercase() }?.eachCount()
@@ -70,7 +70,16 @@ object GuideReadingHtml {
                 chapter.sections.forEach { section ->
                     append("<section class=\"cg-section\"><h3 id=\"d-${attr(section.id)}\">${inline(section.title)}</h3>")
                     val endnotes = section.blocks.filterIsInstance<Block.Note>()
-                    section.blocks.forEach { if (it !is Block.Note) append(block(it)) }
+                    val body = section.blocks.filterNot { it is Block.Note }
+                    // Keep document order for phones, print, assistive technology and card references. One aside
+                    // can share the height of the prose. A standalone ruling needs the full text measure.
+                    val margin = if (body.any { it is Block.Text } &&
+                        body.none { it is Block.Cells || it is Block.Text && it.imageName != null }) {
+                        body.indexOfFirst { it is Block.Callout }
+                    } else -1
+                    body.forEachIndexed { index, item ->
+                        append(block(item, marginRows = if (index == margin) body.size - 1 else 0))
+                    }
                     endnotes.firstOrNull()?.let { append("<span id=\"d-${attr(it.id)}/notes\"></span>") }
                     endnotes.forEach { append(block(it)) }
                     append("</section>")
@@ -196,15 +205,20 @@ object GuideReadingHtml {
             if (links.isNotEmpty()) {
                 append("""<div class="cg-links">""")
                 links.forEach { link ->
-                    append("""<a href="${attr(link.url)}" target="_blank" rel="noopener noreferrer">${esc(link.label)}<span aria-hidden="true"> →</span></a>""")
+                    append("""<a href="${attr(link.url)}" target="_blank" rel="noopener noreferrer">""")
+                    link.youtubeMark?.let { path ->
+                        append("""<svg class="cg-youtube" aria-hidden="true" focusable="false" viewBox="0 0 24 17" width="16" height="12" fill="currentColor"><path fill-rule="evenodd" d="$path"/></svg>""")
+                    }
+                    append("""${esc(link.label)}<span aria-hidden="true"> →</span></a>""")
                 }
                 append("</div>")
             }
         }
 
-        private fun block(b: Block): String = buildString {
+        private fun block(b: Block, marginRows: Int = 0): String = buildString {
             val mark = notes.of(b.id)
-            append("<div class=\"cg-block\" id=\"d-${attr(b.id)}\">")
+            val margin = if (marginRows > 0) """ style="--note-rows:$marginRows" data-margin""" else ""
+            append("<div class=\"cg-block\" id=\"d-${attr(b.id)}\"$margin>")
             if (mark?.highlight == true) append("<p><strong>Highlighted</strong></p>")
             when (b) {
                 is Block.Text -> textBlock(b)

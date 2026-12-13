@@ -138,6 +138,7 @@
 .cg-reader .cg-photo { justify-self:start; max-width:min(100%, 384px); max-height:216px; margin-bottom:16px }
 .cg-links { display:flex; flex-wrap:wrap; gap:0 24px; margin-top:8px; font-size:12px; font-weight:500 }
 .cg-links a { padding:8px 0; text-decoration:none; min-width:0 }
+.cg-links .cg-youtube { margin-inline-end:6px; vertical-align:-.12em }
 @media (pointer:coarse) { .cg-links a { padding:12px 0 } }
 .cg-links a:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:4px }
 
@@ -177,4 +178,76 @@
   .cg-callout h4 .cg-tile { position:absolute; top:0; left:0; width:72px; margin:0 }
   .cg-cards > div:has(.cg-tile) { --tile:min(32%, 72px); min-height:80px }
   .cg-deck-row .cg-strip { grid-template-columns:repeat(5, minmax(0, 1fr)) }
+}
+
+/* Player's guide B. Only the scrolling edition uses this measure and rhythm. The paper edition
+   keeps the six-column layout above. Normal paragraphs and notes retain their source order. */
+@media screen {
+  .cg-reader {
+    --rhythm:54px;
+    --paragraph:calc(.64 * var(--rhythm));
+    font-size:17px; line-height:1.55; letter-spacing:-.012em;
+    overflow-wrap:anywhere;
+  }
+  .cg-chapter, .cg-back, .cg-section, .cg-block, .cg-callout { display:flow-root }
+  .cg-reader .cg-chapter + .cg-chapter, .cg-back { margin-top:calc(2.3 * var(--rhythm)) }
+  .cg-heading { display:flex; align-items:baseline; gap:.65em; font-size:2.4em; line-height:1.08 }
+  .cg-heading h2 { font:inherit; font-weight:500; letter-spacing:-.041em }
+  .cg-num { font-size:.55em; line-height:inherit; color:#66645d; letter-spacing:-.035em }
+  .cg-reader .cg-summary { margin-top:var(--rhythm) }
+  .cg-reader .cg-chapter .cg-section, .cg-reader .cg-back .cg-section { margin-top:calc(1.58 * var(--rhythm)) }
+  .cg-reader .cg-section h3 {
+    margin:0 0 var(--paragraph); font-size:1.14em; font-weight:500;
+    line-height:1.25; letter-spacing:-.023em;
+  }
+  .cg-reader .cg-block + .cg-block, .cg-reader .cg-block :is(p, ol, ul, dl) + :is(p, ol, ul, dl),
+  .cg-reader .cg-block + .cg-block:has(h4), .cg-reader .cg-block:has(.cg-callout) + .cg-block {
+    margin-top:var(--paragraph);
+  }
+  .cg-reader .cg-block h4, .cg-reader .cg-callout h4, .cg-reader .cg-cards dt {
+    font-size:.88em; line-height:1.45; padding:0; margin-bottom:10px;
+    overflow-wrap:anywhere; font-weight:500;
+  }
+  .cg-reader .cg-block > p:has(> .cue) { display:block }
+  .cg-reader .cg-block .cue { font-size:.88em; padding:0; margin-bottom:8px }
+  .cg-reader .cg-links { font-size:.88em; margin-top:var(--rhythm); gap:14px 24px }
+  .cg-reader .cg-table-wrap { font-size:.88em; line-height:1.45; margin-block:16px }
+  .cg-reader .cg-table-wrap :is(td,th) { overflow-wrap:anywhere }
+  .cg-reader .cg-photo { display:block; margin-bottom:20px; max-height:none; width:min(100%,390px) }
+}
+@media screen and (min-width:841px) {
+  .cg-chapter, .cg-back {
+    display:grid; grid-template-columns:minmax(0,1fr) var(--art-width); column-gap:var(--reading-gap);
+  }
+  .cg-heading { grid-column:1 / -1 }
+  .cg-reader .cg-summary { grid-column:1 }
+  .cg-section { display:grid; grid-template-columns:subgrid; column-gap:var(--reading-gap) }
+  .cg-reader .cg-section > :is(h3,.cg-block,span) { grid-column:1 }
+  .cg-reader .cg-section > .cg-block:has(> .cg-deck-row, > .cg-cards) { grid-column:1 / -1 }
+  /* One note shares the prose rows, so even a tall card needs no absolute positioning
+     and cannot cover the next section. Standalone rulings keep the full reading column. */
+  .cg-reader .cg-section > .cg-block[data-margin] {
+    grid-column:2; grid-row:2 / span var(--note-rows);
+    font-size:.85em; line-height:1.45; margin-top:0;
+  }
+  .cg-reader .cg-section > .cg-block[data-margin] + .cg-block:nth-child(3) { margin-top:0 }
+  .cg-reader .cg-section:has(> [data-margin]) > .cg-block:not([data-margin]) { grid-column:1 }
+  .cg-reader .cg-block[data-margin] h4 { font:inherit; color:#66645d; margin-bottom:10px }
+  .cg-reader .cg-block[data-margin] .cg-tile { width:clamp(130px,12vw,220px); aspect-ratio:52 / 76; margin-bottom:14px }
+  /* The embedded picture is a full print. Only its standard square thumbnail has a crop. */
+  .cg-block[data-margin] .cg-tile use { transform:none }
+  .cg-reader .cg-section:not(:has(> [data-margin])) > .cg-block:has(> .cg-photo, > h4 .cg-tile, > .cg-callout) {
+    grid-column:1 / -1; padding-inline-end:calc(var(--art-width) + var(--reading-gap));
+  }
+  .cg-reader .cg-section:not(:has(> [data-margin])) :is(.cg-photo, h4:has(.cg-tile), .cg-callout h4) {
+    float:right; width:var(--art-width); max-width:none;
+    margin-inline-end:calc(-1 * (var(--art-width) + var(--reading-gap))); margin-bottom:0;
+  }
+}
+@media screen and (max-width:840px) {
+  .cg-heading { font-size:1.9em }
+  .cg-reader .cg-photo { max-width:100% }
+  .cg-reader .cg-callout { display:flow-root }
+  .cg-reader .cg-callout h4:has(.cg-tile) { position:relative; min-height:72px; padding-inline-start:84px }
+  .cg-reader .cg-callout h4 .cg-tile { position:absolute; top:0; left:0; width:72px; margin:0 }
 }

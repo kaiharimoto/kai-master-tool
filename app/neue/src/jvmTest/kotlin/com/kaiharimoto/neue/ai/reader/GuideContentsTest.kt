@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
-import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
@@ -139,10 +138,10 @@ class GuideContentsTest {
 
     @Test
     fun railLeavesRoomForThePageAndArrivesWithTheFirstChapter() {
-        assertEquals(0f, guideRailRoom(390f))
-        assertEquals(0f, guideRailRoom(999f))
-        assertEquals(BookGrid.DESK.width, 1000f - guideRailRoom(1000f))
-        assertEquals(BookGrid.WIDE.width, 1600f - guideRailRoom(1600f))
+        assertEquals(0f, ReaderLayout(390f).rail)
+        assertEquals(0f, ReaderLayout(840f).rail)
+        assertEquals(200f, ReaderLayout(1000f).rail)
+        assertEquals(320f, ReaderLayout(1600f).rail)
         assertEquals(0f, guideRailOpacity(0, 0))
         assertEquals(0f, guideRailOpacity(700, 1000))
         assertEquals(.5f, guideRailOpacity(425, 1000), .001f)

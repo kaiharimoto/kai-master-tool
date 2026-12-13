@@ -146,6 +146,9 @@
   function peek(hit, anchor) {
     hide();
     if (viewer.open || !entry(hit)) return;
+    // A tooltip outside the active modal is inert and painted behind its backdrop.
+    const surface = hit.closest('#passage-preview') || document.body;
+    if (preview.parentNode !== surface) surface.append(preview);
     shown = hit;
     hit.setAttribute('aria-describedby', preview.id);
     preview.replaceChildren(profile(entry(hit).card, false));
@@ -186,7 +189,7 @@
       // Some offline readers disallow history writes. The dialog still works there.
       try {
         history.replaceState({...history.state, guideFocus: hit.id}, '');
-        history.pushState({guideCard: hit.id}, '');
+        history.pushState({guideCard:hit.id, passage:history.state?.passage}, '');
       } catch {}
     }
   }
@@ -232,7 +235,12 @@
       for (let node = target.parentElement; node; node = node.parentElement) {
         if (node.localName === 'details') node.open = true;
       }
+      const pane = trigger.closest('#passage-preview');
       restore(target);
+      if (pane) {
+        pane.dispatchEvent(new Event('guide-mention'));
+        target.focus({preventScroll:true});
+      }
       target.scrollIntoView({block: 'center'});
     } else if (event.target === viewer) {
       const box = viewer.getBoundingClientRect();
@@ -282,7 +290,7 @@
   document.addEventListener('pointercancel', hide);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') hide(); });
   window.addEventListener('blur', hide);
-  window.addEventListener('scroll', () => { if (shown) hide(); }, {passive: true});
+  window.addEventListener('scroll', () => { if (shown) hide(); }, {passive:true, capture:true});
   window.addEventListener('resize', () => {
     hide();
     if (trigger && layouts.length && currentLayout() !== activeLayout) {

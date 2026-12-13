@@ -295,6 +295,17 @@ fill is drawn outside a card, a mark or the engine's edges (a recording of the s
 fade's stops; old books still read (`OldDataTest`). The release notes fragment (`docs/releases/guide-format.md`) is
 rewritten for this look, not appended to.
 
+### Reading across chapters
+
+In prose, use `[[#chapter-id]]` for a whole chapter or `[[#chapter-id/section-id]]` for a particular
+topic. Copy the full ID from the guide. A section reference follows its current title through edits.
+Keep the essential play in the paragraph. Link to the longer example or exception. Clicking a reference
+previews the destination. Close returns to the same line, and **Continue here** moves the main reader.
+The cover and Contents navigate directly.
+
+Use sentence case for English headings and labels. Preserve names, abbreviations and printed card terms.
+An optional `reader_theme` of `light` or `dark` on `set_front` sets this guide's reading surface.
+
 ## 13. Checking guide changes
 
 Run the relevant suites from `app/`. Standard HTML uses `BookHtmlTest`. Custom HTML uses `GuideReadingHtmlTest`

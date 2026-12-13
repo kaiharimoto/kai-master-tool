@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,10 +65,17 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.Placeholder
@@ -129,6 +137,9 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.recede
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.decodePicture
+import com.kaiharimoto.neue.theme.Nu
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuMotion
 import kotlinx.coroutines.Dispatchers
@@ -138,9 +149,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The reader's guide, read in the app (1.0.67; frame A since 2026-12, `docs/guide/FORMAT.md` §2, §8): the phone's grid
- * without a page end — the same [BookFlow] pieces the PDF cuts into pages, painted in the 352 column at a point a dp, spaced
- * by the same whole lines. Its words are Instrument Sans as the pieces were measured; its cards are real cards.
+ * The player's guide uses a responsive [ReaderLayout] for chapters and the original grid for the cover.
+ * [BookFlow] measures the text and card links together at their final size.
  *
  * Interactive where reading alone is not enough (H.6): a card opens large, a line's step shows the board after it, a
  * checklist ticks, a puzzle hand keeps its answer back, the odds switch between five cards and six — the controls are
@@ -151,13 +161,24 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") margin: BookMargin = BookMargin.None) {
+    val version = h.ai.bookVersion
+    val book = remember(deckId, version) { h.ai.files.read(GuideBook.path(deckId)).let(GuideBook::read)?.withIds() }
+    val look = when (book?.readerTheme) {
+        "light" -> NuLook.LIGHT
+        "dark" -> NuLook.DARK
+        else -> Nu.colors.look
+    }
+    NuTheme(look, high = Nu.colors.high) { ReaderPage(h, deckId, modifier, version, book) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, version: Int, book: GuideBook?) {
     val ai = h.ai
     var more by remember(deckId) { mutableStateOf(false) }
     var reviewing by remember(deckId) { mutableStateOf(false) }
     var writingPass by remember(deckId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val version = ai.bookVersion
-    val book = remember(deckId, version) { ai.files.read(GuideBook.path(deckId)).let(GuideBook::read)?.withIds() }
     var editing by remember(deckId) { mutableStateOf(false) }
     var editingText by remember(deckId) { mutableStateOf<GuideEdit?>(null) }
     var recovering by remember(deckId) { mutableStateOf(false) }
@@ -286,21 +307,39 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             // Ctrl S saves the pass while suggesting: the reader's own key, never an action another hand could run.
             .savesPass(suggestions, suggesting),
     ) {
-        val railRoom = guideRailRoom(maxWidth.value).dp
-        val wide = railRoom > 0.dp
+        val lay = remember(maxWidth) { ReaderLayout(maxWidth.value) }
+        val wide = lay.desktop
         val authoring = editing && !suggesting && book != null && book.chapters.isNotEmpty()
         val edit: ((GuideEdit) -> Unit)? = if (authoring) ({ editingText = it }) else null
         LaunchedEffect(suggesting) { if (suggesting) editing = false }
         // As on the site, the cover has the entire window. Chapters keep one measure throughout the transition.
-        val lay = ReaderLay.of((maxWidth - railRoom).value)
         val flow = remember(faces, book, deck, extra, side, marks, lay) {
             val f = faces
             if (f != null && book != null) BookFlow.of(f, book, deck, AiDocs.kind(h), marks, grid = lay.grid, extra = extra, side = side, scroll = lay.scroll) else null
         }
+        val coverRoom = maxWidth.value - if (suggesting) lay.rail + lay.gutter else 0f
+        val coverGrid = when {
+            book?.home?.enabled == true && coverRoom >= BookGrid.WIDE.width -> BookGrid.WIDE
+            coverRoom >= BookGrid.DESK.width -> BookGrid.DESK
+            else -> BookGrid.PHONE
+        }
+        val cover = remember(flow, coverGrid) {
+            flow?.let { BookFlow(it.faces, it.book, it.facts, it.kind, it.copies, it.marks, coverGrid,
+                extra = extra, side = side, main = deck, scroll = if (coverGrid == BookGrid.PHONE) BookFlow.Scroll.PHONE else BookFlow.Scroll.DESK) }
+        }
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
-        val rows = remember(flow, fitted, orphans.isNotEmpty()) { flow?.let { rowsOf(it, fitted) }.orEmpty().let { if (orphans.isNotEmpty()) it + Row(ORPHANS, Int.MAX_VALUE, 3, null) else it } }
+        val rows = remember(flow, cover, fitted, orphans.isNotEmpty()) {
+            val pages = if (flow != null && cover != null) rowsOf(flow, cover, fitted) else emptyList()
+            if (orphans.isNotEmpty()) pages + Row(ORPHANS, Int.MAX_VALUE, 3, null) else pages
+        }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
         val firstChapter = remember(rows) { rows.indexOfFirst { it.chapter == 0 } }
+        val trail = remember(deckId) { GuideTrail() }
+        val visit = trail.current
+        val target = remember(rows, visit) { visit?.let { rows.getOrNull(rows.rowOf(it.id)) } }
+        val previewing = target != null
+        // A live edit may have removed the destination. Never strand the reader on a blank sheet.
+        LaunchedEffect(visit, target) { if (visit != null && target == null) trail.close() }
         val reading by remember(list, firstChapter) {
             derivedStateOf { guideRailOpacity(list.guideRailTop(firstChapter), list.layoutInfo.viewportEndOffset) > 0f }
         }
@@ -343,13 +382,42 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             if (drawer) contents = false
         }
         val jump: (String) -> Unit = { id -> moveTo(rows.rowOf(id)) }
+        val preview: (String) -> Unit = { id ->
+            if (rows.rowOf(id) >= 0) trail.open(id)
+        }
+        fun follow(at: Int) {
+            if (at !in rows.indices) return
+            rows.getOrNull(list.firstVisibleItemIndex)?.let { here ->
+                trail.follow(GuideTrail.Place(here.id, list.firstVisibleItemScrollOffset,
+                    book?.chapters?.getOrNull(chapter)?.title ?: "previous page"))
+            }
+            moveTo(at)
+        }
+        fun returnToPlace(): Boolean {
+            val savedPlace = trail.takePrevious() ?: return false
+            val at = rows.rowOf(savedPlace.row)
+            if (at >= 0) scope.launch { list.scrollToItem(at, savedPlace.offset) }
+            return true
+        }
+        val readerBack by rememberUpdatedState<() -> Boolean> {
+            when {
+                drawer -> { contents = false; true }
+                trail.back() -> true
+                suggesting || authoring -> false
+                else -> returnToPlace()
+            }
+        }
+        DisposableEffect(h.neue, deckId) {
+            h.neue.guideBack = { readerBack() }
+            onDispose { h.neue.guideBack = null }
+        }
         // An open viewer survives a rotation or resize. Its links use the rows in the current layout.
         val currentJump by rememberUpdatedState<(GuidePassage, Int) -> Unit> { passage, cardId ->
             val at = rows.rowOf(passage.destination) { row ->
                 index != null && row.pieces.any { piece -> piece.drawing.mentions(index, cardId) }
             }.takeIf { it >= 0 } ?: rows.rowOf(passage.group)
             frameOf(rows.getOrNull(at)?.item)?.let { (block, frame) -> StepperFrames.at[block.id] = frame }
-            moveTo(at)
+            if (trail.current != null) follow(at) else moveTo(at)
         }
         val refs = remember(index, pool) {
             if (book != null && index != null) GuideReferences(book, index, pool, h.neue) { p, id -> currentJump(p, id) } else null
@@ -379,7 +447,8 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             h.neue.suggesting = !h.neue.suggesting
         }
         val update = { more = false; reviewing = true }
-        Column(Modifier.fillMaxSize()) {
+        val behind = if (previewing) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
+        Column(Modifier.fillMaxSize().then(behind)) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp).padding(horizontal = if (short) 4.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -394,9 +463,10 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     }
                 }
                 if (hasPages && book != null) {
-                    if (chapter in book.chapters.indices && showProgress) {
+                    if (trail.previous == null && chapter in book.chapters.indices && showProgress) {
                         Words("${two(chapter + 1)}/${two(book.chapters.size)}", quiet = true, maxLines = 1)
                     }
+                    if (trail.previous != null) Action("Back", { returnToPlace() }, caption = "Back to ${trail.previous?.title}")
                     if (!suggesting && (!short || authoring)) Action(if (authoring) "Done" else "Edit", editMode,
                         toggled = authoring, caption = if (authoring) "Finish editing" else "Edit the guide")
                     if (!authoring && !compact) Action(if (suggesting) "Suggesting" else "Suggest", suggestMode, toggled = suggesting)
@@ -418,21 +488,19 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
             }
             val f = flow ?: return@Column
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                // The phone's column (§2): 352 at a point a dp, less on a window narrower than the phone's page. At a desk
-                // the contents stand in a rail to its left, the two centred together, as the HTML sets them.
-                val rail = contents && autoRail
-                val room = maxWidth - railRoom
-                // The phone's page scales down on a window narrower than it; a desk's is a point a dp.
-                val z = if (lay == ReaderLay.PHONE) minOf(1f, (room.value - 2 * BookGrid.PHONE.margin) / f.width).coerceAtLeast(0.5f) else 1f
-                // The words' column (a block's own width), and the page's: on the wide desk its ten columns, the margin in them.
+                val rail = contents && autoRail && !previewing
+                val z = lay.scale
                 val words = (f.width * z).dp
-                val column = if (lay == ReaderLay.WIDE) (BookGrid.WIDE.content * z).dp else words
-                val page = column + (2 * f.grid.margin * z).dp
-                val shift = if (autoRail && !rail) 0.dp else railRoom / 2
-                val coverGrid = if (!suggesting && maxWidth.value >= BookGrid.WIDE.width) BookGrid.WIDE else f.scroll?.wide ?: f.grid
-                val coverColumn = if (f.hierarchy) (coverGrid.content * z).dp else words
+                val column = (lay.column * z).dp
+                val shift = when {
+                    previewing && wide -> lay.previewShift.dp
+                    autoRail && !rail -> 0.dp
+                    else -> lay.shift.dp
+                }
+                val coverScale = ((coverRoom - 2 * coverGrid.margin) / coverGrid.content).coerceIn(0.5f, 1f)
+                val coverColumn = (coverGrid.content * coverScale).dp
                 // The running head's height below: its line, then a line under it (the Box over the scroll).
-                val headHeight = with(LocalDensity.current) { ((f.grid.headLine + 2 * BookGrid.LINE) * z).dp.roundToPx() }
+                val headHeight = with(LocalDensity.current) { ((f.grid.headLine + 2 * f.grid.line) * z).dp.roundToPx() }
                 SideEffect { headPx = headHeight }
                 // The chapter whose head stands at the top: once its opener has gone under it (§8: an opener's head is its folio).
                 val headOf by remember(rows) {
@@ -442,30 +510,31 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                     }
                 }
                 Box(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.TopCenter) {
-                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides jump, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version) {
+                    CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideEdit provides edit, LocalGuideRevision provides version) {
                         Box(Modifier.fillMaxSize()) {
-                            LazyColumn(Modifier.fillMaxSize(), state = list, horizontalAlignment = Alignment.CenterHorizontally) {
+                            LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = !previewing, horizontalAlignment = Alignment.CenterHorizontally) {
                                 items(rows, key = { it.id }) { row ->
                                     // A stepper shows one frame at a time (TEXTBOOK.md §3.6): the others take no room. Never a
                                     // return@ out of this lambda (CLAUDE.md, NonLocalReturnTest): an if keeps it whole.
                                     if (!hiddenFrame(row)) Box(
                                         Modifier.offset(x = if (row.cover && !suggesting) 0.dp else shift)
                                             .width(if (row.cover) coverColumn else column)
-                                            .padding(top = (row.before * BookGrid.LINE * z).dp),
+                                            .padding(top = if (row.cover) (row.before * BookGrid.LINE * coverScale).dp else (lay.gap(row.before) * z).dp),
                                     ) {
                                         val beside = row.item?.side
                                         val head = row.item?.let { item -> item.block?.takeIf { b -> item.id == b.id && b.id in targets } }
-                                        val marginSuggests = suggesting && head != null && beside == null && lay == ReaderLay.WIDE
+                                        val portrait = (head as? Block.Text)?.takeIf { wide && it.imageAsset.isNotBlank() }
+                                        val marginSuggests = suggesting && head != null && beside == null && wide && portrait == null && row.item?.wide != true
                                         val sug = if (suggesting && !marginSuggests) suggestions else null
                                         when {
                                             row.id == SOURCES -> Pieces(sourcePieces(f, book), z, cards) {}
                                             // A block's suggestions in the wide desk's margin (the lead, 2026-12-08), on its first line.
-                                            marginSuggests && head != null -> Row(horizontalArrangement = Arrangement.spacedBy((BookGrid.WIDE.gutter * z).dp)) {
+                                            marginSuggests && head != null -> Row(horizontalArrangement = Arrangement.spacedBy(lay.gutter.dp)) {
                                                 Box(Modifier.width(words)) { ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, null, null) }
-                                                Box(Modifier.width(marginWidth(z))) { BlockSuggestions(suggestions, targets.getValue(head.id), head, 0f) }
+                                                Box(Modifier.width(lay.side.dp)) { BlockSuggestions(suggestions, targets.getValue(head.id), head, 0f) }
                                             }
                                             row.id == ORPHANS -> Orphans(orphans) { gone -> keep(notes.remove(gone)) }
-                                            row.cover && f.hierarchy && row.id == "cover" -> GuideHomeCover(f, version, z, cards, openGuide, coverGrid) { tag ->
+                                            row.cover && f.hierarchy && row.id == "cover" -> GuideHomeCover(cover ?: f, version, coverScale, cards, openGuide, coverGrid) { tag ->
                                                 when {
                                                     tag.startsWith("chapter:") || tag.startsWith("link:") -> jump(tag.substringAfter(':'))
                                                     tag.startsWith("card:") -> open(tag.substringAfter(':'))
@@ -479,14 +548,25 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                                                     )
                                                 }
                                                 if (row.id == "cover/contents") Box(Modifier.height(NuGrid.line))
-                                                Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
+                                                Pieces(row.pieces, coverScale, cards) { tag -> if (tag.startsWith("chapter:")) jump(chapterId(f, tag)) else open(tag.substringAfter(':')) }
                                             }
                                             // The wide desk's margin (board B): a callout or a formula's words beside the block, on its first line.
-                                            beside != null -> Row(horizontalArrangement = Arrangement.spacedBy((BookGrid.WIDE.gutter * z).dp)) {
-                                                Box(Modifier.width(words)) { ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, sug, targets) }
-                                                Box(Modifier.width((BookGrid.MARGIN.content * z).dp)) {
+                                            beside != null -> Row(horizontalArrangement = Arrangement.spacedBy(lay.gutter.dp)) {
+                                                Column(Modifier.width(words)) {
+                                                    row.passages.ifEmpty { listOf(row) }.forEachIndexed { i, paragraph ->
+                                                        if (i > 0) Box(Modifier.height(lay.gap(paragraph.before).dp))
+                                                        ItemView(f, paragraph, z, cards, open, notes, keep, ai.name, row.chapter in older, sug, targets)
+                                                    }
+                                                }
+                                                Box(Modifier.width(lay.side.dp)) {
                                                     ItemView(f.margin ?: f, Row(beside.id.ifBlank { "${row.id}/beside" }, row.chapter, 0, beside), z, cards, open, notes, keep, ai.name, false, sug, targets)
                                                 }
+                                            }
+                                            portrait != null -> Row(horizontalArrangement = Arrangement.spacedBy(lay.gutter.dp)) {
+                                                Box(Modifier.width(words)) {
+                                                    ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, sug, targets, inlinePhoto = false)
+                                                }
+                                                Box(Modifier.width(lay.side.dp)) { TextPhoto(book.home, portrait, 0.dp) }
                                             }
                                             row.item != null -> ItemView(f, row, z, cards, open, notes, keep, ai.name, row.chapter in older, sug, targets)
                                             else -> Pieces(row.pieces, z, cards) { tag -> if (tag.startsWith("card:")) open(tag.substringAfter(':')) }
@@ -509,7 +589,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
                         headOf?.let { ci ->
                             val head = remember(f, ci) { f.runningHead(ci + 1, f.book.chapters[ci].title, "") }
-                            Box(Modifier.offset(x = shift).width(page).hold().padding(start = (f.grid.margin * z).dp, top = (f.grid.headLine * z).dp, bottom = (BookGrid.LINE * z).dp), contentAlignment = Alignment.TopStart) {
+                            Box(Modifier.offset(x = shift).width(column).hold().padding(top = (f.grid.headLine * z).dp, bottom = (f.grid.line * z).dp), contentAlignment = Alignment.TopStart) {
                                 DrawingView(head.drawing, z, cards)
                             }
                         }
@@ -518,14 +598,14 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         // Scroll the rail up with the first chapter. Reading offsets only in the layer keeps the
                         // chapter layout and the artwork out of every scroll frame.
                         Box(
-                            Modifier.align(Alignment.TopStart).offset(x = ((room - page) / 2).coerceAtLeast(0.dp))
-                                .width(railRoom).fillMaxHeight().graphicsLayer {
+                            Modifier.align(Alignment.TopStart).offset(x = lay.edge.dp)
+                                .width(lay.rail.dp).fillMaxHeight().graphicsLayer {
                                     if (!suggesting) {
                                         val top = list.guideRailTop(firstChapter)
                                         translationY = top.toFloat()
                                         alpha = guideRailOpacity(top, list.layoutInfo.viewportEndOffset)
                                     }
-                                }.padding(start = 24.dp, top = 24.dp, end = 12.dp),
+                                }.padding(top = 12.dp, end = 12.dp),
                         ) {
                             if (suggesting) {
                                 Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -539,6 +619,15 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
                         }
                     }
                 }
+            }
+        }
+        if (flow != null && target != null && visit != null) {
+            val close = { trail.close() }
+            if (wide) Box(Modifier.fillMaxSize().recede(0.4f).muClickable { close() })
+            CompositionLocalProvider(LocalCardLink provides open, LocalBookJump provides preview, LocalGuideReferences provides refs, LocalGuideRevision provides version) {
+                PassagePreview(Modifier.align(Alignment.TopEnd), lay.previewWidth, flow, target, fitted, visit,
+                    cards, open, notes, keep, ai.name, trail.nested, { trail.back() }, close,
+                    { id -> follow(rows.rowOf(id).takeIf { it >= 0 } ?: rows.rowOf(visit.id)) })
             }
         }
         if (refs != null) GuideReferenceOverlay(refs)
@@ -665,6 +754,7 @@ private data class Row(
     /** The section a row belongs to, including later fragments of a block or stepper. */
     val section: String? = null,
     val fitted: FittedGuideDeck? = null,
+    val passages: List<Row> = emptyList(),
 )
 
 /**
@@ -683,26 +773,30 @@ private fun List<Row>.rowOf(id: String, prefer: ((Row) -> Boolean)? = null): Int
 }
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
-private fun rowsOf(f: BookFlow, fitted: FittedGuideDeck?): List<Row> = buildList {
-    val g = f.grid
+private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only: Int? = null): List<Row> = buildList {
+    val g = cover.grid
     // The cover (§8): its head, its art and name, its figure, its contents.
     // The page's top (§2): the head on the line 24 below the scroll's edge.
-    if (f.hierarchy) {
+    if (only == null && f.hierarchy) {
         add(Row("cover/head", -1, 1, null, cover = true))
         add(Row("cover", -1, 1, null, cover = true))
-    } else {
-        add(Row("cover/head", -1, 1, null, listOf(f.coverHead()), cover = true))
-        val top = f.coverTop(BookPdf.hero(f.book))
+    } else if (only == null) {
+        add(Row("cover/head", -1, 1, null, listOf(cover.coverHead()), cover = true))
+        val top = cover.coverTop(BookPdf.hero(f.book))
         add(Row("cover", -1, 1, null, listOf(top), cover = true))
         var line = 1 + top.lines
-        f.coverFigure()?.let { fig ->
+        cover.coverFigure()?.let { fig ->
             val at = if (g == BookGrid.PHONE) maxOf(11, g.nextField(line + 1)) else line + 1
             add(Row("cover/figure", -1, at - line, null, listOf(fig), cover = true))
             line = at + fig.lines
         }
-        add(Row("cover/contents", -1, 2, null, listOf(f.contents(f.book.chapters, f.back { "" }) { "" }), cover = true))
+        add(Row("cover/contents", -1, 2, null, listOf(cover.contents(f.book.chapters, cover.back { "" }) { "" }), cover = true))
     }
-    f.chapters().forEachIndexed { ci, ch ->
+    // A sheet typesets just its chapter at its own width. Original numbers and links still
+    // come from the entire book, including references outside the preview.
+    for (ci in f.book.chapters.indices) {
+        if (only != null && ci != only) continue
+        val ch = f.chapter(ci, f.book.chapters[ci])
         var line = 1
         var section: String? = null
         val seen = HashMap<Block, Int>()
@@ -731,35 +825,107 @@ private fun rowsOf(f: BookFlow, fitted: FittedGuideDeck?): List<Row> = buildList
                     this[lastIndex] = last().copy(aliases = notes.mapTo(mutableSetOf()) { it.id })
                 }
             }
-            // Three lines before a section in Hierarchy B. Its first heading sits closer to the summary on a phone.
-            val afterSummary = g == BookGrid.PHONE && si == 0 && f.book.chapters[ci].summary.isNotBlank()
-            val before = if (f.hierarchy && !afterSummary) 3 else 2
+            if (f.margin != null) pairAnnotations(first, f)
+            val before = if (si == 0 && f.book.chapters[ci].summary.isBlank()) 2 else 3
             if (first < size) this[first] = this[first].copy(before = before, aliases = this[first].aliases + s.id)
         }
     }
     // The glossary at the back (TEXTBOOK.md §3.9): four lines under the last chapter, an entry a line apart.
-    f.glossary().forEachIndexed { k, item ->
+    if (only == null || only == Int.MAX_VALUE - 1) f.glossary().forEachIndexed { k, item ->
         add(Row(item.id.ifBlank { "${BookFlow.GLOSSARY}/$k" }, Int.MAX_VALUE - 1, if (k == 0) 4 else 1, item, section = BookFlow.GLOSSARY))
     }
-    if (f.book.sources.isNotEmpty()) add(Row(SOURCES, Int.MAX_VALUE, 4, null))
+    if ((only == null || only == Int.MAX_VALUE) && f.book.sources.isNotEmpty()) add(Row(SOURCES, Int.MAX_VALUE, 4, null))
+}
+
+/** The original list stays composed underneath. Following a second reference keeps the first sheet's list too. */
+@Composable
+private fun PassagePreview(
+    modifier: Modifier, width: Float, source: BookFlow, target: Row, fitted: FittedGuideDeck?, visit: GuideTrail.Visit,
+    cards: (String) -> Card?, open: (String) -> Unit, notes: BookNotes, keep: (BookNotes) -> Boolean,
+    aiName: String, nested: Boolean, back: () -> Unit, close: () -> Unit, follow: (String) -> Unit,
+) {
+    val lay = remember(width) { ReaderLayout(width) }
+    val f = remember(source, lay) {
+        BookFlow(source.faces, source.book, source.facts, source.kind, source.copies, source.marks, lay.grid,
+            extra = source.extra, side = source.side, main = source.main, scroll = lay.scroll)
+    }
+    val entries = remember(f, target, fitted, visit) {
+        val chapter = rowsOf(f, f, fitted, only = target.chapter)
+        val at = chapter.rowOf(visit.id)
+        val rest = chapter.drop(at.coerceAtLeast(0))
+        when {
+            target.chapter == Int.MAX_VALUE - 1 -> rest.take(1)
+            target.section != null -> rest.takeWhile { it.section == target.section }
+            else -> rest
+        }
+    }
+    val title = f.book.chapters.getOrNull(target.chapter)?.title ?: if (target.id == SOURCES) "Sources" else "Glossary"
+    val firstAction = remember { FocusRequester() }
+    LaunchedEffect(visit) { firstAction.requestFocus() }
+    val z = lay.scale
+    Column(modifier.width(width.dp).fillMaxHeight().hold().clipToBounds()
+        .semantics { paneTitle = "Preview · $title" }
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
+        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Action("Close", close, Modifier.focusRequester(firstAction), caption = "Return to your place")
+            if (nested) Action("Back", back, caption = "Previous preview")
+            Label(title, Modifier.weight(1f).padding(horizontal = 8.dp), quiet = true)
+            Action("Continue here", {
+                val current = entries.getOrNull(visit.list.firstVisibleItemIndex)
+                follow(current?.id ?: visit.id)
+            }, goes = true)
+        }
+        key(visit) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), state = visit.list, horizontalAlignment = Alignment.CenterHorizontally) {
+                itemsIndexed(entries, key = { _, row -> row.id }) { i, row ->
+                    if (!hiddenFrame(row)) Box(Modifier.width((lay.words * z).dp)
+                            .padding(top = if (i == 0) 24.dp else (lay.gap(row.before) * z).dp)) {
+                        if (row.id == SOURCES) Pieces(sourcePieces(f, f.book), z, cards) {}
+                        else ItemView(f, row, z, cards, open, notes, keep, aiName, false)
+                    }
+                }
+                item { Box(Modifier.height(64.dp)) }
+            }
+        }
+    }
 }
 
 /**
- * The reader's layouts, as the HTML's (kai's board B, 2026-12-08): the phone's grid with its one-column body; the desk's six
- * columns, the small labels in column 1; and the wide desk's ten, the margin beside the words. Chosen by the room the page has.
+ * A margin note spans the neighbouring paragraphs as one unit, so its illustration does not
+ * push the next paragraph down. Keep every original row for editing, notes and card links.
+ * A sequence of callouts, a photograph or a wide diagram keeps its own place.
  */
-private enum class ReaderLay(val grid: BookGrid, val scroll: BookFlow.Scroll) {
-    PHONE(BookGrid.PHONE, BookFlow.Scroll.PHONE),
-    DESK(BookGrid.DESK, BookFlow.Scroll.DESK),
-    WIDE(BookGrid.DESK, BookFlow.Scroll.WIDE);
-
-    companion object {
-        /** The layout a page of [room] dp holds: the wide desk's 1280, the desk's 800, else the phone's. */
-        fun of(room: Float): ReaderLay = when {
-            room >= BookGrid.WIDE.width -> WIDE
-            room >= BookGrid.DESK.width -> DESK
-            else -> PHONE
+private fun MutableList<Row>.pairAnnotations(first: Int, flow: BookFlow) {
+    fun paragraph(i: Int): Boolean {
+        val text = getOrNull(i)?.item?.block as? Block.Text ?: return false
+        return text.imageAsset.isBlank() && this[i].passages.isEmpty()
+    }
+    var i = first
+    while (i < size) {
+        val note = this[i].item?.block as? Block.Callout
+        if (note == null || getOrNull(i - 1)?.item?.block is Block.Callout || getOrNull(i + 1)?.item?.block is Block.Callout) {
+            i++
+            continue
         }
+        var start = i
+        var end = i + 1
+        while (start > first && paragraph(start - 1)) start--
+        while (end < size && paragraph(end)) end++
+        val aside = if (end - start > 1) flow.annotation(note) else null
+        if (aside == null) {
+            i++
+            continue
+        }
+        val group = subList(start, end)
+        val body = group.filter { it.item?.block is Block.Text }
+        val lead = body.first()
+        val merged = lead.copy(
+            item = lead.item?.beside(aside), before = group.first().before, passages = body,
+            aliases = group.flatMapTo(mutableSetOf()) { it.aliases + it.id },
+        )
+        group.clear()
+        add(start, merged)
+        i = start + 1
     }
 }
 
@@ -790,8 +956,8 @@ private fun TextPhoto(home: GuideHome, b: Block.Text, indent: Dp) {
             }
         }
         image?.let {
-            Image(it, b.imageAlt.takeIf(String::isNotBlank), Modifier.padding(start = indent, bottom = 16.dp)
-                .widthIn(max = 384.dp).heightIn(max = 216.dp))
+            Image(it, b.imageAlt.takeIf(String::isNotBlank), Modifier.padding(start = indent, bottom = 20.dp)
+                .widthIn(max = 390.dp).fillMaxWidth().aspectRatio(it.width.toFloat() / it.height))
         }
     }
 }
@@ -803,7 +969,22 @@ private fun TextLinks(b: Block.Text, indent: Dp) {
     if (links.isNotEmpty()) {
         FlowRow(Modifier.padding(start = indent, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             links.forEach { link ->
-                Action(link.label, { Platform.browse(link.url) }, Modifier.flushStart(), goes = true, caption = link.url)
+                val mark = link.youtubeMark
+                if (mark == null) {
+                    Action(link.label, { Platform.browse(link.url) }, Modifier.flushStart(), goes = true, caption = link.url)
+                } else {
+                    Row(
+                        Modifier.flushStart().heightIn(min = if (LocalTouchFirst.current) 48.dp else NuGrid.line)
+                            .cursorPointer(caption = link.url, label = link.label, showsWords = true)
+                            .muClickable(role = Role.Button) { Platform.browse(link.url) }.padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // The mark shares the label's tap target and has no separate accessibility node.
+                        GuideLinkMark(mark, Modifier.size(16.dp, 12.dp))
+                        Words(link.label, Modifier.padding(start = 6.dp), maxLines = 1)
+                        if (!link.label.endsWith("→")) Words(" →", Modifier.clearAndSetSemantics {}, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -864,6 +1045,7 @@ private fun ItemView(
     f: BookFlow, row: Row, z: Float, cards: (String) -> Card?, open: (String) -> Unit,
     notes: BookNotes, keep: (BookNotes) -> Boolean, aiName: String, olderDeck: Boolean,
     suggestions: SuggestionsState? = null, targets: Map<String, BookSuggestions.Target>? = null,
+    inlinePhoto: Boolean = true,
 ) {
     val item = row.item ?: return
     val b = item.block
@@ -887,7 +1069,7 @@ private fun ItemView(
     val mark = if (head) notes.of(b!!.id) else null
     Column {
         if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
-        if (head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
+        if (inlinePhoto && head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
         when {
             row.fitted != null -> FittedDeckView(row.fitted, cards, openTag)
             b is Block.Checklist -> {

@@ -17,14 +17,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +63,16 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuColors
+
+/** A link's 24 × 17 monochrome artwork, shared with the exported guide. */
+@Composable
+internal fun GuideLinkMark(mark: String, modifier: Modifier) {
+    val ink = Nu.colors.ink
+    val path = remember(mark) { addPathNodes(mark).toPath().apply { fillType = PathFillType.EvenOdd } }
+    Canvas(modifier) {
+        scale(size.width / 24f, size.height / 17f, pivot = Offset.Zero) { drawPath(path, ink) }
+    }
+}
 
 /**
  * A guide's picture painted in the app (1.0.67): the same [Drawing] the PDF places on its pages,

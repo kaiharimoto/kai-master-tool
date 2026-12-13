@@ -43,6 +43,7 @@ object BookWriter {
         if (book.bigIdea.isNotBlank()) appendLine("Big idea: ${book.bigIdea}")
         appendLine(GuidePages.tagline(book))
         appendLine(BookStyle.preference(book))
+        if (book.readerTheme.isNotBlank()) appendLine("Reader theme — ${book.readerTheme}")
         appendLine(GuidePages.home(book))
         appendLine(GuidePages.names(book))
         appendLine("Roles: " + if (book.roles.isEmpty()) "none yet (set_front)" else book.roles.joinToString("; ") { r -> "${r.name} ${r.cards.sumOf { it.copies }}" })
@@ -132,6 +133,11 @@ object BookWriter {
             read.problem()?.let { return Result(book, it, false) }
             read
         } ?: book.keyTagline
+        val readerTheme = input["reader_theme"]?.let { raw ->
+            if (raw !is JsonPrimitive || !raw.isString || raw.content !in setOf("", "light", "dark"))
+                return Result(book, "Use light, dark or an empty string for reader_theme.", false)
+            raw.content
+        } ?: book.readerTheme
         val writingStyle = input["writing_style"]?.let { raw ->
             if (raw !is JsonPrimitive || !raw.isString)
                 return Result(book, "writing_style needs text. An empty string clears it.", false)
@@ -158,6 +164,7 @@ object BookWriter {
             bigIdea = str("big_idea") ?: book.bigIdea,
             keyTagline = tagline,
             writingStyle = writingStyle,
+            readerTheme = readerTheme,
             home = home,
             cardAliases = names.cardAliases,
             archetypes = names.archetypes,
@@ -224,7 +231,7 @@ object BookWriter {
         // What the chapter it replaces already said twice passes again (IMPROVEMENTS #73).
         val had = book.chapters.firstOrNull { (read.id.isNotBlank() && it.id == read.id) || it.title.equals(read.title, ignoreCase = true) }
         val problems = versionGuard(read, ctx) + check(read, ctx) + repeated(read, had).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
-            dangling(book, read).map { "$it names nothing: a reference is a caption's or a formula's ref, a note's ref, or a chapter's id." }
+            dangling(book, read).map { "$it names nothing. Use a chapter or section ID, or the ref of a caption, formula or note." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and write it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         // Written on this deck, from these notes: the app's stamp, whatever the chapter Ai sent says.
         val c = canonical(read, ctx).copy(
@@ -371,7 +378,7 @@ object BookWriter {
         val hadDangling = dangling(book, c).toSet()
         val problems = versionGuard(next, ctx) + check(next, ctx).filter { it !in hadProblems } +
             repeated(next, c).map { "said twice in the chapter: \"${it.take(80)}\". Say it once." } +
-            dangling(book, next).filter { it !in hadDangling }.map { "$it names nothing: a reference is a caption's or a formula's ref, a note's ref, or a chapter's id." }
+            dangling(book, next).filter { it !in hadDangling }.map { "$it names nothing. Use a chapter or section ID, or the ref of a caption, formula or note." }
         if (problems.isNotEmpty()) return Result(book, "Not kept — fix these and add it again:\n" + problems.joinToString("\n") { "- $it" }, false)
         val kept = canonical(next, ctx).copy(id = c.id, deckPrint = ctx.deckPrint, notesHash = ctx.notesHash)
         val book2 = book.copy(chapters = book.chapters.map { if (it === c) kept else it }, updatedAt = ctx.now).withIds()

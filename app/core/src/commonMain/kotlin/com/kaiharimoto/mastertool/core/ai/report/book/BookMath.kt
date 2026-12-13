@@ -289,7 +289,7 @@ object BookMath {
             }
         }
         // Words hang from the next line by their capital: 8 under the last descender, as between two lines of words.
-        return pen.grid.linesOf(y - lineTop + 8f) * BookGrid.LINE
+        return pen.grid.linesOf(y - lineTop + 8f) * pen.grid.line
     }
 
     /** Whether [text] fits a phone's words (column 2 on): what the writer is held to. */

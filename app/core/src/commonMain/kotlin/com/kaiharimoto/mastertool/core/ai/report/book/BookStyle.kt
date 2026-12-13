@@ -8,6 +8,11 @@ import kotlin.math.round
 /** One shared writing style, with the author's choice of voice scoped to the current book. */
 object BookStyle {
     const val version = WritingStyle.VERSION
+    const val EDITORIAL = "Use sentence case for headings, labels, captions and table headers. " +
+        "Preserve the author's spelling of their name, printed card names, game terms and acronyms. " +
+        "Lead with a decision that changes a play. Show which card, cost or timing window changes the answer. " +
+        "Keep a new ruling beside the line it changes. Put rare exceptions in the reference section. " +
+        "Cut obvious instructions and repeated conclusions. Keep the pilot's judgments distinct from rules."
     private const val PRIVATE = "Private writing_style for this guide only."
 
     fun full(): String = WritingStyle.full()
@@ -26,7 +31,7 @@ object BookStyle {
     internal fun withoutPreference(answer: String): String = if (PRIVATE !in answer) answer else
         answer.lineSequence().filterNot { it.startsWith(PRIVATE) }.joinToString("\n")
 
-    fun forProse(book: GuideBook): String = "The style (v$version):\n${full()}\n\n${preference(book)}"
+    fun forProse(book: GuideBook): String = "The style (v$version):\n${full()}\n\n$EDITORIAL\n\n${preference(book)}"
 
     /** One measure of prose, by its `WritingStyle.Measures` name, and its value. */
     data class Measure(val name: String, val value: Double)

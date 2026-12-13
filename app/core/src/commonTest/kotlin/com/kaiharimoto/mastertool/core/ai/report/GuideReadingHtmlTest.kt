@@ -20,6 +20,18 @@ class GuideReadingHtmlTest {
         )),
     )
 
+    @Test fun sectionLinksResolveByStableIdAndShowTheCurrentTitle() {
+        val sample = book(Block.Text("Read [[#an-opener]] and [[#an-opener/the-plan]].")).withIds()
+        val chapter = sample.chapters.single()
+        val changed = sample.copy(chapters = listOf(chapter.copy(sections = listOf(
+            chapter.sections.single().copy(title = "Play through a response"),
+        ))))
+        val body = GuideReadingHtml.render(changed, null)
+        assertTrue("""href="#d-an-opener">An opener</a>""" in body)
+        assertTrue("""href="#d-an-opener/the-plan">Play through a response</a>""" in body)
+        assertTrue("""<h3 id="d-an-opener/the-plan">Play through a response</h3>""" in body)
+    }
+
     @Test fun semanticHierarchyAndNamedBlocksMatchTheReadingLayout() {
         val sample = book(
             Block.Text("**Their plan:** draw [[A]].\n\n1. Gather\n2. Count\n\n- First\n- Second"),
@@ -56,6 +68,25 @@ class GuideReadingHtmlTest {
         val next = GuideReadingHtml.render(sample, listOf("A", "B", "C", "D"))
         assertEquals(2, Regex("<dd>25%</dd>").findAll(next).count())
         assertFalse("My &lt;note&gt;" in next)
+    }
+
+    @Test fun aMarginNoteSharesItsPassageWithoutMovingOrDuplicatingReferences() {
+        val sample = book(
+            Block.Text("First paragraph."),
+            Block.Callout("First note.", card = "Card A"),
+            Block.Text("Next paragraph."),
+            Block.Callout("Second note.", card = "Card B"),
+            Block.Note("Endnote."),
+        )
+        val body = GuideReadingHtml.render(sample, null)
+        assertEquals(1, Regex("data-margin").findAll(body).count())
+        assertTrue("""style="--note-rows:3" data-margin""" in body)
+        assertTrue(body.indexOf("First paragraph.") < body.indexOf("First note."))
+        assertTrue(body.indexOf("First note.") < body.indexOf("Next paragraph."))
+        assertEquals(1, Regex("First note[.]").findAll(body).count())
+        for (standalone in listOf(book(Block.Callout("A ruling.")), book(Block.Cells(), Block.Callout("A list.")))) {
+            assertFalse("data-margin" in GuideReadingHtml.render(standalone, null))
+        }
     }
 
     @Test fun renderedLabelsAreNotStorageCodesOrManualTitleCase() {

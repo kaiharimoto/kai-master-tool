@@ -154,3 +154,163 @@
   });
   measure();
 })();
+
+(function installPassagePreview() {
+  const reader = document.querySelector('.reader-flow > .cg-reader');
+  const panel = document.getElementById('passage-preview');
+  if (!reader || !panel.showModal) return;
+  const body = document.getElementById('passage-body');
+  const label = document.getElementById('passage-title');
+  const close = document.getElementById('passage-close');
+  const back = document.getElementById('passage-back');
+  const resume = document.getElementById('passage-return');
+  const selector = 'a[href^="#d-"]';
+  const links = Array.from(reader.querySelectorAll(selector));
+  for (const link of links) link.setAttribute('aria-haspopup', 'dialog');
+  let current;
+  const trail = [];
+
+  function show(id, from, previous) {
+    const target = document.getElementById(id);
+    if (!target || !reader.contains(target)) return false;
+    const chapter = target.closest('.cg-chapter');
+    const section = target.closest('.cg-section');
+    const source = section || chapter;
+    if (!source) return false;
+    current = {id, from};
+    // Clone one passage only. Keep links and SVG uses pointing to the original guide.
+    // Namespaced mention ids work with the card viewer without inflating its index.
+    const copy = source.cloneNode(true);
+    copy.removeAttribute('id');
+    copy.removeAttribute('aria-labelledby');
+    for (const el of copy.querySelectorAll('[id]')) el.id = 'peek-' + el.id;
+    for (const el of copy.querySelectorAll('[data-margin]')) el.removeAttribute('data-margin');
+    const page = document.createElement('div');
+    page.className = reader.className;
+    page.append(copy);
+    body.replaceChildren(page);
+    label.textContent = section && chapter ? chapter.querySelector('h2').textContent : 'Preview';
+    back.hidden = !trail.length;
+    if (!panel.open) panel.showModal();
+    body.scrollTop = 0;
+    const anchor = document.getElementById('peek-' + id);
+    if (anchor && !anchor.matches('h2,h3')) {
+      body.scrollTop = anchor.getBoundingClientRect().top - copy.getBoundingClientRect().top;
+    }
+    current.start = body.scrollTop;
+    if (previous) {
+      body.scrollTop = previous.y;
+      const link = body.querySelectorAll(selector)[previous.link];
+      (link || close).focus({preventScroll:true});
+    } else {
+      body.focus({preventScroll:true});
+    }
+    return true;
+  }
+
+  function inspect(event) {
+    const link = event.target.closest(selector);
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const nested = panel.open;
+    const from = nested ? current.from : links.indexOf(link);
+    const lineTop = link.getBoundingClientRect().top;
+    if (nested) trail.push({...current, y:body.scrollTop, link:Array.from(body.querySelectorAll(selector)).indexOf(link)});
+    if (!show(link.getAttribute('href').slice(1), from)) {
+      if (nested) trail.pop();
+      return;
+    }
+    event.preventDefault();
+    // Just one temporary history entry per detour, however many links it contains.
+    try {
+      if (!nested) {
+        history.replaceState({...history.state, guideFocus:null, passageSource:from, lineTop}, '');
+        history.pushState({passage:current}, '');
+      } else if (history.state?.passage) history.replaceState({passage:current}, '');
+    } catch {} // Some offline readers disallow history writes. Close and Continue still work.
+  }
+  reader.addEventListener('click', inspect);
+  body.addEventListener('click', inspect);
+  function hide() {
+    if (panel.open) panel.close();
+    body.replaceChildren();
+    trail.length = 0;
+    current = null;
+  }
+  function dismiss() {
+    if (history.state?.passage) history.back();
+    else {
+      const origin = links[current.from];
+      hide();
+      origin.focus({preventScroll:true});
+    }
+  }
+  close.addEventListener('click', dismiss);
+  panel.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
+  panel.addEventListener('click', event => {
+    if (event.target === panel && event.clientX < panel.getBoundingClientRect().left) dismiss();
+  });
+  back.addEventListener('click', () => {
+    const earlier = trail.pop();
+    show(earlier.id, earlier.from, earlier);
+    if (history.state?.passage) history.replaceState({passage:current}, '');
+  });
+
+  function returnLink(from) {
+    const origin = links[from];
+    resume.hidden = !origin;
+    if (origin) resume.textContent = '← Back to ' + (origin.closest('.cg-chapter')?.querySelector('h2').textContent || 'passage');
+  }
+  resume.addEventListener('click', () => history.back());
+  // The preview can have different line breaks. Find the first visible paragraph by its
+  // containing block and ordinal, keeping an ordinary deep link to the block itself.
+  function readingPosition() {
+    const start = document.getElementById(current.id);
+    if (Math.abs(body.scrollTop - current.start) < 8) return {target:start, id:start.id};
+    const top = body.getBoundingClientRect().top + 8;
+    for (const item of body.querySelectorAll('[id^="peek-d-"]')) {
+      if (item.getBoundingClientRect().bottom <= top) continue;
+      const block = document.getElementById(item.id.slice(5));
+      if (!block) continue;
+      const paragraphs = Array.from(item.querySelectorAll('p,li'));
+      const index = paragraphs.findIndex(p => p.getBoundingClientRect().bottom > top);
+      const target = index > 0 ? block.querySelectorAll('p,li')[index] : block;
+      return {target, id:block.id};
+    }
+    return {target:start, id:start.id};
+  }
+  document.getElementById('passage-continue').addEventListener('click', () => {
+    const {from} = current;
+    const {target, id} = readingPosition();
+    hide();
+    const hash = '#' + encodeURIComponent(id).replaceAll('%2F', '/');
+    if (history.state?.passage) {
+      try {
+        history.replaceState({passageReturn:from}, '', hash);
+        returnLink(from);
+      } catch { location.hash = hash; }
+    } else location.hash = hash;
+    target.tabIndex = -1;
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'start'});
+  });
+  // A card's mention map can also lead out of a preview. Browser Back reopens it.
+  panel.addEventListener('guide-mention', hide);
+  window.addEventListener('popstate', ({state}) => {
+    if (state?.passage) {
+      if (!panel.open) show(state.passage.id, state.passage.from);
+    } else {
+      if (panel.open) hide();
+      const origin = links[state?.passageSource];
+      // A previously visited #chapter fragment can win over the browser's scroll
+      // restoration *after* popstate. Restore the line relative to the viewport last.
+      if (origin && !state.guideFocus && Number.isFinite(state.lineTop)) setTimeout(() => {
+        if (panel.open || history.state?.guideFocus || history.state?.passageSource !== state.passageSource) return;
+        origin.focus({preventScroll:true});
+        const y = Math.min(state.lineTop, innerHeight - 48);
+        window.scrollBy({top:origin.getBoundingClientRect().top - y, behavior:'instant'});
+      }, 0);
+    }
+    returnLink(state?.passageReturn);
+  });
+  window.addEventListener('hashchange', () => returnLink(history.state?.passageReturn));
+})();

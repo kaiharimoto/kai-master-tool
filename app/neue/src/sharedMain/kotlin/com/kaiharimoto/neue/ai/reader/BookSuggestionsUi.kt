@@ -49,7 +49,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
-import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Editor
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions.Target
@@ -655,6 +654,3 @@ internal fun wordsOf(b: Block): String = when (b) {
     is Block.Formula -> b.words
     else -> ""
 }.replace("[[", "").replace("]]", "").replace("**", "")
-
-/** The width a suggestion takes beside its block in the wide desk's margin, at [z]. */
-internal fun marginWidth(z: Float) = (BookGrid.MARGIN.content * z).dp

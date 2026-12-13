@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.skills
 
+import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
+
 /**
  * Three skills about one deck and one event, kept as text until they are registered
  * beside [BuiltInSkills]: **Fine Tuning** (the person teaches Ai their deck),
@@ -432,7 +434,7 @@ The person reads this in the app and shares it with players who want to learn th
 3. `reader_guide` set_front: the title (the deck's name), the subtitle (who played it and where, when known), the big idea (one sentence under twenty words), and the roles: every card of the main deck in exactly one job, with its copies — starters first, then engine, interruption, going second, tech.
 4. `reader_guide` facts: every number you may quote in words, worked out from the deck — each role's odds in five and six cards, at least one and at least two, none, exactly k, one copy fewer or more, and two roles at once.
 5. `reader_guide` set_outline, sized to the intensity in the first message.
-   For a long guide, set the same optional `part` on consecutive chapters to group them in Contents. Put the decisions a player needs every game and the odds behind them in Fundamentals. Save exceptions, matchup details and worked examples for Mastery. Use short, searchable headings. Preserve the author’s divisions when editing. Omit `part` to keep it or send an empty string to clear it.
+   For a long guide, set the same optional "part" on consecutive chapters to group them in Contents. Put recurring decisions and the odds behind them in Fundamentals. Keep a new ruling with the play it changes. Save niche exceptions and matchup examples for Mastery. Preserve the author’s divisions. Omit "part" to keep it or send an empty string to clear it.
 
 ## The chapters
 1. **The deck**: the "cells" block first, a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence), and an "odds" block for the starters.
@@ -449,19 +451,21 @@ The person reads this in the app and shares it with players who want to learn th
 Intensity: **Quick**: chapters 1, 2, 3, 5 and 9, the main lines only. **Standard**: all but the full card-by-card of 5 and the rulings. **Deep**: everything, every card, every line, every matchup in the field.
 
 ## Writing a chapter
-- Call it “this guide” in prose. Name the topic or decision directly. Use “The deck”, “Going first” or “Going second”. Leave page counts and step counts out of titles. Start with what the player needs to decide. Save edge cases for the reference sections.
-- Write headings, table headers and labels in sentence case. Preserve acronyms and printed names. A callout stores a lowercase kind such as "note". The reader supplies “Note” and the artwork. Put the printed name in "card" without brackets and start the body with the point, without repeating its label.
+- Call it “this guide” in prose. Name the topic or decision directly. Use “The deck”, “Going first” or “Going second”. Leave page counts and step counts out of titles.
+- ${BookStyle.EDITORIAL}
+- Connect a card to the hand that makes it useful. Distinguish a possible draw from an opening card, a cost from an effect and a later Chain from a response. Verify new interactions against card text and a ruling where available.
+- A callout stores a lowercase kind such as "note". The reader supplies “Note” and the artwork. Put the printed name in "card" without brackets and start the body with the point, without repeating its label.
 - One `reader_guide` write_chapter per chapter, the whole chapter as one object. To rewrite a chapter already written, read_chapter it to its end first (each page gives next_from; the last gives base) and write it with that base; to fix a few words, replace_block that one block; to add a section, add_section it after the one it follows, with that base, never sending the rest back.
 - Use exact printed names in card fields and [[Printed Name]] in prose, including cards outside the deck. Check uncertain names with `resolve_cards`. Write short forms as plain words.
 - Index mentions in every chapter, including headings, tables and captions. Read `reader_guide` outline with for="names". Use set_front to register each archetype in "archetypes" with a brief description supported only by this guide. Register each clear short form in "card_aliases" with its printed card name or registered archetype as the value. These objects update only the supplied entries. Use null on a key to remove it.
 - Check each short form across the whole book. If it could mean two cards, an archetype or an ordinary word, spell out the intended name and leave that short form unregistered. Never guess. After a prose pass check new short forms and whether the archetype descriptions still fit.
 
-## A chapter is a chapter of a textbook
-- It opens with an "abstract" (what it holds, in two or three sentences) as its first block, and ends with "objectives" (what the reader can now do, each a verb: "Work out …", "Say why …").
+## Structuring a chapter
+- Keep brief introductions brief. In an extended lesson, use an "abstract" to set up the question and "objectives" for skills the reader can practice when these add value.
 - A term the reader may not know is defined where it is first needed with a "term" block (term, definition, also); the app gathers them in a glossary at the back and sets each one's first use in a chapter in Medium.
 - A picture or a table that is talked about has a "caption" after it, with a ref; the app numbers it ("Figure 6.2", "Table 6.1") by its place. Refer to it in words as [[#ref]]. A "formula" with a ref is an equation numbered "(6.1)": [[#ref]] too. [[#chapter-id]] reads "Chapter 6".
 - A source goes in a "note" (text, ref, source), gathered at the section's end and numbered; mark the sentence it supports with [[^ref]].
-- A section's title is a claim ("Every line runs through Lady Labrynth"), not a label ("The engine"). Lead with what to do; explain after; one idea a section.
+- Give each section one idea. Choose a short title players can search for, such as the card name or the decision.
 
 ## Argue, do not assert
 - A strength or weakness is a "claim" with all four parts. The mechanism names the cards, the rule or the figure it works by. The evidence is a number the app worked out, a figure, a note with its source, or a card's own words in quotes. The consequence says what the player does differently. A part that says the claim again is refused.
