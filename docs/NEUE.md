@@ -2693,7 +2693,9 @@ and extensive, which is good, and why we need Ai").
 - **Guide opens the reader.** The cover has the full width. On a wide screen Contents appears with the
   first chapter and follows the current section. On a phone or on the cover, use Contents to open the index.
   Find a title searches chapter and section titles together. Sync status sits below the index.
-- **More** holds Teaching notes, Writing style, Writing pass, cover design, export and publication.
+- **Publish** opens a confirmation dialog for a new guide or an update to the live copy. It sits between
+  Suggest and Update in the reader toolbar. On narrow screens, use More → Publish.
+- **More** holds Teaching notes, Writing style, Writing pass, cover design and export.
   Writing style belongs to one guide. The private optional `writingStyle` field syncs with the book.
   Agents read `writing_style` from the guide outline and use `reader_guide` with `set_front` to change it.
   For a copyedit, run Writing pass on one chapter, compare the passages and apply only the selected edits.

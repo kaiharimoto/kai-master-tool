@@ -546,7 +546,10 @@ private fun ShellIn(h: NeueHolders) {
                 // Ai's first setup takes the whole window, bars and all (1.0.45).
                 if (neue.aiSetup) AiSetupScreen(h.ai, Modifier.fillMaxSize())
                 // The reader's guide, read as a book over the whole window (1.0.67); the card viewer opens over it.
-                neue.reading?.let { BookReader(h, it, Modifier.fillMaxSize()) }
+                neue.reading?.let { deckId ->
+                    BookReader(h, deckId, Modifier.fillMaxSize())
+                    SitePublishDialog(h.site)
+                }
                 if (neue.prefs.ai.enabled) {
                     AiFaceClock(h.ai)
                     MemoryDialog(h.ai)
@@ -562,7 +565,6 @@ private fun ShellIn(h: NeueHolders) {
                     SeminarStartDialog(h)
                     SeminarsDialog(h)
                     CrewStartDialog(h.ai)
-                    SitePublishDialog(h.site)
                     RemotePanel(h.ai)
                     PictureDialog(h.ai)
                     ContextPanel(h.ai)
