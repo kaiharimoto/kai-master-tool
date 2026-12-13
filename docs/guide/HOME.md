@@ -8,6 +8,14 @@ The home lists every chapter. Scrolling enters the first chapter, and the conten
 
 An author photo or the first callout beside a passage can use the right margin. A standalone ruling keeps its text in the reading column. At 840 px and below, artwork and notes appear inline in reading order. The Contents button still opens the searchable index. The same screen rules apply to preview, exported HTML and published sites.
 
+To add chapter progress and a bookmark to an interactive guide, put `#deck-size { --guide-reader: progress; }` in the guide's home CSS. The bar under the running title shows progress through the current chapter. Marks show where later sections begin. On returning to the cover, **Continue** sits beside the saved chapter on phones and beside **Contents** on wider screens. It returns to the last block read. Opening a card or a passage preview keeps that place.
+
+Use the chapter part `Mastery` to begin the reference section. Looking up a topic there leaves the previous reading position in Fundamentals intact. A guide without that boundary keeps a place throughout. Keep chapter, section and block IDs stable across edits so a returning reader can resume. If an edit removes a saved block, the link falls back to its section or chapter.
+
+Reading position stays in the current browser's local storage, keyed by guide title. Guides with the same title on one site share this key. If storage is blocked, the link still works during the current visit. The bookmark does not sync to another device.
+
+An author can also put `--guide-ydk` in the same rule, with the public YDK file encoded as a quoted base64 string. The file is embedded in the export. Check the creator line and only include material meant for readers. The **Deck file** link appears if the Main, Extra and Side IDs and copy counts match the first grouped list. Changing a card can hide that link. Replace or remove the old file before publishing again.
+
 The native reader retains its controls, notes and checklists. Desktop can animate a poster with a depth map. Android uses the poster. **Open guide** shows the interactive edition including CSS, component scripts and the full tuner. PDF and slides retain the print layout.
 
 The artwork setting controls the cover. Card pictures in the chapters come from the deck and card library. Before publishing, use **Open guide** and follow a contents link. Check the thumbnails in the text, the square artwork beside card entries and the labels above callouts. A `note` callout reads **Note**.

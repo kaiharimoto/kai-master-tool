@@ -170,3 +170,24 @@
   html:has(#passage-preview[open]) .reader-flow > .cg-reader { transform:translateX(-23vw) }
   .running-head #passage-return { left:calc(50% - 47vw + 4px) }
 }
+
+#chapter-progress {
+  position:absolute;
+  inset-inline:0;
+  bottom:6px;
+  height:2px;
+  pointer-events:none;
+  overflow:hidden;
+  background:#dcdbd6;
+}
+#chapter-progress span { display:block; height:100%; transform-origin:left; background:#252523 }
+#chapter-progress i { position:absolute; top:0; height:100%; width:3px; margin-left:-1.5px; background:#faf9f6 }
+@media screen and (min-width:841px) {
+  #chapter-progress { inset-inline-start:calc(50% - 47vw + 4px); bottom:10px }
+}
+@media (forced-colors:active) {
+  #chapter-progress { forced-color-adjust:none; background:GrayText }
+  #chapter-progress span { background:Highlight }
+  #chapter-progress i { background:Canvas }
+}
+@media print { #chapter-progress { display:none } }
