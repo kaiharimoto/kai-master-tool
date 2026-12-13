@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.CardKind
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideDeckFit
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml
@@ -70,6 +71,7 @@ internal object GuideHomePage {
         kind: CardKind? = null,
         back: String? = null,
         card: ((String) -> Card?)? = null,
+        fit: GuideDeckFit? = null,
     ): String {
         val book = GuideBook.forExport(source).withIds()
         val home = book.home
@@ -124,6 +126,7 @@ internal object GuideHomePage {
         values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(
             book, deck, notes, art, extra, marks, side, kind, back, links,
             imageBytes = { name -> GuideArtwork.store.illustration(bundle, name) },
+            fit = fit,
         )
         return template("home.html", values)
     }

@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookPdf
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSlides
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideDeckFit
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -171,7 +172,7 @@ object AiDocs {
     suspend fun bookHtml(
         h: NeueHolders, book: GuideBook, deck: List<String>? = null, notes: BookNotes = BookNotes(),
         extra: List<String>? = null, side: List<String>? = null,
-        preview: Boolean = false,
+        preview: Boolean = false, fit: GuideDeckFit? = null,
     ): String {
         val hero = BookPdf.hero(book)
         val pictures = HashMap<String, String>()
@@ -205,7 +206,7 @@ object AiDocs {
                 GuideHomePage.render(
                     book, raw, deck, notes, { pictures[it] }, extra, marks,
                     hero?.let { large[it] ?: pictures[it] }, preview = preview,
-                    side = side, kind = kind, back = back, card = { h.builder.index.byName(it) },
+                    side = side, kind = kind, back = back, card = { h.builder.index.byName(it) }, fit = fit,
                 )
             }
         }
@@ -226,24 +227,21 @@ object AiDocs {
         val home = book.home
         require(home.enabled) { "Enable Custom in Guide design first." }
         home.problem()?.let { throw IllegalArgumentException(it) }
-        val saved = if (deckId == h.builder.deckId) null else withContext(Dispatchers.IO) {
-            h.deps.deckRepository.byId(deckId)?.entry?.deck
-        }
-        fun names(section: DeckSection) = deckNames(h, deckId, section)
-            ?: saved?.get(section)?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() }
-        val main = deck ?: names(DeckSection.MAIN)
-        val html = bookHtml(h, book, main, notesOf(h, deckId), names(DeckSection.EXTRA), names(DeckSection.SIDE), preview = true)
+        val list = guideHtmlDeck(h, deckId, book, deck)
+        val html = bookHtml(h, book, list.main, notesOf(h, deckId), list.extra, list.side, preview = true, fit = list.fit)
         val finish = if (home.artwork == "custom" && GuideArtwork.hasTuner(home.assetId)) withContext(Dispatchers.Default) {
             val type = bookType()
             val fonts = mapOf(Weight.REGULAR to type.regular.bytes, Weight.MEDIUM to type.medium.bytes)
-            GuideHomePage.render(book, fonts, main, tuner = true)
+            GuideHomePage.render(book, fonts, list.main, tuner = true)
         } else null
         presentGuideHome(html, finish, tuner)
     }
 
     suspend fun deliverBookHtml(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>? = deckNames(h, deckId)) {
         val text = runCatching {
-            bookHtml(h, SwarmBook.shared(book), deck, notesOf(h, deckId), deckNames(h, deckId, DeckSection.EXTRA), deckNames(h, deckId, DeckSection.SIDE))
+            val shared = SwarmBook.shared(book)
+            val list = guideHtmlDeck(h, deckId, shared, deck)
+            bookHtml(h, shared, list.main, notesOf(h, deckId), list.extra, list.side, fit = list.fit)
         }.getOrElse {
             h.neue.note = Note("The guide could not be made")
             return

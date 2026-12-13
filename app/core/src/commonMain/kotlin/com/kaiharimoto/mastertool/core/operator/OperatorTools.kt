@@ -95,7 +95,7 @@ object OperatorTools {
                 "reader_guide (replace_block for one block, add_section with that base for a new section, or write_chapter with that " +
                 "base) with the deck open. Read names with outline for=names. Use set_front to patch card_aliases and archetypes. " +
                 "Apply the outline’s private writing_style to this guide’s prose. Change it only on request with set_front writing_style. " +
-                "Start a new deck list with one cells block, layout=fitted, overview=true and one-sentence captions keyed by exact role name, Extra Deck or Side Deck. " +
+                "Start deck lists with one cells block, layout=fitted, overview=true. Check assigned builder group names before publishing. Key one-sentence captions by guide role name, Extra Deck or Side Deck. " +
                 "For the home design use desk_ai_tool reader_guide with action read_home, then set_front " +
                 "with home. Set enabled to true and edit artwork (cover, custom, none), desktopSize, mobileSize, css, elements, " +
                 "assetId, component or finish. Use component for sandboxed HTML, CSS and JavaScript. CSS on the parent stays local to #landing. " +

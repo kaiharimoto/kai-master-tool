@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.async.Background
-import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.site.SiteHead
 import com.kaiharimoto.mastertool.core.site.SitePublish
@@ -14,6 +13,7 @@ import com.kaiharimoto.mastertool.core.site.SiteState
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiDocs
+import com.kaiharimoto.neue.ai.guideHtmlDeck
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.DiagnosticLog
@@ -190,14 +190,14 @@ class SitePublisher(private val h: NeueHolders) {
         val stored = h.deps.deckRepository.byId(deckId) ?: return "That deck is gone."
         val book = book(deckId)?.withIds() ?: return "That deck has no guide yet."
         // The deck's own list from the library, so the page never depends on what the builder has open.
-        fun names(section: DeckSection) = stored.entry.deck[section].mapNotNull { h.builder.index.byId(it)?.name }.takeIf { it.isNotEmpty() }
-        val names = names(DeckSection.MAIN)
+        val shared = SitePublish.bookFor(book)
+        val list = guideHtmlDeck(h, deckId, shared, saved = stored)
         val title = book.title.ifBlank { stored.entry.name }
         // The site's own address first, so the head can name its picture absolutely (a previewer needs that).
         learnAddress()
         // The head a link previewer reads, and Ai's mark as the page's icon (NEUE-UI §17).
         val page = SiteHead.into(
-            AiDocs.bookHtml(h, SitePublish.bookFor(book), names, SitePublish.NOTES, names(DeckSection.EXTRA), names(DeckSection.SIDE)),
+            AiDocs.bookHtml(h, shared, list.main, SitePublish.NOTES, list.extra, list.side, fit = list.fit),
             title,
             SiteHead.description(title, stored.entry.name),
             state.address,

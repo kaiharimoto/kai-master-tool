@@ -116,6 +116,7 @@ import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiDocs
@@ -216,10 +217,14 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
     val side = remember(current, h.builder.index) { current?.side?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val pool = h.builder.index
     val wantsFitted = remember(book) {
-        book?.chapters?.any { ch -> ch.sections.any { s -> s.blocks.any { it.usesBuilderGrid() } } } == true
+        book?.chapters?.any { ch -> ch.sections.any { s -> s.blocks.any { it.usesBuilderGrid(hasGroups = true) } } } == true
     }
     val fitted = if (wantsFitted && current != null && current.totalCards > 0) {
-        val groups = if (onBuilder) h.builder.groups else remember(saved) { DeckGroupsCodec.read(saved?.extended).groups }
+        val groups = if (onBuilder) h.builder.groups else remember(saved, pool) {
+            DeckGroupsCodec.read(saved?.extended).groups.projectedOnto(current.main + current.extra + current.side) {
+                CardIdentity.canonical(it, pool::byId)
+            }
+        }
         remember(deckId, current, groups, pool, onBuilder, h.neue.bandCache.last) {
             val shown = if (onBuilder) h.neue.bandCache.fittedFor(deckId, current.main, groups) else null
             FittedGuideDeck(current, groups, shown) { pool.byId(it)?.name }
@@ -778,7 +783,9 @@ private fun List<Row>.rowOf(id: String, prefer: ((Row) -> Boolean)? = null): Int
     return first
 }
 
-internal fun Block?.usesBuilderGrid() = this is Block.Cells && layout == "fitted" && !hasGuideLayout
+/** Legacy fitted blocks replace all their printed rows. A grouped overview replaces only its first row. */
+internal fun Block?.usesBuilderGrid(hasGroups: Boolean = false, part: Int = 0) =
+    this is Block.Cells && ((layout == "fitted" && !hasGuideLayout) || (overview && hasGroups && part == 0))
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
 private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only: Int? = null): List<Row> = buildList {
@@ -811,8 +818,8 @@ private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only:
         fun put(item: BookFlow.Item, idPrefix: String, k: Int, opener: Boolean = false) {
             val before = if (opener && k == 0) (if (f.hierarchy) 5 else 4) else f.gapLines(item.gap, line)
             val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
-            // A captioned deck keeps the same role rows and card targets in the reader and the export.
-            val deck = fitted?.takeIf { item.block.usesBuilderGrid() }
+            // Keep every larger group and caption below the live deck, including in passage previews.
+            val deck = fitted?.takeIf { item.block.usesBuilderGrid(it.hasGroups, part) }
             if (deck != null && part > 0) return
             // An item with no id of its own (a lookup's later parts) is named apart from every block's: "<section>/<k>" is the
             // shape `withIds` gives blocks, and the Cannons' "How to read it" took the visual's id after it, so a landing or a
@@ -1079,7 +1086,7 @@ private fun ItemView(
         if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
         if (inlinePhoto && head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
         when {
-            row.fitted != null -> FittedDeckView(row.fitted, cards, openTag)
+            row.fitted != null -> FittedDeckView(row.fitted, cards, openTag, overview = b is Block.Cells && b.overview)
             b is Block.Checklist -> {
                 val ticks = notes.of(b.id)?.ticks.orEmpty().toSet()
                 val d = remember(f, b, ticks) { f.checklist(b, ticks).pieces.first().drawing }

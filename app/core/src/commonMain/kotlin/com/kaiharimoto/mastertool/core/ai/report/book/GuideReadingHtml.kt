@@ -24,7 +24,8 @@ object GuideReadingHtml {
         back: String? = null,
         links: GuideCardLinks? = null,
         imageBytes: (String) -> ByteArray? = { null },
-    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book), imageBytes).render()
+        fit: GuideDeckFit? = null,
+    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book), imageBytes, fit).render()
 
     private const val DOT = "<span class=\"dot\"> · </span>"
     private val LIST = Regex("""^\s*(-|\d+\.)\s+(.+)""")
@@ -43,6 +44,7 @@ object GuideReadingHtml {
         val side: List<String>?,
         val kind: CardKind,
         val imageBytes: (String) -> ByteArray?,
+        val fit: GuideDeckFit?,
     ) {
         // Repeated references in an imported guide must not expand beyond the artwork pack's decoded budget.
         private var remainingImageBytes = 40 * 1024 * 1024
@@ -399,8 +401,17 @@ object GuideReadingHtml {
                 append("<div class=\"cg-deck-overview\" role=\"group\" aria-label=\"Full deck\">")
                 for ((label, cards) in guideOverviewBands(rows, extra, side)) {
                     val columns = if (label == "Main Deck") guideOverviewColumns(cards.size) else 15
+                    val main = label == "Main Deck"
+                    val ordered = when (label) {
+                        "Main Deck" -> deck
+                        "Extra Deck" -> extra
+                        else -> side
+                    }?.takeIf { it.groupingBy { name -> name }.eachCount() == cards.groupingBy { name -> name }.eachCount() }
+                    val fitted = if (ordered == null) null else fit?.html(
+                        ordered, main, listOf(extra, side).count { !it.isNullOrEmpty() }, art,
+                    )
                     append("<div role=\"group\" aria-label=\"${attr(label)} (${cards.size})\" style=\"--columns:$columns\">")
-                    append(art.strip(cards, keepMissing = true))
+                    append(fitted ?: art.strip(cards, keepMissing = true))
                     append("</div>")
                 }
                 append("</div>")

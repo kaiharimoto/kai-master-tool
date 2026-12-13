@@ -598,7 +598,9 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   the shared rule, its regression test and the relevant instructions together. Keep private books and art out of fixtures.
   **Deck lists** open with one fitted `cells` block. Set `overview` to true and give each role, Extra Deck and Side Deck
   a [one-sentence caption](docs/guide/STYLE.md#deck-list-captions) grounded in the current list and the author's notes.
-  Keep the block ID stable and match the caption keys to the current roles. See the [format](docs/guide/FORMAT.md#deck-overview-and-groups).
+  The overview automatically uses the active builder groups' Fitted layout and coloured tabs when cards are assigned.
+  Check the public label text with `get_deck` before publishing. Keep the block ID stable and match caption keys to
+  the guide's roles. See the [format](docs/guide/FORMAT.md#deck-overview-and-groups).
   **Guide names** belong to each book. Read `reader_guide` outline with `for="names"` and patch `card_aliases` and
   `archetypes` with `set_front`. Keep printed names exact and register only short forms with a single meaning throughout
   the guide. Base every archetype description on the guide itself. Follow [the authoring rules](docs/guide/STYLE.md#guide-names)

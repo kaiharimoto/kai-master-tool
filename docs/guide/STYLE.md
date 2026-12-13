@@ -55,7 +55,11 @@ deck, the guide's roles and the author's notes first. Give each group one senten
 cards make possible. For a group that needs a partner, name the pairing and what it unlocks. For a payoff,
 explain when it matters. Save individual ratios and exceptions for later. Leave unsupported claims out.
 
-Use the exact role names from the `reader_guide` outline as keys in `captions`, plus `Extra Deck` and `Side Deck`
+Before publishing, check the active group set's labels in the builder or with `get_deck`. The overview shows the
+saved names on coloured tabs, including any shorthand intended only for testing. Check the export against the
+author's intended group set. Without assignments, leave the overview flat.
+
+Use the exact guide role names from the `reader_guide` outline as keys in `captions`, plus `Extra Deck` and `Side Deck`
 when present. Follow the same [card naming rules](#guide-names) as in prose. When editing an existing list,
 read the whole block first and keep its ID and other settings. A role rename needs the matching caption key
 changed too. Recheck the sentences against the new list after a deck edit.

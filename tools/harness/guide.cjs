@@ -309,7 +309,7 @@ async function checkDeck(page) {
     return {
       first: root.firstElementChild === el, zones: [...el.children].map(b => cards(b).length),
       groupSizes: rows.map(r => cards(r).length), touching,
-      sameCards: JSON.stringify(cards(el)) === JSON.stringify(rows.flatMap(cards)),
+      sameCards: JSON.stringify(cards(el).sort()) === JSON.stringify(rows.flatMap(cards).sort()),
       captions: rows.every(r => r.lastElementChild.matches('p.cg-deck-caption') && r.lastElementChild.innerText.trim()),
       fits: el.getBoundingClientRect().height < innerHeight && document.documentElement.scrollWidth <= innerWidth,
     }
@@ -327,6 +327,33 @@ async function checkDeck(page) {
   await page.locator('#cg-card-viewer[open]').waitFor({ state: 'detached' })
 }
 
+async function checkFittedOverview(page) {
+  const main = page.locator('.cg-deck-overview > div').first()
+  assert.deepEqual((await main.locator('.cg-fit-tab').allInnerTexts()).sort(), ['Builder 0', 'Builder 1', 'Builder 2', 'Builder 3'])
+  assert.equal(await page.locator('.cg-fit-zone').count(), 2, 'Main and Side have assignments, Extra does not')
+  const tab = main.locator('.cg-fit-tab[title="Builder 0"] span')
+  assert.equal(await tab.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 95, 191)')
+  const geometry = await main.evaluate(zone => {
+    const boxes = [...zone.querySelectorAll('.cg-fit-cell')].map(el => {
+      const rect = el.getBoundingClientRect()
+      const print = el.querySelector('.cg-print').getBoundingClientRect()
+      return { rect, print, id: Number(el.querySelector('.cg-mention').dataset.cardId) }
+    })
+    const tabs = [...zone.querySelectorAll('.cg-fit-tab')].map(el => el.getBoundingClientRect())
+    const overlaps = (a,b) => Math.min(a.right,b.right) - Math.max(a.left,b.left) > .5 &&
+      Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top) > .5
+    return {
+      size: boxes.length, firstSet: boxes.filter(c => c.id <= 212).map(c => c.id),
+      fit: boxes.every(({rect,print}, i) => Math.abs(print.width - rect.width) < .5 &&
+        Math.abs(print.height - rect.height) < .5 && !tabs.some(t => overlaps(t,print)) &&
+        boxes.every((b,j) => i === j || !overlaps(print,b.print))),
+    }
+  })
+  assert.equal(geometry.size, 40)
+  assert.ok(geometry.fit, 'No label or print may cover another card')
+  assert.deepEqual(geometry.firstSet, Array.from({length:12}, (_,i) => 212-i), 'Keep the builder’s fitted copy order')
+}
+
 async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -340,6 +367,10 @@ async function main() {
       await checkDeck(page)
       assert.equal(await page.locator('.cg-deck-overview .cg-no-art').count(), 1)
       assert.equal(await page.locator('.cg-deck-row .cg-no-art').count(), 1)
+      assert.equal(await page.locator('.cg-fit-tab').count(), 0, 'Guide roles alone must not create builder groups')
+      await page.goto(new URL('grouped.html', guide).href)
+      await checkDeck(page)
+      await checkFittedOverview(page)
       await page.close()
     }
   } finally {

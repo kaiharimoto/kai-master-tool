@@ -1,8 +1,8 @@
 # The guide's format — what kai chose (2026-12-03, second round)
 
 The player's guide (`GuideBook`, drawn by `BookPdf`, `BookSlides`, `BookHtml` and `BookReader`) is drawn in **frame A,
-Fields**: a Müller-Brockmann grid of columns and lines, three sizes of one family, black on white, and nothing drawn to
-organise the page: the cards are the only colour and the only large things on it. kai's test is the Heavy Swarm's:
+Fields**: a Müller-Brockmann grid of columns and lines, three sizes of one family, black on white. Space and alignment
+organise the page. Colour belongs to the cards and their saved group markers. kai's test is the Heavy Swarm's:
 *can I read the guide and know how to win a regional*.
 
 This replaces the first round's look (direction "Column": Inter with JetBrains Mono, six sizes up to 56, heavy rules,
@@ -122,8 +122,8 @@ preserve its heading. An explicit empty string clears it.
 
 Nothing on a page is a rule, box, bar, frame, fill, tint or grey. Space separates and alignment groups. What a line once
 did is now words: what changed on a board is **New** under the card; an estimate is the word **Estimate** under the
-number; a range is written ("62–71%"); a table has no rules. The only things drawn are cards, the term symbols (§7) and
-the engine graph's edges, which are its content (kai has been told).
+number; a range is written ("62–71%"); a table has no rules. The drawings show cards, their saved group outlines and
+label tabs in the [deck overview](#deck-overview-and-groups), the term symbols (§7) and the engine graph's edges.
 
 ## 6. Cards: three kinds of picture
 
@@ -261,9 +261,14 @@ outside its piece.
 
 ### Deck overview and groups
 
-Open **The deck** with one `cells` block. The reader draws the compact list and the larger groups from the same
-cards, including every copy in each available zone. Keep cards flush within each group and leave space between
-groups. Each [caption](STYLE.md#deck-list-captions) follows the last row of its own group.
+Open **The deck** with one `cells` block. Both views include every copy in each available zone.
+
+1. **Overview.** With `overview` set to `true`, cards assigned to saved builder groups use the builder's Fitted
+   layout, coloured outlines and name tabs. The active group set supplies the labels, colours and order. A deck
+   without assigned cards gets a flat overview, even if the guide has roles. The guide stores no second copy
+   of the builder's groups or layout.
+2. **Larger groups.** The guide's roles determine the explanatory rows. Keep cards flush within a group and
+   leave space between groups. Each [caption](STYLE.md#deck-list-captions) follows its group's last row.
 
 For example, a guide with two Main Deck roles might use this block.
 
@@ -282,9 +287,9 @@ For example, a guide with two Main Deck roles might use this block.
 ```
 
 `overview` defaults to `false`. The `captions` object defaults to empty. Keys match role names exactly, with
-`Extra Deck` and `Side Deck` for those zones. With either option enabled on a fitted list, readers use the
-guide's role order and live copies. If the roles no longer cover the Main Deck, the reader shows one Main Deck
-group. Update the roles and review the captions before publishing. Older builds may drop these optional fields
+`Extra Deck` and `Side Deck` for those zones. The larger rows use the guide's role order and live copies.
+If the roles no longer cover the Main Deck, the reader shows one Main Deck row after the overview. Update
+the roles and review the captions before publishing. Older builds may drop these optional fields
 when saving a book.
 
 ## 10. The typeface in the app
@@ -352,8 +357,10 @@ with Playwright and Chromium installed as in the browser CI job. Review both wid
    `<use>` to its definition. Check that the referenced pictures decode and display at a positive size. A cover,
    an unused image library or chapter counts alone cannot show that a reader sees the cards. With a picture missing,
    its name must still read correctly.
-   For the deck list, compare the overview and the groups separately with the open deck. Verify copies in each
-   zone, the last card of each row, and the caption below each group. Recheck after a card or role changes.
+   For the deck list, compare the overview with **Fitted** in the builder. Verify the active set's group names,
+   tab colours, outlines, order and unassigned cards. Check the flat fallback on a deck without assignments.
+   Count copies in each zone separately in the overview and the larger rows. Check the last card and caption
+   of each group. Recheck after a card, group or role changes.
 4. Test [guide names](STYLE.md#guide-names) with a full card name, a registered short form and an archetype.
    Check that the longest whole phrase wins regardless of case, including curly and straight apostrophes. Leave
    unrelated substrings and ambiguous unregistered words alone. Where the viewer is available, check hover text,

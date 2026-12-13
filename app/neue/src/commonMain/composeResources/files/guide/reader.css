@@ -172,6 +172,16 @@
 .cg-reader .cg-deck-overview {
   grid-column:1 / -1; width:min(100%, 560px); display:grid; gap:4px; break-inside:avoid;
 }
+.cg-fit-zone { display:block; width:100%; position:relative; container-type:inline-size }
+.cg-fit-edge, .cg-fit-tab, .cg-fit-cell { position:absolute; display:block }
+.cg-fit-edge { pointer-events:none }
+.cg-fit-tab { display:flex; align-items:stretch; font:500 clamp(8px,2.8cqi,12px)/1 Instrument,sans-serif }
+.cg-fit-tab > span {
+  display:block; align-content:center; min-width:0; padding-inline:1.25cqi;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.cg-fit-cell { --columns:1 }
+@media print { .cg-fit-zone { print-color-adjust:exact } }
 .cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-strip {
   display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
   margin:0; gap:0; align-items:stretch;

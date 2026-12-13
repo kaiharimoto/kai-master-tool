@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.neue.builder.BandCache
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -60,8 +61,44 @@ class FittedGuideDeckTest {
         assertNull(cache.fittedFor("demo", deck.main, groups))
     }
 
+    @Test fun overviewKeepsAllSeventyCardsAndTheBuildersLabelsAndEdgesAtAnyWidth() {
+        val ids = List(40) { CardId(it + 100) }
+        val roles = groups.copy(
+            assignments = ids.associateWith { if (it.value < 120) "starters" else "answers" },
+            fitted = ids.reversed(),
+        )
+        val full = Deck(ids, List(15) { CardId(it + 200) }, List(15) { CardId(it + 300) })
+        val shown = assertNotNull(BandCache().layout(
+            "demo", ids.map { it.value }, ids.map(roles::groupOf), roles.ordered().map { it.id },
+            960f to 640f, 2, 12f to 24f, roles.fitted.map { it.value }, separate = false, columns = 10,
+        ))
+        val view = FittedGuideDeck(full, roles, shown) { it.value.toString() }
+        assertTrue(view.hasGroups)
+        for (width in listOf(288f, 352f, 612f)) {
+            val grids = view.grids(width, overview = true)
+            assertEquals(70, grids.sumOf { it.drawing.tags().size })
+            assertTrue(grids.all { it.drawing.width <= width })
+            assertTrue(grids.fold(0f) { sum, grid -> sum + grid.drawing.height } <= 460.01f)
+            assertTrue(grids.drop(1).all { it.pieces.rowCount == 1 })
+            val main = grids.first()
+            assertEquals(shown.pieces(), main.pieces)
+            assertEquals("Starters", main.keys.keyById(main.keys.keyAt(0))?.label)
+            assertEquals("Answers", main.keys.keyById(main.keys.keyAt(39))?.label)
+            val cards = main.drawing.cards()
+            for ((i, card) in cards.withIndex()) {
+                val p = main.pieces
+                val right = p.at(p.row(i), p.col(i) + 1)
+                val below = p.at(p.row(i) + 1, p.col(i))
+                if (right != null && p.piece[i] == p.piece[right]) assertEquals(card.x + card.w, cards[right].x, .01f)
+                if (below != null && p.piece[i] == p.piece[below]) assertEquals(card.top + card.h, cards[below].top, .01f)
+            }
+        }
+    }
+
     @Test fun ungroupedDeckKeepsItsOwnOrderAndOmitsEmptySections() {
         val view = FittedGuideDeck(Deck(deck.main), DeckGroups.EMPTY) { it.value.toString() }
+        assertFalse(view.hasGroups)
+        assertFalse(FittedGuideDeck(Deck(listOf(CardId(76))), groups) { it.value.toString() }.hasGroups)
         val main = view.grids(352f).single()
         assertEquals(deck.main.map { it.value.toString() }, main.drawing.cards().sortedBy { it.x }.map { it.name })
     }

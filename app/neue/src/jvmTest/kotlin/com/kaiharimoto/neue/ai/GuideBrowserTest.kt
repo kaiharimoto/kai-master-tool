@@ -8,6 +8,9 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideDeckFit
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
@@ -86,6 +89,18 @@ class GuideBrowserTest {
             main, art = { if (it == side.last()) null else pictures[if (it in extra) red else blue] },
             extra = extra, side = side, card = catalog::get)
         File("build/guide-browser/deck.html").writeText(overview)
+        val ids = names.mapIndexed { i, n -> n to (201 + i) }.toMap()
+        val defs = roles.indices.map { DeckGroup("g$it", "Builder $it", it, it) }
+        val assignments = roles.flatMapIndexed { i, role ->
+            role.cards.map { CardId(ids.getValue(it.card)) to defs[i].id }
+        }.toMap() + (CardId(270) to defs.first().id)
+        val groups = DeckGroups(defs, assignments, main.reversed().map { CardId(ids.getValue(it)) })
+        val fit = GuideDeckFit(groups, ids, mapOf(0 to 0x1D5FBF, 1 to 0xF5B700, 2 to 0x2B9348, 3 to 0xE63322))
+        val grouped = GuideHomePage.render(deckBook, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            main, art = { if (it == side.last()) null else pictures[blue] },
+            extra = extra, side = side, card = catalog::get, fit = fit)
+        assertTrue("cg-fit-tab" in grouped && "Builder 0" in grouped && "cg-fit-tab" !in overview)
+        File("build/guide-browser/grouped.html").writeText(grouped)
         val fixed = BookHtml.render(book.withIds(), mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
             cardJs = GuideHomePage.bytes("cards.js").decodeToString(), cardCss = GuideHomePage.bytes("cards.css").decodeToString())

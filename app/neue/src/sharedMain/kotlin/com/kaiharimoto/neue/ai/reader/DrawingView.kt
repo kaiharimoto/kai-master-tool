@@ -101,7 +101,8 @@ internal fun DrawingView(
     val measurer = rememberTextMeasurer(cacheSize = 128)
     val layers = remember(drawing) { layers(drawing) }
     val refs = LocalGuideReferences.current
-    val density = LocalDensity.current.density
+    val units = LocalDensity.current
+    val density = units.density
     val tags = remember(drawing, refs, fonts, density, z, measurer, onTag != null) {
         val placed = drawing.tags()
         val words = if (refs == null || onTag == null) emptyList() else {
@@ -139,7 +140,7 @@ internal fun DrawingView(
         if (onTag != null) {
             tags.forEach { tag ->
                 val kind = tag.tag.substringBefore(':')
-                val area = Modifier.offset((tag.x * z).dp, (tag.top * z).dp).size((tag.w * z).dp, (tag.h * z).dp)
+                val area = units.tileBounds(tag.x, tag.top, tag.w, tag.h, z)
                 val topic = remember(refs, tag.tag) { refs?.topic(tag.tag) }
                 if (refs != null && topic != null) {
                     GuideTarget(area, refs, topic)
@@ -263,6 +264,15 @@ internal fun cardPlaces(d: Drawing): Map<String, Rect> = buildMap {
     }
 }
 
+/** Neighbouring cards share a rounded edge. Rounding their sizes separately leaves one-pixel seams. */
+private fun Density.tileBounds(x: Float, top: Float, w: Float, h: Float, z: Float): Modifier {
+    val left = (x * z).dp
+    val y = (top * z).dp
+    val width = ((x + w) * z).dp.roundToPx() - left.roundToPx()
+    val height = ((top + h) * z).dp.roundToPx() - y.roundToPx()
+    return Modifier.offset(left, y).size(width.toDp(), height.toDp())
+}
+
 @Composable
 private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<String, Rect>?, t: () -> Float) {
     when (val o = tile.op) {
@@ -273,9 +283,7 @@ private fun Tile(tile: Tile, z: Float, cards: (String) -> Card?, from: Map<Strin
             val clip = tile.clip
             val inner: @Composable () -> Unit = {
                 Box(
-                    Modifier
-                        .offset((o.x * z).dp, (o.top * z).dp)
-                        .size((o.w * z).dp, (o.h * z).dp)
+                    LocalDensity.current.tileBounds(o.x, o.top, o.w, o.h, z)
                         .graphicsLayer {
                             val p = t()
                             if (was != null && p < 1f) {

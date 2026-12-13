@@ -37,6 +37,9 @@ class GuideDeckLayoutTest {
             val flow = BookFlow.of(faces, book, main, grid = lay.grid, extra = extra, side = side, scroll = lay.scroll)
             val items = flow.block(cells)
             assertEquals(listOf("deck", "", "", ""), items.map { it.id })
+            assertEquals(listOf(true, false, false, false),
+                items.mapIndexed { part, item -> item.block.usesBuilderGrid(hasGroups = true, part = part) })
+            assertTrue(items.none { it.block.usesBuilderGrid(hasGroups = false) })
             val drawings = items.map { it.pieces.single().drawing }
             assertEquals(main + extra + side, drawings.first().cards().map { it.name })
             assertEquals(main + extra + side, drawings.drop(1).flatMap { it.cards() }.map { it.name })
