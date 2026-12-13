@@ -42,6 +42,7 @@ object BookWriter {
         appendLine("# ${book.title}" + if (book.subtitle.isNotBlank()) " — ${book.subtitle}" else "")
         if (book.bigIdea.isNotBlank()) appendLine("Big idea: ${book.bigIdea}")
         appendLine(GuidePages.tagline(book))
+        appendLine(BookStyle.preference(book))
         appendLine(GuidePages.home(book))
         appendLine(GuidePages.names(book))
         appendLine("Roles: " + if (book.roles.isEmpty()) "none yet (set_front)" else book.roles.joinToString("; ") { r -> "${r.name} ${r.cards.sumOf { it.copies }}" })
@@ -127,6 +128,14 @@ object BookWriter {
             read.problem()?.let { return Result(book, it, false) }
             read
         } ?: book.keyTagline
+        val writingStyle = input["writing_style"]?.let { raw ->
+            if (raw !is JsonPrimitive || !raw.isString)
+                return Result(book, "writing_style needs text. An empty string clears it.", false)
+            val text = raw.content.trim()
+            if (text.length > GuideBook.WRITING_STYLE_MAX)
+                return Result(book, "Keep writing_style within ${GuideBook.WRITING_STYLE_MAX} characters.", false)
+            text
+        } ?: book.writingStyle
         val roles = (input["roles"] as? kotlinx.serialization.json.JsonArray)?.let { arr ->
             runCatching { arr.map { GuideBook.json.decodeFromJsonElement(ReaderGuide.Role.serializer(), it) } }.getOrElse {
                 return Result(book, "roles did not read: each is {\"name\": \"Starters\", \"cards\": [{\"card\": \"…\", \"copies\": 3, \"note\": \"…\"}]}. ${it.message}", false)
@@ -144,6 +153,7 @@ object BookWriter {
             subtitle = str("subtitle") ?: book.subtitle,
             bigIdea = str("big_idea") ?: book.bigIdea,
             keyTagline = tagline,
+            writingStyle = writingStyle,
             home = home,
             cardAliases = names.cardAliases,
             archetypes = names.archetypes,
@@ -152,6 +162,8 @@ object BookWriter {
             // The roles are what the deck is read through: they were set on this deck.
             deckPrint = if (roles != null) ctx.deckPrint else book.deckPrint,
         )
+        if ("writing_style" in input && next.copy(updatedAt = book.updatedAt) == book)
+            return Result(book, "Writing style unchanged.")
         return Result(next, "Front set." + mismatch(next, ctx))
     }
 
@@ -254,14 +266,14 @@ object BookWriter {
      */
     fun readChapter(book: GuideBook, id: String, from: Int = 0, forProse: Boolean = false): Result {
         val c = GuidePages.find(book, id) ?: return Result(book, "No chapter $id. ${outline(book)}", false)
-        val page = GuidePages.json(c, from)
+        val style = if (forProse) BookStyle.forProse(book) else ""
+        val page = GuidePages.json(c, from, reserve = style.length)
         if (!forProse || page.next != null) return Result(book, page.text)
-        val style = BookStyle.full()
         return Result(
             book,
             page.text + "\n\nRewrite its words for how they read, then revise_prose with the whole chapter (every page's sections, " +
                 "joined) and this base: every block, id, number, card, reference and quote as it is here." +
-                (if (style.isBlank()) "" else "\n\nThe style (v${BookStyle.version}):\n$style"),
+                "\n\n$style",
         )
     }
 
@@ -875,6 +887,8 @@ object BookReview {
         val home = if (was != null && now != null && was.home != now.home) listOf(Change(HOME, null, true)) else emptyList()
         val names = if (now != null && (was?.cardAliases.orEmpty() != now.cardAliases || was?.archetypes.orEmpty() != now.archetypes))
             listOf(Change(NAMES, null, true)) else emptyList()
+        val style = if (now != null && was?.writingStyle.orEmpty() != now.writingStyle)
+            listOf(Change(STYLE, null, true)) else emptyList()
         val added = b.values.mapNotNull { c ->
             val old = a[key(c)]
             when {
@@ -884,7 +898,7 @@ object BookReview {
             }
         }
         val removed = a.values.filter { key(it) !in b }.map { Change(if (it.written) it.title else "${it.title} (planned)", key(it), false) }
-        return front + home + names + added + removed
+        return front + home + names + style + added + removed
     }
 
     /**
@@ -900,6 +914,7 @@ object BookReview {
         val put = when {
             change.chapter == null && change.entry == HOME -> was?.let { book.copy(home = it.home) } ?: book
             change.chapter == null && change.entry == NAMES -> book.copy(cardAliases = was?.cardAliases.orEmpty(), archetypes = was?.archetypes.orEmpty())
+            change.chapter == null && change.entry == STYLE -> book.copy(writingStyle = was?.writingStyle.orEmpty())
             change.chapter == null -> was?.let { book.copy(title = it.title, subtitle = it.subtitle, bigIdea = it.bigIdea, roles = it.roles, keyTagline = it.keyTagline) } ?: book
             else -> {
                 val old = was?.chapters?.firstOrNull { key(it) == change.chapter }
@@ -923,6 +938,7 @@ object BookReview {
     const val FRONT = "Guide cover"
     const val HOME = "Guide home design"
     const val NAMES = "Card aliases and archetypes"
+    const val STYLE = "Guide writing style"
 
     private fun key(c: GuideBook.Chapter) = c.id.ifBlank { c.title }
 

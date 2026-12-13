@@ -58,6 +58,8 @@ data class GuideBook(
     val cardAliases: Map<String, String> = emptyMap(),
     /** Canonical archetype names and short descriptions drawn from this guide. */
     val archetypes: Map<String, String> = emptyMap(),
+    /** Private editorial preferences for this guide. Sync with the book, never include in a reader export. */
+    val writingStyle: String = "",
 ) {
     /**
      * A chapter; planned (its outline set, nothing written yet) while it has no sections. [deckPrint] and [notesHash] are
@@ -117,6 +119,8 @@ data class GuideBook(
     }
 
     companion object {
+        const val WRITING_STYLE_MAX = 2_000
+
         val json = Json {
             ignoreUnknownKeys = true
             isLenient = true
@@ -162,7 +166,8 @@ data class GuideBook(
         fun isView(chapter: Chapter): Boolean = chapter.id.startsWith(VIEW_PREFIX)
 
         /** [book] as an export carries it: its [kept] chapters only. */
-        fun forExport(book: GuideBook, kept: (Chapter) -> Boolean = ::kept): GuideBook = book.copy(chapters = book.chapters.filter(kept))
+        fun forExport(book: GuideBook, kept: (Chapter) -> Boolean = ::kept): GuideBook =
+            book.copy(chapters = book.chapters.filter(kept), writingStyle = "")
 
         /** "Where it breaks" as an id: lower case, words joined by dashes. */
         fun slug(text: String): String =

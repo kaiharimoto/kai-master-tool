@@ -306,6 +306,9 @@ data class AiSession(
      */
     val advisor: String? = null,
 ) {
+    /** Writing and refactoring follow the selected guide across deck switches, without the Fine Tuning report. */
+    val pinsGuide: Boolean get() = deckId != null && (mode in DECK_MODES || mode == MODE_WRITE || mode == MODE_REFACTOR)
+
     /**
      * What the model is sent: the summary in front of the turns after it, or every turn; the
      * results of tools before [clearedBefore] cut short. A conversation started fresh from

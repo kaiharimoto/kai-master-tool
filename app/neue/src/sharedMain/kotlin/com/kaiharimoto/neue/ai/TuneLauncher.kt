@@ -99,6 +99,7 @@ fun TuneLauncher(ai: AiState) {
                     if (course) {
                         if (ai.courses.prepare(address) != null) {
                             ai.tuneAsk = false
+                            if (ai.h.neue.reading == ai.h.builder.deckId) ai.h.neue.reading = null
                             ai.setOpen(true)
                         }
                     } else {

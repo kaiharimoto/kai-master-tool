@@ -41,6 +41,67 @@ class GuideTextEditTest {
     }
 
     @Test
+    fun aFirstDraftCanStartWithStyleButNeverReplaceAnUnreadableGuide() = fixture {
+        val path = GuideBook.path("new")
+        val fresh = assertNotNull(GuideBook("New").editAt(GuidePlace(style = true))).copy(newGuideTitle = "New")
+        val voice = mapOf("writingStyle" to "Explain my play.")
+        saveGuideText(this, "new", fresh, voice)
+        val saved = assertNotNull(GuideBook.read(read(path)))
+        assertTrue(saved.chapters.isEmpty())
+        assertEquals("New", saved.title)
+        assertEquals("Explain my play.", saved.writingStyle)
+        write(path, "{broken")
+        assertFailsWith<IllegalStateException> { saveGuideText(this, "new", fresh, voice) }
+        assertEquals("{broken", read(path))
+    }
+
+    @Test
+    fun writingStyleIsPrivateToTheBookAndConcurrentEditsNeedReview() = fixture {
+        val at = GuidePlace(style = true)
+        val original = edit(at)
+        fun style(value: String) = mapOf("writingStyle" to value)
+        saveGuideText(this, "deck", original, style("Pilot first."))
+        assertEquals("Pilot first.", book().writingStyle)
+        assertEquals("Guide", book().title)
+        assertFailsWith<IllegalStateException> { saveGuideText(this, "deck", original, style("Different voice")) }
+        assertFailsWith<IllegalArgumentException> {
+            saveGuideText(this, "deck", edit(at), style("x".repeat(GuideBook.WRITING_STYLE_MAX + 1)))
+        }
+        saveGuideText(this, "deck", edit(at), style(""))
+        assertEquals("", book().writingStyle)
+        assertTrue("futureValue" in read(file)!!)
+    }
+
+    @Test
+    fun reviewUpdatesOnlyTheSelectedDeckStampAndRetainsNewerFields() = fixture {
+        write(file, raw.replace("\"chapters\":[", """
+            "deckPrint":"original","notesHash":"notes","chapters":[
+            {"id":"first","title":"First","deckPrint":"original","sections":[{"title":"Example"}]},
+        """.trimIndent()))
+        val initial = book()
+        val chapter = initial.chapters.last()
+        markGuideReviewed(this, "deck", chapter, "new")
+        val after = book()
+        assertTrue(after.updatedAt > initial.updatedAt)
+        assertEquals(initial.copy(updatedAt = after.updatedAt, chapters = listOf(initial.chapters.first(), chapter.copy(deckPrint = "new"))), after)
+        assertTrue("futureValue" in read(file)!!)
+        assertTrue("futureRoot" in read(file)!!)
+        assertFailsWith<IllegalStateException> { markGuideReviewed(this, "deck", chapter, "other") }
+        assertEquals(after, book())
+    }
+
+    @Test
+    fun reminderDoesNotMarkAnythingAsReviewedAndExpiresWithChanges() = fixture {
+        val notice = reminderPath("deck")
+        write(notice, reminderKey("deck print", "notes"))
+        assertEquals(reminderKey("deck print", "notes"), read(notice))
+        assertTrue(reminderKey("different", "notes") != read(notice))
+        assertTrue(reminderKey("deck print", "different") != read(notice))
+        assertNull(read(reminderPath("other")))
+        assertEquals(raw, read(file))
+    }
+
+    @Test
     fun editingAParagraphKeepsTheOtherDevicesLabelAndUnknownData() = fixture {
         val base = edit(place.copy(block = "words"))
         saveGuideText(this, "deck", base, mapOf("label" to "Elsewhere"))

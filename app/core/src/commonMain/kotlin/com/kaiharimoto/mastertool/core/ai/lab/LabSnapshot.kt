@@ -4,6 +4,8 @@ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryBudget
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
+import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skill
 import kotlinx.serialization.Serializable
 
@@ -79,6 +81,7 @@ data class LabSnapshot(
                         MemoryBudget.tagged("guides/$deckId.md", shown.lines()),
                 )
             }
+            GuideBook.read(book)?.let(BookStyle::preference)?.let { add(it) }
         }
         return PromptBuilder.context(lines, null, null, false) + if (scopeNotes.isBlank()) "" else
             "\n\nYour notes on the $scopeLabel (memory scope ${if (scopeLabel.startsWith("web")) "web" else "deck"}):\n" + MemoryBudget.tagged(scopePath, scopeNotes)

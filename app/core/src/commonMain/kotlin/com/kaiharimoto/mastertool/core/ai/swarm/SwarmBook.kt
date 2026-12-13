@@ -55,7 +55,7 @@ object SwarmBook {
      * the progress chapter, by their exact ids ([VIEWS]) — are the desk's working notes and stay home. Never by the prefix
      * alone: a person's own chapter titled "Swarm of …" has an id that starts with it too (the off-path review).
      */
-    fun shared(book: GuideBook): GuideBook = book.copy(chapters = book.chapters.filter { it.id !in VIEWS })
+    fun shared(book: GuideBook): GuideBook = GuideBook.forExport(book) { it.id !in VIEWS }
 
     /** Heavy Swarm's chapter ids, exactly. */
     val VIEWS: Set<String> = setOf(RegionalView.ID, ProgressChapter.ID)

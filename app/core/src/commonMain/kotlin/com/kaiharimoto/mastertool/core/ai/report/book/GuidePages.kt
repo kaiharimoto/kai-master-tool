@@ -62,10 +62,10 @@ object GuidePages {
      * `read_chapter`'s page: the chapter's head and the blocks from [from] as JSON, grouped by their sections, with the page's
      * place; the last page carries `base`, the stamp a whole rewrite must name.
      */
-    fun json(c: GuideBook.Chapter, from: Int = 0): Page {
+    fun json(c: GuideBook.Chapter, from: Int = 0, reserve: Int = 0): Page {
         val all = units(c)
         val start = from.coerceIn(0, all.size)
-        val page = take(all, start, PAGE - 600) { it.json.toString().length + 2 }
+        val page = take(all, start, PAGE - 600 - reserve) { it.json.toString().length + 2 }
         val end = start + page.size
         val last = end >= all.size
         val body = buildJsonObject {
@@ -117,6 +117,7 @@ object GuidePages {
     fun outline(book: GuideBook): String = buildString {
         append("# ${book.title}\n")
         appendLine(tagline(book))
+        appendLine(BookStyle.preference(book))
         appendLine(home(book))
         appendLine(names(book))
         book.chapters.forEachIndexed { i, c ->

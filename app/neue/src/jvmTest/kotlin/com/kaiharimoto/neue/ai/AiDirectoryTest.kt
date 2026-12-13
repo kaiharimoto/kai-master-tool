@@ -23,15 +23,18 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.commands
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -64,6 +67,37 @@ class AiDirectoryTest {
         }
         assertTrue(findConversations(summaries, DirectoryQuery("hidden packet")) { sample }.isEmpty())
         assertTrue(findConversations(summaries, DirectoryQuery("not found")) { null }.isEmpty())
+    }
+
+    @Test
+    fun guideOpensTheReaderWithoutAConnectionAndNotesKeepTheSameDeck() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val h = TestHolders.make(scope)
+            val ai = h.ai
+            ai.wizardOpen = false
+            h.builder.newDeck()
+            val guide = ai.directoryTools().single { it.title == "Read the deck guide" }
+            guide.choose()
+            assertNull(h.neue.reading)
+            assertNull(ai.docOpen)
+            val saved = CompletableDeferred<String>()
+            h.builder.save(quiet = true) { saved.complete(it) }
+            val id = withTimeout(5000L) { saved.await() }
+            guide.choose()
+            assertEquals(id, h.neue.reading)
+            assertNull(ai.docOpen)
+            h.neue.reading = null
+            h.commands("guide").single { it.label == "Read this deck's guide" }.run()
+            assertEquals(id, h.neue.reading)
+            ai.openBook("other")
+            ai.openGuideNotes("other", "Another deck")
+            assertEquals(LivingDoc.Guide("other", "Another deck"), ai.docOpen)
+            ai.docOpen = null
+            assertEquals("other", h.neue.reading)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

@@ -133,12 +133,13 @@ internal fun AiState.standingContext(s: AiSession): String {
         val guide = duelGuide(h)?.second?.invoke()?.takeIf { it.isNotBlank() } ?: return ""
         return "\n\n(Still in force after the summary.)\n\n$guide"
     }
-    val deckId = s.deckId?.takeIf { s.mode in AiSession.DECK_MODES } ?: s.guideShown
+    val deckId = s.deckId?.takeIf { s.pinsGuide } ?: s.guideShown
     val deckName = s.deckName ?: h.builder.deckName.takeIf { deckId == h.builder.deckId } ?: "the deck"
     // Within their rooms, as they were given (1.1.11): the most relevant entries to what the person asked last, and the
     // index line for the rest — a summary never loses the line that says the rest is there.
     val last = s.turns.lastOrNull { it.role == Role.USER && it.personText.isNotBlank() }?.personText.orEmpty()
     val guide = deckId?.let { guideBlock(it, deckName, last) }
+    val style = guideWritingStyle(s.mode, deckId)
     val scope = host.scope()
     val notes = scope?.let { host.notes(it, last) }?.takeIf { it.isNotBlank() }
     // A matchup studied with the deck (wave 1): its half of the run begins late, so the opponent and the skill's section on it
@@ -147,11 +148,12 @@ internal fun AiState.standingContext(s: AiSession): String {
         "This run also studies the matchup against “${s.againstName.orEmpty()}” (deck_id $id); entries about it say against: " +
             "“${s.againstName.orEmpty()}”. The skill's section on it:\n" + DeckSkills.MATCHUP_STEP.trim()
     }
-    if (guide == null && notes == null && matchup == null) return ""
+    if (guide == null && notes == null && matchup == null && style == null) return ""
     return buildString {
         append("\n\n(Still in force after the summary.)")
         matchup?.let { append("\n\n").append(it) }
         guide?.let { append("\n\n").append(it) }
+        style?.let { append("\n\n").append(it) }
         notes?.let { append("\n\nNotes for ${scope.name}:\n").append(MemoryBudget.tagged(scope.path, it)) }
     }
 }

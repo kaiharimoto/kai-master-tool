@@ -28,8 +28,9 @@ import kotlinx.coroutines.withContext
 internal class HomeCover(val drawing: Drawing, val artX: Float, val artWidth: Float, val artHeight: Float)
 
 /** The same grid as the live cover. The full list of chapters and its hit targets grow with the actual titles. */
-internal fun homeCover(flow: BookFlow, hasPoster: Boolean = flow.book.home.assetId.isNotBlank()): HomeCover {
-    val grid = flow.scroll?.wide ?: flow.grid
+internal fun homeCover(
+    flow: BookFlow, hasPoster: Boolean = flow.book.home.assetId.isNotBlank(), grid: BookGrid = flow.scroll?.wide ?: flow.grid,
+): HomeCover {
     val phone = grid == BookGrid.PHONE
     val book = flow.book
     val home = book.home
@@ -93,7 +94,7 @@ internal fun homeCover(flow: BookFlow, hasPoster: Boolean = flow.book.home.asset
 
 @Composable
 internal fun GuideHomeCover(
-    flow: BookFlow, revision: Int, z: Float, cards: (String) -> Card?, openGuide: () -> Unit, onTag: (String) -> Unit,
+    flow: BookFlow, revision: Int, z: Float, cards: (String) -> Card?, openGuide: () -> Unit, grid: BookGrid, onTag: (String) -> Unit,
 ) {
     val home = flow.book.home
     // HTML-only components have no native image. Keep the full text and chapter links, with Open guide above them.
@@ -107,7 +108,7 @@ internal fun GuideHomeCover(
     } else null
     val image = poster?.getOrNull()
     val reserve = custom && (poster == null || image != null)
-    val cover = remember(flow, reserve) { homeCover(flow, reserve) }
+    val cover = remember(flow, reserve, grid) { homeCover(flow, reserve, grid) }
     Box {
         DrawingView(cover.drawing, z, cards, onTag = onTag)
         if (image != null) {

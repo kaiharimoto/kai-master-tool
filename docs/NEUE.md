@@ -2689,9 +2689,15 @@ and extensive, which is good, and why we need Ai").
   read is marked, and the place is kept per deck while the app runs. **A line's board after each play
   animates**: one board, stepped with the arrows, Play, a finger dragged across it, or a tap on a
   step or its choke point — the cards slide from zone to zone and what is new fades in
-  (`FramesPlayer`; cards may move). A card anywhere opens large; a checklist's boxes tick. PDF and
-  JSON from the bar; Update starts a writing session. Opened from the guide's view (Reader's guide),
-  the palette and the panel's head while it is being written (Read).
+  (`FramesPlayer`; cards may move). A card anywhere opens large; a checklist's boxes tick.
+- **Guide opens the reader.** The cover has the full width. On a wide screen Contents appears with the
+  first chapter and follows the current section. On a phone or on the cover, use Contents to open the index.
+  Find a title searches chapter and section titles together. Sync status sits below the index.
+- **More** holds Teaching notes, Writing style, Writing pass, cover design, export and publication.
+  Writing style belongs to one guide. The private optional `writingStyle` field syncs with the book.
+  Agents read `writing_style` from the guide outline and use `reader_guide` with `set_front` to change it.
+  For a copyedit, run Writing pass on one chapter, compare the passages and apply only the selected edits.
+  This leaves the deck review status unchanged. A full writing session is available under Update.
 - `tools/shoot.sh --ai=reader|reader-lines|reader-lessons|reader-empty` photographs it;
   `--book=pdf|json|all` writes the sample book.
 - Release note: a new file per deck, `guides/<deck>.book.json`; no preference, schema or deck-file
@@ -2758,11 +2764,12 @@ only for judgment, outcomes over time, the person last. This release builds its 
   written on (`GuideBook.Chapter.deckPrint`, `notesHash`), and the front the deck its roles were set on
   (`GuideBook.deckPrint`) — `Ledger.fingerprint`, stamped by `BookWriter` from the host's `Context`, never from what Ai
   sends. A write makes only its own chapter current. The reader checks every chapter against the deck as it is (the
-  builder's, else the saved one), says in ink which were written on an older deck (the bar, the chapter's opening, the
-  contents), and under each of their blocks names the numbers Ai typed there as the older deck's
-  (`BookFreshness.typedNumbers`); the pictures' numbers are `GuideFacts` worked out from the deck as it is, in the PDF
-  too. A book from before 1.0.99 reads "deck unknown" — neither current nor stale — until a chapter is written again
-  (`OldDataTest`). Ai's `outline` marks the chapters to write again.
+  builder's, else the saved one). **Update (!)** lists affected chapters and can flag numbers written on an older deck
+  (`BookFreshness.typedNumbers`). Calculated numbers use the current deck in the reader and PDF. Dismiss reminder
+  hides the indicator on this device for this deck and notes revision. To review a chapter manually, open it,
+  check it against the deck and choose Update → Mark reviewed. Only that chapter's deck fingerprint advances.
+  The teaching notes and cover roles keep their own history. Older guides without a recorded deck stay unknown
+  until written or reviewed. The agent's `outline` reports the outstanding changes even after dismissal.
 - **Only a rulings reply that reads is cached** (1.0.99, `ReplyCache`): `get(…, keep = true, readable = …)` keeps
   YGOrganization's index, card and Q&A replies and Yugipedia's rulings, archetype sections and section bodies for the
   week only when the parser the caller uses reads them, and throws away a kept one it cannot read (an older build's)

@@ -337,7 +337,7 @@ private fun Tools(ai: AiState) {
                 Action("Finish", { ai.finishTuning() }, opens = true, primary = true)
             }
             // The book as it is written (1.0.67): open it beside the session and watch the chapters land.
-            if (ai.writing) Tip("Read the guide as it is written") { Action("Read", { ai.openBook() }, goes = true) }
+            if (ai.writing) Tip("Read the guide as it is written") { Action("Read", { ai.openBook(ai.session?.deckId) }, goes = true) }
             Label(
                 when {
                     ai.profiling -> "Learning about you"
@@ -352,8 +352,8 @@ private fun Tools(ai: AiState) {
             Tip("Fine Tuning: teach ${ai.name} the open deck, let it study it, learn it from first principles, or refactor its guide") {
                 Action("Teach", { ai.askTune() }, opens = true)
             }
-            Tip(if (saved) "${ai.name}'s guide to ${ai.h.builder.deckName}: kept across sessions, as a PDF too" else "Save the deck first: the guide belongs to a saved deck") {
-                Action("Guide", { ai.openGuide() }, toggled = (ai.docOpen is LivingDoc.Guide).takeIf { it })
+            Tip(if (saved) "Open the reader’s guide for ${ai.h.builder.deckName}" else "Save the deck first to open its guide") {
+                Action("Guide", { ai.openBook() })
             }
             Tip("Learn About You: ${ai.name} interviews you, and keeps your profile") {
                 Action("About you", { ai.profileAsk = true }, opens = true, toggled = (ai.docOpen == LivingDoc.Profile).takeIf { it })

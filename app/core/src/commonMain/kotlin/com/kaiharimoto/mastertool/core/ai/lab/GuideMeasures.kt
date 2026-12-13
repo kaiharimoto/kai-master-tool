@@ -150,7 +150,7 @@ data class GuideMeasures(
             val inDeck = deck.all
             val played = played(book).filter { it.isNotBlank() && it.lowercase() !in inDeck }.distinct()
             val claims = blocks.flatMap { b -> stepsOf(b) }.flatMap { s -> stepClaims(s, deck, text) }
-            val whole = GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book)
+            val whole = GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book.copy(writingStyle = ""))
             val strings = LabBook.textsOf(whole)
             // Every card the reader meets: the blocks' own and every [[Card]] in any words (a step's action included).
             val named = (book.cards() + strings.flatMap { s -> BRACKETS.findAll(s).map { it.groupValues[1].trim() } }).map { it.lowercase() }.toSet()
@@ -235,7 +235,7 @@ data class GuideMeasures(
         private val REF = Regex("""\[\[[#^][^\]]+]]""")
 
         fun textbook(book: GuideBook, deck: Deck): Textbook {
-            val root = GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book) as? JsonObject
+            val root = GuideBook.json.encodeToJsonElement(GuideBook.serializer(), book.copy(writingStyle = "")) as? JsonObject
             // Every block in reading order, as JSON: written chapters, their sections, their blocks.
             val blocks = (root?.get("chapters") as? JsonArray).orEmpty().flatMap { c ->
                 ((c as? JsonObject)?.get("sections") as? JsonArray).orEmpty().flatMap { sec -> ((sec as? JsonObject)?.get("blocks") as? JsonArray).orEmpty() }

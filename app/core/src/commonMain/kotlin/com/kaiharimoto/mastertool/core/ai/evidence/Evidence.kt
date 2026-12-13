@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.SeminarTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
+import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
 import com.kaiharimoto.mastertool.core.ai.report.book.SuggestionsTool
 
 /**
@@ -188,6 +189,7 @@ object Evidence {
                     // book's titles and passages, and the app's words around them prove nothing, as no tool's.
                     else if (name == "reader_guide" && call?.input?.let { ToolArgs.string(it, "action") } == SuggestionsTool.READ)
                         SuggestionsTool.personLines(r.content).takeIf { it.isNotBlank() }?.let { listOf(Source(PERSON, input, it)) }.orEmpty()
+                    else if (name == "reader_guide") listOf(Source(name, input, BookStyle.withoutPreference(r.content)))
                     else listOf(Source(name, input, r.content))
                 } + t.personWords.map { Source(PERSON, "", it) }
                 t.role == Role.USER && t.personText.isNotBlank() -> listOf(Source(PERSON, "", t.personText))

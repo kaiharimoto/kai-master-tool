@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.code.CodeTools
 import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
@@ -1009,8 +1010,8 @@ object AiTools {
     val readerGuide = ToolSpec(
         "reader_guide",
         "Edits the open deck's guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). " +
-            "Notes stay in memory scope guide. outline lists chapters or (for=names) the name index. set_outline sets titles and summaries. " +
-            "set_front edits title, subtitle, big_idea, roles, card_aliases, archetypes, key_tagline or home. read_home returns the " +
+            "Notes use memory scope guide. outline lists chapters and private writing_style (for=names lists names). set_outline sets titles and summaries. " +
+            "set_front edits title, subtitle, big_idea, roles, writing_style, card_aliases, archetypes, key_tagline or home. read_home returns the " +
             "design (join chunks via next_from). write_chapter: JSON {title, " +
             "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
             "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
@@ -1044,6 +1045,7 @@ object AiTools {
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
+            string("writing_style", "set_front: private voice and perspective for this guide, up to ${GuideBook.WRITING_STYLE_MAX} characters. Change only on request. Omit to keep, empty string to clear.")
             any("card_aliases", "set_front patches {short form: printed card name or registered archetype}. Use only unambiguous forms. Omit to keep, null per key to remove.")
             any("archetypes", "set_front patches {archetype: brief description drawn only from this guide}. Omit to keep, null per key to remove.")
             obj("key_tagline", "set_front: replace the cover's Key tagline. Omit to keep it.") {

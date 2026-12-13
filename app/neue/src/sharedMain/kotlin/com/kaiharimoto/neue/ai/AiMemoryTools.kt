@@ -92,7 +92,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * The deck a guide, report or book write is about (1.0.98, the red team): a Fine Tuning run's own deck to its end,
      * whatever the builder shows meanwhile; else the builder's.
      */
-    private val pinned: AiSession? get() = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }
+    private val pinned: AiSession? get() = ai.session?.takeIf { it.pinsGuide }
     private val aboutId: String? get() = pinned?.deckId ?: state.deckId
     private val aboutName: String get() = pinned?.deckName ?: state.deckName
 
@@ -391,10 +391,12 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             // book is read again and the write refused, to be made again on the book as it is.
             val wrote = BookLocks.with(deckId) {
                 if (ai.files.read(path) != text) false else {
-                    // The design and the name index do not refresh the notes on which the prose was written.
-                    val metadataChanged = result.book.home != book.home || result.book.cardAliases != book.cardAliases || result.book.archetypes != book.archetypes
+                    // Editing design, the name index or voice does not refresh the notes on which the prose was written.
+                    val metadataChanged = result.book.home != book.home || result.book.cardAliases != book.cardAliases ||
+                        result.book.archetypes != book.archetypes || result.book.writingStyle != book.writingStyle
                     val metadataOnly = metadataChanged && result.book.copy(
-                        home = book.home, cardAliases = book.cardAliases, archetypes = book.archetypes, updatedAt = book.updatedAt,
+                        home = book.home, cardAliases = book.cardAliases, archetypes = book.archetypes,
+                        writingStyle = book.writingStyle, updatedAt = book.updatedAt,
                     ) == book
                     val saved = if (metadataOnly) result.book else result.book.copy(notesHash = notesHash)
                     ai.files.write(path, GuideBook.write(saved))
@@ -418,6 +420,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             "set_outline" -> "Planned the guide's chapters"
             "set_front" -> when {
                 result.book.home != book.home -> "Updated the guide home design"
+                result.book.writingStyle != book.writingStyle -> "Updated the guide’s writing style"
                 result.book.cardAliases != book.cardAliases || result.book.archetypes != book.archetypes -> "Updated card aliases and archetypes"
                 else -> "Set the guide's front"
             }

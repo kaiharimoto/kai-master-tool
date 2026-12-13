@@ -245,6 +245,8 @@ fun AiState.startTuning(mode: String, intensity: TuneIntensity, against: Pair<St
         return
     }
     stop()
+    // The teaching notes can be opened over the reader. Only leave it once a session really starts.
+    if (h.neue.reading == h.builder.deckId) h.neue.reading = null
     h.neue.update { it.copy(ai = it.ai.copy(panelOpen = true, tuneIntensity = intensity.id)) }
     wizardOpen = false
     historyOpen = false
@@ -304,13 +306,13 @@ fun AiState.bookChanged() {
     bookVersion++
 }
 
-/** Opens the reader's guide (1.0.67) on [deckId], the builder's deck when not given. */
+private fun AiState.guideDeck(deckId: String?): String? = (deckId ?: h.builder.deckId).also {
+    if (it == null) h.neue.note = com.kaiharimoto.neue.Note("Save the deck first to open its guide")
+}
+
+/** The reader owns both existing books and the empty state for a saved deck. */
 fun AiState.openBook(deckId: String? = null) {
-    val id = deckId ?: h.builder.deckId ?: run {
-        h.neue.note = com.kaiharimoto.neue.Note("Save the deck first: the guide belongs to a saved deck")
-        return
-    }
-    h.neue.reading = id
+    h.neue.reading = guideDeck(deckId) ?: return
 }
 
 /** What the host checks a guide write against (1.0.66), while a Fine Tuning run is going. */
@@ -364,12 +366,11 @@ fun AiState.startProfile(intensity: TuneIntensity) {
     )
 }
 
-fun AiState.openGuide() {
-    val id = h.builder.deckId ?: run {
-        h.neue.note = com.kaiharimoto.neue.Note("Save the deck first: the guide belongs to a saved deck")
-        return
-    }
-    docOpen = LivingDoc.Guide(id, h.builder.deckName)
+/** The underlying teaching notes are a secondary view. Keep the reader's current position underneath. */
+fun AiState.openGuideNotes(deckId: String? = null, title: String? = null) {
+    val id = guideDeck(deckId) ?: return
+    val name = if (id == h.builder.deckId) h.builder.deckName else deckNames[id] ?: title?.takeIf { it.isNotBlank() } ?: "this deck"
+    docOpen = LivingDoc.Guide(id, name)
 }
 
 fun AiState.openProfile() {

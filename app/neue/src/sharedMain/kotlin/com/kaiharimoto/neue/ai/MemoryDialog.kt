@@ -121,11 +121,11 @@ fun MemoryDialog(ai: AiState) {
         description = "The markdown ${ai.name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what you save is what it reads next.",
         footer = {
             if (path.startsWith("guides/")) {
-                Action("Open as the guide", {
+                Action("View teaching notes", {
                     save()
                     val id = path.removePrefix("guides/").removeSuffix(".md")
                     ai.memoryOpen = null
-                    ai.docOpen = LivingDoc.Guide(id, deckName(ai, id))
+                    ai.openGuideNotes(id, deckName(ai, id))
                 }, opens = true)
             }
             if (path == "USER.md") {

@@ -438,7 +438,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     private val claudeTools = AiClaudeTools(ai)
 
     /** The deck a Fine Tuning run is about to its end, whatever the builder shows meanwhile ([AiMemoryTools.pinned]). */
-    private val pinned: AiSession? get() = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }
+    private val pinned: AiSession? get() = ai.session?.takeIf { it.pinsGuide }
 
     /** A proposal applied (the proposal card's Apply): the deck's tools do it. */
     suspend fun applyProposal(p: Proposal): String = deckTools.applyProposal(p)
@@ -574,18 +574,20 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             val sc = scope() ?: return null
             return listOf(if (sc.kind == MemoryKind.WEB) "web:${sc.id}" else "notes:${sc.id}")
         }
-        return ClaimScope.needed(name, i, claimDeck(), web, if (h.worldStarted) h.world.open?.id else null)
+        return ClaimScope.needed(name, i, claimDeck(name), web, if (h.worldStarted) h.world.open?.id else null)
     }
 
-    /** The deck a write naming none is about: a Fine Tuning run's own to its end, else the builder's — the memory tool's own rule. */
-    private fun claimDeck(): String? = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId ?: state.deckId
+    /** Match the guide tools' actual target. A prose run does not redirect unrelated builder actions. */
+    private fun claimDeck(name: String): String? = pinned?.takeIf {
+        it.mode in AiSession.DECK_MODES || name == "reader_guide" || name == "memory" || name == "session_report"
+    }?.deckId ?: state.deckId
 
     /** [i] with the deck the claims are judged on put in as `deck_id`, for a tool that takes one and was given none or "open". */
     private fun withDeck(name: String, i: JsonObject): JsonObject {
         if (name !in ClaimScope.DECK_WRITES) return i
         val given = ToolArgs.string(i, "deck_id")?.trim()
         if (!given.isNullOrEmpty() && given != "open") return i
-        val deck = claimDeck() ?: return i
+        val deck = claimDeck(name) ?: return i
         return JsonObject(i + ("deck_id" to JsonPrimitive(deck)))
     }
 
@@ -608,13 +610,13 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
             }
             return ScopeTargets.of(name, i, open, null)?.map { if (it == ScopeTargets.COURSE) ScopeTargets.course(s.courseId) else it }
         }
-        val pinned = ai.session?.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }?.deckId
+        val targetDeck = claimDeck(name)
         val web = scope()?.takeIf { it.kind == MemoryKind.WEB }?.id ?: webs.selected?.id
         if (name == "memory") when (ToolArgs.string(i, "scope")?.trim()) {
             "deck" -> return listOf(scope()?.let { if (it.kind == MemoryKind.WEB) ScopeTargets.notes(it.id) else "deck:" + it.id } ?: "deck:")
-            "guide" -> return listOf("deck:" + (pinned ?: state.deckId).orEmpty())
+            "guide" -> return listOf("deck:" + targetDeck.orEmpty())
         }
-        return ScopeTargets.of(name, i, pinned ?: state.deckId, web)
+        return ScopeTargets.of(name, i, targetDeck, web)
     }
 
     private fun presentDeck() = if (neue.page == Page.PRESENT) h.present.open?.deck?.takeIf { it.deckId != null } else null
@@ -641,7 +643,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
                 (web?.let { "; in the web “${it.name}” (id ${it.id})" } ?: ""),
         )
         pinned?.takeIf { it.deckId != state.deckId }?.let {
-            add("This Fine Tuning run is about “${it.deckName}” (id ${it.deckId}), not the deck now open: the guide, report and book you write are “${it.deckName}”'s.")
+            add("This run writes the guide and report for “${it.deckName}” (id ${it.deckId}). Use get_deck with deck_id ${it.deckId} and only that guide's writing style.")
         }
         neue.selection?.let { add("Selected card: ${it.card.name}") }
         if (neue.page == Page.FORMAT || neue.page == Page.SIDING) webs.selected?.let { add("Web on screen: “${it.name}” (id ${it.id}), ${it.entries.size} decks") }

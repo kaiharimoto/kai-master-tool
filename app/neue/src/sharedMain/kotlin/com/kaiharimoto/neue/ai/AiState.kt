@@ -42,6 +42,9 @@ import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.providers.Wire
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
+import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.style.WritingStyle
 import com.kaiharimoto.mastertool.core.ai.skills.Skill
 import com.kaiharimoto.mastertool.core.ai.skills.BuiltInSkills
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
@@ -594,6 +597,12 @@ class AiState(internal val h: NeueHolders) {
         sendTurn(text, by)
     }
 
+    /** Keep guide preferences out of general chat and the cached system prompt. Re-read edits from other devices. */
+    internal fun guideWritingStyle(mode: String, deckId: String?): String? {
+        if (mode !in WritingStyle.BOOK_MODES || deckId == null) return null
+        return GuideBook.read(files.read(GuideBook.path(deckId)))?.let(BookStyle::preference)
+    }
+
     /**
      * [send], returning the turn it put in the conversation, or null when nothing was sent. Words of someone else's ([by]:
      * Claude's, S1/S6) never take the person's box: their draft and the pictures they attached stay where they were.
@@ -631,8 +640,8 @@ class AiState(internal val h: NeueHolders) {
         val voice = voiceNow
         val revoiced = if (voice != (current.voiceShown ?: ChessyVoice.AI)) listOf(ChessyVoice.switched(voice, ownName)) else emptyList()
         // The open deck's guide (how it plays), once per deck: taught or studied in Fine Tuning (1.0.48).
-        // A Fine Tuning run reads its own deck's guide, whatever the builder shows (1.0.98).
-        val pinned = current.takeIf { it.mode in AiSession.DECK_MODES && it.deckId != null }
+        // A guide run reads its own deck's voice and notes, whatever the builder shows.
+        val pinned = current.takeIf { it.pinsGuide }
         val deckId = pinned?.deckId ?: h.builder.deckId
         val deckName = pinned?.deckName ?: h.builder.deckName
         // Within its room on this model (1.1.11): the entries most relevant to these words, and a line for the rest.
@@ -641,7 +650,8 @@ class AiState(internal val h: NeueHolders) {
         } else {
             emptyList()
         }
-        val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
+        val style = listOfNotNull(guideWritingStyle(current.mode, deckId))
+        val context = PromptBuilder.context(revoiced + renamed + host.situation() + guide + style, scope, scope?.takeIf { scopeChanged }?.let { host.notes(it, words) }, scopeChanged)
         // Words Claude sent from outside the app are Claude's (REDTEAM S1): marked, and led so the model sees who spoke.
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
         val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)

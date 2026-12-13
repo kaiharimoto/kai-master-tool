@@ -78,7 +78,7 @@ private fun Now(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: (R
 @Composable
 private fun Guide(c: SwarmFeed.CampaignCard, f: SwarmFeed, busy: Boolean, send: (RemoteMessage, String) -> Unit) {
     val mine = f.drafts.filter { it.campaign == c.id }
-    Words("Status as of the desk's last word. The guide itself holds kept knowledge only: open it from Ai's brain.", quiet = true)
+    Words("Status from the latest desktop sync. Open Guide to read the accepted chapters.", quiet = true)
     if (mine.isEmpty()) Words("No drafts wait.", quiet = true)
     mine.takeLast(30).reversed().forEach { d ->
         Words("Draft · not kept — ${d.title} (${d.outcome})", maxLines = 2)

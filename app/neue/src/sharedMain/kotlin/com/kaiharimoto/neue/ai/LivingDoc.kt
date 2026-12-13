@@ -85,7 +85,7 @@ fun LivingDocDialog(ai: AiState) {
                 title = "How ${open.deckName} plays",
                 onDismiss = { ai.docOpen = null },
                 width = 880.dp,
-                description = "${ai.name}'s guide to this deck, kept across every Fine Tuning session. ${sessionsWords(reports.size)}." +
+                description = "${ai.name}'s teaching notes for this deck, kept across every Fine Tuning session. ${sessionsWords(reports.size)}." +
                     (read?.let { r -> if (r.doc.entryCount > 0) " ${r.doc.entryCount} entries, all of them here." else "" } ?: ""),
                 scrolls = false,
                 footer = {
@@ -99,7 +99,7 @@ fun LivingDocDialog(ai: AiState) {
                         ai.askTune(AiSession.MODE_REFACTOR)
                     }, opens = true, enabled = h.builder.deckId == open.deckId && !doc.isEmpty, reason = if (doc.isEmpty) "Nothing to refactor yet" else "Open the deck in the builder first")
                     // The reader's guide (1.0.67): the book written for people from these notes.
-                    Action("Reader's guide", {
+                    Action(if (h.neue.reading == open.deckId) "Back to guide" else "Reader's guide", {
                         ai.docOpen = null
                         ai.openBook(open.deckId)
                     }, goes = true)
@@ -107,7 +107,7 @@ fun LivingDocDialog(ai: AiState) {
                         ai.docOpen = null
                         ai.askTune()
                     }, opens = true, enabled = h.builder.deckId == open.deckId, reason = "Open the deck in the builder first")
-                    Action(if (making) "Making the PDF…" else "Save the guide as a PDF", {
+                    Action(if (making) "Making the PDF…" else "Save notes as PDF", {
                         making = true
                         scope.launch {
                             try {
@@ -342,7 +342,7 @@ internal fun EndReport(ai: AiState, report: SessionReport) {
                     }
                 }
             }, enabled = !making, reason = "The PDF is being made")
-            Action("Open the guide", { ai.docOpen = LivingDoc.Guide(report.deckId, report.deckName) }, opens = true)
+            Action("Teaching notes", { ai.openGuideNotes(report.deckId, report.deckName) }, opens = true)
         }
     }
 }

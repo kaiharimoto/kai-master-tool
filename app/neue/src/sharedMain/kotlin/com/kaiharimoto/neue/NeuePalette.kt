@@ -7,7 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.neue.ai.openWizard
 import com.kaiharimoto.neue.ai.startRubricInterview
 import com.kaiharimoto.neue.ai.askTune
-import com.kaiharimoto.neue.ai.openGuide
+import com.kaiharimoto.neue.ai.openGuideNotes
 import com.kaiharimoto.neue.ai.openBook
 import com.kaiharimoto.neue.ai.openProfile
 import androidx.compose.ui.geometry.Offset
@@ -210,6 +210,7 @@ fun NeueHolders.commands(query: String): List<Command> {
         Command("Deck", "Export as a .ydkx file, with groups") { CardActions.export(DeckExportFormat.YDKX, builder, neue) },
         Command("Deck", "Copy the YDKe code") { CardActions.export(DeckExportFormat.YDKE, builder, neue) },
         Command("Deck", "Copy the decklist as text") { CardActions.export(DeckExportFormat.TEXT, builder, neue) },
+        Command("Deck", "Read this deck's guide", words = listOf("reader's guide", "handbook")) { ai.openBook() },
         Command("Deck", "Show the deck as a QR code to scan") { CardActions.export(DeckExportFormat.QR, builder, neue) },
         Command("Deck", if (neue.prefs.extraVisible) "Hide the extra deck" else "Show the extra deck") { neue.update { it.copy(extraVisible = !it.extraVisible) } },
         Command("Deck", if (neue.prefs.sideVisible) "Hide the side deck" else "Show the side deck") { neue.update { it.copy(sideVisible = !it.sideVisible) } },
@@ -277,9 +278,8 @@ fun NeueHolders.commands(query: String): List<Command> {
             Command(ai.name, "${ai.name}: settings — model, effort and the rest") { ai.quickOpen = true },
             Command(ai.name, "${ai.name}: Fine Tuning, teach it this deck") { ai.setOpen(true); ai.askTune() },
             Command(ai.name, "${ai.name}: learn this deck from first principles") { ai.setOpen(true); ai.askTune(AiSession.MODE_PRINCIPLES) },
-            Command(ai.name, "${ai.name}: refactor this deck's guide") { ai.setOpen(true); ai.askTune(AiSession.MODE_REFACTOR) },
-            Command(ai.name, "${ai.name}: this deck's guide") { ai.openGuide() },
-            Command(ai.name, "${ai.name}: read this deck's reader's guide") { ai.openBook() },
+            Command(ai.name, "${ai.name}: refactor this deck's teaching notes") { ai.setOpen(true); ai.askTune(AiSession.MODE_REFACTOR) },
+            Command(ai.name, "${ai.name}: this deck's teaching notes") { ai.openGuideNotes() },
             Command(ai.name, "${ai.name}: write this deck's reader's guide") { ai.setOpen(true); ai.askTune(AiSession.MODE_WRITE) },
             Command(ai.name, "${ai.name}: learn about you") { ai.setOpen(true); ai.profileAsk = true },
             Command(ai.name, "${ai.name}: your profile") { ai.openProfile() },

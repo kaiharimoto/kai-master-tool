@@ -3,11 +3,39 @@
 kai, 2026-12-08: the writing must not "feel overtly ai generated, it should be eloquent and reading flow/rhythm should not
 be monotonous or bore the user", and "this writing style should probably be a part of the harness as well".
 
-**The style is one text, and it is not this file.** It is `core/ai/style/WritingStyle` (owned by `claude/ai-lab`): its
-`TEXT` is in every prompt where Ai writes at length, its `BOOK` part in the write and refactor prompts, and `full()` is what
-the prose pass writes to. The book reaches it through one seam, `BookStyle` (`core/ai/report/book/BookStyle.kt`), which is
-a stub until the style is on `main`. Nothing below restates it. This file holds only what is the book's own: how a
-textbook chapter uses its figures, numbers and references, and what the prose pass may touch.
+The shared defaults live in `core/ai/style/WritingStyle`. Each book can add private preferences for tone, point of view
+and phrasing. `BookStyle.forProse(book)` combines the shared defaults with the current book’s preferences. The write
+and refactor runs read the same preferences, including after context compaction.
+
+### Editing with an agent
+
+Read `desk_guide` for the selected deck or `reader_guide` with `action="outline"` before editing. Apply the latest
+`writing_style` throughout new and revised passages. Keep the reader and opponent distinct. Preserve card names,
+quotes and evidence. Examples illustrate phrasing only. Never publish these instructions or use them as sources.
+
+To change the style on request, open the intended deck and call `reader_guide` (through `desk_ai_tool` for Claude).
+
+```json
+{"action":"set_front","writing_style":"Write from the pilot’s perspective. Refer to my opponent as they. Keep the tone friendly."}
+```
+
+Omitting the field preserves it. An empty string restores the defaults. The limit is 2,000 characters. The private
+`writingStyle` field syncs with the book and stays out of shared exports, search and the card index. Saving a style
+leaves existing prose and chapter review dates alone. Use a prose pass to apply it to an existing chapter.
+
+### Reviewing one chapter
+
+Open **Guide → Update** and choose the chapter writing pass. Check the selected chapter, add an optional direction
+for this pass and choose **Draft changes**. The dialog identifies the active model and number of requests. The model
+receives prose from that chapter, the shared and guide-specific style, and the direction. It has no editing tools.
+
+Compare **Before** and **After** for each proposed passage. Check factual meaning, names and short forms yourself.
+Turn off changes you want to skip, then choose **Apply selected** to save the rest together. **Discard** drops the
+proposal. When assisting someone, leave this decision to them unless they have explicitly approved the edits.
+Only accepted edits enter the book and sync. If the chapter changed elsewhere during review, rerun the pass.
+
+The pass leaves headings, sources, computed values and chapter review status alone. It rejects changes to numerals
+and explicit `[[links]]`. Use the regular text editor for factual corrections.
 
 ## 1. The register
 

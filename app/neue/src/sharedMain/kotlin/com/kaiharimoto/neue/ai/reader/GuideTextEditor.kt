@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai.reader
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +59,10 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
-    val latest = remember(book, original) { book?.editAt(original.place)?.takeIf { original.compatible(it) } }
+    val latest = remember(book, original) {
+        if (book == null && original.newGuideTitle != null) original
+        else book?.editAt(original.place)?.takeIf { original.compatible(it) }
+    }
     LaunchedEffect(latest) {
         // Follow changes to fields the person has left alone, even if a different field is still being typed.
         if (latest != null) {
@@ -78,6 +82,8 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
         latest == null -> "This passage moved or was removed. Copy your draft before closing."
         conflicts.isNotEmpty() -> "This text changed elsewhere. Compare both versions before saving."
         missing != null -> "${missing.label} cannot be empty."
+        original.place.style && draft["writingStyle"].orEmpty().length > GuideBook.WRITING_STYLE_MAX ->
+            "Shorten the style to ${GuideBook.WRITING_STYLE_MAX} characters."
         else -> null
     }
     fun cancel() {
@@ -123,6 +129,9 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
+            if (original.place.style) {
+                Words("These instructions guide future drafts and writing passes for this guide. Existing chapters stay as written. Clear the field to use the default style.")
+            }
             if (confirm) Words("Discard your unsaved changes?")
             if (busy) Words("Saving…")
             if (problem != null) Words(problem, medium = true)
@@ -160,12 +169,21 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
                         Field(draft.getValue(field.key), update, area, label = field.label)
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Label(field.label, maxLines = 3)
+                            val style = original.place.style
+                            Label(if (style) "${field.label} · ${draft.getValue(field.key).length}/${GuideBook.WRITING_STYLE_MAX}" else field.label, maxLines = 3)
                             BasicTextField(
                                 value = draft.getValue(field.key),
                                 onValueChange = update,
                                 modifier = area.cursor(CursorMode.TEXT, singleLine = false),
-                                minLines = 3, maxLines = 10,
+                                minLines = if (style) 6 else 3, maxLines = 10,
+                                decorationBox = { editor ->
+                                    Box {
+                                        if (style && draft.getValue(field.key).isEmpty()) {
+                                            Words("For example, write in first person. Call the other player “my opponent” and use “you” when coaching the reader.", quiet = true)
+                                        }
+                                        editor()
+                                    }
+                                },
                                 textStyle = NuType.text(LocalNuFonts.current).copy(color = Nu.colors.ink),
                                 cursorBrush = SolidColor(Nu.colors.caret),
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

@@ -113,7 +113,7 @@ class GuideCardIndex private constructor(
                 if (key.isNotEmpty() && !key.startsWith('#') && !key.startsWith('^') && key !in entries)
                     entries[key] = Entry(key, id, canonical)
             }
-            val explicit = Block.named(GuideBook.write(book.copy(home = GuideHome(), cardAliases = emptyMap(), archetypes = emptyMap())))
+            val explicit = Block.named(GuideBook.write(book.copy(home = GuideHome(), cardAliases = emptyMap(), archetypes = emptyMap(), writingStyle = "")))
             (book.cards() + otherCards + explicit + book.cardAliases.values).distinct().forEach { name ->
                 val id = resolve(name)?.takeIf { it > 0 } ?: return@forEach
                 val canonical = names.getOrPut(id) { name.trim() }

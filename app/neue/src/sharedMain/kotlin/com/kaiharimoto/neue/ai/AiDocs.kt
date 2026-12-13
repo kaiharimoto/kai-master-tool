@@ -253,7 +253,7 @@ object AiDocs {
 
     /** Include deck covers and cards mentioned only in prose such as a table cell. Skip design code. */
     private fun mentionedPictures(h: NeueHolders, book: GuideBook, marks: BookMarks): List<Pair<String, com.kaiharimoto.mastertool.core.model.Card>> {
-        val named = Block.named(GuideBook.write(book.copy(home = GuideHome()))).asSequence() +
+        val named = Block.named(GuideBook.write(book.copy(home = GuideHome(), writingStyle = ""))).asSequence() +
             book.chapters.asSequence().flatMap { it.sections }.flatMap { it.blocks }.filterIsInstance<Block.Ledger>().map { it.side.matchup }
         return named.distinct().mapNotNull {
             when (val mark = marks.resolve(it)) {
