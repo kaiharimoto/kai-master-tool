@@ -48,6 +48,18 @@ Length is welcome when it teaches (kai: "don't be afraid of lengthy prose as lon
 A sentence that could be cut without the reader losing anything is cut. `BookWriter` refuses a chapter that is thin and
 never one that is merely short.
 
+### Deck list captions
+
+Start a new deck chapter with the [overview and grouped list](FORMAT.md#deck-overview-and-groups). Read the open
+deck, the guide's roles and the author's notes first. Give each group one sentence explaining a decision the
+cards make possible. For a group that needs a partner, name the pairing and what it unlocks. For a payoff,
+explain when it matters. Save individual ratios and exceptions for later. Leave unsupported claims out.
+
+Use the exact role names from the `reader_guide` outline as keys in `captions`, plus `Extra Deck` and `Side Deck`
+when present. Follow the same [card naming rules](#guide-names) as in prose. When editing an existing list,
+read the whole block first and keep its ID and other settings. A role rename needs the matching caption key
+changed too. Recheck the sentences against the new list after a deck edit.
+
 ### Guide names
 
 Use the printed name in card fields and `[[Printed Name]]` in prose, including cards outside the deck. Short forms

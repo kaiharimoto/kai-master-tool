@@ -260,8 +260,16 @@ sealed interface Block {
     /** One cell per copy. "fitted" asks the app to show the builder's groups. Older readers draw role rows. */
     @Serializable
     @SerialName("cells")
-    data class Cells(override val id: String = "", val layout: String = "") : Block {
+    data class Cells(
+        override val id: String = "",
+        val layout: String = "",
+        /** A small, complete list above the groups. Computed from the same cards as the rows. */
+        val overview: Boolean = false,
+        /** Optional explanations by exact role name or zone name. Never store another copy of the deck. */
+        val captions: Map<String, String> = emptyMap(),
+    ) : Block {
         override fun withId(id: String) = copy(id = id)
+        override fun cards() = captions.values.flatMap { named(it) }
     }
 
     /** How the cards find each other. */

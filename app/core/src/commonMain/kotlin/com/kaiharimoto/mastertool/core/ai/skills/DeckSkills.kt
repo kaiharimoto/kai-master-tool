@@ -437,7 +437,7 @@ The person reads this in the app and shares it with players who want to learn th
    For a long guide, set the same optional "part" on consecutive chapters to group them in Contents. Put recurring decisions and the odds behind them in Fundamentals. Keep a new ruling with the play it changes. Save niche exceptions and matchup examples for Mastery. Preserve the author’s divisions. Omit "part" to keep it or send an empty string to clear it.
 
 ## The chapters
-1. **The deck**: the "cells" block first, a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence), and an "odds" block for the starters.
+1. **The deck** opens with one "cells" block showing the whole list at a glance, then each group with its job. Follow with a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence) and an "odds" block for the starters.
 2. **Why it is good**: each strength a "claim": the claim, how it works card by card, the evidence, what follows for the player.
 3. **Where it is weak**: each weakness a "claim" of kind weakness, then what the deck and its side deck do about it.
 4. **How it works**: the "engine" map (who finds whom, verbs on the arrows), the plan going first and second, and every card's job.
@@ -487,7 +487,7 @@ Start with `reader_guide` plan_upgrade: it finds the chapters by title and names
 - "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice"). Use links [{label, url}] only for HTTPS destinations you have verified. For an author-supplied photo use imageAsset (PNG, JPEG or WebP filename at the root of the selected custom art pack) and imageAlt. Preserve these fields on prose edits.
 - "lesson": maxim, card, number ("74 → 90%"), label (what the number is).
 - "odds": rows [{label, cards [names] or role}], hand (5), title.
-- "cells" shows one printed card per copy, by role. Use {"type":"cells","layout":"fitted"} for the builder's live fitted groups in the app. Keep roles current for the printed view and odds.
+- For a new deck list use {"type":"cells","layout":"fitted","overview":true,"captions":{"Starters":"These Normal Summons get me to a Trap."}}. Replace the example with one sentence per group keyed by its exact role name, plus "Extra Deck" and "Side Deck" when present. Explain what the group enables using the current list and the author’s notes. Use [[Printed Name]] for cards. On updates check the roles, copies and captions together and preserve the block id.
 - "engine": edges [{from, to, verb}].
 - "line": line {name, note, steps [{card, action, phase ("Your Main Phase 1" / "Their Main Phase 1"), stoppedBy [cards], ifStopped}], endBoard [cards], endSet [cards]}, frames (true).
 - "lanes": line (as above), your turn and theirs.

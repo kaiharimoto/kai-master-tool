@@ -157,7 +157,7 @@
   #passage-body .cg-section .cg-block { padding-inline-end:0 }
   #passage-body .cg-section :is(.cg-photo,h4) { float:none; width:auto; margin-inline-end:0; max-width:100% }
   #passage-body .cg-section .cg-photo { margin-bottom:20px }
-  #passage-body .cg-deck-row .cg-strip { grid-template-columns:repeat(5,minmax(0,1fr)) }
+  #passage-body .cg-deck-row .cg-strip { grid-template-columns:repeat(var(--compact,5),minmax(0,1fr)) }
   .running-head:has(#passage-return:not([hidden])) :is(p,.running-location) { visibility:hidden }
   .running-head #passage-return {
     position:absolute; z-index:1; left:0; grid-column:1/-1; max-width:calc(100% - 7em);

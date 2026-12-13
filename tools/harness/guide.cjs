@@ -289,6 +289,44 @@ async function check(browser, width, height) {
   console.log('Guide at ' + width + 'px passed labels, pixels, fallback, layout, navigation and card indexes')
 }
 
+async function checkDeck(page) {
+  const deck = page.locator('.cg-deck-overview').first()
+  await deck.waitFor()
+  const result = await deck.evaluate(el => {
+    const root = el.parentElement
+    const cards = node => [...node.querySelectorAll('.cg-strip > .cg-mention')].map(c => c.dataset.cardId)
+    const rows = [...root.querySelectorAll('.cg-deck-row')]
+    const touching = [...root.querySelectorAll('.cg-strip')].every(strip => {
+      const positions = [...strip.querySelectorAll('.cg-print,.cg-no-art')].map(card => card.getBoundingClientRect())
+      return positions.every((box, i) => {
+        if (box.width < 1 || box.height < 1 || Math.abs(box.height - box.width * 76 / 52) > 0.5) return false
+        if (i === 0) return true
+        const last = positions[i - 1]
+        return Math.abs(last.top - box.top) < 0.5
+          ? Math.abs(last.right - box.left) < 0.5 : Math.abs(last.bottom - box.top) < 0.5
+      })
+    })
+    return {
+      first: root.firstElementChild === el, zones: [...el.children].map(b => cards(b).length),
+      groupSizes: rows.map(r => cards(r).length), touching,
+      sameCards: JSON.stringify(cards(el)) === JSON.stringify(rows.flatMap(cards)),
+      captions: rows.every(r => r.lastElementChild.matches('p.cg-deck-caption') && r.lastElementChild.innerText.trim()),
+      fits: el.getBoundingClientRect().height < innerHeight && document.documentElement.scrollWidth <= innerWidth,
+    }
+  })
+  assert.deepEqual(result.zones, [40, 15, 15])
+  assert.deepEqual(result.groupSizes, [12, 12, 8, 8, 15, 15])
+  for (const key of ['first', 'touching', 'sameCards', 'captions', 'fits']) assert.ok(result[key], key)
+  const first = deck.locator('.cg-mention').first()
+  const id = await first.getAttribute('data-card-id')
+  const actual = await page.locator('.cg-mention[data-card-id="' + id + '"]:not(.cg-deck-overview *)').count()
+  await first.click()
+  await page.locator('#cg-card-viewer[open]').waitFor()
+  assert.equal(await page.locator('#cg-card-viewer .cg-references a').count(), actual, 'Overview must not duplicate the index')
+  await page.locator('#cg-card-close').click()
+  await page.locator('#cg-card-viewer[open]').waitFor({ state: 'detached' })
+}
+
 async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -296,8 +334,17 @@ async function main() {
     await check(browser, 1920, 1080)
     await check(browser, 1440, 900)
     await check(browser, 390, 844)
+    for (const width of [320, 390, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 } })
+      await page.goto(new URL('deck.html', guide).href)
+      await checkDeck(page)
+      assert.equal(await page.locator('.cg-deck-overview .cg-no-art').count(), 1)
+      assert.equal(await page.locator('.cg-deck-row .cg-no-art').count(), 1)
+      await page.close()
+    }
   } finally {
     await browser.close()
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })
+module.exports = { checkDeck }

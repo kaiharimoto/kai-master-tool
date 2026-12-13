@@ -268,13 +268,7 @@ object GuideReadingHtml {
                     append(prose(b.maxim))
                     append(prose("${b.number} ${b.label}"))
                 }
-                is Block.Cells -> {
-                    guideDeckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side, deck.takeIf { b.layout == "fitted" }).forEach { (role, names) ->
-                        append("<div class=\"cg-deck-row\"><h4>${inline(role)}<span>${names.size}</span></h4>")
-                        append(art.strip(names, keepMissing = true))
-                        append("</div>")
-                    }
-                }
+                is Block.Cells -> append(deckList(b))
                 is Block.Engine -> append(table(listOf("From", "Action", "To"), b.edges.map { listOf(it.from, it.verb, it.to) }))
                 is Block.Board -> {
                     append(cardRow("Face up", b.up))
@@ -399,6 +393,32 @@ object GuideReadingHtml {
             names.joinToString { (name, n) -> if (n > 1) "$name × $n" else name }
 
         /** Keep exports offline. A card still reads by name when it has no bundled picture. */
+        private fun deckList(block: Block.Cells): String = buildString {
+            val rows = block.deckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side, deck)
+            if (block.overview && rows.isNotEmpty()) {
+                append("<div class=\"cg-deck-overview\" role=\"group\" aria-label=\"Full deck\">")
+                for ((label, cards) in guideOverviewBands(rows, extra, side)) {
+                    val columns = if (label == "Main Deck") guideOverviewColumns(cards.size) else 15
+                    append("<div role=\"group\" aria-label=\"${attr(label)} (${cards.size})\" style=\"--columns:$columns\">")
+                    append(art.strip(cards, keepMissing = true))
+                    append("</div>")
+                }
+                append("</div>")
+            }
+            for ((role, names) in rows) {
+                val spec = if (block.hasGuideLayout) {
+                    val wide = guideGroupColumns(names.size, compact = false)
+                    val narrow = guideGroupColumns(names.size, compact = true)
+                    " data-packed style=\"--columns:$wide;--compact:$narrow\""
+                } else ""
+                append("<div class=\"cg-deck-row\"$spec><h4>${inline(role)}<span>${names.size}</span></h4>")
+                append(art.strip(names, keepMissing = true))
+                val caption = block.caption(role)
+                if (caption.isNotEmpty()) append("<p class=\"cg-deck-caption\">${inline(caption, body = true)}</p>")
+                append("</div>")
+            }
+        }
+
         private fun cardRow(title: String, names: List<String>, down: Boolean = false): String = buildString {
             if (names.isEmpty()) return@buildString
             append(label(title, names.joinToString()))

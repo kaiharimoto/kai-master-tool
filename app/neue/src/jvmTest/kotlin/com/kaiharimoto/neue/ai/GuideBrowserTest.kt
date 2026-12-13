@@ -69,6 +69,23 @@ class GuideBrowserTest {
         )
         for (data in pictures.values) assertTrue(data in page, "The guide dropped a card picture")
         File("build/guide-browser/index.html").apply { parentFile.mkdirs() }.writeText(page)
+        // A synthetic list exercises both the overview and groups without depending on a local deck.
+        val roles = listOf(12, 12, 8, 8).mapIndexed { group, count ->
+            ReaderGuide.Role("Group $group", List(count) { ReaderGuide.RoleCard("Piece $group-$it", copies = 1) })
+        }
+        val main = roles.flatMap { role -> role.cards.map { it.card } }
+        val extra = List(15) { "Extra $it" }
+        val side = List(14) { "Side $it" } + "A very long printed name for a card without a picture"
+        val names = main + extra + side
+        val catalog = names.mapIndexed { i, n -> Card(CardId(201 + i), n, "Trap Card", "trap", "Try another card.") }
+            .associateBy { it.name }
+        val captions = (roles.map { it.name } + listOf("Extra Deck", "Side Deck")).associateWith { "Why I use $it." }
+        val deckBook = book.copy(roles = roles, chapters = listOf(chapter("The deck", "The list",
+            Block.Cells("deck", "fitted", overview = true, captions = captions))))
+        val overview = GuideHomePage.render(deckBook, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            main, art = { if (it == side.last()) null else pictures[if (it in extra) red else blue] },
+            extra = extra, side = side, card = catalog::get)
+        File("build/guide-browser/deck.html").writeText(overview)
         val fixed = BookHtml.render(book.withIds(), mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
             cardJs = GuideHomePage.bytes("cards.js").decodeToString(), cardCss = GuideHomePage.bytes("cards.css").decodeToString())

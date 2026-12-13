@@ -4,6 +4,32 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.hand.HandOdds
 import kotlin.random.Random
 
+val Block.Cells.hasGuideLayout: Boolean get() = overview || captions.isNotEmpty()
+
+fun Block.Cells.caption(name: String) = captions[name].orEmpty().trim()
+
+fun Block.Cells.deckRows(
+    book: GuideBook, copies: (String) -> Int, extra: List<String>?, side: List<String>?, main: List<String>?,
+) = guideDeckRows(book, copies, extra, side, main.takeIf { layout == "fitted" || hasGuideLayout })
+
+fun guideOverviewColumns(mainSize: Int): Int = if (mainSize <= 40) 10 else 12
+
+/** Keep the printed row order. Zone boundaries come from the deck, never from an author's role names. */
+fun guideOverviewBands(
+    rows: List<Pair<String, List<String>>>, extra: List<String>?, side: List<String>?,
+): List<Pair<String, List<String>>> = buildList {
+    val mainRows = rows.size - listOf(extra, side).count { !it.isNullOrEmpty() }
+    val main = rows.take(mainRows).flatMap { it.second }
+    if (main.isNotEmpty()) add("Main Deck" to main)
+    addAll(rows.drop(mainRows))
+}
+
+/** Prefer a filled rectangle. Very short groups keep the scale of a row of cards. */
+fun guideGroupColumns(count: Int, compact: Boolean): Int {
+    val range = if (compact) 6 downTo 4 else 15 downTo 8
+    return range.firstOrNull { count % it == 0 } ?: count.coerceIn(range.last, range.first)
+}
+
 /** The same printed rows for every reader. Preserve role order and group duplicates beside the first copy. */
 internal fun guideDeckRows(
     book: GuideBook, copies: (String) -> Int, extra: List<String>?, side: List<String>?,

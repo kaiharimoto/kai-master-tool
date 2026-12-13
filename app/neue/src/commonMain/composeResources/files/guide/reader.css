@@ -168,6 +168,32 @@
 .cg-deck-row .cg-strip { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:var(--reader-gap) }
 .cg-deck-row .cg-print { width:100% }
 .cg-no-art { font-size:12px; line-height:16px; overflow-wrap:anywhere }
+/* Overview and group copies share the same prints. Space separates the groups, never the cards. */
+.cg-reader .cg-deck-overview {
+  grid-column:1 / -1; width:min(100%, 560px); display:grid; gap:4px; break-inside:avoid;
+}
+.cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-strip {
+  display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
+  margin:0; gap:0; align-items:stretch;
+}
+.cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-print {
+  display:block; width:100%; height:auto;
+}
+.cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-strip > * { min-width:0 }
+.cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-no-art {
+  display:block; box-sizing:border-box; width:100%; aspect-ratio:52 / 76; min-height:0;
+  padding:4%; overflow:hidden; line-height:1.15; background:rgb(128 128 128 / .1);
+  outline:1px solid rgb(128 128 128 / .4); outline-offset:-1px;
+}
+.cg-reader .cg-deck-overview + .cg-deck-row,
+.cg-reader .cg-deck-row[data-packed] + .cg-deck-row { margin-top:var(--rhythm,40px) }
+.cg-reader .cg-deck-row[data-packed] { break-inside:avoid }
+.cg-reader .cg-deck-row .cg-deck-caption { margin:12px 0 0; max-width:65ch; text-wrap:pretty }
+@media (max-width:840px) {
+  .cg-reader .cg-deck-row[data-packed] .cg-strip {
+    grid-template-columns:repeat(var(--compact),minmax(0,1fr));
+  }
+}
 .cg-odds dt { min-width:0 }
 .cg-odds dd { margin-inline-start:var(--reader-gap) }
 @media (min-width: 1600px) {
