@@ -162,6 +162,11 @@
 .cg-strip { display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap; margin-top: 8px }
 .cg-strip .cg-print { width: 72px; aspect-ratio: 52 / 76 }
 .cg-strip .cg-icon { width: 24px; height:24px }
+.cg-reader .cg-representative .cg-strip { display:block; margin:0 }
+.cg-reader .cg-representative :is(.cg-mention,.cg-print) { display:block; width:100%; height:auto }
+@media print {
+  .cg-reader .cg-representative { grid-column:1; width:min(100%,72px); grid-row:1 / span 2 }
+}
 /* Only the stacked phone layout has a free column. Keep these illustrations out of print and wide tables. */
 .cg-table-art { display:none }
 @media screen and (max-width:799px) {
@@ -281,6 +286,9 @@
   .cg-reader .cg-table-wrap { font-size:.88em; line-height:1.45; margin-block:16px }
   .cg-reader .cg-table-wrap :is(td,th) { overflow-wrap:anywhere }
   .cg-reader .cg-photo { display:block; margin-bottom:20px; max-height:none; width:min(100%,390px) }
+  .cg-reader .cg-representative {
+    float:right; width:min(26%,110px); margin:3px 0 8px clamp(12px,4vw,20px);
+  }
 }
 @media screen and (min-width:841px) {
   .cg-chapter, .cg-back {
@@ -303,13 +311,19 @@
   .cg-reader .cg-block[data-margin] .cg-tile { width:clamp(130px,12vw,220px); aspect-ratio:52 / 76; margin-bottom:14px }
   /* The embedded picture is a full print. Only its standard square thumbnail has a crop. */
   .cg-block[data-margin] .cg-tile use { transform:none }
-  .cg-reader .cg-section:not(:has(> [data-margin])) > .cg-block:has(> .cg-photo, > h4 .cg-tile, > .cg-callout) {
+  .cg-reader .cg-section:not(:has(> [data-margin])) > .cg-block:has(> .cg-photo, > .cg-representative, > h4 .cg-tile, > .cg-callout) {
     grid-column:1 / -1; padding-inline-end:calc(var(--art-width) + var(--reading-gap));
   }
-  .cg-reader .cg-section:not(:has(> [data-margin])) :is(.cg-photo, h4:has(.cg-tile), .cg-callout h4) {
+  .cg-reader .cg-section:not(:has(> [data-margin])) :is(.cg-photo, .cg-representative, h4:has(.cg-tile), .cg-callout h4) {
     float:right; width:var(--art-width); max-width:none;
     margin-inline-end:calc(-1 * (var(--art-width) + var(--reading-gap))); margin-bottom:0;
   }
+  .cg-reader .cg-representative { margin:0 }
+  /* An opening print shares the section title's last line and gap in the free margin. */
+  .cg-reader .cg-section > h3 + .cg-block > .cg-representative:first-child {
+    margin-block-start:calc(-1 * var(--paragraph) - 1.14em * 1.25);
+  }
+  .cg-reader .cg-representative .cg-strip { width:min(100%,clamp(104px,9vw,136px)) }
 }
 @media screen and (max-width:840px) {
   .cg-heading { font-size:1.9em }

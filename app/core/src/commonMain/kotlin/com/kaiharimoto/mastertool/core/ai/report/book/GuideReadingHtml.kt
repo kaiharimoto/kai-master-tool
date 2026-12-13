@@ -76,7 +76,7 @@ object GuideReadingHtml {
                     // Keep document order for phones, print, assistive technology and card references. One aside
                     // can share the height of the prose. A standalone ruling needs the full text measure.
                     val margin = if (body.any { it is Block.Text } &&
-                        body.none { it is Block.Cells || it is Block.Text && it.imageName != null }) {
+                        body.none { it is Block.Cells || it is Block.Text && (it.imageName != null || it.representativeName != null) }) {
                         body.indexOfFirst { it is Block.Callout }
                     } else -1
                     body.forEachIndexed { index, item ->
@@ -201,6 +201,10 @@ object GuideReadingHtml {
                     append("""<img class="cg-photo" loading="lazy" decoding="async" alt="${attr(b.imageAlt)}" src="data:image/$format;base64,""")
                     append(Base64.encode(bytes)).append("\">")
                 }
+            }
+            b.representativeName?.let { name ->
+                val print = art.strip(listOf(name))
+                if (print.isNotEmpty()) append("""<div class="cg-representative">$print</div>""")
             }
             append(prose(refs.text(b), labels = b.label.isBlank()))
             val links = b.links.filter { it.safe }

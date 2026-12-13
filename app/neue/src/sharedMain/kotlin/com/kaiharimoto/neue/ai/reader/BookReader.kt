@@ -334,8 +334,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 extra = extra, side = side, main = deck, scroll = if (coverGrid == BookGrid.PHONE) BookFlow.Scroll.PHONE else BookFlow.Scroll.DESK) }
         }
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
-        val rows = remember(flow, cover, fitted, orphans.isNotEmpty()) {
-            val pages = if (flow != null && cover != null) rowsOf(flow, cover, fitted) else emptyList()
+        val rows = remember(flow, cover, fitted, cards, orphans.isNotEmpty()) {
+            val pages = if (flow != null && cover != null) rowsOf(flow, cover, fitted, cards) else emptyList()
             if (orphans.isNotEmpty()) pages + Row(ORPHANS, Int.MAX_VALUE, 3, null) else pages
         }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
@@ -788,8 +788,11 @@ internal fun Block?.usesBuilderGrid(hasGroups: Boolean = false, part: Int = 0) =
     this is Block.Cells && ((layout == "fitted" && !hasGuideLayout) || (overview && hasGroups && part == 0))
 
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
-private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only: Int? = null): List<Row> = buildList {
+private fun rowsOf(
+    f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, cards: (String) -> Card?, only: Int? = null,
+): List<Row> = buildList {
     val g = cover.grid
+    val prints = ReaderTextCards(f, cards)
     // The cover (§8): its head, its art and name, its figure, its contents.
     // The page's top (§2): the head on the line 24 below the scroll's edge.
     if (only == null && f.hierarchy) {
@@ -825,8 +828,9 @@ private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only:
             // shape `withIds` gives blocks, and the Cannons' "How to read it" took the visual's id after it, so a landing or a
             // reference on the visual went to that row (2026-12-08).
             val id = item.id.ifBlank { "$idPrefix/item-$k" }
-            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener, section = section, fitted = deck))
-            line += before + item.lines
+            val shown = if (part == 0) prints.withCard(item) else item
+            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, shown, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener, section = section, fitted = deck))
+            line += before + shown.lines
         }
         ch.opener.forEachIndexed { k, item -> put(item, ch.id, k, opener = true) }
         ch.sections.forEachIndexed { si, s ->
@@ -864,8 +868,8 @@ private fun PassagePreview(
         BookFlow(source.faces, source.book, source.facts, source.kind, source.copies, source.marks, lay.grid,
             extra = source.extra, side = source.side, main = source.main, scroll = lay.scroll)
     }
-    val entries = remember(f, target, fitted, visit) {
-        val chapter = rowsOf(f, f, fitted, only = target.chapter)
+    val entries = remember(f, target, fitted, cards, visit) {
+        val chapter = rowsOf(f, f, fitted, cards, only = target.chapter)
         val at = chapter.rowOf(visit.id)
         val rest = chapter.drop(at.coerceAtLeast(0))
         when {
@@ -913,7 +917,7 @@ private fun PassagePreview(
 private fun MutableList<Row>.pairAnnotations(first: Int, flow: BookFlow) {
     fun paragraph(i: Int): Boolean {
         val text = getOrNull(i)?.item?.block as? Block.Text ?: return false
-        return text.imageAsset.isBlank() && this[i].passages.isEmpty()
+        return text.imageAsset.isBlank() && this[i].item?.side == null && this[i].passages.isEmpty()
     }
     var i = first
     while (i < size) {

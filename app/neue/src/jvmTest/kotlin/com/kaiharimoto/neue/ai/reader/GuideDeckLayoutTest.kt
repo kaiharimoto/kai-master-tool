@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookGrid
 import com.kaiharimoto.mastertool.core.ai.report.book.Drawing
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.ai.AiDocs
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -39,6 +41,30 @@ class GuideDeckLayoutTest {
             return GuideSearch(guide).sections.single().single().text
         }
         assertEquals(excerpt(table), excerpt(table.copy(mobileCards = mapOf("Live pair" to listOf("First", "Second")))))
+    }
+
+    @Test fun matchupPrintHasOneTargetAndKeepsTheOriginalPassage() = runBlocking {
+        val faces = Faces.of(AiDocs.bookType())
+        val card = Card(CardId(201), "Starter 0", "Effect Monster", "effect")
+        val opener = Block.Text("The first search connects both engines. ".repeat(4),
+            id = "entry", representativeCard = card.name)
+        for (viewport in listOf(320f, 390f, 600f, 1440f)) {
+            val lay = ReaderLayout(viewport)
+            val flow = BookFlow.of(faces, book, main, grid = lay.grid, scroll = lay.scroll)
+            val original = flow.block(opener).single()
+            assertTrue(ReaderTextCards(flow) { null }.withCard(original) === original)
+            val shown = ReaderTextCards(flow) { card }.withCard(original)
+            assertEquals(original.block, shown.block)
+            assertEquals(original.id, shown.id)
+            assertEquals(flow.margin != null, shown.side != null)
+            val drawings = (shown.pieces + shown.side?.pieces.orEmpty()).map { it.drawing }
+            assertEquals(listOf(card.name), drawings.flatMap { it.cards() }.map { it.name })
+            assertEquals(listOf("card:${card.name}"), drawings.flatMap { it.tags() }.map { it.tag })
+            for (drawing in drawings) for (print in drawing.cards()) {
+                assertTrue(print.x >= 0 && print.x + print.w <= drawing.width + .01f)
+                assertTrue(print.top + print.h <= drawing.height + .01f)
+            }
+        }
     }
 
     @Test fun singleOverviewAndPackedGroupsHaveIndependentCardTargets() = runBlocking {

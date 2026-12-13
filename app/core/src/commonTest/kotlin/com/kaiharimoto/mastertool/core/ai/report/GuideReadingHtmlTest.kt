@@ -20,6 +20,21 @@ class GuideReadingHtmlTest {
         )),
     )
 
+    @Test fun representativePrintUsesTheCardLibraryWithoutRequiringTheNameInProse() {
+        val plain = Block.Text("What matters in this matchup.")
+        assertFalse("representativeCard" in GuideBook.write(book(plain)))
+        val illustrated = plain.copy(representativeCard = "  Alpha  ")
+        val guide = book(illustrated)
+        assertEquals(guide, GuideBook.read(GuideBook.write(guide)))
+        assertEquals(listOf("Alpha"), guide.cards())
+        val html = GuideReadingHtml.render(guide, null, art = { if (it == "Alpha") "data:image/png;base64,AAAA" else null })
+        assertEquals(1, Regex("cg-representative").findAll(html).count())
+        assertTrue("""role="img" aria-label="Alpha"""" in html && plain.text in html)
+        assertFalse("cg-representative" in GuideReadingHtml.render(guide, null))
+        assertTrue(illustrated.copy(imageAsset = "portrait.webp").cards().isEmpty())
+        assertTrue(plain.copy(representativeCard = " ").cards().isEmpty())
+    }
+
     @Test fun mobileArtFollowsItsRowAndCanBeRemovedWithoutLeavingEmptySpace() {
         val rows = listOf(listOf("Pair A", "1", "2"), listOf("Pair B", "3", "4"))
         val plain = Block.Table(listOf("Pair", "Count", "Odds"), rows)

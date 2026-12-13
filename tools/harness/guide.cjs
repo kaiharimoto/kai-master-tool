@@ -362,6 +362,19 @@ async function checkTableArt(browser, width) {
   page.setDefaultTimeout(10000)
   await page.goto(new URL('odds.html', guide).href)
   await page.evaluate(() => document.fonts.ready)
+  const feature = page.locator('#chapter-2 .cg-representative .cg-mention')
+  assert.equal(await feature.count(), 1, 'No placeholder when representative art is unavailable')
+  assert.ok(await feature.evaluate(el => {
+    const box = el.querySelector('svg.cg-print').getBoundingClientRect()
+    const block = el.closest('.cg-block').getBoundingClientRect()
+    return box.width > 44 && Math.abs(box.height - box.width * 76 / 52) < 1 &&
+      box.right <= block.right + .5 && box.bottom <= block.bottom + .5
+  }), 'A complete signature print fits beside its introduction at ' + width + 'px')
+  if (mobile) await feature.tap()
+  else await feature.click()
+  await page.locator('#cg-card-viewer[open]').waitFor()
+  assert.equal(await page.locator('#cg-card-title').textContent(), 'Piece 0-0')
+  await page.locator('#cg-card-close').click()
   const tables = page.locator('.cg-reader .cg-table-wrap table')
   const art = tables.first().locator('tbody tr:first-child td:first-child .cg-table-art')
   assert.equal(await tables.count(), 2)

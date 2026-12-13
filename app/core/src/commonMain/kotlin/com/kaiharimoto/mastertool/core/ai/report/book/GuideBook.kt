@@ -232,10 +232,13 @@ sealed interface Block {
         /** A raster at the root of the guide's existing art pack, never a URL or a filesystem path. */
         val imageAsset: String = "",
         val imageAlt: String = "",
+        /** One optional card print beside the introduction, resolved from the shared card library. */
+        val representativeCard: String = "",
     ) : Block {
         val imageName: String? get() = imageAsset.takeIf { rasterName.matches(it) && ".." !in it }
+        val representativeName: String? get() = representativeCard.trim().takeIf { it.isNotEmpty() && imageName == null }
         override fun withId(id: String) = copy(id = id)
-        override fun cards() = named(text)
+        override fun cards() = named(text) + listOfNotNull(representativeName)
     }
 
     /** A lesson: the maxim in display type, the card it is about, one number that proves it. */

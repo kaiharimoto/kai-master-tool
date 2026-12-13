@@ -116,7 +116,11 @@ class GuideBrowserTest {
             "Starter & payoff" to main.take(5),
             "Alternative" to listOf(missingArt),
         ))
-        val odds = GuideHomePage.render(book.copy(chapters = listOf(chapter("Math", "Opening odds", illustrated, plain))),
+        val odds = GuideHomePage.render(book.copy(chapters = listOf(
+            chapter("Math", "Opening odds", illustrated, plain),
+            chapter("Matchups", "Example", Block.Text("The plan starts here.", representativeCard = main.first()),
+                Block.Text("No print available.", representativeCard = missingArt)),
+        )),
             mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             main, art = { if (it == missingArt) null else pictures[blue] }, side = side, card = catalog::get)
         File("build/guide-browser/odds.html").writeText(odds)
