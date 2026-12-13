@@ -44,7 +44,7 @@ class GuideBrowserTest {
         )
         val book = GuideBook(
             title = "The comet guide",
-            home = GuideHome(enabled = true, artwork = "none"),
+            home = GuideHome(enabled = true, artwork = "none", css = "#deck-size { --guide-reader: progress; }"),
             cardAliases = mapOf("Comet A" to blue),
             archetypes = mapOf("Celestial" to "Celestial cards build a hand of stars over two turns."),
             chapters = listOf(
@@ -73,5 +73,16 @@ class GuideBrowserTest {
             Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
             cardJs = GuideHomePage.bytes("cards.js").decodeToString(), cardCss = GuideHomePage.bytes("cards.css").decodeToString())
         File("build/guide-browser/fixed.html").writeText(fixed)
+        // A deck file is only offered when every zone matches the displayed copies.
+        val file = "I21haW4KMTAxCjEwMQoxMDIKI2V4dHJhCjEwMgohc2lkZQoxMDEK" // Main 101, 101, 102. Extra 102. Side 101.
+        val download = book.copy(
+            home = book.home.copy(css = "#deck-size { --guide-reader: progress; --guide-ydk: '$file'; }"),
+            chapters = listOf(chapter("List", "Groups", Block.Cells("list", "fitted"))),
+        )
+        for ((stem, reserve) in listOf("matched" to blue, "stale" to red)) {
+            val export = GuideHomePage.render(download, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+                listOf(blue, blue, red), art = pictures::get, extra = listOf(red), side = listOf(reserve), card = cards::get)
+            File("build/guide-browser/$stem.html").writeText(export)
+        }
     }
 }

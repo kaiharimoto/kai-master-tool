@@ -10,6 +10,63 @@ const root = path.join(__dirname, '../..')
 const guide = pathToFileURL(path.join(root, 'app/neue/build/guide-browser/index.html')).href
 const shots = path.join(root, 'shots/guide')
 
+async function checkReadingBookmark(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 420 }, reducedMotion: 'reduce', offline: true,
+  })
+  page.setDefaultTimeout(10000)
+  await page.goto(guide)
+  await page.evaluate(() => document.fonts.ready)
+  const resume = page.locator('#continue-reading')
+  assert.ok(await resume.isHidden(), 'No bookmark before reading')
+  // Keep the last chapter scrollable even in this short, two-chapter fixture.
+  await page.addStyleTag({ content: '#chapter-2 { min-height: 900px }' })
+  await page.locator('#chapter-2 .cg-block').first().evaluate(el =>
+    window.scrollBy(0, el.getBoundingClientRect().top - 32))
+  const progress = page.locator('#chapter-progress[role="progressbar"]')
+  await progress.waitFor()
+  await page.waitForFunction(() => {
+    const value = Number(document.querySelector('#chapter-progress').getAttribute('aria-valuenow'))
+    return value > 0 && value < 100
+  })
+  // Wait for the debounced write, then reopen at the cover without a URL fragment.
+  await page.waitForFunction(() => Object.keys(localStorage).some(key =>
+    key.startsWith('guide:reading:1:The comet guide') && localStorage.getItem(key)))
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.reload()
+  const desktop = page.locator('.contents-heading #continue-reading')
+  await desktop.waitFor()
+  const href = await desktop.getAttribute('href')
+  assert.match(href, /^#d-/)
+  assert.ok(await page.locator('#chapter-2 .cg-section h3, #chapter-2 .cg-block')
+    .evaluateAll((nodes, hash) => nodes.some(el => '#' + el.id === hash), href))
+  await desktop.click()
+  await page.waitForFunction(hash => {
+    const rect = document.getElementById(hash.slice(1)).getBoundingClientRect()
+    return location.hash === hash && rect.bottom > 0 && rect.top < innerHeight
+  }, href)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.setViewportSize({ width: 390, height: 844 })
+  const inline = page.locator('#cover-contents li:has(a[href="#chapter-2"]) #continue-reading')
+  for (const reload of [false, true]) {
+    if (reload) await page.reload()
+    await inline.waitFor()
+    assert.equal(await resume.count(), 1)
+    assert.equal(await inline.getAttribute('href'), href)
+    assert.equal((await inline.innerText()).trim(), 'Continue')
+  }
+  await page.goto(new URL('matched.html', guide).href)
+  const download = page.locator('#deck-size a[download]')
+  assert.equal(await download.count(), 1)
+  assert.equal(await download.getAttribute('download'), 'The comet guide.ydk')
+  const hrefData = await download.getAttribute('href')
+  assert.equal(Buffer.from(hrefData.split(',')[1], 'base64').toString(), '#main\n101\n101\n102\n#extra\n102\n!side\n101\n')
+  await page.goto(new URL('stale.html', guide).href)
+  assert.equal(await download.count(), 0, 'A changed Side Deck must retire the download')
+  await page.close()
+  console.log('Chapter progress, bookmark, resume and deck file checks passed')
+}
+
 async function checkReadingGrid(page, width) {
   const layout = await page.evaluate(() => {
     const one = selector => document.querySelector(selector)
@@ -251,7 +308,7 @@ async function check(browser, width, height) {
       inlineColor: sample('.cg-card'),
       calloutColor: sample('.cg-callout'),
       noteColor: sample('.cg-cards'),
-      contents: Array.from(document.querySelectorAll('#cover-contents a'), link => link.hash),
+      contents: Array.from(document.querySelectorAll('#cover-contents a[href^="#chapter-"]'), link => link.hash),
       chapters: Array.from(document.querySelectorAll('.cg-chapter'), chapter => '#' + chapter.id),
     }
   }, shot.toString('base64'))
@@ -275,7 +332,7 @@ async function check(browser, width, height) {
   await query.fill('')
   assert.equal(await page.locator('#index-list .nav-chapter:visible').count(), 2)
   await page.locator('#close-contents').click()
-  await page.locator('#cover-contents a').last().click()
+  await page.locator('#cover-contents a[href^="#chapter-"]').last().click()
   await page.waitForFunction(() => {
     const title = document.querySelector('#chapter-2 h2').getBoundingClientRect()
     return location.hash === '#chapter-2' && title.top >= 0 && title.bottom <= innerHeight
@@ -293,6 +350,7 @@ async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
+    await checkReadingBookmark(browser)
     await check(browser, 1920, 1080)
     await check(browser, 1440, 900)
     await check(browser, 390, 844)

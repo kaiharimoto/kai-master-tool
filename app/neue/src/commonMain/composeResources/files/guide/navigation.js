@@ -65,11 +65,215 @@
   menuWord.textContent = button.textContent;
   button.replaceChildren(location, menuWord);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const toolsActive = installReadingTools();
+  const trackChapter = toolsActive ? makeChapterMeter(head, chapters, sections, schedule) : () => {};
+  const bookmark = toolsActive ? makeReadingBookmark(chapters) : () => {};
   let offset = 72;
   let activeChapter = -1;
   let activeSection = null;
   let currentLinks = [];
   let dirty = false;
+
+  // Only opt-in guides can offer a deck download. Reject a stale file, including changed copy counts.
+  function installReadingTools() {
+    const heading = document.querySelector('#cover-contents h2');
+    const count = document.getElementById('main-count');
+    const size = document.getElementById('deck-size');
+    const title = document.getElementById('cover-title')?.textContent.trim();
+    if (!heading || !chapters.length || !size || !title) return false;
+    const css = getComputedStyle(size);
+    if (css.getPropertyValue('--guide-reader').trim() !== 'progress') return false;
+    document.body.setAttribute('data-reading-tools','');
+    const list = document.querySelectorAll('#cover-contents li a');
+    let previous = '';
+    rail.querySelectorAll('.nav-chapter').forEach((row,i) => {
+      const part = row.dataset.part;
+      if (part && part !== previous && list[i]?.lastElementChild) {
+        const label = document.createElement('small');
+        label.textContent = part;
+        list[i].lastElementChild.append(label);
+      }
+      previous = part;
+    });
+    const encoded = css.getPropertyValue('--guide-ydk').trim().replace(/^["']|["']$/g,'');
+    if (!count || !/^[A-Za-z0-9+/]{12,4096}={0,2}$/.test(encoded)) return true;
+    let ydk;
+    try { ydk = atob(encoded).replace(/\r\n/g,'\n'); } catch { return true; }
+    const match = /^(?:#created by [^\n]{1,80}\n)?#main\n((?:\d{1,10}\n)+)#extra\n((?:\d{1,10}\n)*)!side\n((?:\d{1,10}\n)*)$/.exec(ydk);
+    if (!match) return true;
+    // Use one grouped block, never the overview or a second copy of the list.
+    const listBlock = document.querySelector('.reader-flow .cg-deck-row')?.parentElement;
+    if (!listBlock) return true;
+    const zones = [[],[],[]];
+    for (const row of listBlock.querySelectorAll('.cg-deck-row')) {
+      const name = row.querySelector('h4')?.firstChild?.textContent.trim();
+      const i = name === 'Extra Deck' ? 1 : name === 'Side Deck' ? 2 : 0;
+      for (const card of row.querySelectorAll('.cg-strip > .cg-mention[data-card-id]')) {
+        zones[i].push(card.dataset.cardId);
+      }
+    }
+    const same = zones.every((zone,i) => zone.sort().join(',') ===
+      match[i+1].split('\n').filter(Boolean).sort().join(','));
+    if (same && zones[0].length === Number(count.textContent)) {
+      const deck = document.createElement('a');
+      deck.download = title + '.ydk';
+      deck.href = 'data:text/plain;base64,' + encoded;
+      deck.textContent = 'Deck file ↓';
+      const text = document.createElement('span');
+      text.append(count,' Main');
+      size.replaceChildren(text,deck);
+    }
+    return true;
+  }
+
+  // Use the same chapter and reading line as the sticky title and contents rail.
+  function makeChapterMeter(head, chapters, sections, schedule) {
+    const meter = document.createElement('div');
+    meter.id = 'chapter-progress';
+    meter.hidden = true;
+    meter.setAttribute('role', 'progressbar');
+    meter.setAttribute('aria-valuemin', '0');
+    meter.setAttribute('aria-valuemax', '100');
+    const fill = document.createElement('span');
+    meter.append(fill);
+    head.append(meter);
+
+    let measured = -1;
+    let length = 1;
+    const layout = new ResizeObserver(() => { measured = -1; schedule(); });
+    layout.observe(head);
+    if (chapters.length) layout.observe(chapters[0].parentElement);
+    layout.observe(document.body);
+    for (const chapter of chapters) layout.observe(chapter);
+    window.addEventListener('resize', () => { measured = -1; schedule(); });
+
+    return (index, offset) => {
+      if (index < 0) {
+        if (!meter.hidden) meter.hidden = true;
+        return;
+      }
+      const top = chapters[index].getBoundingClientRect().top;
+      if (index !== measured) {
+        const next = chapters[index + 1];
+        // The final chapter ends when the bottom of the page reaches the viewport.
+        const end = next ? next.getBoundingClientRect().top :
+          offset + document.scrollingElement.scrollHeight - document.documentElement.clientHeight - scrollY;
+        length = Math.max(1, end - top);
+        const stops = [];
+        for (const heading of sections[index].slice(1)) {
+          const at = (heading.getBoundingClientRect().top - top) / length;
+          if (at <= 0 || at >= 1) continue;
+          const cut = document.createElement('i');
+          cut.style.left = (at * 100) + '%';
+          stops.push(cut);
+        }
+        meter.replaceChildren(fill, ...stops);
+        meter.setAttribute('aria-label', 'Reading progress in ' + chapters[index].querySelector('h2').textContent);
+        measured = index;
+      }
+      const fraction = Math.max(0, Math.min(1, (offset - top) / length));
+      const percent = String(Math.round(fraction * 100));
+      if (meter.getAttribute('aria-valuenow') !== percent) meter.setAttribute('aria-valuenow', percent);
+      fill.style.transform = 'scaleX(' + fraction.toFixed(5) + ')';
+      if (meter.hidden) meter.hidden = false;
+    };
+  }
+
+  // The bookmark is independent of the temporary Back stack used by passage previews.
+  function makeReadingBookmark(chapters) {
+    const title = document.getElementById('cover-title');
+    const h2 = document.querySelector('#cover-contents h2');
+    if (!h2 || !title || !chapters.length) return () => {};
+    const key = 'guide:reading:1:' + title.textContent.trim();
+    const header = document.createElement('div');
+    header.className = 'contents-heading';
+    h2.before(header);
+    header.append(h2);
+    const link = document.createElement('a');
+    link.id = 'continue-reading';
+    link.append(document.createElement('span'));
+    const phone = matchMedia('(max-width:840px)');
+    const rows = new Map(Array.from(document.querySelectorAll('#cover-contents li > a[href^="#chapter-"]'),
+      a => [a.hash.slice(1), a.parentElement]));
+    const entries = new Map();
+    const byChapter = [];
+    for (const chapter of chapters) {
+      // A lookup in Mastery should not replace the last position in the linear part.
+      if (byChapter.length && chapter.querySelector('.guide-part')?.textContent.trim() === 'Mastery') break;
+      const heading = chapter.querySelector('h2');
+      const number = chapter.querySelector('.cg-num').textContent;
+      const list = [];
+      for (const block of chapter.querySelectorAll('h2[id], h3[id], .cg-block[id]')) {
+        const section = block.closest('.cg-section')?.querySelector('h3[id]') || heading;
+        const entry = {block, section, heading, number, row:rows.get(chapter.id)};
+        list.push(entry);
+        entries.set(block.id, entry);
+      }
+      byChapter.push(list);
+    }
+    let visible = null;
+    let pending = null;
+    let timer;
+    function placeLink() {
+      if (!visible) return;
+      const {row, number, section} = visible;
+      const destination = phone.matches && row ? row : header;
+      if (link.parentElement !== destination) destination.append(link);
+      link.querySelector('span').textContent = destination === header
+        ? 'Continue · ' + number + ' ' + section.textContent.trim()
+        : 'Continue';
+    }
+    phone.addEventListener('change', placeLink);
+    function show(entry) {
+      if (!entry || visible === entry) return;
+      visible = entry;
+      const {block, section, heading, number} = entry;
+      link.setAttribute('href', '#' + block.id);
+      link.setAttribute('aria-label', 'Continue reading chapter ' + number + ', ' + heading.textContent +
+        (section === heading ? '' : ', ' + section.textContent));
+      placeLink();
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (saved) show(entries.get(saved.block) || entries.get(saved.section) || entries.get(saved.heading));
+    } catch {} // Private browsing may disable local storage. Same-page return still works.
+    link.addEventListener('click', event => {
+      if (!visible || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      visible.block.setAttribute('tabindex','-1');
+    });
+    function save() {
+      clearTimeout(timer);
+      const candidate = pending;
+      pending = null;
+      if (!candidate || document.querySelector('dialog[open]')) return;
+      const {list, offset} = candidate;
+      let best = -Infinity, entry = list[0];
+      const wide = matchMedia('(min-width:841px)').matches;
+      for (const row of list) {
+        if (wide && row.block.hasAttribute('data-margin')) continue;
+        const y = row.block.getBoundingClientRect().top;
+        if (y <= offset + 4 && y >= best) { best = y; entry = row; }
+      }
+      if (!entry || visible === entry) return;
+      show(entry);
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          block:entry.block.id, section:entry.section.id, heading:entry.heading.id
+        }));
+      } catch {}
+    }
+    window.addEventListener('pagehide',save);
+    document.addEventListener('visibilitychange',() => { if (document.hidden) save(); });
+    return (index, offset) => {
+      clearTimeout(timer);
+      pending = null;
+      const list = byChapter[index];
+      if (!list || document.querySelector('dialog[open]')) return;
+      // Read geometry only once scrolling settles, or when leaving the page.
+      pending = {list, offset};
+      timer = setTimeout(save,450);
+    };
+  }
 
   function lastAbove(elements) {
     let low = 0, high = elements.length;
@@ -104,6 +308,8 @@
     else button.removeAttribute('aria-describedby');
     // Enter with the first chapter already expanded so revealing the rail never rearranges its labels.
     const chapterIndex = reading ? lastAbove(chapters) : (railProgress > 0 ? 0 : -1);
+    trackChapter(reading ? chapterIndex : -1, offset);
+    bookmark(reading ? chapterIndex : -1, offset);
     const current = chapters[chapterIndex];
     const section = current ? sections[chapterIndex][lastAbove(sections[chapterIndex])] : null;
     if (activeChapter === chapterIndex && activeSection === section) return;
