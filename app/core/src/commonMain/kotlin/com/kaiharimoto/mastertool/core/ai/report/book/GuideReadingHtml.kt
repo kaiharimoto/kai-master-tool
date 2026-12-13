@@ -224,7 +224,14 @@ object GuideReadingHtml {
         private fun block(b: Block, marginRows: Int = 0): String = buildString {
             val mark = notes.of(b.id)
             val margin = if (marginRows > 0) """ style="--note-rows:$marginRows" data-margin""" else ""
-            append("<div class=\"cg-block\" id=\"d-${attr(b.id)}\"$margin>")
+            // A later edit can turn a comparison back into a longer list or a wider table.
+            val comparison = when {
+                b is Block.Table && b.comparison && b.header.size == 2 && b.rows.all { it.size == 2 } ->
+                    " data-comparison=\"table\""
+                b is Block.CardNotes && b.comparison && b.cards.size == 2 -> " data-comparison=\"cards\""
+                else -> ""
+            }
+            append("<div class=\"cg-block\" id=\"d-${attr(b.id)}\"$margin$comparison>")
             if (mark?.highlight == true) append("<p><strong>Highlighted</strong></p>")
             when (b) {
                 is Block.Text -> textBlock(b)

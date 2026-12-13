@@ -289,6 +289,31 @@
   .cg-reader .cg-representative {
     float:right; width:min(26%,110px); margin:3px 0 8px clamp(12px,4vw,20px);
   }
+  /* Each row compares the same decision, even when one description wraps. */
+  .cg-reader [data-comparison="table"] .cg-table-wrap { margin-block:0; font-size:.94em }
+  .cg-reader [data-comparison="table"] table { table-layout:fixed; width:100% }
+  .cg-reader [data-comparison="table"] :is(th,td) { width:50%; padding:0 10px 14px 0; font-variant-numeric:normal }
+  .cg-reader [data-comparison="table"] :is(th,td):last-child { padding-inline:10px 0 }
+  .cg-reader [data-comparison="table"] tbody tr:last-child td {
+    padding-block:12px 0; border-top:1px solid #d9d7d1; font-weight:500;
+  }
+  /* Keep the two full prints and the following explanation together. */
+  .cg-reader .cg-chapter .cg-section:has(> [data-comparison="cards"]) { margin-top:var(--paragraph) }
+  .cg-reader .cg-section > .cg-block[data-comparison="cards"] + .cg-block:has(> p) { margin-top:18px }
+  .cg-reader [data-comparison="cards"] .cg-cards {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:390px;
+    gap:clamp(14px,5vw,44px); font-size:15px; line-height:1.42;
+  }
+  .cg-reader [data-comparison="cards"] .cg-cards > div { display:block; padding:0; margin:0; min-width:0 }
+  .cg-reader [data-comparison="cards"] .cg-cards dt { font-weight:400; margin:0 }
+  .cg-reader [data-comparison="cards"] .cg-cards dd { font-size:14px; margin:0; color:#625f59 }
+  .cg-reader [data-comparison="cards"] .cg-cards .cg-tile {
+    display:block; position:static; width:min(100%,156px); height:auto; aspect-ratio:52/76; margin:0 0 10px;
+  }
+  .cg-reader [data-comparison="cards"] .cg-tile use { transform:none }
+}
+@media screen and (max-width:359px) {
+  .cg-reader [data-comparison="table"] .cg-table-wrap { font-size:14px; line-height:1.45 }
 }
 @media screen and (min-width:841px) {
   .cg-chapter, .cg-back {
@@ -299,6 +324,7 @@
   .cg-section { display:grid; grid-template-columns:subgrid; column-gap:var(--reading-gap) }
   .cg-reader .cg-section > :is(h3,.cg-block,span) { grid-column:1 }
   .cg-reader .cg-section > .cg-block:has(> .cg-deck-row, > .cg-cards) { grid-column:1 / -1 }
+  .cg-reader .cg-section > .cg-block[data-comparison="cards"] { grid-column:1 }
   /* One note shares the prose rows, so even a tall card needs no absolute positioning
      and cannot cover the next section. Standalone rulings keep the full reading column. */
   .cg-reader .cg-section > .cg-block[data-margin] {

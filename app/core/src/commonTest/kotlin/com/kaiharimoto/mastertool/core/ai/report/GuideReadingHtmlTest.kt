@@ -35,6 +35,41 @@ class GuideReadingHtmlTest {
         assertTrue(plain.copy(representativeCard = " ").cards().isEmpty())
     }
 
+    @Test fun comparisonLayoutsRoundTripAndOnlyMarkTheChosenBlocks() {
+        val table = Block.Table(listOf("First", "Second"), listOf(listOf("One", "Two"), listOf("Keep", "Pass")))
+        val cards = Block.CardNotes(listOf(ReaderGuide.RoleCard("Alpha", "One"), ReaderGuide.RoleCard("Beta", "Two")))
+        val plain = book(table, cards)
+        val saved = GuideBook.write(plain)
+        assertFalse("\"comparison\"" in saved)
+        assertEquals(plain, GuideBook.read(saved))
+        assertFalse("data-comparison" in GuideReadingHtml.render(plain, null))
+
+        val selected = book(table, table.copy(comparison = true), cards.copy(comparison = true), cards)
+        val restored = GuideBook.read(GuideBook.write(selected))
+        assertEquals(selected, restored)
+        val html = GuideReadingHtml.render(requireNotNull(restored), null, art = { "data:image/png;base64,AAAA" })
+        assertEquals(1, Regex("data-comparison=\"table\"><div class=\"cg-table-wrap\"").findAll(html).count())
+        assertEquals(1, Regex("data-comparison=\"cards\"><dl class=\"cg-cards\"").findAll(html).count())
+        assertEquals(plain.cards(), selected.cards())
+        assertEquals(4, Regex("cg-art cg-tile").findAll(html).count())
+        val fallback = GuideReadingHtml.render(selected, null)
+        assertTrue("<dt>Alpha</dt><dd><p>One</p></dd>" in fallback)
+        assertTrue("<td data-label=\"Second\">Pass</td>" in fallback)
+    }
+
+    @Test fun comparisonsRevertToOrdinaryLayoutWhenTheShapeChanges() {
+        val table = Block.Table(listOf("Pair", "Value"), listOf(listOf("A", "B", "C")), comparison = true)
+        val single = Block.CardNotes(listOf(ReaderGuide.RoleCard("A")), comparison = true)
+        val changed = book(
+            table, table.copy(header = listOf("First", "Second", "Last"), rows = listOf(listOf("A", "B"))),
+            table.copy(header = listOf("Only"), rows = listOf(listOf("A"))),
+            single, single.copy(cards = single.cards + listOf(ReaderGuide.RoleCard("B"), ReaderGuide.RoleCard("C"))),
+        )
+        val html = GuideReadingHtml.render(changed, null)
+        assertFalse("data-comparison" in html)
+        assertTrue("<dt>C</dt>" in html && "<th scope=\"col\">Last</th>" in html)
+    }
+
     @Test fun mobileArtFollowsItsRowAndCanBeRemovedWithoutLeavingEmptySpace() {
         val rows = listOf(listOf("Pair A", "1", "2"), listOf("Pair B", "3", "4"))
         val plain = Block.Table(listOf("Pair", "Count", "Odds"), rows)

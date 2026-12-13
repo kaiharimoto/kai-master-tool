@@ -338,6 +338,8 @@ sealed interface Block {
         val header: List<String>, val rows: List<List<String>>, override val id: String = "",
         /** Optional phone illustrations follow the first cell if the table is reordered. */
         val mobileCards: Map<String, List<String>> = emptyMap(),
+        /** Compare two alternatives row by row, ending with their outcomes. */
+        val comparison: Boolean = false,
     ) : Block {
         override fun withId(id: String) = copy(id = id)
         fun cardsFor(row: List<String>): List<String> {
@@ -353,7 +355,11 @@ sealed interface Block {
     /** Cards as museum labels: the card, its copies, what it is for. */
     @Serializable
     @SerialName("cards")
-    data class CardNotes(val cards: List<ReaderGuide.RoleCard>, override val id: String = "") : Block {
+    data class CardNotes(
+        val cards: List<ReaderGuide.RoleCard>, override val id: String = "",
+        /** Show two full prints side by side above their notes. */
+        val comparison: Boolean = false,
+    ) : Block {
         override fun withId(id: String) = copy(id = id)
         override fun cards() = cards.map { it.card }
     }
