@@ -320,14 +320,22 @@
   }
   .cg-reader .cg-representative { margin:0 }
   /* An opening print shares the section title's last line and gap in the free margin. */
-  .cg-reader .cg-section > h3 + .cg-block > .cg-representative:first-child {
+  .cg-reader .cg-section > h3 + .cg-block:not(:has(+ .cg-block > .cg-representative)) > .cg-representative:first-child {
     margin-block-start:calc(-1 * var(--paragraph) - 1.14em * 1.25);
   }
   .cg-reader .cg-representative .cg-strip { width:min(100%,clamp(104px,9vw,136px)) }
+  .cg-reader .cg-block:not(:last-child) > .cg-representative .cg-strip { max-width:104px }
+  /* Repeated prints share one measure and line up with their paragraphs. */
+  .cg-reader .cg-block + .cg-block > .cg-representative .cg-strip,
+  .cg-reader .cg-block:has(+ .cg-block > .cg-representative) > .cg-representative .cg-strip {
+    width:min(100%,clamp(76px,6vw,94px));
+  }
 }
 @media screen and (max-width:840px) {
   .cg-heading { font-size:1.9em }
   .cg-reader .cg-photo { max-width:100% }
+  .cg-reader .cg-block + .cg-block > .cg-representative,
+  .cg-reader .cg-block:has(+ .cg-block > .cg-representative) > .cg-representative { width:min(23%,82px) }
   .cg-reader .cg-callout { display:flow-root }
   .cg-reader .cg-callout h4:has(.cg-tile) { position:relative; min-height:72px; padding-inline-start:84px }
   .cg-reader .cg-callout h4 .cg-tile { position:absolute; top:0; left:0; width:72px; margin:0 }

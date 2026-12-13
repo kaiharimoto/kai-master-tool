@@ -89,9 +89,10 @@ captions and body text after editing so every unambiguous mention still leads to
 
 ## 2. Figures, tables and equations
 
-- **Give a matchup a familiar face.** When a signature starter or boss helps identify the deck, set
-  `representativeCard` on the opening `text` block. The art comes from the card library. Mention the card in
-  the prose only if it matters to the point. Skip the field when the block already has a photo.
+- **Use the margin to help readers recognise a card.** Set `representativeCard` on the `text` block that first
+  explains the card, shows a new role or teaches an unfamiliar interaction. A signature starter or boss can
+  identify a matchup. Keep the paragraph intact without adding a label or repeating the name for the picture.
+  Skip passing mentions, nearby repeats and passages already illustrated by a callout, photo, diagram or table.
 - **Illustrate a specific pair or odds row** with `mobileCards` when seeing the cards together helps identify
   the hand. Keep the row understandable without pictures. Leave generic totals and rows without verified card
   names unillustrated. Never substitute a different card for missing artwork.

@@ -215,9 +215,10 @@ controls — keep **the content and the form slices 1–4 gave them**, moved ont
 words at column 2, nothing drawn but cards, marks and the engine's edges, and every card one of the three kinds (a hand
 and a board row are cards in play: printed; a role card or a callout's card: art). In particular:
 
-- **Section introductions.** A `text` block can place one card's art beside the introduction. The optional
+- **Margin art.** Any `text` block can show one card beside its existing paragraphs. The optional
   `representativeCard` string defaults to `""`. Use the exact printed name from the card library, without brackets,
-  as in `"representativeCard":"Dark Magician"`. Leave it blank when the block has an `imageAsset` photo.
+  as in `"representativeCard":"Dark Magician"`. Keep paragraphs intact. No label or mention in the text is required.
+  Leave it blank with an `imageAsset` photo or when nearby art already illustrates the point.
 - **Tables**: the header as labels, rows on lines of 24, columns on grid columns, numbers right-aligned; no rules (the
   heavy rule and hairlines go). A row too wide for the phone still stacks, its words at column 2.
   In a `table` with three or more columns, optional `mobileCards` fills spare space beside selected phone rows.

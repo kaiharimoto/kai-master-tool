@@ -116,10 +116,12 @@ class GuideBrowserTest {
             "Starter & payoff" to main.take(5),
             "Alternative" to listOf(missingArt),
         ))
-        val odds = GuideHomePage.render(book.copy(chapters = listOf(
+        val odds = GuideHomePage.render(book.copy(cardAliases = mapOf("First piece" to main.first()), chapters = listOf(
             chapter("Math", "Opening odds", illustrated, plain),
-            chapter("Matchups", "Example", Block.Text("The plan starts here.", representativeCard = main.first()),
-                Block.Text("No print available.", representativeCard = missingArt)),
+            chapter("Matchups", "Example",
+                Block.Text("[[${main.first()}]] starts the turn. First piece can also finish it.", representativeCard = main.first()),
+                Block.Text("The alternative is [[${main[1]}]].", representativeCard = main.first()),
+                Block.Text("Keep [[${main.first()}]] in reserve.", representativeCard = missingArt)),
         )),
             mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             main, art = { if (it == missingArt) null else pictures[blue] }, side = side, card = catalog::get)

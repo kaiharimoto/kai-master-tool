@@ -46,6 +46,28 @@ class GuideCardIndexTest {
         assertTrue(index.mentions.all { it.chapterId == "c" && it.excerpt.isNotBlank() })
     }
 
+    @Test fun representativePrintAddsOnlyAnOtherwiseMissingCardInItsOwnParagraph() {
+        val art = Block.Text("Hold the trap.", id = "art", representativeCard = "  $name  ")
+        val blocks = listOf(
+            art.copy(id = "prose", text = "Flash, then [[$name]], then SL."),
+            art.copy(id = "label", label = "When to use SL"),
+            art.copy(id = "link", links = listOf(GuideLink("Watch Flash", "https://example.org/Flash"))),
+            art,
+            art.copy(id = "alias", representativeCard = "Flash"),
+            art.copy(id = "photo", imageAsset = "portrait.webp"),
+            art.copy(id = "unknown", representativeCard = "Unknown Flash"),
+            art.copy(id = "family", representativeCard = "Star"),
+        )
+        val book = sample.copy(chapters = listOf(GuideBook.Chapter("c", "Plan", sections = listOf(
+            GuideBook.Section("s", "Choices", blocks),
+        ))))
+        val mentions = GuideCardIndex.build(book) { if (it == name) 41 else null }.mentions
+        assertEquals(listOf("prose", "prose", "prose", "label", "link", "art", "alias"), mentions.map { it.blockId })
+        assertTrue(mentions.all { it.cardId == 41 && it.name == name })
+        assertEquals("When to use SL", mentions.first { it.blockId == "label" }.excerpt)
+        assertEquals("Watch Flash", mentions.first { it.blockId == "link" }.excerpt)
+    }
+
     @Test fun publicCatalogIsEscapedAndContainsOnlyRenderedCardsAndFamilies() {
         val book = GuideBook.forExport(sample)
         val cards = listOf(

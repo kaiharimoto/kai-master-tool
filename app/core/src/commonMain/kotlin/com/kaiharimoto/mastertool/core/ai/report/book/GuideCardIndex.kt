@@ -62,7 +62,7 @@ class GuideCardIndex private constructor(
 
     /** The native reader can jump by stable block id. HTML indexes its final rendered occurrences instead. */
     val mentions: List<GuideCardMention> by lazy {
-        buildList {
+        buildList<GuideCardMention> {
             for (chapter in book.chapters) {
                 fun index(text: String, section: String = "", block: String = "") {
                     for (m in matches(text)) {
@@ -80,6 +80,21 @@ class GuideCardIndex private constructor(
                     index(section.title, section.id)
                     for (block in section.blocks) {
                         if (block is Block.Unknown) continue
+                        if (block is Block.Text && block.representativeCard.isNotBlank()) {
+                            // Keep every occurrence in the visible words. A print adds one landing
+                            // only when this paragraph does not already name its card or an alias.
+                            val first = size
+                            index(block.text, section.id, block.id)
+                            index(block.label, section.id, block.id)
+                            for (link in block.links) if (link.safe) index(link.label, section.id, block.id)
+                            if (block.imageName != null) index(block.imageAlt, section.id, block.id)
+                            val name = block.representativeName ?: continue
+                            val card = entries[guideNameKey(name)] ?: continue
+                            if (card.id > 0 && subList(first, size).none { it.cardId == card.id }) {
+                                add(GuideCardMention(card.id, chapter.id, section.id, block.id, card.name, card.name))
+                            }
+                            continue
+                        }
                         if (block is Block.Cells) {
                             if (block.hasGuideLayout && displayedRows != null) {
                                 val rows = displayedRows(block)

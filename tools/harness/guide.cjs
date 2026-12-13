@@ -362,19 +362,34 @@ async function checkTableArt(browser, width) {
   page.setDefaultTimeout(10000)
   await page.goto(new URL('odds.html', guide).href)
   await page.evaluate(() => document.fonts.ready)
-  const feature = page.locator('#chapter-2 .cg-representative .cg-mention')
-  assert.equal(await feature.count(), 1, 'No placeholder when representative art is unavailable')
+  const prints = page.locator('#chapter-2 .cg-representative .cg-mention')
+  assert.equal(await prints.count(), 2, 'No placeholder when representative art is unavailable')
+  const feature = prints.first()
+  const prose = page.locator('#chapter-2 p .cg-mention[data-card-id="201"]')
+  assert.deepEqual(await prose.allTextContents(), ['Piece 0-0', 'First piece', 'Piece 0-0'])
+  assert.deepEqual(await page.locator('#chapter-2 p .cg-inline').evaluateAll(nodes => nodes.map(el =>
+    el.getBoundingClientRect().width > 0)), [false, true, true], 'Hide only the thumbnail matching the print in its own block')
+  const destinations = await prose.evaluateAll(nodes => nodes.map(el => '#' + el.id))
+  destinations.splice(2, 0, '#' + await prints.last().getAttribute('id'))
+  async function checkMap() {
+    await page.locator('#cg-card-viewer[open]').waitFor()
+    assert.equal(await page.locator('#cg-card-title').textContent(), 'Piece 0-0')
+    assert.deepEqual(await page.locator('#cg-card-viewer .cg-references a').evaluateAll(nodes => nodes.map(a => a.hash)),
+      destinations, 'Keep each printed name, alias and independent print, without linking twice to the illustrated paragraph')
+  }
   assert.ok(await feature.evaluate(el => {
     const box = el.querySelector('svg.cg-print').getBoundingClientRect()
     const block = el.closest('.cg-block').getBoundingClientRect()
     return box.width > 44 && Math.abs(box.height - box.width * 76 / 52) < 1 &&
       box.right <= block.right + .5 && box.bottom <= block.bottom + .5
   }), 'A complete signature print fits beside its introduction at ' + width + 'px')
-  if (mobile) await feature.tap()
-  else await feature.click()
-  await page.locator('#cg-card-viewer[open]').waitFor()
-  assert.equal(await page.locator('#cg-card-title').textContent(), 'Piece 0-0')
-  await page.locator('#cg-card-close').click()
+  for (const target of [feature, prose.first()]) {
+    if (mobile) await target.tap()
+    else await target.click()
+    await checkMap()
+    await page.locator('#cg-card-close').click()
+    await page.locator('#cg-card-viewer').waitFor({ state: 'hidden' })
+  }
   const tables = page.locator('.cg-reader .cg-table-wrap table')
   const art = tables.first().locator('tbody tr:first-child td:first-child .cg-table-art')
   assert.equal(await tables.count(), 2)
@@ -405,8 +420,7 @@ async function checkTableArt(browser, width) {
         document.getElementById(svg.querySelector('use').getAttribute('href').slice(1))
     })), 'Show complete card prints within the first cell at ' + width + 'px')
     await hits.first().tap()
-    await page.locator('#cg-card-viewer[open]').waitFor()
-    assert.equal(await page.locator('#cg-card-title').textContent(), 'Piece 0-0')
+    await checkMap()
   } else {
     assert.equal(await art.evaluate(el => getComputedStyle(el).display), 'none')
     assert.equal(await tables.locator('.cg-print:visible').count(), 0)
