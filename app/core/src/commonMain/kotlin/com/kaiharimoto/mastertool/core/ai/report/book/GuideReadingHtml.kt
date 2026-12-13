@@ -241,7 +241,7 @@ object GuideReadingHtml {
                     // Treat the prose as a single grid cell even when the label is taller than its first line.
                     append("<div class=\"cg-callout-copy\">${prose(b.text)}</div></aside>")
                 }
-                is Block.Table -> append(table(b.header, b.rows))
+                is Block.Table -> append(table(b.header, b.rows, b))
                 is Block.CardNotes -> {
                     append("<dl class=\"cg-cards\">")
                     b.cards.forEach { c ->
@@ -370,7 +370,7 @@ object GuideReadingHtml {
         }
 
         /** A pair of short numeric keys can share one line on the phone, whatever a guide calls them. */
-        private fun table(header: List<String>, rows: List<List<String>>): String = buildString {
+        private fun table(header: List<String>, rows: List<List<String>>, block: Block.Table? = null): String = buildString {
             val cols = maxOf(header.size, rows.maxOfOrNull { it.size } ?: 0)
             if (cols == 0) return@buildString
             val numeric = cols >= 3 && rows.isNotEmpty() && header.size >= 2 && header.take(2).all { it.length <= 16 } &&
@@ -382,9 +382,13 @@ object GuideReadingHtml {
             heads.forEach { append("<th scope=\"col\">${inline(it)}</th>") }
             append("</tr></thead><tbody>")
             rows.forEach { row ->
+                val cards = if (cols >= 3 && block != null && block.mobileCards.isNotEmpty())
+                    art.strip(block.cardsFor(row)) else ""
                 append("<tr>")
                 heads.forEachIndexed { i, h ->
-                    append("<td data-label=\"${attr(Pen.clean(h))}\">${inline(row.getOrNull(i).orEmpty())}</td>")
+                    append("<td data-label=\"${attr(Pen.clean(h))}\">${inline(row.getOrNull(i).orEmpty())}")
+                    if (i == 0 && cards.isNotEmpty()) append("<span class=\"cg-table-art\">$cards</span>")
+                    append("</td>")
                 }
                 append("</tr>")
             }

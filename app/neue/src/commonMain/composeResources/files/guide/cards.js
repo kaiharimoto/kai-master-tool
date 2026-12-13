@@ -7,8 +7,8 @@
   for (const hit of document.querySelectorAll(selector)) {
     const record = entry(hit);
     if (!record || hit.closest('.head,.contents,.toc,#cover-contents,[hidden]')) continue;
-    // The small overview opens the same viewer. Count only the full group rows in the mention map.
-    if (!hit.closest('.cg-deck-overview')) record.hits.push(hit);
+    // Alternative illustrations open the same viewer without duplicating references or linking to hidden art.
+    if (!hit.closest('.cg-deck-overview,.cg-table-art')) record.hits.push(hit);
     hit.setAttribute('aria-haspopup', 'dialog');
   }
   // Fixed guides carry multiple drawings of the same passages. Index only the one on screen.

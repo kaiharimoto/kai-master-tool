@@ -30,6 +30,17 @@ class GuideDeckLayoutTest {
         ))),
     )
 
+    @Test fun phoneArtDoesNotChangeSearchExcerpts() {
+        val table = Block.Table(listOf("Pair", "Five", "Six"), listOf(listOf("Live pair", "9%", "12%")))
+        fun excerpt(block: Block.Table): String {
+            val chapter = book.chapters.single()
+            val section = chapter.sections.single().copy(blocks = listOf(block))
+            val guide = book.copy(chapters = listOf(chapter.copy(sections = listOf(section))))
+            return GuideSearch(guide).sections.single().single().text
+        }
+        assertEquals(excerpt(table), excerpt(table.copy(mobileCards = mapOf("Live pair" to listOf("First", "Second")))))
+    }
+
     @Test fun singleOverviewAndPackedGroupsHaveIndependentCardTargets() = runBlocking {
         val faces = Faces.of(AiDocs.bookType())
         for (viewport in listOf(320f, 390f, 1440f)) {

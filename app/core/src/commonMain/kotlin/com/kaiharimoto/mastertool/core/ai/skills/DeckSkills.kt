@@ -496,7 +496,7 @@ Start with `reader_guide` plan_upgrade: it finds the chapters by title and names
 - "ledger": side {matchup, sideIn [cards, one per copy], sideOut [...], theirChoke, plan, why}.
 - "hands": hands [{cards [5], verdict, answer}], or no hands for sample hands.
 - "checklist": items, title.
-- "table": header [..], rows [[..]].
+- "table" has header [..] and rows [[..]]. With three or more columns, optional "mobileCards" maps exact first-cell text to an ordered array of 1–5 printed names without brackets. Illustrate specific pairs or odds on phones. Skip generic rows and never substitute cards for missing art.
 - "cards": cards [{card, copies, note}].
 - "callout": text, kind (tip, misplay, ruling, choke, note, warning), card.
 - "claim": kind (thesis, strength, weakness), claim, mechanism, evidence, consequence.

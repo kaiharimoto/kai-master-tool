@@ -4,6 +4,22 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen.Companion.CARD
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen.Companion.two
 
+/** Prints beside a labelled record in the native phone reader. Fixed exports use their own table layout. */
+internal fun Block.Table.phoneCardRows(grid: BookGrid, scroll: BookFlow.Scroll?, columns: Int): List<List<Drawing.Card>>? {
+    if (columns < 3 || scroll?.reading == null || grid.name != BookGrid.PHONE.name || mobileCards.isEmpty()) return null
+    val right = grid.span(grid.columns)
+    return rows.map { row ->
+        val names = cardsFor(row)
+        if (names.isEmpty()) return@map emptyList<Drawing.Card>()
+        val across = minOf(2, names.size)
+        val width = minOf(48f, grid.span(2) / across)
+        val height = width * CARD
+        names.mapIndexed { i, name ->
+            Drawing.Card(name, right - (across - i % across) * width, (i / across) * height, width, height)
+        }
+    }.takeIf { rows -> rows.any { it.isNotEmpty() } }
+}
+
 /**
  * The guide laid out on the grid once (frame A, FORMAT.md §8, §9): every chapter, section and block as [Item]s of whole-line
  * [Piece]s, each a [Drawing] whose origin is column 1's left edge and a line's top. The PDF cuts them into pages, the HTML
@@ -1214,7 +1230,8 @@ class BookFlow(
     private fun table(t: Block.Table): Item {
         val cols = maxOf(t.header.size, t.rows.maxOfOrNull { it.size } ?: 0)
         if (cols == 0) return Item(emptyList(), block = t, id = t.id)
-        if (hierarchy && body == 1 && cols >= 3) {
+        val art = t.phoneCardRows(grid, scroll, cols)
+        if ((hierarchy && body == 1 && cols >= 3) || art != null) {
             // Narrow screens use labelled records. Put two short numeric keys on the same line when they fit.
             val joined = t.rows.isNotEmpty() && t.rows.all { row ->
                 (0..1).all { i ->
@@ -1235,14 +1252,20 @@ class BookFlow(
                         }
                         y += L
                     }
+                    // Joined odds keep the full line above the prints. Return the full width to
+                    // the text as soon as it clears the last print, including on a mixed table.
+                    val cards = art?.get(r).orEmpty()
+                    val bottom = y + (cards.lastOrNull()?.let { it.top + it.h } ?: 0f)
+                    cards.forEach { printed(it.name, it.x, y + it.top, it.w) }
+                    fun room() = if (y < bottom) cards.first().x - grid.gutter else width
                     for (i in (if (joined) 2 else 0) until cols) {
                         val value = row.getOrNull(i).orEmpty()
                         if (value.isBlank()) continue
                         val name = t.header.getOrNull(i).orEmpty()
-                        if (name.isNotBlank()) y += label(name, 0f, y, width)
-                        y += set(value, 0f, y, width, T.body)
+                        if (name.isNotBlank()) y += label(name, 0f, y, room())
+                        y += set(value, 0f, y, room(), T.body)
                     }
-                    y
+                    maxOf(y, bottom)
                 }
             }
             return Item(pieces, block = t, id = t.id)

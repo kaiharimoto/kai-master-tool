@@ -162,6 +162,37 @@
 .cg-strip { display:flex; align-items:flex-start; gap:8px; flex-wrap:wrap; margin-top: 8px }
 .cg-strip .cg-print { width: 72px; aspect-ratio: 52 / 76 }
 .cg-strip .cg-icon { width: 24px; height:24px }
+/* Only the stacked phone layout has a free column. Keep these illustrations out of print and wide tables. */
+.cg-table-art { display:none }
+@media screen and (max-width:799px) {
+  .cg-reader .cg-table-wrap:has(.cg-table-art) { container-type:inline-size }
+  .cg-reader.new .cg-table-wrap tbody tr:has(.cg-table-art) {
+    --tile:min(21cqi,76px); --art-columns:2;
+    position:relative; display:block; min-height:calc(var(--tile) * 76 / 52);
+  }
+  .cg-reader.new .cg-table-wrap tbody tr:has(.cg-table-art .cg-strip > :only-child) { --art-columns:1 }
+  .cg-reader.new .cg-table-wrap tbody tr:has(.cg-table-art .cg-strip > :nth-child(3):last-child) {
+    --tile:min(14cqi,71px); --art-columns:3;
+  }
+  .cg-reader.new .cg-table-wrap tbody tr:has(.cg-table-art .cg-strip > :nth-child(4)) {
+    --tile:min(15cqi,44px); min-height:calc(var(--tile) * 152 / 52 + 3px);
+  }
+  .cg-reader.new .cg-table-wrap tbody tr:has(.cg-table-art .cg-strip > :nth-child(5)) {
+    --tile:min(10.4cqi,38px); --art-columns:4; min-height:calc((var(--tile) * 2 + 3px) * 76 / 52);
+  }
+  .cg-reader .cg-table-wrap tbody tr:has(.cg-table-art) > td {
+    box-sizing:border-box; padding-inline-end:calc((var(--tile) + 3px) * var(--art-columns) + 10px);
+  }
+  .cg-reader .cg-table-art {
+    display:flex; position:absolute; inset:0 0 0 auto; align-items:center;
+  }
+  .cg-reader .cg-table-art .cg-strip {
+    display:grid; grid-template-columns:repeat(var(--art-columns), var(--tile)); gap:3px; margin:0;
+  }
+  /* The shared card stands beside the four alternatives in a five-print row. */
+  .cg-table-art .cg-strip > :first-child:nth-last-child(5) { grid-area:1 / 1 / 3 / 3 }
+  .cg-table-art .cg-strip :is(.cg-mention,.cg-print) { display:block; width:100%; height:auto }
+}
 .cg-reader .cg-deck-row { grid-column: 1 / -1 }
 .cg-deck-row h4 { display:flex; justify-content:space-between; gap:var(--reader-gap) }
 .cg-deck-row + .cg-deck-row { margin-top:24px }

@@ -354,6 +354,53 @@ async function checkFittedOverview(page) {
   assert.deepEqual(geometry.firstSet, Array.from({length:12}, (_,i) => 212-i), 'Keep the builder’s fitted copy order')
 }
 
+async function checkTableArt(browser, width) {
+  const mobile = width < 800
+  const page = await browser.newPage({
+    viewport: { width, height: 844 }, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce', offline: true,
+  })
+  page.setDefaultTimeout(10000)
+  await page.goto(new URL('odds.html', guide).href)
+  await page.evaluate(() => document.fonts.ready)
+  const tables = page.locator('.cg-reader .cg-table-wrap table')
+  const art = tables.first().locator('tbody tr:first-child td:first-child .cg-table-art')
+  assert.equal(await tables.count(), 2)
+  assert.equal(await art.count(), 1)
+  assert.equal(await tables.locator('.cg-table-art').count(), 1, 'Skip unconfigured rows, missing art and plain tables')
+  assert.equal(await tables.locator('.cg-no-art').count(), 0)
+  const cells = table => table.locator('tbody td').evaluateAll(nodes => nodes.map(el => el.innerText.trim()))
+  assert.deepEqual(await cells(tables.first()), await cells(tables.last()), 'Preserve table text with or without art')
+  const layout = await tables.evaluateAll(nodes => nodes.map(table => ({
+    display: getComputedStyle(table).display,
+    row: getComputedStyle(table.tBodies[0].rows[0]).display,
+    fits: table.parentElement.scrollWidth <= table.parentElement.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+  })))
+  for (const item of layout) {
+    assert.equal(item.display, mobile ? 'block' : 'table')
+    assert.equal(item.row, mobile ? 'block' : 'table-row')
+    assert.ok(item.fits, 'Table exceeds the reading column at ' + width + 'px')
+  }
+  if (mobile) {
+    const hits = art.locator('.cg-mention')
+    assert.deepEqual(await hits.evaluateAll(nodes => nodes.map(el => Number(el.dataset.cardId))), [201, 202, 203, 204, 205])
+    assert.ok(await hits.evaluateAll(nodes => nodes.every(el => {
+      const svg = el.querySelector('svg.cg-print')
+      const box = svg.getBoundingClientRect()
+      const cell = el.closest('td').getBoundingClientRect()
+      return box.width > 0 && Math.abs(box.height - box.width * 76 / 52) < 1 &&
+        box.left >= cell.left - .5 && box.right <= cell.right + .5 &&
+        document.getElementById(svg.querySelector('use').getAttribute('href').slice(1))
+    })), 'Show complete card prints within the first cell at ' + width + 'px')
+    await hits.first().tap()
+    await page.locator('#cg-card-viewer[open]').waitFor()
+    assert.equal(await page.locator('#cg-card-title').textContent(), 'Piece 0-0')
+  } else {
+    assert.equal(await art.evaluate(el => getComputedStyle(el).display), 'none')
+    assert.equal(await tables.locator('.cg-print:visible').count(), 0)
+  }
+  await page.close()
+}
+
 async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -373,6 +420,7 @@ async function main() {
       await checkFittedOverview(page)
       await page.close()
     }
+    for (const width of [320, 390, 799, 800, 1440]) await checkTableArt(browser, width)
   } finally {
     await browser.close()
   }

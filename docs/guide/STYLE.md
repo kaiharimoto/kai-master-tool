@@ -89,6 +89,9 @@ captions and body text after editing so every unambiguous mention still leads to
 
 ## 2. Figures, tables and equations
 
+- **Illustrate a specific pair or odds row** with `mobileCards` when seeing the cards together helps identify
+  the hand. Keep the row understandable without pictures. Leave generic totals and rows without verified card
+  names unillustrated. Never substitute a different card for missing artwork.
 - **Refer to a figure by its reference**, `[[#ref]]`, which the book numbers when it is drawn ("Figure 3.2"). Never "the
   chart below" or "as you can see": the page may break between them, and the slides put them on different screens.
 - **A caption says what to read in the figure**, not what the figure is. "The bars fall fastest between one copy and two:

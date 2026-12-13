@@ -102,6 +102,24 @@ class GuideBrowserTest {
         val tab = "class=\"cg-fit-tab\""
         assertTrue(tab in grouped && "Builder 0" in grouped && tab !in overview)
         File("build/guide-browser/grouped.html").writeText(grouped)
+        // Reuse the same rows in an ordinary table to catch art leaking between blocks.
+        val plain = Block.Table(
+            header = listOf("Opening", "Odds", "Use"),
+            rows = listOf(
+                listOf("Starter & payoff", "27%", "Set a trap."),
+                listOf("Starter", "36%", "Keep a follow-up."),
+                listOf("Alternative", "12%", "Check the count."),
+            ),
+        )
+        val missingArt = side.last()
+        val illustrated = plain.copy(mobileCards = mapOf(
+            "Starter & payoff" to main.take(5),
+            "Alternative" to listOf(missingArt),
+        ))
+        val odds = GuideHomePage.render(book.copy(chapters = listOf(chapter("Math", "Opening odds", illustrated, plain))),
+            mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            main, art = { if (it == missingArt) null else pictures[blue] }, side = side, card = catalog::get)
+        File("build/guide-browser/odds.html").writeText(odds)
         val fixed = BookHtml.render(book.withIds(), mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
             cardJs = GuideHomePage.bytes("cards.js").decodeToString(), cardCss = GuideHomePage.bytes("cards.css").decodeToString())

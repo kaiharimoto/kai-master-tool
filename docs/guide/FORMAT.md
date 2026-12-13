@@ -217,6 +217,13 @@ and a board row are cards in play: printed; a role card or a callout's card: art
 
 - **Tables**: the header as labels, rows on lines of 24, columns on grid columns, numbers right-aligned; no rules (the
   heavy rule and hairlines go). A row too wide for the phone still stacks, its words at column 2.
+  In a `table` with three or more columns, optional `mobileCards` fills spare space beside selected phone rows.
+  Each key matches the first cell's text exactly. Each value lists one to five printed card names in display order,
+  without `[[ ]]`. For a row beginning with `Both magicians`, the field would be
+  `"mobileCards":{"Both magicians":["Dark Magician","Dark Magician Girl"]}`.
+  In an interactive five-card row, put the shared card first. On phones it appears at full height beside
+  the four alternatives. A tap opens the card viewer. The extra prints do not add duplicate references.
+  Update the key when editing the row label. Unmapped rows, two-column tables and desktop layouts stay unchanged.
 - **Slides that are not a line**: words in columns 1–6, a lesson's or matchup's art (c) in columns 7–10.
 - **The reader's controls** (Show the answer, a tick, five or six cards, notes): words in 12 Medium, no boxes.
 - **The deck list** (the cells, kai, 4 Dec — §1): each role a label at **column 1** (as "The field" names its rows) with its

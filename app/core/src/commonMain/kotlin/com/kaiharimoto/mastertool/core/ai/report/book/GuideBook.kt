@@ -331,8 +331,20 @@ sealed interface Block {
 
     @Serializable
     @SerialName("table")
-    data class Table(val header: List<String>, val rows: List<List<String>>, override val id: String = "") : Block {
+    data class Table(
+        val header: List<String>, val rows: List<List<String>>, override val id: String = "",
+        /** Optional phone illustrations follow the first cell if the table is reordered. */
+        val mobileCards: Map<String, List<String>> = emptyMap(),
+    ) : Block {
         override fun withId(id: String) = copy(id = id)
+        fun cardsFor(row: List<String>): List<String> {
+            val label = row.firstOrNull()?.takeIf { it.isNotBlank() } ?: return emptyList()
+            return mobileCards[label].orEmpty().asSequence().map { it.trim() }
+                .filter { it.isNotBlank() }.distinct().take(5).toList()
+        }
+
+        override fun cards(): List<String> = if (mobileCards.isEmpty() ||
+            (header.size < 3 && rows.none { it.size >= 3 })) emptyList() else rows.flatMap(::cardsFor).distinct()
     }
 
     /** Cards as museum labels: the card, its copies, what it is for. */

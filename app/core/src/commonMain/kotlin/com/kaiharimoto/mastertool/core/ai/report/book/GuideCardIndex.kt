@@ -110,7 +110,7 @@ class GuideCardIndex private constructor(
     }
 
     companion object {
-        private val hidden = setOf("id", "type", "kind", "ref", "of", "compute", "role", "checked", "desk", "phone")
+        private val hidden = setOf("id", "type", "kind", "ref", "of", "compute", "role", "checked", "desk", "phone", "mobileCards")
 
         fun build(book: GuideBook, resolve: (String) -> Int?) = build(book, emptyList(), resolve)
 

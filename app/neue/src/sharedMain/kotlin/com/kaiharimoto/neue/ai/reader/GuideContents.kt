@@ -86,7 +86,8 @@ private fun GuideBook.Section.searchText(deckWords: (Block.Cells) -> List<String
         value.steps.forEach { words(it.action, it.phase, it.ifStopped) }
     }
     for (b in blocks) {
-        if (b !is Block.Cells) addAll(b.cards())
+        // Phone-only illustrations repeat the table's text and must not change desktop search excerpts.
+        if (b !is Block.Cells && b !is Block.Table) addAll(b.cards())
         when (b) {
             is Block.Text -> words(b.label, b.text)
             is Block.Lesson -> words(b.label, b.maxim, b.number)
