@@ -52,6 +52,35 @@ A ZIP can include the following files.
 
 The frame runs with scripts in an isolated origin. It has no app bridge or access to the host DOM. Supply dependencies locally. Packs are limited to 24 MiB compressed, 40 MiB expanded and 128 entries. Use a separate folder for material intended to travel with the design.
 
+## Full-screen effects
+
+The interactive HTML preview, export and published guide support an optional `viewport/index.html` in the same ZIP. The native reader continues to show the poster. Keep all effect assets under `viewport/` with paths relative to that folder. This entry runs in its own transparent sandbox above the page. Ordinary effects let taps and scrolling reach the guide.
+
+In the cover's `index.html`, send a tap from the artwork button. Use a fraction of the artwork width for the horizontal position. Keep drag gestures separate.
+
+```js
+button.addEventListener("click", event => {
+  const x = event.detail ? event.clientX / innerWidth : 0.5
+  parent.postMessage({ type: "guide-tap", x }, "*")
+})
+```
+
+In `viewport/index.html`, expose the two handlers and signal readiness when the textures are loaded. This example assumes that `play` and `stop` belong to the artwork.
+
+```js
+window.GuideMotion = {
+  tap(x) { play(x, GuideFX.getCount() + 1) },
+  close() { stop(); GuideFX.modal(false); GuideFX.idle() }
+}
+GuideFX.ready()
+```
+
+The page passes `x` in viewport pixels. It keeps the tap count in the current browser when storage is available. `GuideFX.getCount()` returns the count before the current tap. Use `GuideFX.asset(name)` for packaged URLs. Call `GuideFX.idle()` when all animations have finished, including any overlapping ones.
+
+For a brief takeover, call `GuideFX.modal(true)` immediately on a tap and `GuideFX.modal(false)` when done. The reader owns the close button, Escape, focus and a 16-second timeout. Repeated taps still reach the effect. Supply a reduced-motion alternative and handle early close.
+
+On compatible touch devices the illustration can listen for messages from `parent` of type `guide-tilt`. The reader handles permission and sends normalized `x` and `y` offsets between −1 and 1 while the artwork is visible. Include a drag fallback.
+
 ## A photo and links beside a paragraph
 
 The connector can attach an optional photo and a row of links to a `text` block. Keep the paragraph’s existing ID when editing it.
