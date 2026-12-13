@@ -99,7 +99,8 @@ class GuideBrowserTest {
         val grouped = GuideHomePage.render(deckBook, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             main, art = { if (it == side.last()) null else pictures[blue] },
             extra = extra, side = side, card = catalog::get, fit = fit)
-        assertTrue("cg-fit-tab" in grouped && "Builder 0" in grouped && "cg-fit-tab" !in overview)
+        val tab = "class=\"cg-fit-tab\""
+        assertTrue(tab in grouped && "Builder 0" in grouped && tab !in overview)
         File("build/guide-browser/grouped.html").writeText(grouped)
         val fixed = BookHtml.render(book.withIds(), mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
