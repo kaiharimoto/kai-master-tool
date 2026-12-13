@@ -56,8 +56,18 @@ class RestSettleTest {
     }
 
     @Test
+    fun fastRendersAllowTheFaceToFinishItsWallClockTransition() = runTest {
+        val s = Scene(framesLeft = -1, repaintMs = 1L)
+        val moving = { s.wall < 3_000_000_000L }
+        val settled = RestSettle.settle({ s.wall }, moving, s::frame, { s.idle() })
+        assertFalse(settled.bounded)
+        assertTrue(settled.frames in 1 until RestSettle.MAX_FRAMES)
+        assertEquals(0, RestSettle.count({ s.wall }, moving, s::frame, { s.idle() }, 3_000_000_000L))
+    }
+
+    @Test
     fun whatNeverEndsStillFails() = runTest {
-        for (repaint in listOf(16L, 300L)) {
+        for (repaint in listOf(1L, 16L, 300L)) {
             val (settled, window) = measure(Scene(framesLeft = -1, repaintMs = repaint))
             assertTrue(settled.bounded, "the settle stops at its bound")
             assertEquals(RestSettle.MAX_FRAMES, settled.frames)

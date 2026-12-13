@@ -18,6 +18,11 @@ object RestSettle {
     /** The wall time without a frame asked for that ends a settle. */
     const val QUIET_NANOS = 1_000_000_000L
 
+    // The face also uses a wall clock. On a fast renderer 600 simulated frames can elapse
+    // before its three-second transition finishes. Give that clock time during warm-up
+    // only. The measurement below still draws every request without pacing.
+    private const val SETTLE_FRAME_NANOS = 6_000_000L
+
     /** A settle: the frames it drew, and whether it stopped at [MAX_FRAMES] with the scene still asking. */
     data class Settled(val frames: Int, val bounded: Boolean)
 
@@ -32,11 +37,13 @@ object RestSettle {
     ): Settled {
         var frames = 0
         var quietSince = nanos()
+        val started = quietSince
         while (nanos() - quietSince < quietNanos) {
             if (asks()) {
                 if (frames >= maxFrames) return Settled(frames, bounded = true)
                 frame()
                 frames++
+                while (nanos() - started < frames * SETTLE_FRAME_NANOS) idle()
                 quietSince = nanos()
             } else {
                 idle()
