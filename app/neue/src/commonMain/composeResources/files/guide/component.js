@@ -21,7 +21,7 @@ function openArtwork(data) {
   });
 
   // This function runs only in the opaque-origin sandbox, never in the reader.
-  function mount({html,files,finish}) {
+  function mount({html,files,finish,viewport}) {
     const path = (name,from="") => {
       const root = new URL("https://guide.invalid/");
       const url = new URL(name,new URL(from,root));
@@ -44,7 +44,27 @@ function openArtwork(data) {
     }
     window.asset = asset;
     window.guideFinish = finish;
-    window.guidePreview = values => parent.postMessage({type:"guide-preview",finish:values},"*");
+    if (viewport) {
+      let count = 0;
+      const send = (type,active) => parent.postMessage({type,active},"*");
+      window.GuideFX = {
+        asset, getCount: () => count,
+        ready: () => send("motion-ready"),
+        idle: () => send("motion-idle"),
+        modal: active => send("motion-modal",Boolean(active))
+      };
+      window.addEventListener("message", event => {
+        if (event.source !== parent) return;
+        const message = event.data;
+        if (message?.type === "motion-close") window.GuideMotion?.close();
+        if (message?.type === "motion-play") {
+          count = message.count - 1;
+          window.GuideMotion?.tap(message.x);
+        }
+      });
+    } else {
+      window.guidePreview = values => parent.postMessage({type:"guide-preview",finish:values},"*");
+    }
     const doc = new DOMParser().parseFromString(html,"text/html");
     for (const el of doc.querySelectorAll("[src],[poster],link[href]")) {
       for (const attr of ["src","poster","href"]) {
@@ -58,8 +78,225 @@ function openArtwork(data) {
     // Keep the loader's globals alive while the parser runs the package's original script order.
     document.write('<style>html,body{height:100%;margin:0}</style>'+doc.head.innerHTML+doc.body.outerHTML);
   }
-  const raw = JSON.stringify({html:data.html,files:data.files,finish}).replace(/</g,"\\u003c");
-  frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">' +
-    '<script>(' + mount.toString() + ')(' + raw + ')<\/script>';
+  function open(target,content) {
+    const raw = JSON.stringify(content).replace(/</g,"\\u003c");
+    target.srcdoc = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<meta http-equiv="Content-Security-Policy" content="frame-src \'none\'; object-src \'none\'; form-action \'none\'; base-uri \'none\'">' +
+      '<script>(' + mount.toString() + ')(' + raw + ')<\/script>';
+  }
+
+  // Only packs with an explicit viewport entry point need a second sandbox.
+  // Partition the payload before mounting so large media never enters the illustration.
+  const entry = data.files["viewport/index.html"];
+  if (!data.tuner && entry?.startsWith("data:text/html;base64,")) {
+    const files = Object.create(null);
+    for (const name of Object.keys(data.files)) {
+      if (!name.startsWith("viewport/")) continue;
+      files[name.slice(9)] = data.files[name];
+      delete data.files[name];
+    }
+    const html = new TextDecoder().decode(Uint8Array.from(atob(entry.split(",")[1]), c=>c.charCodeAt(0)));
+    delete files["index.html"];
+    installViewport({html,files,finish,viewport:true});
+  }
+  open(frame,{html:data.html,files:data.files,finish});
+
+  function installViewport(content) {
+    const layer = document.createElement("iframe");
+    layer.id = "guide-viewport";
+    layer.setAttribute("sandbox","allow-scripts");
+    layer.setAttribute("aria-hidden","true");
+    layer.referrerPolicy = "no-referrer";
+    layer.tabIndex = -1;
+    layer.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;display:block;pointer-events:none;background:transparent;z-index:2147483645;opacity:0";
+    const cover = document.getElementById("cover");
+    const storageKey = "guide-drops-v1";
+    let count = 0, ready = false, visible = true, modal = null, focus = null;
+    let timeout, expiry = 0, pending = [];
+    const send = message => layer.contentWindow?.postMessage(message,"*");
+    function prepare() {
+      if (layer.isConnected || !visible || document.hidden) return;
+      document.body.append(layer);
+      open(layer,content);
+    }
+    // Decode after the portrait has painted so the first quick taps keep their rhythm.
+    frame.addEventListener("load", () => {
+      if (navigator.connection?.saveData || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      if (window.requestIdleCallback) requestIdleCallback(prepare,{timeout:1600});
+      else setTimeout(prepare,700);
+    },{once:true});
+    function tap(x) {
+      try {
+        const saved = Number(localStorage.getItem(storageKey));
+        if (Number.isSafeInteger(saved) && saved > count) count = saved;
+      } catch {}
+      count = count >= Number.MAX_SAFE_INTEGER ? 1 : count + 1;
+      try { localStorage.setItem(storageKey,String(count)); } catch {}
+      const message = {type:"motion-play",count,x};
+      prepare();
+      if (ready) play(message);
+      else if (pending.length < 256) pending.push(message);
+    }
+    function play(message) {
+      layer.style.opacity = "1";
+      if (!modal) {
+        expiry = performance.now() + 1500;
+        clearTimeout(timeout);
+        timeout = setTimeout(close,10000);
+      }
+      send(message);
+    }
+    function close() {
+      clearTimeout(timeout);
+      expiry = 0;
+      pending = [];
+      send({type:"motion-close"});
+      hideModal();
+      layer.style.opacity = "0";
+    }
+    function hideModal() {
+      if (!modal) return;
+      modal.remove();
+      modal = null;
+      if (cover) cover.inert = false;
+      focus?.focus({preventScroll:true});
+      focus = null;
+    }
+    // The pack can draw, but never receives page clicks or supplies the close control.
+    function showModal() {
+      if (modal || document.hidden || performance.now() > expiry || document.querySelector("dialog[open]")) return;
+      expiry = 0;
+      clearTimeout(timeout);
+      timeout = setTimeout(close,16000);
+      focus = document.activeElement;
+      if (cover) cover.inert = true;
+      modal = document.createElement("div");
+      modal.setAttribute("role","dialog");
+      modal.setAttribute("aria-modal","true");
+      modal.setAttribute("aria-label","Guide animation · " + count);
+      modal.style.cssText = "position:fixed;inset:0;z-index:2147483646;touch-action:none;overscroll-behavior:contain";
+      const skip = document.createElement("button");
+      skip.id = "guide-viewport-close";
+      skip.type = "button";
+      skip.setAttribute("aria-label","Close animation");
+      skip.textContent = "×";
+      skip.style.cssText = "position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:#ffefc8;background:#120a23cc;border:1px solid #ffedb350;font-size:24px;text-decoration:none";
+      skip.onclick = close;
+      modal.onkeydown = e => {
+        if (e.key === "Escape") close();
+        if (e.key === "Tab" || e.key === "Escape") e.preventDefault();
+      };
+      modal.onwheel = e => e.preventDefault();
+      modal.onclick = e => {
+        if (e.isTrusted && e.target === modal && e.button === 0) tap(e.clientX);
+      };
+      modal.append(skip);
+      document.body.append(modal);
+      skip.focus({preventScroll:true});
+    }
+    window.addEventListener("message", event => {
+      const m = event.data;
+      if (event.source === frame.contentWindow && m?.type === "guide-tap") {
+        if (modal || !visible || document.hidden || !Number.isFinite(m.x) || m.x < 0 || m.x > 1 ||
+            navigator.userActivation?.isActive === false || document.querySelector("dialog[open]")) return;
+        const rect = frame.getBoundingClientRect();
+        tap(rect.left + rect.width * m.x);
+      } else if (layer.isConnected && event.source === layer.contentWindow) {
+        if (m?.type === "motion-ready" && !ready) {
+          ready = true;
+          pending.splice(0).forEach(play);
+        } else if (m?.type === "motion-modal") {
+          if (m.active === true) showModal();
+          else hideModal();
+        } else if (m?.type === "motion-idle" && !modal) {
+          layer.style.opacity = "0";
+        }
+      }
+    });
+    window.addEventListener("pagehide",close);
+    document.addEventListener("visibilitychange",() => { if (document.hidden) close(); });
+    const watch = motionTilt(frame);
+    if ("IntersectionObserver" in window) new IntersectionObserver(([item]) => {
+      visible = item.isIntersecting;
+      watch(visible);
+    }).observe(frame);
+    else watch(true);
+  }
+
+  // Only normalized offsets cross the sandbox boundary. Ignore orientation
+  // while the illustration is offscreen or the reader prefers reduced motion.
+  function motionTilt(art) {
+    const sensor = window.DeviceOrientationEvent;
+    if (!window.isSecureContext || !sensor || !matchMedia("(any-pointer: coarse)").matches) return () => {};
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const rad = Math.PI/180;
+    const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+    let visible = false, permitted = typeof sensor.requestPermission !== "function";
+    let base, previousAngle, previousTime, button, denied = false, x = 0, y = 0;
+    const send = () => art.contentWindow?.postMessage({type:"guide-tilt",x,y},"*");
+    function move(e) {
+      if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+      const angle = (screen.orientation?.angle ?? window.orientation ?? 0)*rad;
+      const a = (e.alpha || 0)*rad, b = e.beta*rad, g = e.gamma*rad;
+      const ca=Math.cos(a), sa=Math.sin(a), cb=Math.cos(b), sb=Math.sin(b), cg=Math.cos(g), sg=Math.sin(g);
+      const normal = [ca*sg+sa*sb*cg, sa*sg-ca*sb*cg, cb*cg];
+      if (!base || previousAngle !== angle) {
+        base = {normal, right:[ca*cg-sa*sb*sg,sa*cg+ca*sb*sg,-cb*sg], up:[-sa*cb,ca*cb,sb]};
+        previousAngle = angle;
+        previousTime = performance.now();
+        x = y = 0;
+        send();
+        return;
+      }
+      const z = dot(normal,base.normal);
+      const dx = Math.atan2(dot(normal,base.right),z)/rad, dy = -Math.atan2(dot(normal,base.up),z)/rad;
+      const now = performance.now(), alpha = 1-Math.exp(-Math.min(165,now-previousTime)/36.25);
+      previousTime = now;
+      function ease(degrees, prior) {
+        const target = Math.sign(degrees)*Math.min(1,Math.max(0,Math.abs(degrees)-.38)/18);
+        return prior+(target-prior)*alpha;
+      }
+      const nextX = ease(dx*Math.cos(angle)+dy*Math.sin(angle),x);
+      const nextY = ease(dy*Math.cos(angle)-dx*Math.sin(angle),y);
+      if (Math.abs(x-nextX)+Math.abs(y-nextY) < .004) return;
+      x = nextX; y = nextY;
+      send();
+    }
+    function watch() {
+      window.removeEventListener("deviceorientation",move);
+      base = null;
+      x = y = 0;
+      send();
+      const active = visible && !document.hidden && !motion.matches;
+      if (active && permitted) window.addEventListener("deviceorientation",move,{passive:true});
+      if (button) button.hidden = !active || permitted || denied;
+    }
+    if (!permitted) {
+      const head = document.querySelector(".running-head");
+      button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Enable tilt";
+      button.hidden = true;
+      button.style.cssText = "position:absolute;right:6em;top:50%;transform:translateY(-50%);min-height:44px;font-size:12px;padding:0 6px";
+      head.append(button);
+      button.onclick = async () => {
+        try { permitted = (await sensor.requestPermission()) === "granted"; } catch {}
+        denied = !permitted;
+        watch();
+      };
+      if (navigator.permissions?.query) {
+        Promise.all(["gyroscope","accelerometer"].map(name =>
+          Promise.resolve().then(()=>navigator.permissions.query({name})).then(p=>p.state,()=>"unknown")
+        )).then(states=>{
+          if (states.every(s=>s==="granted")) permitted = true;
+          if (states.includes("denied")) denied = true;
+          watch();
+        });
+      }
+    }
+    motion.addEventListener?.("change",watch);
+    document.addEventListener("visibilitychange",watch);
+    art.addEventListener("load",watch);
+    return next => { visible = next; watch(); };
+  }
 }
