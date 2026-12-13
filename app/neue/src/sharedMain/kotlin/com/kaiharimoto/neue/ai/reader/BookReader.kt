@@ -428,6 +428,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
 
         val hasPages = book != null && book.chapters.isNotEmpty()
         val compact = maxWidth < 620.dp
+        val publishInBar = hasPages && !compact
         val short = maxWidth < 410.dp
         val showProgress = maxWidth >= 350.dp
         val style = {
@@ -446,6 +447,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
             editing = false
             h.neue.suggesting = !h.neue.suggesting
         }
+        // The site dialog confirms the destination before anything is published.
+        val publish = { more = false; h.site.asking = deckId }
         val update = { more = false; reviewing = true }
         val behind = if (previewing) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
         Column(Modifier.fillMaxSize().then(behind)) {
@@ -470,6 +473,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                     if (!suggesting && (!short || authoring)) Action(if (authoring) "Done" else "Edit", editMode,
                         toggled = authoring, caption = if (authoring) "Finish editing" else "Edit the guide")
                     if (!authoring && !compact) Action(if (suggesting) "Suggesting" else "Suggest", suggestMode, toggled = suggesting)
+                    if (publishInBar) Action("Publish", publish, opens = true)
                     if (!short || !authoring) Action(updateLabel, update)
                 }
                 Action(if (short && authoring && stale && !dismissed) "More (!)" else "More", { more = true }, opens = true)
@@ -674,9 +678,10 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                             { more = false; editingHome = book.home }, { more = false; editingTagline = book.keyTagline })
                     }
                     Column {
-                        Label("Export and publish", quiet = true)
+                        Label(if (publishInBar) "Export" else "Export and publish", quiet = true)
                         FlowRow(Modifier.fillMaxWidth()) {
-                            Exports(h, deckId, book, deck, scope) { more = false }
+                            Exports(h, deckId, book, deck, scope)
+                            if (!publishInBar) Action("Publish", publish, opens = true)
                         }
                     }
                 }
@@ -1318,7 +1323,7 @@ private fun Orphans(marks: List<BookNotes.Mark>, remove: (String) -> Unit) {
 }
 
 @Composable
-private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, scope: kotlinx.coroutines.CoroutineScope, close: () -> Unit) {
+private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<String>?, scope: kotlinx.coroutines.CoroutineScope) {
     var making by remember { mutableStateOf(false) }
     fun make(what: suspend () -> Unit) {
         making = true
@@ -1335,8 +1340,6 @@ private fun Exports(h: NeueHolders, deckId: String, book: GuideBook, deck: List<
     Action("Slides", { make { AiDocs.deliverBookSlides(h, deckId, book, deck) } }, enabled = !making, reason = "A file is being made")
     Action("HTML", { make { AiDocs.deliverBookHtml(h, deckId, book, deck) } }, enabled = !making, reason = "A file is being made")
     Action("JSON", { scope.launch { AiDocs.deliverBookJson(h, book) } })
-    // The person's own site (§4φ): only ever opens the dialog that asks; the page goes up on its yes.
-    Action(if (h.site.state.deck == deckId) "Update site" else "Publish", { close(); h.site.asking = deckId }, opens = true)
 }
 
 @Composable
