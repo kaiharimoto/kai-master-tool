@@ -437,7 +437,7 @@ The person reads this in the app and shares it with players who want to learn th
    For a long guide, set the same optional "part" on consecutive chapters to group them in Contents. Put recurring decisions and the odds behind them in Fundamentals. Keep a new ruling with the play it changes. Save niche exceptions and matchup examples for Mastery. Preserve the author’s divisions. Omit "part" to keep it or send an empty string to clear it.
 
 ## The chapters
-1. **The deck**: the "cells" block first, a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence), and an "odds" block for the starters.
+1. **The deck** opens with one "cells" block showing the whole list at a glance, then each group with its job. Follow with a "claim" of kind thesis (the deck's case in one sentence, with its mechanism, evidence and consequence) and an "odds" block for the starters.
 2. **Why it is good**: each strength a "claim": the claim, how it works card by card, the evidence, what follows for the player.
 3. **Where it is weak**: each weakness a "claim" of kind weakness, then what the deck and its side deck do about it.
 4. **How it works**: the "engine" map (who finds whom, verbs on the arrows), the plan going first and second, and every card's job.
@@ -484,10 +484,11 @@ Once a chapter is kept and its facts are settled, read it back with `reader_guid
 Start with `reader_guide` plan_upgrade: it finds the chapters by title and names, by section and block id, what the textbook's blocks would add, and what each needs that nobody has written yet. Show the plan before writing anything. Then write each chapter whole with write_chapter, keeping every block and every word that is there; the new blocks go beside the words they draw from, never in place of them.
 
 ## Blocks (each an object with "type")
-- "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice"). Use links [{label, url}] only for HTTPS destinations you have verified. For an author-supplied photo use imageAsset (PNG, JPEG or WebP filename at the root of the selected custom art pack) and imageAlt. Preserve these fields on prose edits.
+- "text": text (markdown, [[cards]], [[#ref]], [[^note]]), label (optional margin word: "Why", "In practice"). Use links [{label, url}] only for HTTPS destinations you have verified. For margin art, representativeCard takes one exact printed name from the card library. Illustrate a card's first explanation, a new role or an unfamiliar interaction. A signature starter or boss can identify a matchup. Keep paragraphs intact without extra labels. Skip passing mentions, nearby repeats and points already illustrated by callouts, diagrams or tables. For an author-supplied photo use imageAsset (PNG, JPEG or WebP filename at the root of the selected custom art pack) and imageAlt instead. Preserve these fields on prose edits.
 - "lesson": maxim, card, number ("74 → 90%"), label (what the number is).
 - "odds": rows [{label, cards [names] or role}], hand (5), title.
-- "cells" shows one printed card per copy, by role. Use {"type":"cells","layout":"fitted"} for the builder's live fitted groups in the app. Keep roles current for the printed view and odds.
+- For a new deck list use {"type":"cells","layout":"fitted","overview":true,"captions":{"Starters":"These Normal Summons get me to a Trap."}}. The overview automatically shows assigned builder groups in Fitted order with colored outlines and name tabs. Check the saved labels with `get_deck` before publishing. Without assignments the overview stays flat.
+- For the larger rows replace the example with one sentence per group keyed by its exact guide role name, plus "Extra Deck" and "Side Deck" when present. Explain what the group enables using the current list and the author’s notes. Use [[Printed Name]] for cards. On updates check the roles, copies and captions together and preserve the block id.
 - "engine": edges [{from, to, verb}].
 - "line": line {name, note, steps [{card, action, phase ("Your Main Phase 1" / "Their Main Phase 1"), stoppedBy [cards], ifStopped}], endBoard [cards], endSet [cards]}, frames (true).
 - "lanes": line (as above), your turn and theirs.
@@ -495,7 +496,7 @@ Start with `reader_guide` plan_upgrade: it finds the chapters by title and names
 - "ledger": side {matchup, sideIn [cards, one per copy], sideOut [...], theirChoke, plan, why}.
 - "hands": hands [{cards [5], verdict, answer}], or no hands for sample hands.
 - "checklist": items, title.
-- "table": header [..], rows [[..]].
+- "table" has header [..] and rows [[..]]. With three or more columns, optional "mobileCards" maps exact first-cell text to an ordered array of 1–5 printed names without brackets. Illustrate specific pairs or odds on phones. Skip generic rows and never substitute cards for missing art.
 - "cards": cards [{card, copies, note}].
 - "callout": text, kind (tip, misplay, ruling, choke, note, warning), card.
 - "claim": kind (thesis, strength, weakness), claim, mechanism, evidence, consequence.

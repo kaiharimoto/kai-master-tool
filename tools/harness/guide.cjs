@@ -289,6 +289,145 @@ async function check(browser, width, height) {
   console.log('Guide at ' + width + 'px passed labels, pixels, fallback, layout, navigation and card indexes')
 }
 
+async function checkDeck(page) {
+  const deck = page.locator('.cg-deck-overview').first()
+  await deck.waitFor()
+  const result = await deck.evaluate(el => {
+    const root = el.parentElement
+    const cards = node => [...node.querySelectorAll('.cg-strip > .cg-mention')].map(c => c.dataset.cardId)
+    const rows = [...root.querySelectorAll('.cg-deck-row')]
+    const touching = [...root.querySelectorAll('.cg-strip')].every(strip => {
+      const positions = [...strip.querySelectorAll('.cg-print,.cg-no-art')].map(card => card.getBoundingClientRect())
+      return positions.every((box, i) => {
+        if (box.width < 1 || box.height < 1 || Math.abs(box.height - box.width * 76 / 52) > 0.5) return false
+        if (i === 0) return true
+        const last = positions[i - 1]
+        return Math.abs(last.top - box.top) < 0.5
+          ? Math.abs(last.right - box.left) < 0.5 : Math.abs(last.bottom - box.top) < 0.5
+      })
+    })
+    return {
+      first: root.firstElementChild === el, zones: [...el.children].map(b => cards(b).length),
+      groupSizes: rows.map(r => cards(r).length), touching,
+      sameCards: JSON.stringify(cards(el).sort()) === JSON.stringify(rows.flatMap(cards).sort()),
+      captions: rows.every(r => r.lastElementChild.matches('p.cg-deck-caption') && r.lastElementChild.innerText.trim()),
+      fits: el.getBoundingClientRect().height < innerHeight && document.documentElement.scrollWidth <= innerWidth,
+    }
+  })
+  assert.deepEqual(result.zones, [40, 15, 15])
+  assert.deepEqual(result.groupSizes, [12, 12, 8, 8, 15, 15])
+  for (const key of ['first', 'touching', 'sameCards', 'captions', 'fits']) assert.ok(result[key], key)
+  const first = deck.locator('.cg-mention').first()
+  const id = await first.getAttribute('data-card-id')
+  const actual = await page.locator('.cg-mention[data-card-id="' + id + '"]:not(.cg-deck-overview *)').count()
+  await first.click()
+  await page.locator('#cg-card-viewer[open]').waitFor()
+  assert.equal(await page.locator('#cg-card-viewer .cg-references a').count(), actual, 'Overview must not duplicate the index')
+  await page.locator('#cg-card-close').click()
+  await page.locator('#cg-card-viewer[open]').waitFor({ state: 'detached' })
+}
+
+async function checkFittedOverview(page) {
+  const main = page.locator('.cg-deck-overview > div').first()
+  assert.deepEqual((await main.locator('.cg-fit-tab').allInnerTexts()).sort(), ['Builder 0', 'Builder 1', 'Builder 2', 'Builder 3'])
+  assert.equal(await page.locator('.cg-fit-zone').count(), 2, 'Main and Side have assignments, Extra does not')
+  const tab = main.locator('.cg-fit-tab[title="Builder 0"] span')
+  assert.equal(await tab.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(29, 95, 191)')
+  const geometry = await main.evaluate(zone => {
+    const boxes = [...zone.querySelectorAll('.cg-fit-cell')].map(el => {
+      const rect = el.getBoundingClientRect()
+      const print = el.querySelector('.cg-print').getBoundingClientRect()
+      return { rect, print, id: Number(el.querySelector('.cg-mention').dataset.cardId) }
+    })
+    const tabs = [...zone.querySelectorAll('.cg-fit-tab')].map(el => el.getBoundingClientRect())
+    const overlaps = (a,b) => Math.min(a.right,b.right) - Math.max(a.left,b.left) > .5 &&
+      Math.min(a.bottom,b.bottom) - Math.max(a.top,b.top) > .5
+    return {
+      size: boxes.length, firstSet: boxes.filter(c => c.id <= 212).map(c => c.id),
+      fit: boxes.every(({rect,print}, i) => Math.abs(print.width - rect.width) < .5 &&
+        Math.abs(print.height - rect.height) < .5 && !tabs.some(t => overlaps(t,print)) &&
+        boxes.every((b,j) => i === j || !overlaps(print,b.print))),
+    }
+  })
+  assert.equal(geometry.size, 40)
+  assert.ok(geometry.fit, 'No label or print may cover another card')
+  assert.deepEqual(geometry.firstSet, Array.from({length:12}, (_,i) => 212-i), 'Keep the builder’s fitted copy order')
+}
+
+async function checkTableArt(browser, width) {
+  const mobile = width < 800
+  const page = await browser.newPage({
+    viewport: { width, height: 844 }, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce', offline: true,
+  })
+  page.setDefaultTimeout(10000)
+  await page.goto(new URL('odds.html', guide).href)
+  await page.evaluate(() => document.fonts.ready)
+  const prints = page.locator('#chapter-2 .cg-representative .cg-mention')
+  assert.equal(await prints.count(), 2, 'No placeholder when representative art is unavailable')
+  const feature = prints.first()
+  const prose = page.locator('#chapter-2 p .cg-mention[data-card-id="201"]')
+  assert.deepEqual(await prose.allTextContents(), ['Piece 0-0', 'First piece', 'Piece 0-0'])
+  assert.deepEqual(await page.locator('#chapter-2 p .cg-inline').evaluateAll(nodes => nodes.map(el =>
+    el.getBoundingClientRect().width > 0)), [false, true, true], 'Hide only the thumbnail matching the print in its own block')
+  const destinations = await prose.evaluateAll(nodes => nodes.map(el => '#' + el.id))
+  destinations.splice(2, 0, '#' + await prints.last().getAttribute('id'))
+  async function checkMap() {
+    await page.locator('#cg-card-viewer[open]').waitFor()
+    assert.equal(await page.locator('#cg-card-title').textContent(), 'Piece 0-0')
+    assert.deepEqual(await page.locator('#cg-card-viewer .cg-references a').evaluateAll(nodes => nodes.map(a => a.hash)),
+      destinations, 'Keep each printed name, alias and independent print, without linking twice to the illustrated paragraph')
+  }
+  assert.ok(await feature.evaluate(el => {
+    const box = el.querySelector('svg.cg-print').getBoundingClientRect()
+    const block = el.closest('.cg-block').getBoundingClientRect()
+    return box.width > 44 && Math.abs(box.height - box.width * 76 / 52) < 1 &&
+      box.right <= block.right + .5 && box.bottom <= block.bottom + .5
+  }), 'A complete signature print fits beside its introduction at ' + width + 'px')
+  for (const target of [feature, prose.first()]) {
+    if (mobile) await target.tap()
+    else await target.click()
+    await checkMap()
+    await page.locator('#cg-card-close').click()
+    await page.locator('#cg-card-viewer').waitFor({ state: 'hidden' })
+  }
+  const tables = page.locator('.cg-reader .cg-table-wrap table')
+  const art = tables.first().locator('tbody tr:first-child td:first-child .cg-table-art')
+  assert.equal(await tables.count(), 2)
+  assert.equal(await art.count(), 1)
+  assert.equal(await tables.locator('.cg-table-art').count(), 1, 'Skip unconfigured rows, missing art and plain tables')
+  assert.equal(await tables.locator('.cg-no-art').count(), 0)
+  const cells = table => table.locator('tbody td').evaluateAll(nodes => nodes.map(el => el.innerText.trim()))
+  assert.deepEqual(await cells(tables.first()), await cells(tables.last()), 'Preserve table text with or without art')
+  const layout = await tables.evaluateAll(nodes => nodes.map(table => ({
+    display: getComputedStyle(table).display,
+    row: getComputedStyle(table.tBodies[0].rows[0]).display,
+    fits: table.parentElement.scrollWidth <= table.parentElement.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+  })))
+  for (const item of layout) {
+    assert.equal(item.display, mobile ? 'block' : 'table')
+    assert.equal(item.row, mobile ? 'block' : 'table-row')
+    assert.ok(item.fits, 'Table exceeds the reading column at ' + width + 'px')
+  }
+  if (mobile) {
+    const hits = art.locator('.cg-mention')
+    assert.deepEqual(await hits.evaluateAll(nodes => nodes.map(el => Number(el.dataset.cardId))), [201, 202, 203, 204, 205])
+    assert.ok(await hits.evaluateAll(nodes => nodes.every(el => {
+      const svg = el.querySelector('svg.cg-print')
+      const box = svg.getBoundingClientRect()
+      const cell = el.closest('td').getBoundingClientRect()
+      return box.width > 0 && Math.abs(box.height - box.width * 76 / 52) < 1 &&
+        box.left >= cell.left - .5 && box.right <= cell.right + .5 &&
+        document.getElementById(svg.querySelector('use').getAttribute('href').slice(1))
+    })), 'Show complete card prints within the first cell at ' + width + 'px')
+    await hits.first().tap()
+    await checkMap()
+  } else {
+    assert.equal(await art.evaluate(el => getComputedStyle(el).display), 'none')
+    assert.equal(await tables.locator('.cg-print:visible').count(), 0)
+  }
+  await page.close()
+}
+
 async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -296,8 +435,22 @@ async function main() {
     await check(browser, 1920, 1080)
     await check(browser, 1440, 900)
     await check(browser, 390, 844)
+    for (const width of [320, 390, 1440]) {
+      const page = await browser.newPage({ viewport: { width, height: 844 } })
+      await page.goto(new URL('deck.html', guide).href)
+      await checkDeck(page)
+      assert.equal(await page.locator('.cg-deck-overview .cg-no-art').count(), 1)
+      assert.equal(await page.locator('.cg-deck-row .cg-no-art').count(), 1)
+      assert.equal(await page.locator('.cg-fit-tab').count(), 0, 'Guide roles alone must not create builder groups')
+      await page.goto(new URL('grouped.html', guide).href)
+      await checkDeck(page)
+      await checkFittedOverview(page)
+      await page.close()
+    }
+    for (const width of [320, 390, 799, 800, 1440]) await checkTableArt(browser, width)
   } finally {
     await browser.close()
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1 })
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1 })
+module.exports = { checkDeck }

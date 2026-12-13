@@ -1033,7 +1033,7 @@ object AiTools {
                 string("summary", "What it will hold, in a sentence")
                 string("id", "Keep an existing chapter's id")
             }
-            any("chapter", "write_chapter: the whole chapter, as an object. revise_prose: the chapter read to its end, only its words rewritten")
+            any("chapter", "Send the whole chapter object for write_chapter. New deck lists use one cells block with layout=fitted and overview=true, which shows assigned builder groups. Key captions by exact guide role name, Extra Deck or Side Deck. For revise_prose read to the end and rewrite only the words.")
             string("id", "read_chapter, replace_block, add_section, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
             integer("from", "read_chapter, read_home or outline for names: continue at the previous page's next_from.", min = 0)
             string("for", "outline with \"names\" reads card_aliases and archetypes as JSON. Join chunks via next_from. read_chapter with \"prose\" gives the style on the last page.")

@@ -109,12 +109,14 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardIndex
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.ai.report.book.frameStates
+import com.kaiharimoto.mastertool.core.ai.report.book.hasGuideLayout
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiDocs
@@ -194,7 +196,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
     }
     val current = if (onBuilder) h.builder.deck else saved?.entry?.deck
     // The numbers the pictures draw are worked out from that deck, never the one the book was written on.
-    val deck = remember(current, h.builder.index) { current?.main?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
+    // An empty Main Deck is still a live deck. Only a missing deck falls back to the saved guide roles.
+    val deck = remember(current, h.builder.index) { current?.main?.mapNotNull { h.builder.index.byId(it)?.name } }
     val openGuide: () -> Unit = {
         if (!launchingGuide && book != null) {
             launchingGuide = true
@@ -214,18 +217,21 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
     val side = remember(current, h.builder.index) { current?.side?.mapNotNull { h.builder.index.byId(it)?.name }?.takeIf { it.isNotEmpty() } }
     val pool = h.builder.index
     val wantsFitted = remember(book) {
-        book?.chapters?.any { ch -> ch.sections.any { s -> s.blocks.any { it is Block.Cells && it.layout == "fitted" } } } == true
+        book?.chapters?.any { ch -> ch.sections.any { s -> s.blocks.any { it.usesBuilderGrid(hasGroups = true) } } } == true
     }
     val fitted = if (wantsFitted && current != null && current.totalCards > 0) {
-        val groups = if (onBuilder) h.builder.groups else remember(saved) { DeckGroupsCodec.read(saved?.extended).groups }
+        val groups = if (onBuilder) h.builder.groups else remember(saved, pool) {
+            DeckGroupsCodec.read(saved?.extended).groups.projectedOnto(current.main + current.extra + current.side) {
+                CardIdentity.canonical(it, pool::byId)
+            }
+        }
         remember(deckId, current, groups, pool, onBuilder, h.neue.bandCache.last) {
             val shown = if (onBuilder) h.neue.bandCache.fittedFor(deckId, current.main, groups) else null
             FittedGuideDeck(current, groups, shown) { pool.byId(it)?.name }
         }
     } else null
-    val deckCards = remember(deck, extra, side) { deck.orEmpty() + extra.orEmpty() + side.orEmpty() }
-    val index = remember(book, pool, deckCards) {
-        book?.let { GuideCardIndex.build(it, deckCards) { n -> pool.byName(n)?.id?.value } }
+    val index = remember(book, pool, deck, extra, side) {
+        book?.let { GuideCardIndex.build(it, deck, extra, side) { n -> pool.byName(n)?.id?.value } }
     }
     val cards: (String) -> Card? = remember(pool, index) {
         { name ->
@@ -328,8 +334,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 extra = extra, side = side, main = deck, scroll = if (coverGrid == BookGrid.PHONE) BookFlow.Scroll.PHONE else BookFlow.Scroll.DESK) }
         }
         val orphans = remember(book, notes) { book?.let { notes.orphans(it) }.orEmpty() }
-        val rows = remember(flow, cover, fitted, orphans.isNotEmpty()) {
-            val pages = if (flow != null && cover != null) rowsOf(flow, cover, fitted) else emptyList()
+        val rows = remember(flow, cover, fitted, cards, orphans.isNotEmpty()) {
+            val pages = if (flow != null && cover != null) rowsOf(flow, cover, fitted, cards) else emptyList()
             if (orphans.isNotEmpty()) pages + Row(ORPHANS, Int.MAX_VALUE, 3, null) else pages
         }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (ai.bookPlaces[deckId] ?: 0).coerceAtMost((rows.size - 1).coerceAtLeast(0)))
@@ -618,7 +624,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                             } else {
                                 // Expand the first chapter during the fade, before it reaches the running head.
                                 val railChapter = if (chapter < 0 && list.firstVisibleItemIndex < firstChapter) 0 else chapter
-                                GuideContents(book, f.refs.hasGlossary, railChapter, place.second, jump, deckCards) { GuideSync(h, deckId, reviewCopies) }
+                                GuideContents(book, f.refs.hasGlossary, railChapter, place.second, jump, f) { GuideSync(h, deckId, reviewCopies) }
                             }
                         }
                     }
@@ -648,7 +654,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                     }
                 } else {
                     Box(Modifier.weight(1f).padding(start = 24.dp, top = 16.dp, end = 12.dp)) {
-                        GuideContents(book, flow.refs.hasGlossary, chapter, place.second, jump, deckCards) { GuideSync(h, deckId, reviewCopies) }
+                        GuideContents(book, flow.refs.hasGlossary, chapter, place.second, jump, flow) { GuideSync(h, deckId, reviewCopies) }
                     }
                 }
             }
@@ -777,9 +783,16 @@ private fun List<Row>.rowOf(id: String, prefer: ((Row) -> Boolean)? = null): Int
     return first
 }
 
+/** Legacy fitted blocks replace all their printed rows. A grouped overview replaces only its first row. */
+internal fun Block?.usesBuilderGrid(hasGroups: Boolean = false, part: Int = 0) =
+    this is Block.Cells && ((layout == "fitted" && !hasGuideLayout) || (overview && hasGroups && part == 0))
+
 /** The book as rows, spaced as the scroll spaces them (§2): whole lines from each section's start. */
-private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only: Int? = null): List<Row> = buildList {
+private fun rowsOf(
+    f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, cards: (String) -> Card?, only: Int? = null,
+): List<Row> = buildList {
     val g = cover.grid
+    val prints = ReaderTextCards(f, cards)
     // The cover (§8): its head, its art and name, its figure, its contents.
     // The page's top (§2): the head on the line 24 below the scroll's edge.
     if (only == null && f.hierarchy) {
@@ -808,15 +821,16 @@ private fun rowsOf(f: BookFlow, cover: BookFlow, fitted: FittedGuideDeck?, only:
         fun put(item: BookFlow.Item, idPrefix: String, k: Int, opener: Boolean = false) {
             val before = if (opener && k == 0) (if (f.hierarchy) 5 else 4) else f.gapLines(item.gap, line)
             val part = item.block?.let { b -> seen.getOrElse(b) { 0 }.also { seen[b] = it + 1 } } ?: 0
-            // Replace all printable role rows with one live deck at the same block anchor.
-            val deck = fitted?.takeIf { (item.block as? Block.Cells)?.layout == "fitted" }
+            // Keep every larger group and caption below the live deck, including in passage previews.
+            val deck = fitted?.takeIf { item.block.usesBuilderGrid(it.hasGroups, part) }
             if (deck != null && part > 0) return
             // An item with no id of its own (a lookup's later parts) is named apart from every block's: "<section>/<k>" is the
             // shape `withIds` gives blocks, and the Cannons' "How to read it" took the visual's id after it, so a landing or a
             // reference on the visual went to that row (2026-12-08).
             val id = item.id.ifBlank { "$idPrefix/item-$k" }
-            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, item, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener, section = section, fitted = deck))
-            line += before + item.lines
+            val shown = if (part == 0) prints.withCard(item) else item
+            add(Row(if (any { it.id == id }) "$id/$k" else id, ci, before, shown, part = part, unwritten = !f.book.chapters[ci].written && k == 0, opener = opener, section = section, fitted = deck))
+            line += before + shown.lines
         }
         ch.opener.forEachIndexed { k, item -> put(item, ch.id, k, opener = true) }
         ch.sections.forEachIndexed { si, s ->
@@ -854,8 +868,8 @@ private fun PassagePreview(
         BookFlow(source.faces, source.book, source.facts, source.kind, source.copies, source.marks, lay.grid,
             extra = source.extra, side = source.side, main = source.main, scroll = lay.scroll)
     }
-    val entries = remember(f, target, fitted, visit) {
-        val chapter = rowsOf(f, f, fitted, only = target.chapter)
+    val entries = remember(f, target, fitted, cards, visit) {
+        val chapter = rowsOf(f, f, fitted, cards, only = target.chapter)
         val at = chapter.rowOf(visit.id)
         val rest = chapter.drop(at.coerceAtLeast(0))
         when {
@@ -903,7 +917,7 @@ private fun PassagePreview(
 private fun MutableList<Row>.pairAnnotations(first: Int, flow: BookFlow) {
     fun paragraph(i: Int): Boolean {
         val text = getOrNull(i)?.item?.block as? Block.Text ?: return false
-        return text.imageAsset.isBlank() && this[i].passages.isEmpty()
+        return text.imageAsset.isBlank() && this[i].item?.side == null && this[i].passages.isEmpty()
     }
     var i = first
     while (i < size) {
@@ -1076,7 +1090,7 @@ private fun ItemView(
         if (mark?.highlight == true) DrawingView(remember(f) { f.labelPiece("Highlighted") }.drawing, z, cards)
         if (inlinePhoto && head && b is Block.Text && b.imageAsset.isNotBlank()) TextPhoto(f.book.home, b, (f.bodyX * z).dp)
         when {
-            row.fitted != null -> FittedDeckView(row.fitted, cards, openTag)
+            row.fitted != null -> FittedDeckView(row.fitted, cards, openTag, overview = b is Block.Cells && b.overview)
             b is Block.Checklist -> {
                 val ticks = notes.of(b.id)?.ticks.orEmpty().toSet()
                 val d = remember(f, b, ticks) { f.checklist(b, ticks).pieces.first().drawing }

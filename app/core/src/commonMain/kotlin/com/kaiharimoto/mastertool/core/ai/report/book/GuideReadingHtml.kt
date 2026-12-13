@@ -24,7 +24,8 @@ object GuideReadingHtml {
         back: String? = null,
         links: GuideCardLinks? = null,
         imageBytes: (String) -> ByteArray? = { null },
-    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book), imageBytes).render()
+        fit: GuideDeckFit? = null,
+    ): String = Reader(book.withIds(), deck, notes, GuideCardArt(art, marks, back, links), extra, marks, side, kind ?: guessKind(book), imageBytes, fit).render()
 
     private const val DOT = "<span class=\"dot\"> · </span>"
     private val LIST = Regex("""^\s*(-|\d+\.)\s+(.+)""")
@@ -43,6 +44,7 @@ object GuideReadingHtml {
         val side: List<String>?,
         val kind: CardKind,
         val imageBytes: (String) -> ByteArray?,
+        val fit: GuideDeckFit?,
     ) {
         // Repeated references in an imported guide must not expand beyond the artwork pack's decoded budget.
         private var remainingImageBytes = 40 * 1024 * 1024
@@ -74,7 +76,7 @@ object GuideReadingHtml {
                     // Keep document order for phones, print, assistive technology and card references. One aside
                     // can share the height of the prose. A standalone ruling needs the full text measure.
                     val margin = if (body.any { it is Block.Text } &&
-                        body.none { it is Block.Cells || it is Block.Text && it.imageName != null }) {
+                        body.none { it is Block.Cells || it is Block.Text && (it.imageName != null || it.representativeName != null) }) {
                         body.indexOfFirst { it is Block.Callout }
                     } else -1
                     body.forEachIndexed { index, item ->
@@ -200,6 +202,10 @@ object GuideReadingHtml {
                     append(Base64.encode(bytes)).append("\">")
                 }
             }
+            b.representativeName?.let { name ->
+                val print = art.strip(listOf(name))
+                if (print.isNotEmpty()) append("""<div class="cg-representative">$print</div>""")
+            }
             append(prose(refs.text(b), labels = b.label.isBlank()))
             val links = b.links.filter { it.safe }
             if (links.isNotEmpty()) {
@@ -239,7 +245,7 @@ object GuideReadingHtml {
                     // Treat the prose as a single grid cell even when the label is taller than its first line.
                     append("<div class=\"cg-callout-copy\">${prose(b.text)}</div></aside>")
                 }
-                is Block.Table -> append(table(b.header, b.rows))
+                is Block.Table -> append(table(b.header, b.rows, b))
                 is Block.CardNotes -> {
                     append("<dl class=\"cg-cards\">")
                     b.cards.forEach { c ->
@@ -268,13 +274,7 @@ object GuideReadingHtml {
                     append(prose(b.maxim))
                     append(prose("${b.number} ${b.label}"))
                 }
-                is Block.Cells -> {
-                    guideDeckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side, deck.takeIf { b.layout == "fitted" }).forEach { (role, names) ->
-                        append("<div class=\"cg-deck-row\"><h4>${inline(role)}<span>${names.size}</span></h4>")
-                        append(art.strip(names, keepMissing = true))
-                        append("</div>")
-                    }
-                }
+                is Block.Cells -> append(deckList(b))
                 is Block.Engine -> append(table(listOf("From", "Action", "To"), b.edges.map { listOf(it.from, it.verb, it.to) }))
                 is Block.Board -> {
                     append(cardRow("Face up", b.up))
@@ -374,7 +374,7 @@ object GuideReadingHtml {
         }
 
         /** A pair of short numeric keys can share one line on the phone, whatever a guide calls them. */
-        private fun table(header: List<String>, rows: List<List<String>>): String = buildString {
+        private fun table(header: List<String>, rows: List<List<String>>, block: Block.Table? = null): String = buildString {
             val cols = maxOf(header.size, rows.maxOfOrNull { it.size } ?: 0)
             if (cols == 0) return@buildString
             val numeric = cols >= 3 && rows.isNotEmpty() && header.size >= 2 && header.take(2).all { it.length <= 16 } &&
@@ -386,9 +386,13 @@ object GuideReadingHtml {
             heads.forEach { append("<th scope=\"col\">${inline(it)}</th>") }
             append("</tr></thead><tbody>")
             rows.forEach { row ->
+                val cards = if (cols >= 3 && block != null && block.mobileCards.isNotEmpty())
+                    art.strip(block.cardsFor(row)) else ""
                 append("<tr>")
                 heads.forEachIndexed { i, h ->
-                    append("<td data-label=\"${attr(Pen.clean(h))}\">${inline(row.getOrNull(i).orEmpty())}</td>")
+                    append("<td data-label=\"${attr(Pen.clean(h))}\">${inline(row.getOrNull(i).orEmpty())}")
+                    if (i == 0 && cards.isNotEmpty()) append("<span class=\"cg-table-art\">$cards</span>")
+                    append("</td>")
                 }
                 append("</tr>")
             }
@@ -399,6 +403,41 @@ object GuideReadingHtml {
             names.joinToString { (name, n) -> if (n > 1) "$name × $n" else name }
 
         /** Keep exports offline. A card still reads by name when it has no bundled picture. */
+        private fun deckList(block: Block.Cells): String = buildString {
+            val rows = block.deckRows(book, { copies[it.lowercase()] ?: 0 }, extra, side, deck)
+            if (block.overview && rows.isNotEmpty()) {
+                append("<div class=\"cg-deck-overview\" role=\"group\" aria-label=\"Full deck\">")
+                for ((label, cards) in guideOverviewBands(rows, extra, side)) {
+                    val columns = if (label == "Main Deck") guideOverviewColumns(cards.size) else 15
+                    val main = label == "Main Deck"
+                    val ordered = when (label) {
+                        "Main Deck" -> deck
+                        "Extra Deck" -> extra
+                        else -> side
+                    }?.takeIf { it.groupingBy { name -> name }.eachCount() == cards.groupingBy { name -> name }.eachCount() }
+                    val fitted = if (ordered == null) null else fit?.html(
+                        ordered, main, listOf(extra, side).count { !it.isNullOrEmpty() }, art,
+                    )
+                    append("<div role=\"group\" aria-label=\"${attr(label)} (${cards.size})\" style=\"--columns:$columns\">")
+                    append(fitted ?: art.strip(cards, keepMissing = true))
+                    append("</div>")
+                }
+                append("</div>")
+            }
+            for ((role, names) in rows) {
+                val spec = if (block.hasGuideLayout) {
+                    val wide = guideGroupColumns(names.size, compact = false)
+                    val narrow = guideGroupColumns(names.size, compact = true)
+                    " data-packed style=\"--columns:$wide;--compact:$narrow\""
+                } else ""
+                append("<div class=\"cg-deck-row\"$spec><h4>${inline(role)}<span>${names.size}</span></h4>")
+                append(art.strip(names, keepMissing = true))
+                val caption = block.caption(role)
+                if (caption.isNotEmpty()) append("<p class=\"cg-deck-caption\">${inline(caption, body = true)}</p>")
+                append("</div>")
+            }
+        }
+
         private fun cardRow(title: String, names: List<String>, down: Boolean = false): String = buildString {
             if (names.isEmpty()) return@buildString
             append(label(title, names.joinToString()))

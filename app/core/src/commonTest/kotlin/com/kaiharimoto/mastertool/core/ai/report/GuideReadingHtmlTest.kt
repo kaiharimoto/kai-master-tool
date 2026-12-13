@@ -20,6 +20,39 @@ class GuideReadingHtmlTest {
         )),
     )
 
+    @Test fun representativePrintUsesTheCardLibraryWithoutRequiringTheNameInProse() {
+        val plain = Block.Text("What matters in this matchup.")
+        assertFalse("representativeCard" in GuideBook.write(book(plain)))
+        val illustrated = plain.copy(representativeCard = "  Alpha  ")
+        val guide = book(illustrated)
+        assertEquals(guide, GuideBook.read(GuideBook.write(guide)))
+        assertEquals(listOf("Alpha"), guide.cards())
+        val html = GuideReadingHtml.render(guide, null, art = { if (it == "Alpha") "data:image/png;base64,AAAA" else null })
+        assertEquals(1, Regex("cg-representative").findAll(html).count())
+        assertTrue("""role="img" aria-label="Alpha"""" in html && plain.text in html)
+        assertFalse("cg-representative" in GuideReadingHtml.render(guide, null))
+        assertTrue(illustrated.copy(imageAsset = "portrait.webp").cards().isEmpty())
+        assertTrue(plain.copy(representativeCard = " ").cards().isEmpty())
+    }
+
+    @Test fun mobileArtFollowsItsRowAndCanBeRemovedWithoutLeavingEmptySpace() {
+        val rows = listOf(listOf("Pair A", "1", "2"), listOf("Pair B", "3", "4"))
+        val plain = Block.Table(listOf("Pair", "Count", "Odds"), rows)
+        assertFalse("mobileCards" in GuideBook.write(book(plain)))
+        val withArt = plain.copy(mobileCards = mapOf("Pair A" to listOf("Alpha", "Alpha", "Beta"), "Old" to listOf("Lost")))
+        assertEquals(listOf("Alpha", "Beta"), withArt.cards())
+        assertEquals(book(withArt), GuideBook.read(GuideBook.write(book(withArt))))
+        val reversed = withArt.copy(rows = rows.reversed())
+        val body = GuideReadingHtml.render(book(reversed), null, art = { "data:image/png;base64,AAAA" })
+        assertTrue(body.indexOf("Pair B") < body.indexOf("Pair A"))
+        assertTrue(body.indexOf("Pair A") < body.indexOf("cg-table-art"))
+        assertEquals(2, Regex("cg-print").findAll(body).count())
+        assertFalse("Lost" in body)
+        assertFalse("cg-table-art" in GuideReadingHtml.render(book(withArt), null))
+        assertFalse("cg-table-art" in GuideReadingHtml.render(book(withArt.copy(rows = rows.drop(1))), null,
+            art = { "data:image/png;base64,AAAA" }))
+    }
+
     @Test fun sectionLinksResolveByStableIdAndShowTheCurrentTitle() {
         val sample = book(Block.Text("Read [[#an-opener]] and [[#an-opener/the-plan]].")).withIds()
         val chapter = sample.chapters.single()

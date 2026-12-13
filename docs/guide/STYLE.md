@@ -48,6 +48,22 @@ Length is welcome when it teaches (kai: "don't be afraid of lengthy prose as lon
 A sentence that could be cut without the reader losing anything is cut. `BookWriter` refuses a chapter that is thin and
 never one that is merely short.
 
+### Deck list captions
+
+Start a new deck chapter with the [overview and grouped list](FORMAT.md#deck-overview-and-groups). Read the open
+deck, the guide's roles and the author's notes first. Give each group one sentence explaining a decision the
+cards make possible. For a group that needs a partner, name the pairing and what it unlocks. For a payoff,
+explain when it matters. Save individual ratios and exceptions for later. Leave unsupported claims out.
+
+Before publishing, check the active group set's labels in the builder or with `get_deck`. The overview shows the
+saved names on coloured tabs, including any shorthand intended only for testing. Check the export against the
+author's intended group set. Without assignments, leave the overview flat.
+
+Use the exact guide role names from the `reader_guide` outline as keys in `captions`, plus `Extra Deck` and `Side Deck`
+when present. Follow the same [card naming rules](#guide-names) as in prose. When editing an existing list,
+read the whole block first and keep its ID and other settings. A role rename needs the matching caption key
+changed too. Recheck the sentences against the new list after a deck edit.
+
 ### Guide names
 
 Use the printed name in card fields and `[[Printed Name]]` in prose, including cards outside the deck. Short forms
@@ -73,6 +89,13 @@ captions and body text after editing so every unambiguous mention still leads to
 
 ## 2. Figures, tables and equations
 
+- **Use the margin to help readers recognise a card.** Set `representativeCard` on the `text` block that first
+  explains the card, shows a new role or teaches an unfamiliar interaction. A signature starter or boss can
+  identify a matchup. Keep the paragraph intact without adding a label or repeating the name for the picture.
+  Skip passing mentions, nearby repeats and passages already illustrated by a callout, photo, diagram or table.
+- **Illustrate a specific pair or odds row** with `mobileCards` when seeing the cards together helps identify
+  the hand. Keep the row understandable without pictures. Leave generic totals and rows without verified card
+  names unillustrated. Never substitute a different card for missing artwork.
 - **Refer to a figure by its reference**, `[[#ref]]`, which the book numbers when it is drawn ("Figure 3.2"). Never "the
   chart below" or "as you can see": the page may break between them, and the slides put them on different screens.
 - **A caption says what to read in the figure**, not what the figure is. "The bars fall fastest between one copy and two:

@@ -61,7 +61,7 @@ internal class GuideCardArt(
         if (names.isEmpty()) return ""
         val items = names.joinToString("") { name ->
             val item = image(name, if (full) "cg-print" else "cg-icon", full, standalone = true, down = down).ifEmpty {
-                if (keepMissing) "<span class=\"cg-no-art\">${esc(name)}</span>" else ""
+                if (keepMissing) "<span class=\"cg-no-art\" title=\"${attr(name)}\">${esc(name)}</span>" else ""
             }
             if (item.isBlank()) "" else mention(name, item)
         }

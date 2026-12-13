@@ -596,6 +596,15 @@ Instrument Sans in two weights and three sizes. Master UI is history (`docs/mast
   Follow [the guide checks](docs/guide/FORMAT.md#13-checking-guide-changes) on desktop and phone. Check the body
   beyond the cover, including card art and sentence-case labels (`note` reads **Note**). For each correction, update
   the shared rule, its regression test and the relevant instructions together. Keep private books and art out of fixtures.
+  **Deck lists** open with one fitted `cells` block. Set `overview` to true and give each role, Extra Deck and Side Deck
+  a [one-sentence caption](docs/guide/STYLE.md#deck-list-captions) grounded in the current list and the author's notes.
+  The overview automatically uses the active builder groups' Fitted layout and coloured tabs when cards are assigned.
+  Check the public label text with `get_deck` before publishing. Keep the block ID stable and match caption keys to
+  the guide's roles. See the [format](docs/guide/FORMAT.md#deck-overview-and-groups).
+  **Margin art** is optional throughout the guide. Use `representativeCard` on an existing `text` block for a card's
+  first explanation, a new role, an unfamiliar interaction or a matchup's signature starter or boss. Use one exact
+  printed name from the card library. Keep paragraphs intact and omit extra labels. Skip passing mentions, nearby
+  repeats and points already illustrated by a callout, diagram or table. Never pair it with an `imageAsset` photo.
   **Guide names** belong to each book. Read `reader_guide` outline with `for="names"` and patch `card_aliases` and
   `archetypes` with `set_front`. Keep printed names exact and register only short forms with a single meaning throughout
   the guide. Base every archetype description on the guide itself. Follow [the authoring rules](docs/guide/STYLE.md#guide-names)

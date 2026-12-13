@@ -7,8 +7,23 @@
   for (const hit of document.querySelectorAll(selector)) {
     const record = entry(hit);
     if (!record || hit.closest('.head,.contents,.toc,#cover-contents,[hidden]')) continue;
-    record.hits.push(hit);
     hit.setAttribute('aria-haspopup', 'dialog');
+    if (hit.closest('.cg-deck-overview,.cg-table-art')) continue;
+    // Prefer the actual words (including aliases) over a second link to their illustration.
+    // An independent print remains a destination, even if another block names the card.
+    if (hit.closest('.cg-representative')) {
+      const prose = hit.closest('.cg-block')?.querySelectorAll(
+        ':scope > :is(h4,p,ul,ol) .cg-mention[data-card-id="' + record.card.id + '"]'
+      );
+      if (prose?.length) {
+        for (const name of prose) {
+          const icon = name.querySelector('.cg-inline');
+          if (icon) icon.style.display = 'none';
+        }
+        continue;
+      }
+    }
+    record.hits.push(hit);
   }
   // Fixed guides carry multiple drawings of the same passages. Index only the one on screen.
   const layouts = Array.from(document.querySelectorAll('.lay'));

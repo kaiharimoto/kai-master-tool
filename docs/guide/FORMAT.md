@@ -1,8 +1,8 @@
 # The guide's format — what kai chose (2026-12-03, second round)
 
 The player's guide (`GuideBook`, drawn by `BookPdf`, `BookSlides`, `BookHtml` and `BookReader`) is drawn in **frame A,
-Fields**: a Müller-Brockmann grid of columns and lines, three sizes of one family, black on white, and nothing drawn to
-organise the page: the cards are the only colour and the only large things on it. kai's test is the Heavy Swarm's:
+Fields**: a Müller-Brockmann grid of columns and lines, three sizes of one family, black on white. Space and alignment
+organise the page. Colour belongs to the cards and their saved group markers. kai's test is the Heavy Swarm's:
 *can I read the guide and know how to win a regional*.
 
 This replaces the first round's look (direction "Column": Inter with JetBrains Mono, six sizes up to 56, heavy rules,
@@ -122,8 +122,8 @@ preserve its heading. An explicit empty string clears it.
 
 Nothing on a page is a rule, box, bar, frame, fill, tint or grey. Space separates and alignment groups. What a line once
 did is now words: what changed on a board is **New** under the card; an estimate is the word **Estimate** under the
-number; a range is written ("62–71%"); a table has no rules. The only things drawn are cards, the term symbols (§7) and
-the engine graph's edges, which are its content (kai has been told).
+number; a range is written ("62–71%"); a table has no rules. The drawings show cards, their saved group outlines and
+label tabs in the [deck overview](#deck-overview-and-groups), the term symbols (§7) and the engine graph's edges.
 
 ## 6. Cards: three kinds of picture
 
@@ -215,8 +215,19 @@ controls — keep **the content and the form slices 1–4 gave them**, moved ont
 words at column 2, nothing drawn but cards, marks and the engine's edges, and every card one of the three kinds (a hand
 and a board row are cards in play: printed; a role card or a callout's card: art). In particular:
 
+- **Margin art.** Any `text` block can show one card beside its existing paragraphs. The optional
+  `representativeCard` string defaults to `""`. Use the exact printed name from the card library, without brackets,
+  as in `"representativeCard":"Dark Magician"`. Keep paragraphs intact. No label or mention in the text is required.
+  Leave it blank with an `imageAsset` photo or when nearby art already illustrates the point.
 - **Tables**: the header as labels, rows on lines of 24, columns on grid columns, numbers right-aligned; no rules (the
   heavy rule and hairlines go). A row too wide for the phone still stacks, its words at column 2.
+  In a `table` with three or more columns, optional `mobileCards` fills spare space beside selected phone rows.
+  Each key matches the first cell's text exactly. Each value lists one to five printed card names in display order,
+  without `[[ ]]`. For a row beginning with `Both magicians`, the field would be
+  `"mobileCards":{"Both magicians":["Dark Magician","Dark Magician Girl"]}`.
+  In an interactive five-card row, put the shared card first. On phones it appears at full height beside
+  the four alternatives. A tap opens the card viewer. The extra prints do not add duplicate references.
+  Update the key when editing the row label. Unmapped rows, two-column tables and desktop layouts stay unchanged.
 - **Slides that are not a line**: words in columns 1–6, a lesson's or matchup's art (c) in columns 7–10.
 - **The reader's controls** (Show the answer, a tick, five or six cards, notes): words in 12 Medium, no boxes.
 - **The deck list** (the cells, kai, 4 Dec — §1): each role a label at **column 1** (as "The field" names its rows) with its
@@ -225,9 +236,9 @@ and a board row are cards in play: printed; a role card or a callout's card: art
   card together in the role's order. Then the **Extra Deck** and the **Side Deck**, each labelled with its count, every
   card, when the deck is known as the page is drawn — passed to the painters as the main deck is, never stored in the
   book. A row of cards a piece, so a page breaks between rows. Cards keep their chosen artwork.
-  The optional `{"type":"cells","layout":"fitted"}` uses the builder's live groups and fitted order in the app.
+  A plain `{"type":"cells","layout":"fitted"}` uses the builder's live groups and fitted order in the app.
   Web and print keep the role rows when they match the deck and show the current list when roles fall behind.
-  Older readers use the regular cells view. Keep role definitions up to date for them and for the odds.
+  For a new deck chapter, use the [overview and groups](#deck-overview-and-groups) below.
 - **A count of copies down a list** (a matchup's In and Out, and any list of cards with counts but the deck list): the
   count in column 1 in Medium ("3"), the card's thumbnail and name at column 2, one card a line — the contents' form. A
   block of them is named by a label at column 2, its total right in column 6.
@@ -258,6 +269,39 @@ words that may wrap — a line's note, a chapter's summary, a field row's plan �
 and a field row ends on the next field, a line at least under its words. `BookLayoutLawTest` holds every drawing of the
 sample and of a stress book, on the phone, the desk and the slides' words: no two runs of words overlap, nothing reaches
 outside its piece.
+
+### Deck overview and groups
+
+Open **The deck** with one `cells` block. Both views include every copy in each available zone.
+
+1. **Overview.** With `overview` set to `true`, cards assigned to saved builder groups use the builder's Fitted
+   layout, coloured outlines and name tabs. The active group set supplies the labels, colours and order. A deck
+   without assigned cards gets a flat overview, even if the guide has roles. The guide stores no second copy
+   of the builder's groups or layout.
+2. **Larger groups.** The guide's roles determine the explanatory rows. Keep cards flush within a group and
+   leave space between groups. Each [caption](STYLE.md#deck-list-captions) follows its group's last row.
+
+For example, a guide with two Main Deck roles might use this block.
+
+```json
+{
+  "type": "cells",
+  "layout": "fitted",
+  "overview": true,
+  "captions": {
+    "Starters": "These are the Normal Summons that get me to a Trap.",
+    "Follow-up": "I save these cards to rebuild if the first board gets cleared.",
+    "Extra Deck": "These monsters turn spare bodies into removal.",
+    "Side Deck": "Going second, I trade slower Traps for ways to break an established board."
+  }
+}
+```
+
+`overview` defaults to `false`. The `captions` object defaults to empty. Keys match role names exactly, with
+`Extra Deck` and `Side Deck` for those zones. The larger rows use the guide's role order and live copies.
+If the roles no longer cover the Main Deck, the reader shows one Main Deck row after the overview. Update
+the roles and review the captions before publishing. Older builds may drop these optional fields
+when saving a book.
 
 ## 10. The typeface in the app
 
@@ -324,6 +368,10 @@ with Playwright and Chromium installed as in the browser CI job. Review both wid
    `<use>` to its definition. Check that the referenced pictures decode and display at a positive size. A cover,
    an unused image library or chapter counts alone cannot show that a reader sees the cards. With a picture missing,
    its name must still read correctly.
+   For the deck list, compare the overview with **Fitted** in the builder. Verify the active set's group names,
+   tab colours, outlines, order and unassigned cards. Check the flat fallback on a deck without assignments.
+   Count copies in each zone separately in the overview and the larger rows. Check the last card and caption
+   of each group. Recheck after a card, group or role changes.
 4. Test [guide names](STYLE.md#guide-names) with a full card name, a registered short form and an archetype.
    Check that the longest whole phrase wins regardless of case, including curly and straight apostrophes. Leave
    unrelated substrings and ambiguous unregistered words alone. Where the viewer is available, check hover text,

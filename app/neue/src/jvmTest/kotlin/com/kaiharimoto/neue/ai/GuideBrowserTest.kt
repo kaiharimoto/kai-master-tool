@@ -8,6 +8,9 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.Faces
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideDeckFit
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
@@ -69,6 +72,60 @@ class GuideBrowserTest {
         )
         for (data in pictures.values) assertTrue(data in page, "The guide dropped a card picture")
         File("build/guide-browser/index.html").apply { parentFile.mkdirs() }.writeText(page)
+        // A synthetic list exercises both the overview and groups without depending on a local deck.
+        val roles = listOf(12, 12, 8, 8).mapIndexed { group, count ->
+            ReaderGuide.Role("Group $group", List(count) { ReaderGuide.RoleCard("Piece $group-$it", copies = 1) })
+        }
+        val main = roles.flatMap { role -> role.cards.map { it.card } }
+        val extra = List(15) { "Extra $it" }
+        val side = List(14) { "Side $it" } + "A very long printed name for a card without a picture"
+        val names = main + extra + side
+        val catalog = names.mapIndexed { i, n -> Card(CardId(201 + i), n, "Trap Card", "trap", "Try another card.") }
+            .associateBy { it.name }
+        val captions = (roles.map { it.name } + listOf("Extra Deck", "Side Deck")).associateWith { "Why I use $it." }
+        val deckBook = book.copy(roles = roles, chapters = listOf(chapter("The deck", "The list",
+            Block.Cells("deck", "fitted", overview = true, captions = captions))))
+        val overview = GuideHomePage.render(deckBook, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            main, art = { if (it == side.last()) null else pictures[if (it in extra) red else blue] },
+            extra = extra, side = side, card = catalog::get)
+        File("build/guide-browser/deck.html").writeText(overview)
+        val ids = names.mapIndexed { i, n -> n to (201 + i) }.toMap()
+        val defs = roles.indices.map { DeckGroup("g$it", "Builder $it", it, it) }
+        val assignments = roles.flatMapIndexed { i, role ->
+            role.cards.map { CardId(ids.getValue(it.card)) to defs[i].id }
+        }.toMap() + (CardId(270) to defs.first().id)
+        val groups = DeckGroups(defs, assignments, main.reversed().map { CardId(ids.getValue(it)) })
+        val fit = GuideDeckFit(groups, ids, mapOf(0 to 0x1D5FBF, 1 to 0xF5B700, 2 to 0x2B9348, 3 to 0xE63322))
+        val grouped = GuideHomePage.render(deckBook, mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            main, art = { if (it == side.last()) null else pictures[blue] },
+            extra = extra, side = side, card = catalog::get, fit = fit)
+        val tab = "class=\"cg-fit-tab\""
+        assertTrue(tab in grouped && "Builder 0" in grouped && tab !in overview)
+        File("build/guide-browser/grouped.html").writeText(grouped)
+        // Reuse the same rows in an ordinary table to catch art leaking between blocks.
+        val plain = Block.Table(
+            header = listOf("Opening", "Odds", "Use"),
+            rows = listOf(
+                listOf("Starter & payoff", "27%", "Set a trap."),
+                listOf("Starter", "36%", "Keep a follow-up."),
+                listOf("Alternative", "12%", "Check the count."),
+            ),
+        )
+        val missingArt = side.last()
+        val illustrated = plain.copy(mobileCards = mapOf(
+            "Starter & payoff" to main.take(5),
+            "Alternative" to listOf(missingArt),
+        ))
+        val odds = GuideHomePage.render(book.copy(cardAliases = mapOf("First piece" to main.first()), chapters = listOf(
+            chapter("Math", "Opening odds", illustrated, plain),
+            chapter("Matchups", "Example",
+                Block.Text("[[${main.first()}]] starts the turn. First piece can also finish it.", representativeCard = main.first()),
+                Block.Text("The alternative is [[${main[1]}]].", representativeCard = main.first()),
+                Block.Text("Keep [[${main.first()}]] in reserve.", representativeCard = missingArt)),
+        )),
+            mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
+            main, art = { if (it == missingArt) null else pictures[blue] }, side = side, card = catalog::get)
+        File("build/guide-browser/odds.html").writeText(odds)
         val fixed = BookHtml.render(book.withIds(), mapOf(Weight.REGULAR to fonts.regular.bytes, Weight.MEDIUM to fonts.medium.bytes),
             Faces.of(fonts), pictures::get, links = GuideCardLinks(book, emptyList(), cards::get),
             cardJs = GuideHomePage.bytes("cards.js").decodeToString(), cardCss = GuideHomePage.bytes("cards.css").decodeToString())

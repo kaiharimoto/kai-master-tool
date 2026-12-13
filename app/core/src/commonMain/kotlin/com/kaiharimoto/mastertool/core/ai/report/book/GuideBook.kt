@@ -232,10 +232,13 @@ sealed interface Block {
         /** A raster at the root of the guide's existing art pack, never a URL or a filesystem path. */
         val imageAsset: String = "",
         val imageAlt: String = "",
+        /** One optional card print beside the introduction, resolved from the shared card library. */
+        val representativeCard: String = "",
     ) : Block {
         val imageName: String? get() = imageAsset.takeIf { rasterName.matches(it) && ".." !in it }
+        val representativeName: String? get() = representativeCard.trim().takeIf { it.isNotEmpty() && imageName == null }
         override fun withId(id: String) = copy(id = id)
-        override fun cards() = named(text)
+        override fun cards() = named(text) + listOfNotNull(representativeName)
     }
 
     /** A lesson: the maxim in display type, the card it is about, one number that proves it. */
@@ -260,8 +263,16 @@ sealed interface Block {
     /** One cell per copy. "fitted" asks the app to show the builder's groups. Older readers draw role rows. */
     @Serializable
     @SerialName("cells")
-    data class Cells(override val id: String = "", val layout: String = "") : Block {
+    data class Cells(
+        override val id: String = "",
+        val layout: String = "",
+        /** A small, complete list above the groups. Computed from the same cards as the rows. */
+        val overview: Boolean = false,
+        /** Optional explanations by exact role name or zone name. Never store another copy of the deck. */
+        val captions: Map<String, String> = emptyMap(),
+    ) : Block {
         override fun withId(id: String) = copy(id = id)
+        override fun cards() = captions.values.flatMap { named(it) }
     }
 
     /** How the cards find each other. */
@@ -323,8 +334,20 @@ sealed interface Block {
 
     @Serializable
     @SerialName("table")
-    data class Table(val header: List<String>, val rows: List<List<String>>, override val id: String = "") : Block {
+    data class Table(
+        val header: List<String>, val rows: List<List<String>>, override val id: String = "",
+        /** Optional phone illustrations follow the first cell if the table is reordered. */
+        val mobileCards: Map<String, List<String>> = emptyMap(),
+    ) : Block {
         override fun withId(id: String) = copy(id = id)
+        fun cardsFor(row: List<String>): List<String> {
+            val label = row.firstOrNull()?.takeIf { it.isNotBlank() } ?: return emptyList()
+            return mobileCards[label].orEmpty().asSequence().map { it.trim() }
+                .filter { it.isNotBlank() }.distinct().take(5).toList()
+        }
+
+        override fun cards(): List<String> = if (mobileCards.isEmpty() ||
+            (header.size < 3 && rows.none { it.size >= 3 })) emptyList() else rows.flatMap(::cardsFor).distinct()
     }
 
     /** Cards as museum labels: the card, its copies, what it is for. */

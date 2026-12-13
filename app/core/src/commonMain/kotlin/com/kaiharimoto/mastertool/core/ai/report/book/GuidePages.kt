@@ -170,8 +170,16 @@ object GuidePages {
         if (book.keyTagline.value.isNotBlank()) put("value", book.keyTagline.value)
     }
 
-    private fun words(u: Unit): String = "- (${(u.json as? JsonObject)?.get("type")?.let { (it as? JsonPrimitive)?.content } ?: "block"} ${u.block.id}) " +
-        strings(u.json).filter { it.isNotBlank() && it != u.block.id }.joinToString(" · ")
+    private fun words(u: Unit): String {
+        val block = u.block
+        // The caption keys carry meaning. A flat list of values loses which group each sentence explains.
+        if (block is Block.Cells && block.hasGuideLayout) return buildString {
+            append("- (cells ${block.id}) layout=${block.layout.ifBlank { "roles" }} · overview=${block.overview}")
+            for ((role, caption) in block.captions) append("\n  $role — $caption")
+        }
+        return "- (${(u.json as? JsonObject)?.get("type")?.let { (it as? JsonPrimitive)?.content } ?: "block"} ${block.id}) " +
+            strings(u.json).filter { it.isNotBlank() && it != block.id }.joinToString(" · ")
+    }
 
     private fun strings(e: JsonElement): List<String> = when (e) {
         is JsonObject -> e.entries.filter { it.key != "type" && it.key != "id" }.flatMap { strings(it.value) }

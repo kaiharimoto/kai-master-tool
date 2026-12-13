@@ -4,6 +4,22 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen.Companion.CARD
 import com.kaiharimoto.mastertool.core.ai.report.book.Pen.Companion.two
 
+/** Prints beside a labelled record in the native phone reader. Fixed exports use their own table layout. */
+internal fun Block.Table.phoneCardRows(grid: BookGrid, scroll: BookFlow.Scroll?, columns: Int): List<List<Drawing.Card>>? {
+    if (columns < 3 || scroll?.reading == null || grid.name != BookGrid.PHONE.name || mobileCards.isEmpty()) return null
+    val right = grid.span(grid.columns)
+    return rows.map { row ->
+        val names = cardsFor(row)
+        if (names.isEmpty()) return@map emptyList<Drawing.Card>()
+        val across = minOf(2, names.size)
+        val width = minOf(48f, grid.span(2) / across)
+        val height = width * CARD
+        names.mapIndexed { i, name ->
+            Drawing.Card(name, right - (across - i % across) * width, (i / across) * height, width, height)
+        }
+    }.takeIf { rows -> rows.any { it.isNotEmpty() } }
+}
+
 /**
  * The guide laid out on the grid once (frame A, FORMAT.md §8, §9): every chapter, section and block as [Item]s of whole-line
  * [Piece]s, each a [Drawing] whose origin is column 1's left edge and a line's top. The PDF cuts them into pages, the HTML
@@ -1214,7 +1230,8 @@ class BookFlow(
     private fun table(t: Block.Table): Item {
         val cols = maxOf(t.header.size, t.rows.maxOfOrNull { it.size } ?: 0)
         if (cols == 0) return Item(emptyList(), block = t, id = t.id)
-        if (hierarchy && body == 1 && cols >= 3) {
+        val art = t.phoneCardRows(grid, scroll, cols)
+        if ((hierarchy && body == 1 && cols >= 3) || art != null) {
             // Narrow screens use labelled records. Put two short numeric keys on the same line when they fit.
             val joined = t.rows.isNotEmpty() && t.rows.all { row ->
                 (0..1).all { i ->
@@ -1235,14 +1252,20 @@ class BookFlow(
                         }
                         y += L
                     }
+                    // Joined odds keep the full line above the prints. Return the full width to
+                    // the text as soon as it clears the last print, including on a mixed table.
+                    val cards = art?.get(r).orEmpty()
+                    val bottom = y + (cards.lastOrNull()?.let { it.top + it.h } ?: 0f)
+                    cards.forEach { printed(it.name, it.x, y + it.top, it.w) }
+                    fun room() = if (y < bottom) cards.first().x - grid.gutter else width
                     for (i in (if (joined) 2 else 0) until cols) {
                         val value = row.getOrNull(i).orEmpty()
                         if (value.isBlank()) continue
                         val name = t.header.getOrNull(i).orEmpty()
-                        if (name.isNotBlank()) y += label(name, 0f, y, width)
-                        y += set(value, 0f, y, width, T.body)
+                        if (name.isNotBlank()) y += label(name, 0f, y, room())
+                        y += set(value, 0f, y, room(), T.body)
                     }
-                    y
+                    maxOf(y, bottom)
                 }
             }
             return Item(pieces, block = t, id = t.id)
@@ -1422,12 +1445,54 @@ class BookFlow(
      * The deck as the app's screenshot shows it (§9, kai, 4 Dec: "as it should be in screenshots in app", on "our grid system
      * layout"): each role a label at column 1 with its total right in the last column, then every copy as a printed card,
      * side by side across every column, copies of a card together in the role's order; then the Extra Deck and the Side
-     * Deck when the deck is known. A piece a row of cards, so a page breaks between rows.
+     * Deck when the deck is known. Legacy rows can break across pages. A packed group stays with its caption.
      */
     private fun cells(b: Block.Cells): List<Item> {
-        return guideDeckRows(book, copies, extra, side, main.takeIf { b.layout == "fitted" }).mapIndexed { i, (name, cards) ->
+        val rows = b.deckRows(book, copies, extra, side, main)
+        if (!b.hasGuideLayout) return rows.mapIndexed { i, (name, cards) ->
             Item(deckRows(name, cards), Gap.LINE, b, if (i == 0) b.id else "")
         }
+        return buildList {
+            if (b.overview && rows.isNotEmpty()) {
+                val overview = piece {
+                    var y = 0f
+                    for ((zone, cards) in guideOverviewBands(rows, extra, side)) {
+                        if (y > 0f) y += 4f
+                        val columns = if (zone == "Main Deck") guideOverviewColumns(cards.size) else 15
+                        y += packedCards(cards, columns, y, minOf(width, 560f) / columns)
+                    }
+                    y
+                }
+                add(Item(listOf(overview), Gap.LINE, b, b.id))
+            }
+            for ((name, cards) in rows) {
+                val group = piece {
+                    val count = cards.size.toString()
+                    val top = label(name, 0f, 0f, width - faces.medium.width(count, T.label.size) - grid.gutter)
+                    right(count, width, 0f, T.label)
+                    val caption = prose(b.caption(name))
+                    val columns = guideGroupColumns(cards.size, compact = grid.name == BookGrid.PHONE.name)
+                    // A large ungrouped deck still fits on paper. Scroll layouts have no page limit.
+                    val cardWidth = if (scroll != null) width / columns else {
+                        val lines = (cards.size + columns - 1) / columns
+                        val room = (grid.lines - 2) * L - top - 12f - setHeight(caption, wordsRight, T.body)
+                        minOf(width / columns, room.coerceAtLeast(L) / (lines * CARD))
+                    }
+                    val bottom = top + packedCards(cards, columns, top, cardWidth)
+                    if (caption.isBlank()) bottom else bottom + 12f + set(caption, 0f, bottom + 12f, wordsRight, T.body)
+                }
+                add(Item(listOf(group), Gap.LINE, b, if (isEmpty()) b.id else ""))
+            }
+        }
+    }
+
+    /** Lay down one continuous sheet of prints without rounding each row to a text baseline. */
+    private fun Pen.packedCards(cards: List<String>, columns: Int, top: Float, cardWidth: Float): Float {
+        val cardHeight = cardWidth * CARD
+        cards.forEachIndexed { i, card ->
+            printed(card, i % columns * cardWidth, top + i / columns * cardHeight, cardWidth)
+        }
+        return ((cards.size + columns - 1) / columns) * cardHeight
     }
 
     /** A list of cards as rows of printed cards a column wide, [name] over them at column 1 with their count right. */

@@ -90,12 +90,12 @@ object OperatorTools {
         ),
         ToolSpec(
             GUIDE,
-            "A deck's guide book (ai/guides/<deck>.book.json) read as words, never raw JSON. No deck: the decks that have a book. " +
-                "A deck: its chapters with each one's size. A deck and a chapter (id or title): that chapter a page at a time, whole " +
-                "blocks, each with its kind and id; the last page gives the chapter's base. To change it, use desk_ai_tool " +
+            "Read ai/guides/<deck>.book.json as words. Omit deck to list books, give deck for chapter sizes or add chapter " +
+                "(id or title) for whole blocks with kinds and ids. The last page gives the chapter's base. Edit via desk_ai_tool " +
                 "reader_guide (replace_block for one block, add_section with that base for a new section, or write_chapter with that " +
                 "base) with the deck open. Read names with outline for=names. Use set_front to patch card_aliases and archetypes. " +
                 "Apply the outline’s private writing_style to this guide’s prose. Change it only on request with set_front writing_style. " +
+                "Start deck lists with one cells block, layout=fitted, overview=true. Check assigned builder group names before publishing. Key one-sentence captions by guide role name, Extra Deck or Side Deck. " +
                 "For the home design use desk_ai_tool reader_guide with action read_home, then set_front " +
                 "with home. Set enabled to true and edit artwork (cover, custom, none), desktopSize, mobileSize, css, elements, " +
                 "assetId, component or finish. Use component for sandboxed HTML, CSS and JavaScript. CSS on the parent stays local to #landing. " +

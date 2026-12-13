@@ -43,7 +43,10 @@ import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookFlow
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.caption
+import com.kaiharimoto.mastertool.core.ai.report.book.deckRows
 import com.kaiharimoto.mastertool.core.ai.report.book.guideNameKey
+import com.kaiharimoto.mastertool.core.ai.report.book.hasGuideLayout
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
@@ -76,14 +79,15 @@ private fun String.readableText() = replace(reference, "").replace("[[", "").rep
     .replace(whitespace, " ").trim()
 
 /** Only reader-visible fields. In particular, never search JSON, author instructions, ids or visual design notes. */
-private fun GuideBook.Section.searchText(book: GuideBook, deckCards: List<String>): String = buildList<String> {
+private fun GuideBook.Section.searchText(deckWords: (Block.Cells) -> List<String>): String = buildList<String> {
     fun words(vararg values: String) { addAll(values) }
     fun line(value: ReaderGuide.Line) {
         words(value.name, value.note)
         value.steps.forEach { words(it.action, it.phase, it.ifStopped) }
     }
     for (b in blocks) {
-        addAll(b.cards())
+        // Phone-only illustrations repeat the table's text and must not change desktop search excerpts.
+        if (b !is Block.Cells && b !is Block.Table) addAll(b.cards())
         when (b) {
             is Block.Text -> words(b.label, b.text)
             is Block.Lesson -> words(b.label, b.maxim, b.number)
@@ -91,14 +95,7 @@ private fun GuideBook.Section.searchText(book: GuideBook, deckCards: List<String
                 add(b.title)
                 b.rows.forEach { add(it.label) }
             }
-            is Block.Cells -> {
-                addAll(deckCards.distinct())
-                // A fitted list can replace obsolete role rows with the live deck.
-                if (b.layout != "fitted" || deckCards.isEmpty()) for (role in book.roles) {
-                    add(role.name)
-                    role.cards.forEach { add(it.card) }
-                }
-            }
+            is Block.Cells -> addAll(deckWords(b))
             is Block.Engine -> b.edges.forEach { add(it.verb) }
             is Block.Line -> line(b.line)
             is Block.Lanes -> line(b.line)
@@ -142,7 +139,9 @@ private fun GuideBook.Section.searchText(book: GuideBook, deckCards: List<String
 }.joinToString(" ").readableText()
 
 /** Build once on the first search, independent of the reading position and the current query. */
-internal class GuideSearch(book: GuideBook, deckCards: List<String> = emptyList()) {
+internal class GuideSearch(
+    book: GuideBook, main: List<String>? = null, extra: List<String>? = null, side: List<String>? = null,
+) {
     class Body(val text: String) {
         val folded = guideNameKey(text)
         fun excerpt(term: String): String {
@@ -152,7 +151,21 @@ internal class GuideSearch(book: GuideBook, deckCards: List<String> = emptyList(
             return (if (from == 0) "" else "…") + text.substring(from, to).trim() + if (to == text.length) "" else "…"
         }
     }
-    val sections by lazy { book.chapters.map { ch -> ch.sections.map { Body(it.searchText(book, deckCards)) } } }
+    val sections by lazy {
+        val deck = (main.orEmpty() + extra.orEmpty() + side.orEmpty()).distinct()
+        val counts = main.orEmpty().groupingBy { it.lowercase() }.eachCount()
+        fun words(cells: Block.Cells) = buildList {
+            addAll(deck)
+            if (cells.usesBuilderGrid() && deck.isNotEmpty()) return@buildList
+            // Only the captions of rendered rows belong in search. A changed deck can retire a whole role.
+            for ((label, cards) in cells.deckRows(book, { counts[it.lowercase()] ?: 0 }, extra, side, main)) {
+                add(label)
+                if (!cells.hasGuideLayout || main == null) addAll(cards.distinct())
+                add(cells.caption(label))
+            }
+        }
+        book.chapters.map { ch -> ch.sections.map { Body(it.searchText(::words)) } }
+    }
 }
 
 /** Keep the chapter with its matching sections. A direct chapter hit takes precedence over an incidental mention. */
@@ -203,10 +216,10 @@ internal fun guideTitles(
 @Composable
 internal fun GuideContents(
     book: GuideBook, glossary: Boolean, chapter: Int, section: String?, jump: (String) -> Unit,
-    deckCards: List<String> = emptyList(), sync: @Composable () -> Unit,
+    flow: BookFlow? = null, sync: @Composable () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val search = remember(book, deckCards) { GuideSearch(book, deckCards) }
+    val search = remember(book, flow?.main, flow?.extra, flow?.side) { GuideSearch(book, flow?.main, flow?.extra, flow?.side) }
     val entries = remember(book, glossary, chapter, query, search) { guideTitles(book, glossary, chapter, query, search) }
     val focus = LocalFocusManager.current
     val scroll = rememberScrollState()
