@@ -810,7 +810,7 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
             // A picture: chosen here, pasted, or dropped anywhere on the panel (1.0.55).
             Tip("Attach a picture — or paste one, or drop it on the panel", above = true) {
-                Action("Picture", { pasteScope.launch { choosePicture(ai) } }, opens = true, caption = "Attach a picture")
+                Action("Picture", { pasteScope.launch { choosePicture(ai) } }, caption = "Attach a picture")
             }
             // Speak instead of typing (1.0.57): the words go into the box to read over; talk mode sends them and answers aloud.
             Tip(

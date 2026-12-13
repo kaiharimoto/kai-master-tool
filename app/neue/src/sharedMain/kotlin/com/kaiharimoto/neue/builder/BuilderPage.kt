@@ -69,11 +69,13 @@ import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
+import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueState
 import com.kaiharimoto.neue.ai.chessy.chessySpot
+import com.kaiharimoto.neue.ai.openBook
+import com.kaiharimoto.neue.builderMore
 import com.kaiharimoto.neue.cursor.cursor
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Glyph
@@ -88,7 +90,8 @@ import com.kaiharimoto.neue.kit.keepsPresses
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.releasesTypingOnFinger
 import com.kaiharimoto.neue.kit.reportsTextFocus
-import com.kaiharimoto.neue.shell.BarGap
+import com.kaiharimoto.neue.run
+import com.kaiharimoto.neue.showHistory
 import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
@@ -330,51 +333,90 @@ private fun BoxScope.ZenShield(on: Boolean) {
  */
 val IMMERSIVE_TOP = 32.dp
 
-/** The builder's part of the window's bar. [narrow] drops the words from the tools and keeps their icons and tooltips. */
+/** The shell measures its trailing controls first. Fit the tools to the actual remainder, even with an update due. */
 @Composable
-fun RowScope.BuilderBar(
-    state: DeckBuilderState,
-    neue: NeueState,
-    play: PlayChoice,
-    onPlay: (PlayChoice) -> Unit,
-    onScreenshot: () -> Unit,
-    onSave: () -> Unit,
-    narrow: Boolean,
-    webs: Webs? = null,
-    onStepWeb: (Int) -> Unit = {},
-    onOpenDeck: (String) -> Unit = {},
-) {
-    // A deck of a web (1.0.33): the web, where the deck stands in it, and ‹ › through it.
-    webs?.webOf(state.deckId)?.let { web -> WebSwitch(web, webs, state, neue, onStepWeb, onOpenDeck) }
-    // The field hugs the name (48 to 560 dp), so its standing stands right after it (the 1.1.2 design review, finding 2).
-    // No weight of its own: a weighted share it did not fill was left empty at the bar's right end.
-    DeckNameField(state, hug = true)
-    Standing(state, neue, compact = true)
-    Box(Modifier.weight(1f))
-    Tip("Undo", kbd = kbd(DeskAction.UNDO)) { Action("Undo", state::undo, enabled = state.canUndo, reason = "Nothing to undo") }
-    Tip("Redo", kbd = kbd(DeskAction.REDO)) { Action("Redo", state::redo, enabled = state.canRedo, reason = "Nothing to redo") }
-    // The history (kai, 1.0.17): every step undo can take back and redo put back, in words — and the saved versions (G.8).
+fun RowScope.BuilderBar(h: NeueHolders) {
+    val state = h.builder
+    val neue = h.neue
+    BoxWithConstraints(Modifier.weight(1f)) {
+        val web = h.webs.webOf(state.deckId)
+        val room = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val tools = room - if (web != null) 208.dp else 0.dp
+        val full = tools >= 900.dp
+        val minimal = tools < 540.dp
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+            if (web != null) {
+                WebSwitch(web, h.webs, state, neue, h::stepWeb, h::openDeck, compact = minimal)
+            }
+            // Only the editable name yields to the actions. Keep the status close to a short name.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter)) {
+                DeckNameField(state, Modifier.weight(1f, fill = false), hug = true)
+                if (!minimal) Standing(state, neue, compact = true)
+            }
+            GuideAction(state) { h.ai.openBook() }
+            if (!minimal) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UndoRedo(state)
+                    if (full) HistoryAction(h)
+                }
+                Choice.menu(h.play, PlayChoice.entries, { it.label }, h::setPlay, Modifier.widthIn(min = 48.dp), name = "format")
+            }
+            if (full) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FileActions(state, neue) { h.run(DeskAction.SCREENSHOT) }
+                }
+            }
+            if (!minimal) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (full) AutoSaveAction(neue)
+                    SaveAction(state, neue) { h.run(DeskAction.SAVE) }
+                }
+            }
+            if (!full) {
+                // Keyboard export uses this anchor too while Export lives inside More.
+                Action("More", {
+                    val at = neue.exportAnchor
+                    neue.menu = MenuSpec(at, h.builderMore(at, minimal))
+                }, Modifier.onGloballyPositioned { neue.exportAnchor = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }, opens = true)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GuideAction(state: DeckBuilderState, onGuide: () -> Unit) {
+    Tip(if (state.deckId != null) "Open the player’s guide for ${state.deckName}" else "Save the deck first to open its guide") {
+        Action("Guide", onGuide)
+    }
+}
+
+@Composable
+internal fun UndoRedo(state: DeckBuilderState) {
+    // Each action already includes two units of padding on either side.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Tip("Undo", kbd = kbd(DeskAction.UNDO)) { Action("Undo", state::undo, enabled = state.canUndo, reason = "Nothing to undo") }
+        Tip("Redo", kbd = kbd(DeskAction.REDO)) { Action("Redo", state::redo, enabled = state.canRedo, reason = "Nothing to redo") }
+    }
+}
+
+@Composable
+private fun HistoryAction(h: NeueHolders) {
+    val state = h.builder
     var historyAt by remember { mutableStateOf(Offset.Zero) }
-    val holders = LocalEffectsHolders.current
     Tip("History: every change, and a click goes back to it") {
         Box(Modifier.chessySpot(ChessyPoint.UNDO).onGloballyPositioned { historyAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
             Action(
                 "History",
-                {
-                    val h = holders
-                    val saved = state.deckId?.let { id -> h?.versions?.of(id) }.orEmpty()
-                    neue.menu = MenuSpec(historyAt, historyMenu(state, touch = neue.touchFirst, versions = saved) { n, v -> state.setCards(v.deck, "Put v$n back. Save to keep it.") })
-                },
+                { h.showHistory(historyAt) },
                 enabled = state.canUndo || state.canRedo || state.deckId != null,
                 reason = "Nothing changed yet",
             )
         }
     }
-    BarGap()
-    // What is played (the 1.1.2 design review, finding 3, kai's option A): Genesys stands where the region does.
-    Choice.row(play, PlayChoice.entries, { it.label }, onPlay)
-    BarGap()
-    // Import, Export and Picture are words everywhere now (NEUE-UI §3.3), each with `…`: each asks before it acts.
+}
+
+@Composable
+private fun FileActions(state: DeckBuilderState, neue: NeueState, onScreenshot: () -> Unit) {
     val touch = neue.touchFirst
     // On a phone or a tablet Import is a menu: a file, or a deck's QR code (v1.3.7).
     var importAt by remember { mutableStateOf(Offset.Zero) }
@@ -394,13 +436,20 @@ fun RowScope.BuilderBar(
     }
     // The deck picture has no Android half yet, so a tablet is not offered it.
     if (!touch) Tool("Picture", "A picture of the deck, without the window around it", kbd(DeskAction.SCREENSHOT), onScreenshot)
-    BarGap()
+}
+
+@Composable
+private fun AutoSaveAction(neue: NeueState) {
     // Auto save (kai, 1.0.18): beside Save, and while it is on the deck is written a moment after each change.
     Tip(if (neue.prefs.autoSave) "Auto save: on. Every change is saved a moment after it is made. Click to turn off" else "Auto save: off. Click to save every change by itself") {
         Toggle(neue.prefs.autoSave, { on -> neue.update { it.copy(autoSave = on) } }, name = "Auto save", bar = true)
     }
     // Unlike neighbours a finger could take one for the other stand apart.
-    if (touch) Box(Modifier.width(12.dp))
+    if (neue.touchFirst) Box(Modifier.width(12.dp))
+}
+
+@Composable
+private fun SaveAction(state: DeckBuilderState, neue: NeueState, onSave: () -> Unit) {
     // Saved is a state, said quietly; Save is the one press, in Medium (NEUE-UI §6.2).
     Tip(if (state.dirty) "Save the deck" else "Saved", kbd = kbd(DeskAction.SAVE)) {
         Action(if (neue.prefs.autoSave && !state.dirty) "Saved" else "Save", onSave, primary = state.dirty, enabled = state.dirty || !neue.prefs.autoSave, reason = "Saved")
@@ -460,10 +509,10 @@ fun DeckNameField(state: DeckBuilderState, modifier: Modifier = Modifier, small:
     )
 }
 
-/** A tool on the bar: its verb with `…`, since each asks before it acts (a file, a menu, a place to save). */
+/** The bar carries the verb. The tip explains the available choices and shortcut. */
 @Composable
 private fun Tool(label: String, tip: String, chord: String?, onClick: () -> Unit) {
-    Tip(tip, kbd = chord) { Action(label, onClick, opens = true) }
+    Tip(tip, kbd = chord) { Action(label, onClick) }
 }
 
 /**
@@ -613,6 +662,7 @@ private fun WebSwitch(
     neue: NeueState,
     onStep: (Int) -> Unit,
     onOpen: (String) -> Unit,
+    compact: Boolean,
 ) {
     val id = state.deckId ?: return
     var at by remember { mutableStateOf(Offset.Zero) }
@@ -624,7 +674,7 @@ private fun WebSwitch(
     Tip("${web.name}: every deck of the web. ${kbd(DeskAction.WEB_PREVIOUS)} and ${kbd(DeskAction.WEB_NEXT)} step through them") {
         Box(Modifier.onGloballyPositioned { at = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
             Action(
-                "${web.name.ifBlank { "Web" }} · ${web.position(id) ?: 1}/${web.entries.size}",
+                if (compact) "Web" else "${web.name.ifBlank { "Web" }} · ${web.position(id) ?: 1}/${web.entries.size}",
                 {
                     neue.menu = MenuSpec(
                         at,
@@ -644,10 +694,12 @@ private fun WebSwitch(
                         },
                     )
                 },
+                modifier = Modifier.widthIn(max = 112.dp),
                 opens = true,
             )
         }
     }
+    if (compact) return
     Tip("Previous deck in the web", kbd = kbd(DeskAction.WEB_PREVIOUS)) {
         Glyph("‹", { onStep(-1) }, label = "Previous deck", enabled = !alone, reason = "The only deck in the web")
     }

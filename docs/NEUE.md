@@ -296,8 +296,9 @@ and the app could not update itself. kai's four choices are what follows.
   taller than the window. The emulator walk proves the update's Download is on the
   phone's screen.
 - **The shell** (`shell/PhoneShell.kt`): `PhoneBar`, one 48 dp line — the deck's
-  name (editable, `DeckNameField`) and its standing, undo, redo, a filled **Update**
-  chip whenever there is one (never in the overflow), and ⋯, the overflow, which
+  name (editable, `DeckNameField`) and its standing, **Guide**, **Update** whenever
+  there is one and **More…**. Undo and Redo stay together at the start of More and
+  appear side by side on the bar when there is room. The overflow
   holds every tool of the desk's bar (`NeueHolders.phoneMenu`: search, advanced
   search, groups, history, format, save, auto save, new, import, export, rotate,
   full screen, theme, gestures, check for updates). The pages are `TabBar`, tabs (Shootout joined them in 1.1.2, seven with Settings, their words at 9 sp)
@@ -418,7 +419,7 @@ Neue Master Tool is drawn in **Neue UI** (2026-12, slices 1–8; `docs/neue-ui/N
   kai, 2026-12-08), `NuDrawer` (over the veil), `Note`, `Tag`, `Keys`, `Working`, and the words `Label`, `Words`,
   `Title`, `Figure` and `NuText`. Surfaces stand on `hold()`/`holdOver()` and the page recedes under a dialog
   (`recede()`); fills live in the kit's `Grounds.kt` alone. **No boxes, no lines, no icons and no capitals in chrome**:
-  an action is its words (Import…, Export…, Picture…), a choice is its word set in Medium, a group is space.
+  an action is its words (Import, Export, Picture), a choice is its word set in Medium, a group is space.
   **Material is not used**, not restyled: it is not imported.
 - **`NeueUiLawTest` holds it, and refuses** (slice 8): one family, two weights, three sizes, no icons, no capitals, ink
   and quiet, lines only in the files named for marks, fills only on the kit's grounds, no glyph the family lacks; and
@@ -811,11 +812,10 @@ Right-click a row for the same and more. The Groups drawer that used to hold all
 this — a sidebar over the deck — is deleted: kai, "there's no need for a pop up
 sidebar … we have so much space in the roles column."
 
-The bar keeps the words on Import, Export and Screenshot while it is 1500 px or
-wider and drops to their icons (with their tooltips) below that; the wordmark
-goes first. Its title field sets its own line height: the type scale's display
-leading is tighter than a descender, and a single-line field clips to its line
-— the tail of a `y` was cut off.
+The Builder bar measures the trailing controls first and gives the editable deck name the space left by the actions.
+Guide stays on the bar. Undo and Redo form a pair. A single menu chooses TCG, OCG or Genesys. As the bar narrows,
+More gathers History, Import, Export, Picture (desktop) and Auto save, then Undo, Redo, format, legality and Save.
+The Full screen glyph points out to enter and in to return.
 
 The pool's cards are drawn **the size of the main deck's** by default
 (`DeckSized` in `PoolPane.kt`: as many columns as that width fills, rounded to
@@ -2690,7 +2690,8 @@ and extensive, which is good, and why we need Ai").
   animates**: one board, stepped with the arrows, Play, a finger dragged across it, or a tap on a
   step or its choke point — the cards slide from zone to zone and what is new fades in
   (`FramesPlayer`; cards may move). A card anywhere opens large; a checklist's boxes tick.
-- **Guide opens the reader.** The cover has the full width. On a wide screen Contents appears with the
+- **Builder → Guide** opens the player’s guide for the saved deck even when Ai is off.
+  Chat retains Read during an active writing session. The cover has the full width. On a wide screen Contents appears with the
   first chapter and follows the current section. On a phone or on the cover, use Contents to open the index.
   Find a title searches chapter and section titles together. Sync status sits below the index.
 - **Publish** opens a confirmation dialog for a new guide or an update to the live copy. It sits between

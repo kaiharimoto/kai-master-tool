@@ -60,6 +60,7 @@ import com.kaiharimoto.neue.ai.AiSetupScreen
 import com.kaiharimoto.neue.ai.ContextPanel
 import com.kaiharimoto.neue.ai.LivingDocDialog
 import com.kaiharimoto.neue.ai.MemoryDialog
+import com.kaiharimoto.neue.ai.openBook
 import com.kaiharimoto.neue.ai.PictureDialog
 import com.kaiharimoto.neue.ai.ProfileLauncher
 import com.kaiharimoto.neue.ai.QuickSettings
@@ -304,6 +305,7 @@ private fun ShellIn(h: NeueHolders) {
                 state = state,
                 update = h.updates.available?.versionName,
                 onUpdate = { h.updates.dialogOpen = true },
+                onGuide = { h.ai.openBook() },
                 menu = { h.phoneMenu(it) },
                 working = work != null,
                 // On the World page the bar's face is the avatar's home, gone while it works in the app on screen (§5.6).
@@ -343,7 +345,7 @@ private fun ShellIn(h: NeueHolders) {
             },
         ) { narrow ->
             if (neue.page == Page.BUILDER) {
-                BuilderBar(state, neue, h.play, h::setPlay, onScreenshot = { h.run(DeskAction.SCREENSHOT) }, onSave = { h.run(DeskAction.SAVE) }, narrow = narrow, webs = h.webs, onStepWeb = h::stepWeb, onOpenDeck = h::openDeck)
+                BuilderBar(h)
             } else if (neue.page == Page.DUEL) {
                 DuelBarItems(h, narrow)
             } else if (neue.page == Page.WORLD) {

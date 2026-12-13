@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +36,7 @@ import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.neue.cursor.cursorPointer
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.Glyph
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Space
@@ -83,18 +85,22 @@ fun TitleBar(
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val narrow = maxWidth < 1500.dp
         val width = maxWidth
+        val tight = edged && width < 900.dp
         // No ground of its own: the bar stands on the window's (Material's moves under it, MATERIAL.md §1); out over the page in
         // immersive mode, the column that slides it holds it.
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(NuGrid.bar)
-                .padding(horizontal = NuGrid.margin),
+                .padding(horizontal = if (tight) NuGrid.phoneMargin else NuGrid.margin),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
+            horizontalArrangement = Arrangement.spacedBy(if (tight) NuGrid.phoneGutter else NuGrid.gutter),
         ) {
+            // Keep the pane alignment where there is room. On a small tablet that blank third
+            // of the bar would crowd the deck name, Guide and the update off the end.
             val onEdge = edged || claim?.subject != null
-            Box(if (onEdge) Modifier.toEdge(slot, width, neue.railPinned && !neue.immersive && !neue.phone) else Modifier) {
+            val edgeLimit = if (edged) minOf(width / 3, width - 1136.dp) else width / 3
+            Box(if (onEdge) Modifier.toEdge(slot, edgeLimit, neue.railPinned && !neue.immersive && !neue.phone) else Modifier) {
                 Place(neue)
             }
             if (claim != null) {
@@ -110,7 +116,7 @@ fun TitleBar(
                 content(narrow)
             }
             if (work != null) {
-                BarGap()
+                if (!tight) BarGap()
                 Tip(work.detail) {
                     Box(Modifier.cursorPointer(caption = "Settings →").muClickable(onClick = onWork)) {
                         Working(if (narrow) "" else work.label, work.figure)
@@ -118,17 +124,18 @@ fun TitleBar(
                 }
             }
             if (update != null) {
-                BarGap()
+                if (!tight) BarGap()
                 Tip("A newer build is ready. Click to read what changed and install it") {
-                    Action("Update $update", onUpdate, primary = true, opens = true)
+                    Action(if (edged && narrow) "Update" else "Update $update", onUpdate, primary = true, opens = true, caption = "Update to $update")
                 }
             }
-            BarGap()
+            if (!tight) BarGap()
             trailing()
             if (switches) {
-                // Auto zen lives in Settings since 1.0.88 (kai); the bar keeps Full screen alone.
-                Tip(if (neue.immersive) "Leave immersive mode" else "Immersive mode: full screen, bars out of the way", kbd = DeskShortcuts.chordFor(DeskAction.IMMERSIVE)?.let(DeskShortcuts::kbd)) {
-                    Action(if (neue.immersive) "Leave full screen" else "Full screen", onImmersive)
+                val label = if (neue.immersive) "Leave full screen" else "Full screen"
+                Tip(label, kbd = DeskShortcuts.chordFor(DeskAction.IMMERSIVE)?.let(DeskShortcuts::kbd)) {
+                    // Instrument Sans carries the outward diagonal. Turn it inward to return.
+                    Glyph("↗", onImmersive, label, Modifier.rotate(if (neue.immersive) 180f else 0f))
                 }
             }
         }
@@ -136,7 +143,7 @@ fun TitleBar(
 }
 
 /**
- * Between two groups of a bar's actions (NEUE-UI §7: `Undo Redo History`  `TCG OCG Genesys`): nothing, standing between
+ * Between two groups of a bar's actions (NEUE-UI §7): nothing, standing between
  * two of the bar's gutters, so the groups are two gutters apart and the words in a group one.
  */
 @Composable
@@ -170,13 +177,13 @@ private fun Place(neue: NeueState) {
 /**
  * Widens where-you-are so what follows starts on the page's edge: the deck's pane ([BarSlot.edgePx]), else the margin, three
  * modules and a pane's gap (400 on the boards), after the rail when it is pinned. Read in layout, so the pane moving costs
- * a layout. Never more than a third of the bar, or a narrow window's actions would be pushed off it.
+ * a layout. The shell caps this blank space at [limit] to keep the actions in view.
  */
-private fun Modifier.toEdge(slot: BarSlot?, width: androidx.compose.ui.unit.Dp, railed: Boolean): Modifier = layout { m, cons ->
+private fun Modifier.toEdge(slot: BarSlot?, limit: Dp, railed: Boolean): Modifier = layout { m, cons ->
     val p = m.measure(cons.copy(minWidth = 0))
     val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + if (railed) NuGrid.rail else 0.dp).toPx()
     val edge = slot?.edgePx?.takeIf { it > 0f } ?: fallback
-    val want = (edge - NuGrid.margin.toPx() - NuGrid.gutter.toPx()).toInt().coerceAtMost((width.toPx() / 3).toInt())
+    val want = (edge - NuGrid.margin.toPx() - NuGrid.gutter.toPx()).toInt().coerceAtMost(limit.roundToPx())
     val w = maxOf(p.width, want).coerceAtMost(cons.maxWidth)
     layout(w, p.height) { p.place(0, 0) }
 }
