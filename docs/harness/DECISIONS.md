@@ -219,3 +219,10 @@ decisions are at the top of each section, each with its date (UTC).
 - **The scope is the entire program**, staged R0 to R8 (`docs/perf/RUST-PLAN.md`). kai asked to start at R0 from the
   latest `main`, keep Kotlin as the behavioural reference, establish automated parity testing and keep production
   data isolated. R0's record is `docs/rust/R0.md`; which toolkit to build on is kai's to decide on its evidence.
+- **kai handed the rest of the rewrite over the same day** ("continue autonomously ... making decisions that align with
+  our vision, until the rust rewrite is complete"). Decisions made under it are recorded here, each with its reason.
+- **The toolkit is Skia direct** (skia-safe, winit, AccessKit), decided under that hand-over. It is the one candidate that
+  draws text with the reference's own SkParagraph, holds a perspective matrix for the tilted cards and a shader for the
+  foil, and puts the app where the Kotlin code already is: its own kit over a Skia canvas. The skia trial's layout matched
+  Kotlin's exactly; its antialiasing did not, which is R3's to measure against the reference's own settings. Slint and the
+  Linebender stack have neither a perspective transform nor a shader hook, so their trials were not resumed.
