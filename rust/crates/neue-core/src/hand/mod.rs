@@ -11,6 +11,8 @@
 //!
 //! Parity lane: `hand-odds`, bit for bit.
 
+pub mod hand_goal;
+
 use std::collections::BTreeMap;
 
 /// A requirement on one group in the opening hand: between `min` and `max` copies of it, both included.

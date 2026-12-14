@@ -23,6 +23,7 @@
 
 #![deny(clippy::as_conversions)]
 
+pub mod deck;
 pub mod hand;
 pub mod json;
 pub mod kotlin;

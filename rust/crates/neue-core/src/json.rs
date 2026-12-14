@@ -57,6 +57,36 @@ impl PartialEq for Element {
 }
 
 impl Element {
+    /// A quoted string.
+    pub fn string(text: impl Into<String>) -> Self {
+        Self::Primitive { content: text.into(), is_string: true }
+    }
+
+    /// A number, `true` or `false`, as its text: kotlinx's `JsonPrimitive(Number)` and `JsonPrimitive(Boolean)`.
+    pub fn literal(text: impl Into<String>) -> Self {
+        Self::Primitive { content: text.into(), is_string: false }
+    }
+
+    /// `(element as? JsonPrimitive)?.content`: the text of a primitive, and `null` for null, which kotlinx counts
+    /// among its primitives; none for a list or an object.
+    #[must_use]
+    pub fn content(&self) -> Option<&str> {
+        match self {
+            Self::Null => Some("null"),
+            Self::Primitive { content, .. } => Some(content),
+            _ => None,
+        }
+    }
+
+    /// `(element as? JsonPrimitive)?.intOrNull`: the text read as a whole number the way kotlinx reads one, with
+    /// spaces round it allowed; none for anything else, null included.
+    #[must_use]
+    pub fn int_or_null(&self) -> Option<i32> {
+        let Self::Primitive { content, .. } = self else { return None };
+        let inner = content.trim_matches([' ', '\n', '\r', '\t']);
+        decode_int(&Self::literal(inner)).ok()
+    }
+
     /// The object, when this is one.
     #[must_use]
     pub fn as_object(&self) -> Option<&Object> {
@@ -105,6 +135,12 @@ impl Object {
     /// The entries, in their order.
     pub fn entries(&self) -> impl Iterator<Item = (&str, &Element)> {
         self.entries.iter().map(|(key, value)| (key.as_str(), value))
+    }
+
+    /// Whether it holds no key.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
     }
 }
 

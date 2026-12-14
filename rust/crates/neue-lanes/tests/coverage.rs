@@ -13,6 +13,11 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    ("deck/deck_groups.rs", "DeckGroups"),
+    ("deck/deck_groups_codec.rs", "deck_groups_codec"),
+    ("deck/deck_lens.rs", "Lens"),
+    ("deck/group_sets.rs", "group_sets"),
+    ("hand/hand_goal.rs", "hand_goal"),
     ("hand/mod.rs", "hand"),
     ("json.rs", "json"),
     ("kotlin.rs", "kotlin"),
@@ -40,6 +45,15 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "decode_int", "card_dto::decode reads every whole number through it"),
     ("json.rs", "entries", "card_dto::decode walks each object through it, a key given twice twice"),
     ("model/card.rs", "from_api", "card_dto::decode reads the attribute and both bans through it"),
+    ("deck/group_sets.rs", "FIRST_ID", "GroupSets' default, which read answers for a deck with no sets, is made of it"),
+    ("deck/group_sets.rs", "FIRST_NAME", "is_plain decides by it"),
+    ("hand/hand_goal.rs", "DEFAULT_HAND", "deck_groups_codec::read gives it to a goal with no hand"),
+    ("json.rs", "string", "deck_groups_codec::write writes every string through it"),
+    ("json.rs", "literal", "deck_groups_codec::write writes every number through it"),
+    ("json.rs", "content", "deck_groups_codec::read reads every id, name and group through it"),
+    ("json.rs", "int_or_null", "deck_groups_codec::read reads every colour, order and hand through it"),
+    ("deck/deck_groups.rs", "is_empty", "deck_groups_codec::write decides by it whether there are groups to store"),
+    ("json.rs", "is_empty", "deck_groups_codec::write answers none through it when nothing is left"),
     ("json.rs", "put", "parse builds every object through it, a key given twice included"),
     ("kotlin.rs", "is_whitespace_char", "trim, trim_start, trim_end and is_blank decide by it"),
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),

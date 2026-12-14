@@ -1,0 +1,45 @@
+//! `core/deck/DeckGroups.kt`: the deck's breakdown into the person's own groups.
+
+use crate::kotlin;
+use crate::model::card::CardId;
+
+/// `DeckGroup`: one group. `color` is an index into the app's ramp, never a colour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeckGroup {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its colour's index.
+    pub color: i32,
+    /// Where it stands among the groups.
+    pub order: i32,
+}
+
+/// `DeckGroups`: the groups, which group each card is in, and the order cards are read in when the groups stand
+/// Fitted or Separate.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeckGroups {
+    /// The groups, in their stored order.
+    pub groups: Vec<DeckGroup>,
+    /// Each card's group, in the order the cards were first given; each card once.
+    pub assignments: Vec<(CardId, String)>,
+    /// The Fitted order: each card once.
+    pub fitted: Vec<CardId>,
+}
+
+impl DeckGroups {
+    /// `isEmpty`: no group and no card in one.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.groups.is_empty() && self.assignments.is_empty()
+    }
+
+    /// `ordered`: by order, then by id in Kotlin's text order.
+    #[must_use]
+    pub fn ordered(&self) -> Vec<&DeckGroup> {
+        let mut out: Vec<&DeckGroup> = self.groups.iter().collect();
+        out.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| kotlin::compare(&a.id, &b.id)));
+        out
+    }
+}

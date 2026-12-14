@@ -37,9 +37,82 @@ const CARD: &str = "crates/neue-core/src/model/card.rs";
 const YDK: &str = "crates/neue-core/src/ydk/ydk_codec.rs";
 const EXPORTS: &str = "crates/neue-core/src/ydk/deck_exports.rs";
 const DTO: &str = "crates/neue-core/src/remote/card_dto.rs";
+const GROUPS: &str = "crates/neue-core/src/deck/deck_groups_codec.rs";
+const DECK_GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: the groups in a .ydkx payload.
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: "        if key != KEY && key != SETS_KEY {",
+        to: "        if key != SETS_KEY {",
+        what: "the groups key left in its place, not moved after the others",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: JSON,
+        from: "        let inner = content.trim_matches([' ', '\\n', '\\r', '\\t']);",
+        to: "        let inner = content.as_str();",
+        what: "a number with a space round it refused",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: JSON,
+        from: concat!("            Self::Null => Some(\"null\"),\n", "            Self::Primitive"),
+        to: concat!("            Self::Null => None,\n", "            Self::Primitive"),
+        what: "null not counted a primitive, so a null id drops its group",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: "let (Some(passcode), Some(group)) = (kotlin::to_int_or_null(key), value.content())",
+        to: "let (Some(passcode), Some(group)) = (key.parse::<i32>().ok(), value.content())",
+        what: "a card's passcode read by Rust's parse",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: "            && !fitted.contains(&id)\n",
+        to: "",
+        what: "a card in the Fitted order twice kept twice",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: "let Some(id) = obj.get(\"id\").and_then(Element::content).filter(|id| !kotlin::is_blank(id)) else { continue };",
+        to: "let Some(id) = obj.get(\"id\").and_then(Element::content) else { continue };",
+        what: "a set with a blank id kept",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: DECK_GROUPS,
+        from: "        out.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| kotlin::compare(&a.id, &b.id)));",
+        to: "        out.sort_by(|a, b| a.order.cmp(&b.order));",
+        what: "groups of one order left as stored, not by id",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: "    if !kotlin::is_blank(&goal.condition) {",
+        to: "    if !goal.condition.is_empty() {",
+        what: "a condition of spaces written",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: "            if set.id != *current {",
+        to: "            if set.id != \"\" {",
+        what: "the set in use written with its stale groups",
+    },
+    Mutant {
+        lane: "deck-groups",
+        file: GROUPS,
+        from: ".filter(|n| !kotlin::is_blank(n)).unwrap_or(id);",
+        to: ".unwrap_or(id);",
+        what: "a set with a blank name keeps the blank",
+    },
     // R1: a card from YGOPRODeck.
     Mutant {
         lane: "cards",

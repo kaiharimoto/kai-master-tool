@@ -5,6 +5,9 @@ import com.kaiharimoto.mastertool.core.hand.HandOdds
 import com.kaiharimoto.mastertool.core.hand.HandQuery
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.update.AppVersion
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
+import com.kaiharimoto.mastertool.core.deck.StoredGroups
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.remote.CardDto
@@ -38,7 +41,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -501,6 +504,89 @@ internal object ParityLanes {
         cardTexts.mapIndexed { i, text ->
             ParityCase("card ${i + 1}", buildJsonObject { put("text", text) },
                 ParityJson.outcome { cardJson(YgoProDeckApi.json.decodeFromString(CardDto.serializer(), text).toDomain()) })
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // DeckGroupsCodec (core/deck/DeckGroupsCodec.kt): the groups, lens, hand goals and sets of groups in a .ydkx payload.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val groupPayloads = listOf(
+        "{}",
+        "{\"notes\":\"n\"}",
+        "{\"groups\":{\"defs\":[{\"id\":\"g1\",\"name\":\"Handtraps\",\"color\":3,\"order\":0},{\"id\":\"g2\",\"name\":\"Engine\",\"color\":1,\"order\":1}],\"cards\":{\"14558127\":\"g1\",\"2\":\"g2\"},\"lens\":\"ROLES\",\"fitted\":[2,14558127]}}",
+        "{\"a\":1,\"groups\":{\"defs\":[{\"id\":\"g1\",\"name\":\"Handtraps\",\"color\":3,\"order\":0},{\"id\":\"g2\",\"name\":\"Engine\",\"color\":1,\"order\":1}],\"cards\":{\"14558127\":\"g1\",\"2\":\"g2\"},\"lens\":\"ROLES\",\"fitted\":[2,14558127]},\"b\":[2]}",
+        "{\"groups\":{\"defs\":[{\"id\":\"g1\",\"name\":\"H\",\"color\":3,\"order\":0}],\"cards\":{},\"goals\":[{\"id\":\"q1\",\"name\":\"Opens\",\"hand\":5,\"asks\":{\"g1\":\"AT_LEAST_1\",\"g2\":\"NOPE\",\"g3\":\"NONE\"},\"condition\":\"x\"}]}}",
+        "{\"groups\":{\"breakdown\":true}}",
+        "{\"groups\":{\"breakdown\":\"true\"}}",
+        "{\"groups\":{\"breakdown\":\"TRUE\"}}",
+        "{\"groups\":{\"lens\":\"UNKNOWN_LENS\"}}",
+        "{\"groups\":{\"lens\":\"archetype\"}}",
+        "{\"groups\":{\"lens\":\"LEGALITY\",\"breakdown\":true}}",
+        "{\"groups\":[]}",
+        "{\"groups\":\"x\"}",
+        "{\"groups\":null}",
+        "{\"groups\":{\"defs\":\"x\",\"cards\":[],\"fitted\":{}}}",
+        "{\"groups\":{\"defs\":[{\"name\":\"no id\"},{\"id\":null},{\"id\":\"g1\"},{\"id\":5,\"name\":7,\"color\":\"3\",\"order\":\" 2\"},{\"id\":\"c\",\"color\":3.5,\"order\":1e1},{\"id\":\"d\",\"color\":\"x\",\"order\":\"-1\"},\"not an object\",null,{\"id\":\"e\",\"color\":true,\"order\":null}],\"cards\":{}}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{\"+1\":\"g\",\"01\":\"h\",\"\\u0661\":\"i\",\"x\":\"j\",\"3\":null,\"4\":{\"a\":1},\"5\":5,\"1\":\"k\",\"2147483648\":\"l\",\"-6\":\"m\"}}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{\"\u0661\u0662\":\"u\",\"7\":\"v\"}}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{},\"fitted\":[1,1,\"2\",null,\"x\",{\"a\":1},3.0,\"+4\",\"\\u0665\",2,-7]}}",
+        "{\"groupSets\":{\"active\":\"s2\",\"sets\":[{\"id\":\"s1\",\"name\":\"Roles\"},{\"id\":\"s2\",\"name\":\"Combo\",\"defs\":[{\"id\":\"g9\",\"name\":\"C\",\"color\":2,\"order\":0}],\"cards\":{\"5\":\"g9\"},\"fitted\":[5]}]},\"groups\":{\"defs\":[{\"id\":\"g1\",\"name\":\"Handtraps\",\"color\":3,\"order\":0},{\"id\":\"g2\",\"name\":\"Engine\",\"color\":1,\"order\":1}],\"cards\":{\"14558127\":\"g1\",\"2\":\"g2\"},\"lens\":\"ROLES\",\"fitted\":[2,14558127]}}",
+        "{\"groupSets\":{\"sets\":[{\"id\":\"s1\",\"name\":\"A\"},{\"id\":\"s2\",\"name\":\"B\"}]}}",
+        "{\"groupSets\":{\"active\":\"s1\",\"sets\":[]}}",
+        "{\"groupSets\":{\"active\":\"zz\",\"sets\":[{\"id\":\" \",\"name\":\"blank\"},{\"id\":\"s3\",\"name\":\" \"},{\"id\":\"s3\",\"name\":\"dup\"},{\"id\":\"s4\"}]}}",
+        "{\"groupSets\":{\"active\":\"s1\",\"sets\":[{\"id\":\"s1\",\"name\":\"Set 1\"}]}}",
+        "{\"groupSets\":{\"active\":\"x\",\"sets\":[{\"id\":\"x\",\"name\":\"Set 1\"}]}}",
+        "{\"groupSets\":{\"active\":\"s1\",\"sets\":[{\"id\":\"s1\",\"name\":\"Main\"}]}}",
+        "{\"groupSets\":\"x\",\"groups\":{\"defs\":[],\"cards\":{}}}",
+        "{\"a\":1,\"groups\":{\"defs\":[],\"cards\":{}},\"b\":2,\"groupSets\":{\"active\":\"s1\",\"sets\":[{\"id\":\"s1\",\"name\":\"Set 1\"}]}}",
+        "{\"groups\":{\"defs\":[{\"id\":\"b\",\"name\":\"B\",\"color\":0,\"order\":0},{\"id\":\"a\",\"name\":\"A\",\"color\":0,\"order\":0},{\"id\":\"B\",\"name\":\"C\",\"color\":0,\"order\":0},{\"id\":\"z\",\"name\":\"Z\",\"color\":0,\"order\":-5},{\"id\":\"\\u00e9\",\"name\":\"E\",\"color\":0,\"order\":0}],\"cards\":{}}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{},\"goals\":[{\"id\":\"q\",\"hand\":\"6\",\"asks\":[],\"condition\":5},{\"id\":\"r\",\"name\":null,\"asks\":{\"g\":\"ANY\"},\"condition\":\"  \"},{\"name\":\"no id\"},{\"id\":\"t\",\"hand\":7.5,\"asks\":{\"g\":null,\"h\":\"AT_MOST_1\"},\"condition\":null}]}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{},\"extra\":1,\"lens\":\"DECK\"}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{}},\"other\":{\"n\":1e2}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{\"1\":\"g\"}},\"other\":{\"n\":NaN}}",
+        "{\"groups\":{\"defs\":[{\"id\":\"g1\",\"name\":\"H\",\"color\":0,\"order\":0}],\"cards\":{\"1\":\"g1\"}},\"groups\":{\"defs\":[],\"cards\":{}}}",
+        "{\"groups\":{\"defs\":[],\"cards\":{}},\"groupSets\":{\"active\":\"s2\",\"sets\":[{\"id\":\"s1\",\"name\":\"A\"},{\"id\":\"s2\",\"name\":\"B\",\"defs\":[{\"id\":\"x\",\"name\":\"X\",\"color\":1,\"order\":0}]}]}}",
+    )
+
+    private fun groupsJson(groups: DeckGroups) = buildJsonObject {
+        put("defs", buildJsonArray { groups.groups.forEach { g -> add(buildJsonObject { put("id", g.id); put("name", g.name); put("color", g.color); put("order", g.order) }) } })
+        put("cards", buildJsonArray { groups.assignments.forEach { (card, group) -> add(buildJsonArray { add(card.value); add(group) }) } })
+        put("fitted", buildJsonArray { groups.fitted.forEach { add(it.value) } })
+        put("ordered", buildJsonArray { groups.ordered().forEach { add(it.id) } })
+    }
+
+    private fun storedJson(stored: StoredGroups) = buildJsonObject {
+        put("groups", groupsJson(stored.groups))
+        put("lens", stored.lens.name)
+        put("goals", buildJsonArray {
+            stored.goals.goals.forEach { goal ->
+                add(buildJsonObject {
+                    put("id", goal.id); put("name", goal.name); put("hand", goal.handSize); put("condition", goal.condition)
+                    put("asks", buildJsonArray { goal.asks.forEach { (g, ask) -> add(buildJsonArray { add(g); add(ask.name) }) } })
+                })
+            }
+        })
+        put("sets", buildJsonObject {
+            put("sets", buildJsonArray { stored.sets.sets.forEach { set -> add(buildJsonObject { put("id", set.id); put("name", set.name); put("groups", groupsJson(set.groups)) }) } })
+            put("active", stored.sets.active); put("current", stored.sets.current.id); put("isPlain", stored.sets.isPlain)
+        })
+    }
+
+    private fun writtenPayload(extended: JsonObject, stored: StoredGroups) = ParityJson.outcome {
+        DeckGroupsCodec.write(extended, stored)?.let { JsonPrimitive(lenient.encodeToString(JsonElement.serializer(), it)) } ?: JsonNull
+    }
+
+    private fun deckGroups(): ParityLane = ParityLane(
+        "deck-groups", "com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec: read, write",
+        groupPayloads.mapIndexed { i, text ->
+            val extended = lenient.parseToJsonElement(text) as JsonObject
+            val stored = DeckGroupsCodec.read(extended)
+            ParityCase("payload ${i + 1}", buildJsonObject { put("text", text) }, buildJsonObject {
+                put("read", storedJson(stored))
+                put("rewritten", writtenPayload(extended, stored))
+                put("cleared", writtenPayload(extended, StoredGroups.EMPTY))
+            })
         },
     )
 

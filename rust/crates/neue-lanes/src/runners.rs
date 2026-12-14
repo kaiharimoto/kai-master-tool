@@ -6,6 +6,8 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::hand::{self, HandConstraint, HandQuery};
 use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
@@ -252,6 +254,53 @@ pub fn cards(input: &Value) -> Value {
         Err(DecodeError::MissingField(_)) => json!({ "throws": "MissingFieldException" }),
         Err(DecodeError::Json(_)) => json!({ "throws": "JsonDecodingException" }),
     }
+}
+
+fn groups_json(groups: &DeckGroups) -> Value {
+    json!({
+        "defs": groups.groups.iter().map(|g| json!({ "id": g.id, "name": g.name, "color": g.color, "order": g.order })).collect::<Vec<_>>(),
+        "cards": groups.assignments.iter().map(|(card, group)| json!([card.0, group])).collect::<Vec<_>>(),
+        "fitted": groups.fitted.iter().map(|id| id.0).collect::<Vec<_>>(),
+        "ordered": groups.ordered().iter().map(|g| g.id.clone()).collect::<Vec<_>>(),
+    })
+}
+
+fn stored_json(stored: &StoredGroups) -> Value {
+    json!({
+        "groups": groups_json(&stored.groups),
+        "lens": stored.lens.name(),
+        "goals": stored.goals.iter().map(|goal| json!({
+            "id": goal.id, "name": goal.name, "hand": goal.hand_size, "condition": goal.condition,
+            "asks": goal.asks.iter().map(|(g, ask)| json!([g, ask.name()])).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "sets": {
+            "sets": stored.sets.sets.iter().map(|s| json!({ "id": s.id, "name": s.name, "groups": groups_json(&s.groups) })).collect::<Vec<_>>(),
+            "active": stored.sets.active, "current": stored.sets.current().id, "isPlain": stored.sets.is_plain(),
+        },
+    })
+}
+
+fn written_payload(extended: &json::Object, stored: &StoredGroups) -> Value {
+    match deck_groups_codec::write(Some(extended), stored) {
+        None => json!({ "ok": null }),
+        Some(out) => match json::write(&json::Element::Object(out)) {
+            Ok(text) => json!({ "ok": text }),
+            Err(_) => json!({ "throws": "JsonEncodingException" }),
+        },
+    }
+}
+
+/// `deck-groups`: `DeckGroupsCodec.read` and `write`, on a payload.
+pub fn deck_groups(input: &Value) -> Value {
+    let Ok(json::Element::Object(extended)) = json::parse(text(input, "text")) else {
+        panic!("the lane's payloads are objects")
+    };
+    let stored = deck_groups_codec::read(Some(&extended));
+    json!({
+        "read": stored_json(&stored),
+        "rewritten": written_payload(&extended, &stored),
+        "cleared": written_payload(&extended, &StoredGroups::default()),
+    })
 }
 
 /// `base45`: `Base45.encode` and `Base45.decode`.
