@@ -49,7 +49,8 @@ function openArtwork(data) {
       const send = (type,active) => parent.postMessage({type,active},"*");
       window.GuideFX = {
         asset, getCount: () => count,
-        ready: () => send("motion-ready"),
+        ready: () => send("motion-ready", window.GuideMotion?.untilScroll === true),
+        rest: () => send("motion-rest"),
         idle: () => send("motion-idle"),
         modal: active => send("motion-modal",Boolean(active))
       };
@@ -112,7 +113,8 @@ function openArtwork(data) {
     const cover = document.getElementById("cover");
     const storageKey = "guide-drops-v1";
     let count = 0, ready = false, visible = true, modal = null, focus = null;
-    let timeout, expiry = 0, pending = [];
+    let timeout, expiry = 0, pending = [], untilScroll = false;
+    let origin = null, fade = 0;
     const send = message => layer.contentWindow?.postMessage(message,"*");
     function prepare() {
       if (layer.isConnected || !visible || document.hidden) return;
@@ -133,11 +135,15 @@ function openArtwork(data) {
       count = count >= Number.MAX_SAFE_INTEGER ? 1 : count + 1;
       try { localStorage.setItem(storageKey,String(count)); } catch {}
       const message = {type:"motion-play",count,x};
+      if (origin === null || !modal) origin = scrollY;
       prepare();
       if (ready) play(message);
       else if (pending.length < 256) pending.push(message);
     }
     function play(message) {
+      clearTimeout(fade);
+      fade = 0;
+      layer.style.transition = "";
       layer.style.opacity = "1";
       if (!modal) {
         expiry = performance.now() + 1500;
@@ -148,11 +154,26 @@ function openArtwork(data) {
     }
     function close() {
       clearTimeout(timeout);
+      clearTimeout(fade);
+      fade = 0;
+      origin = null;
+      layer.style.transition = "";
       expiry = 0;
       pending = [];
       send({type:"motion-close"});
       hideModal();
       layer.style.opacity = "0";
+    }
+    // A non-interactive resting scene can last until the reader moves on.
+    // The host owns dismissal, even if a pack is still loading or stops responding.
+    function scrollAway() {
+      if (!untilScroll || modal || fade || origin === null || Math.abs(scrollY-origin) < 4) return;
+      if (!ready) { close(); return; }
+      expiry = 0;
+      const delay = matchMedia("(prefers-reduced-motion: reduce)").matches ? 125 : 265;
+      layer.style.transition = "opacity " + delay + "ms ease-out";
+      layer.style.opacity = "0";
+      fade = setTimeout(close,delay + 24);
     }
     function hideModal() {
       if (!modal) return;
@@ -203,12 +224,21 @@ function openArtwork(data) {
         tap(rect.left + rect.width * m.x);
       } else if (layer.isConnected && event.source === layer.contentWindow) {
         if (m?.type === "motion-ready" && !ready) {
+          untilScroll = m.active === true;
           ready = true;
+          if (untilScroll) {
+            window.addEventListener("scroll",scrollAway,{passive:true});
+            if (origin !== null && Math.abs(scrollY-origin) >= 4) { close(); return; }
+          }
           pending.splice(0).forEach(play);
+        } else if (m?.type === "motion-rest" && untilScroll && !modal && !fade && origin !== null) {
+          clearTimeout(timeout);
+          expiry = 0;
         } else if (m?.type === "motion-modal") {
           if (m.active === true) showModal();
           else hideModal();
         } else if (m?.type === "motion-idle" && !modal) {
+          origin = null;
           layer.style.opacity = "0";
         }
       }
@@ -227,7 +257,8 @@ function openArtwork(data) {
   // while the illustration is offscreen or the reader prefers reduced motion.
   function motionTilt(art) {
     const sensor = window.DeviceOrientationEvent;
-    if (!window.isSecureContext || !sensor || !matchMedia("(any-pointer: coarse)").matches) return () => {};
+    if (!window.isSecureContext || !sensor ||
+        !(matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0)) return () => {};
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const rad = Math.PI/180;
     const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];

@@ -64,6 +64,32 @@ async function test(browser, phone) {
   else await page.keyboard.press('Escape')
   await close.waitFor({state:'detached'})
   assert.equal(await page.locator('#cover').evaluate(c=>c.inert),false)
+  // The reader owns scroll dismissal. A pack cannot read the page position.
+  const stacking = `<p id="status"></p><script>
+    let pile=0
+    const show=s=>document.getElementById('status').textContent=s
+    window.GuideMotion={
+      untilScroll:true,
+      tap(){show('rest '+(++pile));GuideFX.rest()},
+      close(){pile=0;show('cleared');GuideFX.idle()}
+    }
+    GuideFX.ready()
+  </script>`
+  await open({'viewport/index.html':'data:text/html;base64,'+Buffer.from(stacking).toString('base64')})
+  await page.evaluate(()=>document.body.style.height='300vh')
+  await press(art)
+  await status.filter({hasText:'rest 1'}).waitFor()
+  await press(art)
+  await status.filter({hasText:'rest 2'}).waitFor()
+  assert.equal(await fx.evaluate(e=>e.style.opacity),'1')
+  assert.equal(await page.locator('#cover').evaluate(c=>c.inert),false)
+  await page.evaluate(()=>window.scrollTo(0,50))
+  await status.filter({hasText:'cleared'}).waitFor({state:'attached',timeout:2000})
+  assert.equal(await fx.evaluate(e=>e.style.opacity),'0')
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await press(art)
+  await status.filter({hasText:'rest 1'}).waitFor()
+  assert.equal(await fx.evaluate(e=>e.style.opacity),'1')
   assert.deepEqual(errors,[])
   await page.close()
   console.log(viewport.width,'passed')
