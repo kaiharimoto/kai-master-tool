@@ -118,3 +118,14 @@ sqldelight {
 tasks.matching { it.name == "jvmTest" }.configureEach {
     outputs.dir(layout.buildDirectory.dir("windows-scripts")).withPropertyName("windowsScripts")
 }
+
+// ParityFixturesTest compares fixtures/parity (the Rust rewrite's parity fixtures, docs/rust/R0.md) with what this build's
+// Kotlin answers, and writes them when one of its two variables asks. Declared as inputs: with the build cache on, a
+// jvmTest restored from it would otherwise pass without ever looking at the folder.
+tasks.matching { it.name == "jvmTest" }.configureEach {
+    inputs.dir(rootProject.layout.projectDirectory.dir("../fixtures/parity"))
+        .withPropertyName("parityFixtures")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("parityWrite", providers.environmentVariable("NEUE_PARITY_WRITE").orElse(""))
+    inputs.property("parityOut", providers.environmentVariable("NEUE_PARITY_OUT").orElse(""))
+}

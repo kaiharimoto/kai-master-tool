@@ -1,0 +1,3 @@
+[alias]
+# The workspace's own tools: `cargo xtask parity`, `cargo xtask trace-gate`, `cargo xtask licences`, `cargo xtask deps`.
+xtask = "run --quiet --package xtask --"

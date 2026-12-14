@@ -1,0 +1,53 @@
+//! `cargo xtask parity`: the port against Kotlin's answers.
+
+use std::path::PathBuf;
+
+use neue_lanes::{controls, run_all};
+use neue_parity::{committed_dir, compare_dirs, dir};
+
+use crate::option;
+
+/// Runs every lane and the negative controls, on the committed fixtures or on a fresh export.
+///
+/// With `--fresh <folder>`, the folder is a fresh export from the Kotlin tree (`NEUE_PARITY_OUT`). It is first
+/// compared with the committed fixtures, so a Kotlin change that moved an answer without its fixtures fails here,
+/// and then the lanes are answered from it, so the port is held to what Kotlin answers at this commit.
+pub fn run(args: &[String]) -> Result<(), String> {
+    let committed = committed_dir();
+    let fresh = option(args, "--fresh")?.map(PathBuf::from);
+    let folder = match &fresh {
+        Some(fresh) => {
+            let differences =
+                compare_dirs(fresh, &committed).map_err(|e| format!("the fixtures are not whole: {e}"))?;
+            if !differences.is_empty() {
+                return Err(format!(
+                    "Kotlin's answers at this commit are not the committed fixtures:\n  {}\n\
+                     Write the fixtures again, port the change to rust/ and commit all three together (docs/rust/R0.md).",
+                    differences.join("\n  ")
+                ));
+            }
+            println!("fresh export: the same as the committed fixtures");
+            fresh.clone()
+        }
+        // The committed fixtures, or the folder `NEUE_PARITY_FIXTURES` names (the mutants' copies read the real one).
+        None => dir(),
+    };
+    println!("fixtures: {}", folder.display());
+
+    let report = run_all(&folder).map_err(|e| format!("the fixtures in {} are not whole: {e}", folder.display()))?;
+    println!("{}", report.summary());
+    for outcome in &report.outcomes {
+        println!("  {:<18} {:>5} cases", outcome.lane, outcome.compared);
+    }
+    if !report.passed() {
+        return Err(report.failures());
+    }
+
+    let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
+    let control = controls(&folder, scratch.path()).map_err(|e| format!("the negative controls did not run: {e}"))?;
+    println!("{}", control.summary());
+    if !control.passed() {
+        return Err(format!("the comparison missed a changed answer:\n  {}", control.missed.join("\n  ")));
+    }
+    Ok(())
+}

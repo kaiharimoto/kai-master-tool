@@ -1,0 +1,17 @@
+# Kotlin's text rules are not Rust's, and the app was written against Kotlin's. Ported code calls neue_core::kotlin,
+# and the std methods that have a twin there are refused everywhere in the workspace (docs/rust/R0.md, the traps).
+disallowed-methods = [
+    { path = "str::trim", reason = "Kotlin's trim strips the JVM's whitespace, another set: use neue_core::kotlin::trim" },
+    { path = "str::trim_start", reason = "use neue_core::kotlin::trim_start" },
+    { path = "str::trim_end", reason = "use neue_core::kotlin::trim_end" },
+    { path = "char::is_whitespace", reason = "the JVM's whitespace is another set: use neue_core::kotlin::is_whitespace_char" },
+    { path = "char::is_numeric", reason = "Kotlin's isDigit is decimal digits only: use neue_core::kotlin::is_digit" },
+]
+
+# The preview cannot write to a person's cloud before it reads all of their data (docs/perf/RUST-PLAN.md §1): until the
+# stage that builds sync, nothing in the workspace opens a socket. `cargo xtask deps` holds the dependencies to the same.
+disallowed-types = [
+    { path = "std::net::TcpStream", reason = "no network before the sync stage (docs/rust/R0.md)" },
+    { path = "std::net::TcpListener", reason = "no network before the sync stage (docs/rust/R0.md)" },
+    { path = "std::net::UdpSocket", reason = "no network before the sync stage (docs/rust/R0.md)" },
+]

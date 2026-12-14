@@ -1,0 +1,24 @@
+//! Neue Master Tool's logic, ported from the Kotlin `:core` module.
+//!
+//! The Kotlin app is the reference: it ships, and what it does on an input is what this crate does on it. Each
+//! module names the Kotlin declaration it ports and keeps that declaration's package as its path
+//! (`core/ydk/Base45.kt` is [`ydk::base45`]), so the two can be read side by side.
+//!
+//! Nothing here is trusted because it reads well. Every ported function has a lane in `fixtures/parity/`: Kotlin's
+//! answers on synthetic inputs, written by `ParityFixturesTest` in `app/core`, which the `neue-lanes` crate runs this
+//! code against. A function is ported when its lane is green, and a lane is added in the same commit as its
+//! function. `docs/rust/R0.md` has the way of working.
+//!
+//! Three rules hold for everything in this crate:
+//!
+//! - **No UI toolkit, no files, no network, no clock.** Like `:core`, it is values in and values out, which is what
+//!   lets a lane hold it to Kotlin exactly.
+//! - **Kotlin's text rules, not Rust's.** A Kotlin `String` is UTF-16 and the app was written against that: ported
+//!   code calls [`kotlin`] for trimming, digits, order, length and parsing, never the std method of the same name.
+//! - **Where Kotlin throws, this returns an error.** A panic is never the port of an exception: the caller decides.
+
+pub mod hand;
+pub mod kotlin;
+pub mod sync;
+pub mod update;
+pub mod ydk;

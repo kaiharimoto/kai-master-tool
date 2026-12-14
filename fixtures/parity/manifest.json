@@ -1,0 +1,9 @@
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"ad07ad022ef1cf7c87a9136c96daec360a86e4b8","lanes":{
+"app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":127,"sha256":"ba1bb614bace67792e1b7414c64fa29edd3858a8a225fa2394202e3fecd4ad10"},
+"base45":{"file":"base45.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.Base45","cases":111,"sha256":"f2837dd688861e2d2f6ab3b2236cb544c6369b0009fd3508e823a64e992f51b7"},
+"hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":117,"sha256":"d6c89f7ffcfe7246d65f5300c9b25057cab7d1f085f46be22c89a99d859d8829"},
+"kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, digitToIntOrNull; java.lang.Character.digit","cases":4,"sha256":"f4b2ff39c75b56f626e23aa6ec0944b1dd8fb10e5265730f583d3fb1b7f50140"},
+"kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":44,"sha256":"7ede4d04a62f307e78e6390f130ac1c247717527f248f5e1ef0a3d318f804ace"},
+"kotlin-strings":{"file":"kotlin-strings.json","kotlin":"kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char)","cases":104,"sha256":"194841c7a7060b83a924faab24fdef515a967dba2f09e62653a19eaf4f6deaa9"},
+"sha256":{"file":"sha256.json","kotlin":"com.kaiharimoto.mastertool.core.sync.Sha256","cases":35,"sha256":"1615d27e714eecc3f67f8ba4e431a39991bb3351d2cb7d6ea2c57a117e9e158e"}
+}}

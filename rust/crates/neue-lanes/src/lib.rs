@@ -1,0 +1,211 @@
+//! The parity lanes' Rust side.
+//!
+//! `fixtures/parity` holds Kotlin's answers, lane by lane. For each lane this crate has the function that answers a
+//! case's input from the ported code, in the shape Kotlin's exporter wrote its own answer ([`LANES`]), and the two
+//! runs that hold the port to them:
+//!
+//! - [`run_all`] answers every case of every lane and compares.
+//! - [`controls`] proves the comparison can fail: it changes Kotlin's answers and requires each change to be noticed.
+//! - [`mutants`] lists wrong ports, and `cargo xtask mutants` requires each lane to catch its own.
+//!
+//! `cargo test` runs both on every platform; `cargo xtask parity` runs both and prints the counts, and CI's parity
+//! job points it at a fresh export from the Kotlin tree at the same commit.
+//!
+//! A runner computes. It never returns what it was given as the expectation, because it is never given one: a
+//! runner's argument is the case's input alone.
+
+use std::path::Path;
+
+use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane, verify};
+use serde_json::Value;
+
+pub mod mutants;
+mod runners;
+
+/// One lane's Rust side.
+pub struct LaneRunner {
+    /// The lane's name, as the manifest has it.
+    pub name: &'static str,
+    /// The fewest cases the lane may hold. A lane's coverage is lowered here, on purpose, or not at all.
+    pub at_least: usize,
+    /// The port's answer to a case's input.
+    pub answer: fn(&Value) -> Value,
+}
+
+/// Every lane the port answers. A lane in the fixtures with no runner here fails [`run_all`], and so does a runner
+/// with no lane.
+pub const LANES: &[LaneRunner] = &[
+    LaneRunner { name: "app-version", at_least: 120, answer: runners::app_version },
+    LaneRunner { name: "base45", at_least: 100, answer: runners::base45 },
+    LaneRunner { name: "hand-odds", at_least: 110, answer: runners::hand_odds },
+    LaneRunner { name: "kotlin-chars", at_least: 4, answer: runners::kotlin_chars },
+    LaneRunner { name: "kotlin-int-parse", at_least: 40, answer: runners::kotlin_int_parse },
+    LaneRunner { name: "kotlin-strings", at_least: 100, answer: runners::kotlin_strings },
+    LaneRunner { name: "sha256", at_least: 30, answer: runners::sha256 },
+];
+
+/// What [`run_all`] found.
+#[derive(Debug)]
+pub struct Report {
+    /// Each lane that ran, in [`LANES`]' order.
+    pub outcomes: Vec<LaneOutcome>,
+    /// What is wrong with the lanes themselves: one with no runner, a runner with no lane, a lane grown too small.
+    pub problems: Vec<String>,
+}
+
+impl Report {
+    /// The cases compared, over every lane.
+    #[must_use]
+    pub fn compared(&self) -> usize {
+        self.outcomes.iter().map(|o| o.compared).sum()
+    }
+
+    /// The cases Rust answered differently.
+    #[must_use]
+    pub fn differing(&self) -> usize {
+        self.outcomes.iter().map(|o| o.mismatches.len()).sum()
+    }
+
+    /// Whether the port agrees with Kotlin on everything, and everything was asked.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.problems.is_empty() && self.differing() == 0 && self.compared() > 0
+    }
+
+    /// One line: the counts.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        format!("parity: {} lanes, {} cases, {} differing", self.outcomes.len(), self.compared(), self.differing())
+    }
+
+    /// Everything that is wrong, a line each. Empty when [`Report::passed`].
+    #[must_use]
+    pub fn failures(&self) -> String {
+        let mut lines = self.problems.clone();
+        lines.extend(self.outcomes.iter().filter(|o| !o.agrees()).map(LaneOutcome::report));
+        if self.compared() == 0 {
+            lines.push("no case was compared".to_string());
+        }
+        lines.join("\n")
+    }
+}
+
+/// Answers every case of every lane of the fixture folder `dir` and compares with Kotlin's answers.
+///
+/// # Errors
+///
+/// When the folder is not whole: see [`neue_parity::verify`].
+pub fn run_all(dir: &Path) -> Result<Report, FixtureError> {
+    let manifest = verify(dir)?;
+    let mut problems = Vec::new();
+    for name in manifest.lanes.keys() {
+        if !LANES.iter().any(|lane| lane.name == name) {
+            problems.push(format!("lane {name}: Kotlin answers it and no Rust runner does (crates/neue-lanes)"));
+        }
+    }
+    let mut outcomes = Vec::new();
+    for lane in LANES {
+        let Some(entry) = manifest.lanes.get(lane.name) else {
+            problems.push(format!("lane {}: it has a Rust runner and the fixtures do not hold it", lane.name));
+            continue;
+        };
+        if entry.cases < lane.at_least {
+            problems.push(format!(
+                "lane {}: {} cases, and it may not hold fewer than {}",
+                lane.name, entry.cases, lane.at_least
+            ));
+        }
+        outcomes.push(run_lane(dir, &manifest, lane.name, &lane.answer)?);
+    }
+    Ok(Report { outcomes, problems })
+}
+
+/// What [`controls`] found.
+#[derive(Debug, Default)]
+pub struct ControlReport {
+    /// Folders written with one of Kotlin's answers changed and the hashes made right again.
+    pub folders: usize,
+    /// How many of them a lane's run reported, naming exactly the changed case.
+    pub folders_noticed: usize,
+    /// Single values changed inside Kotlin's answers, one at a time, over every case.
+    pub answers: usize,
+    /// How many of them the comparison found.
+    pub answers_noticed: usize,
+    /// Each change that went unnoticed, in words.
+    pub missed: Vec<String>,
+}
+
+impl ControlReport {
+    /// Whether every change was noticed, and there were changes.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.missed.is_empty()
+            && self.folders > 0
+            && self.answers > 0
+            && self.folders == self.folders_noticed
+            && self.answers == self.answers_noticed
+    }
+
+    /// One line: the counts.
+    #[must_use]
+    pub fn summary(&self) -> String {
+        format!(
+            "negative controls: {} of {} changed folders and {} of {} changed answers noticed",
+            self.folders_noticed, self.folders, self.answers_noticed, self.answers
+        )
+    }
+}
+
+/// The negative control: the comparison is shown Kotlin's answers changed, and must say so every time.
+///
+/// Two kinds of change, over every lane of `dir`:
+///
+/// - **A changed folder.** For the first, the middle and the last case of each lane, a copy of the folder is
+///   written under `scratch` with that case's answer changed and the manifest's hash made right again, and the lane
+///   is run on the copy exactly as [`run_all`] runs it. It must report one case, the changed one.
+/// - **A changed answer.** For every case, every single value inside Kotlin's answer is changed in turn and
+///   compared with the port's answer. Each must differ.
+///
+/// # Errors
+///
+/// When a folder cannot be read or written.
+pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureError> {
+    let manifest = verify(dir)?;
+    let mut report = ControlReport::default();
+    for lane in LANES {
+        let Some(entry) = manifest.lanes.get(lane.name) else { continue };
+        let mut picks = vec![0, entry.cases / 2, entry.cases.saturating_sub(1)];
+        picks.dedup();
+        for pick in picks {
+            let copy = scratch.join(format!("{}-{pick}", lane.name));
+            let changed = control::corrupted_copy(dir, &copy, lane.name, pick)?;
+            let copied = verify(&copy)?;
+            let outcome = run_lane(&copy, &copied, lane.name, &lane.answer)?;
+            report.folders += 1;
+            let named: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
+            if named == [changed.as_str()] {
+                report.folders_noticed += 1;
+            } else {
+                report
+                    .missed
+                    .push(format!("lane {}: case {changed:?} was changed and the run reported {named:?}", lane.name));
+            }
+        }
+
+        let loaded = load_lane(dir, &manifest, lane.name)?;
+        for case in &loaded.cases {
+            let answer = (lane.answer)(&case.input);
+            for (path, changed) in control::each_value_changed(&case.expect) {
+                report.answers += 1;
+                if diff(&changed, &answer).is_empty() {
+                    report
+                        .missed
+                        .push(format!("lane {}: case {:?}: a change at {path} was not noticed", lane.name, case.name));
+                } else {
+                    report.answers_noticed += 1;
+                }
+            }
+        }
+    }
+    Ok(report)
+}

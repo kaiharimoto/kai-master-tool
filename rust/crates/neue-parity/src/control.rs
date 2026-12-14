@@ -1,0 +1,414 @@
+//! The negative control: a fixture folder with one of Kotlin's answers changed.
+//!
+//! A comparison that cannot fail proves nothing. [`corrupted_copy`] copies a folder, changes one case's expectation
+//! and makes the manifest's hash right again, so the hash check passes and only the comparison itself can notice.
+//! Every lane's runner is run against such a copy and must report exactly that case.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Map, Number, Value};
+
+use crate::{FixtureError, Lane, MANIFEST, Manifest, load_lane, read_manifest, sha256_hex};
+
+/// A value [`crate::diff`] tells apart from `value`, of the same kind where there is one.
+pub fn mutated(value: &Value) -> Value {
+    match value {
+        Value::Null => Value::Bool(false),
+        Value::Bool(b) => Value::Bool(!b),
+        Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Number(Number::from(i.wrapping_add(1)))
+            } else if let Some(u) = n.as_u64() {
+                Value::Number(Number::from(u - 1))
+            } else {
+                let x = n.as_f64().unwrap_or(0.0);
+                let other = f64::from_bits(x.to_bits() ^ 1);
+                Number::from_f64(other).map_or(Value::Null, Value::Number)
+            }
+        }
+        Value::String(s) => Value::String(format!("{s}~")),
+        Value::Array(items) => {
+            let mut items = items.clone();
+            match items.first_mut() {
+                Some(first) => *first = mutated(first),
+                None => items.push(Value::Null),
+            }
+            Value::Array(items)
+        }
+        Value::Object(map) => {
+            let mut map: Map<String, Value> = map.clone();
+            match map.iter().next().map(|(k, v)| (k.clone(), mutated(v))) {
+                Some((key, changed)) => {
+                    map.insert(key, changed);
+                }
+                None => {
+                    map.insert("~".to_string(), Value::Null);
+                }
+            }
+            Value::Object(map)
+        }
+    }
+}
+
+enum Step {
+    Key(String),
+    Index(usize),
+}
+
+fn place<'a>(root: &'a mut Value, steps: &[Step]) -> &'a mut Value {
+    steps.iter().fold(root, |value, step| match step {
+        Step::Key(key) => &mut value[key.as_str()],
+        Step::Index(index) => &mut value[*index],
+    })
+}
+
+fn words(steps: &[Step]) -> String {
+    let mut path = "$".to_string();
+    for step in steps {
+        match step {
+            Step::Key(key) => path.push_str(&format!(".{key}")),
+            Step::Index(index) => path.push_str(&format!("[{index}]")),
+        }
+    }
+    path
+}
+
+fn places(value: &Value, here: &mut Vec<Step>, scalars: &mut Vec<Vec<Step>>, holders: &mut Vec<Vec<Step>>) {
+    let copy = |steps: &[Step]| -> Vec<Step> {
+        steps
+            .iter()
+            .map(|step| match step {
+                Step::Key(key) => Step::Key(key.clone()),
+                Step::Index(index) => Step::Index(*index),
+            })
+            .collect()
+    };
+    match value {
+        Value::Array(items) => {
+            holders.push(copy(here));
+            for (index, item) in items.iter().enumerate() {
+                here.push(Step::Index(index));
+                places(item, here, scalars, holders);
+                here.pop();
+            }
+        }
+        Value::Object(map) => {
+            holders.push(copy(here));
+            for (key, item) in map {
+                here.push(Step::Key(key.clone()));
+                places(item, here, scalars, holders);
+                here.pop();
+            }
+        }
+        _ => scalars.push(copy(here)),
+    }
+}
+
+/// Every copy of `value` that differs from it in exactly one place, each with the place's path: every scalar
+/// changed ([`mutated`]), and every list and object once with an item more and, when it holds any, once with its
+/// last item gone.
+///
+/// A comparison that is sound finds all of them. The lanes' negative control runs it over every one of Kotlin's
+/// answers.
+pub fn each_value_changed(value: &Value) -> Vec<(String, Value)> {
+    let (mut scalars, mut holders) = (Vec::new(), Vec::new());
+    places(value, &mut Vec::new(), &mut scalars, &mut holders);
+    let mut out = Vec::new();
+    for steps in &scalars {
+        let mut copy = value.clone();
+        let at = place(&mut copy, steps);
+        *at = mutated(at);
+        out.push((words(steps), copy));
+    }
+    for steps in &holders {
+        let mut more = value.clone();
+        match place(&mut more, steps) {
+            Value::Array(items) => items.push(Value::Null),
+            Value::Object(map) => {
+                map.insert("~".to_string(), Value::Null);
+            }
+            _ => unreachable!("a holder is a list or an object"),
+        }
+        out.push((format!("{} (an item more)", words(steps)), more));
+
+        let mut fewer = value.clone();
+        let gone = match place(&mut fewer, steps) {
+            Value::Array(items) => items.pop().is_some(),
+            Value::Object(map) => match map.keys().next_back().cloned() {
+                Some(key) => map.remove(&key).is_some(),
+                None => false,
+            },
+            _ => unreachable!("a holder is a list or an object"),
+        };
+        if gone {
+            out.push((format!("{} (an item fewer)", words(steps)), fewer));
+        }
+    }
+    out
+}
+
+fn write(path: &Path, bytes: &[u8]) -> Result<(), FixtureError> {
+    fs::write(path, bytes).map_err(|e| FixtureError::Io { path: path.to_path_buf(), error: e.to_string() })
+}
+
+/// Writes a fixture folder from lanes: each lane's file, then a manifest with their hashes. For tests.
+pub fn write_dir(target: &Path, lanes: &[Lane]) -> Result<Manifest, FixtureError> {
+    fs::create_dir_all(target).map_err(|e| FixtureError::Io { path: target.to_path_buf(), error: e.to_string() })?;
+    let mut manifest = Manifest {
+        format: crate::FORMAT,
+        generator: "neue_parity::control::write_dir".to_string(),
+        commit: "a test".to_string(),
+        lanes: std::collections::BTreeMap::new(),
+    };
+    for lane in lanes {
+        let file = format!("{}.json", lane.lane);
+        let bytes = serde_json::to_vec(lane).expect("a lane is JSON");
+        write(&target.join(&file), &bytes)?;
+        manifest.lanes.insert(
+            lane.lane.clone(),
+            crate::LaneEntry { file, kotlin: lane.kotlin.clone(), cases: lane.cases.len(), sha256: sha256_hex(&bytes) },
+        );
+    }
+    write(&target.join(MANIFEST), &serde_json::to_vec(&manifest).expect("a manifest is JSON"))?;
+    Ok(manifest)
+}
+
+/// Copies `source` to `target` with the expectation of one case of `lane` changed ([`mutated`]) and the manifest's
+/// hash for that lane made right again. Returns the changed case's name. `case` counts round the lane's cases.
+pub fn corrupted_copy(source: &Path, target: &Path, lane: &str, case: usize) -> Result<String, FixtureError> {
+    let manifest = read_manifest(source)?;
+    let mut lanes = Vec::with_capacity(manifest.lanes.len());
+    let mut changed = None;
+    for name in manifest.lanes.keys() {
+        let mut loaded = load_lane(source, &manifest, name)?;
+        if name == lane {
+            let at = case % loaded.cases.len();
+            loaded.cases[at].expect = mutated(&loaded.cases[at].expect);
+            changed = Some(loaded.cases[at].name.clone());
+        }
+        lanes.push(loaded);
+    }
+    let changed = changed.ok_or_else(|| FixtureError::UnknownLane { lane: lane.to_string() })?;
+    write_dir(target, &lanes)?;
+    Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Case, compare_dirs, diff, run_lane, verify};
+    use serde_json::json;
+
+    fn lane(name: &str, cases: &[(&str, Value, Value)]) -> Lane {
+        Lane {
+            lane: name.to_string(),
+            kotlin: format!("test.{name}"),
+            cases: cases
+                .iter()
+                .map(|(n, i, e)| Case { name: (*n).to_string(), input: i.clone(), expect: e.clone(), note: None })
+                .collect(),
+        }
+    }
+
+    fn doubling() -> Lane {
+        lane("doubling", &[("one", json!(1), json!(2)), ("two", json!(2), json!(4)), ("three", json!(3), json!(6))])
+    }
+
+    fn double(input: &Value) -> Value {
+        json!(input.as_i64().unwrap() * 2)
+    }
+
+    #[test]
+    fn a_mutated_value_always_differs_from_the_one_it_was() {
+        let samples = [
+            json!(null),
+            json!(true),
+            json!(0),
+            json!(-1),
+            json!(i64::MAX),
+            json!(u64::MAX),
+            json!(0.5),
+            json!(""),
+            json!("text"),
+            json!([]),
+            json!([1, 2]),
+            json!({}),
+            json!({"a": {"b": [null]}}),
+        ];
+        for sample in samples {
+            assert!(!diff(&sample, &mutated(&sample)).is_empty(), "{sample}");
+        }
+    }
+
+    #[test]
+    fn every_single_change_is_made_and_every_one_differs() {
+        let value = json!({"n": 1, "list": [true, {"deep": "x"}, []], "none": null, "empty": {}});
+        let changed = each_value_changed(&value);
+        let paths: Vec<&str> = changed.iter().map(|(path, _)| path.as_str()).collect();
+        // Four scalars; five holders (the root, the list, the object in it, its empty list, the empty object), each
+        // with an item more, and the three that hold anything with an item fewer.
+        assert_eq!(changed.len(), 4 + 5 + 3, "{paths:?}");
+        for expected in [
+            "$.n",
+            "$.list[0]",
+            "$.list[1].deep",
+            "$.none",
+            "$ (an item more)",
+            "$.list (an item fewer)",
+            "$.empty (an item more)",
+        ] {
+            assert!(paths.contains(&expected), "{expected} is missing from {paths:?}");
+        }
+        for (path, other) in &changed {
+            assert_eq!(diff(&value, other).len(), 1, "{path}: exactly one place differs");
+            assert!(!diff(other, &value).is_empty(), "{path}: and it differs the other way round");
+        }
+        assert_eq!(each_value_changed(&json!(7)).len(), 1);
+    }
+
+    #[test]
+    fn a_faithful_implementation_agrees_and_every_case_is_counted() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        assert_eq!(manifest.total_cases(), 3);
+        let outcome = run_lane(dir.path(), &manifest, "doubling", &double).unwrap();
+        assert!(outcome.agrees(), "{}", outcome.report());
+        assert_eq!(outcome.compared, 3);
+    }
+
+    #[test]
+    fn a_wrong_implementation_is_named_case_by_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        let off_by_one_on_odd = |input: &Value| {
+            let n = input.as_i64().unwrap();
+            json!(if n % 2 == 1 { n * 2 + 1 } else { n * 2 })
+        };
+        let outcome = run_lane(dir.path(), &manifest, "doubling", &off_by_one_on_odd).unwrap();
+        let wrong: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
+        assert_eq!(wrong, ["one", "three"]);
+        assert_eq!(outcome.compared, 3);
+        assert!(outcome.report().contains("2 of 3 cases differ"));
+    }
+
+    #[test]
+    fn a_panic_in_the_port_is_a_mismatch_and_the_other_cases_still_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        let panics_on_two = |input: &Value| {
+            assert!(input.as_i64() != Some(2), "two is too many");
+            double(input)
+        };
+        let outcome = run_lane(dir.path(), &manifest, "doubling", &panics_on_two).unwrap();
+        assert_eq!(outcome.compared, 3);
+        assert_eq!(outcome.mismatches.len(), 1);
+        assert_eq!(outcome.mismatches[0].case, "two");
+        assert!(outcome.mismatches[0].differences[0].actual.contains("two is too many"));
+    }
+
+    #[test]
+    fn the_corrupted_copy_passes_its_hash_and_fails_its_comparison() {
+        let source = tempfile::tempdir().unwrap();
+        write_dir(source.path(), &[doubling()]).unwrap();
+        let target = tempfile::tempdir().unwrap();
+        let changed = corrupted_copy(source.path(), target.path(), "doubling", 4).unwrap();
+        assert_eq!(changed, "two", "the case index counts round");
+        let manifest = verify(target.path()).expect("the copy is a whole folder: its hash was made right again");
+        let outcome = run_lane(target.path(), &manifest, "doubling", &double).unwrap();
+        let wrong: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
+        assert_eq!(wrong, ["two"]);
+    }
+
+    #[test]
+    fn a_file_changed_by_hand_is_refused_by_its_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        let path = dir.path().join("doubling.json");
+        let text = fs::read_to_string(&path).unwrap().replace("\"expect\":4", "\"expect\":5");
+        fs::write(&path, text).unwrap();
+        let error = run_lane(dir.path(), &manifest, "doubling", &double).unwrap_err();
+        assert!(matches!(error, FixtureError::Hash { .. }), "{error}");
+        assert!(matches!(verify(dir.path()).unwrap_err(), FixtureError::Hash { .. }));
+    }
+
+    #[test]
+    fn an_empty_lane_a_short_lane_and_a_stray_file_are_refused() {
+        let empty = tempfile::tempdir().unwrap();
+        write_dir(empty.path(), &[lane("nothing", &[])]).unwrap();
+        assert!(matches!(verify(empty.path()).unwrap_err(), FixtureError::Empty { .. }));
+
+        let short = tempfile::tempdir().unwrap();
+        let mut manifest = write_dir(short.path(), &[doubling()]).unwrap();
+        manifest.lanes.get_mut("doubling").unwrap().cases = 4;
+        fs::write(short.path().join(MANIFEST), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(verify(short.path()).unwrap_err(), FixtureError::CaseCount { manifest: 4, found: 3, .. }));
+
+        let stray = tempfile::tempdir().unwrap();
+        write_dir(stray.path(), &[doubling()]).unwrap();
+        fs::write(stray.path().join("by-hand.json"), "{}").unwrap();
+        assert!(matches!(verify(stray.path()).unwrap_err(), FixtureError::Stray { .. }));
+    }
+
+    #[test]
+    fn duplicate_names_a_wrong_header_and_private_text_are_refused() {
+        let twice = tempfile::tempdir().unwrap();
+        write_dir(twice.path(), &[lane("twice", &[("a", json!(1), json!(1)), ("a", json!(2), json!(2))])]).unwrap();
+        assert!(matches!(verify(twice.path()).unwrap_err(), FixtureError::DuplicateCase { .. }));
+
+        let renamed = tempfile::tempdir().unwrap();
+        let mut other = doubling();
+        other.lane = "tripling".to_string();
+        let bytes = serde_json::to_vec(&other).unwrap();
+        let mut manifest = write_dir(renamed.path(), &[doubling()]).unwrap();
+        fs::write(renamed.path().join("doubling.json"), &bytes).unwrap();
+        manifest.lanes.get_mut("doubling").unwrap().sha256 = sha256_hex(&bytes);
+        fs::write(renamed.path().join(MANIFEST), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(verify(renamed.path()).unwrap_err(), FixtureError::LaneHeader { .. }));
+
+        let private = tempfile::tempdir().unwrap();
+        write_dir(private.path(), &[lane("leak", &[("a", json!("/home/someone/decks"), json!(1))])]).unwrap();
+        assert!(matches!(verify(private.path()).unwrap_err(), FixtureError::Private { .. }));
+    }
+
+    #[test]
+    fn a_manifest_of_another_format_or_with_a_path_for_a_name_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        manifest.format = 2;
+        fs::write(dir.path().join(MANIFEST), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(read_manifest(dir.path()).unwrap_err(), FixtureError::Format { found: 2 }));
+
+        manifest.format = crate::FORMAT;
+        manifest.lanes.get_mut("doubling").unwrap().file = "../doubling.json".to_string();
+        fs::write(dir.path().join(MANIFEST), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(read_manifest(dir.path()).unwrap_err(), FixtureError::UnsafeName { .. }));
+
+        manifest.lanes.clear();
+        fs::write(dir.path().join(MANIFEST), serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(read_manifest(dir.path()).unwrap_err(), FixtureError::NoLanes));
+    }
+
+    #[test]
+    fn a_fresh_export_is_compared_with_the_committed_folder_lane_by_lane() {
+        let committed = tempfile::tempdir().unwrap();
+        write_dir(committed.path(), &[doubling()]).unwrap();
+
+        let same = tempfile::tempdir().unwrap();
+        write_dir(same.path(), &[doubling()]).unwrap();
+        assert!(compare_dirs(same.path(), committed.path()).unwrap().is_empty());
+
+        let changed = tempfile::tempdir().unwrap();
+        corrupted_copy(committed.path(), changed.path(), "doubling", 0).unwrap();
+        let words = compare_dirs(changed.path(), committed.path()).unwrap();
+        assert_eq!(words.len(), 1, "{words:?}");
+        assert!(words[0].starts_with("lane doubling: Kotlin now answers"));
+
+        let more = tempfile::tempdir().unwrap();
+        write_dir(more.path(), &[doubling(), lane("new", &[("a", json!(1), json!(1))])]).unwrap();
+        let words = compare_dirs(more.path(), committed.path()).unwrap();
+        assert_eq!(words, ["lane new: Kotlin exports it and it is not committed"]);
+        let words = compare_dirs(committed.path(), more.path()).unwrap();
+        assert_eq!(words, ["lane new: committed, and Kotlin no longer exports it"]);
+    }
+}

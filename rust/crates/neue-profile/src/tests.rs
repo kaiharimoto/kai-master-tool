@@ -1,0 +1,768 @@
+//! The wall, tested for all three systems on whichever one this runs on, and on real folders of the one it is.
+//!
+//! Nothing here opens the real environment's folder: every `Env` that reaches the file system is written by hand
+//! round a temporary folder (`no_test_opens_the_real_folder` reads this file to hold that).
+
+use super::*;
+use std::fs;
+use tempfile::TempDir;
+
+fn text(value: &str) -> Var {
+    Var::Text(value.to_string())
+}
+
+fn windows() -> Env {
+    Env {
+        os: Os::Windows,
+        home: text("C:\\Users\\kai"),
+        appdata: text("C:\\Users\\kai\\AppData\\Roaming"),
+        local_appdata: text("C:\\Users\\kai\\AppData\\Local"),
+        xdg_data_home: Var::Unset,
+        xdg_config_home: Var::Unset,
+        chosen: Var::Unset,
+        working: text("C:\\Program Files\\Neue Rs Preview"),
+    }
+}
+
+fn mac() -> Env {
+    Env {
+        os: Os::Mac,
+        home: text("/Users/kai"),
+        appdata: Var::Unset,
+        local_appdata: Var::Unset,
+        xdg_data_home: Var::Unset,
+        xdg_config_home: Var::Unset,
+        chosen: Var::Unset,
+        working: text("/"),
+    }
+}
+
+fn linux() -> Env {
+    Env { os: Os::Linux, home: text("/home/kai"), working: text("/home/kai"), ..mac() }
+}
+
+fn choosing(env: &Env, folder: &str) -> Env {
+    Env { chosen: text(folder), ..env.clone() }
+}
+
+fn roots(env: &Env) -> Vec<String> {
+    production_roots(env).expect("the folders can be known").iter().map(Lexical::text).collect()
+}
+
+/// Every environment the table tests walk: the plain ones, and each odd value Kotlin takes as it is.
+fn environments() -> Vec<Env> {
+    vec![
+        windows(),
+        Env { appdata: text("D:\\Roam"), ..windows() },
+        Env { appdata: Var::Unset, ..windows() },
+        Env { appdata: text(""), working: text("E:\\work"), ..windows() },
+        Env { appdata: text("rel\\data"), working: text("E:\\work"), ..windows() },
+        Env { appdata: text("\\rooted"), working: text("E:\\work"), ..windows() },
+        Env { local_appdata: text("D:\\Local"), ..windows() },
+        mac(),
+        linux(),
+        Env { xdg_data_home: text("/data/xdg"), ..linux() },
+        Env { xdg_data_home: text(""), ..linux() },
+        Env { xdg_data_home: text("rel/x"), working: text("/work"), ..linux() },
+        Env { xdg_config_home: text("/cfg"), ..linux() },
+        Env { xdg_config_home: text("cfg"), working: text("/work"), ..linux() },
+    ]
+}
+
+#[test]
+fn the_default_folder_is_the_previews_own() {
+    for (env, expected) in [
+        (windows(), "C:\\Users\\kai\\AppData\\Local\\NeueRsPreview"),
+        (Env { local_appdata: text("D:\\Local"), ..windows() }, "D:\\Local\\NeueRsPreview"),
+        (mac(), "/Users/kai/Library/Application Support/NeueRsPreview"),
+        (linux(), "/home/kai/.local/share/neue-rs-preview"),
+        (Env { xdg_data_home: text("/data/xdg"), ..linux() }, "/data/xdg/neue-rs-preview"),
+        // The XDG rule, which Kotlin does not follow: a value that is not absolute is ignored.
+        (
+            Env { xdg_data_home: text("rel/x"), working: text("/work"), ..linux() },
+            "/home/kai/.local/share/neue-rs-preview",
+        ),
+        (Env { xdg_data_home: text(""), ..linux() }, "/home/kai/.local/share/neue-rs-preview"),
+    ] {
+        assert_eq!(plan(&env).map(|path| path.text()), Ok(expected.to_string()), "{env:?}");
+    }
+}
+
+#[test]
+fn kotlins_folders_are_computed_kotlins_way() {
+    // What `Platform.dataDir` gives for each environment, worked out by hand from its three lines (which
+    // `tests/kotlin_pins.rs` holds to the Kotlin source).
+    for (env, data) in [
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool"),
+        (Env { appdata: text("D:\\Roam"), ..windows() }, "D:\\Roam\\NeueMasterTool"),
+        (Env { appdata: Var::Unset, ..windows() }, "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool"),
+        // `File("", "NeueMasterTool")` is `\NeueMasterTool`: the root of the working directory's drive.
+        (Env { appdata: text(""), working: text("E:\\work"), ..windows() }, "E:\\NeueMasterTool"),
+        (Env { appdata: text("\\rooted"), working: text("E:\\work"), ..windows() }, "E:\\rooted\\NeueMasterTool"),
+        (
+            Env { appdata: text("rel\\data"), working: text("E:\\work"), ..windows() },
+            "E:\\work\\rel\\data\\NeueMasterTool",
+        ),
+        (
+            Env { appdata: text("rel/data"), working: text("E:\\work"), ..windows() },
+            "E:\\work\\rel\\data\\NeueMasterTool",
+        ),
+        (mac(), "/Users/kai/Library/Application Support/NeueMasterTool"),
+        (linux(), "/home/kai/.local/share/neue-master-tool"),
+        (Env { xdg_data_home: text("/data/xdg"), ..linux() }, "/data/xdg/neue-master-tool"),
+        // Kotlin takes a blank variable as it is: `File("", "neue-master-tool")` is `/neue-master-tool`.
+        (Env { xdg_data_home: text(""), ..linux() }, "/neue-master-tool"),
+        (Env { xdg_data_home: text("rel/x"), working: text("/work"), ..linux() }, "/work/rel/x/neue-master-tool"),
+    ] {
+        let all = roots(&env);
+        assert!(all.contains(&data.to_string()), "{env:?}: {data} is not among {all:?}");
+    }
+    // Whatever the variables say, the folder under the home folder is kept too: the JVM's `user.home` is the
+    // user's record, not a variable, so a changed variable does not move where Kotlin really writes.
+    assert!(
+        roots(&Env { appdata: text("D:\\Roam"), ..windows() })
+            .contains(&"C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool".to_string())
+    );
+    assert!(
+        roots(&Env { xdg_data_home: text("/data/xdg"), ..linux() })
+            .contains(&"/home/kai/.local/share/neue-master-tool".to_string())
+    );
+}
+
+#[test]
+fn where_kotlin_registers_itself_and_the_studio_keeps_its_store_are_kotlins_too() {
+    for (env, folder) in [
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"),
+        (Env { appdata: text("D:\\Roam"), ..windows() }, "D:\\Roam\\Microsoft\\Windows\\Start Menu\\Programs\\Startup"),
+        // `APPDATA.orEmpty()`: unset, the keeper's entry is at the root of the working directory's drive.
+        (
+            Env { appdata: Var::Unset, working: text("E:\\work"), ..windows() },
+            "E:\\Microsoft\\Windows\\Start Menu\\Programs\\Startup",
+        ),
+        (windows(), "C:\\Users\\kai\\AppData\\Local\\NeueMasterTool"),
+        (windows(), "C:\\Users\\kai\\.cache\\mastertool-studio"),
+        (mac(), "/Users/kai/Library/LaunchAgents"),
+        (mac(), "/Users/kai/.cache/mastertool-studio"),
+        (linux(), "/home/kai/.config/autostart"),
+        (Env { xdg_config_home: text("/cfg"), ..linux() }, "/cfg/autostart"),
+        (Env { xdg_config_home: text("cfg"), working: text("/work"), ..linux() }, "/work/cfg/autostart"),
+        (linux(), "/home/kai/.cache/mastertool-studio"),
+    ] {
+        let all = roots(&env);
+        assert!(all.contains(&folder.to_string()), "{env:?}: {folder} is not among {all:?}");
+    }
+}
+
+#[test]
+fn a_chosen_folder_is_taken_when_it_is_nobodys() {
+    for (env, chosen, expected) in [
+        (linux(), "/srv/neue-preview", "/srv/neue-preview"),
+        (linux(), "/home/kai/.local/share/somewhere-else/", "/home/kai/.local/share/somewhere-else"),
+        (
+            linux(),
+            "/home/kai/kai-master-tool/rust/target/preview-data",
+            "/home/kai/kai-master-tool/rust/target/preview-data",
+        ),
+        (mac(), "/Volumes/Work/Neue Preview", "/Volumes/Work/Neue Preview"),
+        (windows(), "D:\\preview", "D:\\preview"),
+        (windows(), "d:/preview/data", "d:\\preview\\data"),
+        (windows(), "\\\\?\\D:\\preview", "D:\\preview"),
+        (
+            windows(),
+            "C:\\Users\\kai\\AppData\\Roaming\\NeueRsPreview",
+            "C:\\Users\\kai\\AppData\\Roaming\\NeueRsPreview",
+        ),
+    ] {
+        assert_eq!(plan(&choosing(&env, chosen)).map(|path| path.text()), Ok(expected.to_string()), "{chosen}");
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Why {
+    Name,
+    Within,
+    Holds,
+    Malformed,
+    Unknown,
+}
+
+fn why(refusal: &Refusal) -> Option<Why> {
+    match refusal {
+        Refusal::ProductionName { .. } => Some(Why::Name),
+        Refusal::ProductionRoot { relation: Relation::Within, .. } => Some(Why::Within),
+        Refusal::ProductionRoot { relation: Relation::Holds, .. } => Some(Why::Holds),
+        Refusal::Malformed { .. } => Some(Why::Malformed),
+        Refusal::Unknown { .. } => Some(Why::Unknown),
+        _ => None,
+    }
+}
+
+#[test]
+fn kotlins_folders_are_refused_however_they_are_written() {
+    let cases: Vec<(Env, &str, Why)> = vec![
+        // Windows: the data folder, in every spelling Windows reads as it.
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool", Why::Name),
+        (windows(), "c:\\users\\KAI\\appdata\\roaming\\neuemastertool", Why::Name),
+        (windows(), "C:/Users/kai/AppData/Roaming/NeueMasterTool/", Why::Name),
+        (windows(), "\\\\?\\C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool", Why::Name),
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool\\ai\\decks", Why::Name),
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool.", Why::Malformed),
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool ", Why::Malformed),
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\NeueMasterTool::$DATA", Why::Malformed),
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\x\\..\\NeueMasterTool", Why::Malformed),
+        (windows(), "\\\\localhost\\C$\\Users\\kai\\AppData\\Roaming\\NeueMasterTool", Why::Malformed),
+        (windows(), "\\\\?\\UNC\\localhost\\C$\\Users\\kai\\AppData\\Roaming", Why::Malformed),
+        // Windows: folders that hold it.
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming", Why::Holds),
+        (windows(), "c:\\USERS\\kai\\appdata", Why::Holds),
+        (windows(), "C:\\Users\\kai", Why::Holds),
+        (windows(), "C:\\", Why::Holds),
+        (Env { appdata: text("D:\\Roam"), ..windows() }, "D:\\Roam", Why::Holds),
+        (Env { appdata: text("D:\\Roam"), ..windows() }, "D:\\", Why::Holds),
+        (Env { appdata: text(""), working: text("E:\\work"), ..windows() }, "E:\\", Why::Holds),
+        (Env { appdata: text("rel"), working: text("E:\\work"), ..windows() }, "E:\\work\\rel", Why::Holds),
+        (Env { appdata: text("rel"), working: text("E:\\work"), ..windows() }, "E:\\work", Why::Holds),
+        // Windows: where the app registers itself, the installer's folder, the studio's store, and copies.
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup", Why::Within),
+        (
+            windows(),
+            "C:\\Users\\kai\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\x",
+            Why::Within,
+        ),
+        (windows(), "C:\\Users\\kai\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu", Why::Holds),
+        (windows(), "C:\\Users\\kai\\AppData\\Local\\NeueMasterTool\\app", Why::Name),
+        (windows(), "C:\\Users\\kai\\AppData\\Local", Why::Holds),
+        (windows(), "C:\\Users\\kai\\.cache\\mastertool-studio", Why::Name),
+        (windows(), "C:\\Users\\kai\\.cache", Why::Holds),
+        (windows(), "D:\\Backups\\NeueMasterTool-2026-12\\data", Why::Name),
+        (windows(), "D:\\Dropbox\\NeueMasterTool\\blobs", Why::Name),
+        (windows(), "C:\\Program Files\\NeueMasterTool", Why::Name),
+        // A Mac.
+        (mac(), "/Users/kai/Library/Application Support/NeueMasterTool", Why::Name),
+        (mac(), "/users/KAI/library/application support/neuemastertool", Why::Name),
+        (mac(), "/Users/kai/Library/Application Support/NeueMasterTool/ai", Why::Name),
+        (mac(), "/Users/kai/Library/Application Support", Why::Holds),
+        (mac(), "/Users/kai/Library", Why::Holds),
+        (mac(), "/Users/kai", Why::Holds),
+        (mac(), "/", Why::Holds),
+        (mac(), "/Users/kai/Library/LaunchAgents", Why::Within),
+        (mac(), "/Users/kai/Library/LaunchAgents/x", Why::Within),
+        (mac(), "/Users/kai/Library/Containers/com.kaiharimoto.neue/Data", Why::Name),
+        (mac(), "/Users/kai/Library/Caches/com.kaiharimoto.neue", Why::Name),
+        (mac(), "/Applications/NeueMasterTool.app/Contents", Why::Name),
+        (mac(), "/Users/kai/.cache/mastertool-studio/card-art", Why::Name),
+        (mac(), "/Volumes/Backup/neuemastertool copy", Why::Name),
+        // Linux.
+        (linux(), "/home/kai/.local/share/neue-master-tool", Why::Name),
+        (linux(), "/home/kai/.local/share/neue-master-tool/ai/decks", Why::Name),
+        (linux(), "//home/kai/.local//share/neue-master-tool/", Why::Name),
+        (linux(), "/home/kai/.local/share/x/../neue-master-tool", Why::Malformed),
+        (linux(), "/home/kai/.local/share", Why::Holds),
+        (linux(), "/home/kai/.local", Why::Holds),
+        (linux(), "/home/kai", Why::Holds),
+        (linux(), "/home", Why::Holds),
+        (linux(), "/", Why::Holds),
+        (linux(), "/home/kai/.config/autostart", Why::Within),
+        (linux(), "/home/kai/.config/autostart/x", Why::Within),
+        (linux(), "/home/kai/.config", Why::Holds),
+        (linux(), "/home/kai/.cache/mastertool-studio", Why::Name),
+        (linux(), "/home/kai/.cache", Why::Holds),
+        (linux(), "/opt/neue-master-tool/lib", Why::Name),
+        (linux(), "/mnt/backup/NEUE-MASTER-TOOL.bak/x", Why::Name),
+        (linux(), "/data/user/0/com.kaiharimoto.mastertool/files", Why::Name),
+        // The folder Kotlin's own tests delete whole before each run.
+        (linux(), "/home/kai/kai-master-tool/app/neue/build/test-home/data", Why::Name),
+        (linux(), "/home/kai/kai-master-tool/app/neue/build/test-home", Why::Name),
+        // Linux, with the variables Kotlin takes as they are.
+        (Env { xdg_data_home: text("/data/xdg"), ..linux() }, "/data/xdg", Why::Holds),
+        (Env { xdg_data_home: text("/data/xdg"), ..linux() }, "/data", Why::Holds),
+        (Env { xdg_data_home: text("/data/xdg"), ..linux() }, "/home/kai/.local/share", Why::Holds),
+        (Env { xdg_data_home: text("rel/x"), working: text("/work"), ..linux() }, "/work/rel/x", Why::Holds),
+        (Env { xdg_data_home: text("rel/x"), working: text("/work"), ..linux() }, "/work", Why::Holds),
+        (Env { xdg_config_home: text("/cfg"), ..linux() }, "/cfg/autostart/x", Why::Within),
+        (Env { xdg_config_home: text("/cfg"), ..linux() }, "/cfg", Why::Holds),
+        // Not a folder that can be named at all.
+        (linux(), "relative/folder", Why::Malformed),
+        (linux(), "~/preview", Why::Malformed),
+        (linux(), "", Why::Malformed),
+        (windows(), "preview", Why::Malformed),
+        (windows(), "C:preview", Why::Malformed),
+        (windows(), "\\preview", Why::Malformed),
+        (windows(), "\\\\server\\share\\preview", Why::Malformed),
+        (windows(), "C:\\preview\\NUL", Why::Malformed),
+    ];
+    assert!(cases.len() >= 70, "the table lost cases: {}", cases.len());
+    for (env, chosen, expected) in cases {
+        match plan(&choosing(&env, chosen)) {
+            Ok(path) => panic!("{chosen:?} was taken as {}", path.text()),
+            Err(refusal) => assert_eq!(why(&refusal), Some(expected), "{chosen:?}: {refusal}"),
+        }
+    }
+}
+
+#[test]
+fn every_folder_of_kotlins_and_everything_above_and_inside_is_refused() {
+    let mut tried = 0;
+    for env in environments() {
+        for root in production_roots(&env).expect("the folders can be known") {
+            let mut candidates = vec![root.clone(), root.child("x"), root.child("ai").child("decks")];
+            let mut above = root.parent();
+            while let Some(folder) = above {
+                above = folder.parent();
+                candidates.push(folder);
+            }
+            for candidate in candidates {
+                tried += 1;
+                let chosen = choosing(&env, &candidate.text());
+                assert!(
+                    plan(&chosen).is_err(),
+                    "{:?} was taken, though Kotlin uses {:?} ({env:?})",
+                    candidate.text(),
+                    root.text()
+                );
+            }
+        }
+    }
+    assert!(tried >= 400, "too few folders were tried: {tried}");
+}
+
+#[test]
+fn the_default_is_never_near_kotlins() {
+    let mut checked = 0;
+    for env in environments() {
+        let planned = plan(&env).unwrap_or_else(|refusal| panic!("{env:?}: {refusal}"));
+        let last = planned.parts().last().expect("a named folder").clone();
+        assert!(last == FOLDER || last == FOLDER_LINUX, "{last}");
+        for root in production_roots(&env).expect("the folders can be known") {
+            assert!(!planned.is_within(&root), "{} is in {}", planned.text(), root.text());
+            assert!(!root.is_within(&planned), "{} holds {}", planned.text(), root.text());
+            checked += 1;
+        }
+        for part in planned.parts() {
+            assert_eq!(production_name(part), None, "{}", planned.text());
+        }
+    }
+    assert!(checked >= 50, "{checked}");
+}
+
+#[test]
+fn not_knowing_is_a_refusal() {
+    let cases: Vec<(&str, Env)> = vec![
+        ("no home", Env { home: Var::Unset, ..linux() }),
+        ("no home, a folder chosen", Env { home: Var::Unset, chosen: text("/srv/preview"), ..linux() }),
+        ("home is not text", Env { home: Var::Unreadable, ..mac() }),
+        ("home is relative", Env { home: text("kai"), ..linux() }),
+        ("home is blank", Env { home: text(""), ..linux() }),
+        ("home is relative on Windows", Env { home: text("Users\\kai"), ..windows() }),
+        ("home has ..", Env { home: text("/home/x/../kai"), ..linux() }),
+        ("APPDATA is not text", Env { appdata: Var::Unreadable, ..windows() }),
+        ("APPDATA is a share", Env { appdata: text("\\\\server\\profiles\\kai\\Roaming"), ..windows() }),
+        (
+            "APPDATA is relative and the working directory unknown",
+            Env { appdata: text("rel"), working: Var::Unset, ..windows() },
+        ),
+        ("APPDATA is relative to a drive", Env { appdata: text("D:rel"), ..windows() }),
+        ("APPDATA has ..", Env { appdata: text("C:\\Users\\kai\\..\\x"), ..windows() }),
+        ("LOCALAPPDATA is not text", Env { local_appdata: Var::Unreadable, ..windows() }),
+        ("LOCALAPPDATA is unset and nothing is chosen", Env { local_appdata: Var::Unset, ..windows() }),
+        ("XDG_DATA_HOME is not text", Env { xdg_data_home: Var::Unreadable, ..linux() }),
+        (
+            "XDG_DATA_HOME is relative and the working directory unknown",
+            Env { xdg_data_home: text("rel"), working: Var::Unset, ..linux() },
+        ),
+        (
+            "XDG_DATA_HOME is relative and the working directory is not text",
+            Env { xdg_data_home: text("rel"), working: Var::Unreadable, ..linux() },
+        ),
+        ("XDG_DATA_HOME has ..", Env { xdg_data_home: text("/data/../x"), ..linux() }),
+        ("XDG_CONFIG_HOME is not text", Env { xdg_config_home: Var::Unreadable, ..linux() }),
+        ("the chosen folder is not text", Env { chosen: Var::Unreadable, ..linux() }),
+    ];
+    for (what, env) in cases {
+        match plan(&env) {
+            Ok(path) => panic!("{what}: {} was taken", path.text()),
+            Err(refusal) => assert_eq!(why(&refusal), Some(Why::Unknown), "{what}: {refusal}"),
+        }
+    }
+}
+
+#[test]
+fn the_kotlin_apps_names_are_known_and_the_previews_are_not_among_them() {
+    for name in [
+        "NeueMasterTool",
+        "neuemastertool",
+        "NEUEMASTERTOOL",
+        "NeueMasterTool.app",
+        "NeueMasterTool-backup",
+        "old NeueMasterTool",
+        "neue-master-tool",
+        "Neue-Master-Tool.desktop",
+        "com.kaiharimoto.neue",
+        "com.kaiharimoto.mastertool",
+        "COM.KAIHARIMOTO.NEUE.login.plist",
+        "mastertool-studio",
+    ] {
+        assert!(production_name(name).is_some(), "{name}");
+    }
+    for name in [
+        FOLDER,
+        FOLDER_LINUX,
+        MARKER,
+        "kai-master-tool",
+        "Neue",
+        "neue",
+        "master-tool",
+        "NeueRs",
+        "com.kaiharimoto",
+        "studio",
+        "",
+    ] {
+        assert_eq!(production_name(name), None, "{name}");
+    }
+    for file in [
+        "neue.lock",
+        "NEUE.LOCK",
+        "kai_master_tool.db",
+        "kai_master_tool.db-wal",
+        "kai_master_tool.db-journal",
+        "Kai_Master_Tool.db-shm",
+        "neue-kai_master_tool.db",
+    ] {
+        assert!(fingerprint(file), "{file}");
+    }
+    for file in [MARKER, "neue-rs-preview.db", "neue.lock.bak", "decks", "preview.lock", "master_tool.db", ""] {
+        assert!(!fingerprint(file), "{file}");
+    }
+}
+
+#[test]
+fn a_refusal_says_which_folder_and_why() {
+    let refusal = plan(&choosing(&linux(), "/home/kai/.local/share/neue-master-tool")).expect_err("Kotlin's folder");
+    let words = refusal.to_string();
+    assert!(words.contains("/home/kai/.local/share/neue-master-tool") && words.contains("Kotlin app"), "{words}");
+    let refusal = plan(&choosing(&linux(), "/home/kai/.config/autostart/x")).expect_err("inside Kotlin's folder");
+    assert!(refusal.to_string().contains("/home/kai/.config/autostart"), "{refusal}");
+    let refusal = plan(&Env { home: Var::Unset, ..linux() }).expect_err("no home");
+    assert!(refusal.to_string().contains("HOME"), "{refusal}");
+}
+
+// ---- On real folders, of this system ----
+
+/// A temporary folder by its real name: a Mac's is behind a link, and a Windows runner's is written in short names.
+fn scratch() -> (TempDir, PathBuf) {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let real = fs::canonicalize(dir.path()).expect("its real path");
+    // Windows gives the real path in its `\\?\` form, which the reader folds to the plain one.
+    let plain =
+        Lexical::read(Os::host().expect("a desktop system"), real.to_str().expect("text")).expect("a plain path");
+    (dir, PathBuf::from(plain.text()))
+}
+
+/// An environment of this system whose every folder is under `base`, with `chosen` as the preview's folder.
+fn here(base: &Path, chosen: &Path) -> Env {
+    let folder = |parts: &[&str]| {
+        let path = parts.iter().fold(base.join("home"), |path, part| path.join(part));
+        fs::create_dir_all(&path).expect("made");
+        text(path.to_str().expect("text"))
+    };
+    let os = Os::host().expect("a desktop system");
+    Env {
+        os,
+        home: folder(&[]),
+        appdata: if os == Os::Windows { folder(&["AppData", "Roaming"]) } else { Var::Unset },
+        local_appdata: if os == Os::Windows { folder(&["AppData", "Local"]) } else { Var::Unset },
+        xdg_data_home: Var::Unset,
+        xdg_config_home: Var::Unset,
+        chosen: text(chosen.to_str().expect("text")),
+        working: text(base.to_str().expect("text")),
+    }
+}
+
+fn listing(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .expect("listed")
+        .map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_new_folder_is_made_marked_and_opened_again() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("preview").join("data");
+    let env = here(&base, &chosen);
+
+    let root = DataRoot::open(&env).expect("a new folder is the preview's");
+    assert_eq!(root.path(), chosen);
+    assert_eq!(fs::read_to_string(chosen.join(MARKER)).expect("the marker"), MARKER_TEXT);
+
+    let file = root.inside("decks/first.json").expect("a path inside");
+    assert!(file.starts_with(&chosen));
+    fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+    fs::write(&file, b"{}").expect("written");
+
+    let again = DataRoot::open(&env).expect("the preview's own folder, with files in it, opens again");
+    assert_eq!(again.path(), chosen);
+    assert_eq!(listing(&chosen), ["decks", MARKER]);
+}
+
+#[test]
+fn an_empty_folder_is_taken() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("empty");
+    fs::create_dir_all(&chosen).expect("made");
+    DataRoot::open(&here(&base, &chosen)).expect("an empty folder is nobody's");
+    assert_eq!(listing(&chosen), [MARKER]);
+}
+
+#[test]
+fn somebody_elses_folder_is_refused_and_left_as_it_was() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("documents");
+    fs::create_dir_all(chosen.join("letters")).expect("made");
+    fs::write(chosen.join("notes.txt"), b"mine").expect("written");
+    let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("a folder with files and no marker");
+    assert!(matches!(refusal, Refusal::NotOurs { .. }), "{refusal}");
+    assert_eq!(listing(&chosen), ["letters", "notes.txt"], "nothing was written");
+}
+
+#[test]
+fn a_folder_with_the_kotlin_apps_files_is_refused_even_marked() {
+    for file in ["neue.lock", "kai_master_tool.db", "kai_master_tool.db-wal", "neue-kai_master_tool.db"] {
+        let (_keep, base) = scratch();
+        let chosen = base.join("data");
+        fs::create_dir_all(&chosen).expect("made");
+        fs::write(chosen.join(MARKER), MARKER_TEXT).expect("written");
+        fs::write(chosen.join(file), b"").expect("written");
+        let before = listing(&chosen);
+        let refusal = DataRoot::open(&here(&base, &chosen)).expect_err(file);
+        assert!(matches!(&refusal, Refusal::Fingerprint { file: found, .. } if found == file), "{file}: {refusal}");
+        assert_eq!(listing(&chosen), before, "{file}: nothing was written");
+    }
+    // A folder of the Kotlin app's inside it: a sync folder's `NeueMasterTool`, say.
+    let (_keep, base) = scratch();
+    let chosen = base.join("cloud");
+    fs::create_dir_all(chosen.join("NeueMasterTool").join("blobs")).expect("made");
+    fs::write(chosen.join(MARKER), MARKER_TEXT).expect("written");
+    let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("it holds a folder of the Kotlin app's");
+    assert!(matches!(refusal, Refusal::Fingerprint { .. }), "{refusal}");
+}
+
+#[test]
+fn a_folder_inside_a_copy_of_the_kotlin_apps_data_is_refused() {
+    for file in ["neue.lock", "kai_master_tool.db", "neue-kai_master_tool.db"] {
+        let (_keep, base) = scratch();
+        // A copy somebody made, under a name that says nothing.
+        let copy = base.join("restored-2026");
+        fs::create_dir_all(copy.join("ai")).expect("made");
+        fs::write(copy.join(file), b"").expect("written");
+        for chosen in [copy.join("preview"), copy.join("ai").join("deep").join("preview")] {
+            let refusal = DataRoot::open(&here(&base, &chosen)).expect_err(file);
+            assert!(matches!(&refusal, Refusal::Fingerprint { file: found, .. } if found == file), "{file}: {refusal}");
+            assert!(!chosen.exists(), "{file}: nothing was made");
+        }
+    }
+}
+
+#[test]
+fn a_file_is_not_a_folder() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("a-file");
+    fs::write(&chosen, b"x").expect("written");
+    let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("a file");
+    assert!(matches!(refusal, Refusal::Malformed { .. }), "{refusal}");
+    assert_eq!(fs::read(&chosen).expect("still there"), b"x");
+}
+
+#[test]
+fn kotlins_folder_on_this_machine_is_refused_before_anything_is_made() {
+    let (_keep, base) = scratch();
+    let env = here(&base, &base.join("unused"));
+    for root in production_roots(&env).expect("the folders can be known") {
+        for chosen in [root.clone(), root.child("x")] {
+            let chosen = PathBuf::from(chosen.text());
+            assert!(DataRoot::open(&here(&base, &chosen)).is_err(), "{}", chosen.display());
+            assert!(!chosen.exists(), "{} was made", chosen.display());
+        }
+    }
+    // The home folder holds them all, and has folders in it: refused twice over.
+    let home = base.join("home");
+    assert!(DataRoot::open(&here(&base, &home)).is_err());
+    assert!(!home.join(MARKER).exists(), "nothing was written into the home folder");
+}
+
+#[test]
+fn a_path_inside_stays_inside() {
+    let (_keep, base) = scratch();
+    let chosen = base.join("data");
+    let root = DataRoot::open(&here(&base, &chosen)).expect("opened");
+    for relative in
+        ["a.json", "decks/a.json", "ai/sessions/2026-12/x.json", "cards/Blue-Eyes White Dragon.png", "a.b.c"]
+    {
+        let path = root.inside(relative).unwrap_or_else(|refusal| panic!("{relative}: {refusal}"));
+        assert!(path.starts_with(&chosen) && path != chosen, "{relative}: {}", path.display());
+    }
+    for relative in [
+        "",
+        "/",
+        "/etc/passwd",
+        "..",
+        "../x",
+        "a/../../x",
+        "a/..",
+        ".",
+        "./a",
+        "a/./b",
+        "a//b",
+        "a/",
+        "/a",
+        "a\\b",
+        "a\0b",
+        "NeueMasterTool/x",
+        "x/neue-master-tool",
+        "x/com.kaiharimoto.neue/y",
+        "app/neue/build/test-home/x",
+    ] {
+        assert!(root.inside(relative).is_err(), "{relative:?} was allowed");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_path_inside_is_a_plain_name_by_windows_rules() {
+    let (_keep, base) = scratch();
+    let root = DataRoot::open(&here(&base, &base.join("data"))).expect("opened");
+    for relative in ["C:", "C:x", "D:\\x", "a:stream", "nul", "con.txt", "a.", "a ", "a/b.", "a*b", "a?b"] {
+        assert!(root.inside(relative).is_err(), "{relative:?} was allowed");
+    }
+}
+
+#[cfg(unix)]
+mod links {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn a_link_does_not_hide_kotlins_folder() {
+        let (_keep, base) = scratch();
+        let env = here(&base, &base.join("unused"));
+        let kotlin = base.join("home").join(if cfg!(target_os = "macos") {
+            "Library/Application Support/NeueMasterTool"
+        } else {
+            ".local/share/neue-master-tool"
+        });
+        fs::create_dir_all(&kotlin).expect("made");
+        fs::write(kotlin.join("kai_master_tool.db"), b"decks").expect("written");
+
+        // A link to the folder itself, under a name that says nothing.
+        let link = base.join("my-data");
+        symlink(&kotlin, &link).expect("linked");
+        for chosen in [link.clone(), link.join("sub")] {
+            let refusal = DataRoot::open(&Env { chosen: text(chosen.to_str().expect("text")), ..env.clone() })
+                .expect_err("a link to Kotlin's folder");
+            assert!(matches!(refusal, Refusal::ProductionName { .. }), "{refusal}");
+        }
+
+        // A link to the folder that holds it.
+        let above = base.join("shared");
+        symlink(kotlin.parent().expect("a parent"), &above).expect("linked");
+        let refusal = DataRoot::open(&Env { chosen: text(above.to_str().expect("text")), ..env.clone() })
+            .expect_err("a link to the folder above");
+        assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Holds, .. }), "{refusal}");
+
+        assert_eq!(listing(&kotlin), ["kai_master_tool.db"], "Kotlin's folder is as it was");
+        assert_eq!(fs::read(kotlin.join("kai_master_tool.db")).expect("read"), b"decks");
+    }
+
+    #[test]
+    fn a_link_does_not_hide_where_kotlin_registers_itself() {
+        let (_keep, base) = scratch();
+        let env = here(&base, &base.join("unused"));
+        let registered = base.join("home").join(if cfg!(target_os = "macos") {
+            "Library/LaunchAgents"
+        } else {
+            ".config/autostart"
+        });
+        fs::create_dir_all(&registered).expect("made");
+        let link = base.join("starts");
+        symlink(&registered, &link).expect("linked");
+        let chosen = link.join("preview");
+        let refusal = DataRoot::open(&Env { chosen: text(chosen.to_str().expect("text")), ..env })
+            .expect_err("inside Kotlin's folder, through a link");
+        assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{refusal}");
+        assert!(listing(&registered).is_empty(), "nothing was made there");
+    }
+
+    #[test]
+    fn a_home_folder_reached_through_a_link_has_two_names_and_both_are_refused() {
+        let (_keep, base) = scratch();
+        let real_home = base.join("disk2").join("kai");
+        let registered =
+            real_home.join(if cfg!(target_os = "macos") { "Library/LaunchAgents" } else { ".config/autostart" });
+        fs::create_dir_all(&registered).expect("made");
+        fs::create_dir_all(base.join("homes")).expect("made");
+        let linked_home = base.join("homes").join("kai");
+        symlink(&real_home, &linked_home).expect("linked");
+
+        // The environment names the home folder by its link; the folder is chosen by its real name.
+        let chosen = registered.join("preview");
+        let env = Env {
+            home: text(linked_home.to_str().expect("text")),
+            chosen: text(chosen.to_str().expect("text")),
+            ..here(&base, &base.join("unused"))
+        };
+        assert_eq!(
+            plan(&env).map(|path| path.text()),
+            Ok(chosen.to_str().expect("text").to_string()),
+            "by its text alone the folder is nobody's"
+        );
+        let refusal = DataRoot::open(&env).expect_err("it is Kotlin's folder by its real name");
+        assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{refusal}");
+        assert!(!chosen.exists(), "nothing was made");
+    }
+
+    #[test]
+    fn a_path_inside_does_not_follow_a_link_out() {
+        let (_keep, base) = scratch();
+        let chosen = base.join("data");
+        let root = DataRoot::open(&here(&base, &chosen)).expect("opened");
+        let elsewhere = base.join("elsewhere");
+        fs::create_dir_all(&elsewhere).expect("made");
+        symlink(&elsewhere, chosen.join("escape")).expect("linked");
+        symlink(&chosen, chosen.join("loop")).expect("linked");
+        for relative in ["escape", "escape/x.json", "escape/deep/x.json", "loop"] {
+            let refusal = root.inside(relative).expect_err(relative);
+            assert!(matches!(refusal, Refusal::Outside { .. }), "{relative}: {refusal}");
+        }
+        root.inside("loop/x.json").expect("a link that stays inside is inside");
+    }
+}
+
+// ---- This machine, read and never written ----
+
+#[test]
+fn on_this_machine_the_default_is_the_previews_own() {
+    // Reads the process's real variables and decides: nothing on disk is read or made.
+    let env = Env { chosen: Var::Unset, ..Env::of_process().expect("a desktop system") };
+    let planned =
+        plan(&env).unwrap_or_else(|refusal| panic!("the default folder on this machine is refused: {refusal}"));
+    let last = planned.parts().last().expect("a named folder");
+    assert!(last == FOLDER || last == FOLDER_LINUX, "{}", planned.text());
+    let folded = planned.text().to_lowercase();
+    for name in ["neuemastertool", "neue-master-tool", "mastertool-studio"] {
+        assert!(!folded.contains(name), "{}", planned.text());
+    }
+}
+
+#[test]
+fn no_test_opens_the_real_folder() {
+    // `DataRoot::open` writes. It may only ever be handed an environment built by `here`, round a temporary folder.
+    let source = include_str!("tests.rs");
+    let real = ["Env::", "of_process"].concat();
+    assert_eq!(source.matches(&real).count(), 1, "one test reads the real environment, and only to plan");
+    for line in source.lines().filter(|line| line.contains(&["DataRoot::", "open("].concat())) {
+        let handed = line.contains("here(&base") || line.contains("..env") || line.contains("&env)");
+        assert!(handed, "DataRoot::open is handed something else: {line}");
+    }
+}

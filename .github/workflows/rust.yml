@@ -1,0 +1,195 @@
+name: Rust rewrite
+
+# The Rust rewrite of Neue Master Tool (docs/perf/RUST-PLAN.md), held to the Kotlin app, which is the reference and
+# the shipping app. This workflow only ever checks: it makes no release, no tag and no commit (docs/rust/R0.md).
+#
+#   kotlin   What Kotlin answers at this commit: a fresh copy of the parity fixtures, and the duel engine's trace.
+#   rust     On Linux, Windows and both Macs: the workspace's own tests, then the port against that fresh copy
+#            (cargo xtask parity), the dependency gate, and the physics prototype against the engine trace.
+#   mutants  Every wrong port a lane lists, built and held to failing that lane.
+
+on:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+    paths:
+      - 'rust/**'
+      - 'fixtures/**'
+      - 'tools/perf/duel-physics/**'
+      # Kotlin is the reference: a change to the rules re-runs the comparison even when no Rust file moved.
+      - 'app/core/**'
+      - 'app/gradle/**'
+      - 'app/*.kts'
+      - 'app/gradle.properties'
+      # The Kotlin lines rust/crates/neue-profile/tests/kotlin_pins.rs holds the data wall to.
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt'
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/**'
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt'
+      - 'app/studio/src/jvmMain/kotlin/com/kaiharimoto/mastertool/studio/NeueStudio.kt'
+      - '.gitattributes'
+      - '.github/workflows/rust.yml'
+  pull_request:
+    paths:
+      - 'rust/**'
+      - 'fixtures/**'
+      - 'tools/perf/duel-physics/**'
+      - 'app/core/**'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kotlin:
+    name: Kotlin reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The committed fixtures, byte for byte, are what this commit's Kotlin answers (build-app's core tests run the
+      # same check, but not when only fixtures/ changed). --rerun: the build cache may never answer for a test.
+      - name: The committed fixtures are what Kotlin answers
+        working-directory: app
+        run: ./gradlew :core:jvmTest -Pmastertool.android=false --tests 'com.kaiharimoto.mastertool.core.parity.*' --rerun --stacktrace
+
+      # A fresh copy for every Rust job, so the port is held to this commit's Kotlin and not to a file; and the duel
+      # engine's trace, as RUST-PLAN.md's baseline writes it.
+      - name: Export fresh fixtures and the engine trace
+        working-directory: app
+        env:
+          NEUE_PARITY_OUT: ${{ runner.temp }}/reference/parity
+          NEUE_PERF_TRACE: ${{ runner.temp }}/reference/trace
+        run: |
+          mkdir -p "$NEUE_PERF_TRACE"
+          ./gradlew :core:jvmTest -Pmastertool.android=false \
+            --tests 'com.kaiharimoto.mastertool.core.parity.ParityFixturesTest' \
+            --tests '*EngineTraceTest' --rerun --stacktrace
+          test -s "$NEUE_PARITY_OUT/manifest.json"
+          test -s "$NEUE_PERF_TRACE/trace.jsonl"
+          test -s "$NEUE_PERF_TRACE/kotlin.txt"
+          grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
+
+      # Only what Kotlin computed from values written in its tests: no profile, no deck of anyone's, no artwork.
+      - name: Upload the reference
+        uses: actions/upload-artifact@v4
+        with:
+          name: kotlin-reference
+          path: ${{ runner.temp }}/reference
+          if-no-files-found: error
+          retention-days: 7
+
+  rust:
+    name: Rust (${{ matrix.name }})
+    needs: kotlin
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-latest, uname: x86_64 }
+          - { name: windows, os: windows-latest, uname: x86_64 }
+          # Never macos-latest: release-neue.yml records why these two labels are pinned.
+          - { name: macos-arm64, os: macos-15, uname: arm64 }
+          - { name: macos-x64, os: macos-15-intel, uname: x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    env:
+      CARGO_TERM_COLOR: always
+      REFERENCE: ${{ runner.temp }}/reference
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The runner is the processor its label says
+        run: test "$(uname -m)" = "${{ matrix.uname }}"
+
+      # The one version rust/rust-toolchain.toml pins, installed as a step of its own.
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+          cargo --version && rustc --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+            tools/perf/duel-physics/target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock', 'tools/perf/duel-physics/Cargo.lock') }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotlin-reference
+          path: ${{ runner.temp }}/reference
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # Every crate's own tests: the ports, the parity lanes on the committed fixtures, the wall round the Kotlin
+      # app's data on this system's real folders.
+      - name: Test
+        run: cargo test --workspace --locked
+
+      # The port against the fresh copy from this commit's Kotlin, which must also be the committed fixtures; then
+      # the comparison against changed answers, which it must notice every time.
+      - name: Parity with Kotlin at this commit
+        run: cargo xtask parity --fresh "$REFERENCE/parity"
+
+      - name: Licences, no network, names of its own
+        run: cargo xtask deps
+
+      # RUST-PLAN.md's baseline, on this system: the physics prototype replays Kotlin's trace, the counts are held,
+      # and a trace with one hash changed must be refused.
+      - name: The physics prototype against Kotlin's engine trace
+        run: cargo xtask trace-gate --trace "$REFERENCE/trace"
+
+  mutants:
+    name: Wrong ports are caught
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: rust-mutants-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust/rust-toolchain.toml', 'rust/Cargo.lock') }}
+
+      # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
+      - name: Every wrong port fails its lane
+        run: cargo xtask mutants

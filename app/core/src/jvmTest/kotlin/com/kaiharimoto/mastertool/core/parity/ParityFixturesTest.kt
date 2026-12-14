@@ -1,0 +1,219 @@
+package com.kaiharimoto.mastertool.core.parity
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * The Rust rewrite's parity fixtures (`fixtures/parity/`, `docs/rust/R0.md`): what this build's Kotlin answers on the
+ * synthetic inputs of [ParityLanes], which the Rust workspace's tests are held to.
+ *
+ * Three ways to run, by the environment:
+ *
+ * - **Neither variable** (every push, in `build-app.yml`'s core tests): the lanes are answered again and compared,
+ *   byte for byte, with the committed files. A difference is a failure that says how to write them again: a Kotlin
+ *   change that moves an answer has to be seen, committed with its fixtures and ported in the same commit.
+ * - **`NEUE_PARITY_WRITE=1`**: the committed folder is written again.
+ * - **`NEUE_PARITY_OUT=<an absolute folder>`** (`rust.yml`'s parity job): a fresh copy is written there, and the Rust
+ *   tests compare it with the committed folder and answer from it, so the comparison never rests on this test alone.
+ *
+ * The two variables and the folder are declared as inputs of `jvmTest` in `core/build.gradle.kts`: the build cache
+ * would otherwise restore a pass that never looked.
+ */
+class ParityFixturesTest {
+    private val json = Json
+
+    private val root: File by lazy {
+        var dir: File? = File("").absoluteFile
+        while (dir != null && !File(dir, "app/settings.gradle.kts").isFile) dir = dir.parentFile
+        dir ?: error("the repository's root was not found above ${File("").absolutePath}")
+    }
+
+    private val committed: File get() = File(root, "fixtures/parity")
+
+    private class Export(val lanes: List<ParityLane>, val files: Map<String, ByteArray>) {
+        fun manifest(commit: String): ByteArray = ParityJson.manifest(GENERATOR, commit, lanes, files)
+    }
+
+    private fun export(): Export {
+        val lanes = ParityLanes.all()
+        assertEquals(lanes.size, lanes.map { it.name }.toSet().size, "two lanes share a name")
+        for (lane in lanes) {
+            assertTrue(lane.cases.isNotEmpty(), "the lane ${lane.name} has no cases")
+            assertTrue(lane.name.isNotEmpty() && lane.name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }, "the lane name ${lane.name} is not plain")
+            val names = lane.cases.map { it.name }
+            assertEquals(names.size, names.toSet().size, "two cases of ${lane.name} share a name: ${names.groupBy { it }.filter { it.value.size > 1 }.keys}")
+        }
+        return Export(lanes, lanes.associate { ParityJson.file(it) to ParityJson.lane(it) })
+    }
+
+    @Test
+    fun theFixturesAreWhatKotlinAnswers() {
+        val export = export()
+        val out = System.getenv("NEUE_PARITY_OUT").orEmpty()
+        val write = System.getenv("NEUE_PARITY_WRITE").orEmpty()
+        when {
+            out.isNotEmpty() -> {
+                val target = File(out)
+                assertTrue(target.isAbsolute, "NEUE_PARITY_OUT must be an absolute folder, and is $out")
+                assertTrue(target.canonicalFile != committed.canonicalFile, "NEUE_PARITY_OUT is the committed folder: set NEUE_PARITY_WRITE=1 to write that")
+                assertTrue(!target.exists() || target.list().isNullOrEmpty(), "NEUE_PARITY_OUT must be a new or an empty folder, and $out holds files")
+                write(target, export, head())
+                println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases.size }} cases, written fresh to $target")
+            }
+            write == "1" -> {
+                val before = existing()
+                // The commit is for people reading the manifest. It moves only when an answer does, so writing the
+                // fixtures again with nothing changed leaves the folder byte for byte as it was.
+                val commit = if (before != null && sameLanes(before, export)) before.commit else head()
+                committed.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }.forEach { it.delete() }
+                write(committed, export, commit)
+                println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases.size }} cases, written to $committed")
+            }
+            write.isNotEmpty() -> fail("NEUE_PARITY_WRITE is \"$write\": it is 1, or it is not set")
+            else -> compare(export)
+        }
+    }
+
+    private class Existing(val commit: String, val files: Map<String, ByteArray>)
+
+    private fun existing(): Existing? {
+        val manifest = File(committed, MANIFEST).takeIf { it.isFile } ?: return null
+        val commit = runCatching { json.parseToJsonElement(manifest.readText()).jsonObject.getValue("commit").jsonPrimitive.content }.getOrNull() ?: return null
+        val files = committed.listFiles().orEmpty().filter { it.isFile && it.name != MANIFEST }.associate { it.name to it.readBytes() }
+        return Existing(commit, files)
+    }
+
+    private fun sameLanes(before: Existing, export: Export): Boolean =
+        before.files.keys == export.files.keys && export.files.all { (name, bytes) -> before.files.getValue(name).contentEquals(bytes) }
+
+    private fun write(target: File, export: Export, commit: String) {
+        target.mkdirs()
+        export.files.forEach { (name, bytes) -> File(target, name).writeBytes(bytes) }
+        File(target, MANIFEST).writeBytes(export.manifest(commit))
+    }
+
+    private fun compare(export: Export) {
+        val before = existing() ?: fail("there are no parity fixtures in $committed.\n$HOW")
+        val differing = buildList {
+            for (name in (before.files.keys + export.files.keys).sorted()) {
+                val old = before.files[name]
+                val new = export.files[name]
+                when {
+                    old == null -> add("fixtures/parity/$name is not committed: Kotlin has a lane the folder does not")
+                    new == null -> add("fixtures/parity/$name is committed, and no lane writes it")
+                    !old.contentEquals(new) -> add("fixtures/parity/$name differs, first at line ${firstDifferentLine(old, new)}")
+                }
+            }
+            val manifest = File(committed, MANIFEST).readBytes()
+            if (isEmpty() && !manifest.contentEquals(export.manifest(before.commit))) add("fixtures/parity/$MANIFEST does not describe the lanes beside it")
+        }
+        if (differing.isNotEmpty()) fail("The parity fixtures are not what this build's Kotlin answers:\n  ${differing.joinToString("\n  ")}\n$HOW")
+    }
+
+    private fun firstDifferentLine(a: ByteArray, b: ByteArray): Int {
+        val x = a.decodeToString().split('\n')
+        val y = b.decodeToString().split('\n')
+        for (i in 0 until minOf(x.size, y.size)) if (x[i] != y[i]) return i + 1
+        return minOf(x.size, y.size) + 1
+    }
+
+    /** The commit the tree stands at, for the manifest's reader. `unknown` where git cannot say: nothing checks it. */
+    private fun head(): String {
+        System.getenv("GITHUB_SHA")?.takeIf { sha -> sha.length == 40 && sha.all { it in '0'..'9' || it in 'a'..'f' } }?.let { return it }
+        return runCatching {
+            val process = ProcessBuilder("git", "rev-parse", "HEAD").directory(root).redirectErrorStream(true).start()
+            val text = process.inputStream.bufferedReader().readText().trim()
+            if (process.waitFor(20, TimeUnit.SECONDS) && process.exitValue() == 0 && text.length == 40 && text.all { it in '0'..'9' || it in 'a'..'f' }) text else null
+        }.getOrNull() ?: "unknown"
+    }
+
+    /** The writer is this package's own, so it is held to a real JSON reader: every file reads back as what was meant. */
+    @Test
+    fun everyFileReadsBackAsWhatWasMeant() {
+        val export = export()
+        for (lane in export.lanes) {
+            val bytes = export.files.getValue(ParityJson.file(lane))
+            val text = bytes.decodeToString()
+            assertTrue(bytes.all { it in 0x20..0x7e || it == '\n'.code.toByte() }, "${lane.name}: a byte outside printable ASCII and the line end")
+            assertTrue(text.endsWith("\n") && !text.contains("\r"), "${lane.name}: line ends")
+            val read = json.parseToJsonElement(text).jsonObject
+            assertEquals(lane.name, read.getValue("lane").jsonPrimitive.content)
+            assertEquals(lane.kotlin, read.getValue("kotlin").jsonPrimitive.content)
+            val cases = read.getValue("cases").jsonArray
+            assertEquals(lane.cases.size, cases.size, lane.name)
+            // A case a line: the header, the cases, the closing line.
+            assertEquals(lane.cases.size + 2, text.trimEnd('\n').split('\n').size, "${lane.name}: a case a line")
+            lane.cases.forEachIndexed { i, case ->
+                val c = cases[i].jsonObject
+                assertEquals(setOfNotNull("name", "input", "expect", "note".takeIf { case.note != null }), c.keys, "${lane.name}/${case.name}")
+                assertEquals(case.note, c["note"]?.jsonPrimitive?.content, "${lane.name}/${case.name}: note")
+                assertEquals(case.name, c.getValue("name").jsonPrimitive.content)
+                assertEquals<JsonElement>(case.input, c.getValue("input"), "${lane.name}/${case.name}: input")
+                assertEquals<JsonElement>(case.expect, c.getValue("expect"), "${lane.name}/${case.name}: expect")
+            }
+        }
+        val manifest = json.parseToJsonElement(export.manifest("0".repeat(40)).decodeToString()).jsonObject
+        assertEquals(setOf("format", "generator", "commit", "lanes"), manifest.keys)
+        assertEquals(ParityJson.FORMAT, manifest.getValue("format").jsonPrimitive.content.toInt())
+        val lanes = manifest.getValue("lanes").jsonObject
+        assertEquals(export.lanes.map { it.name }.sorted(), lanes.keys.toList(), "the manifest's lanes, in name order")
+        for (lane in export.lanes) {
+            val entry: JsonObject = lanes.getValue(lane.name).jsonObject
+            assertEquals(setOf("file", "kotlin", "cases", "sha256"), entry.keys)
+            assertEquals(ParityJson.file(lane), entry.getValue("file").jsonPrimitive.content)
+            assertEquals(lane.cases.size, entry.getValue("cases").jsonPrimitive.content.toInt())
+            assertEquals(ParityJson.sha256(export.files.getValue(ParityJson.file(lane))), entry.getValue("sha256").jsonPrimitive.content)
+        }
+    }
+
+    /** Answered twice, the lanes are the same bytes: nothing in them may lean on the clock, a hash's seed or a map's order. */
+    @Test
+    fun theLanesAreTheSameEveryTime() {
+        val first = export()
+        val second = export()
+        for ((name, bytes) in first.files) assertTrue(bytes.contentEquals(second.files.getValue(name)), "$name was different the second time it was written")
+    }
+
+    /**
+     * The fixtures are committed to a public repository, so the lanes are made of what is written in them and of
+     * nothing else: a lane's source may not reach a file, a folder, the environment or the network, and it is plain
+     * ASCII, so an input is exactly what the file says. This test is the package's one reader and writer of files.
+     */
+    @Test
+    fun theLanesReadNothing() {
+        val folder = File(root, "app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity")
+        val sources = folder.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".kt") && it.name != "ParityFixturesTest.kt" }
+        assertTrue(sources.any { it.name == "ParityLanes.kt" }, "the lanes' source was not found in $folder")
+        val refused = listOf(
+            "java.io", "java.nio", "java.net", "kotlin.io", "okio", "File(", "Path", "readText", "readBytes", "readLines", "useLines", "getenv", "getProperty",
+            "Platform", "dataDir", "ProcessBuilder", "Runtime", "HttpClient", "URL(", "URI(", "Socket", "Clock", "currentTimeMillis", "nanoTime", "Random(",
+        )
+        val found = buildList {
+            for (file in sources) {
+                file.readLines().forEachIndexed { i, line ->
+                    refused.filter { it in line }.forEach { add("${file.name}:${i + 1} names $it") }
+                    if (line.any { it.code !in 0x20..0x7e }) add("${file.name}:${i + 1} holds a character outside printable ASCII: write it as an escape")
+                }
+            }
+        }
+        assertEquals(emptyList(), found, "the parity lanes are written from values in their own source")
+    }
+
+    private companion object {
+        const val MANIFEST = "manifest.json"
+        const val GENERATOR = "com.kaiharimoto.mastertool.core.parity.ParityFixturesTest"
+        const val HOW = "If the change in what Kotlin answers is meant, write the fixtures again, port the change to rust/ and commit all three together:\n" +
+            "  cd app && NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*ParityFixturesTest' --rerun\n" +
+            "If it is not meant, the Kotlin change is the bug. See docs/rust/R0.md."
+    }
+}

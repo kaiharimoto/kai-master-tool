@@ -1,0 +1,55 @@
+# The Rust rewrite of Neue Master Tool (docs/perf/RUST-PLAN.md). Stage R0: the workspace, the parity lane and the wall
+# round the Kotlin app's data. The Kotlin tree under app/ is the reference and the shipping app.
+#
+# The UI trials live in trials/, outside this workspace, each with its own lockfile: no crate here may depend on a UI
+# toolkit until one is chosen (docs/rust/R0.md), and `cargo xtask deps` holds that.
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["trials"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT"
+publish = false
+repository = "https://github.com/kaiharimoto/kai-master-tool"
+
+[workspace.dependencies]
+neue-core = { path = "crates/neue-core" }
+neue-lanes = { path = "crates/neue-lanes" }
+neue-parity = { path = "crates/neue-parity" }
+neue-profile = { path = "crates/neue-profile" }
+serde = { version = "1", features = ["derive"] }
+# float_roundtrip: a decimal in a fixture parses to the nearest double, always. The default parser is "best effort".
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# A faithful port keeps Kotlin's Int and Double arithmetic, wrapping included, so its casts are deliberate and are
+# written with the reason beside them.
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# `text.push_str(&format!(…))` reads as what it does; the `let _ = write!(…)` the lint asks for does not.
+format_push_string = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

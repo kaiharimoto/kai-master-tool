@@ -1,0 +1,18 @@
+[package]
+name = "xtask"
+description = "The Rust workspace's own commands: cargo xtask parity, trace-gate, deps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+neue-lanes = { workspace = true }
+neue-parity = { workspace = true }
+neue-profile = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

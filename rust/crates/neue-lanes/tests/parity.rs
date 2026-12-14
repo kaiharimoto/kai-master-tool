@@ -1,0 +1,43 @@
+//! The port against Kotlin's answers, and the comparison against changed ones.
+//!
+//! Reads `fixtures/parity` at the repository's root, or the folder `NEUE_PARITY_FIXTURES` names: CI's parity job
+//! points that at a fresh export from the Kotlin tree at the same commit.
+
+use std::collections::BTreeSet;
+
+use neue_lanes::{LANES, controls, run_all};
+use neue_parity::{dir, verify};
+
+#[test]
+fn rust_answers_as_kotlin_does() {
+    let report =
+        run_all(&dir()).unwrap_or_else(|error| panic!("the fixtures in {} are not whole: {error}", dir().display()));
+    println!("{}", report.summary());
+    assert!(report.passed(), "{}\n{}", report.summary(), report.failures());
+}
+
+#[test]
+fn every_case_of_every_lane_was_compared() {
+    let manifest = verify(&dir()).expect("the fixtures are whole");
+    let report = run_all(&dir()).expect("the fixtures are whole");
+    let ran: BTreeSet<&str> = report.outcomes.iter().map(|o| o.lane.as_str()).collect();
+    let held: BTreeSet<&str> = manifest.lanes.keys().map(String::as_str).collect();
+    let runners: BTreeSet<&str> = LANES.iter().map(|lane| lane.name).collect();
+    assert_eq!(ran, held, "the lanes that ran are the lanes the fixtures hold");
+    assert_eq!(runners, held, "and the lanes that have a runner");
+    assert_eq!(runners.len(), LANES.len(), "no lane has two runners");
+    for outcome in &report.outcomes {
+        assert_eq!(outcome.compared, manifest.lanes[&outcome.lane].cases, "lane {}", outcome.lane);
+    }
+    assert_eq!(report.compared(), manifest.total_cases());
+    assert!(report.compared() >= LANES.iter().map(|lane| lane.at_least).sum::<usize>());
+}
+
+#[test]
+fn a_changed_answer_is_noticed_every_time() {
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let report = controls(&dir(), scratch.path()).expect("the controls ran");
+    println!("{}", report.summary());
+    assert!(report.passed(), "{}\n{}", report.summary(), report.missed.join("\n"));
+    assert_eq!(report.folders, LANES.len() * 3, "the first, the middle and the last case of every lane");
+}

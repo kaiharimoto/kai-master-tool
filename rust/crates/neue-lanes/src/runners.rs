@@ -1,0 +1,219 @@
+//! Each lane's answer from the ported code, in the shape `ParityLanes.kt` wrote Kotlin's.
+//!
+//! A runner panics on an input it does not understand. `neue_parity::run_lane` turns a panic into a mismatch for
+//! that case, so a lane whose inputs changed shape fails by name.
+
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+use neue_core::hand::{self, HandConstraint, HandQuery};
+use neue_core::kotlin::{self, NumberFormatError};
+use neue_core::sync::sha256 as hashing;
+use neue_core::update::AppVersion;
+use neue_core::ydk::base45 as b45;
+use neue_parity::{double_bits, from_hex, to_hex};
+use serde_json::{Value, json};
+
+fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
+    input.get(key).unwrap_or_else(|| panic!("the input has no {key:?}: {input}"))
+}
+
+fn text<'a>(input: &'a Value, key: &str) -> &'a str {
+    field(input, key).as_str().unwrap_or_else(|| panic!("{key:?} is not text: {input}"))
+}
+
+fn int(input: &Value, key: &str) -> i32 {
+    let wide = field(input, key).as_i64().unwrap_or_else(|| panic!("{key:?} is not a whole number: {input}"));
+    i32::try_from(wide).unwrap_or_else(|_| panic!("{key:?} is not an Int: {input}"))
+}
+
+fn texts<'a>(input: &'a Value, key: &str) -> Vec<&'a str> {
+    let items = field(input, key).as_array().unwrap_or_else(|| panic!("{key:?} is not a list: {input}"));
+    items
+        .iter()
+        .map(|item| item.as_str().unwrap_or_else(|| panic!("{key:?} holds what is not text: {input}")))
+        .collect()
+}
+
+fn sign(order: Ordering) -> i32 {
+    match order {
+        Ordering::Less => -1,
+        Ordering::Equal => 0,
+        Ordering::Greater => 1,
+    }
+}
+
+/// `ParityJson.outcome`: what Kotlin answered, or the exception it threw.
+fn outcome(result: Result<Value, NumberFormatError>) -> Value {
+    match result {
+        Ok(value) => json!({ "ok": value }),
+        Err(NumberFormatError) => json!({ "throws": "NumberFormatException" }),
+    }
+}
+
+/// `kotlin-chars`: the character tables over every UTF-16 unit.
+pub fn kotlin_chars(input: &Value) -> Value {
+    if let Some(predicate) = input.get("predicate").and_then(Value::as_str) {
+        let holds: fn(u16) -> bool = match predicate {
+            "isWhitespace" => kotlin::is_whitespace,
+            "isDigit" => kotlin::is_digit,
+            other => panic!("no predicate {other:?}"),
+        };
+        // Every unit for which it holds, as inclusive ranges.
+        let mut ranges = Vec::new();
+        let mut start: Option<u16> = None;
+        for unit in 0..=u16::MAX {
+            match (holds(unit), start) {
+                (true, None) => start = Some(unit),
+                (false, Some(first)) => {
+                    ranges.push(json!([first, unit - 1]));
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(first) = start {
+            ranges.push(json!([first, u16::MAX]));
+        }
+        return json!({ "ranges": ranges });
+    }
+    match text(input, "value") {
+        // Kotlin's own `digitToIntOrNull` and the JDK's `Character.digit` are one table on the JVM: one function.
+        "digitToIntOrNull" | "Character.digit" => {}
+        other => panic!("no value {other:?}"),
+    }
+    // Every unit with a digit's value, as runs `[first unit, last unit, the first unit's value]`.
+    let mut runs = Vec::new();
+    let mut run: Option<(u32, u32)> = None;
+    for code in 0..=0x1_0000_u32 {
+        let value = u16::try_from(code).ok().and_then(kotlin::digit);
+        if let Some((start, first)) = run
+            && value != Some(first + (code - start))
+        {
+            runs.push(json!([start, code - 1, first]));
+            run = None;
+        }
+        if run.is_none()
+            && let Some(value) = value
+        {
+            run = Some((code, value));
+        }
+    }
+    json!({ "runs": runs })
+}
+
+/// `kotlin-strings`: length, trimming, blankness, order and splitting.
+pub fn kotlin_strings(input: &Value) -> Value {
+    match text(input, "op") {
+        "text" => {
+            let text = text(input, "text");
+            json!({
+                "length": kotlin::length(text),
+                "trim": kotlin::trim(text),
+                "trimStart": kotlin::trim_start(text),
+                "trimEnd": kotlin::trim_end(text),
+                "isBlank": kotlin::is_blank(text),
+            })
+        }
+        "compare" => {
+            let left = text(input, "left");
+            let signs: Vec<i32> =
+                texts(input, "rights").into_iter().map(|right| sign(kotlin::compare(left, right))).collect();
+            json!({ "signs": signs })
+        }
+        // Rust's own `split` on a char is Kotlin's `split(Char)`: empty parts are kept, at the ends too. The port
+        // relies on that, so the lane holds it.
+        "split" => json!({ "parts": text(input, "text").split('.').collect::<Vec<_>>() }),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `kotlin-int-parse`: `toInt` and `toIntOrNull`.
+pub fn kotlin_int_parse(input: &Value) -> Value {
+    let text = text(input, "text");
+    json!({
+        "toInt": outcome(kotlin::to_int(text).map(Value::from)),
+        "toIntOrNull": kotlin::to_int_or_null(text),
+    })
+}
+
+/// `base45`: `Base45.encode` and `Base45.decode`.
+pub fn base45(input: &Value) -> Value {
+    match text(input, "op") {
+        "encode" => json!({ "text": b45::encode(&from_hex(text(input, "bytes")).expect("hex")) }),
+        "decode" => json!({ "bytes": b45::decode(text(input, "text")).map(|bytes| to_hex(&bytes)) }),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `app-version`: `AppVersion.parse`, `compareTo` and `isNewer`.
+pub fn app_version(input: &Value) -> Value {
+    match text(input, "op") {
+        "parse" => outcome(AppVersion::parse(text(input, "raw")).map(|version| {
+            json!({
+                "numbers": version.numbers,
+                "preRelease": version.pre_release,
+                "raw": version.raw,
+                "isPreRelease": version.is_pre_release(),
+                "isUnknown": version.is_unknown(),
+            })
+        })),
+        "compare" => {
+            let left = AppVersion::parse(text(input, "left")).expect("the lane compares versions that parse");
+            let signs: Vec<i32> = texts(input, "rights")
+                .into_iter()
+                .map(|right| {
+                    sign(left.compare(&AppVersion::parse(right).expect("the lane compares versions that parse")))
+                })
+                .collect();
+            json!({ "signs": signs })
+        }
+        "isNewer" => outcome(AppVersion::is_newer(text(input, "current"), text(input, "candidate")).map(Value::from)),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `hand-odds`: `HandOdds.binomial` and `HandOdds.probability`, as bits.
+pub fn hand_odds(input: &Value) -> Value {
+    match text(input, "op") {
+        "binomial" => {
+            let n = int(input, "n");
+            // `to` can be the largest Int, so the range is counted without stepping past it.
+            let values: Vec<Value> =
+                (int(input, "from")..=int(input, "to")).map(|k| double_bits(hand::binomial(n, k))).collect();
+            json!({ "values": values })
+        }
+        "probability" => {
+            let sizes = field(input, "groupSizes").as_object().expect("groupSizes is an object");
+            let sizes: BTreeMap<String, i32> =
+                sizes.keys().map(|key| (key.clone(), int(field(input, "groupSizes"), key))).collect();
+            let constraints = field(input, "constraints").as_array().expect("constraints is a list");
+            let constraints = constraints
+                .iter()
+                .map(|c| HandConstraint {
+                    group_key: text(c, "groupKey").to_string(),
+                    min: int(c, "min"),
+                    max: int(c, "max"),
+                })
+                .collect();
+            let p =
+                hand::probability(&sizes, int(input, "deckSize"), int(input, "handSize"), &HandQuery { constraints });
+            json!({ "ok": double_bits(p) })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `sha256`: `Sha256.hex` of bytes and of text.
+pub fn sha256(input: &Value) -> Value {
+    let hex = if let Some(bytes) = input.get("bytes").and_then(Value::as_str) {
+        hashing::hex(&from_hex(bytes).expect("hex"))
+    } else if let Some(unit) = input.get("repeat").and_then(Value::as_str) {
+        let times = usize::try_from(field(input, "times").as_u64().expect("times is a count"))
+            .expect("a count this machine holds");
+        hashing::hex(&from_hex(unit).expect("hex").repeat(times))
+    } else {
+        hashing::hex_text(text(input, "text"))
+    };
+    json!({ "hex": hex })
+}

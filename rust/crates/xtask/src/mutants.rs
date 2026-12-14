@@ -1,0 +1,161 @@
+//! `cargo xtask mutants`: every wrong port a lane lists, built and held to failing that lane.
+//!
+//! The list is `neue_lanes::mutants::MUTANTS`. Each is one changed line of the ported code. The workspace is copied
+//! to `target/mutants/src` once; for each mutant the line is changed there, the copy is built, and its own
+//! `xtask parity` is run on the real fixtures. The mutant is caught when the lane it names reports a difference.
+//!
+//! What fails this command:
+//!
+//! - a mutant that **survives**: the lane has no case that tells the wrong port from the right one. The fix is a
+//!   case in the Kotlin exporter, never the mutant's removal;
+//! - a mutant whose line is **not there** exactly once, or that **does not build**: the list has gone stale against
+//!   the code, and a stale mutant checks nothing;
+//! - the **unchanged** copy failing, which would make every "caught" below meaningless.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use neue_lanes::LANES;
+use neue_lanes::mutants::{MUTANTS, Mutant};
+use neue_parity::{DIR_ENV, committed_dir};
+
+use crate::repository;
+
+/// Copies the workspace's sources: everything but what is built from them.
+fn copy_sources(from: &Path, to: &Path, top: bool) -> Result<(), String> {
+    fs::create_dir_all(to).map_err(|e| format!("cannot make {}: {e}", to.display()))?;
+    for entry in fs::read_dir(from).map_err(|e| format!("cannot list {}: {e}", from.display()))? {
+        let entry = entry.map_err(|e| format!("cannot list {}: {e}", from.display()))?;
+        let name = entry.file_name();
+        if top && (name == "target" || name == "trials") {
+            continue;
+        }
+        let (source, target) = (entry.path(), to.join(&name));
+        if entry.file_type().map_err(|e| format!("cannot read {}: {e}", source.display()))?.is_dir() {
+            copy_sources(&source, &target, false)?;
+        } else {
+            fs::copy(&source, &target).map_err(|e| format!("cannot copy {}: {e}", source.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// What a copy's `xtask parity` said.
+struct Run {
+    passed: bool,
+    said: String,
+}
+
+/// Builds the copy and runs its parity command on the real fixtures. `Err` when it does not build.
+fn parity(copy: &Path, target: &Path, fixtures: &Path) -> Result<Run, String> {
+    let build = Command::new(env!("CARGO"))
+        .args(["build", "--quiet", "--locked", "--package", "xtask"])
+        .current_dir(copy)
+        .env("CARGO_TARGET_DIR", target)
+        .output()
+        .map_err(|e| format!("cargo did not start: {e}"))?;
+    if !build.status.success() {
+        return Err(String::from_utf8_lossy(&build.stderr).into_owned());
+    }
+    let program = target.join("debug").join(format!("xtask{}", std::env::consts::EXE_SUFFIX));
+    let run = Command::new(&program)
+        .arg("parity")
+        .env(DIR_ENV, fixtures)
+        .output()
+        .map_err(|e| format!("{} did not start: {e}", program.display()))?;
+    let said = format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    Ok(Run { passed: run.status.success(), said })
+}
+
+/// The mutant's file in the copy, changed. Returns the file and what it held, to put back.
+fn apply(copy: &Path, mutant: &Mutant) -> Result<(PathBuf, String), String> {
+    let file = copy.join(mutant.file);
+    let original = fs::read_to_string(&file).map_err(|e| format!("cannot read {}: {e}", mutant.file))?;
+    match original.matches(mutant.from).count() {
+        1 => {}
+        0 => return Err(format!("{} no longer holds {:?}", mutant.file, mutant.from)),
+        several => {
+            return Err(format!(
+                "{} holds {:?} {several} times: the mutant must name one place",
+                mutant.file, mutant.from
+            ));
+        }
+    }
+    fs::write(&file, original.replacen(mutant.from, mutant.to, 1))
+        .map_err(|e| format!("cannot write {}: {e}", mutant.file))?;
+    Ok((file, original))
+}
+
+/// Whether the run failed because the mutant's own lane differed.
+fn caught(run: &Run, mutant: &Mutant) -> bool {
+    !run.passed
+        && run
+            .said
+            .lines()
+            .any(|line| line.starts_with(&format!("lane {}: ", mutant.lane)) && line.ends_with("cases differ"))
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let only = crate::option(args, "--lane")?;
+    let rust = repository().join("rust");
+    let fixtures =
+        fs::canonicalize(committed_dir()).map_err(|e| format!("the committed fixtures cannot be found: {e}"))?;
+    let work = rust.join("target").join("mutants");
+    let (copy, target) = (work.join("src"), work.join("target"));
+    if copy.exists() {
+        fs::remove_dir_all(&copy).map_err(|e| format!("cannot clear {}: {e}", copy.display()))?;
+    }
+    copy_sources(&rust, &copy, true)?;
+
+    let unchanged =
+        parity(&copy, &target, &fixtures).map_err(|e| format!("the unchanged copy does not build:\n{e}"))?;
+    if !unchanged.passed {
+        return Err(format!("the unchanged copy fails parity, so no mutant can be judged:\n{}", unchanged.said));
+    }
+
+    let chosen: Vec<&Mutant> =
+        MUTANTS.iter().filter(|mutant| only.as_deref().is_none_or(|lane| lane == mutant.lane)).collect();
+    if chosen.is_empty() {
+        return Err("no mutant was chosen".to_string());
+    }
+    let mut wrong = Vec::new();
+    for mutant in &chosen {
+        let (file, original) = apply(&copy, mutant).map_err(|e| format!("a stale mutant ({}): {e}", mutant.what))?;
+        let outcome = parity(&copy, &target, &fixtures);
+        fs::write(&file, original).map_err(|e| format!("cannot put {} back: {e}", mutant.file))?;
+        match outcome {
+            Err(errors) => wrong
+                .push(format!("{} · {}: it does not build, so it checks nothing\n{errors}", mutant.lane, mutant.what)),
+            Ok(run) if caught(&run, mutant) => println!("  caught    {:<18} {}", mutant.lane, mutant.what),
+            Ok(run) => {
+                println!("  SURVIVED  {:<18} {}", mutant.lane, mutant.what);
+                let first = run.said.lines().find(|line| line.starts_with("lane ")).unwrap_or("no lane differed");
+                wrong.push(format!("{} · {}: the lane did not catch it ({first})", mutant.lane, mutant.what));
+            }
+        }
+    }
+
+    // The copy as it was must pass again: every change was put back, and nothing else moved.
+    let after =
+        parity(&copy, &target, &fixtures).map_err(|e| format!("the copy no longer builds once restored:\n{e}"))?;
+    if !after.passed {
+        return Err(format!("the restored copy fails parity:\n{}", after.said));
+    }
+
+    println!(
+        "mutants: {} of {} wrong ports caught by their lanes ({} lanes)",
+        chosen.len() - wrong.len(),
+        chosen.len(),
+        LANES.len()
+    );
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "a lane let a wrong port through. Add the case that tells them apart to the Kotlin exporter \
+             (ParityLanes.kt), write the fixtures again, and leave the mutant in:\n  {}",
+            wrong.join("\n  ")
+        ))
+    }
+}

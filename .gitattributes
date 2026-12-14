@@ -1,0 +1,4 @@
+# The parity fixtures and the Rust workspace keep their bytes on every system: the fixtures' hashes are of these
+# bytes, and rustfmt holds Unix line ends. Scoped to these two folders on purpose: the rest of the tree is as it was.
+/fixtures/** text=auto eol=lf
+/rust/** text=auto eol=lf
