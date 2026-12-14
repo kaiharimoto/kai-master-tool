@@ -85,7 +85,11 @@ GuideFX.ready()
 
 The page passes `x` in viewport pixels. It keeps the tap count in the current browser when storage is available. `GuideFX.getCount()` returns the count before the current tap. Use `GuideFX.asset(name)` for packaged URLs. Call `GuideFX.idle()` when all animations have finished, including any overlapping ones.
 
+To leave an illustration visible after a tap, set `GuideMotion.untilScroll = true` before calling `GuideFX.ready()`. Stop the animation loop when the scene settles and call `GuideFX.rest?.()` in place of `idle()`. A later tap can add to that scene. When the reader scrolls, the page fades the layer and calls `GuideMotion.close()`. Clear settled and moving objects there, keeping the reader's tap total intact. The artwork receives no scroll coordinates. Older readers retain their ten-second timeout.
+
 For a brief takeover, call `GuideFX.modal(true)` immediately on a tap and `GuideFX.modal(false)` when done. The reader owns the close button, Escape, focus and a 16-second timeout. Repeated taps still reach the effect. Supply a reduced-motion alternative and handle early close.
+
+For a film or other uninterrupted sequence, call `GuideFX.modal(true, {exclusive:true})` on the triggering tap. This pauses the tap count and locks scrolling while the film plays. A close button remains available throughout. When the sequence ends, call `GuideFX.modal(false)` and `GuideFX.idle()`. In `GuideMotion.close()`, stop playback and cancel pending callbacks so closing early returns to the same reading position.
 
 On compatible touch devices the illustration can listen for messages from `parent` of type `guide-tilt`. The reader handles permission and sends normalized `x` and `y` offsets between −1 and 1 while the artwork is visible. Include a drag fallback.
 

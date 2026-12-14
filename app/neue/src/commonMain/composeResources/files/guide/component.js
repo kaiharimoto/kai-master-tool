@@ -45,19 +45,21 @@ function openArtwork(data) {
     window.asset = asset;
     window.guideFinish = finish;
     if (viewport) {
-      let count = 0;
-      const send = (type,active) => parent.postMessage({type,active},"*");
+      let count = 0, session = 0;
+      const send = (type,active,exclusive) => parent.postMessage({type,active,exclusive,session},"*");
       window.GuideFX = {
         asset, getCount: () => count,
-        ready: () => send("motion-ready"),
+        ready: () => send("motion-ready", window.GuideMotion?.untilScroll === true),
+        rest: () => send("motion-rest"),
         idle: () => send("motion-idle"),
-        modal: active => send("motion-modal",Boolean(active))
+        modal: (active,options) => send("motion-modal",Boolean(active),options?.exclusive === true)
       };
       window.addEventListener("message", event => {
         if (event.source !== parent) return;
         const message = event.data;
         if (message?.type === "motion-close") window.GuideMotion?.close();
         if (message?.type === "motion-play") {
+          session = message.session;
           count = message.count - 1;
           window.GuideMotion?.tap(message.x);
         }
@@ -112,7 +114,8 @@ function openArtwork(data) {
     const cover = document.getElementById("cover");
     const storageKey = "guide-drops-v1";
     let count = 0, ready = false, visible = true, modal = null, focus = null;
-    let timeout, expiry = 0, pending = [];
+    let timeout, expiry = 0, pending = [], untilScroll = false;
+    let origin = null, fade = 0, session = 0;
     const send = message => layer.contentWindow?.postMessage(message,"*");
     function prepare() {
       if (layer.isConnected || !visible || document.hidden) return;
@@ -132,12 +135,16 @@ function openArtwork(data) {
       } catch {}
       count = count >= Number.MAX_SAFE_INTEGER ? 1 : count + 1;
       try { localStorage.setItem(storageKey,String(count)); } catch {}
-      const message = {type:"motion-play",count,x};
+      const message = {type:"motion-play",count,x,session};
+      if (origin === null || !modal) origin = scrollY;
       prepare();
       if (ready) play(message);
       else if (pending.length < 256) pending.push(message);
     }
     function play(message) {
+      clearTimeout(fade);
+      fade = 0;
+      layer.style.transition = "";
       layer.style.opacity = "1";
       if (!modal) {
         expiry = performance.now() + 1500;
@@ -147,12 +154,29 @@ function openArtwork(data) {
       send(message);
     }
     function close() {
+      // The sandbox can still have messages in flight after the host dismisses it.
+      ++session;
       clearTimeout(timeout);
+      clearTimeout(fade);
+      fade = 0;
+      origin = null;
+      layer.style.transition = "";
       expiry = 0;
       pending = [];
       send({type:"motion-close"});
       hideModal();
       layer.style.opacity = "0";
+    }
+    // A non-interactive resting scene can last until the reader moves on.
+    // The host owns dismissal, even if a pack is still loading or stops responding.
+    function scrollAway() {
+      if (!untilScroll || modal || fade || origin === null || Math.abs(scrollY-origin) < 4) return;
+      if (!ready) { close(); return; }
+      expiry = 0;
+      const delay = matchMedia("(prefers-reduced-motion: reduce)").matches ? 125 : 265;
+      layer.style.transition = "opacity " + delay + "ms ease-out";
+      layer.style.opacity = "0";
+      fade = setTimeout(close,delay + 24);
     }
     function hideModal() {
       if (!modal) return;
@@ -163,8 +187,8 @@ function openArtwork(data) {
       focus = null;
     }
     // The pack can draw, but never receives page clicks or supplies the close control.
-    function showModal() {
-      if (modal || document.hidden || performance.now() > expiry || document.querySelector("dialog[open]")) return;
+    function showModal(exclusive) {
+      if (modal || document.hidden || !expiry || performance.now() > expiry || document.querySelector("dialog[open]")) return;
       expiry = 0;
       clearTimeout(timeout);
       timeout = setTimeout(close,16000);
@@ -180,16 +204,27 @@ function openArtwork(data) {
       skip.type = "button";
       skip.setAttribute("aria-label","Close animation");
       skip.textContent = "×";
-      skip.style.cssText = "position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:#ffefc8;background:#120a23cc;border:1px solid #ffedb350;font-size:24px;text-decoration:none";
+      skip.style.cssText = "position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right));width:44px;height:44px;box-sizing:border-box;padding:0;display:grid;place-items:center;border-radius:50%;text-decoration:none";
+      if (exclusive) {
+        // The lock lives with the dialog so every exit restores the page's own styles.
+        const lock = document.createElement("style");
+        lock.textContent = "html{overflow:hidden;overscroll-behavior:none}";
+        modal.append(lock);
+        skip.style.cssText += ";color:white;background:radial-gradient(circle,#09090ab8 13px,transparent 14px);border:0;font:400 24px/1 Arial,sans-serif";
+      } else {
+        skip.style.cssText += ";color:#ffefc8;background:#120a23cc;border:1px solid #ffedb350;font-size:24px";
+        modal.onclick = e => {
+          if (e.isTrusted && e.target === modal && e.button === 0) tap(e.clientX);
+        };
+      }
       skip.onclick = close;
+      // A backdrop press would blur the button and send Escape to the page.
+      modal.onmousedown = e => { if (e.target === modal) e.preventDefault(); };
       modal.onkeydown = e => {
         if (e.key === "Escape") close();
         if (e.key === "Tab" || e.key === "Escape") e.preventDefault();
       };
       modal.onwheel = e => e.preventDefault();
-      modal.onclick = e => {
-        if (e.isTrusted && e.target === modal && e.button === 0) tap(e.clientX);
-      };
       modal.append(skip);
       document.body.append(modal);
       skip.focus({preventScroll:true});
@@ -203,12 +238,25 @@ function openArtwork(data) {
         tap(rect.left + rect.width * m.x);
       } else if (layer.isConnected && event.source === layer.contentWindow) {
         if (m?.type === "motion-ready" && !ready) {
+          untilScroll = m.active === true;
           ready = true;
+          if (untilScroll) {
+            window.addEventListener("scroll",scrollAway,{passive:true});
+            if (origin !== null && Math.abs(scrollY-origin) >= 4) { close(); return; }
+          }
           pending.splice(0).forEach(play);
+        } else if (m?.session !== session) {
+          return;
+        } else if (m.type === "motion-rest" && untilScroll && !modal && !fade && origin !== null) {
+          clearTimeout(timeout);
+          expiry = 0;
         } else if (m?.type === "motion-modal") {
-          if (m.active === true) showModal();
+          if (m.active === true) showModal(m.exclusive === true);
           else hideModal();
         } else if (m?.type === "motion-idle" && !modal) {
+          clearTimeout(timeout);
+          expiry = 0;
+          origin = null;
           layer.style.opacity = "0";
         }
       }
@@ -227,7 +275,8 @@ function openArtwork(data) {
   // while the illustration is offscreen or the reader prefers reduced motion.
   function motionTilt(art) {
     const sensor = window.DeviceOrientationEvent;
-    if (!window.isSecureContext || !sensor || !matchMedia("(any-pointer: coarse)").matches) return () => {};
+    if (!window.isSecureContext || !sensor ||
+        !(matchMedia("(any-pointer: coarse)").matches || navigator.maxTouchPoints > 0)) return () => {};
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const rad = Math.PI/180;
     const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
