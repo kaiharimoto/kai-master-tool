@@ -32,9 +32,156 @@ const BASE45: &str = "crates/neue-core/src/ydk/base45.rs";
 const HAND: &str = "crates/neue-core/src/hand/mod.rs";
 const VERSION: &str = "crates/neue-core/src/update/app_version.rs";
 const SHA256: &str = "crates/neue-core/src/sync/sha256.rs";
+const JSON: &str = "crates/neue-core/src/json.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: Kotlin's number rules and kotlinx's JSON tree.
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: concat!(
+            "            0x002b => {}\n",
+            "            _ => return None,\n",
+            "        }\n",
+            "        start = 1;",
+        ),
+        to: concat!(
+            "            0x002b if signed => {}\n",
+            "            _ => return None,\n",
+            "        }\n",
+            "        start = 1;",
+        ),
+        what: "a ULong that refuses a plus sign",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "    let text = text.trim_matches(|c: char| c <= ' ');",
+        to: "    let text = text.trim_matches(' ');",
+        what: "only spaces trimmed round a decimal, not the controls",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "body.strip_suffix(['f', 'F', 'd', 'D'])",
+        to: "body.strip_suffix(['f', 'F'])",
+        what: "a decimal with a d suffix refused",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "    if (-3..7).contains(&exponent) {",
+        to: "    if (-3..=7).contains(&exponent) {",
+        what: "ten million printed plainly",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: concat!("        closest\n", "    } else {\n", "        shortest\n"),
+        to: concat!("        shortest\n", "    } else {\n", "        shortest\n"),
+        what: "the shortest digits Rust finds, not the closest of that length",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "let up = rest > half || (rest == half && (sticky || mantissa & 1 == 1));",
+        to: "let up = rest >= half;",
+        what: "a hex float halfway between two doubles rounded up, not to even",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: concat!(
+            "pub fn to_long_or_null(text: &str) -> Option<i64> {\n",
+            "    let (negative, value) = whole(text, true)?;",
+        ),
+        to: concat!(
+            "pub fn to_long_or_null(text: &str) -> Option<i64> {\n",
+            "    if let Ok(n) = text.parse::<i64>() {\n",
+            "        return Some(n);\n",
+            "    }\n",
+            "    let (negative, value) = whole(text, true)?;\n",
+            "    if text.len() > 0 {\n",
+            "        return None;\n",
+            "    }",
+        ),
+        what: "a Long read by Rust's parse, ASCII digits only",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: "            Some(entry) => entry.1 = value,",
+        to: concat!(
+            "            Some(_) => {\n",
+            "                self.entries.retain(|(k, _)| *k != key);\n",
+            "                self.entries.push((key, value));\n",
+            "            }",
+        ),
+        what: "a key given twice moved to its last place",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: concat!(
+            "    } else if let Some(unsigned) = kotlin::to_ulong_or_null(content) {\n",
+            "        out.push_str(&unsigned.to_string());\n",
+            "    } else if let Some(double) = kotlin::to_double_or_null(content) {",
+        ),
+        to: "    } else if let Some(double) = kotlin::to_double_or_null(content) {",
+        what: "a number past a Long written as a double, not as a ULong",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: "format!(\"\\\\u{:04x}\", u32::from(c))",
+        to: "format!(\"\\\\u{:04X}\", u32::from(c))",
+        what: "control characters escaped in upper-case hex",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: "Ok(if !quoted && text == \"null\" {",
+        to: "Ok(if !quoted && text.eq_ignore_ascii_case(\"null\") {",
+        what: "a word read as null whatever its case",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: concat!(
+            "                    if self.peek() == Some('}') {\n",
+            "                        return Err(self.fail(\"a comma before the end of an object\"));\n",
+            "                    }",
+        ),
+        to: concat!(
+            "                    if self.peek() == Some('}') {\n",
+            "                        self.at += 1;\n",
+            "                        return Ok(Element::Object(object));\n",
+            "                    }",
+        ),
+        what: "a comma before the end of an object taken",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: "        '\\0'..='\\u{1f}' => Class::Invalid,",
+        to: "        '\\0'..='\\u{1f}' => Class::Other,",
+        what: "a control character between tokens read as part of a word",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: "            '\\0'..='\\u{1f}' => out.push_str(&format!(",
+        to: "            '\\0'..='\\u{1f}' | '\\u{7f}' => out.push_str(&format!(",
+        what: "delete escaped, which kotlinx writes as it is",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
+        from: "    } else if content == \"true\" || content == \"false\" {",
+        to: "    } else if content.eq_ignore_ascii_case(\"true\") || content.eq_ignore_ascii_case(\"false\") {",
+        what: "TRUE written as a boolean",
+    },
     // The JVM's characters.
     Mutant {
         lane: "kotlin-chars",

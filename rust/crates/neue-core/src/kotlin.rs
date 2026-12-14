@@ -164,6 +164,253 @@ pub fn to_int_or_null(text: &str) -> Option<i32> {
     to_int(text).ok()
 }
 
+/// The value of a whole number's digits of any script ([`digit`]), with an optional sign, as Kotlin's own
+/// `toLongOrNull` and `toULongOrNull` read them: anything below `'0'` first is a sign or a refusal.
+fn whole(text: &str, signed: bool) -> Option<(bool, u128)> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let (&first, _) = units.split_first()?;
+    let mut negative = false;
+    let mut start = 0;
+    if first < u16::from(b'0') {
+        if units.len() == 1 {
+            return None;
+        }
+        match first {
+            0x002d if signed => negative = true,
+            0x002b => {}
+            _ => return None,
+        }
+        start = 1;
+    }
+    let mut value: u128 = 0;
+    for &unit in units.get(start..)? {
+        value = value.checked_mul(10)?.checked_add(u128::from(digit(unit)?))?;
+        // Past every Long and ULong: the answer is already none, and the sum must not grow without end.
+        if value > u128::from(u64::MAX) + 1 {
+            return None;
+        }
+    }
+    Some((negative, value))
+}
+
+/// `String.toLongOrNull()`: an optional `+` or `-`, then decimal digits of any script.
+#[must_use]
+pub fn to_long_or_null(text: &str) -> Option<i64> {
+    let (negative, value) = whole(text, true)?;
+    let value = i128::try_from(value).ok()?;
+    i64::try_from(if negative { -value } else { value }).ok()
+}
+
+/// `String.toULongOrNull()`: an optional `+`, then decimal digits of any script.
+#[must_use]
+pub fn to_ulong_or_null(text: &str) -> Option<u64> {
+    let (_, value) = whole(text, false)?;
+    u64::try_from(value).ok()
+}
+
+/// The decimal digit an ASCII byte is, and nothing else: Java's floating-point grammar is ASCII only.
+fn ascii_digits(bytes: &[u8]) -> usize {
+    bytes.iter().take_while(|b| b.is_ascii_digit()).count()
+}
+
+/// `String.toDoubleOrNull()` on the JVM: the text screened against `Double.valueOf`'s grammar, then read.
+///
+/// Characters up to U+0020 are ignored at either end; then an optional sign and `NaN`, `Infinity`, a decimal with an
+/// optional exponent, or a hexadecimal with a binary exponent (`0x1.8p1`), each of the last two with an optional
+/// `f`, `F`, `d` or `D`. Digits are ASCII only. The value is the nearest double, ties to even.
+#[must_use]
+pub fn to_double_or_null(text: &str) -> Option<f64> {
+    let text = text.trim_matches(|c: char| c <= ' ');
+    let (negative, body) = match text.as_bytes().first() {
+        Some(b'-') => (true, text.get(1..)?),
+        Some(b'+') => (false, text.get(1..)?),
+        _ => (false, text),
+    };
+    let value = match body {
+        "NaN" => f64::NAN,
+        "Infinity" => f64::INFINITY,
+        _ => {
+            let body = body.strip_suffix(['f', 'F', 'd', 'D']).unwrap_or(body);
+            if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+                hexadecimal(hex)?
+            } else {
+                decimal(body)?
+            }
+        }
+    };
+    Some(if negative { -value } else { value })
+}
+
+/// A decimal by Java's grammar: digits, a point, digits (one side at least), then `e` or `E`, a sign and digits.
+fn decimal(body: &str) -> Option<f64> {
+    let bytes = body.as_bytes();
+    let whole = ascii_digits(bytes);
+    let mut at = whole;
+    let mut fraction = 0;
+    if bytes.get(at) == Some(&b'.') {
+        fraction = ascii_digits(bytes.get(at + 1..)?);
+        at += 1 + fraction;
+    }
+    if whole + fraction == 0 {
+        return None;
+    }
+    if matches!(bytes.get(at), Some(b'e' | b'E')) {
+        at += 1;
+        if matches!(bytes.get(at), Some(b'+' | b'-')) {
+            at += 1;
+        }
+        let digits = ascii_digits(bytes.get(at..)?);
+        if digits == 0 {
+            return None;
+        }
+        at += digits;
+    }
+    if at != bytes.len() {
+        return None;
+    }
+    // Rust reads this grammar exactly and rounds to the nearest double, as Java does.
+    body.parse().ok()
+}
+
+/// A hexadecimal floating-point number after its `0x`: hex digits with an optional point, then `p` or `P`, a sign and
+/// decimal digits, which are required.
+fn hexadecimal(body: &str) -> Option<f64> {
+    let bytes = body.as_bytes();
+    let hex = |slice: &[u8]| slice.iter().take_while(|b| b.is_ascii_hexdigit()).count();
+    let whole = hex(bytes);
+    let mut at = whole;
+    let mut fraction = 0;
+    if bytes.get(at) == Some(&b'.') {
+        fraction = hex(bytes.get(at + 1..)?);
+        at += 1 + fraction;
+    }
+    if whole + fraction == 0 || !matches!(bytes.get(at), Some(b'p' | b'P')) {
+        return None;
+    }
+    at += 1;
+    let mut negative = false;
+    if let Some(sign @ (b'+' | b'-')) = bytes.get(at) {
+        negative = *sign == b'-';
+        at += 1;
+    }
+    let digits = ascii_digits(bytes.get(at..)?);
+    if digits == 0 || at + digits != bytes.len() {
+        return None;
+    }
+    // Saturated: an exponent this far out is infinity or zero whatever the digits are.
+    let mut exponent: i64 = 0;
+    for b in bytes.get(at..)? {
+        exponent = (exponent * 10 + i64::from(b - b'0')).min(1 << 20);
+    }
+    if negative {
+        exponent = -exponent;
+    }
+    let mantissa: Vec<u8> =
+        bytes.get(..whole)?.iter().chain(bytes.get(whole + 1..whole + 1 + fraction).unwrap_or(&[])).copied().collect();
+    let fraction = i64::try_from(fraction).ok()?;
+    Some(scaled(&mantissa, exponent - 4 * fraction))
+}
+
+/// The nearest double to the hex digits `digits` as a whole number, times two to `power`; ties to even.
+fn scaled(digits: &[u8], power: i64) -> f64 {
+    let values: Vec<u64> = digits.iter().filter_map(|b| char::from(*b).to_digit(16)).map(u64::from).collect();
+    let Some(first) = values.iter().position(|v| *v != 0) else {
+        return 0.0;
+    };
+    // The first sixty-four significant bits, left-aligned, and whether any bit after them is set.
+    let mut top: u64 = 0;
+    let mut filled: i64 = 0;
+    let mut sticky = false;
+    let mut length: i64 = 0;
+    for &value in values.get(first..).unwrap_or(&[]) {
+        for bit in (0..4).rev() {
+            let one = (value >> bit) & 1;
+            if length == 0 && one == 0 {
+                continue;
+            }
+            length += 1;
+            if filled < 64 {
+                top |= one << (63 - filled);
+                filled += 1;
+            } else {
+                sticky |= one == 1;
+            }
+        }
+    }
+    // The leading bit is worth two to `high`; a double keeps it and the 52 after it, fewer below the normal range.
+    let high = length - 1 + power;
+    if high > 1023 {
+        return f64::INFINITY;
+    }
+    let keep = (high + 1075).min(53);
+    if keep < 0 {
+        return 0.0;
+    }
+    let drop = 64 - keep;
+    let (mantissa, rest, half) =
+        if drop == 64 { (0, top, 1 << 63) } else { (top >> drop, top & ((1 << drop) - 1), 1 << (drop - 1)) };
+    let up = rest > half || (rest == half && (sticky || mantissa & 1 == 1));
+    let mantissa = mantissa + u64::from(up);
+    if keep < 53 {
+        // Below the normal range the bits are the mantissa itself, and a carry into the exponent is the right number.
+        return f64::from_bits(mantissa);
+    }
+    let (mantissa, high) = if mantissa == 1 << 53 { (1 << 52, high + 1) } else { (mantissa, high) };
+    if high > 1023 {
+        return f64::INFINITY;
+    }
+    let biased = u64::try_from(high + 1023).unwrap_or(0);
+    f64::from_bits((biased << 52) | (mantissa & ((1 << 52) - 1)))
+}
+
+/// `Double.toString()` on the JVM since JDK 19: the shortest decimal that reads back as the double, at least two
+/// significant digits when one would do, the closest of those; between 10^-3 and 10^7 as a plain decimal with at
+/// least one digit after the point, otherwise as `d.dddE<n>`.
+#[must_use]
+pub fn double_to_string(value: f64) -> String {
+    if value.is_nan() {
+        return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
+    }
+    if value == 0.0 {
+        return if value.is_sign_negative() { "-0.0" } else { "0.0" }.to_string();
+    }
+    // Rust's shortest digits, and how many: Java takes the closest decimal of that length, which Rust does not
+    // promise, and two digits where one would do (`4.9E-324`, not `5E-324`).
+    let shortest = format!("{:e}", value.abs());
+    let length = shortest.split('e').next().unwrap_or_default().chars().filter(char::is_ascii_digit).count().max(2);
+    let closest = format!("{:.*e}", length - 1, value.abs());
+    let scientific = if closest.parse::<f64>().is_ok_and(|read: f64| read.to_bits() == value.abs().to_bits()) {
+        closest
+    } else {
+        shortest
+    };
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    let exponent: i64 = exponent.parse().unwrap_or(0);
+    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let digits = digits.trim_end_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    let sign = if value < 0.0 { "-" } else { "" };
+    if (-3..7).contains(&exponent) {
+        let point = usize::try_from(exponent + 1).unwrap_or(0);
+        if exponent < 0 {
+            let zeros = "0".repeat(usize::try_from(-exponent - 1).unwrap_or(0));
+            return format!("{sign}0.{zeros}{digits}");
+        }
+        let (whole, fraction) = if digits.len() > point {
+            (digits.get(..point).unwrap_or(digits).to_string(), digits.get(point..).unwrap_or("").to_string())
+        } else {
+            (format!("{digits}{}", "0".repeat(point - digits.len())), "0".to_string())
+        };
+        return format!("{sign}{whole}.{fraction}");
+    }
+    let (first, rest) = digits.split_at(1);
+    let rest = if rest.is_empty() { "0" } else { rest };
+    format!("{sign}{first}.{rest}E{exponent}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

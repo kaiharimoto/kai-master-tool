@@ -14,6 +14,7 @@ use std::path::Path;
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
     ("hand/mod.rs", "hand"),
+    ("json.rs", "json"),
     ("kotlin.rs", "kotlin"),
     ("sync/sha256.rs", "hashing"),
     ("update/app_version.rs", "AppVersion"),
@@ -25,6 +26,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("json.rs", "put", "parse builds every object through it, a key given twice included"),
     ("kotlin.rs", "is_whitespace_char", "trim, trim_start, trim_end and is_blank decide by it"),
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),
     ("ydk/base45.rs", "ALPHABET", "encode and decode read it as SYMBOLS, and a wrong port of it is listed"),

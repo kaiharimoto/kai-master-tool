@@ -1,0 +1,504 @@
+//! kotlinx.serialization's JSON tree, as the Kotlin app reads and writes the parts of a file it does not own.
+//!
+//! A deck file's `#ydkx-extended` payload is kept whole and written back (`YdkCodec`), so this is the shape a
+//! payload has in between: kotlinx's `JsonElement`, read with `Json { isLenient = true }` and written by
+//! `encodeToString`. It is not `serde_json::Value`, which answers differently in four ways that matter here:
+//!
+//! - **A number keeps its text when read**, and is read again when written: as a `Long`, else a `ULong`, else a
+//!   `Double` printed the JVM's way, else `true` or `false`, else a quoted string (`1e2` is written `100.0`, `0x10` is
+//!   written `"0x10"`, and `Infinity` cannot be written at all).
+//! - **A word need not be quoted** (`{abc: def}`), as the lenient reader takes it; `null` alone is null.
+//! - **A key given twice keeps the first one's place and the last one's value.** Keys keep their order.
+//! - **Two literals are equal by their text**: `1.0` is not `1`.
+//!
+//! The `kotlinx-json` lane holds both directions to kotlinx's answers.
+//!
+//! Where it cannot be the same: a `\uD800` escape with no other half is text Kotlin's `String` holds and Rust's
+//! cannot; it is read as `?`, which is what the JVM writes for it to a file. Nesting deeper than [`DEPTH`] is refused,
+//! where kotlinx would go on.
+
+use std::fmt;
+
+use crate::kotlin;
+
+/// The deepest nesting read. A file nested deeper is refused rather than read with the stack running out.
+const DEPTH: usize = 500;
+
+/// A JSON value: kotlinx's `JsonElement`.
+#[derive(Debug, Clone)]
+pub enum Element {
+    /// `JsonNull`.
+    Null,
+    /// `JsonPrimitive`: `content` is the text of a string, or of anything else as written (a number, `true`, a word).
+    Primitive {
+        /// The text.
+        content: String,
+        /// Whether it was a quoted string.
+        is_string: bool,
+    },
+    /// `JsonArray`.
+    Array(Vec<Element>),
+    /// `JsonObject`.
+    Object(Object),
+}
+
+impl PartialEq for Element {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Primitive { content: a, is_string: x }, Self::Primitive { content: b, is_string: y }) => {
+                a == b && x == y
+            }
+            (Self::Array(a), Self::Array(b)) => a == b,
+            (Self::Object(a), Self::Object(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl Element {
+    /// The object, when this is one.
+    #[must_use]
+    pub fn as_object(&self) -> Option<&Object> {
+        match self {
+            Self::Object(object) => Some(object),
+            _ => None,
+        }
+    }
+}
+
+/// `JsonObject`: keys in the order they were first given, each once. Two objects are equal when they hold the same
+/// keys with equal values, in whatever order.
+#[derive(Debug, Clone, Default)]
+pub struct Object {
+    entries: Vec<(String, Element)>,
+}
+
+impl PartialEq for Object {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries.len() == other.entries.len()
+            && self.entries.iter().all(|(key, value)| other.get(key).is_some_and(|theirs| theirs == value))
+    }
+}
+
+impl Object {
+    /// The value under `key`.
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<&Element> {
+        self.entries.iter().find(|(k, _)| k == key).map(|(_, value)| value)
+    }
+
+    /// Puts `value` under `key`: in the key's place when it is there, at the end when it is not.
+    pub fn put(&mut self, key: impl Into<String>, value: Element) {
+        let key = key.into();
+        match self.entries.iter_mut().find(|(k, _)| *k == key) {
+            Some(entry) => entry.1 = value,
+            None => self.entries.push((key, value)),
+        }
+    }
+
+    /// The keys, in their order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.entries.iter().map(|(key, _)| key.as_str())
+    }
+}
+
+/// `JsonDecodingException`: the text is not JSON kotlinx reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodingError {
+    /// Where, in UTF-8 bytes.
+    pub at: usize,
+    /// What was wrong.
+    pub what: &'static str,
+}
+
+impl fmt::Display for DecodingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "not JSON at byte {}: {}", self.at, self.what)
+    }
+}
+
+impl std::error::Error for DecodingError {}
+
+/// `JsonEncodingException`: a value kotlinx cannot write, a number that is not finite.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncodingError {
+    /// The literal's text.
+    pub content: String,
+}
+
+impl fmt::Display for EncodingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} is not a finite number and cannot be written", self.content)
+    }
+}
+
+impl std::error::Error for EncodingError {}
+
+/// What kotlinx's lexer makes of a character between tokens.
+#[derive(PartialEq, Eq)]
+enum Class {
+    Space,
+    Token,
+    Invalid,
+    Other,
+}
+
+fn class(c: char) -> Class {
+    match c {
+        ' ' | '\n' | '\r' | '\t' => Class::Space,
+        '{' | '}' | '[' | ']' | ',' | ':' | '"' => Class::Token,
+        '\0'..='\u{1f}' => Class::Invalid,
+        _ => Class::Other,
+    }
+}
+
+struct Reader<'a> {
+    text: &'a str,
+    at: usize,
+    depth: usize,
+}
+
+impl Reader<'_> {
+    fn fail(&self, what: &'static str) -> DecodingError {
+        DecodingError { at: self.at, what }
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.text.get(self.at..)?.chars().next()
+    }
+
+    fn skip_space(&mut self) {
+        while let Some(c) = self.peek() {
+            if class(c) != Class::Space {
+                break;
+            }
+            self.at += c.len_utf8();
+        }
+    }
+
+    fn expect(&mut self, token: char, what: &'static str) -> Result<(), DecodingError> {
+        self.skip_space();
+        if self.peek() == Some(token) {
+            self.at += 1;
+            Ok(())
+        } else {
+            Err(self.fail(what))
+        }
+    }
+
+    /// A string or a word, as a key or a value: `(text, quoted)`.
+    fn text(&mut self) -> Result<(String, bool), DecodingError> {
+        self.skip_space();
+        match self.peek() {
+            Some('"') => {
+                self.at += 1;
+                self.quoted().map(|text| (text, true))
+            }
+            Some(c) if class(c) == Class::Other => {
+                let start = self.at;
+                while let Some(c) = self.peek() {
+                    if class(c) != Class::Other {
+                        break;
+                    }
+                    self.at += c.len_utf8();
+                }
+                Ok((self.text.get(start..self.at).unwrap_or_default().to_string(), false))
+            }
+            _ => Err(self.fail("expected a string or a word")),
+        }
+    }
+
+    /// The rest of a quoted string, its opening quote read.
+    fn quoted(&mut self) -> Result<String, DecodingError> {
+        let mut out = String::new();
+        // A first half of a pair, waiting for its second.
+        let mut high: Option<u16> = None;
+        loop {
+            let c = self.peek().ok_or_else(|| self.fail("a string with no end"))?;
+            self.at += c.len_utf8();
+            let unit = match c {
+                '"' => {
+                    if high.is_some() {
+                        out.push('?');
+                    }
+                    return Ok(out);
+                }
+                '\\' => {
+                    let escape = self.peek().ok_or_else(|| self.fail("an escape with no end"))?;
+                    self.at += escape.len_utf8();
+                    let named = match escape {
+                        '"' => Some('"'),
+                        '\\' => Some('\\'),
+                        '/' => Some('/'),
+                        'b' => Some('\u{8}'),
+                        'f' => Some('\u{c}'),
+                        'n' => Some('\n'),
+                        'r' => Some('\r'),
+                        't' => Some('\t'),
+                        'u' => None,
+                        _ => return Err(self.fail("an escape kotlinx does not know")),
+                    };
+                    if let Some(c) = named {
+                        Err(c)
+                    } else {
+                        let hex = self.text.get(self.at..self.at + 4).ok_or_else(|| self.fail("a short \\u escape"))?;
+                        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                            return Err(self.fail("a \\u escape that is not hex"));
+                        }
+                        let unit =
+                            u16::from_str_radix(hex, 16).map_err(|_| self.fail("a \\u escape that is not hex"))?;
+                        self.at += 4;
+                        Ok(unit)
+                    }
+                }
+                c => Err(c),
+            };
+            // Either a whole character, or one UTF-16 unit from an escape.
+            match unit {
+                Err(c) => {
+                    if high.take().is_some() {
+                        out.push('?');
+                    }
+                    out.push(c);
+                }
+                Ok(unit) => match (high.take(), unit) {
+                    (Some(first), 0xdc00..=0xdfff) => {
+                        out.extend(char::decode_utf16([first, unit]).map(|c| c.unwrap_or('?')));
+                    }
+                    (first, 0xd800..=0xdbff) => {
+                        if first.is_some() {
+                            out.push('?');
+                        }
+                        high = Some(unit);
+                    }
+                    (first, _) => {
+                        if first.is_some() {
+                            out.push('?');
+                        }
+                        out.push(char::from_u32(u32::from(unit)).unwrap_or('?'));
+                    }
+                },
+            }
+        }
+    }
+
+    fn value(&mut self) -> Result<Element, DecodingError> {
+        self.skip_space();
+        match self.peek() {
+            Some('{') => self.nested(Self::object),
+            Some('[') => self.nested(Self::array),
+            _ => {
+                let (text, quoted) = self.text()?;
+                Ok(if !quoted && text == "null" {
+                    Element::Null
+                } else {
+                    Element::Primitive { content: text, is_string: quoted }
+                })
+            }
+        }
+    }
+
+    fn nested(&mut self, read: fn(&mut Self) -> Result<Element, DecodingError>) -> Result<Element, DecodingError> {
+        self.depth += 1;
+        if self.depth > DEPTH {
+            return Err(self.fail("nested deeper than this reader goes"));
+        }
+        self.at += 1;
+        let value = read(self);
+        self.depth -= 1;
+        value
+    }
+
+    fn object(&mut self) -> Result<Element, DecodingError> {
+        let mut object = Object::default();
+        self.skip_space();
+        if self.peek() == Some('}') {
+            self.at += 1;
+            return Ok(Element::Object(object));
+        }
+        loop {
+            let (key, _) = self.text()?;
+            self.expect(':', "expected ':' after a key")?;
+            let value = self.value()?;
+            object.put(key, value);
+            self.skip_space();
+            match self.peek() {
+                Some(',') => {
+                    self.at += 1;
+                    self.skip_space();
+                    if self.peek() == Some('}') {
+                        return Err(self.fail("a comma before the end of an object"));
+                    }
+                }
+                Some('}') => {
+                    self.at += 1;
+                    return Ok(Element::Object(object));
+                }
+                _ => return Err(self.fail("expected ',' or '}'")),
+            }
+        }
+    }
+
+    fn array(&mut self) -> Result<Element, DecodingError> {
+        let mut items = Vec::new();
+        self.skip_space();
+        if self.peek() == Some(']') {
+            self.at += 1;
+            return Ok(Element::Array(items));
+        }
+        loop {
+            items.push(self.value()?);
+            self.skip_space();
+            match self.peek() {
+                Some(',') => {
+                    self.at += 1;
+                    self.skip_space();
+                    if self.peek() == Some(']') {
+                        return Err(self.fail("a comma before the end of an array"));
+                    }
+                }
+                Some(']') => {
+                    self.at += 1;
+                    return Ok(Element::Array(items));
+                }
+                _ => return Err(self.fail("expected ',' or ']'")),
+            }
+        }
+    }
+}
+
+/// `Json { isLenient = true }.parseToJsonElement(text)`.
+pub fn parse(text: &str) -> Result<Element, DecodingError> {
+    let mut reader = Reader { text, at: 0, depth: 0 };
+    let value = reader.value()?;
+    reader.skip_space();
+    if reader.at != text.len() {
+        return Err(reader.fail("more after the value"));
+    }
+    Ok(value)
+}
+
+/// `encodeToString(JsonElement.serializer(), element)`: compact, keys in their order.
+pub fn write(element: &Element) -> Result<String, EncodingError> {
+    let mut out = String::new();
+    put(&mut out, element)?;
+    Ok(out)
+}
+
+fn put(out: &mut String, element: &Element) -> Result<(), EncodingError> {
+    match element {
+        Element::Null => out.push_str("null"),
+        Element::Primitive { content, is_string: true } => quote(out, content),
+        Element::Primitive { content, is_string: false } => literal(out, content)?,
+        Element::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                put(out, item)?;
+            }
+            out.push(']');
+        }
+        Element::Object(object) => {
+            out.push('{');
+            for (i, (key, value)) in object.entries.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                quote(out, key);
+                out.push(':');
+                put(out, value)?;
+            }
+            out.push('}');
+        }
+    }
+    Ok(())
+}
+
+/// kotlinx's `JsonLiteralSerializer`: the text read again as a `Long`, a `ULong`, a `Double`, a boolean, and failing
+/// all four, written as a string.
+fn literal(out: &mut String, content: &str) -> Result<(), EncodingError> {
+    if let Some(long) = kotlin::to_long_or_null(content) {
+        out.push_str(&long.to_string());
+    } else if let Some(unsigned) = kotlin::to_ulong_or_null(content) {
+        out.push_str(&unsigned.to_string());
+    } else if let Some(double) = kotlin::to_double_or_null(content) {
+        if !double.is_finite() {
+            return Err(EncodingError { content: content.to_string() });
+        }
+        out.push_str(&kotlin::double_to_string(double));
+    } else if content == "true" || content == "false" {
+        out.push_str(content);
+    } else {
+        quote(out, content);
+    }
+    Ok(())
+}
+
+/// kotlinx's `printQuoted`: a quote, a backslash and the controls escaped, the five with names by name, the others as
+/// `\u` and four lower-case hex digits; everything else as it is.
+fn quote(out: &mut String, text: &str) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\u{c}' => out.push_str("\\f"),
+            '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round(text: &str) -> String {
+        write(&parse(text).expect("read")).expect("written")
+    }
+
+    #[test]
+    fn numbers_keep_their_text_until_written() {
+        let read = parse("{\"n\":1.50}").expect("read");
+        let Element::Object(object) = &read else { panic!("an object") };
+        assert_eq!(object.get("n"), Some(&Element::Primitive { content: "1.50".into(), is_string: false }));
+        assert_ne!(
+            object.get("n"),
+            Some(&Element::Primitive { content: "1.5".into(), is_string: false }),
+            "equal by text"
+        );
+        assert_eq!(round("{\"n\":1.50}"), "{\"n\":1.5}");
+        assert_eq!(round("[1e2,0x10,TRUE,true]"), "[100.0,\"0x10\",\"TRUE\",true]");
+        assert!(write(&parse("[NaN]").expect("read")).is_err());
+    }
+
+    #[test]
+    fn a_key_given_twice_keeps_its_first_place() {
+        assert_eq!(round("{\"a\":1,\"b\":2,\"a\":3}"), "{\"a\":3,\"b\":2}");
+        let a = parse("{\"a\":1,\"b\":2}").expect("read");
+        let b = parse("{\"b\":2,\"a\":1}").expect("read");
+        assert_eq!(a, b, "objects are equal in any order");
+    }
+
+    #[test]
+    fn half_a_pair_is_a_question_mark() {
+        assert_eq!(round("[\"a\\ud800b\"]"), "[\"a?b\"]");
+        assert_eq!(round("[\"\\ud83d\\ude00\"]"), "[\"\u{1f600}\"]");
+    }
+
+    #[test]
+    fn nesting_has_a_floor_under_the_stack() {
+        let deep = format!("{}{}", "[".repeat(DEPTH + 1), "]".repeat(DEPTH + 1));
+        assert!(parse(&deep).is_err());
+        let fine = format!("{}{}", "[".repeat(DEPTH), "]".repeat(DEPTH));
+        assert!(parse(&fine).is_ok());
+    }
+}

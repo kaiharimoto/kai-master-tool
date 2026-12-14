@@ -7,6 +7,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use neue_core::hand::{self, HandConstraint, HandQuery};
+use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
 use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
@@ -133,6 +134,37 @@ pub fn kotlin_int_parse(input: &Value) -> Value {
         "toInt": outcome(kotlin::to_int(text).map(Value::from)),
         "toIntOrNull": kotlin::to_int_or_null(text),
     })
+}
+
+/// `kotlin-numbers`: `toLongOrNull`, `toULongOrNull`, `toDoubleOrNull`, and `Double.toString` on the JVM.
+pub fn kotlin_numbers(input: &Value) -> Value {
+    match text(input, "op") {
+        "parse" => {
+            let text = text(input, "text");
+            json!({
+                "toLongOrNull": kotlin::to_long_or_null(text),
+                "toULongOrNull": kotlin::to_ulong_or_null(text).map(|n| n.to_string()),
+                "toDoubleOrNull": kotlin::to_double_or_null(text).map(double_bits),
+            })
+        }
+        "toString" => {
+            let bits = field(field(input, "double"), "bits").as_str().expect("bits as hex");
+            let value = f64::from_bits(u64::from_str_radix(bits, 16).expect("hex"));
+            json!({ "text": kotlin::double_to_string(value) })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `kotlinx-json`: a text read by kotlinx's lenient reader and written back.
+pub fn kotlinx_json(input: &Value) -> Value {
+    let Ok(read) = json::parse(text(input, "text")) else {
+        return json!({ "throws": "JsonDecodingException" });
+    };
+    match json::write(&read) {
+        Ok(written) => json!({ "ok": { "written": written, "object": read.as_object().is_some() } }),
+        Err(_) => json!({ "throws": "JsonEncodingException" }),
+    }
 }
 
 /// `base45`: `Base45.encode` and `Base45.decode`.

@@ -6,7 +6,10 @@ import com.kaiharimoto.mastertool.core.hand.HandQuery
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.update.AppVersion
 import com.kaiharimoto.mastertool.core.ydk.Base45
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -27,7 +30,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -157,6 +160,99 @@ internal object ParityLanes {
                 buildJsonObject {
                     put("toInt", ParityJson.outcome { JsonPrimitive(text.toInt()) })
                     put("toIntOrNull", text.toIntOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
+                },
+            )
+        },
+    )
+
+    private val decimals = listOf(
+        "1.0", "1e2", "1E+2", "1e-7", ".5", "5.", "-.5", "+1.5", "1.2.3", "NaN", "-NaN", "+NaN", "Infinity", "-Infinity", "+Infinity",
+        "infinity", "nan", "1.0f", "1.0F", "1d", "1D", "1e", "e1", "0x1p3", "0X1.8P1", "0x1.8", "0x.8p1", "0x1P-1074", "1_0", " 1.5", "1.5 ",
+        "\t1.5", "\u00001.5", "1.5\u001f", "1e400", "-1e400", "1e-400", "4.9e-324", "2.4703282292062327e-324", "2.4703282292062328e-324",
+        "1.7976931348623157e308", "1.7976931348623158e308", "1.7976931348623159e308", "0.1", "123456789012345678901234567890", "-0.0",
+        "1e+", "1e-", "\u0661.\u0665", "1.5e\u0662", "0.30000000000000004", "9007199254740993", "1.00000000000000011102230246251565404236316680908203125",
+        "18446744073709551615", "-9223372036854775808", "-9223372036854775809", "1E0", "1e01", "00.5", "+", "-", ".", "e", "1..5",
+        // Exactly halfway between two doubles, normal and below the normal range: ties go to the even one.
+        "0x1.00000000000008p0", "0x1.00000000000018p0", "0x1.000000000000081p0", "0x1.8p-1074", "0x1p-1075", "0x1.0000000000001p-1075", "0x1.fffffffffffff8p1023",
+    )
+
+    private fun printedDoubles(): List<Double> {
+        val random = SplitMix(1952)
+        return listOf(
+            0.0, -0.0, 1.0, -1.0, 100.0, 1e-3, 9.99e-4, 1e7, 9999999.0, 9999999.999, 12345678.9, 0.1, 1.0 / 3, 2.0 / 3, 123.456, 1e21, 1e-7,
+            Double.MIN_VALUE, Double.MAX_VALUE, java.lang.Double.MIN_NORMAL, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY,
+            9.223372036854775807E18, 1.8446744073709552E19, 2e-3, 0.001, 1000000.0, 4.35, 0.3, 2.0E-3, 1.0E-5, 5e-324, 1.0E23, 8.41E21, 5.0E-324,
+        ) + List(160) { Double.fromBits(random.next()) } + List(40) { (random.next() ushr 11).toDouble() / (1L shl (random.below(60))) }
+    }
+
+    private fun kotlinNumbers(): ParityLane {
+        val texts = numerals + decimals
+        return ParityLane(
+            "kotlin-numbers", "kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull; java.lang.Double.toString",
+            buildList {
+                texts.forEachIndexed { i, text ->
+                    add(ParityCase(
+                        "text ${i + 1}", buildJsonObject { put("op", "parse"); put("text", text) },
+                        buildJsonObject {
+                            put("toLongOrNull", text.toLongOrNull()?.let { JsonPrimitive(it) } ?: JsonNull)
+                            // As text: a ULong past a Long is no number every JSON reader keeps.
+                            put("toULongOrNull", text.toULongOrNull()?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
+                            put("toDoubleOrNull", text.toDoubleOrNull()?.let { ParityJson.double(it) } ?: JsonNull)
+                        },
+                    ))
+                }
+                printedDoubles().forEachIndexed { i, d ->
+                    add(ParityCase(
+                        "printed ${i + 1}", buildJsonObject { put("op", "toString"); put("double", ParityJson.double(d)) },
+                        buildJsonObject { put("text", d.toString()) }, note = null,
+                    ))
+                }
+            },
+        )
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // kotlinx.serialization's JSON tree as the deck file reads it (`YdkCodec`'s configuration): what a payload the app
+    // does not own parses to, and how it is written back. Numbers keep their text and keys their first place.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val lenient = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    private val jsonTexts = listOf(
+        "{}", "[]", "{\"a\":1}", " { \"a\" : 1 , \"b\" : [ 1 , 2 ] } ", "{\"a\":{\"b\":{\"c\":[]}}}", "\n\t{\"a\":\r\n1}\n",
+        // Numbers keep their text, whatever it is.
+        "{\"n\":1.0}", "{\"n\":1e2}", "{\"n\":-0}", "{\"n\":1E+2}", "{\"n\":00}", "{\"n\":1.2.3}", "{\"n\":.5}", "{\"n\":+1}", "{\"n\":0x10}",
+        "{\"n\":18446744073709551617}", "{\"n\":18446744073709551615}", "{\"n\":9223372036854775808}", "{\"n\":-9223372036854775809}", "{\"n\":1.0f}", "{\"n\":0x1p3}", "[\u0661,\uff11]", "{\"n\":1e400}", "{\"n\":-}", "{\"n\":1e}", "{\"n\":Infinity}", "{\"n\":NaN}", "[1.50,2.000,-0.0,1e-7]",
+        // Literals and unquoted text.
+        "{\"b\":true}", "{\"b\":false}", "{\"b\":TRUE}", "{\"b\":null}", "{\"b\":Null}", "{\"b\":nul}", "{\"s\":abc}", "{abc:1}", "{\"s\":'x'}",
+        "{'k':1}", "{\"s\":a b}", "{\"s\":a-b.c}", "[true,null,false]", "[null]", "{\"a\":null,\"b\":[null,{}]}",
+        // Strings and their escapes.
+        "{\"s\":\"a\\\"b\"}", "{\"s\":\"\\u00e9\"}", "{\"s\":\"\\u00E9\"}", "{\"s\":\"\u00e9\"}", "{\"s\":\"\\/\"}", "{\"s\":\"\\b\\f\\n\\r\\t\"}",
+        "{\"s\":\"\\u0001\\u001f\\u007f\\u0080\"}", "{\"s\":\"\\x\"}", "{\"s\":\"\\u12\"}", "{\"s\":\"\\uZZZZ\"}", "{\"s\":\"a\tb\"}", "{\"s\":\"a\nb\"}",
+        "{\"s\":\"\\ud83d\\ude00\"}", "{\"s\":\"\ud83d\ude00\"}", "{\"s\":\"\\\\\"}", "{\"s\":\"\u2028\u2029\"}", "{\"s\":\"\u0000\"}", "{\"s\":\"unclosed}",
+        "{\"s\":\"\"}", "{\"\":1}", "{\"a\\nb\":1}",
+        // Keys given twice keep the first one's place and the last one's value.
+        "{\"a\":1,\"a\":2}", "{\"a\":1,\"b\":2,\"a\":3}", "{\"a\":{\"x\":1},\"a\":[2]}",
+        // Around and between the values.
+        "{\"a\":1}\n", "\u00a0{\"a\":1}", "{\"a\":1} x", "{\"a\":1}{}", "{\"a\":1,}", "[1,]", "{,}", "[,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}",
+        "", "   ", "\"text\"", "1", "null", "[", "{", "{\"a\":[1,2}", "{\"a\":1}//x", "/*c*/{}", "{\"a\":1]", "[1}", "{\"a\"}", "{\"a\":}", "{:1}",
+        "\ufeff{}", "{\"a\":1\u0001}", "\u0001{}", "{\"s\":a\u0001}", "[~,\u007f]", "{\"a\":1\u007f}", "{\"a\":[[[[[[[[[[1]]]]]]]]]]}",
+    )
+
+    private fun kotlinxJson() = ParityLane(
+        "kotlinx-json", "kotlinx.serialization.json.Json { ignoreUnknownKeys; isLenient }: parseToJsonElement, encodeToString",
+        jsonTexts.mapIndexed { i, text ->
+            ParityCase(
+                "text ${i + 1}", buildJsonObject { put("text", text) },
+                ParityJson.outcome {
+                    val element = lenient.parseToJsonElement(text)
+                    buildJsonObject {
+                        put("written", lenient.encodeToString(JsonElement.serializer(), element))
+                        put("object", element is JsonObject)
+                    }
                 },
             )
         },

@@ -42,7 +42,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "kotlin-chars", at_least: 4, answer: runners::kotlin_chars },
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
+    LaneRunner { name: "kotlin-numbers", at_least: 363, answer: runners::kotlin_numbers },
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
+    LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
 ];
 

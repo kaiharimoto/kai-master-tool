@@ -1,9 +1,11 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"cb9e139eed2b7291f23d6b9ead3e36ed14081245","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"89ccab8f850ba286b061250dbf26affc63eee57e","lanes":{
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "base45":{"file":"base45.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.Base45","cases":126,"sha256":"d96ab2a62b56b74f9c8e675f3cb82b6b5845b12c23cbd175794936e76ae668a1"},
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
 "kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, digitToIntOrNull; java.lang.Character.digit","cases":4,"sha256":"f4b2ff39c75b56f626e23aa6ec0944b1dd8fb10e5265730f583d3fb1b7f50140"},
 "kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":56,"sha256":"4190793416fa617dece0e3874ec9c25ebdb5f7f4367a0c86dc46e6b6dc7d5ec7"},
+"kotlin-numbers":{"file":"kotlin-numbers.json","kotlin":"kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull; java.lang.Double.toString","cases":363,"sha256":"83d2330f296ceb97686ec287306311ba07b4c0e8cd5392c030e857cbc8fe0d71"},
 "kotlin-strings":{"file":"kotlin-strings.json","kotlin":"kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char)","cases":173,"sha256":"92035d2e15f865556bfba2bd2912bedb9ad183f34e421f54eb7c5aaaa7cfa791"},
+"kotlinx-json":{"file":"kotlinx-json.json","kotlin":"kotlinx.serialization.json.Json { ignoreUnknownKeys; isLenient }: parseToJsonElement, encodeToString","cases":99,"sha256":"7c6a888645d906070de659467ce3f7b6439ce573c6743cae20080509b65c9b26"},
 "sha256":{"file":"sha256.json","kotlin":"com.kaiharimoto.mastertool.core.sync.Sha256","cases":38,"sha256":"6e6aa351ad973abf6c3aeb023cbf4beb3e12d517b4c21b7750e842fce0e89d1b"}
 }}
