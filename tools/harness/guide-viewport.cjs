@@ -5,12 +5,20 @@ const fs = require('node:fs')
 const path = require('node:path')
 const runtime = fs.readFileSync(path.join(__dirname,
   '../../app/neue/src/commonMain/composeResources/files/guide/component.js'), 'utf8')
-const html = '<button id="art" onclick="parent.postMessage({type: \'guide-tap\', x: .5}, \'*\')">Start</button>'
-const effect = `<p id="status"></p><script>
+const observeMotion = `<script>
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  const sync = () => { document.documentElement.dataset.reduced = motion.matches }
+  motion.addEventListener('change', sync)
+  sync()
+</script>`
+const html = '<button id="art" onclick="parent.postMessage({type: \'guide-tap\', x: .5}, \'*\')">Start</button>' + observeMotion
+const effect = observeMotion + `<p id="status"></p><script>
   window.GuideMotion = {
     tap(x) {
       const count = GuideFX.getCount()+1
-      document.querySelector('#status').textContent = count + '/' + x
+      const status = document.querySelector('#status')
+      status.textContent = count + '/' + x
+      status.dataset.atTap = document.documentElement.dataset.reduced
       if (count === 2) GuideFX.modal(true)
     },
     close() { GuideFX.modal(false); GuideFX.idle() }
@@ -157,6 +165,40 @@ async function test(browser, phone) {
   await press(art)
   await status.filter({hasText:'rest 1'}).waitFor()
   assert.equal(await fx.evaluate(e=>e.style.opacity),'1')
+  // Changes to the OS preference reach both sandboxes without a reader toggle.
+  const mode = (frame, reduced) => page.frameLocator(frame)
+    .locator('html[data-reduced="' + reduced + '"]').waitFor({state:'attached'})
+  const both = reduced => Promise.all([mode('#guide-component',reduced), mode('#guide-viewport',reduced)])
+  await page.evaluate(()=>localStorage.setItem('guide-drops-v1','3'))
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await open(files)
+  await mode('#guide-component',true)
+  assert.equal(await fx.count(),0)
+  assert.equal(await page.locator('#guide-motion-toggle').count(),0)
+  await press(art)
+  await status.filter({hasText:'4/68'}).waitFor()
+  assert.equal(await status.getAttribute('data-at-tap'),'true')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await both(false)
+  await press(art)
+  await status.filter({hasText:'5/68'}).waitFor()
+  assert.equal(await status.getAttribute('data-at-tap'),'false')
+  // A completion posted for tap four can arrive after the host sent tap five.
+  // Use the same source and session and a second posted message as a barrier.
+  await page.evaluate(() => window.addEventListener('message', e => {
+    if (e.data?.type === 'test-delivered') window.testDelivered = true
+  }))
+  await status.evaluate(() => {
+    parent.postMessage({type:'motion-idle',session:0,count:4},'*')
+    parent.postMessage({type:'test-delivered'},'*')
+  })
+  await page.waitForFunction(()=>window.testDelivered)
+  assert.equal(await fx.evaluate(e=>e.style.opacity),'1')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await both(true)
+  assert.equal(await page.locator('#guide-motion-toggle').count(),0)
+  await status.evaluate(()=>GuideFX.idle())
+  await page.waitForFunction(()=>document.querySelector('#guide-viewport').style.opacity==='0',null,{timeout:2000})
   assert.deepEqual(errors,[])
   await page.close()
   console.log(viewport.width,'passed')

@@ -46,7 +46,7 @@ function openArtwork(data) {
     window.guideFinish = finish;
     if (viewport) {
       let count = 0, session = 0;
-      const send = (type,active,exclusive) => parent.postMessage({type,active,exclusive,session},"*");
+      const send = (type,active,exclusive) => parent.postMessage({type,active,exclusive,session,count:count+1},"*");
       window.GuideFX = {
         asset, getCount: () => count,
         ready: () => send("motion-ready", window.GuideMotion?.untilScroll === true),
@@ -246,6 +246,9 @@ function openArtwork(data) {
           }
           pending.splice(0).forEach(play);
         } else if (m?.session !== session) {
+          return;
+        } else if ((m.type === "motion-idle" || m.type === "motion-rest") && m.count !== count) {
+          // A completion posted before the next tap must not hide it or clear its timeout.
           return;
         } else if (m.type === "motion-rest" && untilScroll && !modal && !fade && origin !== null) {
           clearTimeout(timeout);

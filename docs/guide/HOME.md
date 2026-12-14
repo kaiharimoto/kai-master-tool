@@ -93,6 +93,14 @@ For a film or other uninterrupted sequence, call `GuideFX.modal(true, {exclusive
 
 On compatible touch devices the illustration can listen for messages from `parent` of type `guide-tilt`. The reader handles permission and sends normalized `x` and `y` offsets between −1 and 1 while the artwork is visible. Include a drag fallback.
 
+### Automatic motion
+
+Both the illustration and viewport should read `matchMedia("(prefers-reduced-motion: reduce)").matches` directly. Follow changes while the guide is open, cancel any effect still playing and use the new setting on the next gesture. No separate motion switch is needed.
+
+With reduced motion, keep feedback visible for deliberate taps and drags. Avoid automatic tilt, large movements and camera effects. Otherwise use the regular animation. Test both settings, overlapping taps and a preference change during playback.
+
+The reader ignores an idle or rest message posted before a newer tap. A pack should still cancel its own stale callbacks before they call `GuideFX.idle()` or `GuideFX.rest()`.
+
 ## A photo and links beside a paragraph
 
 The connector can attach an optional photo and a row of links to a `text` block. Keep the paragraph’s existing ID when editing it.
