@@ -23,3 +23,75 @@ cd app && NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest
 ```
 
 Then port the change to `rust/` and commit the Kotlin change, the fixtures and the port together.
+
+## `ui/`
+
+What Neue UI looks like in Kotlin, for the rewrite's rule "same pixels, same law" (`docs/perf/RUST-PLAN.md` §1,
+`docs/rust/R0.md`). Sample words in the app's own fonts and the theme's own colours: nothing of anyone's.
+
+### `ui/tokens.json`
+
+The three looks, each standard and at High contrast, the type ramp, the two font files by size and hash, the grid and
+the motion times, as `NuColors`, `NuType`, `NuGrid` and `NuMotion` answer them. `UiTokensFixtureTest`
+(`app/neue/src/jvmTest/.../neue/`) holds the file byte for byte to what Kotlin answers, and writes it:
+
+```bash
+cd app && NEUE_UI_TOKENS_WRITE=1 ./gradlew -Pmastertool.android=true :neue:jvmTest --tests 'com.kaiharimoto.neue.UiTokensFixtureTest' --rerun
+```
+
+### `ui/specimen/`
+
+The type specimen `r0`: eight lines of Instrument Sans and four swatches on a 640 × 360 dp page, in Light, Dark and
+Material, each standard and at High contrast, at density 1 and 2. Twelve pictures, `specimen-<look>[-high]-<n>x.png`,
+drawn by the app's own theme and kit in the headless studio (`SpecimenStudio.kt`), each beside a sidecar of what
+Compose measured: every line's box, width and baseline, every swatch's colour, the tokens and styles in force, the
+fonts by hash and the renderer's settings. `controls/` holds three pictures the studio drew wrong on purpose (the
+other cut, another face, one token a step off), so that the comparison can be shown to notice each.
+
+- **Written only by the studio.** `manifest.json` names every file by SHA-256 and every picture by the hash of its
+  pixels, and a folder with a changed, missing or extra file does not read. To draw it again after a deliberate
+  change to the theme, the kit, the fonts or Compose's version:
+
+  ```bash
+  tools/shoot.sh --specimen=r0 --commit="$(git rev-parse HEAD)" --out="$PWD/fixtures/ui/specimen"
+  ```
+
+  `commit` in the manifest is the tree the app was built from when it was shot. It is a note, and is not compared.
+- **Drawn on Linux.** Skia hints text one way on Linux and another on Windows and the Mac, so these are Linux's
+  pictures, from Skia's raster surface with no GPU. Five separate runs of the studio wrote the same bytes, and CI's
+  `specimen` job (`rust.yml`) shoots again at every commit and demands the same pixels and the same measures.
+- **Read by Rust.** `rust/crates/neue-specimen` reads the folder and compares a render with it, and
+  `cargo xtask specimen` (from `rust/`) is the gate.
+
+A render is compared in four steps, and a picture has to get through each before the next means anything. The
+tolerances are constants in `neue-specimen/src/lib.rs`, fixed before any toolkit was tried:
+
+| Step | What has to hold | Room |
+| --- | --- | --- |
+| Presence | All twelve pictures and sidecars are there, read, are the reference's size and measure eight lines. A missing picture is that picture's failure, never one comparison fewer. | none |
+| Tokens | The page's colour, and every pixel of every swatch. | none |
+| Layout | Each line's ink is where the reference's is, read from the pixels (ink is more than 32 levels from the page). What the render's own layout measured for the line's width and baseline. The line's box height. Nothing but the page outside the lines and swatches. | 1 pixel for the ink's edges, 0.5 dp for the width and for the baseline, none for the rest |
+| Raster | Inside the lines' bands, the largest difference of any pixel gives the class: `equal` (0), `eighth` (at most 32 levels of 255), `quarter` (at most 64), `beyond`. The counts over 0, 8, 32, 64 and 128 levels say how many pixels are near it. | stated by whoever asks: `--require <class>` has no default |
+
+Beside the raster the report says how much ink each line holds against the reference's. The family's two cuts differ
+by about a quarter on every line, so a ratio more than 0.12 from 1 reads as the other cut. It is a diagnosis and
+decides nothing: a renderer's own text gamma moves it too, most of all in the dark looks.
+
+A render never sees the answers. `cargo xtask specimen --brief <folder>` writes what to draw, one file a picture: the
+page, the tokens, the styles, each line's words, style, colour and place, each swatch's layers, and none of what
+Kotlin measured or drew. The render writes `<name>.png` (8 bits a channel, opaque) and `<name>.json`:
+
+```json
+{
+  "name": "specimen-light-1x",
+  "renderer": { "name": "…", "version": "…" },
+  "settings": ["every setting changed from the toolkit's defaults, in words"],
+  "lines": [{ "box": { "width": 130, "height": 16 }, "measured": { "width": 129.48, "baseline": 12.32 } }]
+}
+```
+
+with one entry of `lines` for each line of the brief, in pixels, from the toolkit's own layout. Then:
+
+```bash
+cd rust && cargo xtask specimen --candidate <folder> --require quarter --report report.json --differences <folder>
+```

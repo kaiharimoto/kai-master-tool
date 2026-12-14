@@ -208,6 +208,8 @@ fun neueMain(args: Array<String>) {
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
     // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)
     if (map["kit"] != null) return kitShot(map, out, if (map["name"] != null) name else "kit")
+    // --specimen=r0: the type and the three looks alone, with what was measured, for the Rust rewrite's trials (SpecimenStudio)
+    if (map["specimen"] != null) return specimenShot(map, out)
     // --material-cost=true: Material's ground measured on its own, for tools/budgets.py's materialGround (MaterialStudio)
     if (map["material-cost"] == "true") return materialCostShot(map, out, if (map["name"] != null) name else "material")
 

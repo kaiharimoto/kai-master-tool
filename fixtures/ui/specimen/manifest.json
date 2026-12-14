@@ -1,0 +1,25 @@
+{
+"format":1,
+"specimen":"r0",
+"generator":"tools/shoot.sh --specimen=r0 (app/studio, SpecimenStudio.kt)",
+"commit":"6c42ec8a7a4a8e7d017ee85b16540b5853ae2e71",
+"pictures":[
+{"name":"specimen-light-1x","png":"a81ac556671ecb122187f8cb3eefe818bcde65037b89082b554c61ccc9a063a1","sidecar":"d66d640535e752539de7703fcc8384c9008dc39508ba61ec148c846d68520093","pixels":"5687577bef87d570b4b64d639c4b783250be033d61a74ac6cc65932ba8f30045"},
+{"name":"specimen-light-2x","png":"260597c84bb9c503f7c07823fc91ad8ccd227aeab43bbdf3eaf79d32cb50bff7","sidecar":"7f06f94709ac8c40b9ad0b4da3832da017b249fff8ac8fb06f8d81fae0a9a837","pixels":"4b10b4972eac73e1a6cd151875391d554c006ba2c153be7a1d9dd1aaa0a5ef02"},
+{"name":"specimen-light-high-1x","png":"c70e6459884adb5f6d34596a007ab069b5a4f120a34bac401b0ee42b941f212c","sidecar":"caf7d5e30ae8b4148b3443dbdb10823e5e13a63a93e855b127bca7d2c66d20c3","pixels":"f0363491534fa70827fcfaccb5ae020d991912985a1210cdc925edce29459344"},
+{"name":"specimen-light-high-2x","png":"c7e78a819087a33cc5f40aeca7464316706b5f8be622c6f47c60eac2fa51eca4","sidecar":"658a8974592e7c77fa9ecd9e3dead43b8087b46186a887bbfd7b1c5cb8da0b79","pixels":"1081d080e84ca669ae69662854c318cd4c9d6d151145234f36183fa8ebd35d1f"},
+{"name":"specimen-dark-1x","png":"2a2cd295f770f8eee436c090561593bf014d47c303fe3068559f7875c6327f09","sidecar":"0b16493a94696867f852561bb83bebec27ca3a2afb3a5dbc4ac046c94d354039","pixels":"2c724d250f3d413f4da7bc0db111146b3d95db5d2d04a56d09e4b58098b1028d"},
+{"name":"specimen-dark-2x","png":"e640b2fcefb5b95a441808f609605cc175d8b9e19eaf000a57fada2f68a5c35d","sidecar":"bab44bb37d7467c26c0437b1459214794f34f8aeda38a2deeba37d6d35e2ddbd","pixels":"7aebe8e68e86ac3726dba0af4df2688b2b63c737e9677b1d22d5c8da9ff99bdb"},
+{"name":"specimen-dark-high-1x","png":"c130c519119f637fc082b429fbed51bd6b90244145105c3ea689f9794109d0f2","sidecar":"03843bd5307edfdfd15af5e43b6955ddc11343391789b4dcd1c84cada261715e","pixels":"502ce0b9b06bfd5dd1470e14608c4484b40231be6b6b364d9724cfeb92bc5496"},
+{"name":"specimen-dark-high-2x","png":"8dee1ee5c974e5ff683ad382b176624438131bf0834e4077d612afff8104f7c0","sidecar":"c3d8d84fc41bb9c4426a9633c5ef2d65b793bbd0b50ec4204b5e987f510a95c5","pixels":"12e9974b0b844ed3275afc0a6d062f7748cf94eb1600a591e5fcc72330dcbfc7"},
+{"name":"specimen-material-1x","png":"49918aaff83d29be9703561847608fc4b1212b6dd4b7536fb29a85054640d15a","sidecar":"b2a60193a7b97d5c1a326b5cf0bc03a3ce4799646cca24f7fd402dd905bf5369","pixels":"cbff030212a98dedc1054d2b1fdec6950d6431eeda38be3062e21ac824e61888"},
+{"name":"specimen-material-2x","png":"3b4820146360070a1a79de84746dc7d570651e575139e23392510cff397bfe8c","sidecar":"e22ad1e28484f3349a04b98d9afa0a3a66cd2ce58ae655339508d8911cb04087","pixels":"a282418304cd3ec77c50ee4943f585df65416bd51c0fbcadfb9466dcefee87d9"},
+{"name":"specimen-material-high-1x","png":"f87bfdbfb34d4ec3a6525b3c799f616e8665e8ba385bab025007992ac61ab085","sidecar":"f616e61e453cc96922a24fdc615ea01229196ba5ce03c4060d4c0cf653590587","pixels":"f0725098e74b4f8fdbaaeb54beb8ee2d7f38e83492ad01bb6bce3485bd32a2f9"},
+{"name":"specimen-material-high-2x","png":"8d8291b5489bcf73b426bb97a7d2641aa385e7dc0c0a6d521fdf44d02af82e48","sidecar":"e32183cb7aa02a2779ce7ab9515d7a7ac189b904e8d4b98d9b90ab8f4b6c9c89","pixels":"90d451ab03fd98208225e96aeb5fc862011bea992c5a411984ac92268cb0bce9"}
+],
+"controls":[
+{"fault":"weights","what":"each line is set in the other cut","name":"specimen-light-1x","png":"b706fa10c13cff3ee06b99028acafa72b2a3c5575fcb02d106f4c3704bb5b001","sidecar":"abd5830716f09d5dc4f5fad718ef277f30c182734e7272f2bd609cde4b990fc8","pixels":"2fe6f5e44fbc352b56bc4b293b3082a077955d4f3288d2bdfa7dd8650506af72"},
+{"fault":"fallback","what":"every line is set in a face that is not Instrument Sans","name":"specimen-light-1x","png":"118285a4543d2facfec674f2f2794e861feeb410c2e63b7002fa47184077a98e","sidecar":"317d05e7a1156ccf0c8ff5eab1404e233ee190c409b437f4a40f15cf6b1e8b8c","pixels":"241bf02781740329c646268bb51d733dd81204c992052475e70541b1f82f582f"},
+{"fault":"token","what":"quiet is one step of 255 more opaque","name":"specimen-light-1x","png":"3936ad1582df061574e3f8b6728ea245a7231ba3b00b88c9a657be37e2523193","sidecar":"beadf06b1f19f59d40c466ef5d92221023139331fe8fefeb343a756d1d1aa4b3","pixels":"358512b806be6b2cb14ec26554d9e1e43a7c8b83c2898e8a4036862eec9ae326"}
+]
+}

@@ -348,3 +348,13 @@ tasks.withType<Test>().configureEach {
     // and CI keeps no report of this module's tests).
     testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
+
+// UiTokensFixtureTest compares fixtures/ui/tokens.json (Neue UI's tokens as the Rust rewrite reads them, docs/rust/R0.md)
+// with what this build's Kotlin answers, and writes it when its variable asks. Declared as inputs for the reason :core
+// declares the parity fixtures: a jvmTest restored from the build cache would otherwise pass without looking at the file.
+tasks.matching { it.name == "jvmTest" }.configureEach {
+    inputs.files(rootProject.layout.projectDirectory.file("../fixtures/ui/tokens.json"))
+        .withPropertyName("uiTokens")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("uiTokensWrite", providers.environmentVariable("NEUE_UI_TOKENS_WRITE").orElse(""))
+}

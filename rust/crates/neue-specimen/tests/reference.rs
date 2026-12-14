@@ -1,0 +1,398 @@
+//! The committed reference, read from `fixtures/ui/specimen`, and the comparison's own proof.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use neue_specimen::brief::{ANSWERS, brief};
+use neue_specimen::compare::{Candidate, Class, Level, compare};
+use neue_specimen::control;
+use neue_specimen::picture::{Picture, sha256};
+use neue_specimen::reference::{Reference, expected_names};
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+fn committed() -> PathBuf {
+    repository().join("fixtures/ui/specimen")
+}
+
+fn reference() -> Reference {
+    Reference::read(&committed()).expect("the committed reference reads")
+}
+
+/// A copy of the committed folder to break.
+fn copy() -> tempfile::TempDir {
+    fn into(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                into(&entry.path(), &to.join(entry.file_name()));
+            } else {
+                fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    into(&committed(), dir.path());
+    dir
+}
+
+/// Rewrites `file`'s hash in the manifest, the way someone would who edited a file and wanted the folder to read.
+fn rehash(dir: &Path, before: &[u8], after: &[u8]) {
+    let manifest = dir.join("manifest.json");
+    let text = fs::read_to_string(&manifest).unwrap();
+    assert!(text.contains(&sha256(before)), "the manifest names the file's hash");
+    fs::write(&manifest, text.replace(&sha256(before), &sha256(after))).unwrap();
+}
+
+#[test]
+fn the_committed_reference_is_whole_and_drawn_with_todays_tokens() {
+    let reference = reference();
+    assert_eq!(reference.shots.keys().cloned().collect::<Vec<_>>(), expected_names().into_iter().collect::<Vec<_>>());
+    assert_eq!(reference.controls.len(), 3);
+    let root = repository();
+    let tokens = serde_json::from_slice(&fs::read(root.join("fixtures/ui/tokens.json")).unwrap()).unwrap();
+    reference.check_tokens(&tokens, &root.join("app/table/src/commonMain/composeResources/font")).unwrap();
+}
+
+#[test]
+fn a_token_that_moved_is_noticed() {
+    let reference = reference();
+    let root = repository();
+    let fonts = root.join("app/table/src/commonMain/composeResources/font");
+    let text = fs::read_to_string(root.join("fixtures/ui/tokens.json")).unwrap();
+    for (from, to) in [
+        ("\"quiet\":\"#9E000000\"", "\"quiet\":\"#9F000000\""),
+        ("\"paper\":\"#FF2D2E2E\"", "\"paper\":\"#FF2D2E2F\""),
+        ("\"size\":14,", "\"size\":15,"),
+        ("\"letterSpacingThousandthsOfEm\":-10", "\"letterSpacingThousandthsOfEm\":-11"),
+        ("ebf2c517", "ebf2c518"),
+    ] {
+        assert!(text.contains(from), "tokens.json holds {from}");
+        let moved = serde_json::from_str(&text.replacen(from, to, 1)).unwrap();
+        assert!(reference.check_tokens(&moved, &fonts).is_err(), "{from} moved to {to} and the reference still agreed");
+    }
+}
+
+#[test]
+fn every_control_is_answered_as_expected() {
+    let outcomes = control::run(&reference());
+    assert!(outcomes.len() >= 30, "only {} controls ran", outcomes.len());
+    let missed: Vec<_> = outcomes
+        .iter()
+        .filter(|outcome| !outcome.noticed)
+        .map(|o| format!("{}: expected {}, found {}", o.name, o.expected, o.found))
+        .collect();
+    assert!(missed.is_empty(), "{}", missed.join("\n"));
+    for fault in ["weights", "fallback", "token"] {
+        assert!(
+            reference().controls.iter().any(|wrong| wrong.fault == fault),
+            "the studio's wrong picture {fault:?} is in the reference"
+        );
+    }
+}
+
+#[test]
+fn the_reference_is_equal_to_itself_and_a_missing_picture_is_never_skipped() {
+    let reference = reference();
+    let report = compare(&reference, &Candidate::of(&reference));
+    assert_eq!(report.pictures.len(), 12);
+    assert!(report.passes(Class::Equal));
+    assert_eq!(report.raster().over, [0; 5]);
+    assert!(report.raster().ink > 10_000, "the bands hold the specimen's text");
+
+    let empty = tempfile::tempdir().unwrap();
+    let report = compare(&reference, &Candidate::read(empty.path(), &reference));
+    assert_eq!(report.pictures.len(), 12, "an empty folder is twelve failures, never no comparison");
+    assert!(
+        report.pictures.iter().all(|picture| picture.problems.iter().any(|problem| problem.level == Level::Presence))
+    );
+    assert_eq!(report.class(), None);
+    assert!(!report.passes(Class::Beyond), "nothing compared is nothing passed, whatever is asked");
+
+    let nothing = compare(&reference, &Candidate::default());
+    assert!(!nothing.passes(Class::Beyond) && nothing.pictures.len() == 12);
+}
+
+#[test]
+fn a_reference_that_was_edited_is_refused() {
+    // One byte of a picture.
+    let dir = copy();
+    let file = dir.path().join("specimen-light-1x.png");
+    let mut bytes = fs::read(&file).unwrap();
+    let last = bytes.len() - 20;
+    bytes[last] ^= 1;
+    fs::write(&file, bytes).unwrap();
+    assert!(Reference::read(dir.path()).unwrap_err().contains("not the file the manifest names"));
+
+    // A measure, with the manifest's hash made right again: the folder reads, and is no longer what Kotlin wrote.
+    // That is what `--fresh` and CI's drift check are for; here the pixels' own hash still has to hold.
+    let dir = copy();
+    let file = dir.path().join("specimen-dark-1x.json");
+    let before = fs::read(&file).unwrap();
+    let text = String::from_utf8(before.clone()).unwrap();
+    let after = text.replacen("\"paperDrawn\":\"#000000\"", "\"paperDrawn\":\"#010101\"", 1).into_bytes();
+    assert_ne!(before, after);
+    fs::write(&file, &after).unwrap();
+    rehash(dir.path(), &before, &after);
+    assert!(Reference::read(dir.path()).unwrap_err().contains("the page came out"));
+
+    // A swatch's colour, the same way.
+    let dir = copy();
+    let file = dir.path().join("specimen-material-2x.json");
+    let before = fs::read(&file).unwrap();
+    let text = String::from_utf8(before.clone()).unwrap();
+    let after = text.replacen("\"drawn\":\"#FFFFFF\"", "\"drawn\":\"#FEFEFE\"", 1).into_bytes();
+    assert_ne!(before, after);
+    fs::write(&file, &after).unwrap();
+    rehash(dir.path(), &before, &after);
+    assert!(Reference::read(dir.path()).unwrap_err().contains("the swatch"));
+
+    // A file nobody named.
+    let dir = copy();
+    fs::write(dir.path().join("specimen-light-3x.png"), b"x").unwrap();
+    assert!(Reference::read(dir.path()).unwrap_err().contains("does not name it"));
+
+    // A picture taken away, and a manifest that stops naming it.
+    let dir = copy();
+    let manifest = dir.path().join("manifest.json");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let line = text.lines().find(|line| line.contains("\"name\":\"specimen-dark-high-2x\"")).unwrap().to_owned();
+    fs::write(&manifest, text.replace(&format!("{line}\n"), "")).unwrap();
+    assert!(Reference::read(dir.path()).unwrap_err().contains("a reference is exactly"));
+
+    // A key this reader does not know: the format moved and the reader did not.
+    let dir = copy();
+    let file = dir.path().join("specimen-light-2x.json");
+    let before = fs::read(&file).unwrap();
+    let after = String::from_utf8(before.clone())
+        .unwrap()
+        .replacen("\"format\":1,", "\"format\":1,\n\"extra\":true,", 1)
+        .into_bytes();
+    fs::write(&file, &after).unwrap();
+    rehash(dir.path(), &before, &after);
+    assert!(Reference::read(dir.path()).unwrap_err().contains("unknown field"));
+}
+
+#[test]
+fn the_classes_are_bounds_on_the_worst_pixel() {
+    let class = Class::of_distance;
+    assert_eq!(
+        [class(0), class(1), class(32), class(33), class(64), class(65), class(255)],
+        [Class::Equal, Class::Eighth, Class::Eighth, Class::Quarter, Class::Quarter, Class::Beyond, Class::Beyond]
+    );
+    assert!(Class::Equal < Class::Eighth && Class::Eighth < Class::Quarter && Class::Quarter < Class::Beyond);
+    for word in ["equal", "eighth", "quarter", "beyond"] {
+        assert_eq!(Class::of(word).unwrap().word(), word);
+    }
+    assert_eq!(Class::of("same"), None);
+}
+
+#[test]
+fn a_picture_is_eight_bit_and_opaque_or_it_is_refused() {
+    let picture = Picture::new(2, 1, vec![1, 2, 3, 255, 4, 5, 6, 255]).unwrap();
+    let again = Picture::decode(&picture.encode().unwrap()).unwrap();
+    assert_eq!(picture, again);
+    assert_eq!(again.rgb(1, 0), [4, 5, 6]);
+
+    assert!(Picture::new(2, 1, vec![1, 2, 3, 255]).unwrap_err().contains("bytes of pixels"));
+    assert!(Picture::new(1, 1, vec![1, 2, 3, 254]).unwrap_err().contains("not opaque"));
+    assert!(Picture::decode(b"not a picture").unwrap_err().contains("not a PNG"));
+
+    let encode = |color: png::ColorType, depth: png::BitDepth, data: &[u8]| {
+        let mut bytes = Vec::new();
+        let mut encoder = png::Encoder::new(&mut bytes, 1, 1);
+        encoder.set_color(color);
+        encoder.set_depth(depth);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(data).unwrap();
+        writer.finish().unwrap();
+        bytes
+    };
+    assert_eq!(
+        Picture::decode(&encode(png::ColorType::Rgb, png::BitDepth::Eight, &[7, 8, 9])).unwrap().rgb(0, 0),
+        [7, 8, 9]
+    );
+    assert!(
+        Picture::decode(&encode(png::ColorType::Rgb, png::BitDepth::Sixteen, &[0; 6]))
+            .unwrap_err()
+            .contains("bits a channel")
+    );
+    assert!(
+        Picture::decode(&encode(png::ColorType::Grayscale, png::BitDepth::Eight, &[7]))
+            .unwrap_err()
+            .contains("write RGB or RGBA")
+    );
+    assert!(
+        Picture::decode(&encode(png::ColorType::Rgba, png::BitDepth::Eight, &[1, 2, 3, 4]))
+            .unwrap_err()
+            .contains("not opaque")
+    );
+}
+
+/// A candidate folder as a trial writes one: the twelve pictures, and beside each a sidecar of its own.
+fn candidate_folder(reference: &Reference) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, shot) in &reference.shots {
+        fs::write(dir.path().join(format!("{name}.png")), shot.picture.encode().unwrap()).unwrap();
+        let lines: Vec<_> = shot
+            .sidecar
+            .lines
+            .iter()
+            .map(|line| {
+                serde_json::json!({
+                    "box": { "width": line.frame.width, "height": line.frame.height },
+                    "measured": { "width": line.measured.width, "baseline": line.measured.baseline },
+                })
+            })
+            .collect();
+        let side = serde_json::json!({ "name": name, "renderer": { "name": "a test" }, "lines": lines });
+        fs::write(dir.path().join(format!("{name}.json")), side.to_string()).unwrap();
+    }
+    dir
+}
+
+#[test]
+fn a_candidate_is_read_from_its_folder_and_every_way_it_can_be_unreadable_is_that_pictures_failure() {
+    let reference = reference();
+    let dir = candidate_folder(&reference);
+    let read = |dir: &Path| compare(&reference, &Candidate::read(dir, &reference));
+    let failed = |report: &neue_specimen::compare::Report| -> Vec<String> {
+        report
+            .pictures
+            .iter()
+            .filter(|picture| !picture.problems.is_empty())
+            .map(|picture| picture.name.clone())
+            .collect()
+    };
+    let report = read(dir.path());
+    assert!(report.passes(Class::Equal), "{:?}", report.problems().collect::<Vec<_>>());
+    assert!(report.pictures.iter().all(|picture| picture.renderer["name"] == "a test" && picture.settings.is_empty()));
+
+    // The committed reference is itself a readable candidate: a sidecar may say more than is read.
+    assert!(read(&committed()).passes(Class::Equal));
+
+    // No picture.
+    fs::remove_file(dir.path().join("specimen-dark-1x.png")).unwrap();
+    // A picture that is not a picture.
+    fs::write(dir.path().join("specimen-dark-2x.png"), b"PNG").unwrap();
+    // No sidecar.
+    fs::remove_file(dir.path().join("specimen-light-1x.json")).unwrap();
+    // A sidecar that is not JSON, and one that leaves out what is read.
+    fs::write(dir.path().join("specimen-light-2x.json"), b"{").unwrap();
+    fs::write(dir.path().join("specimen-material-1x.json"), br#"{"name":"specimen-material-1x","renderer":{}}"#)
+        .unwrap();
+    // Another picture's sidecar: the two files were mixed up.
+    fs::copy(dir.path().join("specimen-material-high-1x.json"), dir.path().join("specimen-material-2x.json")).unwrap();
+    // Another picture's pixels under this name: the looks were mixed up.
+    fs::copy(dir.path().join("specimen-light-high-1x.png"), dir.path().join("specimen-dark-high-1x.png")).unwrap();
+    let report = read(dir.path());
+    assert_eq!(report.pictures.len(), 12);
+    assert_eq!(
+        failed(&report),
+        [
+            "specimen-dark-1x",
+            "specimen-dark-2x",
+            "specimen-dark-high-1x",
+            "specimen-light-1x",
+            "specimen-light-2x",
+            "specimen-material-1x",
+            "specimen-material-2x",
+        ]
+    );
+    for picture in &report.pictures {
+        let presence = picture.problems.iter().any(|problem| problem.level == Level::Presence);
+        let named = failed(&report).iter().any(|failed| failed == &picture.name);
+        if picture.name == "specimen-dark-high-1x" {
+            assert!(!presence && picture.problems.iter().any(|problem| problem.level == Level::Tokens));
+        } else if named {
+            assert!(presence && picture.raster.is_none(), "{}", picture.name);
+        } else {
+            assert!(picture.is_equal(), "{}", picture.name);
+        }
+    }
+    assert!(!report.passes(Class::Beyond));
+}
+
+#[test]
+fn a_brief_says_what_to_draw_and_holds_none_of_kotlins_answers() {
+    fn keys(value: &serde_json::Value, into: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => map.iter().for_each(|(key, value)| {
+                into.push(key.clone());
+                keys(value, into);
+            }),
+            serde_json::Value::Array(values) => values.iter().for_each(|value| keys(value, into)),
+            _ => {}
+        }
+    }
+    let reference = reference();
+    for (name, shot) in &reference.shots {
+        let brief = brief(shot).unwrap();
+        let mut found = Vec::new();
+        keys(&brief, &mut found);
+        for answer in ANSWERS {
+            assert!(!found.iter().any(|key| key == answer), "{name}'s brief holds {answer:?}");
+        }
+        // Every answer of the sidecar is a key the brief was written to leave out: a new one would be let through.
+        let mut whole = Vec::new();
+        keys(&serde_json::from_slice(&shot.sidecar_bytes).unwrap(), &mut whole);
+        let left_out: std::collections::BTreeSet<&str> =
+            whole.iter().map(String::as_str).filter(|key| !found.iter().any(|kept| kept == key)).collect();
+        let allowed: std::collections::BTreeSet<&str> = ANSWERS
+            .into_iter()
+            .chain([
+                "width",
+                "height",
+                "left",
+                "top",
+                "baseline",
+                "bottom",
+                "sha256",
+                "layout",
+                "name",
+                "skiko",
+                "skia",
+                "surface",
+                "os",
+                "arch",
+                "smoothing",
+                "hinting",
+                "subpixelPositioning",
+                "autoHintingForced",
+            ])
+            .collect();
+        assert!(
+            left_out.is_subset(&allowed),
+            "{name}'s brief leaves out {:?}",
+            left_out.difference(&allowed).collect::<Vec<_>>()
+        );
+        // And it is enough to draw from.
+        assert_eq!(brief["name"], name.as_str());
+        assert_eq!(brief["lines"].as_array().unwrap().len(), shot.sidecar.lines.len());
+        assert_eq!(brief["swatches"].as_array().unwrap().len(), shot.sidecar.swatches.len());
+        for (line, ours) in brief["lines"].as_array().unwrap().iter().zip(&shot.sidecar.lines) {
+            assert_eq!(line["text"], ours.text.as_str());
+            assert!(brief["styles"][&ours.style]["font"].is_string() && brief["tokens"][&ours.colour].is_string());
+        }
+        // No number in it is one Kotlin measured. A width with no fraction could be any number, so those are not
+        // looked for, and the specimen has to keep at least one that can be.
+        let text = brief.to_string();
+        let widths: Vec<String> = shot
+            .sidecar
+            .lines
+            .iter()
+            .map(|line| line.measured.width.to_string())
+            .filter(|width| width.contains('.'))
+            .collect();
+        assert!(!widths.is_empty(), "{name} has no measured width with a fraction to look for");
+        for width in widths {
+            assert!(!text.contains(&width), "{name}'s brief holds the measured width {width}");
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(neue_specimen::brief::write(&reference, &dir.path().join("brief")).unwrap(), 12);
+    assert_eq!(fs::read_dir(dir.path().join("brief")).unwrap().count(), 12);
+}

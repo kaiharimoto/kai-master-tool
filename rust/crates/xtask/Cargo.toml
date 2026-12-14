@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "The Rust workspace's own commands: cargo xtask parity, trace-gate, deps."
+description = "The Rust workspace's own commands: cargo xtask parity, trace-gate, deps, mutants, specimen."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,7 @@ publish.workspace = true
 neue-lanes = { workspace = true }
 neue-parity = { workspace = true }
 neue-profile = { workspace = true }
+neue-specimen = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 

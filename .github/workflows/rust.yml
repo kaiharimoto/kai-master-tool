@@ -3,10 +3,13 @@ name: Rust rewrite
 # The Rust rewrite of Neue Master Tool (docs/perf/RUST-PLAN.md), held to the Kotlin app, which is the reference and
 # the shipping app. This workflow only ever checks: it makes no release, no tag and no commit (docs/rust/R0.md).
 #
-#   kotlin   What Kotlin answers at this commit: a fresh copy of the parity fixtures, and the duel engine's trace.
-#   rust     On Linux, Windows and both Macs: the workspace's own tests, then the port against that fresh copy
-#            (cargo xtask parity), the dependency gate, and the physics prototype against the engine trace.
-#   mutants  Every wrong port a lane lists, built and held to failing that lane.
+#   kotlin    What Kotlin answers at this commit: a fresh copy of the parity fixtures, and the duel engine's trace.
+#   rust      On Linux, Windows and both Macs: the workspace's own tests, then the port against that fresh copy
+#             (cargo xtask parity), the dependency gate, the physics prototype against the engine trace, and the
+#             specimen's reference with its controls.
+#   mutants   Every wrong port a lane lists, built and held to failing that lane.
+#   specimen  What Kotlin draws at this commit: the studio shoots the type specimen again, and it has to be the
+#             committed one pixel for pixel; the tokens file has to be what Kotlin's theme answers.
 
 on:
   push:
@@ -26,7 +29,13 @@ on:
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt'
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/**'
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt'
-      - 'app/studio/src/jvmMain/kotlin/com/kaiharimoto/mastertool/studio/NeueStudio.kt'
+      # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
+      # it draws with are the table's, and the tokens file is held by a test of Neue's.
+      - 'app/studio/**'
+      - 'app/table/**'
+      - 'app/neue/build.gradle.kts'
+      - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/UiTokensFixtureTest.kt'
+      - 'tools/shoot.sh'
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   pull_request:
@@ -35,6 +44,8 @@ on:
       - 'fixtures/**'
       - 'tools/perf/duel-physics/**'
       - 'app/core/**'
+      - 'app/studio/**'
+      - 'app/table/**'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
 
@@ -158,6 +169,11 @@ jobs:
       - name: The physics prototype against Kotlin's engine trace
         run: cargo xtask trace-gate --trace "$RUNNER_TEMP/reference/trace"
 
+      # The committed pictures read whole on this system, their tokens and fonts are the tree's, and every candidate
+      # made wrong on purpose is answered as expected. The pictures themselves are drawn on Linux (the specimen job).
+      - name: The specimen's reference and its controls
+        run: cargo xtask specimen --controls
+
   mutants:
     name: Wrong ports are caught
     runs-on: ubuntu-latest
@@ -178,3 +194,60 @@ jobs:
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
         run: cargo xtask mutants
+
+  specimen:
+    name: Studio specimen
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The studio draws with :builder and :neue, which need the Android SDK even for the desktop (build-app's
+      # studio job does the same).
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The whole tokens file, byte for byte, is what Kotlin's theme answers. build-app's neue job runs this test
+      # too, but not when only fixtures/ changed. --rerun: the build cache may never answer for a test.
+      - name: The committed tokens are what Kotlin answers
+        working-directory: app
+        run: ./gradlew :neue:jvmTest --tests 'com.kaiharimoto.neue.UiTokensFixtureTest' --rerun -Pmastertool.android=true --stacktrace
+
+      # A data folder of its own: the specimen reads no pool, no deck and no art, and writes nothing there.
+      - name: Shoot the specimen with this commit's Kotlin
+        run: |
+          out="$RUNNER_TEMP/specimen"
+          mkdir -p "$out" "$RUNNER_TEMP/specimen-data"
+          tools/shoot.sh --specimen=r0 --commit="$GITHUB_SHA" --out="$out" --data="$RUNNER_TEMP/specimen-data"
+          test -s "$out/manifest.json"
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
+
+      # Kotlin against Kotlin is exact: the same pixels and the same measures, or the committed reference is no
+      # longer what the app draws and has to be shot again on purpose (fixtures/README.md).
+      - name: The committed specimen is what Kotlin draws at this commit
+        working-directory: rust
+        run: cargo xtask specimen --fresh "$RUNNER_TEMP/specimen"
+
+      # Eight lines of sample words in the app's own fonts: nothing of anyone's.
+      - name: Upload what the studio drew
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-specimen
+          path: ${{ runner.temp }}/specimen
+          if-no-files-found: warn
+          retention-days: 7

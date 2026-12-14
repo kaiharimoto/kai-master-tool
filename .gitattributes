@@ -2,3 +2,5 @@
 # bytes, and rustfmt holds Unix line ends. Scoped to these two folders on purpose: the rest of the tree is as it was.
 /fixtures/** text=auto eol=lf
 /rust/** text=auto eol=lf
+# The specimen's pictures are pixels, whatever a system would guess from their first bytes.
+/fixtures/**/*.png binary

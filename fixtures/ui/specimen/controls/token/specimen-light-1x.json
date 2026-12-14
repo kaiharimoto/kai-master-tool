@@ -1,0 +1,37 @@
+{
+"format":1,
+"specimen":"r0",
+"name":"specimen-light-1x",
+"fault":"token",
+"look":"light",
+"high":false,
+"density":1,
+"canvas":{"width":640,"height":360,"widthDp":640,"heightDp":360},
+"tokens":{"paper":"#FFFFFFFF","ink":"#FF000000","quiet":"#9F000000","selection":"#2E000000","veil":"#E0FFFFFF","caret":"#FF000000"},
+"styles":{
+"label":{"font":"guide_instrumentsans_medium.ttf","weight":500,"size":12,"lineHeight":16,"letterSpacingThousandthsOfEm":0},
+"text":{"font":"guide_instrumentsans_regular.ttf","weight":400,"size":14,"lineHeight":20,"letterSpacingThousandthsOfEm":0},
+"textMedium":{"font":"guide_instrumentsans_medium.ttf","weight":500,"size":14,"lineHeight":20,"letterSpacingThousandthsOfEm":0},
+"title":{"font":"guide_instrumentsans_regular.ttf","weight":400,"size":20,"lineHeight":28,"letterSpacingThousandthsOfEm":-10}
+},
+"lines":[
+{"text":"01 Builder \u00b7 Label 12/16","style":"label","colour":"ink","x":24,"y":24,"box":{"width":130,"height":16},"measured":{"width":129.48093,"left":0,"top":0,"baseline":12.32,"bottom":16}},
+{"text":"Hamburgefonstiv 0123456789","style":"text","colour":"ink","x":24,"y":48,"box":{"width":200,"height":20},"measured":{"width":199.20517,"left":0,"top":-1,"baseline":15,"bottom":19}},
+{"text":"Main 40 \u00b7 Extra 15 \u00b7 Side 15","style":"textMedium","colour":"ink","x":24,"y":72,"box":{"width":169,"height":20},"measured":{"width":168.79733,"left":0,"top":-1,"baseline":15,"bottom":19}},
+{"text":"Search 14,709 cards\u2026","style":"text","colour":"quiet","x":24,"y":96,"box":{"width":140,"height":20},"measured":{"width":139.99945,"left":0,"top":-1,"baseline":15,"bottom":19}},
+{"text":"Labrynth \u2014 8000 \u00b7 58%","style":"title","colour":"ink","x":24,"y":120,"box":{"width":203,"height":28},"measured":{"width":202.51984,"left":0,"top":-1,"baseline":21,"bottom":27}},
+{"text":"Ctrl K \u00b7 51\u201365% \u00b7 \u22122","style":"label","colour":"quiet","x":24,"y":168,"box":{"width":104,"height":16},"measured":{"width":103.45274,"left":0,"top":0,"baseline":12.32,"bottom":16}},
+{"text":"Pok\u00e9mon caf\u00e9 \u2192 \u00d73 \u2039 \u203a","style":"text","colour":"ink","x":24,"y":192,"box":{"width":140,"height":20},"measured":{"width":139.74742,"left":0,"top":-1,"baseline":15,"bottom":19}},
+{"text":"AVATAR To Wa fi fl ffi www ->","style":"text","colour":"ink","x":24,"y":216,"box":{"width":181,"height":20},"measured":{"width":180.66924,"left":0,"top":-1,"baseline":15,"bottom":19}}
+],
+"swatches":[
+{"name":"ink","x":24,"y":264,"size":48,"layers":["ink"],"drawn":"#000000"},
+{"name":"quiet over paper","x":96,"y":264,"size":48,"layers":["paper","quiet"],"drawn":"#606060"},
+{"name":"selection over paper","x":168,"y":264,"size":48,"layers":["paper","selection"],"drawn":"#D1D1D1"},
+{"name":"veil over ink","x":240,"y":264,"size":48,"layers":["ink","veil"],"drawn":"#E0E0E0"}
+],
+"paperDrawn":"#FFFFFF",
+"fonts":{"guide_instrumentsans_regular.ttf":"ebf2c51718bddf3ab62e618a3ce47e735335d7852d9586cbd60e9f6e3e91be4e","guide_instrumentsans_medium.ttf":"94a0384b641e03f240f40fc885343d81b4fe53be372eeebecd943bcbeafb24d8"},
+"renderer":{"name":"compose-skiko","skiko":"0.144.6","skia":"m144-22f58c9fd4","surface":"raster, N32 premultiplied (ImageComposeScene)","os":"Linux","arch":"amd64","smoothing":"AntiAlias","hinting":"Slight","subpixelPositioning":true,"autoHintingForced":false},
+"pixels":{"sha256":"358512b806be6b2cb14ec26554d9e1e43a7c8b83c2898e8a4036862eec9ae326","layout":"RGBA, 8 bits a channel, rows from the top"}
+}
