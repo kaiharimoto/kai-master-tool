@@ -39,6 +39,7 @@ pub struct LaneRunner {
 pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "kotlin-chars", at_least: 4, answer: runners::kotlin_chars },
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
@@ -46,6 +47,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
+    LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },
+    LaneRunner { name: "ydke", at_least: 44, answer: runners::ydke },
 ];
 
 /// What [`run_all`] found.

@@ -5,7 +5,12 @@ import com.kaiharimoto.mastertool.core.hand.HandOdds
 import com.kaiharimoto.mastertool.core.hand.HandQuery
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.update.AppVersion
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.ydk.Base45
+import com.kaiharimoto.mastertool.core.ydk.DeckText
+import com.kaiharimoto.mastertool.core.ydk.YdkCodec
+import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -30,7 +35,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -254,6 +259,118 @@ internal object ParityLanes {
                         put("object", element is JsonObject)
                     }
                 },
+            )
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // YdkCodec (core/ydk/YdkCodec.kt): `.ydk` and `.ydkx`, read permissively and written in YGOPro's order.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val ydkTexts = listOf(
+        "#created by Someone\n#main\n89631139\n89631139\n46986414\n#extra\n44508094\n!side\n14558127\n",
+        "#main\r\n1\r\n2\r\n#extra\r\n3\r\n!side\r\n4\r\n", "\ufeff#main\n10\n", "10\n20\n30\n", "", "\n\n\n", "\r", "#main", "!main\n1\n!extra\n2\n#side\n3\n",
+        "#Main\n1\n#EXTRA\n2\n!Side\n3\n", "# main \n1\n!  extra\n2\n", "#side\n1\n#extra\n2\n#main\n3\n", "#main\n1\n#main\n2\n#extra\n3\n#extra\n4\n",
+        "#created by Someone Else\n", "#Created By Someone\n", "#CREATED BY x\n", "#created by\n", "#created by   \n", "#created byX\n", "!created by y\n",
+        "#created by first\n#created by second\n", "#a comment\n#another one\n1\n", "#\n!\n1\n",
+        "abc\n12a\n-1\n+1\n1.0\n 7 \n\t8\t\n\u00a09\u00a0\n2147483647\n2147483648\n0\n000\n", "\uff11\uff12\n\u0661\u0662\n\u00b2\n\u2167\n",
+        "x".repeat(80) + "\n", "a line with \"quotes\" and \\backslashes\\\n", "\u0085123\u0085\n", "\u001c42\u001f\n",
+        "\ud83d\ude00" + "x".repeat(70) + "\n", "x".repeat(58) + "\ud83d\ude00y\n", "#main\n1\n#ydkx-extended\n{\"groups\":{\"version\":1},\"notes\":\"n\",\"n\":1e2}\n",
+        "#main\n1\n#ydkx-extended\n{\n  \"a\": [1, 2],\n  \"b\": {\"c\": true}\n}\n#extra\n5\n",
+        "#main\n1\n#ydkx-extended\n[1,2]\n", "#main\n1\n#ydkx-extended\nnot json\n", "#main\n1\n#ydkx-extended\n", "#main\n1\n#ydkx-extended\n   \n\n",
+        "#main\n1\n#ydkx-extended\n{abc: def, \"x\": 0x10}\n", "#main\n1\n#YDKX-EXTENDED\n{\"a\":1}\n", "#main\n1\n!ydkx-extended\n{\"a\":1}\n",
+        "#main\n1\n#yd\u212ax-extended\n{\"a\":1}\n", "#main\n1\n#ydkx-extended {\"a\":1}\n", "#main\n1\n#ydkx-extended\n{\"a\":1}\n{\"b\":2}\n",
+        "#main\n1\n#ydkx-extended\n{\"n\":NaN}\n", "#main\n1\n#ydkx-extended\n{\"a\":1,\"a\":2}\n", "#main\n1\n#ydkx-extended\n\u00a0{\"a\":1}\u00a0\n",
+        "#extra\n#main\n1\n2\n#side\n", "  #main  \n  1  \n", "#mainx\n1\n", "#\u0130main\n1\n", "!side\n1\n#main\n2\n",
+    )
+
+    private fun deckJson(deck: Deck) = buildJsonObject {
+        put("main", buildJsonArray { deck.main.forEach { add(it.value) } })
+        put("extra", buildJsonArray { deck.extra.forEach { add(it.value) } })
+        put("side", buildJsonArray { deck.side.forEach { add(it.value) } })
+    }
+
+    private fun ydk(): ParityLane = ParityLane(
+        "ydk", "com.kaiharimoto.mastertool.core.ydk.YdkCodec: parse, write",
+        buildList {
+            ydkTexts.forEachIndexed { i, text ->
+                val read = YdkCodec.parse(text)
+                add(ParityCase(
+                    "parse ${i + 1}", buildJsonObject { put("op", "parse"); put("text", text) },
+                    buildJsonObject {
+                        put("deck", deckJson(read.document.deck))
+                        put("createdBy", read.document.createdBy?.let { JsonPrimitive(it) } ?: JsonNull)
+                        put("isYdkx", read.document.isYdkx)
+                        put("warnings", buildJsonArray { read.warnings.forEach { add(it) } })
+                        put("written", ParityJson.outcome { JsonPrimitive(YdkCodec.write(read.document)) })
+                    },
+                ))
+            }
+            val decks = listOf(
+                Deck(), Deck(main = listOf(CardId(1), CardId(1), CardId(2))), Deck(extra = listOf(CardId(3)), side = listOf(CardId(4), CardId(0), CardId(-5))),
+                Deck(main = listOf(CardId(Int.MAX_VALUE), CardId(Int.MIN_VALUE))),
+            )
+            val makers = listOf(null, "", " ", "\u00a0", "\u0085", "Someone", "two\nlines", " padded ")
+            decks.forEachIndexed { d, deck ->
+                makers.forEachIndexed { m, by ->
+                    add(ParityCase(
+                        "write ${d + 1}.${m + 1}", buildJsonObject { put("op", "write"); put("deck", deckJson(deck)); put("createdBy", by?.let { JsonPrimitive(it) } ?: JsonNull) },
+                        buildJsonObject { put("written", YdkCodec.write(deck, by)) },
+                    ))
+                }
+            }
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // YdkeCodec and DeckText (core/ydk/DeckExports.kt): the deck as a ydke:// code and as a list a person reads.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val ydkeDecks = listOf(
+        Deck(), Deck(main = listOf(CardId(89631139), CardId(89631139), CardId(46986414)), extra = listOf(CardId(44508094)), side = listOf(CardId(14558127))),
+        Deck(main = listOf(CardId(1))), Deck(extra = listOf(CardId(255), CardId(256), CardId(65535), CardId(65536))), Deck(side = listOf(CardId(Int.MAX_VALUE), CardId(-1), CardId(Int.MIN_VALUE), CardId(0))),
+        Deck(main = List(60) { CardId(10000000 + it * 7919) }, extra = List(15) { CardId(90000000 - it) }, side = List(15) { CardId(it + 1) }),
+    )
+
+    private val ydkeCodes = listOf(
+        "", "ydke://", "ydke://!!", "ydke://!!!", "ydke://!!!!", "YDKE://!!!", "  ydke://!!!  ", "\u00a0ydke://!!!\u00a0", "ydke:/!!!", "x ydke://!!!",
+        "ydke://AQAAAA==!!!", "ydke://AQAAAA!!!", "ydke://AQAAAA=!!!", "ydke://AQAA!!!", "ydke://AQAAAAI=!!!", "ydke://AQAAAA==!AgAAAA==!AwAAAA==!",
+        "ydke://AQAAAA==!AgAAAA==!AwAAAA==", "ydke://AQAAAA==!AgAAAA==", "ydke://AQAAAA==!AgAAAA==!AwAAAA==!BAAAAA==!", "ydke://AQAAAA==!AgAAAA==!AwAAAA==!garbage",
+        "ydke://AQ AAAA==!!!", "ydke://AQAAAA==\n!!!", "ydke://-_-_AAAA!!!", "ydke://AQAAAA==AQAAAA==!!!", "ydke://=AAAAAA!!!", "ydke://AQAAAB==!!!",
+        "ydke://AR==!!!", "ydke://AQAAAA==!!!\n", "ydke://@@@@!!!", "ydke://AAAAAAAA!!!", "ydke://////////!!!", "ydke://AQAAAA==,!!!",
+    )
+
+    private fun ydke(): ParityLane = ParityLane(
+        "ydke", "com.kaiharimoto.mastertool.core.ydk.YdkeCodec: encode, decode",
+        buildList {
+            ydkeDecks.forEachIndexed { i, deck ->
+                val code = YdkeCodec.encode(deck)
+                add(ParityCase("encode ${i + 1}", buildJsonObject { put("op", "encode"); put("deck", deckJson(deck)) }, buildJsonObject { put("code", code) }))
+                add(ParityCase("decode what was encoded ${i + 1}", buildJsonObject { put("op", "decode"); put("code", code) }, decodedYdke(code)))
+            }
+            ydkeCodes.forEachIndexed { i, code ->
+                add(ParityCase("decode ${i + 1}", buildJsonObject { put("op", "decode"); put("code", code) }, decodedYdke(code)))
+            }
+        },
+    )
+
+    private fun decodedYdke(code: String) = buildJsonObject { put("deck", YdkeCodec.decode(code)?.let { deckJson(it) } ?: JsonNull) }
+
+    /** Made-up names for a few passcodes; the rest are unknown to the pool and written by number. */
+    private val names = mapOf(1 to "One", 2 to "Two & Three", 3 to "\u00c9clair", 89631139 to "A Dragon", 0 to "", -1 to "  ")
+
+    private fun deckText(): ParityLane = ParityLane(
+        "deck-text", "com.kaiharimoto.mastertool.core.ydk.DeckText.write",
+        (ydkeDecks + listOf(
+            Deck(main = listOf(CardId(2), CardId(1), CardId(2), CardId(3), CardId(1), CardId(2))), Deck(extra = listOf(CardId(1)), side = listOf(CardId(1))),
+            Deck(main = listOf(CardId(0), CardId(-1), CardId(7))), Deck(side = listOf(CardId(5), CardId(5), CardId(5), CardId(5))),
+        )).mapIndexed { i, deck ->
+            ParityCase(
+                "deck ${i + 1}", buildJsonObject {
+                    put("deck", deckJson(deck))
+                    put("names", buildJsonObject { names.forEach { (id, name) -> put(id.toString(), name) } })
+                },
+                buildJsonObject { put("text", DeckText.write(deck) { names[it.value] }) },
             )
         },
     )

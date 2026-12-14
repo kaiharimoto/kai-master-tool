@@ -26,6 +26,7 @@
 pub mod hand;
 pub mod json;
 pub mod kotlin;
+pub mod model;
 pub mod sync;
 pub mod update;
 pub mod ydk;

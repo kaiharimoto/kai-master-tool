@@ -18,7 +18,10 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("kotlin.rs", "kotlin"),
     ("sync/sha256.rs", "hashing"),
     ("update/app_version.rs", "AppVersion"),
+    ("model/card.rs", "CardId"),
     ("ydk/base45.rs", "b45"),
+    ("ydk/deck_exports.rs", "deck_exports"),
+    ("ydk/ydk_codec.rs", "ydk_codec"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -26,6 +29,8 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
+    ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("json.rs", "put", "parse builds every object through it, a key given twice included"),
     ("kotlin.rs", "is_whitespace_char", "trim, trim_start, trim_end and is_blank decide by it"),
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),

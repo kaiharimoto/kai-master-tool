@@ -4,14 +4,18 @@
 //! that case, so a lane whose inputs changed shape fails by name.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use neue_core::hand::{self, HandConstraint, HandQuery};
 use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
 use neue_core::ydk::base45 as b45;
+use neue_core::ydk::deck_exports;
+use neue_core::ydk::ydk_codec;
 use neue_parity::{double_bits, from_hex, to_hex};
 use serde_json::{Value, json};
 
@@ -165,6 +169,64 @@ pub fn kotlinx_json(input: &Value) -> Value {
         Ok(written) => json!({ "ok": { "written": written, "object": read.as_object().is_some() } }),
         Err(_) => json!({ "throws": "JsonEncodingException" }),
     }
+}
+
+fn deck_json(deck: &Deck) -> Value {
+    let ids = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+    json!({ "main": ids(&deck.main), "extra": ids(&deck.extra), "side": ids(&deck.side) })
+}
+
+fn deck_of(value: &Value) -> Deck {
+    let ids = |key: &str| -> Vec<CardId> {
+        let items = field(value, key).as_array().unwrap_or_else(|| panic!("{key:?} is not a list"));
+        items.iter().map(|id| CardId(i32::try_from(id.as_i64().expect("a passcode")).expect("an Int"))).collect()
+    };
+    Deck { main: ids("main"), extra: ids("extra"), side: ids("side") }
+}
+
+/// `ydk`: `YdkCodec.parse` and `YdkCodec.write`.
+pub fn ydk(input: &Value) -> Value {
+    match text(input, "op") {
+        "parse" => {
+            let read = ydk_codec::parse(text(input, "text"));
+            let written = match ydk_codec::write_document(&read.document) {
+                Ok(text) => json!({ "ok": text }),
+                Err(_) => json!({ "throws": "JsonEncodingException" }),
+            };
+            json!({
+                "deck": deck_json(&read.document.deck),
+                "createdBy": read.document.created_by,
+                "isYdkx": read.document.is_ydkx(),
+                "warnings": read.warnings,
+                "written": written,
+            })
+        }
+        "write" => {
+            let maker = field(input, "createdBy").as_str();
+            let written = ydk_codec::write(&deck_of(field(input, "deck")), maker, None).expect("no payload to fail");
+            json!({ "written": written })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `ydke`: `YdkeCodec.encode` and `YdkeCodec.decode`.
+pub fn ydke(input: &Value) -> Value {
+    match text(input, "op") {
+        "encode" => json!({ "code": deck_exports::ydke_encode(&deck_of(field(input, "deck"))) }),
+        "decode" => json!({ "deck": deck_exports::ydke_decode(text(input, "code")).as_ref().map(deck_json) }),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `deck-text`: `DeckText.write` with a made-up table of names.
+pub fn deck_text(input: &Value) -> Value {
+    let names = field(input, "names").as_object().expect("names is an object");
+    let names: HashMap<CardId, String> = names
+        .iter()
+        .map(|(id, name)| (CardId(id.parse().expect("a passcode")), name.as_str().expect("a name").to_string()))
+        .collect();
+    json!({ "text": deck_exports::deck_text(&deck_of(field(input, "deck")), |id| names.get(&id).cloned()) })
 }
 
 /// `base45`: `Base45.encode` and `Base45.decode`.

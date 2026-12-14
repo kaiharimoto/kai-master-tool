@@ -33,9 +33,122 @@ const HAND: &str = "crates/neue-core/src/hand/mod.rs";
 const VERSION: &str = "crates/neue-core/src/update/app_version.rs";
 const SHA256: &str = "crates/neue-core/src/sync/sha256.rs";
 const JSON: &str = "crates/neue-core/src/json.rs";
+const CARD: &str = "crates/neue-core/src/model/card.rs";
+const YDK: &str = "crates/neue-core/src/ydk/ydk_codec.rs";
+const EXPORTS: &str = "crates/neue-core/src/ydk/deck_exports.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: the deck files and codes.
+    Mutant {
+        lane: "ydk",
+        file: CARD,
+        from: "!text.encode_utf16().all(kotlin::is_digit)",
+        to: "!text.bytes().all(|b| b.is_ascii_digit())",
+        what: "a passcode in ASCII digits only",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "        let line = kotlin::trim(raw);",
+        to: "        let line = raw.trim();",
+        what: "lines trimmed by Rust's rules, not the JVM's",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "let text = text.strip_prefix('\\u{feff}').unwrap_or(text);",
+        to: "let text = text;",
+        what: "a byte-order mark read as part of the first line",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "            let marker = words.to_lowercase();",
+        to: "            let marker = words.to_ascii_lowercase();",
+        what: "a marker lowered in ASCII only, which misses the Kelvin sign",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "let author = words.strip_prefix(\"created by\").unwrap_or(words);",
+        to: "let author = marker.strip_prefix(\"created by\").unwrap_or(&marker);",
+        what: "the maker's words lowered with the marker",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "extended = extended_payload(kotlin::trim(&payload), &mut warnings);",
+        to: "extended = extended_payload(&payload, &mut warnings);",
+        what: "an extended payload of only blank lines warned about",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "take_units(line, 60)",
+        to: "line.chars().take(60).collect::<String>()",
+        what: "a skipped line cut at sixty characters, not sixty UTF-16 units",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "(\"!side\\n\", &deck.side)",
+        to: "(\"#side\\n\", &deck.side)",
+        what: "the side deck written #side, not YGOPro's !side",
+    },
+    Mutant {
+        lane: "ydk",
+        file: YDK,
+        from: "created_by.filter(|maker| !kotlin::is_blank(maker))",
+        to: "created_by.filter(|maker| !maker.is_empty())",
+        what: "a maker of only spaces written",
+    },
+    Mutant {
+        lane: "ydke",
+        file: EXPORTS,
+        from: "        let padding = group.iter().rev().take_while(|b| **b == b'=').count();",
+        to: "        let padding = 0;",
+        what: "padding read as a symbol",
+    },
+    Mutant {
+        lane: "ydke",
+        file: EXPORTS,
+        from: concat!(
+            "        if kept.get(take..)?.iter().any(|b| *b != 0) {\n",
+            "            return None;\n",
+            "        }"
+        ),
+        to: concat!("        if kept.get(take..).is_none() {\n", "            return None;\n", "        }"),
+        what: "bits under the padding left unchecked",
+    },
+    Mutant {
+        lane: "ydke",
+        file: EXPORTS,
+        from: "    let body = kotlin::trim(code).strip_prefix(YDKE_PREFIX)?;",
+        to: "    let body = code.strip_prefix(YDKE_PREFIX)?;",
+        what: "a code with spaces round it refused",
+    },
+    Mutant {
+        lane: "ydke",
+        file: EXPORTS,
+        from: "CardId(i32::from_le_bytes([b[0], b[1], b[2], b[3]]))",
+        to: "CardId(i32::from_be_bytes([b[0], b[1], b[2], b[3]]))",
+        what: "passcodes read big-endian",
+    },
+    Mutant {
+        lane: "deck-text",
+        file: EXPORTS,
+        from: concat!("        if !lines.is_empty() {\n", "            lines.push(String::new());\n", "        }"),
+        to: concat!("        if lines.is_empty() {\n", "            lines.push(String::new());\n", "        }"),
+        what: "the blank line between sections put before the first",
+    },
+    Mutant {
+        lane: "deck-text",
+        file: EXPORTS,
+        from: "                None => counts.push((*id, 1)),",
+        to: "                None => counts.insert(0, (*id, 1)),",
+        what: "cards listed last seen first",
+    },
     // R1: Kotlin's number rules and kotlinx's JSON tree.
     Mutant {
         lane: "kotlin-numbers",
