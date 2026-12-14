@@ -23,7 +23,14 @@ import com.kaiharimoto.mastertool.core.remote.CardDto
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.ydk.Base45
+import com.kaiharimoto.mastertool.core.ydk.DeckCodes
+import com.kaiharimoto.mastertool.core.ydk.DeckQr
+import com.kaiharimoto.mastertool.core.ydk.DeckQrGrid
+import com.kaiharimoto.mastertool.core.ydk.DeckQrParts
+import com.kaiharimoto.mastertool.core.ydk.DeckRead
 import com.kaiharimoto.mastertool.core.ydk.DeckText
+import com.kaiharimoto.mastertool.core.ydk.JvmZlib
+import com.kaiharimoto.mastertool.core.ydk.Zlib
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
@@ -54,7 +61,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -851,6 +858,129 @@ internal object ParityLanes {
                     put("inMarks", buildJsonArray { SidingMarks.of(sideDeck.side, plan.into, plan.inCopies).forEach { add(it) } })
                     put("canOut", buildJsonArray { listOf(1, 2, 40, 99).forEach { add(SidingMath.canOut(sideDeck, plan, CardId(it))) } })
                     put("canIn", buildJsonArray { listOf(9, 4, 40, 98).forEach { add(SidingMath.canIn(sideDeck, plan, CardId(it))) } })
+                }))
+            }
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // DeckQr, DeckQrParts, DeckQrGrid and DeckCodes (core/ydk/DeckQr.kt, DeckExports.kt): the whole deck as QR codes.
+    // Writing is held with a zlib that stores the bytes as they are, so every character of every part is the same
+    // on both sides; reading is held on codes the JDK's own zlib wrote too, which Android's does not match byte for byte.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private object Stored : Zlib {
+        override fun deflate(bytes: ByteArray): ByteArray = bytes.copyOf()
+        override fun inflate(bytes: ByteArray, limit: Int): ByteArray? = if (bytes.size > limit) null else bytes.copyOf()
+    }
+
+    private val qrPayload = lenient.parseToJsonElement(
+        "{\"groups\":{\"defs\":[{\"id\":\"g1\",\"name\":\"Starters\",\"color\":3,\"order\":0},{\"id\":\"g2\",\"name\":\"Traps\",\"color\":1,\"order\":1}],\"cards\":{\"1\":\"g1\",\"2\":\"g2\"},\"goals\":[{\"id\":\"q\",\"name\":\"Open\",\"hand\":5,\"asks\":{\"g1\":\"AT_LEAST_1\"}}]}," +
+            "\"groupSets\":{\"active\":\"s1\",\"sets\":[{\"id\":\"s1\",\"name\":\"Roles\"},{\"id\":\"s2\",\"name\":\"Combo\",\"defs\":[],\"cards\":{}}]},\"sidingPatterns\":{\"x\":{\"out\":[1]}},\"notes\":\"some notes\",\"version\":2}",
+    ) as JsonObject
+
+    private val qrDecks = listOf(
+        Deck(main = listOf(1, 1, 2).map(::CardId)),
+        Deck(main = List(40) { CardId(10_000_000 + it * 7) }, extra = List(15) { CardId(20_000_000 + it) }, side = List(15) { CardId(30_000_000 + it * 3) }),
+    )
+
+    private class QrWrite(val name: String, val deck: Int, val extended: Boolean, val covers: List<Int>, val max: Int, val single: Int, val part: Int)
+
+    private val qrWrites = listOf(
+        QrWrite("Small", 0, false, emptyList(), DeckQr.MAX_PARTS, DeckQr.SINGLE_CHARS, DeckQr.PART_CHARS),
+        QrWrite("Small grouped", 0, true, listOf(1, 2, -3, 0), DeckQr.MAX_PARTS, DeckQr.SINGLE_CHARS, DeckQr.PART_CHARS),
+        QrWrite("Two\nlines\r", 0, false, listOf(5), DeckQr.MAX_PARTS, DeckQr.SINGLE_CHARS, DeckQr.PART_CHARS),
+        QrWrite("Full", 1, true, listOf(10_000_000), DeckQr.MAX_PARTS, DeckQr.SINGLE_CHARS, DeckQr.PART_CHARS),
+        QrWrite("Split", 1, true, emptyList(), 24, 400, 300), QrWrite("Shed", 1, true, emptyList(), 9, 400, 300),
+        QrWrite("Shed more", 1, true, emptyList(), 7, 400, 300), QrWrite("Groups only", 1, true, emptyList(), 8, 400, 300),
+        QrWrite("Too much", 1, true, emptyList(), 1, 100, 50), QrWrite("Shed 5", 1, true, emptyList(), 5, 400, 300), QrWrite("Shed 4", 1, true, emptyList(), 4, 400, 300), QrWrite("Shed 3", 1, true, emptyList(), 3, 400, 300), QrWrite("Shed 2", 1, true, emptyList(), 2, 400, 300), QrWrite("Exactly one", 0, false, emptyList(), 24, 0, 30),
+    )
+
+    private fun readJson(read: DeckRead?) = read?.let { r ->
+        buildJsonObject {
+            put("deck", deckJson(r.parsed.document.deck)); put("createdBy", r.parsed.document.createdBy?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("warnings", buildJsonArray { r.parsed.warnings.forEach { add(it) } })
+            put("extended", ParityJson.outcome { r.parsed.document.extended?.let { JsonPrimitive(lenient.encodeToString(JsonElement.serializer(), it)) } ?: JsonNull })
+            put("name", r.name?.let { JsonPrimitive(it) } ?: JsonNull); put("covers", buildJsonArray { r.covers.forEach { add(it) } })
+        }
+    } ?: JsonNull
+
+    private fun deckQr(): ParityLane = ParityLane(
+        "deck-qr", "com.kaiharimoto.mastertool.core.ydk: DeckQr, DeckQrParts, DeckQrGrid, DeckCodes",
+        buildList {
+            val written = mutableListOf<List<String>>()
+            qrWrites.forEachIndexed { i, w ->
+                val doc = YdkDocument(qrDecks[w.deck], extended = if (w.extended) qrPayload else null)
+                val code = DeckQr.write(w.name, doc, w.covers, Stored, w.max, w.single, w.part)
+                code?.let { written += it.parts }
+                add(ParityCase("write ${i + 1}", buildJsonObject {
+                    put("op", "write"); put("name", w.name); put("deck", deckJson(doc.deck)); put("extended", if (w.extended) JsonPrimitive(lenient.encodeToString(JsonElement.serializer(), qrPayload)) else JsonNull)
+                    put("covers", buildJsonArray { w.covers.forEach { add(it) } }); put("maxParts", w.max); put("singleChars", w.single); put("partChars", w.part)
+                }, code?.let { c ->
+                    buildJsonObject {
+                        put("parts", buildJsonArray { c.parts.forEach { add(it) } })
+                        put("carries", buildJsonArray { c.carries.forEach { add(it) } }); put("leftOut", buildJsonArray { c.leftOut.forEach { add(it) } })
+                    }
+                } ?: JsonNull))
+            }
+            // Codes the JDK's zlib wrote, at its best compression.
+            val jdk = qrWrites.take(4).mapNotNull { w ->
+                DeckQr.write(w.name, YdkDocument(qrDecks[w.deck], extended = if (w.extended) qrPayload else null), w.covers, JvmZlib)?.parts?.singleOrNull()
+            }
+            val texts = jdk.map { "jdk" to it } + written.filter { it.size == 1 }.map { "stored" to it.single() } + listOf(
+                "stored" to "  " + written[0][0], "stored" to "x " + written[0][0], "stored" to written[0][0] + "\r\n", "stored" to written[0][0] + " ",
+                "stored" to "NMT1:", "stored" to "NMT1:not base45", "jdk" to "NMT1:" + Base45.encode("not zlib".encodeToByteArray()), "stored" to "nmt1:" + written[0][0].removePrefix("NMT1:"),
+                "stored" to "\n" + written[0][0], "stored" to "\u00a0" + written[0][0],
+            )
+            texts.forEachIndexed { i, (zlib, text) ->
+                val z = if (zlib == "jdk") JvmZlib else Stored
+                add(ParityCase("read ${i + 1}", buildJsonObject { put("op", "read"); put("zlib", zlib); put("text", text) }, buildJsonObject {
+                    put("read", readJson(DeckQr.read(text, z)))
+                    put("codes", readJson(DeckCodes.read(text, z)))
+                }))
+            }
+            val other = listOf(
+                "ydke://AQAAAAEAAAA=!!!", "https://example.invalid/deck?code=ydke://AQAAAA==!AgAAAA==!AwAAAA==!&x=1", "ydke://!!!", "#main\n1\n2\n", "1\n2\n3\n", "!side\n5\n",
+                "#MAIN\n1\n", "text with #main inside\n1\n", "ydke://AQAAAA==!!", "ydke://AQAAAA==!AgAAAA==!AwAAAA==", "", "#main\n",
+            )
+            other.forEachIndexed { i, text ->
+                add(ParityCase("codes ${i + 1}", buildJsonObject { put("op", "codes"); put("text", text) }, buildJsonObject { put("codes", readJson(DeckCodes.read(text, Stored))) }))
+            }
+            // Parts offered as a camera meets them.
+            val split = written.filter { it.size > 1 }
+            val orders = listOf(listOf(0, 1, 2, 3), listOf(3, 2, 1, 0), listOf(0, 0, 1, 1, 2, 3), listOf(1, -1, 0, 2, 3), listOf(0, 1, -2, 2, 3, 0, 1, 2, 3))
+            val tampered = split[0][1].dropLast(1) + (if (split[0][1].last() == 'A') "B" else "A")
+            orders.forEachIndexed { i, order ->
+                val offers = order.map { at -> when (at) { -1 -> split[1][0]; -2 -> tampered; else -> split[0].getOrElse(at) { split[0].last() } } }
+                val parts = DeckQrParts()
+                add(ParityCase("parts ${i + 1}", buildJsonObject { put("op", "parts"); put("offers", buildJsonArray { offers.forEach { add(it) } }) }, buildJsonObject {
+                    put("answers", buildJsonArray {
+                        offers.forEach { text ->
+                            when (val a = parts.offer(text)) {
+                                is DeckQrParts.Offer.Whole -> add(buildJsonObject { put("whole", a.text) })
+                                is DeckQrParts.Offer.Part -> add(buildJsonObject { put("have", a.have); put("of", a.of); put("new", a.new) })
+                            }
+                        }
+                    })
+                }))
+            }
+            listOf("NMT1P:x", "NMT1P:0/2/AB:x", "NMT1P:3/2/AB:x", "NMT1P:1/2/ab:x", "NMT1P:1/1/ZZ:x", "  NMT1P:1/2/AB:x\n", "NMT1P:1/2/AB:", "NMT1P:1234/2/AB:x", "not a part").forEachIndexed { i, text ->
+                add(ParityCase("part ${i + 1}", buildJsonObject { put("op", "parts"); put("offers", buildJsonArray { add(text) }) }, buildJsonObject {
+                    put("answers", buildJsonArray {
+                        when (val a = DeckQrParts().offer(text)) {
+                            is DeckQrParts.Offer.Whole -> add(buildJsonObject { put("whole", a.text) })
+                            is DeckQrParts.Offer.Part -> add(buildJsonObject { put("have", a.have); put("of", a.of); put("new", a.new) })
+                        }
+                    })
+                }))
+            }
+            listOf("", "A", "ABC", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:", "\u00e9\u1f600").forEachIndexed { i, payload ->
+                add(ParityCase("tag ${i + 1}", buildJsonObject { put("op", "tag"); put("payload", payload) }, buildJsonObject { put("tag", DeckQr.tag(payload)) }))
+            }
+            listOf(listOf(1, 300, 200, 0, 0), listOf(4, 800, 600, 8, 20), listOf(7, 1000, 300, 4, 12), listOf(24, 1920, 1080, 16, 18), listOf(0, 100, 100, 0, 0), listOf(3, 10, 400, 50, 0)).forEachIndexed { i, (count, w, h, gap, label) ->
+                val cols = DeckQrGrid.columns(count, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat())
+                add(ParityCase("grid ${i + 1}", buildJsonObject { put("op", "grid"); put("count", count); put("width", w); put("height", h); put("gap", gap); put("label", label) }, buildJsonObject {
+                    put("columns", cols); put("side", java.lang.Integer.toHexString(DeckQrGrid.side(count, cols, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat()).toRawBits()))
                 }))
             }
         },

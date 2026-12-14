@@ -1,5 +1,7 @@
 //! `core/ydk/DeckExports.kt`: the deck as a `ydke://` code and as a list a person reads.
 
+use super::deck_qr::{self, DeckRead, Zlib};
+use super::ydk_codec::{self, YdkDocument, YdkParseResult};
 use crate::kotlin;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
@@ -114,4 +116,60 @@ pub fn deck_text(deck: &Deck, name: impl Fn(CardId) -> Option<String>) -> String
         }
     }
     lines.join("\n")
+}
+
+/// The first `ydke://` code in `text`: the prefix, two runs of Base64 each ending `!`, a third, and maybe a `!`.
+fn find_ydke(text: &str) -> Option<&str> {
+    let base64 =
+        |s: &str| s.bytes().take_while(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')).count();
+    let mut from = 0;
+    while let Some(found) = text.get(from..)?.find(YDKE_PREFIX) {
+        let start = from + found;
+        let mut at = start + YDKE_PREFIX.len();
+        let mut ok = true;
+        for _ in 0..2 {
+            at += base64(text.get(at..)?);
+            if text.as_bytes().get(at) == Some(&b'!') {
+                at += 1;
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        if ok {
+            at += base64(text.get(at..)?);
+            if text.as_bytes().get(at) == Some(&b'!') {
+                at += 1;
+            }
+            return text.get(start..at);
+        }
+        from = start + 1;
+    }
+    None
+}
+
+/// A deck file's section markers: a bare number is not a deck, a `#main` over it is.
+const MARKERS: [&str; 6] = ["#main", "#extra", "!side", "#side", "!main", "!extra"];
+
+/// `DeckCodes.read`: a deck in text that did not come from a file: Neue's own code, a `ydke://` code anywhere in
+/// it, or the lines of a `.ydk`. None when there is no deck in it, or no card.
+#[must_use]
+pub fn read_codes(text: &str, zlib: &dyn Zlib) -> Option<DeckRead> {
+    let read = deck_qr::read(text, zlib).or_else(|| {
+        if let Some(found) = find_ydke(text) {
+            ydke_decode(found).map(|deck| DeckRead {
+                parsed: YdkParseResult {
+                    document: YdkDocument { deck, ..YdkDocument::default() },
+                    warnings: Vec::new(),
+                },
+                ..DeckRead::default()
+            })
+        } else if kotlin::lines(text).iter().any(|line| MARKERS.contains(&kotlin::trim(line).to_lowercase().as_str())) {
+            Some(DeckRead { parsed: ydk_codec::parse(text), ..DeckRead::default() })
+        } else {
+            None
+        }
+    })?;
+    let deck = &read.parsed.document.deck;
+    (deck.main.len() + deck.extra.len() + deck.side.len() > 0).then_some(read)
 }

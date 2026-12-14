@@ -23,6 +23,8 @@ neue-lanes = { path = "crates/neue-lanes" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
 neue-specimen = { path = "crates/neue-specimen" }
+# zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
+miniz_oxide = "0.8"
 # Reads the specimen's pictures (crates/neue-specimen). Pure Rust, no system library.
 png = "0.18"
 serde = { version = "1", features = ["derive"] }

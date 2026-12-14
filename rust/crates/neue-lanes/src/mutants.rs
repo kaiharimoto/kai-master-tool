@@ -43,9 +43,74 @@ const IDENTITY: &str = "crates/neue-core/src/model/card_identity.rs";
 const LEGALITY: &str = "crates/neue-core/src/deck/legality.rs";
 const WEB: &str = "crates/neue-core/src/web/web_codec.rs";
 const SIDING: &str = "crates/neue-core/src/siding/deck_siding.rs";
+const QR: &str = "crates/neue-core/src/ydk/deck_qr.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: the deck's QR codes.
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "    for unit in payload.encode_utf16() {\n        h ^= u32::from(unit);",
+        to: "    for unit in payload.bytes() {\n        h ^= u32::from(unit);",
+        what: "the tag hashed over UTF-8 bytes, not UTF-16 units",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "        digits.push(char::from_digit(n % 36, 36).unwrap_or('0').to_ascii_uppercase());",
+        to: "        digits.push(char::from_digit(n % 36, 36).unwrap_or('0'));",
+        what: "the tag in lower case",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "    if !kotlin::is_blank(text.get(..start)?) {\n        return None;\n    }",
+        to: "",
+        what: "a code read after words before it",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "    let payload = text.get(start + PREFIX.len()..)?.trim_end_matches(['\\n', '\\r']);",
+        to: "    let payload = text.get(start + PREFIX.len()..)?.trim_end();",
+        what: "a code's trailing space trimmed, though a space is a Base45 digit",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "let shared: Vec<String> = covers.iter().filter(|c| **c > 0).map(ToString::to_string).collect();",
+        to: "let shared: Vec<String> = covers.iter().filter(|c| **c != 0).map(ToString::to_string).collect();",
+        what: "an own picture's cover sent in the code",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "        if c.is_ascii_lowercase() && chars.get(i + 1).is_some_and(char::is_ascii_uppercase) {",
+        to: "        if c.is_ascii_lowercase() && chars.get(i + 1).is_some_and(char::is_ascii_lowercase) {",
+        what: "a key's words not parted at its capitals",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: QR,
+        from: "        if self.tag.as_deref() != Some(part_tag) || count != self.of {",
+        to: "        if self.tag.is_none() {",
+        what: "a part of another deck added to the one being collected",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: EXPORTS,
+        from: "            if text.as_bytes().get(at) == Some(&b'!') {\n                at += 1;\n            }\n            return text.get(start..at);",
+        to: "            if text.as_bytes().get(at) != Some(&b'!') {\n                break;\n            }\n            return text.get(start..at + 1);",
+        what: "a ydke code without its last ! not found",
+    },
+    Mutant {
+        lane: "deck-qr",
+        file: EXPORTS,
+        from: "MARKERS.contains(&kotlin::trim(line).to_lowercase().as_str())",
+        to: "MARKERS.contains(&kotlin::trim(line))",
+        what: "a section marker in capitals not taken as a deck",
+    },
     // R1: siding plans.
     Mutant {
         lane: "siding",

@@ -22,6 +22,7 @@ use neue_core::update::AppVersion;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
 use neue_core::ydk::base45 as b45;
 use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_qr::{self, DeckQrParts, DeckRead, Miniz, Offer, Zlib};
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 use neue_parity::{double_bits, from_hex, to_hex};
 use serde_json::{Value, json};
@@ -533,6 +534,93 @@ pub fn siding(input: &Value) -> Value {
                 "canOut": ([1, 2, 40, 99].map(|c| deck_siding::can_out(&deck, &plan, CardId(c)))),
                 "canIn": ([9, 4, 40, 98].map(|c| deck_siding::can_in(&deck, &plan, CardId(c)))),
             })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// A zlib that stores the bytes as they are: the lane's writes are held to every character with it.
+struct Stored;
+
+impl Zlib for Stored {
+    fn deflate(&self, bytes: &[u8]) -> Vec<u8> {
+        bytes.to_vec()
+    }
+
+    fn inflate(&self, bytes: &[u8], limit: usize) -> Option<Vec<u8>> {
+        (bytes.len() <= limit).then(|| bytes.to_vec())
+    }
+}
+
+fn read_json(read: Option<&DeckRead>) -> Value {
+    let Some(r) = read else { return Value::Null };
+    let extended = match &r.parsed.document.extended {
+        None => json!({ "ok": null }),
+        Some(object) => match json::write(&json::Element::Object(object.clone())) {
+            Ok(text) => json!({ "ok": text }),
+            Err(_) => json!({ "throws": "JsonEncodingException" }),
+        },
+    };
+    json!({
+        "deck": deck_json(&r.parsed.document.deck), "createdBy": r.parsed.document.created_by,
+        "warnings": r.parsed.warnings, "extended": extended, "name": r.name, "covers": r.covers,
+    })
+}
+
+fn offer_json(offer: Offer) -> Value {
+    match offer {
+        Offer::Whole(text) => json!({ "whole": text }),
+        Offer::Part { have, of, new } => json!({ "have": have, "of": of, "new": new }),
+    }
+}
+
+/// `deck-qr`: `DeckQr`, `DeckQrParts`, `DeckQrGrid` and `DeckCodes`.
+pub fn deck_qr(input: &Value) -> Value {
+    let zlib: &dyn Zlib = if input.get("zlib").and_then(Value::as_str) == Some("jdk") { &Miniz } else { &Stored };
+    match text(input, "op") {
+        "write" => {
+            let extended = field(input, "extended").as_str().map(|text| match json::parse(text) {
+                Ok(json::Element::Object(object)) => object,
+                _ => panic!("the payload is an object"),
+            });
+            let document = YdkDocument { deck: deck_of(field(input, "deck")), created_by: None, extended };
+            let covers: Vec<i32> = field(input, "covers")
+                .as_array()
+                .expect("covers")
+                .iter()
+                .map(|c| i32::try_from(c.as_i64().expect("a cover")).expect("an Int"))
+                .collect();
+            let count = |key: &str| usize::try_from(int(input, key)).expect("a count");
+            let limits = (count("maxParts"), count("singleChars"), count("partChars"));
+            // The app asks with the defaults; the lane's other cases say their own.
+            let limits = (limits != (deck_qr::MAX_PARTS, deck_qr::SINGLE_CHARS, deck_qr::PART_CHARS)).then_some(limits);
+            match deck_qr::write(text(input, "name"), &document, &covers, &Stored, limits)
+                .expect("the lane's payloads write")
+            {
+                None => Value::Null,
+                Some(code) => json!({ "parts": code.parts, "carries": code.carries, "leftOut": code.left_out }),
+            }
+        }
+        "read" => {
+            let text = text(input, "text");
+            json!({
+                "read": read_json(deck_qr::read(text, zlib).as_ref()),
+                "codes": read_json(deck_exports::read_codes(text, zlib).as_ref()),
+            })
+        }
+        "codes" => json!({ "codes": read_json(deck_exports::read_codes(text(input, "text"), &Stored).as_ref()) }),
+        "parts" => {
+            let mut parts = DeckQrParts::default();
+            let offers = texts(input, "offers");
+            json!({ "answers": offers.into_iter().map(|t| offer_json(parts.offer(t))).collect::<Vec<_>>() })
+        }
+        "tag" => json!({ "tag": deck_qr::tag(text(input, "payload")) }),
+        "grid" => {
+            let float = |key: &str| f32::from(i16::try_from(int(input, key)).expect("small"));
+            let size = (float("width"), float("height"));
+            let count = int(input, "count");
+            let cols = deck_qr::grid_columns(count, size, float("gap"), float("label"));
+            json!({ "columns": cols, "side": format!("{:x}", deck_qr::grid_side(count, cols, size, float("gap"), float("label")).to_bits()) })
         }
         other => panic!("no op {other:?}"),
     }

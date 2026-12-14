@@ -32,6 +32,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("web/web_codec.rs", "web_codec"),
     ("ydk/base45.rs", "b45"),
     ("ydk/deck_exports.rs", "deck_exports"),
+    ("ydk/deck_qr.rs", "deck_qr"),
     ("ydk/ydk_codec.rs", "ydk_codec"),
 ];
 
@@ -68,6 +69,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("siding/deck_siding.rs", "in_of", "can_in and stale count through it"),
     ("siding/deck_siding.rs", "remapped", "remap rewrites every link through it"),
     ("siding/deck_siding.rs", "ordinals", "marks places each copy through it"),
+    ("ydk/deck_qr.rs", "PREFIX", "write and read put and find a code's start by it"),
+    ("ydk/deck_qr.rs", "PART_PREFIX", "write and offer write and read a part's header by it"),
     ("json.rs", "put", "parse builds every object through it, a key given twice included"),
     ("kotlin.rs", "is_whitespace_char", "trim, trim_start, trim_end and is_blank decide by it"),
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),

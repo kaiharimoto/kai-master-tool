@@ -2,4 +2,5 @@
 
 pub mod base45;
 pub mod deck_exports;
+pub mod deck_qr;
 pub mod ydk_codec;
