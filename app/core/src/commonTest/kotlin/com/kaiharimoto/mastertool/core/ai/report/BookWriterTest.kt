@@ -27,6 +27,25 @@ class BookWriterTest {
 
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
 
+    @Test fun methodologyIsPublicAndOnlyTheAuthorCanChangeIt() {
+        val text = "Tested in December.\n\nhttps://example.org/data"
+        val draft = GuideBook("A", methodology = text, writingStyle = "Private style")
+        val saved = assertNotNull(GuideBook.read(GuideBook.write(draft)))
+        val request = obj("""{"action":"set_front","methodology":"An invented endorsement"}""")
+        val refused = ReaderGuideTool.run(saved, request, ctx)
+        assertFalse(refused.ok)
+        assertEquals(draft, refused.book)
+        val front = BookWriter.setFront(saved, obj("""{"title":"B","reset_home":true}"""), ctx)
+        assertTrue(front.ok, front.message)
+        val planned = BookWriter.setOutline(front.book, listOf(obj("""{"title":"Lines"}"""))).book
+        val chapter = obj("""{"title":"Lines","sections":[{"title":"Section","blocks":[{"type":"text","text":"Draw a card."}]}]}""")
+        val updated = BookWriter.writeChapter(planned, chapter, ctx)
+        assertTrue(updated.ok, updated.message)
+        val shared = GuideBook.forExport(updated.book)
+        assertEquals(text, shared.methodology)
+        assertEquals("", shared.writingStyle)
+    }
+
     @Test fun readerAppearanceIsLocalToItsBookAndSurvivesOtherEdits() {
         val first = GuideBook("A")
         val light = BookWriter.setFront(first, obj("""{"reader_theme":"light"}"""), ctx).book

@@ -3,6 +3,8 @@ package com.kaiharimoto.mastertool.core.sync
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.ReviewRecord
+import com.kaiharimoto.mastertool.core.ai.report.book.ReviewStatus
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -122,6 +124,80 @@ class GuideSyncTest {
         assertTrue(both.recover)
         val grade = assertNotNull(BookNotes.read(both.bytes.decodeToString()).of("a"))
         assertTrue(2 in grade.got && 2 !in grade.missed)
+    }
+
+    @Test
+    fun separateReviewEditsAndMarksMergeByKeyEvenOnFirstSync() {
+        val row = ReviewRecord("v1", ReviewStatus.AUTHOR)
+        val base = BookNotes(reviewScope = "TCG", reviews = mapOf("a" to row))
+        val mine = base.note("block", "keep this", 7).copy(reviews = mapOf("a" to row.copy(status = ReviewStatus.CORRECTED)))
+        val theirs = base.copy(reviews = base.reviews + ("b" to row))
+        for (original in listOf(null, BookNotes.write(base))) {
+            val right = if (original == null) theirs.copy(reviews = mapOf("b" to row)) else theirs
+            val result = merge(original, BookNotes.write(mine), BookNotes.write(right), ConflictRule.GUIDE_NOTES)
+            assertFalse(result.recover)
+            assertEquals(mine.copy(reviews = mine.reviews + ("b" to row)), BookNotes.read(result.bytes.decodeToString()))
+        }
+    }
+
+    @Test
+    fun legacyWriterWithoutReviewFieldsCannotEraseAnExistingLedgerDuringMerge() {
+        val original = BookNotes(reviewScope = "TCG", reviews = mapOf("a" to ReviewRecord("v1", ReviewStatus.AUTHOR)))
+        val legacy = """{"version":1,"marks":[{"block":"b","note":"from legacy"}]}"""
+        val current = original.highlight("a", true, 9)
+        val result = merge(BookNotes.write(original), legacy, BookNotes.write(current), ConflictRule.GUIDE_NOTES)
+        assertFalse(result.recover)
+        val notes = BookNotes.read(result.bytes.decodeToString())
+        assertEquals(original.reviews, notes.reviews)
+        assertEquals(original.reviewScope, notes.reviewScope)
+        assertEquals("from legacy", notes.of("b")?.note)
+        assertTrue(notes.of("a")!!.highlight)
+    }
+
+    @Test
+    fun differentScopesAndFirstSyncReviewCollisionsRequireNewDecisions() {
+        val row = ReviewRecord("v1", ReviewStatus.VERIFIED)
+        val mine = BookNotes(reviewScope = "TCG", reviews = mapOf("a" to row))
+        for (theirs in listOf(mine.copy(reviewScope = "OCG"), mine.copy(reviews = mapOf("a" to row.copy(evidence = "other"))))) {
+            val result = merge(null, BookNotes.write(mine), BookNotes.write(theirs), ConflictRule.GUIDE_NOTES)
+            assertTrue(result.recover)
+            val reopened = BookNotes.read(result.bytes.decodeToString())
+            assertTrue(reopened.reviews.isEmpty())
+            assertEquals(if (mine.reviewScope == theirs.reviewScope) "TCG" else "", reopened.reviewScope)
+        }
+    }
+
+    @Test
+    fun clearingAReviewNeverResurrectsItOnAConcurrentEdit() {
+        val row = ReviewRecord("v1", ReviewStatus.AUTHOR)
+        val original = BookNotes(reviews = mapOf("a" to row))
+        val cleared = BookNotes.write(original.copy(reviews = emptyMap()))
+        val other = original.note("block", "survives", 5)
+        for (change in listOf(false, true)) {
+            val latest = if (change) other.copy(reviews = mapOf("a" to row.copy(status = ReviewStatus.VERIFIED))) else other
+            val result = merge(BookNotes.write(original), cleared, BookNotes.write(latest), ConflictRule.GUIDE_NOTES)
+            assertEquals(change, result.recover)
+            assertEquals(other.copy(reviews = emptyMap()), BookNotes.read(result.bytes.decodeToString()))
+        }
+    }
+
+    @Test
+    fun concurrentReviewerAndDecisionChangesReopenOnlyThatUnitAndKeepBothOriginals() = runTest {
+        val row = ReviewRecord("v1", ReviewStatus.EXTERNAL, reviewer = "author")
+        val original = BookNotes(reviewScope = "TCG", reviews = mapOf("a" to row, "b" to row))
+        desk.local.put(notes, BookNotes.write(original))
+        shared()
+        val mine = BookNotes.write(original.copy(reviews = original.reviews + ("a" to row.copy(status = ReviewStatus.VERIFIED))))
+        val theirs = BookNotes.write(original.copy(reviews = original.reviews + ("a" to row.copy(independent = "judge"))))
+        desk.local.put(notes, mine)
+        phone.local.put(notes, theirs)
+        phone.sync()
+        val report = desk.sync()
+        assertEquals(setOf(mine, theirs), report.recoveries.map { desk.local.text(it) }.toSet())
+        assertEquals(original.copy(reviews = mapOf("b" to row)), BookNotes.read(desk.local.text(notes)))
+        phone.sync()
+        assertEquals(desk.local.text(notes), phone.local.text(notes))
+        assertTrue(desk.sync().nothing && phone.sync().nothing)
     }
 
     @Test

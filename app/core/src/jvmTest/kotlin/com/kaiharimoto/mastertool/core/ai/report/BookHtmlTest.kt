@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.ReviewRecord
+import com.kaiharimoto.mastertool.core.ai.report.book.ReviewStatus
 import com.kaiharimoto.mastertool.core.ai.report.book.SvgInk
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -62,6 +64,23 @@ class BookHtmlTest {
         val starred = GuideBook("Bullets", chapters = listOf(GuideBook.Chapter(title = "One", sections = listOf(GuideBook.Section(title = "A", blocks = listOf(Block.Text("● Once per turn")))))))
         val html = BookHtml.render(starred.withIds(), raw, faces, { null }, fallback = GuideTestType.fallback)
         assertEquals(2, Regex("@font-face\\{font-family:BookFallback").findAll(html).count())
+    }
+
+    @Test
+    fun methodologyIsLinkedInEveryLayoutEvenWithoutSources() {
+        val sample = GuideBook("Guide", chapters = book.chapters.take(1), writingStyle = "Private instructions")
+        val empty = BookHtml.render(sample, raw, faces, { null })
+        assertTrue("guide-methodology" !in empty)
+        val record = ReviewRecord("r", ReviewStatus.TESTING, evidence = "Private evidence")
+        val notes = BookNotes(reviews = mapOf("methodology" to record), reviewScope = "Private scope")
+        val html = BookHtml.render(sample.copy(methodology = "How <we> tested"), raw, faces, { null }, notes = notes)
+        for (prefix in listOf("", BookHtml.DESK_ID, BookHtml.WIDE_ID)) {
+            val id = prefix + "guide-methodology"
+            assertTrue("""href="#$id"""" in html, id)
+            assertEquals(1, Regex("id=\"$id\"").findAll(html).count())
+        }
+        assertTrue("How &lt;we&gt; tested" in html && "Private instructions" !in html)
+        assertTrue("Private evidence" !in html && "Private scope" !in html)
     }
 
     @Test

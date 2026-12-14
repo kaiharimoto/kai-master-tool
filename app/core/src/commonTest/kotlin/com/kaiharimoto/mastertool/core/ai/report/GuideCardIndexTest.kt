@@ -26,6 +26,13 @@ class GuideCardIndexTest {
     )
     private val index = GuideCardIndex.build(GuideBook.forExport(sample)) { if (it == name) 41 else null }
 
+    @Test fun methodologyIsPlainTextAndRegistersNoCards() {
+        val book = GuideBook.forExport(sample.copy(methodology = "Checked [[Moon]] and [[Star]] with a reviewer."))
+        val publicIndex = GuideCardIndex.build(book) { if (it == "Moon") 42 else null }
+        assertNull(publicIndex.id("Moon"))
+        assertTrue(publicIndex.mentions.none { it.cardId == 42 })
+    }
+
     @Test fun longestKnownNamesWinAndUnrelatedWordsStayPlain() {
         val words = "Star, Big Star’s Light, FLASH, Flashing, starlight, Star's Light, SL. Constellations!"
         val matches = index.matches(words)

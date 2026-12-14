@@ -62,6 +62,8 @@ data class GuideBook(
     val writingStyle: String = "",
     /** Reader paper for this guide only. An empty value inherits the app's selected appearance. */
     val readerTheme: String = "",
+    /** Public plain text entered by the author. A blank value omits the disclosure and its navigation. */
+    val methodology: String = "",
 ) {
     /**
      * A chapter; planned (its outline set, nothing written yet) while it has no sections. [deckPrint] and [notesHash] are

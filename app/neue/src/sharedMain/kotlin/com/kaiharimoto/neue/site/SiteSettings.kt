@@ -120,6 +120,9 @@ fun SitePublishDialog(site: SitePublisher) {
     val deckId = site.asking ?: return
     val state = site.state
     val book by produceState<GuideBook?>(null, deckId) { value = site.book(deckId) }
+    val review by produceState<String?>(null, deckId, book) {
+        value = book?.let { runCatching { site.reviewSummary(deckId, it) }.getOrDefault("Review status unavailable.") }
+    }
     // What is in the repository that the app did not write, named before the person says yes (the coordinator's condition 3).
     LaunchedEffect(deckId) { site.checkForeign() }
     val close = { site.asking = null }
@@ -153,9 +156,11 @@ fun SitePublishDialog(site: SitePublisher) {
             }
             site.foreign?.let { SitePublish.replacing(it) }?.takeIf { it.isNotEmpty() }?.let { Words(it, medium = true) }
             site.foreignProblem?.let { Words(it, quiet = true) }
+            review?.let { Words(it, medium = true) }
+            if (!book?.methodology.isNullOrBlank()) Words("Includes the public Methodology text.", quiet = true)
             Column {
-                Words("What goes: every chapter as the reader shows it, and every card in the artwork you chose. One page, fonts and pictures inside it.", quiet = true)
-                Words("What stays here: your notes and highlights, and Heavy Swarm's chapters.", quiet = true)
+                Words("The published page includes the finished chapters, artwork, fonts and pictures.", quiet = true)
+                Words("Notes, highlights, private review records and Heavy Swarm's chapters stay out of the public guide.", quiet = true)
                 Words("Anyone with the address can read it. Where the guide quotes a course someone sells, check they are happy for it to be public.", quiet = true)
             }
         }

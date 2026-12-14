@@ -30,6 +30,7 @@ class GuideHomePageTest {
 
     @Test fun customDesignUsesThisBookAndItsLiveDeck() = runBlocking {
         val page = GuideHomePage.render(book, fonts, List(43) { "A" })
+        assertFalse("guide-methodology" in page)
         assertTrue("&lt;One&gt; __TITLE__" in page)
         assertTrue("""id="tag-value" >43</p>""" in page)
         assertTrue("#chapter-1" in page && "#d-now" in page && "Private outline" !in page)
@@ -45,6 +46,19 @@ class GuideHomePageTest {
         val html = studio.fullPage(studio.script("function start(){}"))
         assertTrue("Settings" in html && "<h1>Settings</h1>" !in html)
         assertTrue("sandbox=\"allow-scripts\"" in html)
+    }
+
+    @Test fun customContentsLinksToThePublicDisclosureOutsideTheChapterList() = runBlocking {
+        val draft = book.copy(methodology = "Our review <script>alert(1)</script>", writingStyle = "Private instructions")
+        val record = ReviewRecord("r", ReviewStatus.TESTING, reviewer = "Private reviewer")
+        val notes = BookNotes(reviews = mapOf("methodology" to record), reviewScope = "Private scope")
+        val page = GuideHomePage.render(draft, fonts, null, notes = notes)
+        val cover = page.substringAfter("""id="cover-contents"""").substringBefore("</nav>")
+        assertTrue("""href="#guide-methodology"""" in cover.substringAfter("</ol>"))
+        assertEquals(1, Regex("id=\"guide-methodology\"").findAll(page).count())
+        assertTrue("Our review &lt;script&gt;alert(1)&lt;/script&gt;" in page)
+        assertFalse("Private instructions" in page || "Private reviewer" in page || "Private scope" in page)
+        assertFalse("<script>alert(1)</script>" in page)
     }
 
     @Test fun noArtCarriesNoTexturesAndImportsAreCheckedAgain() = runBlocking {

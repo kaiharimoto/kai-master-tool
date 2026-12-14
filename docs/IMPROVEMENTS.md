@@ -672,6 +672,15 @@ word on why, never deleted.
 - **Change**: add the switch to the phone's start, signed with the rest of the start.
 - **Size**: S. **Release**: both tracks.
 
+### 79. Carry review history across multiple revisions
+
+- **Seen** during Review Center integration. The latest per-passage decision syncs and retains its old
+  revision until it is replaced. An editor needs dated private CSV snapshots to reconstruct an entire
+  sequence of corrections later.
+- **Change**. Keep a bounded per-passage history with a redacted public errata export. Include reasons
+  and consented credits without copying reviewer details into the public guide.
+- **Size** M. **Release** Both tracks.
+
 ## Done
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest

@@ -1009,23 +1009,24 @@ object AiTools {
 
     val readerGuide = ToolSpec(
         "reader_guide",
-        "Edits the open deck's guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). " +
-            "Notes use memory scope guide. outline lists chapters and private writing_style (for=names lists names). set_outline sets titles and summaries. " +
-            "set_front edits title, subtitle, big_idea, roles, writing_style, reader_theme, card_aliases, archetypes, key_tagline or home. read_home returns the " +
-            "design (join chunks via next_from). write_chapter: JSON {title, " +
+        "Open deck’s guide. Sentence-case headings and table headers. Lowercase kinds (note displays as Note). " +
+            "Notes use memory scope guide. outline lists chapters and private writing_style or names (for=names). set_outline sets titles and summaries. " +
+            "set_front edits cover, roles, writing_style, reader_theme, card_aliases, archetypes or key_tagline. read_home gives the " +
+            "design (join via next_from). write_chapter: JSON {title, " +
             "summary, sections: [{title, blocks}]}, each block a \"type\" (text, lesson, odds, cells, engine, line, lanes, board, " +
             "ledger, hands, checklist, table, cards, callout, claim, choice, chart, formula, worked, matrix, lookup, stepper, " +
             "abstract, objectives, term, caption, note; see write-guide). read_chapter: whole blocks from `from`, " +
             "last gives `base` required by write_chapter and revise_prose. replace_block (id, block, with). " +
             "add_section (id, section, after, base). plan_upgrade: possible additions. " +
-            "facts: quote deck odds and counts, never your own sums. suggestions: Editor Suggestions " +
-            "(`pass`, else the latest), only when asked; answer_suggestion done after the change, or declined with why; " +
+            "review_queue reads pending excerpts, ids and signals. No signoff. " +
+            "Use facts for odds and counts. Never invent sums. suggestions (`pass` or latest) only when asked. " +
+            "answer_suggestion done after the edit or declined with why. " +
             "comment_suggestion.",
         schema {
             enum(
                 "action", "What to do",
                 listOf("outline", "set_outline", "set_front", "read_home", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose", "plan_upgrade",
-                    "suggestions", "answer_suggestion", "comment_suggestion"),
+                    "suggestions", "answer_suggestion", "comment_suggestion", "review_queue"),
                 required = true,
             )
             objects("chapters", "set_outline: the chapters in order") {
@@ -1034,8 +1035,8 @@ object AiTools {
                 string("id", "Keep an existing chapter's id")
             }
             any("chapter", "Send the whole chapter object for write_chapter. New deck lists use one cells block with layout=fitted and overview=true, which shows assigned builder groups. Key captions by exact guide role name, Extra Deck or Side Deck. For revise_prose read to the end and rewrite only the words.")
-            string("id", "read_chapter, replace_block, add_section, remove_chapter: the chapter's id or title. plan_upgrade: one chapter's title (none: the six textbook chapters)")
-            integer("from", "read_chapter, read_home or outline for names: continue at the previous page's next_from.", min = 0)
+            string("id", "Chapter id or title for read_chapter, replace_block, add_section, remove_chapter or one chapter of review_queue (omit for all). plan_upgrade: one chapter's title (none: the six textbook chapters)")
+            integer("from", "read_chapter, read_home, review_queue or outline for names: continue at the previous page's next_from.", min = 0)
             string("for", "outline with \"names\" reads card_aliases and archetypes as JSON. Join chunks via next_from. read_chapter with \"prose\" gives the style on the last page.")
             string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave")
             string("block", "replace_block: the block's id")

@@ -9,6 +9,11 @@ and refactor runs read the same preferences, including after context compaction.
 
 ### Editing with an agent
 
+Use [Review Center](REVIEW.md) for passages needing evidence. Read the pending queue and the original
+chapter before editing. Preserve the distinction between a recorded game, a reconstruction and a
+constructed example. Do not invent the pilot's experience or treat a flagged passage as its own proof.
+The author controls review decisions and the public methodology.
+
 Read `desk_guide` for the selected deck or `reader_guide` with `action="outline"` before editing. Apply the latest
 `writing_style` throughout new and revised passages. Keep the reader and opponent distinct. Preserve card names,
 quotes and evidence. Examples illustrate phrasing only. Never publish these instructions or use them as sources.

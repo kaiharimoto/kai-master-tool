@@ -119,6 +119,7 @@ object BookHtml {
                     if (updated.isNotBlank()) item(BookFlow.Item(listOf(flow.labelPiece("Updated $updated")), BookFlow.Gap.LINE))
                     body.append("</footer>")
                 }
+                body.append(GuideMethodologyHtml.section(book, pre))
             }
             body.append("</main></div>")
             // The contents over the page, opened from the head's chapter name: chapters and their sections, a tap to jump.
@@ -176,6 +177,7 @@ object BookHtml {
             append("</li>")
         }
         append("</ol>")
+        append(GuideMethodologyHtml.link(book, pre))
     }
 
     /** The scroll being written on [grid]: each item's pieces as figures, spaced by whole lines from the section's start. */
@@ -257,6 +259,7 @@ object BookHtml {
             if (flow.book.chapters.isNotEmpty()) {
                 out.append("<nav class=\"contents\" aria-label=\"Contents\">")
                 piece(flow.contents(flow.book.chapters, flow.back { "" }) { "" }, 2, links = true)
+                out.append(GuideMethodologyHtml.link(flow.book, pre))
                 out.append("</nav>")
             }
             out.append("</header>")

@@ -178,6 +178,7 @@ fun BookReader(h: NeueHolders, deckId: String, modifier: Modifier = Modifier, @S
 private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, version: Int, book: GuideBook?) {
     val ai = h.ai
     var more by remember(deckId) { mutableStateOf(false) }
+    var reviewCenter by remember(deckId) { mutableStateOf(false) }
     var reviewing by remember(deckId) { mutableStateOf(false) }
     var writingPass by remember(deckId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -670,6 +671,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                             if (short && authoring) Action(updateLabel, update)
                         }
                         Action("Writing style", style, opens = true)
+                        if (hasPages) Action("Review Center", { more = false; reviewCenter = true }, opens = true)
                         if (hasPages) Action("Writing pass", { more = false; writingPass = true }, opens = true, enabled = !ai.writing)
                         if (h.neue.prefs.ai.enabled) Action("Teaching notes", {
                             more = false
@@ -694,6 +696,11 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 GuideSync(h, deckId, { more = false; reviewCopies() })
             }
         }
+        if (reviewCenter && book != null) ReviewCenter(
+            h, deckId, book, notes, print, current, notesHash,
+            visit = { id -> reviewCenter = false; jump(id) },
+            close = { reviewCenter = false },
+        )
         if (reviewing && book != null && fresh != null) GuideReview(
             h, deckId, book, fresh, chapter, print, dismissed,
             toggleReminder = {

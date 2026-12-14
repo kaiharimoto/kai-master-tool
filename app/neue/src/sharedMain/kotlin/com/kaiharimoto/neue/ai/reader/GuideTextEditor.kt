@@ -129,6 +129,9 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
         },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
+            if (original.place.methodology) {
+                Words("This text appears in the published guide. Describe the pilot’s role, AI assistance, checks, open questions and a corrections link. Leave blank to omit it. Private review records stay separate.")
+            }
             if (original.place.style) {
                 Words("These instructions guide future drafts and writing passes for this guide. Existing chapters stay as written. Clear the field to use the default style.")
             }

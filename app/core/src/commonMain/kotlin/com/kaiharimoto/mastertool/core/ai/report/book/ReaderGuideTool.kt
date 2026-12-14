@@ -2,8 +2,12 @@ package com.kaiharimoto.mastertool.core.ai.report.book
 
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.evidence.Numbers
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
 
 /**
  * One call of `reader_guide` on a book, as the app runs it (2026-12): the path the app's handler and a test's scripted model
@@ -13,9 +17,11 @@ import kotlinx.serialization.json.JsonPrimitive
  * the action is [BookWriter]'s. The book's file, its lock and the person's marks stay the app's.
  */
 object ReaderGuideTool {
+    const val REVIEW_QUEUE = "review_queue"
+
     val ACTIONS = listOf(
         "outline", "set_outline", "set_front", "write_chapter", "read_chapter", "replace_block", "add_section", "remove_chapter", "facts", "revise_prose",
-        "plan_upgrade", "read_home",
+        "plan_upgrade", "read_home", REVIEW_QUEUE,
     )
 
     /** The actions that change the book: the app's handler and the harness lab read this one list. */
@@ -30,6 +36,61 @@ object ReaderGuideTool {
             written.distinct().joinToString { "“$it”" } + ". Compute it first, or leave the number out, or mark the line “(estimate)”."
 
     /**
+     * The writer sees only open items and stale decisions. Use an explicit projection from [GuideReview.scan].
+     * Never serialize the review record, its revision (which includes private scope), notes, or the book itself.
+     */
+    private fun queue(book: GuideBook, input: JsonObject, ctx: BookWriter.Context, notes: BookNotes): BookWriter.Result {
+        fun fail(why: String) = BookWriter.Result(book, why, false)
+        if (input.keys.any { it != "action" && it != "id" && it != "from" })
+            return fail("review_queue is read-only. Only id and from are optional.")
+        if (!notes.reviewStorageReadable) return fail("The review file needs attention in the app. Nothing changed.")
+        val chapter = if ("id" in input) {
+            val id = ToolArgs.string(input, "id") ?: return fail("Supply a chapter id or omit id for the whole guide.")
+            GuidePages.find(book, id) ?: return fail("No such chapter. Check the outline for its id.")
+        } else null
+        val start = if ("from" !in input) 0 else (input["from"] as? JsonPrimitive)?.intOrNull
+            ?.takeIf { it >= 0 } ?: return fail("Use the previous page’s next_from or omit from to start.")
+        val open = GuideReview.scan(book, notes, ctx.deckPrint.ifBlank { book.deckPrint }, ctx.reviewDeck, ctx.notesHash).filter {
+            (it.stale || !it.complete) && (chapter == null || it.chapterId == chapter.id)
+        }
+        if (start > open.size) return fail("The queue may have changed. Start again without from.")
+        val page = mutableListOf<JsonObject>()
+        var room = GuidePages.PAGE - 200
+        // Page whole findings, with short excerpts only. Read the chapter again before editing a block.
+        for (index in start until open.size) {
+            val item = open[index]
+            val entry = buildJsonObject {
+                put("key", item.key)
+                if (item.chapterId.isNotBlank()) {
+                    put("id", item.chapterId)
+                    if (item.blockId.isNotBlank()) put("block", item.blockId)
+                }
+                put("location", excerpt(item.location, 180))
+                put("signals", JsonArray(item.signals.map { JsonPrimitive(it) }))
+                put("stale", item.stale)
+                put("text", excerpt(item.text, 350))
+            }
+            room -= entry.toString().length + 1
+            if (room < 0) {
+                if (page.isEmpty()) return fail("A review identifier is too long to show. Check the guide in the app.")
+                break
+            }
+            page += entry
+        }
+        val result = buildJsonObject {
+            put(REVIEW_QUEUE, true)
+            put("total", open.size)
+            put("from", start)
+            if (start + page.size < open.size) put("next_from", start + page.size)
+            put("items", JsonArray(page))
+        }
+        return BookWriter.Result(book, result.toString())
+    }
+
+    private fun excerpt(s: String, limit: Int): String =
+        if (s.length <= limit) s else s.take(limit - 1).trimEnd { it.isHighSurrogate() } + "…"
+
+    /**
      * [input]'s action on [book]. [sources] are what tools computed and the notes on the deck say (read only for a write);
      * [calculated] the answers of tools whose whole answer is a number (`Numbers.BARE_TOOLS`).
      */
@@ -39,9 +100,22 @@ object ReaderGuideTool {
         ctx: BookWriter.Context,
         sources: () -> List<String> = { emptyList() },
         calculated: () -> List<String> = { emptyList() },
+    ): BookWriter.Result = run(book, input, ctx, null, sources, calculated)
+
+    /** The app supplies [reviewNotes] from the selected deck only for a queue read, never from tool input. */
+    fun run(
+        book: GuideBook,
+        input: JsonObject,
+        ctx: BookWriter.Context,
+        reviewNotes: BookNotes?,
+        sources: () -> List<String> = { emptyList() },
+        calculated: () -> List<String> = { emptyList() },
     ): BookWriter.Result {
         val w = BookWriter
         val action = ToolArgs.string(input, "action")
+        if ("methodology" in input || "reviews" in input || "reviewScope" in input || "review_scope" in input)
+            return BookWriter.Result(book, "Only the author can change reviews or methodology in the app.", false)
+        if (action == REVIEW_QUEUE) return queue(book, input, ctx, reviewNotes ?: BookNotes())
         // A written chapter is rewritten whole only from a read to its end (REDTEAM S3, IMPROVEMENTS #17) — the prose pass
         // too, which rewrites a whole chapter's words.
         if (action == "write_chapter" || action == "revise_prose") {
@@ -62,6 +136,12 @@ object ReaderGuideTool {
             val title = (wrote?.get("title") as? JsonPrimitive)?.content.orEmpty()
             val replaced = if (whole) book.chapters.firstOrNull { (id.isNotBlank() && it.id == id) || (title.isNotBlank() && it.title.equals(title, ignoreCase = true)) }
             else GuidePages.find(book, id)
+            // Old imports may reuse a block id. A single finding must never change multiple passages.
+            if (action == "replace_block" && replaced != null) {
+                val block = ToolArgs.string(input, "block")
+                if (block == null || replaced.sections.sumOf { section -> section.blocks.count { it.id == block } } > 1)
+                    return BookWriter.Result(book, "A single edit needs a unique block id. Read the full chapter and fix its ids first.", false)
+            }
             val carried = replaced?.let { w.numberTexts(GuideBook.json.encodeToJsonElement(GuideBook.Chapter.serializer(), it)) }.orEmpty()
             val all = sources() + w.facts(book, ctx) + carried
             val sent = ToolArgs.element(input, when (action) { "replace_block" -> "with"; "add_section" -> "section"; else -> "chapter" })

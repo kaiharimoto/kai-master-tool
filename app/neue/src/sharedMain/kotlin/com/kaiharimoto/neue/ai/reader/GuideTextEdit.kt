@@ -16,7 +16,7 @@ import kotlinx.serialization.json.jsonObject
 /** Names a place across edits and reordering. A card's note follows its printed name within its block. */
 internal data class GuidePlace(
     val chapter: String = "", val section: String = "", val block: String = "", val card: String = "",
-    val style: Boolean = false, val hand: Int = -1,
+    val style: Boolean = false, val hand: Int = -1, val methodology: Boolean = false,
 )
 
 internal data class GuideField(
@@ -51,6 +51,7 @@ internal fun GuideBook.editAt(place: GuidePlace): GuideEdit? {
     fun heading(text: String) = GuideField("title", "Title", text, required = true, singleLine = true)
     fun body(text: String) = GuideField("text", "Text", text, required = true)
     fun label(text: String) = GuideField("label", "Label (optional)", text, singleLine = true)
+    if (place.methodology) return edit("Methodology", GuideField("methodology", "Public disclosure", methodology))
     if (place.style) return edit("Writing style", GuideField("writingStyle", "Voice and perspective", writingStyle))
     if (place.chapter.isBlank()) return edit(
         "Guide title", heading(title), GuideField("subtitle", "Subtitle", subtitle, singleLine = true),

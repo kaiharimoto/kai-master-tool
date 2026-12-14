@@ -66,11 +66,52 @@ internal class GuideMerge private constructor(private val mineNewer: Boolean) {
     private fun fields(base: JsonObject?, mine: JsonObject, theirs: JsonObject, kind: Kind): JsonObject {
         val out = linkedMapOf<String, JsonElement>()
         if (kind == Kind.MARK) grades(base, mine, theirs, out)
+        if (kind == Kind.NOTES) reviews(base, mine, theirs, out)
         for (key in (mine.keys + theirs.keys)) {
             if (kind == Kind.MARK && (key == "got" || key == "missed")) continue
+            if (kind == Kind.NOTES && (key == "reviews" || key == "reviewScope")) continue
             value(base?.get(key), mine[key], theirs[key], kind, key)?.let { out[key] = it }
         }
         return JsonObject(out)
+    }
+
+    /**
+     * An attestation is indivisible. Joining a reviewer from one device to a decision from another
+     * could approve a claim nobody checked. A contested unit reopens and SyncEngine keeps both files.
+     * Older writers knew neither field. Only an explicit empty map or string clears a saved value.
+     */
+    private fun reviews(base: JsonObject?, mine: JsonObject, theirs: JsonObject, out: MutableMap<String, JsonElement>) {
+        fun decision(b: JsonElement?, m: JsonElement?, t: JsonElement?): JsonElement? = when {
+            m == t -> m
+            m == b -> t
+            t == b -> m
+            else -> { conflict = true; null }
+        }
+        val before = base?.get("reviews") ?: JsonObject(emptyMap())
+        val left = mine["reviews"] ?: before
+        val right = theirs["reviews"] ?: before
+        val oldScope = base?.get("reviewScope") ?: JsonPrimitive("")
+        val scope = decision(oldScope, mine["reviewScope"] ?: oldScope, theirs["reviewScope"] ?: oldScope)
+        if (scope == null) {
+            // Neither scope can be assumed. Recover the two originals before asking for a fresh review.
+            out["reviewScope"] = JsonPrimitive("")
+            out["reviews"] = JsonObject(emptyMap())
+            return
+        }
+        if ("reviewScope" in mine || "reviewScope" in theirs || base?.containsKey("reviewScope") == true) {
+            out["reviewScope"] = scope
+        }
+        if ("reviews" !in mine && "reviews" !in theirs && base?.containsKey("reviews") != true) return
+        if (before !is JsonObject || left !is JsonObject || right !is JsonObject) {
+            // Preserve a future container verbatim. A conflict at this level reopens the whole ledger.
+            out["reviews"] = decision(before, left, right) ?: JsonObject(emptyMap())
+            return
+        }
+        val rows = linkedMapOf<String, JsonElement>()
+        for (key in left.keys + right.keys) {
+            decision(before[key], left[key], right[key])?.let { rows[key] = it }
+        }
+        out["reviews"] = JsonObject(rows)
     }
 
     private fun value(b: JsonElement?, m: JsonElement?, t: JsonElement?, kind: Kind, key: String): JsonElement? {
