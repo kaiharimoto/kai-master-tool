@@ -4,10 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use neue_specimen::brief::{ANSWERS, brief};
-use neue_specimen::compare::{Candidate, Class, Level, compare};
+use neue_specimen::compare::{Candidate, Class, Level, Ranking, compare};
 use neue_specimen::control;
 use neue_specimen::picture::{Picture, sha256};
-use neue_specimen::reference::{Reference, expected_names};
+use neue_specimen::reference::{Reference, band, expected_names, square};
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
@@ -356,6 +356,116 @@ fn a_measure_a_toolkit_cannot_say_is_wrong_at_layout_and_its_pixels_are_still_co
     let unread = of("specimen-material-2x");
     assert!(unread.raster.is_none() && unread.problems.iter().all(|problem| problem.level == Level::Presence));
     assert!(!report.passes(Class::Beyond));
+}
+
+#[test]
+fn a_ranking_counts_what_the_trials_rules_name() {
+    let reference = reference();
+    let nearest = Ranking {
+        presence: 0,
+        tokens: 0,
+        layout: 0,
+        layout_drawn: 0,
+        layout_said: 0,
+        over32: 0.0,
+        over64: 0.0,
+        mean: 0.0,
+        class: Some(Class::Equal),
+    };
+    assert_eq!(compare(&reference, &Candidate::of(&reference)).ranking(), nearest);
+
+    let dir = candidate_folder(&reference);
+    let shot = |name: &str| &reference.shots[name];
+    let draw = |name: &str, change: &dyn Fn(&mut Picture)| {
+        let mut picture = shot(name).picture.clone();
+        change(&mut picture);
+        fs::write(dir.path().join(format!("{name}.png")), picture.encode().unwrap()).unwrap();
+    };
+    // Presence: one picture is not there.
+    fs::remove_file(dir.path().join("specimen-dark-2x.png")).unwrap();
+    // Tokens: one pixel of one swatch in each of two pictures, and nothing of any line.
+    for name in ["specimen-dark-1x", "specimen-material-1x"] {
+        let side = &shot(name).sidecar;
+        let (left, top, _, _) = square(&side.swatches[0], side.density);
+        draw(name, &|picture| {
+            let [r, g, b] = picture.rgb(left, top);
+            picture.set_rgb(left, top, [r ^ 1, g, b]);
+        });
+    }
+    // Layout, in the picture: the first line three pixels to the right, so its ink's left and right are both off.
+    let light = &shot("specimen-light-1x").sidecar;
+    let (top, bottom) = band(&light.lines[0], light.density);
+    draw("specimen-light-1x", &|picture| {
+        for y in top..bottom {
+            for x in (0..picture.width()).rev() {
+                let from = if x >= 3 { picture.rgb(x - 3, y) } else { picture.rgb(0, y) };
+                picture.set_rgb(x, y, from);
+            }
+        }
+    });
+    // Layout, in what the render said: a width that is off, and a baseline left out.
+    let file = dir.path().join("specimen-light-2x.json");
+    let mut side: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    let width = side["lines"][5]["measured"]["width"].as_f64().unwrap();
+    side["lines"][5]["measured"]["width"] = serde_json::json!(width + 9.0);
+    side["lines"][6]["measured"]["baseline"] = serde_json::Value::Null;
+    fs::write(&file, side.to_string()).unwrap();
+
+    let report = compare(&reference, &Candidate::read(dir.path(), &reference));
+    let ranking = report.ranking();
+    assert_eq!((ranking.presence, ranking.tokens), (1, 2), "pictures with a problem at each: {ranking:?}");
+    assert_eq!((ranking.layout, ranking.layout_drawn, ranking.layout_said), (4, 2, 2), "{ranking:?}");
+    assert_eq!(ranking.class, None, "a picture was not compared");
+    let total = report.raster();
+    // The share is the count over the ink and nothing else: the same division, to the bit.
+    let share = total.over[2] as f64 / total.ink as f64;
+    assert!(total.over[2] > 0 && ranking.over32.total_cmp(&share).is_eq(), "{ranking:?}");
+    assert!(ranking.over64 > 0.0 && ranking.over64 <= ranking.over32 && ranking.mean > 0.0, "{ranking:?}");
+
+    // A report is read back as it was written: `cargo xtask specimen --rank` reads these names.
+    let written = serde_json::to_value(ranking).unwrap();
+    for key in ["presence", "tokens", "layout", "layoutDrawn", "layoutSaid", "over32", "over64", "mean", "class"] {
+        assert!(written.get(key).is_some(), "{key} in {written}");
+    }
+    assert_eq!(serde_json::from_value::<Ranking>(written).unwrap(), ranking);
+}
+
+#[test]
+fn the_first_number_that_differs_ranks_two_renders() {
+    use std::cmp::Ordering::{Equal, Greater, Less};
+    // presence, tokens, layout, over 32, over 64, the mean, the class: each as 0, 1 or 2, less being nearer.
+    let of = |n: [u8; 7]| Ranking {
+        presence: usize::from(n[0]),
+        tokens: usize::from(n[1]),
+        layout: usize::from(n[2]),
+        layout_drawn: usize::from(n[2]),
+        layout_said: 0,
+        over32: f64::from(n[3]) / 10.0,
+        over64: f64::from(n[4]) / 10.0,
+        mean: f64::from(n[5]),
+        class: Some([Class::Equal, Class::Eighth, Class::Quarter][usize::from(n[6])]),
+    };
+    for rule in 0..7 {
+        // Level on every earlier rule, nearer on this one, and further on every later one.
+        let mut nearer = [1; 7];
+        let mut further = [1; 7];
+        nearer[rule] = 0;
+        for later in rule + 1..7 {
+            nearer[later] = 2;
+            further[later] = 0;
+        }
+        assert_eq!(of(nearer).order(&of(further)), Less, "rule {rule}");
+        assert_eq!(of(further).order(&of(nearer)), Greater, "rule {rule}");
+    }
+    assert_eq!(of([1; 7]).order(&of([1; 7])), Equal);
+    // How a layout's problems divide between the picture and the measures does not rank: their number does.
+    let said = Ranking { layout_drawn: 0, layout_said: 1, ..of([1; 7]) };
+    assert_eq!(of([1; 7]).order(&said), Equal);
+    // A render with a picture that was not compared is behind every class.
+    let uncompared = Ranking { class: None, ..of([1, 1, 1, 1, 1, 1, 2]) };
+    assert_eq!(of([1, 1, 1, 1, 1, 1, 2]).order(&uncompared), Less);
+    let beyond = Ranking { class: Some(Class::Beyond), ..of([1; 7]) };
+    assert_eq!(beyond.order(&uncompared), Less);
 }
 
 #[test]

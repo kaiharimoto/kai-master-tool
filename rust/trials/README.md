@@ -82,6 +82,11 @@ is a finding, and the constants in `neue-specimen` stay as they are. What ranks 
 4. The mean difference over those pixels.
 5. The class.
 
+The first of those numbers that differs between two renders decides, and less is nearer: pictures wrong at
+presence, then at tokens, then the number of layout problems (how they divide between the pictures and the measures
+is shown beside it and ranks nothing), then each share, the mean and the class. `cargo xtask specimen --rank` puts
+reports in that order, and the order is `Ranking::order` in `neue-specimen`, written before any trial was compared.
+
 Beside those, for the record and not for the ranking: how each line's ink mass compares (the report's `mass`), the
 lines of code the trial took, what it depends on, and how long a picture took to draw on a processor.
 
@@ -98,4 +103,5 @@ cd rust
 cargo xtask specimen --brief /tmp/brief
 (cd trials/<folder> && cargo run --release --locked -- --brief /tmp/brief --fonts ../../../app/table/src/commonMain/composeResources/font --out /tmp/<folder>)
 cargo xtask specimen --candidate /tmp/<folder> --require <class> --report /tmp/<folder>.json --differences /tmp/<folder>-differences
+cargo xtask specimen --rank /tmp/<folder>.json /tmp/<another>.json
 ```

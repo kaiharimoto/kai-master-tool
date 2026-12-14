@@ -1,5 +1,6 @@
 //! A candidate's pictures against the reference: presence, tokens, layout, then the raster.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -111,7 +112,7 @@ fn read_shot(dir: &Path, name: &str) -> CandidateShot {
 /// Moving a line by a fraction `s` of a pixel changes an edge pixel by at most `s` of the range, so the classes read
 /// as distances: [`Class::Eighth`] is text within an eighth of a pixel of the reference's, [`Class::Quarter`] within
 /// a quarter. They are bounds on the worst pixel; the counts beside them say how many pixels are near it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Class {
     /// No pixel differs.
@@ -175,6 +176,8 @@ pub enum Level {
 pub struct Problem {
     /// The promise it breaks.
     pub level: Level,
+    /// Whether it is in what the render said of itself, in its sidecar, and not in what its picture holds.
+    pub said: bool,
     /// What is wrong, with the numbers.
     pub what: String,
 }
@@ -213,6 +216,60 @@ impl Raster {
     /// The mean difference over the ink, in levels: how far off a pixel of text is on average.
     pub fn mean(&self) -> f64 {
         if self.ink == 0 { 0.0 } else { self.sum as f64 / self.ink as f64 }
+    }
+
+    /// Of the ink, the share that differs by more than `LEVELS[at]`. A pixel that is the page's colour in both
+    /// pictures differs by nothing, so the pixels counted are ink wherever the page itself is right; a page of
+    /// another colour is a problem of tokens, and this share is then past one.
+    fn share(&self, at: usize) -> f64 {
+        if self.ink == 0 { 0.0 } else { self.over[at] as f64 / self.ink as f64 }
+    }
+}
+
+/// Where 32 and 64 levels stand in [`LEVELS`].
+const OVER_32: usize = 2;
+const OVER_64: usize = 3;
+const _: () = assert!(LEVELS[OVER_32] == 32 && LEVELS[OVER_64] == 64);
+
+/// What ranks one render against another, in the order `rust/trials/README.md` gives. The first number that differs
+/// decides, and less is better in every one.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ranking {
+    /// How many pictures have a problem of presence.
+    pub presence: usize,
+    /// How many pictures have a problem of tokens.
+    pub tokens: usize,
+    /// How many problems of layout there are.
+    pub layout: usize,
+    /// How many of those are in the pictures: a line's ink away from the reference's, or ink where no line is.
+    pub layout_drawn: usize,
+    /// How many of them are in what the render's own layout said: a measure that is off, or one it could not say.
+    pub layout_said: usize,
+    /// Of the pixels that are ink in either picture, the share that differs by more than 32 levels.
+    pub over32: f64,
+    /// The share that differs by more than 64 levels.
+    pub over64: f64,
+    /// The mean difference over those pixels, in levels.
+    pub mean: f64,
+    /// The class: the worst pixel of any line. `None` when a picture's pixels could not be compared. The shares
+    /// and the mean are then over the pictures that were, which `presence` says first.
+    pub class: Option<Class>,
+}
+
+impl Ranking {
+    /// Which of two renders is the nearer: `Less` when it is this one.
+    pub fn order(&self, other: &Self) -> Ordering {
+        // A render with a picture that was not compared is behind every class.
+        let class = |ranking: &Self| (ranking.class.is_none(), ranking.class);
+        self.presence
+            .cmp(&other.presence)
+            .then(self.tokens.cmp(&other.tokens))
+            .then(self.layout.cmp(&other.layout))
+            .then(self.over32.total_cmp(&other.over32))
+            .then(self.over64.total_cmp(&other.over64))
+            .then(self.mean.total_cmp(&other.mean))
+            .then(class(self).cmp(&class(other)))
     }
 }
 
@@ -282,8 +339,14 @@ impl PictureReport {
         self.problems.is_empty() && self.class() == Some(Class::Equal)
     }
 
+    /// Something wrong in the picture itself.
     fn problem(&mut self, level: Level, what: String) {
-        self.problems.push(Problem { level, what });
+        self.problems.push(Problem { level, said: false, what });
+    }
+
+    /// Something wrong in what the render said of itself.
+    fn said(&mut self, level: Level, what: String) {
+        self.problems.push(Problem { level, said: true, what });
     }
 }
 
@@ -323,6 +386,28 @@ impl Report {
     pub fn passes(&self, require: Class) -> bool {
         self.problems().next().is_none() && self.class().is_some_and(|class| class <= require)
     }
+
+    /// What ranks this candidate against another.
+    pub fn ranking(&self) -> Ranking {
+        let pictures = |level: Level| {
+            self.pictures.iter().filter(|picture| picture.problems.iter().any(|problem| problem.level == level)).count()
+        };
+        let layout = |said: bool| {
+            self.problems().filter(|(_, problem)| problem.level == Level::Layout && problem.said == said).count()
+        };
+        let total = self.raster();
+        Ranking {
+            presence: pictures(Level::Presence),
+            tokens: pictures(Level::Tokens),
+            layout: layout(false) + layout(true),
+            layout_drawn: layout(false),
+            layout_said: layout(true),
+            over32: total.share(OVER_32),
+            over64: total.share(OVER_64),
+            mean: total.mean(),
+            class: self.class(),
+        }
+    }
 }
 
 /// Compares every picture the reference holds with the candidate's.
@@ -342,7 +427,7 @@ pub fn compare(reference: &Reference, candidate: &Candidate) -> Report {
 fn absent(name: &str, why: String) -> PictureReport {
     PictureReport {
         name: name.to_owned(),
-        problems: vec![Problem { level: Level::Presence, what: why }],
+        problems: vec![Problem { level: Level::Presence, said: false, what: why }],
         lines: Vec::new(),
         raster: None,
         renderer: Value::Null,
@@ -384,7 +469,7 @@ pub fn compare_shot(reference: &Shot, picture: &Picture, sidecar: &CandidateSide
     tokens(&mut report, side, picture, pages, &squares);
     page_is_clear(&mut report, picture, pages.0, &bands, &squares);
     if sidecar.lines.len() != side.lines.len() {
-        report.problem(
+        report.said(
             Level::Presence,
             format!("the sidecar measures {} lines, and the specimen has {}", sidecar.lines.len(), side.lines.len()),
         );
@@ -556,7 +641,7 @@ fn judge(
 fn judge_measures(report: &mut PictureReport, number: usize, line: &Line, theirs: CandidateLine, density: u32) {
     // The reference's measures are in pixels at its own density, and the tolerances in dp.
     let pixels = f64::from(density);
-    let mut wrong = |what: String| report.problem(Level::Layout, format!("line {number}: {what}"));
+    let mut wrong = |what: String| report.said(Level::Layout, format!("line {number}: {what}"));
     let ours = f64::from(line.frame.height);
     match theirs.frame.height {
         Some(found) if within(found, ours, 0.0) => {}

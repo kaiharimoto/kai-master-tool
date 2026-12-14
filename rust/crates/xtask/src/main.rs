@@ -4,8 +4,8 @@
 //! - `trace-gate --trace <folder>`: the duel physics prototype against Kotlin's engine trace, with the counts held.
 //! - `deps`: every dependency's licence, no network crate before its stage, and no name of the Kotlin app's.
 //! - `mutants [--lane <name>]`: every wrong port a lane lists, built and held to failing that lane.
-//! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>]`: Kotlin's picture of the type and the
-//!   looks, the controls that prove its comparison, and a render held to it.
+//! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>] [--rank <report>...]`: Kotlin's picture of
+//!   the type and the looks, the controls that prove its comparison, a render held to it, and renders in order.
 //!
 //! Each prints what it counted and exits with 1 when anything is wrong, so CI's steps are these and nothing else:
 //! what a person runs at their desk is what the build runs.
@@ -36,7 +36,7 @@ const USAGE: &str = "cargo xtask parity [--fresh <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo xtask deps
 cargo xtask mutants [--lane <name>]
-cargo xtask specimen [--controls] [--fresh <folder>] [--candidate <folder> --require <equal|eighth|quarter|beyond> [--report <file>] [--differences <folder>]]";
+cargo xtask specimen [--controls] [--brief <folder>] [--fresh <folder>] [--candidate <folder> --require <equal|eighth|quarter|beyond> [--report <file>] [--differences <folder>]] [--rank <report>...]";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();

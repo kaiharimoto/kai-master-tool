@@ -12,12 +12,13 @@
 //!   nothing is wrong below the raster and no picture's text is further off than `<class>` (`equal`, `eighth`,
 //!   `quarter`, or `beyond` to take any raster). `--report <file>` writes every number; `--differences <folder>`
 //!   writes each picture's differences as a picture.
+//! - `--rank <report>...`: reports written by `--report`, in the order `rust/trials/README.md` ranks renders by.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use neue_specimen::compare::{Candidate, Class, Report, compare};
+use neue_specimen::compare::{Candidate, Class, Ranking, Report, compare};
 use neue_specimen::control;
 use neue_specimen::picture::Picture;
 use neue_specimen::reference::Reference;
@@ -110,6 +111,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 "class": report.class().map(Class::word),
                 "levels": LEVELS,
                 "tolerances": { "widthDp": WIDTH_DP, "baselineDp": neue_specimen::BASELINE_DP, "inkEdgePx": INK_EDGE_PX, "inkLevel": neue_specimen::INK_LEVEL },
+                "ranking": report.ranking(),
                 "total": report.raster(),
                 "pictures": report.pictures,
             });
@@ -123,6 +125,75 @@ pub fn run(args: &[String]) -> Result<(), String> {
             return Err(format!("specimen: {folder} is not within \"{}\" of the reference", require.word()));
         }
         println!("specimen: {folder} is within \"{}\" of the reference", require.word());
+    }
+    if let Some(reports) = values(args, "--rank") {
+        rank(&reports)?;
+    }
+    Ok(())
+}
+
+/// Every value after `name`, up to the next option.
+fn values(args: &[String], name: &str) -> Option<Vec<String>> {
+    let at = args.iter().position(|arg| arg == name)?;
+    Some(args[at + 1..].iter().take_while(|arg| !arg.starts_with("--")).cloned().collect())
+}
+
+/// One report as `--report` wrote it: what the ranking reads of it.
+struct Ranked {
+    name: String,
+    require: String,
+    passes: bool,
+    ranking: Ranking,
+}
+
+/// Reads the reports and prints them nearest first.
+fn rank(files: &[String]) -> Result<(), String> {
+    if files.is_empty() {
+        return Err("specimen: --rank needs the reports to rank, as --report wrote them".to_owned());
+    }
+    let mut ranked = Vec::new();
+    for file in files {
+        let whole: Value = fs::read(file)
+            .map_err(|e| format!("{file}: {e}"))
+            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| format!("{file}: {e}")))?;
+        let ranking = whole
+            .get("ranking")
+            .cloned()
+            .ok_or_else(|| format!("{file}: no ranking in it; it was not written by --report"))
+            .and_then(|value| serde_json::from_value::<Ranking>(value).map_err(|e| format!("{file}: {e}")))?;
+        let passes =
+            whole.get("passes").and_then(Value::as_bool).ok_or_else(|| format!("{file}: it does not say passes"))?;
+        let name = Path::new(file).file_stem().and_then(|stem| stem.to_str()).unwrap_or(file).to_owned();
+        ranked.push(Ranked { name, require: text(&whole, "require").to_owned(), passes, ranking });
+    }
+    ranked.sort_by(|a, b| a.ranking.order(&b.ranking).then_with(|| a.name.cmp(&b.name)));
+    let wide = ranked.iter().map(|one| one.name.len()).max().unwrap_or(0).max(6);
+    println!(
+        "{:<4} {:<wide$} {:>8} {:>6} {:>6} {:>14} {:>8} {:>8} {:>6} {:>8}",
+        "rank", "render", "presence", "tokens", "layout", "(drawn + said)", ">32", ">64", "mean", "class"
+    );
+    let mut place = 0;
+    for (i, one) in ranked.iter().enumerate() {
+        // Two renders with every number the same share a place.
+        if i == 0 || ranked[i - 1].ranking.order(&one.ranking).is_ne() {
+            place = i + 1;
+        }
+        let r = &one.ranking;
+        println!(
+            "{:<4} {:<wide$} {:>8} {:>6} {:>6} {:>14} {:>7.2}% {:>7.2}% {:>6.2} {:>8}  asked {}: {}",
+            place,
+            one.name,
+            r.presence,
+            r.tokens,
+            r.layout,
+            format!("({} + {})", r.layout_drawn, r.layout_said),
+            r.over32 * 100.0,
+            r.over64 * 100.0,
+            r.mean,
+            r.class.map_or("none", Class::word),
+            one.require,
+            if one.passes { "reached" } else { "not reached" },
+        );
     }
     Ok(())
 }
@@ -231,6 +302,19 @@ fn print(report: &Report) {
         total.over[2],
         total.over[3],
         total.mean(),
+    );
+    let ranking = report.ranking();
+    println!(
+        "ranking: {} pictures wrong at presence and {} at tokens; {} problems of layout ({} in the pictures, {} in what the render measured); {:.2}% of the ink over 32 levels and {:.2}% over 64; mean {:.2} levels; class {}",
+        ranking.presence,
+        ranking.tokens,
+        ranking.layout,
+        ranking.layout_drawn,
+        ranking.layout_said,
+        ranking.over32 * 100.0,
+        ranking.over64 * 100.0,
+        ranking.mean,
+        ranking.class.map_or("none", Class::word),
     );
 }
 
