@@ -62,8 +62,75 @@ async function test(browser, phone) {
   await status.filter({hasText:'3/100'}).waitFor()
   if (phone) await press(close)
   else await page.keyboard.press('Escape')
-  await close.waitFor({state:'detached'})
+  await close.waitFor({state:'detached',timeout:2000})
   assert.equal(await page.locator('#cover').evaluate(c=>c.inert),false)
+  // While a film plays, the close button is the only active target. Neither
+  // a tap on the film nor a swipe over a chapter can change the guide.
+  const cinema = `<p id="status"></p><script>
+    const show=s=>document.getElementById('status').textContent=s
+    window.GuideMotion={
+      tap(){
+        const count=GuideFX.getCount()+1
+        show('playing '+count)
+        if (count===4 || count===6) GuideFX.modal(true,{exclusive:true})
+      },
+      close(){
+        show('closed')
+        GuideFX.modal(false)
+        GuideFX.idle()
+        // Simulate late decoder callbacks from a cancelled film.
+        GuideFX.modal(true,{exclusive:true})
+      }
+    }
+    GuideFX.ready()
+  </script>`
+  await open({'viewport/index.html':'data:text/html;base64,'+Buffer.from(cinema).toString('base64')})
+  await page.evaluate(()=>{document.body.style.height='300vh';window.scrollTo(0,4)})
+  await press(art)
+  await close.waitFor()
+  const bounds = await close.boundingBox()
+  assert.equal(bounds.width,44)
+  assert.equal(bounds.height,44)
+  assert.equal(await close.evaluate(e=>document.activeElement===e && getComputedStyle(e).color==='rgb(255, 255, 255)'),true)
+  const pressAt = (x,y) => phone ? page.touchscreen.tap(x,y) : page.mouse.click(x,y)
+  const link = await page.locator('#chapter').boundingBox()
+  await pressAt(link.x+3,link.y+3)
+  await pressAt(150,200)
+  assert.equal(await close.evaluate(e=>document.activeElement===e),true)
+  await page.mouse.wheel(0,220)
+  if (phone) {
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type,touchPoints) => cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+    await touch('touchStart',[{x:140,y:450}])
+    await touch('touchMove',[{x:140,y:320}])
+    await touch('touchMove',[{x:140,y:240}])
+    await touch('touchEnd',[])
+    await cdp.detach()
+  }
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('Tab')
+  assert.equal(await page.evaluate(()=>scrollY),4)
+  assert.equal(await page.evaluate(()=>location.hash),'')
+  assert.equal(await page.evaluate(()=>localStorage.getItem('guide-drops-v1')),'4')
+  assert.equal(await status.textContent(),'playing 4')
+  if (phone) await press(close)
+  else await page.keyboard.press('Escape')
+  await status.filter({hasText:'closed'}).waitFor({state:'attached',timeout:2000})
+  await close.waitFor({state:'detached',timeout:2000})
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'guide-component')
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY),'visible')
+  assert.equal(await page.evaluate(()=>scrollY),4)
+  assert.equal(await fx.evaluate(e=>e.style.opacity),'0')
+  await press(art)
+  await status.filter({hasText:'playing 5'}).waitFor()
+  assert.equal(await close.count(),0)
+  assert.equal(await fx.evaluate(e=>e.style.opacity),'1')
+  await press(art)
+  await close.waitFor()
+  await press(close)
+  await close.waitFor({state:'detached',timeout:2000})
+  await page.mouse.wheel(0,170)
+  await page.waitForFunction(()=>scrollY>4)
   // The reader owns scroll dismissal. A pack cannot read the page position.
   const stacking = `<p id="status"></p><script>
     let pile=0

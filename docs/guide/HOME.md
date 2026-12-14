@@ -89,6 +89,8 @@ To leave an illustration visible after a tap, set `GuideMotion.untilScroll = tru
 
 For a brief takeover, call `GuideFX.modal(true)` immediately on a tap and `GuideFX.modal(false)` when done. The reader owns the close button, Escape, focus and a 16-second timeout. Repeated taps still reach the effect. Supply a reduced-motion alternative and handle early close.
 
+For a film or other uninterrupted sequence, call `GuideFX.modal(true, {exclusive:true})` on the triggering tap. This pauses the tap count and locks scrolling while the film plays. A close button remains available throughout. When the sequence ends, call `GuideFX.modal(false)` and `GuideFX.idle()`. In `GuideMotion.close()`, stop playback and cancel pending callbacks so closing early returns to the same reading position.
+
 On compatible touch devices the illustration can listen for messages from `parent` of type `guide-tilt`. The reader handles permission and sends normalized `x` and `y` offsets between −1 and 1 while the artwork is visible. Include a drag fallback.
 
 ## A photo and links beside a paragraph
