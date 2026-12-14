@@ -29,16 +29,37 @@ Written and committed before any trial was.
 4. **The first comparison of each trial is recorded, whatever it says.** A later round is allowed only for a
    mistake in the trial's own code, and the record names what changed and why.
 
+## The brief
+
+One JSON file a picture, named for it. Lengths are in dp unless a key says otherwise, and a dp is `density` pixels.
+
+| Key | What it says |
+| --- | --- |
+| `canvas` | The picture's size: `width` and `height` in pixels, `widthDp` and `heightDp` in dp. The whole page is `paper`. |
+| `tokens` | The look's colours as `#AARRGGBB`, the alpha straight and first. |
+| `styles` | `font` is one of the two files in the fonts folder. `size` and `lineHeight` are in dp (the app sets them in sp, at a font scale of 1). `letterSpacingThousandthsOfEm` is tracking in thousandths of the size. `lineHeightAlignment` and `lineHeightTrim` are Compose's `LineHeightStyle`: `center` splits the room the line height adds evenly above the face's ascent and below its descent, and `none` trims nothing above the first line or below the last. |
+| `lines` | One line of `text` each, never wrapped, left to right from the box's left edge, in the style `style` and the token `colour`. `x` and `y` are the top-left corner of the line's box, and the box is `lineHeight` high. |
+| `swatches` | A square `size` on a side with its top-left corner at `x`, `y`, filled with each token of `layers` in turn, the first at the bottom. |
+| `drawnWith` | What drew Kotlin's picture: the engine, its surface and its text settings. |
+| `fonts` | Each font file's SHA-256. |
+
+`look`, `high`, `density`, `name`, `specimen` and `format` say which picture it is. Nothing else is in the file.
+
 What a render aims at, beside the brief:
 
 - Colours are 8 bits a channel and blend source-over on the encoded values, with no conversion to linear light. The
-  tokens step has no room: a swatch one level off is wrong.
-- Text is antialiased in grey (no LCD colour), with Skia's Slight hinting and glyphs placed at fractions of a pixel.
-  Kerning and the fonts' standard ligatures apply. There is no fallback face and no synthetic weight: Label and Text
+  tokens step has no room: a swatch one level off is wrong. A line whose colour has an alpha is drawn through it.
+- Text is antialiased in grey (no LCD colour) with Skia's Slight hinting, which is FreeType's light mode: outlines
+  are fitted to the pixel grid down the page and left alone across it. A line's baseline sits on a whole pixel row:
+  Skia rounds it to the nearest when text is hinted, a half going down the page. Across the page each glyph is
+  placed at a fraction of a pixel. Read from the reference's own pictures: in all 96 lines the ink of the letters
+  that stand on the baseline ends at a row's edge, and the row under it holds a tenth of the ink of the row above
+  it or less.
+- Kerning and the fonts' standard ligatures apply. There is no fallback face and no synthetic weight: Label and Text
   Medium are the Medium file, Text and Title the Regular file.
-- A style's line height is the line box's height. The text is centred in it, and nothing is trimmed above the first
-  line or below the last. Letter spacing is in thousandths of an em.
-- Places are in dp: a pixel is a dp at density 1 and half a dp at density 2.
+- A style's line height is the line box's height, whatever the face's own metrics say.
+- A measure is in pixels: `box` is the line's box, `measured.width` from the line's left to its right, and
+  `measured.baseline` from the box's top to the baseline, as the toolkit's layout gives it, rounded or not.
 
 ## What each has to reach
 
