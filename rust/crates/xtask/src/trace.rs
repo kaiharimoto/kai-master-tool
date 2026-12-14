@@ -13,7 +13,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{option, repository};
+use crate::args::{Args, Takes};
+use crate::repository;
 
 /// The fewest engine moves a trace may hold. The reference run is 400 seeded walks: 11,959 moves, 28,638 actions.
 const MIN_MOVES: u64 = 10_000;
@@ -72,9 +73,14 @@ fn changed_copy(trace: &Path, target: &Path) -> Result<usize, String> {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let folder = PathBuf::from(option(args, "--trace")?.ok_or("trace-gate needs --trace <folder>")?);
+    let args = Args::read(
+        "trace-gate",
+        args,
+        &[("--trace", Takes::One), ("--min-moves", Takes::One), ("--min-actions", Takes::One)],
+    )?;
+    let folder = PathBuf::from(args.one("--trace").ok_or("trace-gate needs --trace <folder>")?);
     let floor = |name: &str, default: u64| -> Result<u64, String> {
-        match option(args, name)? {
+        match args.one(name) {
             Some(text) => text.parse().map_err(|_| format!("{name} is not a number")),
             None => Ok(default),
         }

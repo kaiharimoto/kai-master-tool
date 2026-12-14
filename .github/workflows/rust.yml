@@ -11,6 +11,9 @@ name: Rust rewrite
 #   specimen  What Kotlin draws at this commit: the studio shoots the type specimen again, and it has to be the
 #             committed one pixel for pixel; the tokens file has to be what Kotlin's theme answers.
 
+# The two path lists are one list, written twice (rust/crates/xtask/tests/workflow.rs holds them equal). A path filter
+# reads only the first 300 files a push changes, and a push runs its last commit alone, so a commit that is judged
+# (R0's exit, a release) is run by dispatching this workflow on the branch whose head it is.
 on:
   push:
     branches:
@@ -43,9 +46,23 @@ on:
       - 'rust/**'
       - 'fixtures/**'
       - 'tools/perf/duel-physics/**'
+      # Kotlin is the reference: a change to the rules re-runs the comparison even when no Rust file moved.
       - 'app/core/**'
+      - 'app/gradle/**'
+      - 'app/*.kts'
+      - 'app/gradle.properties'
+      # The Kotlin lines rust/crates/neue-profile/tests/kotlin_pins.rs holds the data wall to.
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt'
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/**'
+      - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt'
+      # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
+      # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
       - 'app/table/**'
+      - 'app/neue/build.gradle.kts'
+      - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/UiTokensFixtureTest.kt'
+      - 'tools/shoot.sh'
+      - '.gitattributes'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
 
@@ -160,6 +177,12 @@ jobs:
       # the comparison against changed answers, which it must notice every time.
       - name: Parity with Kotlin at this commit
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
+
+      # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
+      # held, not only the debug build. Once is enough: the optimiser is the same on every system.
+      - name: Parity in the release profile
+        if: matrix.name == 'linux'
+        run: cargo run --quiet --locked --release --package xtask -- parity --fresh "$RUNNER_TEMP/reference/parity"
 
       - name: Licences, no network, no toolkit yet, names of its own
         run: cargo xtask deps

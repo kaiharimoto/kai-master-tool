@@ -25,7 +25,11 @@ use neue_specimen::reference::Reference;
 use neue_specimen::{INK_EDGE_PX, LEVELS, WIDTH_DP};
 use serde_json::{Value, json};
 
-use crate::{option, repository};
+use crate::args::{Args, Takes};
+use crate::repository;
+
+/// How the studio writes a fresh folder.
+const HOW: &str = "tools/shoot.sh --specimen=r0 --out=<a new folder>";
 
 /// The controls there have to be at least: fewer means the list was emptied, and "all noticed" of nothing is nothing.
 const MIN_CONTROLS: usize = 40;
@@ -34,6 +38,23 @@ const MIN_CONTROLS: usize = 40;
 const FAULTS: [&str; 3] = ["fallback", "token", "weights"];
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    let args = Args::read(
+        "specimen",
+        args,
+        &[
+            ("--controls", Takes::Nothing),
+            ("--brief", Takes::One),
+            ("--fresh", Takes::One),
+            ("--candidate", Takes::One),
+            ("--require", Takes::One),
+            ("--report", Takes::One),
+            ("--differences", Takes::One),
+            ("--rank", Takes::Several),
+        ],
+    )?;
+    for option in ["--require", "--report", "--differences"] {
+        args.only_with("specimen", option, "--candidate")?;
+    }
     let root = repository();
     let dir = root.join("fixtures/ui/specimen");
     let reference = Reference::read(&dir)
@@ -71,7 +92,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for outcome in &missed {
         eprintln!("specimen: control \"{}\": expected {}, found {}", outcome.name, outcome.expected, outcome.found);
     }
-    if args.iter().any(|arg| arg == "--controls") {
+    if args.has("--controls") {
         for outcome in &outcomes {
             println!("  {}: {}", outcome.name, outcome.found);
         }
@@ -85,57 +106,60 @@ pub fn run(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    if let Some(folder) = option(args, "--brief")? {
-        let written = neue_specimen::brief::write(&reference, &tokens, Path::new(&folder))?;
+    if let Some(folder) = args.one("--brief") {
+        let written = neue_specimen::brief::write(&reference, &tokens, Path::new(folder))?;
         println!(
             "specimen: {written} briefs in {folder}: what to draw and what it was drawn with, and none of Kotlin's answers"
         );
     }
-    if let Some(fresh) = option(args, "--fresh")? {
-        fresh_is_the_same(&reference, Path::new(&fresh))?;
+    if let Some(fresh) = args.one("--fresh") {
+        fresh_is_the_same(&reference, &crate::fresh(fresh, &dir, HOW)?)?;
     }
-    if let Some(folder) = option(args, "--candidate")? {
-        let word = option(args, "--require")?
-            .ok_or("specimen: --candidate needs --require <equal|eighth|quarter|beyond>: say how near it has to be")?;
-        let require = Class::of(&word)
-            .ok_or_else(|| format!("specimen: --require {word}: one of equal, eighth, quarter, beyond"))?;
-        let candidate = Candidate::read(Path::new(&folder), &reference);
-        let report = compare(&reference, &candidate);
-        print(&report);
-        if let Some(file) = option(args, "--report")? {
-            let whole = json!({
-                "reference": { "commit": reference.manifest.commit, "renderer": renderer },
-                "candidate": folder,
-                "require": require.word(),
-                "passes": report.passes(require),
-                "class": report.class().map(Class::word),
-                "levels": LEVELS,
-                "tolerances": { "widthDp": WIDTH_DP, "baselineDp": neue_specimen::BASELINE_DP, "inkEdgePx": INK_EDGE_PX, "inkLevel": neue_specimen::INK_LEVEL },
-                "ranking": report.ranking(),
-                "total": report.raster(),
-                "pictures": report.pictures,
-            });
-            let text = serde_json::to_string_pretty(&whole).map_err(|e| format!("the report: {e}"))?;
-            fs::write(&file, text + "\n").map_err(|e| format!("{file}: {e}"))?;
-        }
-        if let Some(out) = option(args, "--differences")? {
-            differences(&reference, &candidate, Path::new(&out))?;
-        }
-        if !report.passes(require) {
-            return Err(format!("specimen: {folder} is not within \"{}\" of the reference", require.word()));
-        }
-        println!("specimen: {folder} is within \"{}\" of the reference", require.word());
+    if let Some(folder) = args.one("--candidate") {
+        held(&args, folder, &reference)?;
     }
-    if let Some(reports) = values(args, "--rank") {
-        rank(&reports)?;
+    if let Some(reports) = args.several("--rank") {
+        rank(reports)?;
     }
     Ok(())
 }
 
-/// Every value after `name`, up to the next option.
-fn values(args: &[String], name: &str) -> Option<Vec<String>> {
-    let at = args.iter().position(|arg| arg == name)?;
-    Some(args[at + 1..].iter().take_while(|arg| !arg.starts_with("--")).cloned().collect())
+/// A render's pictures against the reference: every number printed, written with `--report`, drawn with
+/// `--differences`, and refused unless it is within the class `--require` names.
+fn held(args: &Args, folder: &str, reference: &Reference) -> Result<(), String> {
+    let renderer = &reference.shots.values().next().expect("twelve pictures").sidecar.renderer;
+    let word = args
+        .one("--require")
+        .ok_or("specimen: --candidate needs --require <equal|eighth|quarter|beyond>: say how near it has to be")?;
+    let require =
+        Class::of(word).ok_or_else(|| format!("specimen: --require {word}: one of equal, eighth, quarter, beyond"))?;
+    let candidate = Candidate::read(Path::new(folder), reference);
+    let report = compare(reference, &candidate);
+    print(&report);
+    if let Some(file) = args.one("--report") {
+        let whole = json!({
+            "reference": { "commit": reference.manifest.commit, "renderer": renderer },
+            "candidate": folder,
+            "require": require.word(),
+            "passes": report.passes(require),
+            "class": report.class().map(Class::word),
+            "levels": LEVELS,
+            "tolerances": { "widthDp": WIDTH_DP, "baselineDp": neue_specimen::BASELINE_DP, "inkEdgePx": INK_EDGE_PX, "inkLevel": neue_specimen::INK_LEVEL },
+            "ranking": report.ranking(),
+            "total": report.raster(),
+            "pictures": report.pictures,
+        });
+        let text = serde_json::to_string_pretty(&whole).map_err(|e| format!("the report: {e}"))?;
+        fs::write(file, text + "\n").map_err(|e| format!("{file}: {e}"))?;
+    }
+    if let Some(out) = args.one("--differences") {
+        differences(reference, &candidate, Path::new(out))?;
+    }
+    if !report.passes(require) {
+        return Err(format!("specimen: {folder} is not within \"{}\" of the reference", require.word()));
+    }
+    println!("specimen: {folder} is within \"{}\" of the reference", require.word());
+    Ok(())
 }
 
 /// One report as `--report` wrote it: what the ranking reads of it.

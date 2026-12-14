@@ -433,20 +433,39 @@ fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
 
+/// How many links whose targets are missing [`resolved`] follows before it calls them a loop, as the systems do.
+const LINKS: usize = 40;
+
 /// The path with every link resolved: the deepest part of it that exists is resolved by the file system, and the
 /// parts that do not exist yet are added to that.
+///
+/// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
+/// made at its target. So it is read as its target, and that is resolved in turn.
 fn resolved(os: Os, path: &Path) -> Result<Lexical, Refusal> {
-    let mut existing = path;
+    let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
+    let mut links = 0;
     let real = loop {
-        match fs::canonicalize(existing) {
+        match fs::canonicalize(&existing) {
             Ok(real) => break real,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                let name = existing.file_name().ok_or_else(|| io(path, &error))?;
-                rest.push(name.to_os_string());
-                existing = existing.parent().ok_or_else(|| io(path, &error))?;
+                if fs::symlink_metadata(&existing).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+                    links += 1;
+                    if links > LINKS {
+                        return Err(Refusal::Unknown { what: format!("{} is a loop of links", path.display()) });
+                    }
+                    let target = fs::read_link(&existing).map_err(|error| io(&existing, &error))?;
+                    existing = match existing.parent() {
+                        Some(parent) => parent.join(target),
+                        None => target,
+                    };
+                    continue;
+                }
+                let name = existing.file_name().ok_or_else(|| io(path, &error))?.to_os_string();
+                rest.push(name);
+                existing = existing.parent().ok_or_else(|| io(path, &error))?.to_path_buf();
             }
-            Err(error) => return Err(io(existing, &error)),
+            Err(error) => return Err(io(&existing, &error)),
         }
     };
     let text = real
@@ -581,9 +600,12 @@ impl DataRoot {
 
     /// A path inside the folder, for `relative`: parts separated by `/`, each a plain name by the system's own rules,
     /// none of them `.` or `..` or named for the Kotlin app, and the whole of it still inside the folder once every
-    /// link on the way is resolved.
+    /// link on the way is resolved, a link to what is not there yet included. On Linux and the Mac a file that is
+    /// there with a second name (a hard link) is refused too, since a write in place changes the other name's file;
+    /// Windows gives no way to count a file's names yet.
     ///
-    /// Nothing is made. A file is opened at the path this returns, and nowhere else.
+    /// Nothing is made. A file is opened at the path this returns, and nowhere else. The answer is about this moment:
+    /// a link put in the path after it is not seen (`docs/rust/R0.md`).
     pub fn inside(&self, relative: &str) -> Result<PathBuf, Refusal> {
         let outside = || Refusal::Outside { path: relative.to_string() };
         if relative.is_empty() || relative.contains('\\') || relative.contains('\0') {
@@ -609,8 +631,24 @@ impl DataRoot {
             return Err(outside());
         }
         allowed(&real, &self.roots)?;
+        if one_of_several_names(&path) {
+            return Err(outside());
+        }
         Ok(path)
     }
+}
+
+/// Whether `path` is a file that is there under more than one name.
+#[cfg(unix)]
+fn one_of_several_names(path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.nlink() > 1)
+}
+
+/// Whether `path` is a file that is there under more than one name: not known on this system.
+#[cfg(not(unix))]
+fn one_of_several_names(_: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]

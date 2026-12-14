@@ -352,9 +352,13 @@ tasks.withType<Test>().configureEach {
 // UiTokensFixtureTest compares fixtures/ui/tokens.json (Neue UI's tokens as the Rust rewrite reads them, docs/rust/R0.md)
 // with what this build's Kotlin answers, and writes it when its variable asks. Declared as inputs for the reason :core
 // declares the parity fixtures: a jvmTest restored from the build cache would otherwise pass without looking at the file.
+// With the variable set the test is asked to write, so then it always runs.
 tasks.matching { it.name == "jvmTest" }.configureEach {
     inputs.files(rootProject.layout.projectDirectory.file("../fixtures/ui/tokens.json"))
         .withPropertyName("uiTokens")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property("uiTokensWrite", providers.environmentVariable("NEUE_UI_TOKENS_WRITE").orElse(""))
+    val uiTokensWrite = providers.environmentVariable("NEUE_UI_TOKENS_WRITE").orElse("")
+    inputs.property("uiTokensWrite", uiTokensWrite)
+    outputs.upToDateWhen { uiTokensWrite.get().isEmpty() }
+    outputs.doNotCacheIf("the UI tokens are being written") { uiTokensWrite.get().isNotEmpty() }
 }

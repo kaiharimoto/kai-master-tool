@@ -26,7 +26,9 @@ mod runners;
 pub struct LaneRunner {
     /// The lane's name, as the manifest has it.
     pub name: &'static str,
-    /// The fewest cases the lane may hold. A lane's coverage is lowered here, on purpose, or not at all.
+    /// The fewest cases the lane may hold: its count when it last changed, so a case taken out shows here as a
+    /// lowered number in the same commit. It holds how many questions there are and not which; a question is held
+    /// by the wrong ports in [`mutants`] that fail on it.
     pub at_least: usize,
     /// The port's answer to a case's input.
     pub answer: fn(&Value) -> Value,
@@ -35,13 +37,13 @@ pub struct LaneRunner {
 /// Every lane the port answers. A lane in the fixtures with no runner here fails [`run_all`], and so does a runner
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
-    LaneRunner { name: "app-version", at_least: 120, answer: runners::app_version },
-    LaneRunner { name: "base45", at_least: 100, answer: runners::base45 },
-    LaneRunner { name: "hand-odds", at_least: 110, answer: runners::hand_odds },
+    LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
+    LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "kotlin-chars", at_least: 4, answer: runners::kotlin_chars },
-    LaneRunner { name: "kotlin-int-parse", at_least: 40, answer: runners::kotlin_int_parse },
-    LaneRunner { name: "kotlin-strings", at_least: 100, answer: runners::kotlin_strings },
-    LaneRunner { name: "sha256", at_least: 30, answer: runners::sha256 },
+    LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
+    LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
+    LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
 ];
 
 /// What [`run_all`] found.

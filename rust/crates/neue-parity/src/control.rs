@@ -372,6 +372,74 @@ mod tests {
     }
 
     #[test]
+    fn a_port_right_only_in_the_files_order_is_caught() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        // It doubles the largest number it has been asked so far, which is the question itself for as long as the
+        // questions grow: as they do in the file.
+        let largest = std::cell::Cell::new(0);
+        let remembers = |input: &Value| {
+            largest.set(largest.get().max(input.as_i64().unwrap()));
+            json!(largest.get() * 2)
+        };
+        let outcome = run_lane(dir.path(), &manifest, "doubling", &remembers).unwrap();
+        let wrong: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
+        assert_eq!(wrong, ["two (asked again, last case first)", "one (asked again, last case first)"]);
+        assert_eq!(outcome.compared, 3, "a case asked twice is one case");
+        assert!(outcome.report().contains("2 of 3 cases differ"), "{}", outcome.report());
+    }
+
+    #[test]
+    fn a_wrong_case_is_named_once_however_often_it_is_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        let outcome = run_lane(dir.path(), &manifest, "doubling", &|_: &Value| json!(4)).unwrap();
+        let wrong: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
+        assert_eq!(wrong, ["one", "three"]);
+    }
+
+    /// Writes `text` as the lane's file and makes the manifest's hash right for it, as a hand that knew how would.
+    fn by_hand(dir: &Path, manifest: &mut Manifest, lane: &str, text: &str) {
+        fs::write(dir.join(format!("{lane}.json")), text).unwrap();
+        manifest.lanes.get_mut(lane).unwrap().sha256 = sha256_hex(text.as_bytes());
+        fs::write(dir.join(MANIFEST), serde_json::to_vec(manifest).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_key_given_twice_is_refused_however_deep() {
+        let whole =
+            r#"{"lane":"doubling","kotlin":"test.doubling","cases":[{"name":"one","input":1,"expect":EXPECT}]}"#;
+        let twice = |error: FixtureError| match error {
+            FixtureError::Json { error, .. } => error.contains("twice"),
+            _ => false,
+        };
+        // Two readers may each keep a different one of two equal keys, so the file means two things.
+        for expect in [r#"{"a":2,"a":3}"#, r#"[{"deep":{"a":2,"b":0,"a":2}}]"#] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut manifest = write_dir(dir.path(), &[lane("doubling", &[("one", json!(1), json!(2))])]).unwrap();
+            by_hand(dir.path(), &mut manifest, "doubling", &whole.replace("EXPECT", expect));
+            assert!(twice(verify(dir.path()).unwrap_err()), "{expect}");
+            assert!(twice(run_lane(dir.path(), &manifest, "doubling", &double).unwrap_err()), "{expect}");
+        }
+        // The same file with each key once is a fixture.
+        let dir = tempfile::tempdir().unwrap();
+        let mut manifest = write_dir(dir.path(), &[lane("doubling", &[("one", json!(1), json!(2))])]).unwrap();
+        by_hand(dir.path(), &mut manifest, "doubling", &whole.replace("EXPECT", r#"{"a":2,"b":{"a":2}}"#));
+        verify(dir.path()).expect("an inner object may use an outer one's key");
+
+        // A manifest that names one lane twice would be read as its second entry.
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = write_dir(dir.path(), &[doubling()]).unwrap();
+        let entry = serde_json::to_string(&manifest.lanes["doubling"]).unwrap();
+        let text = serde_json::to_string(&manifest).unwrap();
+        let doubled =
+            text.replace(&format!("\"doubling\":{entry}"), &format!("\"doubling\":{entry},\"doubling\":{entry}"));
+        assert_ne!(doubled, text, "the entry was found in the manifest's text");
+        fs::write(dir.path().join(MANIFEST), doubled).unwrap();
+        assert!(twice(read_manifest(dir.path()).unwrap_err()));
+    }
+
+    #[test]
     fn a_manifest_of_another_format_or_with_a_path_for_a_name_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let mut manifest = write_dir(dir.path(), &[doubling()]).unwrap();

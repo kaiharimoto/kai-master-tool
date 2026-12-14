@@ -9,13 +9,19 @@
 //! code against. A function is ported when its lane is green, and a lane is added in the same commit as its
 //! function. `docs/rust/R0.md` has the way of working.
 //!
-//! Three rules hold for everything in this crate:
+//! Four rules hold for everything in this crate:
 //!
 //! - **No UI toolkit, no files, no network, no clock.** Like `:core`, it is values in and values out, which is what
 //!   lets a lane hold it to Kotlin exactly.
 //! - **Kotlin's text rules, not Rust's.** A Kotlin `String` is UTF-16 and the app was written against that: ported
-//!   code calls [`kotlin`] for trimming, digits, order, length and parsing, never the std method of the same name.
+//!   code calls [`kotlin`] for trimming, digits, order, length, splitting and parsing, never the std method of the
+//!   same name.
 //! - **Where Kotlin throws, this returns an error.** A panic is never the port of an exception: the caller decides.
+//! - **No `as`.** A cast that cuts a character to sixteen bits or to a byte compiles, reads like Kotlin's `toChar`
+//!   and answers wrongly past U+FFFF, where a lane asks only what its author thought of. `try_from` and `from` say
+//!   which conversion is meant, and the lint below refuses the rest.
+
+#![deny(clippy::as_conversions)]
 
 pub mod hand;
 pub mod kotlin;

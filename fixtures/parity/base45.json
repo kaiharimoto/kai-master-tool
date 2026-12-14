@@ -109,5 +109,20 @@
 {"name":"decode 32","input":{"op":"decode","text":"5V:"},"expect":{"bytes":null}},
 {"name":"decode 33","input":{"op":"decode","text":"6V:"},"expect":{"bytes":null}},
 {"name":"decode 34","input":{"op":"decode","text":"V5"},"expect":{"bytes":null}},
-{"name":"decode 35","input":{"op":"decode","text":"W5"},"expect":{"bytes":null}}
+{"name":"decode 35","input":{"op":"decode","text":"W5"},"expect":{"bytes":null}},
+{"name":"decode 36","input":{"op":"decode","text":"BB8\u000a"},"expect":{"bytes":null}},
+{"name":"decode 37","input":{"op":"decode","text":"\u000aBB8"},"expect":{"bytes":null}},
+{"name":"decode 38","input":{"op":"decode","text":"BB8\u000d\u000a"},"expect":{"bytes":null}},
+{"name":"decode 39","input":{"op":"decode","text":"\u0009BB8"},"expect":{"bytes":null}},
+{"name":"decode 40","input":{"op":"decode","text":"BB8\u0009"},"expect":{"bytes":null}},
+{"name":"decode 41","input":{"op":"decode","text":"00\u000a"},"expect":{"bytes":null}},
+{"name":"decode 42","input":{"op":"decode","text":"\u0142\u0142\u0138"},"expect":{"bytes":null}},
+{"name":"decode 43","input":{"op":"decode","text":"\u0130\u0130"},"expect":{"bytes":null}},
+{"name":"decode 44","input":{"op":"decode","text":"0\u01300"},"expect":{"bytes":null}},
+{"name":"decode 45","input":{"op":"decode","text":"BB8:::"},"expect":{"bytes":null}},
+{"name":"decode 46","input":{"op":"decode","text":"100"},"expect":{"bytes":"0001"}},
+{"name":"decode 47","input":{"op":"decode","text":"BB8::"},"expect":{"bytes":null}},
+{"name":"decode 48","input":{"op":"decode","text":"010"},"expect":{"bytes":"002d"}},
+{"name":"decode 49","input":{"op":"decode","text":"BB8BB8:6"},"expect":{"bytes":null}},
+{"name":"decode 50","input":{"op":"decode","text":"001"},"expect":{"bytes":"07e9"}}
 ]}

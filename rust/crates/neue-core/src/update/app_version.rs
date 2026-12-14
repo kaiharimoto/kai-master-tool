@@ -1,8 +1,9 @@
 //! A released version as it appears in a git tag, ported from `core/update/AppVersion.kt`.
 //!
 //! Lenient on purpose: tags are typed by hand and turn up as `v1.2.3`, `1.2.3`, `1.2` or `1.2.3-beta.1`. Anything
-//! unreadable is [`AppVersion::unknown`], which is never newer than anything, so a malformed tag cannot pass for an
-//! update.
+//! unreadable is [`AppVersion::unknown`], which [`AppVersion::is_newer`] never offers, so a malformed tag cannot
+//! pass for an update. That is `is_newer`'s own check and not the order's: by [`AppVersion::compare`] unknown is
+//! the same as `0` and after `0.0.0-dev`, the development build's own version.
 //!
 //! Parity lane: `app-version`.
 
@@ -66,7 +67,7 @@ impl AppVersion {
         // Kotlin maps every segment before it looks at the first, so a segment too large for an Int throws
         // wherever it stands. Read the same way here, the error is the same.
         let mut numbers = Vec::new();
-        for part in numeric.split('.') {
+        for part in kotlin::split(numeric, '.') {
             let digits = !part.is_empty() && part.encode_utf16().all(kotlin::is_digit);
             numbers.push(if digits { Some(kotlin::to_int(part)?) } else { None });
         }

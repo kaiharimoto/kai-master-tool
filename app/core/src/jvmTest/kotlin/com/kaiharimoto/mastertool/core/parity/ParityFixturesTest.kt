@@ -23,11 +23,13 @@ import kotlin.test.fail
  *   byte for byte, with the committed files. A difference is a failure that says how to write them again: a Kotlin
  *   change that moves an answer has to be seen, committed with its fixtures and ported in the same commit.
  * - **`NEUE_PARITY_WRITE=1`**: the committed folder is written again.
- * - **`NEUE_PARITY_OUT=<an absolute folder>`** (`rust.yml`'s parity job): a fresh copy is written there, and the Rust
- *   tests compare it with the committed folder and answer from it, so the comparison never rests on this test alone.
+ * - **`NEUE_PARITY_OUT=<an absolute folder>`** (`rust.yml`'s Kotlin reference job): a fresh copy is written there,
+ *   and `cargo xtask parity --fresh` compares it with the committed folder and answers from it, so the comparison
+ *   never rests on this test alone.
  *
  * The two variables and the folder are declared as inputs of `jvmTest` in `core/build.gradle.kts`: the build cache
- * would otherwise restore a pass that never looked.
+ * would otherwise restore a pass that never looked. With either variable set the task is never up to date and never
+ * cached, because it was asked to write and a skipped task writes nothing.
  */
 class ParityFixturesTest {
     private val json = Json
@@ -61,6 +63,8 @@ class ParityFixturesTest {
         val export = export()
         val out = System.getenv("NEUE_PARITY_OUT").orEmpty()
         val write = System.getenv("NEUE_PARITY_WRITE").orEmpty()
+        if (write.isNotEmpty() && write != "1") fail("NEUE_PARITY_WRITE is \"$write\": it is 1, or it is not set")
+        if (out.isNotEmpty() && write.isNotEmpty()) fail("NEUE_PARITY_OUT and NEUE_PARITY_WRITE are both set: one writes a fresh copy and the other the committed folder")
         when {
             out.isNotEmpty() -> {
                 val target = File(out)
@@ -79,7 +83,6 @@ class ParityFixturesTest {
                 write(committed, export, commit)
                 println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases.size }} cases, written to $committed")
             }
-            write.isNotEmpty() -> fail("NEUE_PARITY_WRITE is \"$write\": it is 1, or it is not set")
             else -> compare(export)
         }
     }

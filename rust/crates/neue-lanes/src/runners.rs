@@ -121,9 +121,7 @@ pub fn kotlin_strings(input: &Value) -> Value {
                 texts(input, "rights").into_iter().map(|right| sign(kotlin::compare(left, right))).collect();
             json!({ "signs": signs })
         }
-        // Rust's own `split` on a char is Kotlin's `split(Char)`: empty parts are kept, at the ends too. The port
-        // relies on that, so the lane holds it.
-        "split" => json!({ "parts": text(input, "text").split('.').collect::<Vec<_>>() }),
+        "split" => json!({ "parts": kotlin::split(text(input, "text"), '.').collect::<Vec<_>>() }),
         other => panic!("no op {other:?}"),
     }
 }

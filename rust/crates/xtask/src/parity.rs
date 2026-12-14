@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use neue_lanes::{controls, run_all};
 use neue_parity::{committed_dir, compare_dirs, dir};
 
-use crate::option;
+use crate::args::{Args, Takes};
+
+/// How a fresh export is written.
+const HOW: &str = "cd app && NEUE_PARITY_OUT=<a new folder> ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*ParityFixturesTest' --rerun";
 
 /// Runs every lane and the negative controls, on the committed fixtures or on a fresh export.
 ///
@@ -13,8 +16,9 @@ use crate::option;
 /// compared with the committed fixtures, so a Kotlin change that moved an answer without its fixtures fails here,
 /// and then the lanes are answered from it, so the port is held to what Kotlin answers at this commit.
 pub fn run(args: &[String]) -> Result<(), String> {
+    let args = Args::read("parity", args, &[("--fresh", Takes::One)])?;
     let committed = committed_dir();
-    let fresh = option(args, "--fresh")?.map(PathBuf::from);
+    let fresh: Option<PathBuf> = args.one("--fresh").map(|given| crate::fresh(given, &committed, HOW)).transpose()?;
     let folder = match &fresh {
         Some(fresh) => {
             let differences =

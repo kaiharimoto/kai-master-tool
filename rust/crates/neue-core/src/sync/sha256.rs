@@ -23,8 +23,10 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// `Sha256.hex(text)`: the hash of the text's UTF-8.
 ///
-/// A Kotlin `String` can hold half of a surrogate pair, which its UTF-8 encoder writes as U+FFFD; a `&str` cannot
-/// hold one at all, so that case ends where the text is read, not here.
+/// A Kotlin `String` can hold half of a surrogate pair and a `&str` cannot hold one at all, so that case ends where
+/// the text is read, not here. Whoever reads UTF-16 there has to know what the app did with one: on the JVM its
+/// UTF-8 encoder writes half a pair as `?` (0x3F), not as U+FFFD, and the lane's case "a question mark" keeps both
+/// digests in its note. `String::from_utf16_lossy` writes U+FFFD, which would give one text two blob names.
 #[must_use]
 pub fn hex_text(text: &str) -> String {
     hex(text.as_bytes())

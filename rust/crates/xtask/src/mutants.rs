@@ -1,17 +1,18 @@
 //! `cargo xtask mutants`: every wrong port a lane lists, built and held to failing that lane.
 //!
-//! The list is `neue_lanes::mutants::MUTANTS`. Each is one changed line of the ported code. The workspace is copied
-//! to `target/mutants/src` once; for each mutant the line is changed there, the copy is built, and its own
+//! The list is `neue_lanes::mutants::MUTANTS`. Each is one replacement in the ported code. The workspace is copied
+//! to `target/mutants/src` once; for each mutant the text is changed there, the copy is built, and its own
 //! `xtask parity` is run on the real fixtures. The mutant is caught when the lane it names reports a difference.
 //!
 //! What fails this command:
 //!
 //! - a mutant that **survives**: the lane has no case that tells the wrong port from the right one. The fix is a
 //!   case in the Kotlin exporter, never the mutant's removal;
-//! - a mutant whose line is **not there** exactly once, or that **does not build**: the list has gone stale against
+//! - a mutant whose text is **not there** exactly once, or that **does not build**: the list has gone stale against
 //!   the code, and a stale mutant checks nothing;
 //! - the **unchanged** copy failing, which would make every "caught" below meaningless.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -20,6 +21,7 @@ use neue_lanes::LANES;
 use neue_lanes::mutants::{MUTANTS, Mutant};
 use neue_parity::{DIR_ENV, committed_dir};
 
+use crate::args::{Args, Takes};
 use crate::repository;
 
 /// Copies the workspace's sources: everything but what is built from them.
@@ -97,7 +99,13 @@ fn caught(run: &Run, mutant: &Mutant) -> bool {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let only = crate::option(args, "--lane")?;
+    let args = Args::read("mutants", args, &[("--lane", Takes::One)])?;
+    let only = args.one("--lane");
+    if let Some(lane) = only
+        && !LANES.iter().any(|known| known.name == lane)
+    {
+        return Err(format!("mutants: there is no lane {lane:?}"));
+    }
     let rust = repository().join("rust");
     let fixtures =
         fs::canonicalize(committed_dir()).map_err(|e| format!("the committed fixtures cannot be found: {e}"))?;
@@ -114,8 +122,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(format!("the unchanged copy fails parity, so no mutant can be judged:\n{}", unchanged.said));
     }
 
-    let chosen: Vec<&Mutant> =
-        MUTANTS.iter().filter(|mutant| only.as_deref().is_none_or(|lane| lane == mutant.lane)).collect();
+    let chosen: Vec<&Mutant> = MUTANTS.iter().filter(|mutant| only.is_none_or(|lane| lane == mutant.lane)).collect();
     if chosen.is_empty() {
         return Err("no mutant was chosen".to_string());
     }
@@ -143,10 +150,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(format!("the restored copy fails parity:\n{}", after.said));
     }
 
+    let lanes: BTreeSet<&str> = chosen.iter().map(|mutant| mutant.lane).collect();
     println!(
-        "mutants: {} of {} wrong ports caught by their lanes ({} lanes)",
+        "mutants: {} of {} wrong ports caught by their lanes ({} of {} lanes)",
         chosen.len() - wrong.len(),
         chosen.len(),
+        lanes.len(),
         LANES.len()
     );
     if wrong.is_empty() {

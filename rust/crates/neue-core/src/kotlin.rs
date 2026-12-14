@@ -105,6 +105,14 @@ pub fn compare(left: &str, right: &str) -> Ordering {
     left.encode_utf16().cmp(right.encode_utf16())
 }
 
+/// `String.split(Char)`: the parts between each `delimiter`, the empty ones kept, at the ends too.
+///
+/// Rust's own `split` on a `char` answers the same, and `split_terminator` and `split_whitespace` read as well and
+/// do not. Ported code splits here, so that there is one way and the lane holds it.
+pub fn split(text: &str, delimiter: char) -> impl Iterator<Item = &str> {
+    text.split(delimiter)
+}
+
 /// `NumberFormatException`: what Kotlin throws where [`to_int`] returns this.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NumberFormatError;

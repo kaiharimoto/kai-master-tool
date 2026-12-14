@@ -56,6 +56,9 @@ format_push_string = "allow"
 opt-level = 3
 lto = "thin"
 codegen-units = 1
+# Arithmetic that overflows panics here as it does in the debug build the lanes were run in, never wraps: a port
+# held to Kotlin in one profile answers the same in the other. CI runs the parity lanes in this profile too.
+overflow-checks = true
 
 # The specimen's comparison reads every pixel of every picture for each of its controls, which unoptimised takes
 # most of a minute in every test run and every `cargo xtask specimen`. Optimised, with the overflow checks and

@@ -24,6 +24,7 @@ use std::fs;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
+use serde::de::{self, DeserializeOwned, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -269,12 +270,79 @@ fn plain_name(file: &str) -> bool {
         && !file.starts_with('.')
 }
 
+/// A JSON text read only to be sure that no object in it gives a key twice, however deep.
+///
+/// `serde_json` keeps the second of two equal keys and says nothing, and another reader may keep the first: a file
+/// that could mean two things is refused before either is read.
+struct UniqueKeys;
+
+impl<'de> Deserialize<'de> for UniqueKeys {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(UniqueKeys)
+    }
+}
+
+impl<'de> Visitor<'de> for UniqueKeys {
+    type Value = Self;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("JSON")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_unit<E>(self) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Self, A::Error> {
+        while items.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Self, A::Error> {
+        let mut keys = BTreeSet::new();
+        while let Some(key) = entries.next_key::<String>()? {
+            entries.next_value::<Self>()?;
+            if keys.contains(&key) {
+                return Err(de::Error::custom(format!("one object gives the key {key:?} twice")));
+            }
+            keys.insert(key);
+        }
+        Ok(self)
+    }
+}
+
+/// A fixture file's JSON as `T`, once no object in it gives a key twice ([`UniqueKeys`]).
+fn parse<T: DeserializeOwned>(path: &Path, bytes: &[u8]) -> Result<T, FixtureError> {
+    let not_a_fixture = |e: serde_json::Error| FixtureError::Json { path: path.to_path_buf(), error: e.to_string() };
+    serde_json::from_slice::<UniqueKeys>(bytes).map_err(not_a_fixture)?;
+    serde_json::from_slice(bytes).map_err(not_a_fixture)
+}
+
 /// Reads a folder's manifest and checks its format and its lanes' file names. No lane file is opened.
 pub fn read_manifest(dir: &Path) -> Result<Manifest, FixtureError> {
     let path = dir.join(MANIFEST);
     let bytes = read(&path)?;
-    let manifest: Manifest =
-        serde_json::from_slice(&bytes).map_err(|e| FixtureError::Json { path: path.clone(), error: e.to_string() })?;
+    let manifest: Manifest = parse(&path, &bytes)?;
     if manifest.format != FORMAT {
         return Err(FixtureError::Format { found: manifest.format });
     }
@@ -299,8 +367,7 @@ pub fn load_lane(dir: &Path, manifest: &Manifest, name: &str) -> Result<Lane, Fi
     if found != entry.sha256 {
         return Err(FixtureError::Hash { file: entry.file.clone(), manifest: entry.sha256.clone(), found });
     }
-    let lane: Lane =
-        serde_json::from_slice(&bytes).map_err(|e| FixtureError::Json { path: path.clone(), error: e.to_string() })?;
+    let lane: Lane = parse(&path, &bytes)?;
     if lane.lane != name {
         return Err(FixtureError::LaneHeader {
             lane: name.to_string(),
@@ -524,10 +591,30 @@ impl LaneOutcome {
     }
 }
 
+/// Where `actual`'s answer to one case differs from Kotlin's. A panic inside `actual` is a difference, with the
+/// panic's words.
+fn asked(case: &Case, actual: &dyn Fn(&Value) -> Value) -> Vec<Difference> {
+    match panic::catch_unwind(AssertUnwindSafe(|| actual(&case.input))) {
+        Ok(value) => diff(&case.expect, &value),
+        Err(payload) => {
+            let words = payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
+                .unwrap_or_else(|| "a panic with no words".to_string());
+            vec![Difference { path: "$".into(), expected: brief(&case.expect), actual: format!("panicked: {words}") }]
+        }
+    }
+}
+
 /// Runs every case of a lane through `actual`, the Rust implementation, and compares its answers with Kotlin's.
 ///
 /// Every case is run even after one differs, so a failure names all of them. A panic inside `actual` is a mismatch
 /// for that case, with the panic's words, and the other cases still run.
+///
+/// The cases that agreed are then asked once more, last case first. A port that keeps something from one call to
+/// the next can be right in the file's order and in no other, and this is the one other order tried: it finds what
+/// depends on the order, and it is no proof that a port keeps nothing.
 pub fn run_lane(
     dir: &Path,
     manifest: &Manifest,
@@ -536,25 +623,19 @@ pub fn run_lane(
 ) -> Result<LaneOutcome, FixtureError> {
     let lane = load_lane(dir, manifest, name)?;
     let mut mismatches = Vec::new();
+    let mut agreed = Vec::new();
     for case in &lane.cases {
-        let answer = panic::catch_unwind(AssertUnwindSafe(|| actual(&case.input)));
-        let differences = match answer {
-            Ok(value) => diff(&case.expect, &value),
-            Err(payload) => {
-                let words = payload
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| payload.downcast_ref::<&str>().map(|s| (*s).to_string()))
-                    .unwrap_or_else(|| "a panic with no words".to_string());
-                vec![Difference {
-                    path: "$".into(),
-                    expected: brief(&case.expect),
-                    actual: format!("panicked: {words}"),
-                }]
-            }
-        };
-        if !differences.is_empty() {
+        let differences = asked(case, actual);
+        if differences.is_empty() {
+            agreed.push(case);
+        } else {
             mismatches.push(Mismatch { case: case.name.clone(), differences });
+        }
+    }
+    for case in agreed.into_iter().rev() {
+        let differences = asked(case, actual);
+        if !differences.is_empty() {
+            mismatches.push(Mismatch { case: format!("{} (asked again, last case first)", case.name), differences });
         }
     }
     Ok(LaneOutcome { lane: name.to_string(), compared: lane.cases.len(), mismatches })

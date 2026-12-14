@@ -121,11 +121,17 @@ tasks.matching { it.name == "jvmTest" }.configureEach {
 
 // ParityFixturesTest compares fixtures/parity (the Rust rewrite's parity fixtures, docs/rust/R0.md) with what this build's
 // Kotlin answers, and writes them when one of its two variables asks. Declared as inputs: with the build cache on, a
-// jvmTest restored from it would otherwise pass without ever looking at the folder.
+// jvmTest restored from it would otherwise pass without ever looking at the folder. With either variable set the test
+// is asked to write, and a task that is up to date or restored from the cache writes nothing (a second NEUE_PARITY_OUT
+// left its folder empty and said BUILD SUCCESSFUL), so then it always runs.
 tasks.matching { it.name == "jvmTest" }.configureEach {
     inputs.dir(rootProject.layout.projectDirectory.dir("../fixtures/parity"))
         .withPropertyName("parityFixtures")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property("parityWrite", providers.environmentVariable("NEUE_PARITY_WRITE").orElse(""))
-    inputs.property("parityOut", providers.environmentVariable("NEUE_PARITY_OUT").orElse(""))
+    val parityWrite = providers.environmentVariable("NEUE_PARITY_WRITE").orElse("")
+    val parityOut = providers.environmentVariable("NEUE_PARITY_OUT").orElse("")
+    inputs.property("parityWrite", parityWrite)
+    inputs.property("parityOut", parityOut)
+    outputs.upToDateWhen { parityWrite.get().isEmpty() && parityOut.get().isEmpty() }
+    outputs.doNotCacheIf("the parity fixtures are being written") { parityWrite.get().isNotEmpty() || parityOut.get().isNotEmpty() }
 }

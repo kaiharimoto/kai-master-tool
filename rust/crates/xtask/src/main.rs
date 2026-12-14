@@ -9,11 +9,14 @@
 //!   the type and the looks, the controls that prove its comparison, a render held to it, and renders in order.
 //!
 //! Each prints what it counted and exits with 1 when anything is wrong, so CI's steps are these and nothing else:
-//! what a person runs at their desk is what the build runs.
+//! what a person runs at their desk is what the build runs. An argument a command does not take is one of the
+//! things that are wrong ([`args`]).
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod args;
 mod deps;
 mod mutants;
 mod parity;
@@ -25,12 +28,21 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
-/// The value after `name` among the arguments, when it is there.
-fn option(args: &[String], name: &str) -> Result<Option<String>, String> {
-    match args.iter().position(|arg| arg == name) {
-        None => Ok(None),
-        Some(at) => args.get(at + 1).cloned().map(Some).ok_or_else(|| format!("{name} needs a value")),
+/// The folder given as `--fresh`: one Kotlin has just written, with `how`.
+///
+/// The committed folder is refused. Compared with itself it is the same, which says nothing about what Kotlin
+/// answers today and reads on the screen as if it did.
+fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
+    let folder = PathBuf::from(given);
+    let real = fs::canonicalize(&folder).map_err(|e| format!("--fresh {given}: {e}"))?;
+    let theirs = fs::canonicalize(committed).map_err(|e| format!("{}: {e}", committed.display()))?;
+    if real == theirs {
+        return Err(format!(
+            "--fresh {given} is the committed folder, and comparing it with itself says nothing.
+             It takes a folder Kotlin has just written: {how}"
+        ));
     }
+    Ok(folder)
 }
 
 const USAGE: &str = "cargo xtask parity [--fresh <folder>]
@@ -44,7 +56,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("parity") => parity::run(&args[1..]),
         Some("trace-gate") => trace::run(&args[1..]),
-        Some("deps") => deps::run(),
+        Some("deps") => deps::run(&args[1..]),
         Some("mutants") => mutants::run(&args[1..]),
         Some("specimen") => specimen::run(&args[1..]),
         _ => Err(format!("usage:\n{USAGE}")),
@@ -55,5 +67,34 @@ fn main() -> ExitCode {
             eprintln!("{why}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_committed_folder_is_not_a_fresh_one() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let committed = scratch.path().join("committed");
+        let other = scratch.path().join("other");
+        fs::create_dir_all(committed.join("inner")).expect("folders");
+        fs::create_dir_all(&other).expect("folders");
+
+        let given = other.to_str().expect("a path in words");
+        assert_eq!(fresh(given, &committed, "how").expect("another folder is taken"), other);
+
+        // The committed folder by its own name, by a longer way round, and with a trailing separator.
+        let round = committed.join("inner").join("..");
+        for same in [committed.clone(), round, committed.join("")] {
+            let why = fresh(same.to_str().expect("a path in words"), &committed, "write it like this")
+                .expect_err("the committed folder was taken as fresh");
+            assert!(why.contains("is the committed folder") && why.contains("write it like this"), "{why}");
+        }
+
+        let missing = scratch.path().join("nothing-here");
+        let why = fresh(missing.to_str().expect("a path in words"), &committed, "how").expect_err("no such folder");
+        assert!(why.starts_with("--fresh "), "{why}");
     }
 }

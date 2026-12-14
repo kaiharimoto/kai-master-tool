@@ -23,8 +23,8 @@ import kotlin.math.sign
  * the network, and nothing may: the fixtures are committed to a public repository. A lane that needs a deck, a
  * card or a guide builds one from made-up values.
  *
- * A lane is added with its Rust runner (`rust/crates/neue-core/tests/parity.rs`): the Rust tests fail on a lane
- * they have no runner for.
+ * A lane is added with its Rust runner (`rust/crates/neue-lanes/src/runners.rs`): the Rust tests fail on a lane
+ * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
     fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256())
@@ -91,20 +91,27 @@ internal object ParityLanes {
         // U+0085 is not, where Rust says the opposite of both (the wrong-port gate found the lane did not ask).
         "\u001c", "\u001c\u001d\u001e\u001f", "\u0085", " \u0085 ", "\u00a0", "\u00a0\u2007\u202f", "\u200b", "\u180e", "\u3000\u2003\u1680", "\u2028\u2029",
         " \t\n\u000b\u000c\r ", "\ufeff", "\u205f", " \u001f ",
+        // Characters past U+FFFF whose low sixteen bits are a space's, which a cast to one unit would trim.
+        "\ud808\udc00", "\ud808\udc00x\ud808\udc00", " \ud808\udc09 ", "\ud800\udc09", "\ud800\udc20x", "\ud800\udca0", "\ud805\ude80", "\ud808\udc5f", "\ud80c\udc00", "\ud808\udc28",
     )
 
     /** Text whose order is asked about. UTF-16 order and code point order disagree on the last few. */
     private val ordered = listOf(
         "", "a", "A", "b", "ab", "a\u0000", "aa", "e\u0301", "z", "~", "1", "10", "9", "alpha", "beta", "beta.1", "rc", "RC1",
         "\u00e9", "\ud7ff", "\ue000", "\uffff", "\ud800\udc00", "\ud83d\ude00", "\udbff\udfff", "a\ue000", "a\ud800\udc00",
+        // Two characters past U+FFFF that share their first unit, and two texts of one length in bytes that UTF-16 and code points order differently.
+        "\ud83d\ude01", "\ue000x", "\ud800\udc01",
     )
+
+    /** Every unit the JVM calls whitespace, alone and at both ends of a word, so trimming is asked about each one. */
+    private val spaces = (0..0xffff).map { it.toChar() }.filter { it.isWhitespace() }.flatMap { listOf(it.toString(), it.toString() + "x" + it) }
 
     private val splits = listOf("", ".", "..", "a", "a.b", "a..b", ".a", "a.", ".a.", "1.2.3", "1.2.3.", "\ud83d\ude00.x")
 
     private fun kotlinStrings() = ParityLane(
         "kotlin-strings", "kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char)",
         buildList {
-            texts.forEachIndexed { i, text ->
+            (texts + spaces).forEachIndexed { i, text ->
                 add(ParityCase(
                     "text ${i + 1}", buildJsonObject { put("op", "text"); put("text", text) },
                     buildJsonObject {
@@ -137,6 +144,9 @@ internal object ParityLanes {
         "99999999999", "", "+", "-", "+-1", "--1", " 1", "1 ", "1_000", "1e3", "0x10", "1.0", "\uff11\uff12", "\u0661\u0662\u0663", "\u0967\u0968",
         "1\u0662", "\u0660", "-\u0663", "+\u0663", "\u00b2", "\u2167", "\ud835\udfce", "\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19\uff10\uff11", "\u0e52\u0e55", "\u0f29", "\u1049",
         "\uff10\uff10\uff17", "9", "10", "0000000000000000000000001", "-0000000000000000000000001",
+        // Past a Long (a sum kept in 64 bits wraps to a small number), signs that are not ASCII, and characters past U+FFFF whose low bits are a digit's.
+        "18446744073709551617", "18446744073709551616", "-18446744073709551617", "9223372036854775808", "99999999999999999999", "4294967297",
+        "\u22125", "\uff0d5", "\uff0b5", "\ud800\udc37", "1\ud800\udc30", "\ud801\udca5",
     )
 
     private fun kotlinIntParse() = ParityLane(
@@ -169,6 +179,10 @@ internal object ParityLanes {
         val asked = listOf(
             "A", "ABCD", "ABCDEFG", "abc", "AB c", "AB_", "AB\u00e9", "\ud83d\ude00", "A\ud83d\ude00", "GGW", ":::", "::", ":6", "U5", "%%%", "ZZZ", "000",
             "00", "0", " ", "  ", "   ", "A B", "AB\n", "\tAB", "QED8WEX0", "QED8WEX", "QED8WE", "BB8", "FGW", "EGW", "5V:", "6V:", "V5", "W5",
+            // A line end or a tab round text that does decode ("AB" alone does not, so "AB\n" asked nothing), and characters whose low byte is a symbol's.
+            "BB8\n", "\nBB8", "BB8\r\n", "\tBB8", "BB8\t", "00\n", "\u0142\u0142\u0138", "\u0130\u0130", "0\u01300",
+            // A refusal that comes after part of the text was read, each followed by a text that decodes: a decoder that keeps its bytes between calls answers the second with the first one's in front.
+            "BB8:::", "100", "BB8::", "010", "BB8BB8:6", "001",
         )
         return ParityLane(
             "base45", "com.kaiharimoto.mastertool.core.ydk.Base45",
@@ -198,11 +212,15 @@ internal object ParityLanes {
         "\u200b1.0", "v 1.0", "1 .0", "1. 0", "\u0663.\u0661", "\uff11.\uff12", "1.\u0662", "2147483647.0", "2147483648.0", "1.x.99999999999", "99999999999",
         "1.0-99999999999", "1.0-\u03b2", "1.0-\ud83d\ude00", "1.0-\ue000", "1.0-\ud800\udc00", "v1.2.3-RC1", "1.0.0-alpha", "1.0.0-beta", "1.0.0-rc",
         "1.2.3 ", "1.2.3\n", "v1.2.3-", "1,2", "1.2.3.", "1.0e3", "1.-2", "1.+2", "v-1", "v+1",
+        // Too large after a first segment that is no number; a digit of two bytes before the dash; numerals that are not digits; low bits that are a digit's.
+        "x.99999999999", "\u0663-rc", "\u0663.1-b", "1.\u00b2", "1.\u2167", "\ud800\udc31.0", "1.\ud800\udc37", " v1.0", "1.18446744073709551617",
     )
 
     private val versions = listOf(
         "", "x", "0", "0.0.0", "1", "1.0", "1.0.0", "1.0.0.1", "1.2", "1.9", "1.10", "2.0", "10", "1.0-alpha", "1.0-beta", "1.0-beta.1", "1.0-rc",
         "1.0-RC", "1.0+build", "1.0-\ue000", "1.0-\ud800\udc00", "1.0-\uffff", "1.0-\ud83d\ude00", "v1.2.24", "neue-v1.2.25", "3ds-v1.0.0", "1.2-",
+        // Text order is not semver's (beta.2 is after beta.10), and unknown is after a pre-release of zero.
+        "1.0-beta.2", "1.0-beta.10", "0.0.0-dev",
     )
 
     private val updates = listOf(
@@ -210,6 +228,10 @@ internal object ParityLanes {
         "1.2.3" to "3ds-v1.0.0", "1.2.3" to "neue-v1.2.25", "" to "1.0", "1.0" to "", "x" to "y", "1.0-beta" to "1.0", "1.0" to "1.0-beta",
         "1.0-alpha" to "1.0-beta", "1.0-beta" to "1.0-alpha", "1.0" to "1.0+build", "0.0.0-dev" to "0.0.1", "1.0" to "2147483648.0", "99999999999" to "1.0",
         "1.0" to "1.x.99999999999", " 1.0 " to "\u00a01.1\u00a0", "1.0-\ue000" to "1.0-\ud800\udc00", "1.0-\ud800\udc00" to "1.0-\ue000",
+        // The development build is offered nothing unreadable; an unreadable current version still reads the candidate; text order.
+        "0.0.0-dev" to "3ds-v1.0.0", "0.0.0-dev" to "", "x" to "99999999999", "1.0-beta.2" to "1.0-beta.10", "1.0-beta.10" to "1.0-beta.2",
+        // The same text twice is still read (and throws), not answered "not newer" on sight.
+        "99999999999" to "99999999999",
     )
 
     private fun appVersion() = ParityLane(
@@ -298,6 +320,34 @@ internal object ParityLanes {
             Odds("limits as large as an Int", listOf("a" to 12), 40, 5, listOf(c("a", Int.MIN_VALUE, max))),
             Odds("a one-card deck", listOf("a" to 1), 1, 1, listOf(c("a", 1, 1))),
             Odds("a one-card deck, the other card", listOf("a" to 0), 1, 1, listOf(c("a", 1, 1))),
+            // Each of these was once passed by a wrong port that every case above also passed (rust/crates/neue-lanes/src/mutants.rs lists them).
+            Odds("an empty deck, nothing asked", listOf("a" to 3), 0, 5, emptyList()),
+            Odds("an empty deck and no hand", listOf("a" to 3), 0, 0, listOf(c("a", 0, 0))),
+            Odds("no hand, at most less than nothing", listOf("a" to 3), 40, 0, listOf(c("a", 0, -1))),
+            Odds("no hand, groups larger than the deck", listOf("a" to 30, "b" to 30), 40, 0, listOf(c("a", 0, 5), c("b", 0, 5))),
+            Odds("a hand of less than nothing, at most less than nothing", listOf("a" to 3), 40, -2, listOf(c("a", 0, -1))),
+            Odds("the same group asked twice round another, both binding", listOf("a" to 9, "b" to 7), 40, 5, listOf(c("b", 1, 5), c("a", 0, 5), c("b", 0, 1))),
+            Odds("the same group asked twice round another, too large to count twice", listOf("a" to 15, "b" to 14), 40, 5, listOf(c("b", 0, 5), c("a", 0, 5), c("b", 0, 5))),
+            Odds("keys that differ only by case", listOf("a" to 12, "A" to 3), 40, 5, listOf(c("a", 1, 5), c("A", 0, 0))),
+            Odds("group sizes that wrap to the least Int", listOf("a" to max, "b" to 1), 60, 5, listOf(c("a", 0, 5), c("b", 0, 5))),
+            Odds("sums past exact doubles, one order", listOf("a" to 23, "b" to 29, "c" to 19), 80, 20, listOf(c("a", 1, 30), c("b", 0, 40), c("c", 2, 50))),
+            Odds("sums past exact doubles, another order", listOf("a" to 23, "b" to 29, "c" to 19), 80, 20, listOf(c("c", 2, 50), c("b", 0, 40), c("a", 1, 30))),
+            Odds("sums past exact doubles, a third order", listOf("a" to 23, "b" to 29, "c" to 19), 80, 20, listOf(c("b", 0, 40), c("a", 1, 30), c("c", 2, 50))),
+            Odds("sums past exact doubles, 120 cards", listOf("a" to 37, "b" to 41, "c" to 29), 120, 30, listOf(c("a", 1, 30), c("b", 0, 40), c("c", 2, 50))),
+            Odds("sums past exact doubles, 300 cards", listOf("a" to 97, "b" to 113, "c" to 89), 300, 40, listOf(c("c", 2, 50), c("b", 0, 40), c("a", 1, 30))),
+            Odds("sixty cards, thirty drawn", listOf("a" to 17, "b" to 19, "c" to 13), 60, 30, listOf(c("a", 1, 30), c("b", 0, 40), c("c", 2, 50))),
+            Odds("two large groups, one order", listOf("a" to 2000003, "b" to 1000003), 10000019, 8, listOf(c("a", 1, 8), c("b", 1, 8))),
+            Odds("two large groups, the other order", listOf("a" to 2000003, "b" to 1000003), 10000019, 8, listOf(c("b", 1, 8), c("a", 1, 8))),
+            Odds("a hand too large for a double", emptyList(), 2000, 1000, emptyList()),
+            Odds("a hand too large for a double, two of two asked", listOf("a" to 2), 2000, 1000, listOf(c("a", 2, 2))),
+            Odds("a product too large for a double, more drawn than the rest holds", listOf("a" to 1100), 1101, 1095, listOf(c("a", 0, 1100))),
+            Odds("no hand, at least less than nothing", listOf("a" to 3), 40, 0, listOf(c("a", -1, 5))),
+            Odds("a hand of less than nothing, at least less than nothing", listOf("a" to 3), 40, -3, listOf(c("a", -2, 5))),
+            Odds("a sum a fused multiply rounds another way, 80 cards", listOf("a" to 13, "b" to 11), 80, 24, listOf(c("a", 1, 3), c("b", 1, 2))),
+            Odds("a sum a fused multiply rounds another way, 100 cards", listOf("a" to 13, "b" to 9), 100, 24, listOf(c("a", 1, 4), c("b", 1, 3))),
+            Odds("a sum a fused multiply rounds another way, 70 cards", listOf("a" to 6, "b" to 13), 70, 25, listOf(c("a", 0, 2), c("b", 2, 4))),
+            Odds("one question, nine of the group", listOf("a" to 9, "b" to 7), 40, 5, listOf(c("a", 1, 5))),
+            Odds("one question, twelve of the group", listOf("a" to 12, "b" to 7), 40, 5, listOf(c("a", 1, 5))),
         )
         val random = SplitMix(20261214)
         val keys = listOf("a", "b", "c", "d", "e", "zz")
@@ -311,7 +361,7 @@ internal object ParityLanes {
             "hand-odds", "com.kaiharimoto.mastertool.core.hand.HandOdds",
             buildList {
                 val rows = listOf(0, 1, 2, 3, 5, 10, 15, 30, 40, 41, 59, 60).map { n -> Triple("binomial of $n", n, -1..n + 1) } +
-                    listOf(100 to 50, 1000 to 500, 2000 to 1000, 1030 to 515, max to 3, max to max - 2, -1 to 0, -5 to -5, 0 to 0)
+                    listOf(100 to 50, 1000 to 500, 2000 to 1000, 1030 to 515, max to 3, max to max - 2, -1 to 0, -5 to -5, 0 to 0, 65541 to 2)
                         .map { (n, k) -> Triple("binomial $n over $k", n, k..k) }
                 for ((name, n, ks) in rows) {
                     val values = ks.map { k -> HandOdds.binomial(n, k) }
@@ -349,7 +399,7 @@ internal object ParityLanes {
     private fun sha256(): ParityLane {
         val random = SplitMix(256)
         val lengths = listOf(0, 1, 2, 3, 31, 32, 54, 55, 56, 57, 63, 64, 65, 111, 119, 120, 127, 128, 129, 255, 256, 1000, 4096)
-        val words = listOf("", "abc", "The quick brown fox jumps over the lazy dog", "\u00e9", "e\u0301", "\u65e5\u672c\u8a9e", "\ud83d\ude00", "a\u0000b", "\uffff", "line\nline\r\n", "x".repeat(200))
+        val words = listOf("", "abc", "The quick brown fox jumps over the lazy dog", "\u00e9", "e\u0301", "\u65e5\u672c\u8a9e", "\ud83d\ude00", "a\u0000b", "\uffff", "line\nline\r\n", "x".repeat(200), "\ufeffbom")
         return ParityLane(
             "sha256", "com.kaiharimoto.mastertool.core.sync.Sha256",
             buildList<ParityCase> {
@@ -359,9 +409,13 @@ internal object ParityLanes {
                 }
                 add(ParityCase("a million bytes of a", buildJsonObject { put("repeat", "61"); put("times", 1_000_000) },
                     buildJsonObject { put("hex", Sha256.hex(ByteArray(1_000_000) { 0x61 })) }))
+                add(ParityCase("a mebibyte and a byte of a", buildJsonObject { put("repeat", "61"); put("times", 1_048_577) },
+                    buildJsonObject { put("hex", Sha256.hex(ByteArray(1_048_577) { 0x61 })) }))
                 words.forEachIndexed { i, text ->
                     add(ParityCase("text ${i + 1}", buildJsonObject { put("text", text) }, buildJsonObject { put("hex", Sha256.hex(text)) }))
                 }
+                add(ParityCase("a question mark", buildJsonObject { put("text", "?") }, buildJsonObject { put("hex", Sha256.hex("?")) },
+                    note = "half a pair hashes to " + Sha256.hex("\ud800") + " and U+FFFD to " + Sha256.hex("\ufffd")))
             },
         )
     }

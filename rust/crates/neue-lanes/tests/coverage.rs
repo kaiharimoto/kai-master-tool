@@ -1,0 +1,401 @@
+//! Every public function and constant of the port is asked by a lane.
+//!
+//! A ported function no lane asks is held to Kotlin by nothing, and nothing would say so: the lanes run what they
+//! have and pass. This test reads `neue-core`'s source for what it offers and `src/runners.rs` for what the lanes
+//! call, as text.
+//!
+//! It finds the function added with no lane. It does not find a runner that names a function and throws its answer
+//! away: the wrong ports in `src/mutants.rs` are for that. Types, fields and what a trait gives (the words of an
+//! error) are not counted.
+
+use std::fs;
+use std::path::Path;
+
+/// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
+const NAMED_AS: &[(&str, &str)] = &[
+    ("hand/mod.rs", "hand"),
+    ("kotlin.rs", "kotlin"),
+    ("sync/sha256.rs", "hashing"),
+    ("update/app_version.rs", "AppVersion"),
+    ("ydk/base45.rs", "b45"),
+];
+
+/// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
+///
+/// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
+/// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
+const THROUGH: &[(&str, &str, &str)] = &[
+    ("kotlin.rs", "is_whitespace_char", "trim, trim_start, trim_end and is_blank decide by it"),
+    ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),
+    ("ydk/base45.rs", "ALPHABET", "encode and decode read it as SYMBOLS, and a wrong port of it is listed"),
+];
+
+/// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
+/// literal are left out, so a name in a comment or in a JSON key is not a use of it.
+fn tokens(source: &str) -> Vec<String> {
+    let chars: Vec<char> = source.chars().collect();
+    let at = |i: usize| chars.get(i).copied();
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0;
+    while let Some(c) = at(i) {
+        if c == '/' && at(i + 1) == Some('/') {
+            while at(i).is_some_and(|c| c != '\n') {
+                i += 1;
+            }
+        } else if c == '/' && at(i + 1) == Some('*') {
+            // Block comments nest.
+            let mut depth = 0;
+            while at(i).is_some() {
+                if at(i) == Some('/') && at(i + 1) == Some('*') {
+                    depth += 1;
+                    i += 2;
+                } else if at(i) == Some('*') && at(i + 1) == Some('/') {
+                    depth -= 1;
+                    i += 2;
+                    if depth == 0 {
+                        break;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        } else if c == 'r' && !i.checked_sub(1).and_then(at).is_some_and(word) && raw_string(&chars, i).is_some() {
+            i = raw_string(&chars, i).expect("just found");
+            out.push("\"\"".to_string());
+        } else if c == '"' {
+            i += 1;
+            while at(i).is_some_and(|c| c != '"') {
+                i += if at(i) == Some('\\') { 2 } else { 1 };
+            }
+            i += 1;
+            out.push("\"\"".to_string());
+        } else if c == '\'' {
+            // A character literal, or the tick of a lifetime, which is dropped.
+            if at(i + 1) == Some('\\') {
+                i += 2;
+                while at(i).is_some_and(|c| c != '\'') {
+                    i += 1;
+                }
+                i += 1;
+            } else if at(i + 2) == Some('\'') {
+                i += 3;
+            } else {
+                i += 1;
+            }
+        } else if word(c) {
+            let start = i;
+            while at(i).is_some_and(word) {
+                i += 1;
+            }
+            out.push(chars[start..i].iter().collect());
+        } else {
+            if !c.is_ascii_whitespace() {
+                out.push(c.to_string());
+            }
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Where the raw string that starts at `start` (an `r`) ends, or `None` when no raw string starts there.
+fn raw_string(chars: &[char], start: usize) -> Option<usize> {
+    let mut i = start + 1;
+    let mut hashes = 0;
+    while chars.get(i) == Some(&'#') {
+        hashes += 1;
+        i += 1;
+    }
+    if chars.get(i) != Some(&'"') {
+        return None;
+    }
+    i += 1;
+    loop {
+        match chars.get(i) {
+            None => return Some(i),
+            Some('"') if (1..=hashes).all(|n| chars.get(i + n) == Some(&'#')) => return Some(i + 1 + hashes),
+            Some(_) => i += 1,
+        }
+    }
+}
+
+fn is(tokens: &[String], at: usize, words: &[&str]) -> bool {
+    words.iter().enumerate().all(|(n, word)| tokens.get(at + n).is_some_and(|t| t == word))
+}
+
+/// The tokens without what only a test build holds: each item under `#[cfg(test)]`, wherever it stands.
+fn shipped(tokens: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < tokens.len() {
+        if is(tokens, i, &["#", "[", "cfg", "(", "test", ")", "]"]) {
+            // The item it stands on: up to its `;`, or to the end of its braces.
+            i += 7;
+            while i < tokens.len() && tokens[i] != ";" && tokens[i] != "{" {
+                i += 1;
+            }
+            let mut depth = 0;
+            while i < tokens.len() {
+                match tokens[i].as_str() {
+                    "{" => depth += 1,
+                    "}" => depth -= 1,
+                    _ => {}
+                }
+                i += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        } else {
+            out.push(tokens[i].clone());
+            i += 1;
+        }
+    }
+    out
+}
+
+/// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
+#[derive(Debug, PartialEq, Eq)]
+struct Offered {
+    name: String,
+    method: bool,
+}
+
+/// What shipped tokens offer the rest of the program: `pub fn`, `pub const fn`, `pub const` and `pub static`.
+/// `pub(crate)` and narrower are not offered.
+fn offered(tokens: &[String]) -> Vec<Offered> {
+    let mut out = Vec::new();
+    for i in 0..tokens.len() {
+        if tokens[i] != "pub" || is(tokens, i + 1, &["("]) {
+            continue;
+        }
+        let mut next = i + 1;
+        let mut function = false;
+        let mut value = false;
+        while let Some(token) = tokens.get(next) {
+            match token.as_str() {
+                "fn" => function = true,
+                "const" | "static" => value = true,
+                "async" | "unsafe" | "mut" => {}
+                _ => break,
+            }
+            next += 1;
+        }
+        let Some(name) = tokens.get(next) else { continue };
+        if function {
+            // A method's first parameter is `self`, however it is borrowed.
+            let open = (next..tokens.len()).find(|&j| tokens[j] == "(").unwrap_or(tokens.len());
+            let first: Vec<&str> = tokens[(open + 1).min(tokens.len())..]
+                .iter()
+                .map(String::as_str)
+                .take_while(|t| ![",", ")", ":"].contains(t))
+                .collect();
+            out.push(Offered { name: name.clone(), method: first.contains(&"self") });
+        } else if value {
+            out.push(Offered { name: name.clone(), method: false });
+        }
+    }
+    out
+}
+
+/// What is wrong, a sentence each: what the port offers that no lane asks, and each entry of the two tables that
+/// is no longer true. Empty when every public function and constant is asked.
+///
+/// `port` is each file's path under the port's `src` and its text.
+fn unasked(
+    port: &[(String, String)],
+    runners: &str,
+    named_as: &[(&str, &str)],
+    through: &[(&str, &str, &str)],
+) -> Vec<String> {
+    let runners = shipped(&tokens(runners));
+    let files: Vec<(&str, Vec<String>)> =
+        port.iter().map(|(file, text)| (file.as_str(), shipped(&tokens(text)))).collect();
+    let uses = |name: &str| files.iter().map(|(_, code)| code.iter().filter(|t| *t == name).count()).sum::<usize>();
+    let mut out = Vec::new();
+    for (file, code) in &files {
+        let offers = offered(code);
+        let path = named_as.iter().find(|(named, _)| named == file).map(|(_, path)| *path);
+        if path.is_none() && !offers.is_empty() {
+            out.push(format!("{file} offers functions, and NAMED_AS does not say how the runners name them"));
+        }
+        for item in &offers {
+            let name = item.name.as_str();
+            let by_path = path.is_some_and(|path| (0..runners.len()).any(|i| is(&runners, i, &[path, ":", ":", name])));
+            let as_method = item.method && (0..runners.len()).any(|i| is(&runners, i, &[".", name, "("]));
+            let reached = through.iter().any(|(f, n, _)| f == file && *n == name);
+            match (by_path || as_method, reached) {
+                // Asked by a runner, or reached through one that is and used by the port.
+                (true, false) | (false, true) if !reached || uses(name) >= 2 => {}
+                (true, true) => out.push(format!("{file}: a runner names {name}, so its entry in THROUGH is needless")),
+                (false, false) => out.push(format!(
+                    "{file}: no lane asks {name}. It gets a lane with its runner, or an entry in THROUGH that says \
+                     which asked function reaches it"
+                )),
+                (true, false) | (false, true) => {
+                    out.push(format!("{file}: THROUGH says a lane reaches {name}, and the port uses it nowhere"));
+                }
+            }
+        }
+    }
+    for (file, name, _) in through {
+        let there = files.iter().any(|(f, code)| f == file && offered(code).iter().any(|item| item.name == *name));
+        if !there {
+            out.push(format!("THROUGH names {name} in {file}, which the port does not offer"));
+        }
+    }
+    for (file, _) in named_as {
+        if !files.iter().any(|(f, code)| f == file && !offered(code).is_empty()) {
+            out.push(format!("NAMED_AS names {file}, which offers nothing"));
+        }
+    }
+    out
+}
+
+/// Every `.rs` file under `dir`, as its path below `root` with forward slashes, and its text.
+fn sources(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
+    let mut entries: Vec<_> =
+        fs::read_dir(dir).expect("the port's source").map(|entry| entry.expect("an entry").path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            sources(root, &path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            let below = path.strip_prefix(root).expect("below the root");
+            let name: Vec<String> =
+                below.components().map(|part| part.as_os_str().to_string_lossy().into_owned()).collect();
+            out.push((name.join("/"), fs::read_to_string(&path).expect("a source file is text")));
+        }
+    }
+}
+
+#[test]
+fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = here.join("../neue-core/src");
+    let mut port = Vec::new();
+    sources(&root, &root, &mut port);
+    assert!(port.iter().any(|(file, _)| file == "kotlin.rs"), "the port's source was read: {}", root.display());
+    let runners = fs::read_to_string(here.join("src/runners.rs")).expect("the runners");
+    let wrong = unasked(&port, &runners, NAMED_AS, THROUGH);
+    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
+
+    // And the scan saw the port: a scan that read nothing would agree with everything.
+    let seen: usize = port.iter().map(|(_, text)| offered(&shipped(&tokens(text))).len()).sum();
+    assert!(seen >= 26, "the scan found {seen} public functions and constants, and the port offers 26 or more");
+}
+
+const PORT: &str = r#"
+//! pub fn in_a_comment() {}
+pub mod inner;
+pub struct Thing { pub field: i32 }
+pub const LIMIT: usize = 3;
+pub static NAME: &str = "pub fn in_a_string() {}";
+pub const fn table(unit: u16) -> bool { unit == b'{' as u16 }
+pub fn free<'a>(text: &'a str) -> &'a str { text }
+pub(crate) fn inside() {}
+fn private() {}
+impl Thing {
+    pub fn made() -> Self { Self { field: 0 } }
+    pub fn held(&self) -> i32 { self.field }
+    pub fn taken(mut self) -> i32 { self.field += 1; self.field }
+}
+#[cfg(test)]
+mod tests {
+    pub fn only_in_tests() { let braces = "}"; }
+}
+/* pub fn in_a_block() {} /* nested */ */
+pub fn after_the_tests() {}
+"#;
+
+/// Runners that ask everything [`PORT`] offers, a use to a line.
+const RUNNERS: &str = r#"
+fn run() {
+    thing::LIMIT;
+    thing::NAME;
+    thing::table(1);
+    thing::free("");
+    thing::made().held();
+    x.taken();
+    thing::after_the_tests();
+}
+"#;
+
+fn names(source: &str) -> Vec<(String, bool)> {
+    offered(&shipped(&tokens(source))).into_iter().map(|item| (item.name, item.method)).collect()
+}
+
+#[test]
+fn the_scan_reads_what_a_file_offers_and_nothing_else() {
+    let expected: Vec<(String, bool)> = [
+        ("LIMIT", false),
+        ("NAME", false),
+        ("table", false),
+        ("free", false),
+        ("made", false),
+        ("held", true),
+        ("taken", true),
+        ("after_the_tests", false),
+    ]
+    .into_iter()
+    .map(|(name, method)| (name.to_string(), method))
+    .collect();
+    assert_eq!(names(PORT), expected);
+}
+
+#[test]
+fn a_function_is_asked_by_its_path_or_as_a_method_and_not_by_a_word_that_looks_like_it() {
+    let port = [("thing.rs".to_string(), PORT.to_string())];
+    let named = [("thing.rs", "thing")];
+    let all = RUNNERS;
+    assert_eq!(unasked(&port, all, &named, &[]), Vec::<String>::new());
+
+    // Each of these reads like a use of `free` and is not one.
+    for not_a_use in [
+        "thing::free_text(\"\")",
+        "other::free(\"\")",
+        "// thing::free(\"\")",
+        "json!({ \"thing::free\": 1 })",
+        "#[cfg(test)] mod tests { fn t() { thing::free(\"\"); } }",
+    ] {
+        let runners = all.replace("thing::free(\"\")", not_a_use);
+        let wrong = unasked(&port, &runners, &named, &[]);
+        assert_eq!(wrong.len(), 1, "{not_a_use}: {wrong:?}");
+        assert!(wrong[0].starts_with("thing.rs: no lane asks free."), "{not_a_use}: {wrong:?}");
+    }
+    // A method is asked on a value, and a path's function is not.
+    let wrong = unasked(&port, &all.replace("thing::made().held()", "thing::made(); x.made()"), &named, &[]);
+    assert_eq!(wrong.len(), 1, "{wrong:?}");
+    assert!(wrong[0].starts_with("thing.rs: no lane asks held."), "{wrong:?}");
+}
+
+#[test]
+fn the_two_tables_are_held_to_the_port() {
+    let port = [("thing.rs".to_string(), PORT.to_string())];
+    let named = [("thing.rs", "thing")];
+    let all = RUNNERS;
+    let said =
+        |runners: &str, named: &[(&str, &str)], through: &[(&str, &str, &str)]| unasked(&port, runners, named, through);
+
+    // A file no table places.
+    let wrong = said(all, &[], &[]);
+    assert!(wrong.iter().any(|w| w.starts_with("thing.rs offers functions, and NAMED_AS does not say")), "{wrong:?}");
+
+    // Reached through another function: `held` reads `field`, and nothing else in the port uses `after_the_tests`.
+    let without = all.replace("thing::made().held()", "thing::made()").replace("thing::after_the_tests()", "0");
+    let wrong = said(&without, &named, &[("thing.rs", "after_the_tests", "nothing does")]);
+    assert_eq!(wrong.len(), 2, "{wrong:?}");
+    assert!(
+        wrong.iter().any(|w| w.contains("THROUGH says a lane reaches after_the_tests, and the port uses it nowhere"))
+    );
+    assert!(wrong.iter().any(|w| w.starts_with("thing.rs: no lane asks held.")));
+
+    // An allowance a runner has made needless, one for a name the port does not offer, and a file that offers nothing.
+    let wrong = said(all, &named, &[("thing.rs", "free", "nothing needs to")]);
+    assert_eq!(wrong, ["thing.rs: a runner names free, so its entry in THROUGH is needless"]);
+    let wrong = said(all, &named, &[("thing.rs", "gone", "it was removed")]);
+    assert_eq!(wrong, ["THROUGH names gone in thing.rs, which the port does not offer"]);
+    let wrong = said(all, &[("thing.rs", "thing"), ("empty.rs", "empty")], &[]);
+    assert_eq!(wrong, ["NAMED_AS names empty.rs, which offers nothing"]);
+}

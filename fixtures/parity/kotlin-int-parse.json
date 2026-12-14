@@ -42,5 +42,17 @@
 {"name":"numeral 41","input":{"text":"9"},"expect":{"toInt":{"ok":9},"toIntOrNull":9}},
 {"name":"numeral 42","input":{"text":"10"},"expect":{"toInt":{"ok":10},"toIntOrNull":10}},
 {"name":"numeral 43","input":{"text":"0000000000000000000000001"},"expect":{"toInt":{"ok":1},"toIntOrNull":1}},
-{"name":"numeral 44","input":{"text":"-0000000000000000000000001"},"expect":{"toInt":{"ok":-1},"toIntOrNull":-1}}
+{"name":"numeral 44","input":{"text":"-0000000000000000000000001"},"expect":{"toInt":{"ok":-1},"toIntOrNull":-1}},
+{"name":"numeral 45","input":{"text":"18446744073709551617"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 46","input":{"text":"18446744073709551616"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 47","input":{"text":"-18446744073709551617"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 48","input":{"text":"9223372036854775808"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 49","input":{"text":"99999999999999999999"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 50","input":{"text":"4294967297"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 51","input":{"text":"\u22125"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 52","input":{"text":"\uff0d5"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 53","input":{"text":"\uff0b5"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 54","input":{"text":"\ud800\udc37"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 55","input":{"text":"1\ud800\udc30"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}},
+{"name":"numeral 56","input":{"text":"\ud801\udca5"},"expect":{"toInt":{"throws":"NumberFormatException"},"toIntOrNull":null}}
 ]}

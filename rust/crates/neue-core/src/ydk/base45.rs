@@ -7,7 +7,14 @@
 /// The 45 characters, in the order of their values.
 pub const ALPHABET: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
 
-const SYMBOLS: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+/// [`ALPHABET`] as bytes. There is one alphabet: the lane that holds `encode` and `decode` holds the constant too.
+const SYMBOLS: &[u8; 45] = {
+    assert!(ALPHABET.len() == 45, "Base45 has 45 characters");
+    match ALPHABET.as_bytes().first_chunk() {
+        Some(symbols) => symbols,
+        None => unreachable!(),
+    }
+};
 
 /// `Base45.encode`.
 #[must_use]
@@ -64,11 +71,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_two_alphabets_are_one() {
-        assert_eq!(ALPHABET.as_bytes(), SYMBOLS);
-    }
-
-    #[test]
     fn the_rfcs_examples() {
         assert_eq!(encode(b"AB"), "BB8");
         assert_eq!(encode(b"Hello!!"), "%69 VD92EX0");
@@ -94,7 +96,7 @@ mod tests {
         let mut bytes = Vec::new();
         for n in 0..=600_u32 {
             assert_eq!(decode(&encode(&bytes)).as_deref(), Some(bytes.as_slice()), "{n} bytes");
-            bytes.push((n.wrapping_mul(197) % 251) as u8);
+            bytes.push(u8::try_from(n.wrapping_mul(197) % 251).expect("below 251"));
         }
     }
 }

@@ -1,7 +1,8 @@
 //! The port against Kotlin's answers, and the comparison against changed ones.
 //!
-//! Reads `fixtures/parity` at the repository's root, or the folder `NEUE_PARITY_FIXTURES` names: CI's parity job
-//! points that at a fresh export from the Kotlin tree at the same commit.
+//! Reads `fixtures/parity` at the repository's root, or the folder `NEUE_PARITY_FIXTURES` names, which is how a
+//! wrong port's copy is run on the real fixtures. CI holds the port to a fresh export from the Kotlin tree at the
+//! same commit another way: `cargo xtask parity --fresh`.
 
 use std::collections::BTreeSet;
 

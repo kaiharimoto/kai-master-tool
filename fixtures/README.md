@@ -14,7 +14,13 @@ Kotlin behaviour, asked a list of questions.
   exporter reads no file, no profile and no environment, and a test holds it to that. This repository is public:
   nobody's decks, guides, artwork or keys belong here.
 - **Read by Rust.** `rust/crates/neue-lanes` answers every case from the ported code and compares
-  (`cargo xtask parity`, from `rust/`).
+  (`cargo xtask parity`, from `rust/`), then asks the cases that agreed once more in reverse order, so a port that is
+  right only in the file's order fails. A key given twice in any object makes a file unreadable.
+- **Held by wrong ports, not by counts.** Each lane's floor (`rust/crates/neue-lanes/src/lib.rs`) is its count when it
+  last changed: it says how many questions there are and not which. What holds a question is a wrong port that fails
+  on it: `cargo xtask mutants` builds each one listed in `neue-lanes/src/mutants.rs` and requires its lane to fail. A
+  case that is taken out lets its wrong port through, and the gate says so. A public function of the port that no lane
+  asks fails `neue-lanes/tests/coverage.rs`.
 
 To write them again after a deliberate change to Kotlin's behaviour:
 
@@ -23,6 +29,16 @@ cd app && NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest
 ```
 
 Then port the change to `rust/` and commit the Kotlin change, the fixtures and the port together.
+
+CI holds the port to the Kotlin of the same commit as well as to the files: it writes a fresh copy to a new folder and
+compares the two (`cargo xtask parity --fresh <folder>`, which refuses the committed folder itself):
+
+```bash
+cd app && NEUE_PARITY_OUT="$PWD/../../parity-fresh" ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*ParityFixturesTest'
+```
+
+With `NEUE_PARITY_WRITE` or `NEUE_PARITY_OUT` set the test always runs: Gradle never takes it as up to date or from
+its cache, because a skipped test writes nothing. Setting both is refused.
 
 ## `ui/`
 

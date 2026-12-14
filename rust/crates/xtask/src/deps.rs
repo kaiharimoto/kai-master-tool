@@ -20,6 +20,7 @@ use std::process::Command;
 
 use serde_json::Value;
 
+use crate::args::Args;
 use crate::repository;
 
 /// The licences a dependency may be under.
@@ -257,7 +258,8 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
     }
 }
 
-pub fn run() -> Result<(), String> {
+pub fn run(args: &[String]) -> Result<(), String> {
+    Args::read("deps", args, &[])?;
     let manifest = repository().join("rust/Cargo.toml");
     let output = Command::new(env!("CARGO"))
         .args(["metadata", "--format-version", "1", "--locked", "--manifest-path"])
