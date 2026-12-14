@@ -28,11 +28,18 @@ class CliQueueTest {
         override fun stop() = Unit
     }
 
-    /** A stand-in for `claude`: [body] in bash, its arguments ignored. */
-    private fun program(body: String): File {
+    /** A real child process on both Windows and Unix, using the running JVM and only the test class and stdlib. */
+    private fun program(mode: String): File {
         val dir = Files.createTempDirectory("fake-claude").toFile()
-        return File(dir, "claude").apply {
-            writeText("#!/usr/bin/env bash\n$body\n")
+        val windows = File.separatorChar == '\\'
+        val java = File(System.getProperty("java.home"), if (windows) "bin/java.exe" else "bin/java")
+        val fixture = CliQueueFixture::class.java
+        val cp = listOf(fixture, Unit::class.java).joinToString(File.pathSeparator) {
+            File(it.protectionDomain.codeSource.location.toURI()).absolutePath
+        }
+        val run = "\"$java\" -cp \"$cp\" ${fixture.name} $mode"
+        return File(dir, if (windows) "claude.cmd" else "claude").apply {
+            writeText(if (windows) "@echo off\r\n$run %*\r\nexit /b %errorlevel%\r\n" else "#!/bin/sh\nexec $run \"$@\"\n")
             setExecutable(true)
         }
     }
@@ -45,15 +52,7 @@ class CliQueueTest {
     fun aQueuedMessageIsThePersonsAsSoonAsItIsWrittenWhileTheAppIsSilent() = runBlocking {
         // Reads the first message, says it began, then prints nothing until a second line comes in on stdin — as a long
         // MCP tool would hold it — and only then answers. The queued message must be shown before any of that answer.
-        val fake = program(
-            """
-            read -r first
-            echo '{"type":"system","subtype":"init","session_id":"s1","model":"claude-fable-5-2","mcp_servers":[]}'
-            read -r second
-            echo '{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"text","text":"Noted."}]}}'
-            echo '{"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":1}}'
-            """.trimIndent(),
-        )
+        val fake = program("queue")
         var given = false
         val inbox = { if (given) emptyList() else listOf(Queued("Keep three Ash Blossom")).also { given = true } }
         val events = withTimeout(20_000) { backend(fake).turn(request.copy(inbox = inbox)).toList() }
@@ -69,14 +68,7 @@ class CliQueueTest {
     @Test
     fun aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen() = runBlocking {
         // Reads its message, says something, and exits with no `result` — an older app, a refused login.
-        val fake = program(
-            """
-            read -r first
-            echo '{"type":"system","subtype":"init","session_id":"s1","mcp_servers":[]}'
-            echo 'Invalid API key · Please run /login' >&2
-            exit 1
-            """.trimIndent(),
-        )
+        val fake = program("auth")
         val events = withTimeout(20_000) { backend(fake).turn(request.copy(inbox = { emptyList() })).toList() }
         val failed = assertIs<BackendEvent.Failed>(events.last())
         assertTrue(failed.auth, failed.message)
@@ -85,18 +77,36 @@ class CliQueueTest {
     @Test
     fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {
         // A crew's task, a study step, a helper: no inbox. Its stdin is the message's words alone, then end of file.
-        val out = Files.createTempDirectory("fake-claude-out").toFile()
-        val fake = program(
-            """
-            input=$(cat)
-            printf '%s' "${'$'}input" > '${out.absolutePath}/stdin.txt'
-            printf '%s\n' "${'$'}@" > '${out.absolutePath}/args.txt'
-            echo '{"type":"result","subtype":"success","result":"ok"}'
-            """.trimIndent(),
-        )
+        val fake = program("plain")
+        val out = File(fake.parentFile, "run")
         val events = withTimeout(20_000) { backend(fake).turn(request).toList() }
         assertIs<BackendEvent.Finished>(events.last())
         assertEquals("Read the field", File(out, "stdin.txt").readText(), "plain words, stdin closed")
-        assertTrue("--input-format" !in File(out, "args.txt").readLines())
+        val args = File(out, "args.txt").readLines()
+        assertTrue("-p" in args && "--input-format" !in args)
+    }
+}
+
+/** Uses the same streams and exit codes on every host. No CLI installation or credentials required. */
+private object CliQueueFixture {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val input = System.`in`.bufferedReader()
+        if (args.first() == "plain") {
+            File("stdin.txt").writeText(input.readText())
+            File("args.txt").writeText(args.drop(1).joinToString("\n"))
+            println("""{"type":"result","subtype":"success","result":"ok"}""")
+            return
+        }
+        checkNotNull(input.readLine())
+        println("""{"type":"system","subtype":"init","session_id":"s1","model":"claude-fable-5-2","mcp_servers":[]}""")
+        System.out.flush()
+        if (args.first() == "auth") {
+            System.err.println("Invalid API key · Please run /login")
+            kotlin.system.exitProcess(1)
+        }
+        check(checkNotNull(input.readLine()).contains("Keep three Ash Blossom"))
+        println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"text","text":"Noted."}]}}""")
+        println("""{"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":1}}""")
     }
 }

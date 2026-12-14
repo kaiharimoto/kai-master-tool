@@ -81,7 +81,7 @@ class StudyCrewProofTest {
         assertEquals(null, h.ai.crews.board.take("check/$deck", StudyClaims.study(deck), wait = false), "its claims let go as it ends")
         h.ai.crews.board.release("check/$deck")
         val root = h.ai.files.root
-        val all = root.walkTopDown().filter { it.isFile && deck in it.path }.associate { it.relativeTo(root).path to it.readBytes() }
+        val all = root.walkTopDown().filter { it.isFile && deck in it.path }.associate { it.relativeTo(root).invariantSeparatorsPath to it.readBytes() }
         all.keys.forEach { File(root, it).delete() }
         // What the study learned: its guide, its notes, its playbook, its evidence and the brain's files. The crew's own log
         // and the conversation's file (saved on its own clock) are no part of what it wrote about the deck.

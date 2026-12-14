@@ -39,7 +39,8 @@ class MaterialShaderParityTest {
 
     @Test
     fun theSourceIsTheToolsShaderWordForWord() {
-        assertEquals(File("../../tools/neue-ui-material/material.sksl").readText(), MaterialSksl.SOURCE)
+        // Git can check out CRLF on Windows. Kotlin normalizes the embedded literal to LF.
+        assertEquals(File("../../tools/neue-ui-material/material.sksl").readText().replace("\r\n", "\n"), MaterialSksl.SOURCE)
     }
 
     @Test

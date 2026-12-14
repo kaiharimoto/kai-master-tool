@@ -80,7 +80,7 @@ class DiagnosticBundleTest {
             assertFalse("labrynth" in text, text)
             assertTrue("<data>/art/1.jpg: no space" in text, text)
             assertTrue("goes to <home>/apps/neue" in text, text)
-            assertTrue("<home>/Desktop/deck.ydk" in text, text)
+            assertTrue("<home>/Desktop/deck.ydk" in text.replace('\\', '/'), text)
             assertTrue("https://metafy.gg/…" in text && "boom" in text, text)
         } finally {
             data.deleteRecursively()
