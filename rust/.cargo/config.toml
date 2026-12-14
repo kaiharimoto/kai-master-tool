@@ -1,3 +1,4 @@
 [alias]
-# The workspace's own tools: `cargo xtask parity`, `cargo xtask trace-gate`, `cargo xtask licences`, `cargo xtask deps`.
-xtask = "run --quiet --package xtask --"
+# The workspace's own tools: `cargo xtask parity`, `trace-gate`, `deps` and `mutants` (crates/xtask). Locked, so a
+# build never rewrites Cargo.lock on its own.
+xtask = "run --quiet --locked --package xtask --"
