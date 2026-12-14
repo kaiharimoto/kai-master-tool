@@ -78,8 +78,9 @@ by about a quarter on every line, so a ratio more than 0.12 from 1 reads as the 
 decides nothing: a renderer's own text gamma moves it too, most of all in the dark looks.
 
 A render never sees the answers. `cargo xtask specimen --brief <folder>` writes what to draw, one file a picture: the
-page, the tokens, the styles, each line's words, style, colour and place, each swatch's layers, and none of what
-Kotlin measured or drew. The render writes `<name>.png` (8 bits a channel, opaque) and `<name>.json`:
+page, the tokens, the styles with how each sets its line height, each line's words, style, colour and place, each
+swatch's layers, and what Kotlin's picture was drawn with (`drawnWith`: the engine and its text settings). It holds
+none of what Kotlin measured or drew. The render writes `<name>.png` (8 bits a channel, opaque) and `<name>.json`:
 
 ```json
 {
@@ -90,7 +91,9 @@ Kotlin measured or drew. The render writes `<name>.png` (8 bits a channel, opaqu
 }
 ```
 
-with one entry of `lines` for each line of the brief, in pixels, from the toolkit's own layout. Then:
+with one entry of `lines` for each line of the brief, in pixels, from the toolkit's own layout. A measure the toolkit
+cannot give is left out or written as `null`: that line is then wrong at the layout step, and the picture's pixels
+are still compared. `rust/trials/README.md` has the trials' protocol and what each toolkit is asked to reach. Then:
 
 ```bash
 cd rust && cargo xtask specimen --candidate <folder> --require quarter --report report.json --differences <folder>

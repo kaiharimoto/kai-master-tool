@@ -32,6 +32,8 @@ enum Expect {
     Problem(Level),
     /// A problem at this level, and its text further from the reference than a quarter of a pixel.
     ProblemBeyond(Level),
+    /// A problem at this level and at no other, with the picture's pixels still compared and found equal.
+    ProblemOnly(Level),
     /// Nothing wrong below the raster, exactly this class, and no line whose ink reads as the other cut.
     Class(Class),
     /// Text further from the reference than a quarter of a pixel and every line's ink nearer the family's other
@@ -45,6 +47,7 @@ impl Expect {
             Self::Equal => "equal, nothing wrong".to_owned(),
             Self::Problem(level) => format!("refused at {level:?}"),
             Self::ProblemBeyond(level) => format!("refused at {level:?}, raster beyond"),
+            Self::ProblemOnly(level) => format!("refused at {level:?} alone, raster equal"),
             Self::Class(class) => format!("nothing wrong, raster {}, no line's ink suspect", class.word()),
             Self::OtherCut => "raster beyond, every line's ink nearer the other cut".to_owned(),
         }
@@ -56,6 +59,11 @@ impl Expect {
             Self::Equal => report.is_equal(),
             Self::Problem(level) => has(level),
             Self::ProblemBeyond(level) => has(level) && report.class() == Some(Class::Beyond),
+            Self::ProblemOnly(level) => {
+                has(level)
+                    && report.problems.iter().all(|problem| problem.level == level)
+                    && report.class() == Some(Class::Equal)
+            }
             Self::Class(class) => report.problems.is_empty() && report.class() == Some(class) && suspects(report) == 0,
             Self::OtherCut => {
                 report.class() == Some(Class::Beyond)
@@ -134,7 +142,10 @@ pub fn run(reference: &Reference) -> Vec<Outcome> {
 fn right_on_purpose(controls: &mut Controls) {
     controls.control("the reference itself", LIGHT, Expect::Equal, &|_, _| {});
     controls.control("a width less than its tolerance off", LIGHT, Expect::Equal, &|_, shot| {
-        measure(shot, |line| line.measured.width += WIDTH_DP * 0.8);
+        measure(shot, |line| line.measured.width = line.measured.width.map(|width| width + WIDTH_DP * 0.8));
+    });
+    controls.control("a baseline less than its tolerance off", DARK_2X, Expect::Equal, &|_, shot| {
+        measure(shot, |line| line.measured.baseline = line.measured.baseline.map(|at| at - BASELINE_DP * 2.0 * 0.8));
     });
 }
 
@@ -201,21 +212,35 @@ fn layout(controls: &mut Controls) {
 /// What a candidate says of its own layout, past what is allowed. The measures are in pixels and the tolerances in
 /// dp, so the density 2 picture is moved by twice as much.
 fn measures(controls: &mut Controls) {
-    let expect = Expect::Problem(Level::Layout);
+    let expect = Expect::ProblemOnly(Level::Layout);
     controls.control("a width more than its tolerance off", LIGHT, expect, &|_, shot| {
-        measure(shot, |line| line.measured.width += WIDTH_DP * 1.2);
+        measure(shot, |line| line.measured.width = line.measured.width.map(|width| width + WIDTH_DP * 1.2));
     });
     controls.control("a width more than its tolerance off", DARK_2X, expect, &|_, shot| {
-        measure(shot, |line| line.measured.width -= WIDTH_DP * 2.0 * 1.2);
+        measure(shot, |line| line.measured.width = line.measured.width.map(|width| width - WIDTH_DP * 2.0 * 1.2));
     });
     controls.control("a baseline more than its tolerance off", LIGHT, expect, &|_, shot| {
-        measure(shot, |line| line.measured.baseline -= BASELINE_DP * 1.2);
+        measure(shot, |line| line.measured.baseline = line.measured.baseline.map(|at| at - BASELINE_DP * 1.2));
     });
     controls.control("a width that is not a number", LIGHT, expect, &|_, shot| {
-        measure(shot, |line| line.measured.width = f64::NAN);
+        measure(shot, |line| line.measured.width = Some(f64::NAN));
     });
     controls.control("a box one pixel taller", LIGHT, expect, &|_, shot| {
-        measure(shot, |line| line.frame.height += 1);
+        measure(shot, |line| line.frame.height = line.frame.height.map(|height| height + 1.0));
+    });
+    controls.control("a box half a pixel taller", DARK_2X, expect, &|_, shot| {
+        measure(shot, |line| line.frame.height = line.frame.height.map(|height| height + 0.5));
+    });
+    // A toolkit that cannot say a measure leaves it out. That is wrong at the layout step and nowhere else: the
+    // picture is still read, and its pixels still compared.
+    controls.control("a width the render could not say", LIGHT, expect, &|_, shot| {
+        measure(shot, |line| line.measured.width = None);
+    });
+    controls.control("a baseline the render could not say", DARK_2X, expect, &|_, shot| {
+        measure(shot, |line| line.measured.baseline = None);
+    });
+    controls.control("a box the render could not say", LIGHT, expect, &|_, shot| {
+        measure(shot, |line| line.frame.height = None);
     });
 }
 

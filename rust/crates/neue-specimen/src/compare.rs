@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::picture::{Picture, distance, parse_rgb, show_rgb};
-use crate::reference::{Frame, Line, Reference, Shot, Sidecar, band, square};
+use crate::reference::{Line, Reference, Shot, Sidecar, band, square};
 use crate::{BASELINE_DP, INK_EDGE_PX, INK_LEVEL, LEVELS, MASS_SUSPECT, WIDTH_DP};
 
 /// What a candidate says about one of its pictures. Only what the comparison reads is required: a toolkit's own
@@ -27,22 +27,40 @@ pub struct CandidateSidecar {
 }
 
 /// What a candidate measured for one line.
-#[derive(Clone, Copy, Debug, Deserialize)]
+///
+/// Every measure may be left out or written as null: a toolkit that cannot say one says so that way. The line is
+/// then wrong at the layout step, and its pixels are still compared. A measure of the wrong kind (words where a
+/// number belongs) is a sidecar that does not read, and that picture's failure.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct CandidateLine {
     /// The box the line took, in pixels.
-    #[serde(rename = "box")]
-    pub frame: Frame,
+    #[serde(rename = "box", default)]
+    pub frame: CandidateFrame,
     /// Its layout's numbers, in pixels.
+    #[serde(default)]
     pub measured: CandidateMeasured,
 }
 
+/// A candidate line's box, in pixels. Only its height is compared.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+pub struct CandidateFrame {
+    /// Pixels across, as the toolkit says it: whole or not.
+    #[serde(default)]
+    pub width: Option<f64>,
+    /// Pixels down.
+    #[serde(default)]
+    pub height: Option<f64>,
+}
+
 /// A candidate line's layout, in pixels.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct CandidateMeasured {
     /// From the line's left to its right.
-    pub width: f64,
+    #[serde(default)]
+    pub width: Option<f64>,
     /// The baseline, from the box's top.
-    pub baseline: f64,
+    #[serde(default)]
+    pub baseline: Option<f64>,
 }
 
 /// One picture of a candidate, or why there is none.
@@ -493,7 +511,7 @@ fn judge(
     number: usize,
     line: &Line,
     scan: &Scan,
-    measured: Option<CandidateLine>,
+    said: Option<CandidateLine>,
     density: u32,
 ) -> LineReport {
     match (scan.ink, scan.candidate_ink) {
@@ -518,46 +536,44 @@ fn judge(
         }
         (None, _) => report.problem(Level::Layout, format!("line {number}: the reference itself has no ink here")),
     }
-    // The reference's measures are in pixels at its own density, and the tolerances in dp.
-    let pixels = f64::from(density);
-    if let Some(theirs) = measured {
-        if theirs.frame.height != line.frame.height {
-            report.problem(
-                Level::Layout,
-                format!(
-                    "line {number}: its box is {} high, and the reference's {}",
-                    theirs.frame.height, line.frame.height
-                ),
-            );
-        }
-        if !within(theirs.measured.width, line.measured.width, WIDTH_DP * pixels) {
-            report.problem(
-                Level::Layout,
-                format!(
-                    "line {number}: it measures {} wide, and the reference {}",
-                    theirs.measured.width, line.measured.width
-                ),
-            );
-        }
-        if !within(theirs.measured.baseline, line.measured.baseline, BASELINE_DP * pixels) {
-            report.problem(
-                Level::Layout,
-                format!(
-                    "line {number}: its baseline is at {}, and the reference's at {}",
-                    theirs.measured.baseline, line.measured.baseline
-                ),
-            );
-        }
+    // A sidecar one line short is said once, at Presence: the line has no measures to judge.
+    if let Some(theirs) = said {
+        judge_measures(report, number, line, theirs, density);
     }
-    let theirs = measured.map_or((f64::NAN, f64::NAN), |m| (m.measured.width, m.measured.baseline));
+    let theirs = said.unwrap_or_default().measured;
     LineReport {
         line: number,
-        width: (line.measured.width, theirs.0),
-        baseline: (line.measured.baseline, theirs.1),
+        width: (line.measured.width, theirs.width.unwrap_or(f64::NAN)),
+        baseline: (line.measured.baseline, theirs.baseline.unwrap_or(f64::NAN)),
         ink: scan.ink,
         candidate_ink: scan.candidate_ink,
         mass: (scan.mass.0 as f64 / 255.0, scan.mass.1 as f64 / 255.0),
         raster: scan.raster,
+    }
+}
+
+/// What the candidate's own layout says of one line. A measure it left out is wrong here, like one that is off.
+fn judge_measures(report: &mut PictureReport, number: usize, line: &Line, theirs: CandidateLine, density: u32) {
+    // The reference's measures are in pixels at its own density, and the tolerances in dp.
+    let pixels = f64::from(density);
+    let mut wrong = |what: String| report.problem(Level::Layout, format!("line {number}: {what}"));
+    let ours = f64::from(line.frame.height);
+    match theirs.frame.height {
+        Some(found) if within(found, ours, 0.0) => {}
+        Some(found) => wrong(format!("its box is {found} high, and the reference's {ours}")),
+        None => wrong("the render says no height for its box".to_owned()),
+    }
+    let ours = line.measured.width;
+    match theirs.measured.width {
+        Some(found) if within(found, ours, WIDTH_DP * pixels) => {}
+        Some(found) => wrong(format!("it measures {found} wide, and the reference {ours}")),
+        None => wrong("the render's layout says no width".to_owned()),
+    }
+    let ours = line.measured.baseline;
+    match theirs.measured.baseline {
+        Some(found) if within(found, ours, BASELINE_DP * pixels) => {}
+        Some(found) => wrong(format!("its baseline is at {found}, and the reference's at {ours}")),
+        None => wrong("the render's layout says no baseline".to_owned()),
     }
 }
 

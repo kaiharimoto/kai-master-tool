@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 use crate::{option, repository};
 
 /// The controls there have to be at least: fewer means the list was emptied, and "all noticed" of nothing is nothing.
-const MIN_CONTROLS: usize = 30;
+const MIN_CONTROLS: usize = 40;
 
 /// The faults the studio draws on purpose. A reference without one of them was not written by today's studio.
 const FAULTS: [&str; 3] = ["fallback", "token", "weights"];
@@ -85,8 +85,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 
     if let Some(folder) = option(args, "--brief")? {
-        let written = neue_specimen::brief::write(&reference, Path::new(&folder))?;
-        println!("specimen: {written} briefs in {folder}: what to draw, and none of Kotlin's answers");
+        let written = neue_specimen::brief::write(&reference, &tokens, Path::new(&folder))?;
+        println!(
+            "specimen: {written} briefs in {folder}: what to draw and what it was drawn with, and none of Kotlin's answers"
+        );
     }
     if let Some(fresh) = option(args, "--fresh")? {
         fresh_is_the_same(&reference, Path::new(&fresh))?;

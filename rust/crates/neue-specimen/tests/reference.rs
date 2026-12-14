@@ -317,6 +317,48 @@ fn a_candidate_is_read_from_its_folder_and_every_way_it_can_be_unreadable_is_tha
 }
 
 #[test]
+fn a_measure_a_toolkit_cannot_say_is_wrong_at_layout_and_its_pixels_are_still_compared() {
+    let reference = reference();
+    let dir = candidate_folder(&reference);
+    let rewrite = |name: &str, change: &dyn Fn(&mut serde_json::Value)| {
+        let file = dir.path().join(format!("{name}.json"));
+        let mut side: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        change(&mut side["lines"][3]);
+        fs::write(&file, side.to_string()).unwrap();
+    };
+    // JSON has no way to write "not a number", so a toolkit with no baseline writes null, or leaves it out.
+    rewrite("specimen-light-1x", &|line| line["measured"]["baseline"] = serde_json::Value::Null);
+    rewrite("specimen-light-2x", &|line| drop(line["measured"].as_object_mut().unwrap().remove("width")));
+    rewrite("specimen-dark-1x", &|line| drop(line.as_object_mut().unwrap().remove("measured")));
+    rewrite("specimen-dark-2x", &|line| drop(line.as_object_mut().unwrap().remove("box")));
+    rewrite("specimen-material-1x", &|line| line["box"]["width"] = serde_json::json!(280.5));
+    // Words where a number belongs is a sidecar that does not read.
+    rewrite("specimen-material-2x", &|line| line["measured"]["width"] = serde_json::json!("wide"));
+    let report = compare(&reference, &Candidate::read(dir.path(), &reference));
+    let of = |name: &str| report.pictures.iter().find(|picture| picture.name == name).unwrap();
+    for (name, said) in [
+        ("specimen-light-1x", vec!["line 4: the render's layout says no baseline"]),
+        ("specimen-light-2x", vec!["line 4: the render's layout says no width"]),
+        (
+            "specimen-dark-1x",
+            vec!["line 4: the render's layout says no width", "line 4: the render's layout says no baseline"],
+        ),
+        ("specimen-dark-2x", vec!["line 4: the render says no height for its box"]),
+    ] {
+        let picture = of(name);
+        assert_eq!(picture.problems.iter().map(|problem| problem.what.as_str()).collect::<Vec<_>>(), said, "{name}");
+        assert!(picture.problems.iter().all(|problem| problem.level == Level::Layout), "{name}");
+        assert_eq!(picture.class(), Some(Class::Equal), "{name}: its pixels are still compared");
+        assert_eq!(picture.lines.len(), 8, "{name}");
+    }
+    // A box's width may be a fraction: only its height is compared.
+    assert!(of("specimen-material-1x").is_equal());
+    let unread = of("specimen-material-2x");
+    assert!(unread.raster.is_none() && unread.problems.iter().all(|problem| problem.level == Level::Presence));
+    assert!(!report.passes(Class::Beyond));
+}
+
+#[test]
 fn a_brief_says_what_to_draw_and_holds_none_of_kotlins_answers() {
     fn keys(value: &serde_json::Value, into: &mut Vec<String>) {
         match value {
@@ -329,8 +371,10 @@ fn a_brief_says_what_to_draw_and_holds_none_of_kotlins_answers() {
         }
     }
     let reference = reference();
+    let tokens: serde_json::Value =
+        serde_json::from_slice(&fs::read(repository().join("fixtures/ui/tokens.json")).unwrap()).unwrap();
     for (name, shot) in &reference.shots {
-        let brief = brief(shot).unwrap();
+        let brief = brief(shot, &tokens).unwrap();
         let mut found = Vec::new();
         keys(&brief, &mut found);
         for answer in ANSWERS {
@@ -341,36 +385,25 @@ fn a_brief_says_what_to_draw_and_holds_none_of_kotlins_answers() {
         keys(&serde_json::from_slice(&shot.sidecar_bytes).unwrap(), &mut whole);
         let left_out: std::collections::BTreeSet<&str> =
             whole.iter().map(String::as_str).filter(|key| !found.iter().any(|kept| kept == key)).collect();
-        let allowed: std::collections::BTreeSet<&str> = ANSWERS
-            .into_iter()
-            .chain([
-                "width",
-                "height",
-                "left",
-                "top",
-                "baseline",
-                "bottom",
-                "sha256",
-                "layout",
-                "name",
-                "skiko",
-                "skia",
-                "surface",
-                "os",
-                "arch",
-                "smoothing",
-                "hinting",
-                "subpixelPositioning",
-                "autoHintingForced",
-            ])
-            .collect();
+        let allowed: std::collections::BTreeSet<&str> =
+            ANSWERS.into_iter().chain(["renderer", "left", "top", "baseline", "bottom", "sha256", "layout"]).collect();
         assert!(
             left_out.is_subset(&allowed),
             "{name}'s brief leaves out {:?}",
             left_out.difference(&allowed).collect::<Vec<_>>()
         );
-        // And it is enough to draw from.
+        // And it is enough to draw from: what the reference was drawn with, and how each style sets its lines.
         assert_eq!(brief["name"], name.as_str());
+        assert_eq!(
+            brief["drawnWith"],
+            serde_json::from_slice::<serde_json::Value>(&shot.sidecar_bytes).unwrap()["renderer"]
+        );
+        assert_eq!(brief["drawnWith"]["hinting"], "Slight");
+        assert_eq!(brief["drawnWith"]["subpixelPositioning"], true);
+        for style in brief["styles"].as_object().unwrap().values() {
+            assert_eq!(style["lineHeightAlignment"], "center");
+            assert_eq!(style["lineHeightTrim"], "none");
+        }
         assert_eq!(brief["lines"].as_array().unwrap().len(), shot.sidecar.lines.len());
         assert_eq!(brief["swatches"].as_array().unwrap().len(), shot.sidecar.swatches.len());
         for (line, ours) in brief["lines"].as_array().unwrap().iter().zip(&shot.sidecar.lines) {
@@ -393,6 +426,6 @@ fn a_brief_says_what_to_draw_and_holds_none_of_kotlins_answers() {
         }
     }
     let dir = tempfile::tempdir().unwrap();
-    assert_eq!(neue_specimen::brief::write(&reference, &dir.path().join("brief")).unwrap(), 12);
+    assert_eq!(neue_specimen::brief::write(&reference, &tokens, &dir.path().join("brief")).unwrap(), 12);
     assert_eq!(fs::read_dir(dir.path().join("brief")).unwrap().count(), 12);
 }
