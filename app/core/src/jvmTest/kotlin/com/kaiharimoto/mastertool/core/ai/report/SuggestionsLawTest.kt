@@ -33,7 +33,8 @@ class SuggestionsLawTest {
         // The writer's one way in is reader_guide's handler, which signs by code (`signed()`), never from the call's input, and
         // notifies nobody: it puts up no note.
         assertEquals(setOf("AiMemoryTools.kt"), callers(Regex("""\bSuggestionsTool\.run\("""), except = setOf("SuggestionsTool.kt")), "who runs the writer's actions")
-        val handler = File("../neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMemoryTools.kt").readText()
+        // Match the same function boundary in LF and Windows CRLF checkouts.
+        val handler = File("../neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiMemoryTools.kt").readText().replace("\r\n", "\n")
         assertTrue("SuggestionsTool.run(doc, book.withIds(), i, signed())" in handler, "the writer's signature is the code's word")
         val signer = handler.substringAfter("private suspend fun signed(").substringBefore("\n    }\n")
         assertTrue("BookSuggestions.Signed(" in signer && "ToolArgs" !in signer && "(i" !in signer, "a signature never reads the call's input")

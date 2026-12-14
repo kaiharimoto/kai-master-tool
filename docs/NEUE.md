@@ -6437,6 +6437,11 @@ and deleted with the deck), keyed by the block's stable id, so a mark survives t
 whose block a rewrite took out waits at the book's end until you remove it. The PDF bars and boxes them too, and the HTML.
 Ai reads them with the outline and each chapter (`reader_guide`), and never writes them.
 
+**Review Center.** Guide → More → Review Center opens the private evidence queue. See [the review
+workflow](guide/REVIEW.md) for agent access, evidence requirements, scope, sync, imports and the optional
+public disclosure. Decisions live with the reader's notes. The author's Methodology field travels with
+the guide and appears in both HTML layouts. Publication remains the person's choice.
+
 **The interactive book** (H.6, 1.1.87): the reader does what paper cannot. A **puzzle hand** shows its cards and "What do
 you do with it?" first; **Show the answer** gives its verdict and answer, and the person grades themselves — **I had it** or
 **I missed it** (Try again clears it). A **checklist**'s ticks are kept. An **odds** block written for five or six cards

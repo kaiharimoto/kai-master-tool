@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookMarks
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSample
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideMethodologyHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,6 +13,41 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GuideReadingHtmlTest {
+    @Test fun disclosureNeverTakesAChapterAddress() {
+        val draft = GuideBook(
+            title = "Example",
+            chapters = listOf(GuideBook.Chapter(title = "Guide methodology")),
+            methodology = "The author's account.",
+        ).withIds()
+        val link = GuideMethodologyHtml.link(draft)
+        assertTrue("""href="#guide-methodology-note"""" in link)
+        assertTrue("""id="guide-methodology-note"""" in GuideReadingHtml.render(draft, null))
+    }
+
+    @Test fun methodologyIsOptionalPlainTextWithReaderInitiatedHttpsLinks() {
+        val book = book(Block.Text("A line."))
+        assertEquals(GuideReadingHtml.render(book, null), GuideReadingHtml.render(book.copy(methodology = "\n "), null))
+        val words = """
+            <img src=x onerror=alert(1)> & [[A card]]
+            </section><script>bad()</script>
+
+            https://example.org/proof?a=1&b=2
+            javascript:alert(1)
+            https://fake.example@other.example/
+            https://bad.example/"onclick="oops
+            file:///tmp/file
+        """.trimIndent()
+        val html = GuideReadingHtml.render(book.copy(methodology = words), null)
+        val disclosure = html.substringAfter("""id="guide-methodology"""").substringBefore("</section>")
+        assertTrue("&lt;img src=x onerror=alert(1)&gt; &amp; [[A card]]" in disclosure)
+        assertTrue("&lt;/section&gt;&lt;script&gt;bad()&lt;/script&gt;" in disclosure)
+        assertFalse("<script>" in html || "<img src=x" in html)
+        assertEquals(1, Regex("href=").findAll(disclosure).count())
+        assertTrue("""href="https://example.org/proof?a=1&amp;b=2"""" in disclosure)
+        assertTrue("""rel="noopener noreferrer"""" in disclosure)
+        assertTrue("javascript:alert(1)" in disclosure && "file:///tmp/file" in disclosure)
+    }
+
     private fun book(vararg blocks: Block): GuideBook = GuideBook(
         title = "Sample",
         chapters = listOf(GuideBook.Chapter(

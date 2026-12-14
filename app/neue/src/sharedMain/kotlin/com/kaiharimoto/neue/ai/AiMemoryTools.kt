@@ -375,12 +375,19 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
             extra = deck.extra.mapNotNull { state.index.byId(it)?.name },
             stats = { n -> AiDocs.stats(state.index.byName(n), state.limits) },
             appVersion = com.kaiharimoto.neue.platform.Platform.version,
+            reviewDeck = deck,
         )
         // One path for every call (ReaderGuideTool): a chapter's numbers held to the facts, the conversation's checks and the
         // notes on the deck, then the action; a scripted model in the tests takes the same one.
         val evidence by lazy { Evidence.sources(said(null, agent)) }
+        val reviewNotes = if (ToolArgs.string(i, "action") == ReaderGuideTool.REVIEW_QUEUE) {
+            val notesPath = BookNotes.path(deckId)
+            val saved = ai.files.read(notesPath)
+            if (saved == null && ai.files.file(notesPath).isFile) return fail("Could not read the review queue. Try again.")
+            BookNotes.read(saved)
+        } else null
         val result = ReaderGuideTool.run(
-            book, i, ctx,
+            book, i, ctx, reviewNotes = reviewNotes,
             sources = { evidence.filter { it.tool !in Numbers.BARE_TOOLS }.map { it.content } + ai.files.entries(MemoryKind.GUIDE, deckId) },
             calculated = { evidence.filter { it.tool in Numbers.BARE_TOOLS }.map { it.content } },
         )
@@ -425,6 +432,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
                 else -> "Set the guide's front"
             }
             "read_home" -> "Read the guide home design"
+            ReaderGuideTool.REVIEW_QUEUE -> "Read the guide review queue"
             "facts" -> "Read the deck's numbers"
             "remove_chapter" -> "Removed a chapter"
             "plan_upgrade" -> "Planned the guide's upgrade"

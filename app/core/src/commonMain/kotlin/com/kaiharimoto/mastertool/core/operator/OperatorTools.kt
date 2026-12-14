@@ -90,13 +90,14 @@ object OperatorTools {
         ),
         ToolSpec(
             GUIDE,
-            "Read ai/guides/<deck>.book.json as words. Omit deck to list books, give deck for chapter sizes or add chapter " +
-                "(id or title) for whole blocks with kinds and ids. The last page gives the chapter's base. Edit via desk_ai_tool " +
-                "reader_guide (replace_block for one block, add_section with that base for a new section, or write_chapter with that " +
-                "base) with the deck open. Read names with outline for=names. Use set_front to patch card_aliases and archetypes. " +
-                "Apply the outline’s private writing_style to this guide’s prose. Change it only on request with set_front writing_style. " +
+            "Read ai/guides/<deck>.book.json as text. Omit deck to list books. Give deck for chapter sizes and chapter " +
+                "(id or title) for blocks with kinds and ids. Open the deck to edit via desk_ai_tool " +
+                "reader_guide (replace_block for one block, add_section or write_chapter with the last page’s base). " +
+                "Read names with outline for=names. Use set_front to patch card_aliases and archetypes. " +
+                "With the deck open use desk_ai_tool reader_guide action review_queue (optional chapter id, page via next_from). " +
+                "Inspect signals and excerpts only. Leave approval to the author. Apply private writing_style and change it only on request. " +
                 "Start deck lists with one cells block, layout=fitted, overview=true. Check assigned builder group names before publishing. Key one-sentence captions by guide role name, Extra Deck or Side Deck. " +
-                "For the home design use desk_ai_tool reader_guide with action read_home, then set_front " +
+                "For the cover use read_home, then set_front " +
                 "with home. Set enabled to true and edit artwork (cover, custom, none), desktopSize, mobileSize, css, elements, " +
                 "assetId, component or finish. Use component for sandboxed HTML, CSS and JavaScript. CSS on the parent stays local to #landing. " +
                 "Text elements inside .home-extras allow a quoted class attribute only.",

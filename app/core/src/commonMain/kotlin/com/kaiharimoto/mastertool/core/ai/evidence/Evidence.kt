@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.SeminarTools
 import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.report.book.BookStyle
+import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import com.kaiharimoto.mastertool.core.ai.report.book.SuggestionsTool
 
 /**
@@ -189,6 +190,9 @@ object Evidence {
                     // book's titles and passages, and the app's words around them prove nothing, as no tool's.
                     else if (name == "reader_guide" && call?.input?.let { ToolArgs.string(it, "action") } == SuggestionsTool.READ)
                         SuggestionsTool.personLines(r.content).takeIf { it.isNotBlank() }?.let { listOf(Source(PERSON, input, it)) }.orEmpty()
+                    // A passage under review cannot prove its own numbers. The marker survives a compacted-away tool call.
+                    else if (name == "reader_guide" && (call?.input?.let { ToolArgs.string(it, "action") } == ReaderGuideTool.REVIEW_QUEUE ||
+                            r.content.trimStart().startsWith("{\"review_queue\":true"))) emptyList()
                     else if (name == "reader_guide") listOf(Source(name, input, BookStyle.withoutPreference(r.content)))
                     else listOf(Source(name, input, r.content))
                 } + t.personWords.map { Source(PERSON, "", it) }

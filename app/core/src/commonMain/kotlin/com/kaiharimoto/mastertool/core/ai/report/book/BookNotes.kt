@@ -17,8 +17,8 @@ import kotlinx.serialization.json.intOrNull
  * block's stable id ([GuideBook.withIds]), so a mark survives the book being rewritten around it. A mark whose block a
  * rewrite took out is never dropped: it waits in [orphans] until the person removes it.
  *
- * The person's alone: Ai reads them (what the person underlined and asked is what to write about next) and never writes
- * them.
+ * Ai reads the marks through [words] and never writes them. Private editorial decisions travel in the same file,
+ * separately from marks. Only the local [write] codec includes them, never the general-purpose serializer.
  */
 @Serializable
 data class BookNotes(
@@ -31,7 +31,15 @@ data class BookNotes(
      * the person made wrote over the file. Never shown or read by Ai.
      */
     @Transient val unread: List<JsonElement> = emptyList(),
+    @Transient val reviews: Map<String, ReviewRecord> = emptyMap(),
+    @Transient val reviewScope: String = "",
+    /** A newer or damaged decision must not count as reviewed or be overwritten during unrelated edits. */
+    @Transient val unreadReviews: Map<String, JsonElement> = emptyMap(),
+    @Transient private val preserved: Map<String, JsonElement> = emptyMap(),
 ) {
+    /** A malformed container or scope is kept intact. Individual unknown records only block their own keys. */
+    val reviewStorageReadable: Boolean get() = "reviews" !in preserved && "reviewScope" !in preserved
+
     /**
      * One block's mark: [highlight], a [note] in the person's words, and when it was last changed. The interactive book
      * (H.6) keeps here too what the person did with the block: a checklist's [ticks] by item, and a puzzle's hands they
@@ -46,6 +54,7 @@ data class BookNotes(
         val ticks: List<Int> = emptyList(),
         val got: List<Int> = emptyList(),
         val missed: List<Int> = emptyList(),
+        @Transient internal val extra: Map<String, JsonElement> = emptyMap(),
     ) {
         val empty: Boolean get() = !highlight && note.isBlank() && ticks.isEmpty() && got.isEmpty() && missed.isEmpty()
 
@@ -96,10 +105,26 @@ data class BookNotes(
         /** Where a deck's notes are kept, beside its book. */
         fun path(deckId: String): String = "guides/${AiMemory.safeId(deckId)}.notes.json"
 
-        /** The file: the marks, then what would not read ([unread]) as it was, so an edit never drops it. */
+        private val markFields = setOf("block", "highlight", "note", "at", "ticks", "got", "missed")
+
+        /** The private notes file. Clearing the last mark still writes a complete review ledger. */
         fun write(n: BookNotes): String {
-            val marks = n.marks.map { JSON.encodeToJsonElement(Mark.serializer(), it) } + n.unread
-            return JSON.encodeToString(JsonObject.serializer(), JsonObject(mapOf("version" to JsonPrimitive(n.version), "marks" to JsonArray(marks))))
+            val marks = n.marks.map {
+                val known = JSON.encodeToJsonElement(Mark.serializer(), it) as JsonObject
+                if (it.extra.isEmpty()) known else JsonObject(it.extra + known)
+            } + n.unread
+            val root = n.preserved.toMutableMap()
+            root["version"] = JsonPrimitive(n.version)
+            root["marks"] = JsonArray(marks)
+            if (n.reviewStorageReadable) {
+                require(n.reviews.keys.none { it in n.unreadReviews }) { "A saved review needs a newer app or recovery." }
+                val entries = n.reviews.mapValues { JSON.encodeToJsonElement(ReviewRecord.serializer(), it.value) }
+                root["reviews"] = JsonObject(entries + n.unreadReviews)
+                root["reviewScope"] = JsonPrimitive(n.reviewScope)
+            } else {
+                require(n.reviews.isEmpty() && n.reviewScope.isEmpty()) { "The saved review ledger cannot be read." }
+            }
+            return JSON.encodeToString(JsonObject.serializer(), JsonObject(root))
         }
 
         /**
@@ -118,8 +143,27 @@ data class BookNotes(
             }
             val marks = ArrayList<Mark>()
             val unread = ArrayList<JsonElement>()
-            raw.forEach { e -> runCatching { JSON.decodeFromJsonElement(Mark.serializer(), e) }.onSuccess { marks += it }.onFailure { unread += e } }
-            return BookNotes(version, marks, unread)
+            for (e in raw) {
+                val mark = runCatching { JSON.decodeFromJsonElement(Mark.serializer(), e) }.getOrNull()
+                if (mark == null || e !is JsonObject) unread += e
+                else marks += mark.copy(extra = e - markFields)
+            }
+            val other = root - setOf("version", "marks")
+            val entries = root["reviews"]
+            val scope = root["reviewScope"]
+            if ((entries != null && entries !is JsonObject) || (scope != null && (scope !is JsonPrimitive || !scope.isString))) {
+                return BookNotes(version, marks, unread, preserved = other)
+            }
+            val reviews = linkedMapOf<String, ReviewRecord>()
+            val unknown = linkedMapOf<String, JsonElement>()
+            for ((key, value) in (entries as? JsonObject).orEmpty()) {
+                // Strict here. A newer field could change what a signature means, so retain the entire entry.
+                val record = runCatching { Json.decodeFromJsonElement(ReviewRecord.serializer(), value) }.getOrNull()
+                if (key.isBlank() || record == null || record.revision.isBlank() || record.at < 0L) unknown[key] = value
+                else reviews[key] = record
+            }
+            return BookNotes(version, marks, unread, reviews, (scope as? JsonPrimitive)?.content.orEmpty(), unknown,
+                preserved = other - setOf("reviews", "reviewScope"))
         }
 
         /**

@@ -88,7 +88,7 @@ object GuideReadingHtml {
                 }
                 append("</article>")
             }
-            if (refs.hasGlossary || book.sources.isNotEmpty()) {
+            if (refs.hasGlossary || book.sources.isNotEmpty() || book.methodology.isNotBlank()) {
                 append("<footer class=\"cg-back\">")
                 if (refs.hasGlossary) append(glossary())
                 if (book.sources.isNotEmpty()) {
@@ -96,6 +96,7 @@ object GuideReadingHtml {
                     book.sources.forEach { append("<li>${inline(it)}</li>") }
                     append("</ul></div></section>")
                 }
+                append(GuideMethodologyHtml.section(book))
                 append("</footer>")
             }
             append(art.library())

@@ -46,6 +46,14 @@ class GuideMeasuresTest {
     private val record = RunRecord("t", "a", 0, 0, end = RunRecord.DONE, usage = Usage(input = 100, output = 50, cacheRead = 1000), rounds = 7, started = 0, ended = 120_000)
 
     @Test
+    fun authorDisclosureDoesNotAffectTheWritingMetrics() {
+        val proofs = LabBook.proofs(GuideBook("x"), f.ctx, f.oddsSaid, emptyList())
+        fun measure(guide: GuideBook) = GuideMeasures.of(guide, f.deck, listOf("Tenpai"), record, proofs, "quick", f.text)
+        val result = measure(book.copy(methodology = "We tested Tenpai in 25% of our sessions. [[Example]]"))
+        assertEquals(measure(book), result)
+    }
+
+    @Test
     fun everyMeasureIsCountedFromTheBookAndTheRun() {
         val m = GuideMeasures.of(book, f.deck, listOf("Snake-Eye", "Tenpai"), record, LabBook.proofs(GuideBook("x"), f.ctx, f.oddsSaid, emptyList()), "quick", f.text)
         assertEquals(2, m.chaptersPlanned)

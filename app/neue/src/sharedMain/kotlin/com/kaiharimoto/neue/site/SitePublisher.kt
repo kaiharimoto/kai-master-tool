@@ -5,6 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideReview
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.report.ReaderGuide
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.site.SiteHead
@@ -144,6 +150,24 @@ class SitePublisher(private val h: NeueHolders) {
 
     /** [deckId]'s guide as stored, or null when it has none; read off the frame thread (a book may be a megabyte). */
     suspend fun book(deckId: String): GuideBook? = withContext(Dispatchers.IO) { GuideBook.read(h.ai.files.read(GuideBook.path(deckId))) }
+
+    /** Advisory only. Review evidence never enters the page, upload body or site settings. */
+    suspend fun reviewSummary(deckId: String, book: GuideBook): String? = withContext(Dispatchers.IO) {
+        val path = BookNotes.path(deckId)
+        val raw = h.ai.files.read(path)
+        if (raw == null && !h.ai.files.file(path).exists()) return@withContext null
+        val notes = BookNotes.read(raw)
+        if (raw == null || !notes.reviewStorageReadable || notes.unreadReviews.isNotEmpty() || notes.unread.isNotEmpty()) {
+            return@withContext "Some review records could not be checked."
+        }
+        if (notes.reviewScope.isBlank() && notes.reviews.isEmpty()) return@withContext null
+        val deck = h.deps.deckRepository.byId(deckId)?.entry?.deck ?: return@withContext "Check the saved deck before publishing."
+        val hash = h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, deckId))?.takeIf { it.isNotBlank() }?.let(ReaderGuide::hashOf)
+        val items = GuideReview.scan(book, notes, Ledger.fingerprint(deck, h.builder.index::byId), deck, hash)
+        val pending = items.count { !it.complete }
+        if (pending == 0) "Review record complete when this dialog opened. Recheck after a sync or edit."
+        else "Review Center · $pending open, including " + items.count { it.stale } + " changed since review."
+    }
 
     /** Reads again whether the guide that is up has changed since: Settings calls it as it opens. */
     suspend fun refresh() {

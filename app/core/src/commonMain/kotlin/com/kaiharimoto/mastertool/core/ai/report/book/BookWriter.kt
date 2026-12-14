@@ -34,6 +34,8 @@ object BookWriter {
         val stats: (String) -> CardStats? = { null },
         /** The app's own version (`Platform.version`): a build before [keepsUnknownBlocks] is never let write a new kind. */
         val appVersion: String = "",
+        /** All three ordered zones, for versioning the private review queue only. */
+        val reviewDeck: com.kaiharimoto.mastertool.core.model.Deck? = null,
     )
 
     /** The book's plan for Ai; with [ctx], each chapter written on an older deck says so, to be written again. */

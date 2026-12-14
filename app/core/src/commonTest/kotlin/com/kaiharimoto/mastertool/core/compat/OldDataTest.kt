@@ -340,6 +340,8 @@ class OldDataTest {
             {"id":"lessons/a","title":"A","blocks":[{"type":"text","text":"Words"},{"type":"lesson","maxim":"Open Welcome","card":"Welcome Labrynth","number":"74%"}]}]}]}"""
         val book = assertNotNull(GuideBook.read(old))
         assertEquals(2, book.chapters.single().sections.single().blocks.size)
+        assertEquals("", book.methodology)
+        assertTrue("\"methodology\"" !in GuideBook.write(book))
     }
 
     @Test

@@ -53,6 +53,12 @@ object OperatorFiles {
             val inside = segments.drop(1).joinToString("/")
             if (REFUSED_AI.any { inside.startsWith(it) }) return "ai/$inside is never opened: keys and pins live there"
         }
+        // Guide notes now also hold the author's private review ledger. Cover atomic writes
+        // and synced conflict copies. OperatorHost applies this to the requested and real paths.
+        if (first.equals("ai", ignoreCase = true) && segments.size >= 3 &&
+            segments[1].lowercase() in setOf("guides", "guide-recovery") &&
+            segments[2].contains(".notes.json", ignoreCase = true))
+            return "Guide reviews are private. Use reader_guide review_queue for pending items or outline for reader marks."
         if (rel in THROUGH_THE_INBOX || rel.lowercase() in THROUGH_THE_INBOX) return "$rel is read through desk_inbox: Ai's words come in their envelope there"
         val name = segments.last().lowercase()
         if (name in REFUSED_NAMES || name.startsWith("credentials.")) return "$name is never opened: it holds keys or their hashes"

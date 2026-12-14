@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideCardLinks
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideDeckFit
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideMethodologyHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml
 import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.ai.report.book.Weight
@@ -30,7 +31,8 @@ internal object GuideHomePage {
     private suspend fun template(file: String, values: Map<String, String>) =
         tokens.replace(text(file)) { values.getValue(it.groupValues[1]) }
 
-    private fun navigation(chapters: List<GuideBook.Chapter>, values: MutableMap<String, String>) {
+    private fun navigation(book: GuideBook, values: MutableMap<String, String>) {
+        val chapters = book.chapters
         val cover = StringBuilder()
         val links = StringBuilder()
         chapters.forEachIndexed { i, c ->
@@ -51,7 +53,7 @@ internal object GuideHomePage {
             links.append("</li>")
         }
         values["COVER_CONTENTS"] = if (chapters.isEmpty()) "" else
-            """<nav class="cover-contents" id="cover-contents" aria-label="Chapter contents"><h2>Contents</h2><ol style="--contents-rows:${(chapters.size + 1) / 2}">$cover</ol></nav>"""
+            """<nav class="cover-contents" id="cover-contents" aria-label="Chapter contents"><h2>Contents</h2><ol style="--contents-rows:${(chapters.size + 1) / 2}">$cover</ol>${GuideMethodologyHtml.link(book)}</nav>"""
         values["CHAPTER_LINKS"] = links.toString()
         values["GUIDE_RAIL"] = """<nav class="guide-rail" aria-label="Guide contents" tabindex="0"><ol>$links</ol></nav>"""
     }
@@ -122,7 +124,7 @@ internal object GuideHomePage {
         values["LAYOUTS_CSS"] = text("layouts.css")
         values["COVER_CONTENTS_CSS"] = text("contents.css")
         values["GUIDE_READER_CSS"] = text("reader.css")
-        navigation(book.chapters, values)
+        navigation(book, values)
         values["CONTINUOUS_GUIDE"] = GuideReadingHtml.render(
             book, deck, notes, art, extra, marks, side, kind, back, links,
             imageBytes = { name -> GuideArtwork.store.illustration(bundle, name) },
