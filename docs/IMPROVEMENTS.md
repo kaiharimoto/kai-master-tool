@@ -631,6 +631,26 @@ word on why, never deleted.
   repeated-sentence check passing what the replaced chapter already held, as numbers do (#23).
 - **Size**: S. **Release**: both tracks (core).
 
+### 75. Twelve full collections while a window draws, none while minimised
+
+- **Seen**: 2026-12-08, the give-back soak (build-app 48167558243): with the window shown, off and on alike, G1 made 12–13
+  full collections (699–740 ms in all) while drawing; minimised it made none. A full collection is a pause the person can
+  see, and G1 should rarely need one.
+- **Change**: find what asks for them (a `System.gc()` somewhere, humongous allocations from frame-sized buffers, or the
+  render API's own calls) from a soak with `-Xlog:gc*`, and stop the cause.
+- **Size**: S to find, then as found. **Release**: desktop.
+
+### 80. Carry review history across multiple revisions
+
+- **Seen** during Review Center integration. The latest per-passage decision syncs and retains its old
+  revision until it is replaced. An editor needs dated private CSV snapshots to reconstruct an entire
+  sequence of corrections later.
+- **Change**. Keep a bounded per-passage history with a redacted public errata export. Include reasons
+  and consented credits without copying reviewer details into the public guide.
+- **Size** M. **Release** Both tracks.
+
+## Done
+
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
 
 - **Seen**: 2026-12-08, crew 1054d497: a worker told to use no web wrote 16 playbook entries from kai's dictated notes.
@@ -640,14 +660,25 @@ word on why, never deleted.
   crew, held in code, so such a write is reviewable as an inside one.
 - **Size**: M. **Release**: both tracks.
 
-### 75. Twelve full collections while a window draws, none while minimised
+Shipped in neue-v1.2.24 / v1.4.99.
 
-- **Seen**: 2026-12-08, the give-back soak (build-app 48167558243): with the window shown, off and on alike, G1 made 12–13
-  full collections (699–740 ms in all) while drawing; minimised it made none. A full collection is a pause the person can
-  see, and G1 should rarely need one.
-- **Change**: find what asks for them (a `System.gc()` somewhere, humongous allocations from frame-sized buffers, or the
-  render API's own calls) from a soak with `-Xlog:gc*`, and stop the cause.
-- **Size**: S to find, then as found. **Release**: desktop.
+### 77. neue's tests share one test home across local runs
+
+- **Seen**: 2026-12-08, operator-loop: UnwatchedScopeTest failed locally after many runs. 3,166 scripted traces had piled up
+  in `build/test-home`, which the channel governor read as a spend spike. CI starts with an empty home.
+- **Change**: a home of its own for each run, or ai/traces and operator/ cleared for each test class.
+- **Size**: S. **Release**: none (tests).
+
+Shipped in neue-v1.2.24 / v1.4.99.
+
+### 78. The phone's crew start has no "nothing from outside the app" switch
+
+- **Seen**: 2026-12-08, after #74: the desk's start dialog and desk_crew have it; the phone's start (RemoteDesk) uses
+  CrewForm's default (off).
+- **Change**: add the switch to the phone's start, signed with the rest of the start.
+- **Size**: S. **Release**: both tracks.
+
+Shipped in neue-v1.2.24 / v1.4.99.
 
 ### 76. Give memory back at rest: on, once it is proven free on waking
 
@@ -658,30 +689,20 @@ word on why, never deleted.
   Until then it stays behind `-Dneue.restGiveBack=true`.
 - **Size**: S. **Release**: desktop.
 
-### 77. neue's tests share one test home across local runs
+Shipped in neue-v1.2.25 / v1.5.0 (on by default; measured on kai's PC after).
 
-- **Seen**: 2026-12-08, operator-loop: UnwatchedScopeTest failed locally after many runs. 3,166 scripted traces had piled up
-  in `build/test-home`, which the channel governor read as a spend spike. CI starts with an empty home.
-- **Change**: a home of its own for each run, or ai/traces and operator/ cleared for each test class.
-- **Size**: S. **Release**: none (tests).
+### 79. The soft keyboard put away let go of fields it never served
 
-### 78. The phone's crew start has no "nothing from outside the app" switch
-
-- **Seen**: 2026-12-08, after #74: the desk's start dialog and desk_crew have it; the phone's start (RemoteDesk) uses
-  CrewForm's default (off).
-- **Change**: add the switch to the phone's start, signed with the rest of the start.
+- **Seen**: 2026-12-08 and 09, neue-ui's focus trace (NeueApp.kt:369 both times): the touch swarm's "keyboard put away,
+  field lets go" rule read any fall of the keyboard's inset as the person putting it away. On a tablet walk the first show
+  failed and the pool's search let go before the second show finished; on a phone walk a close seen late let go of a field
+  taken 0.36 s after it. It is in every shipped APK since the touch swarm.
+- **Change**: let go only of the typing session the keyboard served, once it stood up and is put away (`KeyboardLetGo`,
+  `softKeyboardState`: settled up, settled down, sliding); keep the trace until a walk proves it. Built as f554866 on
+  claude/neue-ui, after neue-v1.2.24.
 - **Size**: S. **Release**: both tracks.
 
-### 79. Carry review history across multiple revisions
-
-- **Seen** during Review Center integration. The latest per-passage decision syncs and retains its old
-  revision until it is replaced. An editor needs dated private CSV snapshots to reconstruct an entire
-  sequence of corrections later.
-- **Change**. Keep a bounded per-passage history with a redacted public errata export. Include reasons
-  and consented credits without copying reviewer details into the public guide.
-- **Size** M. **Release** Both tracks.
-
-## Done
+Shipped in neue-v1.2.25 / v1.5.0.
 
 - **25, 26** shipped in neue-v1.2.19 / v1.4.95 (2026-12-07): the minute line measures the process, and a page at rest
   draws nothing with the studio holding it to 0. Not yet confirmed on kai's PC: private bytes flat for five hours is

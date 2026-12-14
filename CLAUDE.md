@@ -2,6 +2,12 @@
 
 This file guides Claude Code (claude.ai/code) when working with this repository.
 
+## Rust rewrite
+
+Read [the staged handoff](docs/perf/RUST-PLAN.md) before starting the Rust work.
+The Kotlin tree remains the reference for compatibility and the shipping app.
+Use a separate profile and synthetic fixtures for early development.
+
 ## Quick Start
 
 **What this is:** kai's master tool — a Yu-Gi-Oh! deck building and tournament

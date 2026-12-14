@@ -203,3 +203,13 @@ decisions are at the top of each section, each with its date (UTC).
 - 2026-12-08 ~23:05Z — kai: "top left corner doesnt need the logo. just 01 builder title is good, otherwise its redundant with the ai icon. the app icon itself though should be Ai". The corner logo is gone on every page and form, and the title opens the index. The app icon (window, installers, APK launcher) is Ai's mark. Built by neue-ui for the checkpoint. The old logo toggle's stored field is kept and read.
 
 - 2026-12-08 ~23:10Z — kai: one line of counts over the main deck, "Main 40 · Extra 15 · Side 15": the live counts separated by dots, with no 40–60 range. The extra and side sections still carry no labels of their own. Built by neue-ui for the checkpoint; CLAUDE.md's 1.0.41 line to be updated when it lands.
+
+## 2026-12-09, kai's answers after neue-v1.2.24 / v1.4.99
+
+- **Material is offered** in the next release, a third look beside Light and Dark, in Settings for everyone (it was held
+  back since it was built). kai judges it on their own machine.
+- **The rest give-back ships on by default** in the next release (`RestGiveBack`, today behind `-Dneue.restGiveBack=true`),
+  with a device-only preference to turn it off. Measured on kai's PC after it ships; never called fixed before days of rows.
+- **Language: stay on Kotlin for now; a full Rust rewrite begins next week** (kai, overriding the recommendation in
+  `docs/PERFORMANCE.md` §3.3, which the lead had advised). The lead plans it with kai before any code: the order, how
+  stored data is proven (`OldDataTest`'s shapes), and how the app keeps shipping on Kotlin meanwhile.
