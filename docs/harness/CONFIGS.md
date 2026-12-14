@@ -59,7 +59,7 @@ the reading files stay out of the repository, which is public (DECISIONS.md 2026
 |---|---|---|
 | build-app.yml, job *kai's configurations* | every push that builds | the list's tests and check; the reference shot first and last, each ready studio form shot with `--measure` between them, held by `tools/budgets.py` to its own budget and by `kai.py` to its ratio to the reference |
 | the job that runs a module's tests (*Neue Master Tool* for `:neue`, *Core tests* for `:core`) | every push that builds | each named test; `check` fails a name no test source declares, or one switched off with `@Ignore` |
-| build-app.yml dispatched with `soak` = `kai` | by hand (Windows minutes bill double) | each ready soak form on `windows-latest`: a first start makes the database, the deck and preferences are seeded (`kai.py seed`), the real cursor goes where the entry's pointer went and the window into its state (`tools/configs/windows.ps1`), it is sampled, and held to its budget and its claimed state (`kai.py soak-verdict`) |
+| build-app.yml dispatched with `soak` = `kai` (or `kai:<id>,<id>` for those entries alone) | by hand (Windows minutes bill double) | each ready soak form on `windows-latest`: a first start makes the database, the deck and preferences are seeded (`kai.py seed`), the real cursor goes where the entry's pointer went and the window into its state (`tools/configs/windows.ps1`), it is sampled, and held to its budget and its claimed state (`kai.py soak-verdict`) |
 
 ## Waiting, and starting by itself
 

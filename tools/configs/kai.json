@@ -541,6 +541,30 @@
         },
         "budgetWhy": "growthMbPerS 0.15: the runner's crews grew 0.045 MB/s from minute 2 to the fifth crew (47980790413, before the takeover's step that SoakCrews now prevents), about 5 MB a crew; kai's 70-90 MB a crew is about 0.5 MB/s, so 0.15 passes the runner three times over and fails kai's growth. framesPerMinute 900: Ai working keeps the app awake by design (docs/PERFORMANCE.md §1), so this is no rest law; it is the most a minute read there (897, with the HD art sweep on). It would not catch a loop that asks for every vsync on the runner's WARP adapter, which draws about 630 a minute flat out; the soak's measure is the growth. Set from one run: the first kai soak of this entry reads it again."
       }
+    },
+    {
+      "id": "kai-crews-chessy-minimized",
+      "state": "As kai-crews-chessy-builder, with the window minimised: kai's PC overnight, the app minimised on the Builder with Chessy docked while Ai runs crews one after another and nobody is at the desk.",
+      "seen": "docs/PERFORMANCE.md §2.2d: kai's log, 1.2.20, 2026-12-07, the app minimised on the Builder with Chessy docked, private bytes 1,166 → 1,465 MB over six crews (the orchestrator, 2026-12-08: the minimised crew soak, after checkpoint 3)",
+      "pointer": {
+        "never": true,
+        "why": "nobody is at the desk while the crews run"
+      },
+      "soak": {
+        "window": "minimized",
+        "minutes": 30,
+        "renderer": "auto",
+        "motion": "rest",
+        "crews": 8,
+        "budget": {
+          "growthMbPerS": 0.15,
+          "framesPerMinute": 0,
+          "framesPerMinuteMost": 0,
+          "faces": "chessy",
+          "page": "Builder"
+        },
+        "budgetWhy": "growthMbPerS 0.15: as kai-crews-chessy-builder (perf's crew soak 47980790413 grew 0.045 MB/s; kai's 70-90 MB a crew is about 0.5 MB/s). framesPerMinute 0 and at most 0 in any minute from minute 3: a minimised window draws nothing whatever asks, while a crew works too (MinimisedStop, docs/PERFORMANCE.md §2.2c: 'a crew works, the minute line counts 0 frames'), and kai's PC drew 63 a second minimised on 1.2.20."
+      }
     }
   ]
 }

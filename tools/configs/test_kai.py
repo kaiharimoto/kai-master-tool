@@ -169,8 +169,9 @@ class ObserveTest(unittest.TestCase):
 
 class SeedTest(unittest.TestCase):
     def test_the_deck_and_preferences_are_merged_into_the_apps_database(self):
-        with tempfile.TemporaryDirectory() as d:
-            db = sqlite3.connect(pathlib.Path(d) / "kai_master_tool.db")
+        with tempfile.TemporaryDirectory() as d, contextlib.closing(
+            sqlite3.connect(pathlib.Path(d) / "kai_master_tool.db")
+        ) as db:
             db.execute("CREATE TABLE preferenceEntity (prefKey TEXT NOT NULL PRIMARY KEY, prefValue TEXT NOT NULL)")
             db.execute("CREATE TABLE deckEntity (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, main TEXT NOT NULL DEFAULT '', "
                        "extra TEXT NOT NULL DEFAULT '', side TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', extendedJson TEXT, "
@@ -188,6 +189,31 @@ class SeedTest(unittest.TestCase):
             main, extended = db.execute("SELECT main, extendedJson FROM deckEntity WHERE id = 'kai-configs'").fetchone()
             self.assertEqual(40, len(main.split(",")))
             json.loads(extended)
+
+
+class SoaksTest(unittest.TestCase):
+    def soaks(self, *ids):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = kai.cmd_soaks(kai.load(), sources(ALL, ALL_FILES), list(ids))
+        return code, out.getvalue()
+
+    def test_named_entries_soak_alone(self):
+        code, out = self.soaks("kai-crews-chessy-minimized")
+        self.assertEqual(0, code)
+        runs = json.loads(out)
+        self.assertEqual(["kai-crews-chessy-minimized"], [r["id"] for r in runs])
+        self.assertEqual(("minimized", "8"), (runs[0]["window"], runs[0]["crews"]))
+
+    def test_a_name_with_no_ready_soak_is_refused(self):
+        code, out = self.soaks("kai-crews-chessy-minimized", "kai-nosuch")
+        self.assertEqual(1, code)
+        self.assertIn("kai-nosuch", out)
+
+    def test_no_names_is_every_ready_soak(self):
+        code, out = self.soaks()
+        self.assertEqual(0, code)
+        self.assertIn("kai-desk-idle", [r["id"] for r in json.loads(out)])
 
 
 class SoakVerdictTest(unittest.TestCase):
