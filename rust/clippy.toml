@@ -15,3 +15,6 @@ disallowed-types = [
     { path = "std::net::TcpListener", reason = "no network before the sync stage (docs/rust/R0.md)" },
     { path = "std::net::UdpSocket", reason = "no network before the sync stage (docs/rust/R0.md)" },
 ]
+
+# Names the ports write in their documents as names, not as code.
+doc-valid-idents = ["..", "YGOPRODeck", "YGOPro"]

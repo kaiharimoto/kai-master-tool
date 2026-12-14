@@ -164,6 +164,51 @@ pub fn to_int_or_null(text: &str) -> Option<i32> {
     to_int(text).ok()
 }
 
+/// `Character.toUpperCase(char)` and `toLowerCase(char)`: the simple, one-unit mappings. A unit whose full mapping is
+/// several characters keeps itself (`ß` stays `ß`), except U+0130, whose simple lower case is `i`; half of a pair
+/// keeps itself.
+fn simple_case(unit: u16, upper: bool) -> u16 {
+    if !upper && unit == 0x0130 {
+        return u16::from(b'i');
+    }
+    let Some(c) = char::from_u32(u32::from(unit)) else { return unit };
+    let mut mapped = String::new();
+    if upper {
+        mapped.extend(c.to_uppercase());
+    } else {
+        mapped.extend(c.to_lowercase());
+    }
+    let mut units = mapped.encode_utf16();
+    match (units.next(), units.next()) {
+        (Some(one), None) => one,
+        _ => unit,
+    }
+}
+
+/// `Char.equals(other, ignoreCase = true)`: the same unit, or the same in upper case, or the same lowered from upper.
+fn unit_equals_ignore_case(a: u16, b: u16) -> bool {
+    if a == b {
+        return true;
+    }
+    let (a, b) = (simple_case(a, true), simple_case(b, true));
+    a == b || simple_case(a, false) == simple_case(b, false)
+}
+
+/// `String.equals(other, ignoreCase = true)`: unit by unit, Java's way. `dıvıne` is `DIVINE`; `straße` is not `STRASSE`.
+#[must_use]
+pub fn equals_ignore_case(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), b.encode_utf16().collect());
+    a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| unit_equals_ignore_case(*x, *y))
+}
+
+/// `CharSequence.contains(other, ignoreCase = true)`: some run of `text`'s units equal to `part`'s, unit by unit.
+#[must_use]
+pub fn contains_ignore_case(text: &str, part: &str) -> bool {
+    let (text, part): (Vec<u16>, Vec<u16>) = (text.encode_utf16().collect(), part.encode_utf16().collect());
+    part.is_empty()
+        || text.windows(part.len()).any(|run| run.iter().zip(&part).all(|(x, y)| unit_equals_ignore_case(*x, *y)))
+}
+
 /// The value of a whole number's digits of any script ([`digit`]), with an optional sign, as Kotlin's own
 /// `toLongOrNull` and `toULongOrNull` read them: anything below `'0'` first is a sign or a refusal.
 fn whole(text: &str, signed: bool) -> Option<(bool, u128)> {

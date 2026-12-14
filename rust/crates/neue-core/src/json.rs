@@ -101,6 +101,11 @@ impl Object {
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.entries.iter().map(|(key, _)| key.as_str())
     }
+
+    /// The entries, in their order.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &Element)> {
+        self.entries.iter().map(|(key, value)| (key.as_str(), value))
+    }
 }
 
 /// `JsonDecodingException`: the text is not JSON kotlinx reads.
@@ -157,6 +162,8 @@ struct Reader<'a> {
     text: &'a str,
     at: usize,
     depth: usize,
+    /// Every entry of an object as it came, a key given twice twice: what kotlinx's typed reader sees.
+    stream: bool,
 }
 
 impl Reader<'_> {
@@ -321,7 +328,11 @@ impl Reader<'_> {
             let (key, _) = self.text()?;
             self.expect(':', "expected ':' after a key")?;
             let value = self.value()?;
-            object.put(key, value);
+            if self.stream {
+                object.entries.push((key, value));
+            } else {
+                object.put(key, value);
+            }
             self.skip_space();
             match self.peek() {
                 Some(',') => {
@@ -370,13 +381,103 @@ impl Reader<'_> {
 
 /// `Json { isLenient = true }.parseToJsonElement(text)`.
 pub fn parse(text: &str) -> Result<Element, DecodingError> {
-    let mut reader = Reader { text, at: 0, depth: 0 };
+    read(text, false)
+}
+
+/// The text as kotlinx's typed reader meets it: [`parse`]'s tree, but every object keeps each entry in the order it
+/// came, a key given twice twice, so a decoder can read each in turn as kotlinx does (the last one stands, and a bad
+/// first one still fails). [`Object::get`] answers the first of them; read such an object through [`Object::entries`].
+pub fn parse_stream(text: &str) -> Result<Element, DecodingError> {
+    read(text, true)
+}
+
+fn read(text: &str, stream: bool) -> Result<Element, DecodingError> {
+    let mut reader = Reader { text, at: 0, depth: 0, stream };
     let value = reader.value()?;
     reader.skip_space();
     if reader.at != text.len() {
         return Err(reader.fail("more after the value"));
     }
     Ok(value)
+}
+
+/// kotlinx's `decodeLong`: the value's text read by its numeric-literal reader, quoted or not. An optional `-`, ASCII
+/// digits, then optionally `e` or `E`, a sign and digits, the whole a whole number in a `Long`: `1e2` is 100 and
+/// `12e0` is 12, while `+5`, `1.5e3`, `1e-2`, `1_000` and `٣` are refused.
+pub fn decode_long(element: &Element) -> Result<i64, DecodingError> {
+    let refused = |what| DecodingError { at: 0, what };
+    let Element::Primitive { content, .. } = element else { return Err(refused("expected a number")) };
+    let mut accumulator: i64 = 0;
+    let mut exponent: i64 = 0;
+    let (mut negative, mut exponent_positive, mut has_exponent) = (false, false, false);
+    let mut read = 0;
+    for (i, c) in content.chars().enumerate() {
+        read = i + 1;
+        match c {
+            'e' | 'E' if !has_exponent => {
+                if i == 0 {
+                    return Err(refused("an exponent with no number"));
+                }
+                (has_exponent, exponent_positive) = (true, true);
+            }
+            '-' | '+' if has_exponent => {
+                if i == 0 {
+                    return Err(refused("a sign out of place"));
+                }
+                exponent_positive = c == '+';
+            }
+            '-' => {
+                if i != 0 {
+                    return Err(refused("a minus out of place"));
+                }
+                negative = true;
+            }
+            _ if class(c) != Class::Other => {
+                return Err(refused("not a number"));
+            }
+            _ => {
+                let digit = c.to_digit(10).filter(|_| c.is_ascii()).ok_or_else(|| refused("not a digit"))?;
+                if has_exponent {
+                    exponent = exponent.saturating_mul(10).saturating_add(i64::from(digit));
+                } else {
+                    accumulator = accumulator.wrapping_mul(10).wrapping_sub(i64::from(digit));
+                    if accumulator > 0 {
+                        return Err(refused("past a Long"));
+                    }
+                }
+            }
+        }
+    }
+    if read == 0 || (negative && read == 1) {
+        return Err(refused("expected a number"));
+    }
+    if has_exponent {
+        let power = 10f64.powf(if exponent_positive { from_i64(exponent) } else { -from_i64(exponent) });
+        let value = from_i64(accumulator) * power;
+        if !(-9.223_372_036_854_776e18..=9.223_372_036_854_776e18).contains(&value)
+            || value.floor().to_bits() != value.to_bits()
+        {
+            return Err(refused("not a whole number in a Long"));
+        }
+        accumulator = to_i64(value).ok_or_else(|| refused("past a Long"))?;
+    }
+    if negative { Ok(accumulator) } else { accumulator.checked_neg().ok_or_else(|| refused("past a Long")) }
+}
+
+/// `i64` to `f64` the way Kotlin's `toDouble` does: the nearest double.
+fn from_i64(value: i64) -> f64 {
+    // Through its text: the one conversion with no `as` that is exact to the nearest double.
+    value.to_string().parse().unwrap_or(0.0)
+}
+
+/// A whole double to `i64`, as Kotlin's `toLong` does for one in range.
+fn to_i64(value: f64) -> Option<i64> {
+    format!("{value:.0}").parse().ok()
+}
+
+/// kotlinx's `decodeInt`: [`decode_long`], then refused when it is past an `Int`.
+pub fn decode_int(element: &Element) -> Result<i32, DecodingError> {
+    i32::try_from(decode_long(element)?).map_err(|_| DecodingError { at: 0, what: "past an Int" })
 }
 
 /// `encodeToString(JsonElement.serializer(), element)`: compact, keys in their order.

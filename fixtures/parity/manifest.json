@@ -1,6 +1,7 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"985d50345514b1f120ff8002b0a1152596a6da25","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"0d71915f7cd834ecc8c2b30ce9ca29023fdc5f02","lanes":{
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "base45":{"file":"base45.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.Base45","cases":126,"sha256":"d96ab2a62b56b74f9c8e675f3cb82b6b5845b12c23cbd175794936e76ae668a1"},
+"cards":{"file":"cards.json","kotlin":"com.kaiharimoto.mastertool.core.remote.CardDto, read by YgoProDeckApi.json, toDomain","cases":96,"sha256":"bf7648cb0ad07f5fdbc23e8e4e7d9fb9b03c41fd5cc0c79d63b259f19e9434fd"},
 "deck-text":{"file":"deck-text.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.DeckText.write","cases":10,"sha256":"276be323599c60d71874ec3b342cb41a6228b544500ecea3539a1cd40179fc57"},
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
 "kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, digitToIntOrNull; java.lang.Character.digit","cases":4,"sha256":"f4b2ff39c75b56f626e23aa6ec0944b1dd8fb10e5265730f583d3fb1b7f50140"},

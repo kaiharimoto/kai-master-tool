@@ -13,3 +13,26 @@ pub struct Deck {
     /// The Side Deck.
     pub side: Vec<CardId>,
 }
+
+/// `DeckSection`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeckSection {
+    /// The Main Deck.
+    Main,
+    /// The Extra Deck.
+    Extra,
+    /// The Side Deck.
+    Side,
+}
+
+impl DeckSection {
+    /// Its Kotlin name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Main => "MAIN",
+            Self::Extra => "EXTRA",
+            Self::Side => "SIDE",
+        }
+    }
+}

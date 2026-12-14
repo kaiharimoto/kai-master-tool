@@ -5,7 +5,10 @@ import com.kaiharimoto.mastertool.core.hand.HandOdds
 import com.kaiharimoto.mastertool.core.hand.HandQuery
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.update.AppVersion
+import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.remote.CardDto
+import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.ydk.Base45
 import com.kaiharimoto.mastertool.core.ydk.DeckText
@@ -35,7 +38,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -372,6 +375,132 @@ internal object ParityLanes {
                 },
                 buildJsonObject { put("text", DeckText.write(deck) { names[it.value] }) },
             )
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // A card from YGOPRODeck's v7 API (core/remote/CardDto.kt), read with the configuration the pool is read with.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val cardTexts = listOf(
+        "{\"id\":10000001,\"name\":\"Test Dragon\",\"type\":\"Effect Monster\",\"frameType\":\"effect\",\"desc\":\"Text.\",\"race\":\"Dragon\",\"attribute\":\"DARK\",\"atk\":2500,\"def\":2000,\"level\":7,\"archetype\":\"Test\",\"card_images\":[{\"id\":10000001,\"image_url\":\"u1\",\"image_url_small\":\"s1\"},{\"id\":10000002,\"image_url\":\"u2\"}],\"banlist_info\":{\"ban_tcg\":\"Limited\",\"ban_ocg\":\"Semi-Limited\"},\"misc_info\":[{\"formats\":[\"TCG\",\"OCG\",\" Master Duel \",\"\"],\"tcg_date\":\"2020-01-01\",\"ocg_date\":\"2019-12-01\",\"konami_id\":12345,\"genesys_points\":3,\"views\":5}]}",
+        "{\"id\":2,\"name\":\"X\",\"type\":\"XYZ Monster\",\"frameType\":\"\",\"level\":4}",
+        "{\"id\":3,\"name\":\"L\",\"type\":\"Link Monster\",\"frameType\":\"link\",\"atk\":1000,\"linkval\":2,\"linkmarkers\":[\"Top\",\"Bottom\"]}",
+        "{\"id\":4,\"name\":\"P\",\"type\":\"Pendulum Effect Fusion Monster\",\"frameType\":\"fusion_pendulum\",\"scale\":4}",
+        "{\"id\":5,\"name\":\"S\",\"type\":\"Spell Card\",\"frameType\":\"spell\",\"race\":\"Quick-Play\"}",
+        "{\"id\":6,\"name\":\"T\",\"type\":\"Trap Card\",\"frameType\":\"trap\",\"race\":\"Counter\"}",
+        "{\"id\":7,\"name\":\"Tok\",\"type\":\"Token\",\"frameType\":\"token\"}",
+        "{\"id\":8,\"name\":\"Sk\",\"type\":\"Skill Card\",\"frameType\":\"skill\"}",
+        "{\"id\":9,\"name\":\"M\"}",
+        "{\"id\":9}",
+        "{\"name\":\"No id\"}",
+        "[]",
+        "\"card\"",
+        "{}",
+        "{\"id\":10,\"name\":\"N\",\"type\":null,\"frameType\":null,\"desc\":null,\"race\":null,\"attribute\":null,\"atk\":null,\"linkmarkers\":null,\"card_images\":null,\"banlist_info\":null,\"misc_info\":null}",
+        "{\"id\":11,\"name\":\"A\",\"attribute\":\"light\"}",
+        "{\"id\":12,\"name\":\"A\",\"attribute\":\" Wind \"}",
+        "{\"id\":13,\"name\":\"A\",\"attribute\":\"LAUGH\"}",
+        "{\"id\":14,\"name\":\"A\",\"attribute\":\"divine\"}",
+        "{\"id\":15,\"name\":\"B\",\"banlist_info\":{\"ban_tcg\":\"Banned\",\"ban_ocg\":\"Forbidden\"}}",
+        "{\"id\":16,\"name\":\"B\",\"banlist_info\":{\"ban_tcg\":\"semi limited\",\"ban_ocg\":\"UNLIMITED\"}}",
+        "{\"id\":17,\"name\":\"B\",\"banlist_info\":{\"ban_tcg\":\"\",\"ban_ocg\":null}}",
+        "{\"id\":18,\"name\":\"B\",\"banlist_info\":{\"ban_tcg\":\" Limited \"}}",
+        "{\"id\":19,\"name\":\"Q\",\"atk\":\"2500\"}",
+        "{\"id\":20,\"name\":\"Q\",\"atk\":2500.0}",
+        "{\"id\":\"21\",\"name\":\"Q\"}",
+        "{\"id\":22,\"name\":123}",
+        "{\"id\":23,\"name\":true}",
+        "{\"id\":24,\"name\":\"I\",\"card_images\":[{\"id\":24},{\"id\":25},{\"id\":24},{\"id\":26}]}",
+        "{\"id\":27,\"name\":\"I\",\"card_images\":[]}",
+        "{\"id\":28,\"name\":\"I\",\"card_images\":[{\"id\":29,\"image_url\":\"x\"}]}",
+        "{\"id\":30,\"name\":\"Misc\",\"misc_info\":[{\"tcg_date\":\"\",\"ocg_date\":\"  \",\"formats\":[\"TCG\"]},{\"tcg_date\":\"2021-02-03\",\"ocg_date\":\"2020-02-03\",\"konami_id\":7,\"formats\":[\"OCG\",\"TCG\"]}]}",
+        "{\"id\":31,\"name\":\"Misc\",\"misc_info\":[{\"formats\":null,\"konami_id\":null,\"genesys_points\":null}]}",
+        "{\"id\":32,\"name\":\"Misc\",\"misc_info\":[]}",
+        "{\"id\":33,\"name\":\"U\",\"unknown\":{\"deep\":[1,2,{\"x\":null}]},\"card_sets\":[{\"set_name\":\"s\"}]}",
+        "{\"id\":34,\"name\":\"first\",\"name\":\"second\"}",
+        "{\"id\":35,\"name\":\"Neg\",\"atk\":-1,\"def\":-1}",
+        "{\"id\":36,\"name\":\"Big\",\"atk\":3000000000}",
+        "{\"id\":37,\"name\":\"F\",\"type\":\"Effect Monster\",\"frameType\":\"  \"}",
+        "{\"id\":38,\"name\":\"C\",\"type\":\"Spell Monster\"}",
+        "{\"id\":39,\"name\":\"C\",\"type\":\"Trap Monster\"}",
+        "{\"id\":40,\"name\":\"C\",\"type\":\"monster token\"}",
+        "{\"id\":41,\"name\":\"E\",\"frameType\":\"synchro_pendulum\"}",
+        "{\"id\":42,\"name\":\"E\",\"frameType\":\"xyz_pendulum\"}",
+        "{\"id\":43,\"name\":\"E\",\"frameType\":\"LINK\"}",
+        "{\"id\":44,\"name\":\"E\",\"frameType\":\"Fusion\"}",
+        "{\"id\":45,\"name\":\"E\",\"type\":\"Fusion Monster\",\"frameType\":\"normal\"}",
+        "{\"id\":46,\"name\":\"K\",\"linkmarkers\":[\"Top\",1]}",
+        "{\"id\":47,\"name\":\"Z\",\"atk\":01}",
+        "{\"id\":48,\"name\":Unquoted}",
+        "{\"id\":49,\"name\":\"W\",\"level\":\"4\",\"scale\":\"x\"}",
+        "{\"id\":50,\"name\":\"W\",\"misc_info\":{\"formats\":[\"TCG\"]}}",
+        "{\"id\":51,\"name\":\"W\",\"card_images\":[{\"image_url\":\"no id\"}]}",
+        "{\"id\":52,\"name\":\"W\",\"misc_info\":[{\"formats\":[\"TCG\",\"TCG\",\" OCG\",\"OCG \"]}]}",
+        "{\"id\":2147483648,\"name\":\"Over\"}",
+        "{\"id\":-5,\"name\":\"Minus\"}",
+        "{\"id\":53,\"name\":\"Esc\u00e9\n\"}",
+        "{\"id\":60,\"name\":\"N\",\"atk\":1e2}",
+        "{\"id\":61,\"name\":\"N\",\"atk\":\"1e2\"}",
+        "{\"id\":62,\"name\":\"N\",\"atk\":-0}",
+        "{\"id\":63,\"name\":\"N\",\"atk\":+5}",
+        "{\"id\":64,\"name\":\"N\",\"atk\":\" 5\"}",
+        "{\"id\":65,\"name\":\"N\",\"atk\":\"\\u0663\"}",
+        "{\"id\":66,\"name\":\"N\",\"atk\":1_000}",
+        "{\"id\":67,\"name\":\"N\",\"atk\":true}",
+        "{\"id\":68,\"name\":\"N\",\"atk\":\"\"}",
+        "{\"id\":69,\"name\":\"N\",\"atk\":\"-\"}",
+        "{\"id\":70,\"name\":{\"a\":1}}",
+        "{\"id\":71,\"name\":\"N\",\"linkmarkers\":[\"Top\",null]}",
+        "{\"id\":72,\"name\":\"N\",\"linkmarkers\":\"Top\"}",
+        "{\"id\":73,\"name\":\"N\",\"card_images\":[null]}",
+        "{\"id\":74,\"name\":\"N\",\"banlist_info\":[]}",
+        "{\"id\":75,\"name\":\"N\",\"atk\":1.5e3}",
+        "{\"id\":76,\"name\":\"N\",\"atk\":2147483647,\"def\":-2147483648}",
+        "{\"id\":77,\"name\":\"N\",\"atk\":\"x\",\"atk\":5}",
+        "{\"id\":78,\"name\":null}",
+        "{\"id\":null,\"name\":\"N\"}",
+        "{\"id\":79,\"name\":\"N\",\"misc_info\":[null]}",
+        "{\"id\":80,\"name\":\"N\",\"atk\":00012}",
+        "{\"id\":81,\"name\":\"N\",\"atk\":1e-2}",
+        "{\"id\":82,\"name\":\"N\",\"atk\":12e0}",
+        "{\"id\":83,\"name\":\"N\",\"atk\":12E1}",
+        "{\"id\":84,\"name\":\"N\",\"atk\":\"0x10\"}",
+        "{\"id\":85,\"name\":\"N\",\"attribute\":5}",
+        "{\"id\":86,\"name\":\"N\",\"race\":[\"a\"]}",
+        "{\"id\":87,\"name\":\"N\",\"atk\":-}",
+        "{\"id\":88,\"name\":\"C\",\"attribute\":\"d\\u0131v\\u0131ne\"}",
+        "{\"id\":89,\"name\":\"C\",\"attribute\":\"DAR\\u212a\"}",
+        "{\"id\":90,\"name\":\"C\",\"frameType\":\"l\\u0131nk\"}",
+        "{\"id\":91,\"name\":\"C\",\"frameType\":\"to\\u212aen\"}",
+        "{\"id\":92,\"name\":\"C\",\"type\":\"SPELL CARD\"}",
+        "{\"id\":93,\"name\":\"C\",\"banlist_info\":{\"ban_tcg\":\"L\\u0130M\\u0130TED\",\"ban_ocg\":\"BANNED\"}}",
+        "{\"id\":94,\"name\":\"C\",\"attribute\":\"\\u00a0light\\u0085\"}",
+        "{\"id\":95,\"name\":\"C\",\"frameType\":\"fus\\u0130on\"}",
+        "{\"id\":96,\"name\":\"C\",\"type\":\"skill card\",\"frameType\":\"effect\"}",
+        "{\"id\":97,\"name\":\"C\",\"attribute\":\"stra\\u00dfe\"}",
+    )
+
+    private fun cardJson(card: Card) = buildJsonObject {
+        put("id", card.id.value); put("name", card.name); put("type", card.type); put("frameType", card.frameType); put("description", card.description)
+        put("race", card.race?.let { JsonPrimitive(it) } ?: JsonNull); put("attribute", card.attribute.name)
+        put("atk", card.atk?.let { JsonPrimitive(it) } ?: JsonNull); put("def", card.def?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("level", card.level?.let { JsonPrimitive(it) } ?: JsonNull); put("linkValue", card.linkValue?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("linkMarkers", buildJsonArray { card.linkMarkers.forEach { add(it) } }); put("pendulumScale", card.pendulumScale?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("archetype", card.archetype?.let { JsonPrimitive(it) } ?: JsonNull); put("imageUrl", card.imageUrl?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("imageUrlSmall", card.imageUrlSmall?.let { JsonPrimitive(it) } ?: JsonNull); put("tcgBanStatus", card.tcgBanStatus.name); put("ocgBanStatus", card.ocgBanStatus.name)
+        put("alternateIds", buildJsonArray { card.alternateIds.forEach { add(it.value) } }); put("konamiId", card.konamiId?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("tcgDate", card.tcgDate?.let { JsonPrimitive(it) } ?: JsonNull); put("ocgDate", card.ocgDate?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("formats", buildJsonArray { card.formats.forEach { add(it) } }); put("genesysPoints", card.genesysPoints?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("passcodes", buildJsonArray { card.passcodes.forEach { add(it.value) } }); put("category", card.category.name)
+        put("isExtraDeck", card.isExtraDeck); put("isPlayable", card.isPlayable); put("requiredSection", card.requiredSection().name)
+    }
+
+    private fun cards(): ParityLane = ParityLane(
+        "cards", "com.kaiharimoto.mastertool.core.remote.CardDto, read by YgoProDeckApi.json, toDomain",
+        cardTexts.mapIndexed { i, text ->
+            ParityCase("card ${i + 1}", buildJsonObject { put("text", text) },
+                ParityJson.outcome { cardJson(YgoProDeckApi.json.decodeFromString(CardDto.serializer(), text).toDomain()) })
         },
     )
 

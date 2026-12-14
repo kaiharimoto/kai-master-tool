@@ -9,8 +9,9 @@ use std::collections::{BTreeMap, HashMap};
 use neue_core::hand::{self, HandConstraint, HandQuery};
 use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::remote::card_dto::{self, DecodeError};
 use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
 use neue_core::ydk::base45 as b45;
@@ -227,6 +228,30 @@ pub fn deck_text(input: &Value) -> Value {
         .map(|(id, name)| (CardId(id.parse().expect("a passcode")), name.as_str().expect("a name").to_string()))
         .collect();
     json!({ "text": deck_exports::deck_text(&deck_of(field(input, "deck")), |id| names.get(&id).cloned()) })
+}
+
+fn card_json(card: &Card) -> Value {
+    let ids = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+    json!({
+        "id": card.id.0, "name": card.name, "type": card.type_name, "frameType": card.frame_type,
+        "description": card.description, "race": card.race, "attribute": card.attribute.name(), "atk": card.atk,
+        "def": card.def, "level": card.level, "linkValue": card.link_value, "linkMarkers": card.link_markers,
+        "pendulumScale": card.pendulum_scale, "archetype": card.archetype, "imageUrl": card.image_url,
+        "imageUrlSmall": card.image_url_small, "tcgBanStatus": card.tcg_ban_status.name(),
+        "ocgBanStatus": card.ocg_ban_status.name(), "alternateIds": ids(&card.alternate_ids), "konamiId": card.konami_id,
+        "tcgDate": card.tcg_date, "ocgDate": card.ocg_date, "formats": card.formats, "genesysPoints": card.genesys_points,
+        "passcodes": ids(&card.passcodes()), "category": card.category().name(), "isExtraDeck": card.is_extra_deck(),
+        "isPlayable": card.is_playable(), "requiredSection": card.required_section().name(),
+    })
+}
+
+/// `cards`: one card of YGOPRODeck's API, read as the pool is.
+pub fn cards(input: &Value) -> Value {
+    match card_dto::decode(text(input, "text")) {
+        Ok(card) => json!({ "ok": card_json(&card) }),
+        Err(DecodeError::MissingField(_)) => json!({ "throws": "MissingFieldException" }),
+        Err(DecodeError::Json(_)) => json!({ "throws": "JsonDecodingException" }),
+    }
 }
 
 /// `base45`: `Base45.encode` and `Base45.decode`.

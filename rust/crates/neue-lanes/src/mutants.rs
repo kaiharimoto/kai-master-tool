@@ -36,9 +36,92 @@ const JSON: &str = "crates/neue-core/src/json.rs";
 const CARD: &str = "crates/neue-core/src/model/card.rs";
 const YDK: &str = "crates/neue-core/src/ydk/ydk_codec.rs";
 const EXPORTS: &str = "crates/neue-core/src/ydk/deck_exports.rs";
+const DTO: &str = "crates/neue-core/src/remote/card_dto.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: a card from YGOPRODeck.
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: "    if kotlin::is_blank(&card.frame_type) {",
+        to: "    if card.frame_type.is_empty() {",
+        what: "a frame of spaces kept, not taken from the type",
+    },
+    Mutant {
+        lane: "cards",
+        file: CARD,
+        from: "Self::ENTRIES.into_iter().find(|a| kotlin::equals_ignore_case(a.name(), raw))",
+        to: "Self::ENTRIES.into_iter().find(|a| a.name().eq_ignore_ascii_case(raw))",
+        what: "an attribute matched ignoring ASCII case only",
+    },
+    Mutant {
+        lane: "cards",
+        file: KOTLIN,
+        from: concat!("    if !upper && unit == 0x0130 {\n", "        return u16::from(b'i');\n", "    }"),
+        to: concat!("    if !upper && unit == 0x0130 {\n", "        return unit;\n", "    }"),
+        what: "a dotted capital I lowered to two characters, as Rust's full mapping does",
+    },
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: concat!(
+            "        if !card.alternate_ids.contains(&CardId(image.id)) {\n",
+            "            card.alternate_ids.push(CardId(image.id));\n",
+            "        }"
+        ),
+        to: "        card.alternate_ids.push(CardId(image.id));",
+        what: "an artwork listed twice kept twice",
+    },
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: "        if !format.is_empty() && !card.formats.iter().any(|f| f == format) {",
+        to: "        if !format.is_empty() {",
+        what: "a region named twice kept twice",
+    },
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: "    let dated = |date: &Option<String>| date.as_ref().filter(|d| !kotlin::is_blank(d)).cloned();",
+        to: "    let dated = |date: &Option<String>| date.clone();",
+        what: "a blank release date taken as the date",
+    },
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: "            \"type\" if !null => card.type_name = text(value, key)?,",
+        to: "            \"type\" => card.type_name = text(value, key)?,",
+        what: "a null type refused, not the default",
+    },
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: "    let read = json::parse_stream(text_in)",
+        to: "    let read = json::parse(text_in)",
+        what: "a key given twice read once, so a bad first one passes",
+    },
+    Mutant {
+        lane: "cards",
+        file: DTO,
+        from: concat!("        return Err(DecodeError::MissingField(\"id\"));\n", "    }\n", "    Ok(out)"),
+        to: concat!("        return Err(wrong(\"no id\"));\n", "    }\n", "    Ok(out)"),
+        what: "an artwork with no id the wrong exception",
+    },
+    Mutant {
+        lane: "cards",
+        file: JSON,
+        from: "        accumulator = to_i64(value).ok_or_else(|| refused(\"past a Long\"))?;",
+        to: "        accumulator = 0;",
+        what: "a number with an exponent read as zero",
+    },
+    Mutant {
+        lane: "cards",
+        file: JSON,
+        from: "            '-' | '+' if has_exponent => {",
+        to: "            '-' | '+' => {",
+        what: "a plus sign taken before the digits",
+    },
     // R1: the deck files and codes.
     Mutant {
         lane: "ydk",
