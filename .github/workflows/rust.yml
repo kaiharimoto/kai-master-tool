@@ -161,7 +161,7 @@ jobs:
       - name: Parity with Kotlin at this commit
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
 
-      - name: Licences, no network, names of its own
+      - name: Licences, no network, no toolkit yet, names of its own
         run: cargo xtask deps
 
       # RUST-PLAN.md's baseline, on this system: the physics prototype replays Kotlin's trace, the counts are held,

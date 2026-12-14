@@ -2,7 +2,8 @@
 //!
 //! - `parity [--fresh <folder>]`: the port against Kotlin's answers, then the comparison against changed ones.
 //! - `trace-gate --trace <folder>`: the duel physics prototype against Kotlin's engine trace, with the counts held.
-//! - `deps`: every dependency's licence, no network crate before its stage, and no name of the Kotlin app's.
+//! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
+//!   no name of the Kotlin app's.
 //! - `mutants [--lane <name>]`: every wrong port a lane lists, built and held to failing that lane.
 //! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>] [--rank <report>...]`: Kotlin's picture of
 //!   the type and the looks, the controls that prove its comparison, a render held to it, and renders in order.
