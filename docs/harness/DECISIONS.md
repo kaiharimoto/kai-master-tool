@@ -213,3 +213,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **Language: stay on Kotlin for now; a full Rust rewrite begins next week** (kai, overriding the recommendation in
   `docs/PERFORMANCE.md` §3.3, which the lead had advised). The lead plans it with kai before any code: the order, how
   stored data is proven (`OldDataTest`'s shapes), and how the app keeps shipping on Kotlin meanwhile.
+
+## 2026-12-14, the Rust rewrite begins
+
+- **The scope is the entire program**, staged R0 to R8 (`docs/perf/RUST-PLAN.md`). kai asked to start at R0 from the
+  latest `main`, keep Kotlin as the behavioural reference, establish automated parity testing and keep production
+  data isolated. R0's record is `docs/rust/R0.md`; which toolkit to build on is kai's to decide on its evidence.

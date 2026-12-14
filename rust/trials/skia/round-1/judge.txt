@@ -1,0 +1,19 @@
+specimen: 12 pictures and 3 wrong ones, drawn at 6c42ec8a by compose-skiko (Skia m144-22f58c9fd4, Slight hinting) on Linux
+specimen: the reference is whole, and its tokens and fonts are the ones Kotlin holds in fixtures/ui/tokens.json
+specimen: controls: 40 of 40 answered as expected
+picture                        raster  max      >0      >8     >32     >64    >128   mean    ink mass  below the raster
+specimen-dark-1x               beyond  134     344     279     170      56       4   2.00   1.00-1.01  nothing wrong
+specimen-dark-2x               beyond  134    2083    1770    1081     284       6   3.66   1.00-1.00  nothing wrong
+specimen-dark-high-1x          beyond  134     344     279     170      56       4   2.00   1.00-1.01  nothing wrong
+specimen-dark-high-2x          beyond  134    2083    1770    1081     284       6   3.66   1.00-1.00  nothing wrong
+specimen-light-1x              beyond   88     345     297     166      16       0   1.81   1.00-1.00  nothing wrong
+specimen-light-2x              beyond  134    2117    1788    1181     228       2   3.75   1.00-1.00  nothing wrong
+specimen-light-high-1x         beyond   88     345     297     166      16       0   1.81   1.00-1.00  nothing wrong
+specimen-light-high-2x         beyond  134    2117    1788    1181     228       2   3.75   1.00-1.00  nothing wrong
+specimen-material-1x           beyond  110     344     269     136      40       0   1.65   1.00-1.01  nothing wrong
+specimen-material-2x           beyond  110    2079    1734     801     184       0   3.02   1.00-1.00  nothing wrong
+specimen-material-high-1x      beyond  110     344     269     136      40       0   1.65   1.00-1.01  nothing wrong
+specimen-material-high-2x      beyond  110    2079    1734     801     184       0   3.02   1.00-1.00  nothing wrong
+all: 0 problems below the raster; raster beyond; of 164868 pixels of ink, 14624 differ at all, 7070 by more than 32, 1616 by more than 64; mean 3.09 levels
+ranking: 0 pictures wrong at presence and 0 at tokens; 0 problems of layout (0 in the pictures, 0 in what the render measured); 4.29% of the ink over 32 levels and 0.98% over 64; mean 3.09 levels; class beyond
+specimen: target/trial-skia-draft is not within "eighth" of the reference

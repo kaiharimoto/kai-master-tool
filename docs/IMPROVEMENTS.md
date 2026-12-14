@@ -649,6 +649,41 @@ word on why, never deleted.
   and consented credits without copying reviewer details into the public guide.
 - **Size** M. **Release** Both tracks.
 
+### 81. Say what an oversized version number is
+
+- **Seen** in the Rust rewrite's R0 (`fixtures/parity/app-version.json`): `AppVersion.parse` throws on a number part
+  past an `Int`, so a tag such as `v1.99999999999.0` ends the parse with an exception the updater has to catch.
+- **Change**. Read such a part as unknown, as a blank tag is, and hold it with a case in the lane.
+- **Size** S. **Release** Both tracks.
+
+### 82. An unknown version sorts after `0.0.0-dev`
+
+- **Seen** in R0: by `compareTo` an unknown version is the same as `0` and after `0.0.0-dev`, and the Kotlin comment
+  said otherwise. `isNewer` never offers an unknown one, so nothing ships wrong; the next reader of `compareTo` may.
+- **Change**. Say it in the comment, or order unknown first and move the lane's answers with it.
+- **Size** S. **Release** None.
+
+### 83. Let the studio photograph High contrast and Material everywhere
+
+- **Seen** in R0's specimen: only `--specimen=r0` draws High contrast, and `--kit` cannot draw Material at all.
+- **Change**. A `--high` flag for every page and Material for `--kit`, so the studio shots hold both looks.
+- **Size** S. **Release** None.
+
+### 84. `tools/compare.py` passes what it could not compare
+
+- **Seen** in R0: it exits 0 when two shots differ in size or one is missing, so "what moved" can say nothing moved.
+- **Change**. Exit non-zero on a size mismatch or a missing shot, and say which.
+- **Size** S. **Release** None.
+
+### 85. Half a surrogate pair hashes differently in the browser
+
+- **Seen** in R0's `sha256` lane: on the JVM `Sha256.hex` of text with half a surrogate pair hashes `?` in its
+  place; Kotlin's own encoder in the browser build writes U+FFFD (reasoned, not run), so the Lounge's page
+  would hash such text differently.
+- **Change**. Encode text one way on every target (`encodeToByteArray` with a fixed replacement) and hold it with a
+  case in `commonTest`.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search

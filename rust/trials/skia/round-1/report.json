@@ -1,0 +1,4416 @@
+{
+  "candidate": "target/trial-skia-draft",
+  "class": "beyond",
+  "levels": [
+    0,
+    8,
+    32,
+    64,
+    128
+  ],
+  "passes": false,
+  "pictures": [
+    {
+      "lines": [
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "line": 1,
+          "mass": [
+            423.7921568627451,
+            423.7921568627451
+          ],
+          "raster": {
+            "ink": 590,
+            "max": 134,
+            "over": [
+              4,
+              4,
+              4,
+              4,
+              4
+            ],
+            "pixels": 12800,
+            "sum": 534
+          },
+          "width": [
+            129.48093,
+            129.47999572753906
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "line": 2,
+          "mass": [
+            717.1254901960784,
+            717.1254901960784
+          ],
+          "raster": {
+            "ink": 1033,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            199.20517,
+            199.2100067138672
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            169,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            169,
+            15
+          ],
+          "line": 3,
+          "mass": [
+            641.1137254901961,
+            641.1137254901961
+          ],
+          "raster": {
+            "ink": 867,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            168.79733,
+            168.8000030517578
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "line": 4,
+          "mass": [
+            274.89019607843136,
+            274.89019607843136
+          ],
+          "raster": {
+            "ink": 643,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            139.99945,
+            140.0
+          ]
+        },
+        {
+          "baseline": [
+            21.0,
+            21.200000762939453
+          ],
+          "candidate_ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "line": 5,
+          "mass": [
+            981.2980392156862,
+            986.8078431372548
+          ],
+          "raster": {
+            "ink": 1351,
+            "max": 115,
+            "over": [
+              318,
+              256,
+              157,
+              45,
+              0
+            ],
+            "pixels": 20480,
+            "sum": 11253
+          },
+          "width": [
+            202.51984,
+            202.52000427246094
+          ]
+        },
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "line": 6,
+          "mass": [
+            180.8235294117647,
+            180.8235294117647
+          ],
+          "raster": {
+            "ink": 425,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 0
+          },
+          "width": [
+            103.45274,
+            103.44999694824219
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "ink": [
+            1,
+            4,
+            139,
+            15
+          ],
+          "line": 7,
+          "mass": [
+            407.043137254902,
+            406.78823529411767
+          ],
+          "raster": {
+            "ink": 603,
+            "max": 105,
+            "over": [
+              22,
+              19,
+              9,
+              7,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 953
+          },
+          "width": [
+            139.74742,
+            139.75
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "line": 8,
+          "mass": [
+            589.3686274509804,
+            589.3686274509804
+          ],
+          "raster": {
+            "ink": 861,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            180.66924,
+            180.6699981689453
+          ]
+        }
+      ],
+      "name": "specimen-dark-1x",
+      "problems": [],
+      "raster": {
+        "ink": 6373,
+        "max": 134,
+        "over": [
+          344,
+          279,
+          170,
+          56,
+          4
+        ],
+        "pixels": 122880,
+        "sum": 12740
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "line": 1,
+          "mass": [
+            1697.9607843137255,
+            1697.9607843137255
+          ],
+          "raster": {
+            "ink": 2092,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            258.95926,
+            258.9599914550781
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "line": 2,
+          "mass": [
+            2728.7450980392155,
+            2728.7450980392155
+          ],
+          "raster": {
+            "ink": 3471,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            398.41345,
+            398.4100036621094
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "line": 3,
+          "mass": [
+            2454.219607843137,
+            2454.219607843137
+          ],
+          "raster": {
+            "ink": 2940,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            337.59735,
+            337.6000061035156
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "line": 4,
+          "mass": [
+            1041.721568627451,
+            1041.721568627451
+          ],
+          "raster": {
+            "ink": 2155,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            280.0011,
+            280.0
+          ]
+        },
+        {
+          "baseline": [
+            42.4,
+            42.400001525878906
+          ],
+          "candidate_ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "ink": [
+            3,
+            13,
+            405,
+            50
+          ],
+          "line": 5,
+          "mass": [
+            3413.878431372549,
+            3415.274509803922
+          ],
+          "raster": {
+            "ink": 4261,
+            "max": 134,
+            "over": [
+              2083,
+              1770,
+              1081,
+              284,
+              6
+            ],
+            "pixels": 81920,
+            "sum": 77168
+          },
+          "width": [
+            405.03973,
+            405.0400085449219
+          ]
+        },
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "line": 6,
+          "mass": [
+            712.7490196078431,
+            712.7490196078431
+          ],
+          "raster": {
+            "ink": 1445,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            206.9034,
+            206.89999389648438
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "line": 7,
+          "mass": [
+            1525.4941176470588,
+            1525.4941176470588
+          ],
+          "raster": {
+            "ink": 1960,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            279.49713,
+            279.5
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "line": 8,
+          "mass": [
+            2154.690196078431,
+            2154.690196078431
+          ],
+          "raster": {
+            "ink": 2781,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            361.34155,
+            361.3399963378906
+          ]
+        }
+      ],
+      "name": "specimen-dark-2x",
+      "problems": [],
+      "raster": {
+        "ink": 21105,
+        "max": 134,
+        "over": [
+          2083,
+          1770,
+          1081,
+          284,
+          6
+        ],
+        "pixels": 491520,
+        "sum": 77168
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "line": 1,
+          "mass": [
+            423.7921568627451,
+            423.7921568627451
+          ],
+          "raster": {
+            "ink": 590,
+            "max": 134,
+            "over": [
+              4,
+              4,
+              4,
+              4,
+              4
+            ],
+            "pixels": 12800,
+            "sum": 534
+          },
+          "width": [
+            129.48093,
+            129.47999572753906
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "line": 2,
+          "mass": [
+            717.1254901960784,
+            717.1254901960784
+          ],
+          "raster": {
+            "ink": 1033,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            199.20517,
+            199.2100067138672
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            169,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            169,
+            15
+          ],
+          "line": 3,
+          "mass": [
+            641.1137254901961,
+            641.1137254901961
+          ],
+          "raster": {
+            "ink": 867,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            168.79733,
+            168.8000030517578
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "line": 4,
+          "mass": [
+            355.3058823529412,
+            355.3058823529412
+          ],
+          "raster": {
+            "ink": 643,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            139.99945,
+            140.0
+          ]
+        },
+        {
+          "baseline": [
+            21.0,
+            21.200000762939453
+          ],
+          "candidate_ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "line": 5,
+          "mass": [
+            981.2980392156862,
+            986.8078431372548
+          ],
+          "raster": {
+            "ink": 1351,
+            "max": 115,
+            "over": [
+              318,
+              256,
+              157,
+              45,
+              0
+            ],
+            "pixels": 20480,
+            "sum": 11253
+          },
+          "width": [
+            202.51984,
+            202.52000427246094
+          ]
+        },
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "line": 6,
+          "mass": [
+            233.65490196078431,
+            233.65490196078431
+          ],
+          "raster": {
+            "ink": 425,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 0
+          },
+          "width": [
+            103.45274,
+            103.44999694824219
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "ink": [
+            1,
+            4,
+            139,
+            15
+          ],
+          "line": 7,
+          "mass": [
+            407.043137254902,
+            406.78823529411767
+          ],
+          "raster": {
+            "ink": 603,
+            "max": 105,
+            "over": [
+              22,
+              19,
+              9,
+              7,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 953
+          },
+          "width": [
+            139.74742,
+            139.75
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "line": 8,
+          "mass": [
+            589.3686274509804,
+            589.3686274509804
+          ],
+          "raster": {
+            "ink": 861,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            180.66924,
+            180.6699981689453
+          ]
+        }
+      ],
+      "name": "specimen-dark-high-1x",
+      "problems": [],
+      "raster": {
+        "ink": 6373,
+        "max": 134,
+        "over": [
+          344,
+          279,
+          170,
+          56,
+          4
+        ],
+        "pixels": 122880,
+        "sum": 12740
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "line": 1,
+          "mass": [
+            1697.9607843137255,
+            1697.9607843137255
+          ],
+          "raster": {
+            "ink": 2092,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            258.95926,
+            258.9599914550781
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "line": 2,
+          "mass": [
+            2728.7450980392155,
+            2728.7450980392155
+          ],
+          "raster": {
+            "ink": 3471,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            398.41345,
+            398.4100036621094
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "line": 3,
+          "mass": [
+            2454.219607843137,
+            2454.219607843137
+          ],
+          "raster": {
+            "ink": 2940,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            337.59735,
+            337.6000061035156
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "line": 4,
+          "mass": [
+            1345.870588235294,
+            1345.870588235294
+          ],
+          "raster": {
+            "ink": 2155,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            280.0011,
+            280.0
+          ]
+        },
+        {
+          "baseline": [
+            42.4,
+            42.400001525878906
+          ],
+          "candidate_ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "ink": [
+            3,
+            13,
+            405,
+            50
+          ],
+          "line": 5,
+          "mass": [
+            3413.878431372549,
+            3415.274509803922
+          ],
+          "raster": {
+            "ink": 4261,
+            "max": 134,
+            "over": [
+              2083,
+              1770,
+              1081,
+              284,
+              6
+            ],
+            "pixels": 81920,
+            "sum": 77168
+          },
+          "width": [
+            405.03973,
+            405.0400085449219
+          ]
+        },
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "line": 6,
+          "mass": [
+            920.8745098039216,
+            920.8745098039216
+          ],
+          "raster": {
+            "ink": 1445,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            206.9034,
+            206.89999389648438
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "line": 7,
+          "mass": [
+            1525.4941176470588,
+            1525.4941176470588
+          ],
+          "raster": {
+            "ink": 1960,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            279.49713,
+            279.5
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "line": 8,
+          "mass": [
+            2154.690196078431,
+            2154.690196078431
+          ],
+          "raster": {
+            "ink": 2781,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            361.34155,
+            361.3399963378906
+          ]
+        }
+      ],
+      "name": "specimen-dark-high-2x",
+      "problems": [],
+      "raster": {
+        "ink": 21105,
+        "max": 134,
+        "over": [
+          2083,
+          1770,
+          1081,
+          284,
+          6
+        ],
+        "pixels": 491520,
+        "sum": 77168
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "line": 1,
+          "mass": [
+            271.55686274509804,
+            271.55686274509804
+          ],
+          "raster": {
+            "ink": 590,
+            "max": 41,
+            "over": [
+              4,
+              4,
+              4,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 164
+          },
+          "width": [
+            129.48093,
+            129.47999572753906
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "line": 2,
+          "mass": [
+            445.1058823529412,
+            445.1058823529412
+          ],
+          "raster": {
+            "ink": 1033,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            199.20517,
+            199.2100067138672
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "line": 3,
+          "mass": [
+            429.5450980392157,
+            429.5450980392157
+          ],
+          "raster": {
+            "ink": 867,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            168.79733,
+            168.8000030517578
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            17
+          ],
+          "ink": [
+            1,
+            5,
+            139,
+            17
+          ],
+          "line": 4,
+          "mass": [
+            167.5843137254902,
+            167.5843137254902
+          ],
+          "raster": {
+            "ink": 643,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            139.99945,
+            140.0
+          ]
+        },
+        {
+          "baseline": [
+            21.0,
+            21.200000762939453
+          ],
+          "candidate_ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "line": 5,
+          "mass": [
+            673.8745098039216,
+            676.0235294117647
+          ],
+          "raster": {
+            "ink": 1351,
+            "max": 88,
+            "over": [
+              319,
+              277,
+              162,
+              16,
+              0
+            ],
+            "pixels": 20480,
+            "sum": 11008
+          },
+          "width": [
+            202.51984,
+            202.52000427246094
+          ]
+        },
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "line": 6,
+          "mass": [
+            111.85490196078432,
+            111.85490196078432
+          ],
+          "raster": {
+            "ink": 425,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 0
+          },
+          "width": [
+            103.45274,
+            103.44999694824219
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "line": 7,
+          "mass": [
+            242.25882352941176,
+            242.32156862745097
+          ],
+          "raster": {
+            "ink": 603,
+            "max": 28,
+            "over": [
+              22,
+              16,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 334
+          },
+          "width": [
+            139.74742,
+            139.75
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            5,
+            180,
+            15
+          ],
+          "ink": [
+            0,
+            5,
+            180,
+            15
+          ],
+          "line": 8,
+          "mass": [
+            357.4117647058824,
+            357.4117647058824
+          ],
+          "raster": {
+            "ink": 861,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            180.66924,
+            180.6699981689453
+          ]
+        }
+      ],
+      "name": "specimen-light-1x",
+      "problems": [],
+      "raster": {
+        "ink": 6373,
+        "max": 88,
+        "over": [
+          345,
+          297,
+          166,
+          16,
+          0
+        ],
+        "pixels": 122880,
+        "sum": 11506
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "line": 1,
+          "mass": [
+            1341.4,
+            1341.4
+          ],
+          "raster": {
+            "ink": 2092,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            258.95926,
+            258.9599914550781
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "line": 2,
+          "mass": [
+            2112.4549019607844,
+            2112.4549019607844
+          ],
+          "raster": {
+            "ink": 3471,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            398.41345,
+            398.4100036621094
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "line": 3,
+          "mass": [
+            1979.8313725490195,
+            1979.8313725490195
+          ],
+          "raster": {
+            "ink": 2940,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            337.59735,
+            337.6000061035156
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "line": 4,
+          "mass": [
+            802.0549019607843,
+            802.0549019607843
+          ],
+          "raster": {
+            "ink": 2155,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            280.0011,
+            280.0
+          ]
+        },
+        {
+          "baseline": [
+            42.4,
+            42.400001525878906
+          ],
+          "candidate_ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "line": 5,
+          "mass": [
+            2831.866666666667,
+            2836.4745098039216
+          ],
+          "raster": {
+            "ink": 4261,
+            "max": 134,
+            "over": [
+              2117,
+              1788,
+              1181,
+              228,
+              2
+            ],
+            "pixels": 81920,
+            "sum": 79041
+          },
+          "width": [
+            405.03973,
+            405.0400085449219
+          ]
+        },
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "line": 6,
+          "mass": [
+            557.0274509803921,
+            557.0274509803921
+          ],
+          "raster": {
+            "ink": 1445,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            206.9034,
+            206.89999389648438
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "line": 7,
+          "mass": [
+            1155.9372549019608,
+            1155.9372549019608
+          ],
+          "raster": {
+            "ink": 1960,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            279.49713,
+            279.5
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "line": 8,
+          "mass": [
+            1642.6117647058823,
+            1642.6117647058823
+          ],
+          "raster": {
+            "ink": 2781,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            361.34155,
+            361.3399963378906
+          ]
+        }
+      ],
+      "name": "specimen-light-2x",
+      "problems": [],
+      "raster": {
+        "ink": 21105,
+        "max": 134,
+        "over": [
+          2117,
+          1788,
+          1181,
+          228,
+          2
+        ],
+        "pixels": 491520,
+        "sum": 79041
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "line": 1,
+          "mass": [
+            271.55686274509804,
+            271.55686274509804
+          ],
+          "raster": {
+            "ink": 590,
+            "max": 41,
+            "over": [
+              4,
+              4,
+              4,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 164
+          },
+          "width": [
+            129.48093,
+            129.47999572753906
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "line": 2,
+          "mass": [
+            445.1058823529412,
+            445.1058823529412
+          ],
+          "raster": {
+            "ink": 1033,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            199.20517,
+            199.2100067138672
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "line": 3,
+          "mass": [
+            429.5450980392157,
+            429.5450980392157
+          ],
+          "raster": {
+            "ink": 867,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            168.79733,
+            168.8000030517578
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            17
+          ],
+          "ink": [
+            1,
+            5,
+            139,
+            17
+          ],
+          "line": 4,
+          "mass": [
+            216.61960784313726,
+            216.61960784313726
+          ],
+          "raster": {
+            "ink": 643,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            139.99945,
+            140.0
+          ]
+        },
+        {
+          "baseline": [
+            21.0,
+            21.200000762939453
+          ],
+          "candidate_ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "line": 5,
+          "mass": [
+            673.8745098039216,
+            676.0235294117647
+          ],
+          "raster": {
+            "ink": 1351,
+            "max": 88,
+            "over": [
+              319,
+              277,
+              162,
+              16,
+              0
+            ],
+            "pixels": 20480,
+            "sum": 11008
+          },
+          "width": [
+            202.51984,
+            202.52000427246094
+          ]
+        },
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "line": 6,
+          "mass": [
+            144.64313725490197,
+            144.64313725490197
+          ],
+          "raster": {
+            "ink": 425,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 0
+          },
+          "width": [
+            103.45274,
+            103.44999694824219
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "line": 7,
+          "mass": [
+            242.25882352941176,
+            242.32156862745097
+          ],
+          "raster": {
+            "ink": 603,
+            "max": 28,
+            "over": [
+              22,
+              16,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 334
+          },
+          "width": [
+            139.74742,
+            139.75
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            5,
+            180,
+            15
+          ],
+          "ink": [
+            0,
+            5,
+            180,
+            15
+          ],
+          "line": 8,
+          "mass": [
+            357.4117647058824,
+            357.4117647058824
+          ],
+          "raster": {
+            "ink": 861,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            180.66924,
+            180.6699981689453
+          ]
+        }
+      ],
+      "name": "specimen-light-high-1x",
+      "problems": [],
+      "raster": {
+        "ink": 6373,
+        "max": 88,
+        "over": [
+          345,
+          297,
+          166,
+          16,
+          0
+        ],
+        "pixels": 122880,
+        "sum": 11506
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "line": 1,
+          "mass": [
+            1341.4,
+            1341.4
+          ],
+          "raster": {
+            "ink": 2092,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            258.95926,
+            258.9599914550781
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "line": 2,
+          "mass": [
+            2112.4549019607844,
+            2112.4549019607844
+          ],
+          "raster": {
+            "ink": 3471,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            398.41345,
+            398.4100036621094
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "line": 3,
+          "mass": [
+            1979.8313725490195,
+            1979.8313725490195
+          ],
+          "raster": {
+            "ink": 2940,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            337.59735,
+            337.6000061035156
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "line": 4,
+          "mass": [
+            1036.321568627451,
+            1036.321568627451
+          ],
+          "raster": {
+            "ink": 2155,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            280.0011,
+            280.0
+          ]
+        },
+        {
+          "baseline": [
+            42.4,
+            42.400001525878906
+          ],
+          "candidate_ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "line": 5,
+          "mass": [
+            2831.866666666667,
+            2836.4745098039216
+          ],
+          "raster": {
+            "ink": 4261,
+            "max": 134,
+            "over": [
+              2117,
+              1788,
+              1181,
+              228,
+              2
+            ],
+            "pixels": 81920,
+            "sum": 79041
+          },
+          "width": [
+            405.03973,
+            405.0400085449219
+          ]
+        },
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "line": 6,
+          "mass": [
+            719.7372549019608,
+            719.7372549019608
+          ],
+          "raster": {
+            "ink": 1445,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            206.9034,
+            206.89999389648438
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "line": 7,
+          "mass": [
+            1155.9372549019608,
+            1155.9372549019608
+          ],
+          "raster": {
+            "ink": 1960,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            279.49713,
+            279.5
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "line": 8,
+          "mass": [
+            1642.6117647058823,
+            1642.6117647058823
+          ],
+          "raster": {
+            "ink": 2781,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            361.34155,
+            361.3399963378906
+          ]
+        }
+      ],
+      "name": "specimen-light-high-2x",
+      "problems": [],
+      "raster": {
+        "ink": 21105,
+        "max": 134,
+        "over": [
+          2117,
+          1788,
+          1181,
+          228,
+          2
+        ],
+        "pixels": 491520,
+        "sum": 79041
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "line": 1,
+          "mass": [
+            348.18823529411765,
+            348.18823529411765
+          ],
+          "raster": {
+            "ink": 590,
+            "max": 110,
+            "over": [
+              4,
+              4,
+              4,
+              4,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 438
+          },
+          "width": [
+            129.48093,
+            129.47999572753906
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "line": 2,
+          "mass": [
+            589.0627450980393,
+            589.0627450980393
+          ],
+          "raster": {
+            "ink": 1033,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            199.20517,
+            199.2100067138672
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "line": 3,
+          "mass": [
+            526.8470588235294,
+            526.8470588235294
+          ],
+          "raster": {
+            "ink": 867,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            168.79733,
+            168.8000030517578
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "line": 4,
+          "mass": [
+            225.30196078431374,
+            225.30196078431374
+          ],
+          "raster": {
+            "ink": 643,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            139.99945,
+            140.0
+          ]
+        },
+        {
+          "baseline": [
+            21.0,
+            21.200000762939453
+          ],
+          "candidate_ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "line": 5,
+          "mass": [
+            806.478431372549,
+            811.0784313725491
+          ],
+          "raster": {
+            "ink": 1351,
+            "max": 95,
+            "over": [
+              318,
+              246,
+              124,
+              31,
+              0
+            ],
+            "pixels": 20480,
+            "sum": 9292
+          },
+          "width": [
+            202.51984,
+            202.52000427246094
+          ]
+        },
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "line": 6,
+          "mass": [
+            148.21176470588236,
+            148.21176470588236
+          ],
+          "raster": {
+            "ink": 425,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 0
+          },
+          "width": [
+            103.45274,
+            103.44999694824219
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "ink": [
+            1,
+            4,
+            139,
+            15
+          ],
+          "line": 7,
+          "mass": [
+            334.32941176470587,
+            334.12549019607843
+          ],
+          "raster": {
+            "ink": 603,
+            "max": 86,
+            "over": [
+              22,
+              19,
+              8,
+              5,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 784
+          },
+          "width": [
+            139.74742,
+            139.75
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "line": 8,
+          "mass": [
+            484.1921568627451,
+            484.1921568627451
+          ],
+          "raster": {
+            "ink": 861,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            180.66924,
+            180.6699981689453
+          ]
+        }
+      ],
+      "name": "specimen-material-1x",
+      "problems": [],
+      "raster": {
+        "ink": 6373,
+        "max": 110,
+        "over": [
+          344,
+          269,
+          136,
+          40,
+          0
+        ],
+        "pixels": 122880,
+        "sum": 10514
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "line": 1,
+          "mass": [
+            1396.4274509803922,
+            1396.4274509803922
+          ],
+          "raster": {
+            "ink": 2092,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            258.95926,
+            258.9599914550781
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "line": 2,
+          "mass": [
+            2244.1294117647058,
+            2244.1294117647058
+          ],
+          "raster": {
+            "ink": 3471,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            398.41345,
+            398.4100036621094
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "line": 3,
+          "mass": [
+            2018.6980392156863,
+            2018.6980392156863
+          ],
+          "raster": {
+            "ink": 2940,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            337.59735,
+            337.6000061035156
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "line": 4,
+          "mass": [
+            855.243137254902,
+            855.243137254902
+          ],
+          "raster": {
+            "ink": 2155,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            280.0011,
+            280.0
+          ]
+        },
+        {
+          "baseline": [
+            42.4,
+            42.400001525878906
+          ],
+          "candidate_ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "line": 5,
+          "mass": [
+            2808.5098039215686,
+            2809.3960784313726
+          ],
+          "raster": {
+            "ink": 4261,
+            "max": 110,
+            "over": [
+              2079,
+              1734,
+              801,
+              184,
+              0
+            ],
+            "pixels": 81920,
+            "sum": 63667
+          },
+          "width": [
+            405.03973,
+            405.0400085449219
+          ]
+        },
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "line": 6,
+          "mass": [
+            585.1764705882352,
+            585.1764705882352
+          ],
+          "raster": {
+            "ink": 1445,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            206.9034,
+            206.89999389648438
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "line": 7,
+          "mass": [
+            1254.3960784313726,
+            1254.3960784313726
+          ],
+          "raster": {
+            "ink": 1960,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            279.49713,
+            279.5
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "line": 8,
+          "mass": [
+            1771.8196078431372,
+            1771.8196078431372
+          ],
+          "raster": {
+            "ink": 2781,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            361.34155,
+            361.3399963378906
+          ]
+        }
+      ],
+      "name": "specimen-material-2x",
+      "problems": [],
+      "raster": {
+        "ink": 21105,
+        "max": 110,
+        "over": [
+          2079,
+          1734,
+          801,
+          184,
+          0
+        ],
+        "pixels": 491520,
+        "sum": 63667
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "ink": [
+            0,
+            3,
+            129,
+            13
+          ],
+          "line": 1,
+          "mass": [
+            348.18823529411765,
+            348.18823529411765
+          ],
+          "raster": {
+            "ink": 590,
+            "max": 110,
+            "over": [
+              4,
+              4,
+              4,
+              4,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 438
+          },
+          "width": [
+            129.48093,
+            129.47999572753906
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "ink": [
+            1,
+            5,
+            199,
+            18
+          ],
+          "line": 2,
+          "mass": [
+            589.0627450980393,
+            589.0627450980393
+          ],
+          "raster": {
+            "ink": 1033,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            199.20517,
+            199.2100067138672
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "ink": [
+            1,
+            5,
+            168,
+            15
+          ],
+          "line": 3,
+          "mass": [
+            526.8470588235294,
+            526.8470588235294
+          ],
+          "raster": {
+            "ink": 867,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            168.79733,
+            168.8000030517578
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "ink": [
+            0,
+            5,
+            139,
+            17
+          ],
+          "line": 4,
+          "mass": [
+            291.63529411764705,
+            291.63529411764705
+          ],
+          "raster": {
+            "ink": 643,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            139.99945,
+            140.0
+          ]
+        },
+        {
+          "baseline": [
+            21.0,
+            21.200000762939453
+          ],
+          "candidate_ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "ink": [
+            1,
+            6,
+            202,
+            25
+          ],
+          "line": 5,
+          "mass": [
+            806.478431372549,
+            811.0784313725491
+          ],
+          "raster": {
+            "ink": 1351,
+            "max": 95,
+            "over": [
+              318,
+              246,
+              124,
+              31,
+              0
+            ],
+            "pixels": 20480,
+            "sum": 9292
+          },
+          "width": [
+            202.51984,
+            202.52000427246094
+          ]
+        },
+        {
+          "baseline": [
+            12.32,
+            12.319999694824219
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "ink": [
+            0,
+            4,
+            103,
+            12
+          ],
+          "line": 6,
+          "mass": [
+            191.8392156862745,
+            191.8392156862745
+          ],
+          "raster": {
+            "ink": 425,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 12800,
+            "sum": 0
+          },
+          "width": [
+            103.45274,
+            103.44999694824219
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            1,
+            5,
+            139,
+            15
+          ],
+          "ink": [
+            1,
+            4,
+            139,
+            15
+          ],
+          "line": 7,
+          "mass": [
+            334.32941176470587,
+            334.12549019607843
+          ],
+          "raster": {
+            "ink": 603,
+            "max": 86,
+            "over": [
+              22,
+              19,
+              8,
+              5,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 784
+          },
+          "width": [
+            139.74742,
+            139.75
+          ]
+        },
+        {
+          "baseline": [
+            15.0,
+            15.039999961853027
+          ],
+          "candidate_ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "ink": [
+            0,
+            4,
+            180,
+            16
+          ],
+          "line": 8,
+          "mass": [
+            484.1921568627451,
+            484.1921568627451
+          ],
+          "raster": {
+            "ink": 861,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 15360,
+            "sum": 0
+          },
+          "width": [
+            180.66924,
+            180.6699981689453
+          ]
+        }
+      ],
+      "name": "specimen-material-high-1x",
+      "problems": [],
+      "raster": {
+        "ink": 6373,
+        "max": 110,
+        "over": [
+          344,
+          269,
+          136,
+          40,
+          0
+        ],
+        "pixels": 122880,
+        "sum": 10514
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    },
+    {
+      "lines": [
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "ink": [
+            0,
+            6,
+            258,
+            27
+          ],
+          "line": 1,
+          "mass": [
+            1396.4274509803922,
+            1396.4274509803922
+          ],
+          "raster": {
+            "ink": 2092,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            258.95926,
+            258.9599914550781
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "ink": [
+            2,
+            9,
+            397,
+            36
+          ],
+          "line": 2,
+          "mass": [
+            2244.1294117647058,
+            2244.1294117647058
+          ],
+          "raster": {
+            "ink": 3471,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            398.41345,
+            398.4100036621094
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "ink": [
+            2,
+            9,
+            336,
+            30
+          ],
+          "line": 3,
+          "mass": [
+            2018.6980392156863,
+            2018.6980392156863
+          ],
+          "raster": {
+            "ink": 2940,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            337.59735,
+            337.6000061035156
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "ink": [
+            1,
+            9,
+            278,
+            34
+          ],
+          "line": 4,
+          "mass": [
+            1106.2196078431373,
+            1106.2196078431373
+          ],
+          "raster": {
+            "ink": 2155,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            280.0011,
+            280.0
+          ]
+        },
+        {
+          "baseline": [
+            42.4,
+            42.400001525878906
+          ],
+          "candidate_ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "ink": [
+            3,
+            13,
+            404,
+            50
+          ],
+          "line": 5,
+          "mass": [
+            2808.5098039215686,
+            2809.3960784313726
+          ],
+          "raster": {
+            "ink": 4261,
+            "max": 110,
+            "over": [
+              2079,
+              1734,
+              801,
+              184,
+              0
+            ],
+            "pixels": 81920,
+            "sum": 63667
+          },
+          "width": [
+            405.03973,
+            405.0400085449219
+          ]
+        },
+        {
+          "baseline": [
+            24.5,
+            24.639999389648438
+          ],
+          "candidate_ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "ink": [
+            1,
+            7,
+            206,
+            25
+          ],
+          "line": 6,
+          "mass": [
+            756.9686274509804,
+            756.9686274509804
+          ],
+          "raster": {
+            "ink": 1445,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 51200,
+            "sum": 0
+          },
+          "width": [
+            206.9034,
+            206.89999389648438
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "ink": [
+            2,
+            8,
+            278,
+            30
+          ],
+          "line": 7,
+          "mass": [
+            1254.3960784313726,
+            1254.3960784313726
+          ],
+          "raster": {
+            "ink": 1960,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            279.49713,
+            279.5
+          ]
+        },
+        {
+          "baseline": [
+            30.0,
+            30.079999923706055
+          ],
+          "candidate_ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "ink": [
+            1,
+            9,
+            360,
+            31
+          ],
+          "line": 8,
+          "mass": [
+            1771.8196078431372,
+            1771.8196078431372
+          ],
+          "raster": {
+            "ink": 2781,
+            "max": 0,
+            "over": [
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "pixels": 61440,
+            "sum": 0
+          },
+          "width": [
+            361.34155,
+            361.3399963378906
+          ]
+        }
+      ],
+      "name": "specimen-material-high-2x",
+      "problems": [],
+      "raster": {
+        "ink": 21105,
+        "max": 110,
+        "over": [
+          2079,
+          1734,
+          801,
+          184,
+          0
+        ],
+        "pixels": 491520,
+        "sum": 63667
+      },
+      "renderer": {
+        "name": "skia-safe: SkParagraph on a CPU raster surface",
+        "version": "skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2"
+      },
+      "settings": [
+        "only the brief's font files (guide_instrumentsans_medium.ttf, guide_instrumentsans_regular.ttf) and no fallback: set. FontMgr::custom_empty (Skia's FreeType font manager with no system font in it) makes a typeface from each file; a TypefaceFontProvider holds them, each under its file's name; it is the FontCollection's asset font manager and the collection has no other; FontCollection::disable_font_fallback (a new collection says font_fallback_enabled() = true). Each line is checked afterwards: no unresolved glyph, and every font in Paragraph::get_fonts is the typeface of its style's file.",
+        "no synthetic weight: set. ParagraphStyle::set_fake_missing_font_styles(false) (a new ParagraphStyle says true); each font SkParagraph drew with is checked for is_embolden() = false and skew_x() = 0.",
+        "each line's own text style: TextStyle::set_color (the token, alpha included), set_font_families (the style's font file), set_font_style (the style's weight, normal width, upright), set_font_size (size x density).",
+        "tracking: set. TextStyle::set_letter_spacing(letterSpacingThousandthsOfEm / 1000 x size in pixels).",
+        "line height of style label (16 over 12, center, trim none): set. TextStyle::set_height(16 / 12) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style text (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style textMedium (20 over 14, center, trim none): set. TextStyle::set_height(20 / 14) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "line height of style title (28 over 20, center, trim none): set. TextStyle::set_height(28 / 20) as a multiple of the size, set_height_override(true) (a new TextStyle says false) and set_half_leading(true) (a new TextStyle says false), which puts half the added room above the ascent and half below the descent; trim none is TextHeightBehavior::All, had by default, and set all the same (ParagraphStyle::set_text_height_behavior).",
+        "grey antialiasing (smoothing AntiAlias): had by default, and set all the same. TextStyle::set_font_edging(AntiAlias).",
+        "hinting Slight: had by default, and set all the same. TextStyle::set_font_hinting(Slight).",
+        "glyphs at fractions of a pixel across (subpixelPositioning true): had by default, and set all the same. TextStyle::set_subpixel(true).",
+        "autoHintingForced false: had by default. SkParagraph has no setting for it; each font it drew with is checked for is_force_auto_hinting() = false.",
+        "the baseline on a whole pixel row: had by default. Nothing is set for it: SkParagraph draws each line from a baseline it has rounded to a whole pixel, and the lines are painted at whole pixels.",
+        "kerning and standard ligatures: had by default. No font feature is set, so the shaper applies the font's own kern and liga.",
+        "surface raster, N32 premultiplied: set. surfaces::raster_n32_premul at the canvas's size in pixels, cleared to the paper token.",
+        "source-over on encoded values: had by default. A new Paint blends SrcOver and the surface has no colour space, so nothing is converted to linear light; swatches are Canvas::draw_rect with the token's colour, not antialiased.",
+        "layout: each line is a paragraph of its own, laid out with Paragraph::layout(infinity) and again at the ceiling of max_intrinsic_width(), then painted at x and y times the density. Nothing else of ParagraphStyle or TextStyle is changed: no strut, no ellipsis, no line limit, no locale, left to right.",
+        "the engine: could not be the reference's. This is skia-safe 0.93.1, Skia m145, the system's FreeType 2.13.2; the brief's drawnWith is compose-skiko, Skia m144-22f58c9fd4, Skiko 0.144.6."
+      ]
+    }
+  ],
+  "ranking": {
+    "class": "beyond",
+    "layout": 0,
+    "layoutDrawn": 0,
+    "layoutSaid": 0,
+    "mean": 3.08896814421234,
+    "over32": 0.04288279108134993,
+    "over64": 0.00980178081859427,
+    "presence": 0,
+    "tokens": 0
+  },
+  "reference": {
+    "commit": "6c42ec8a7a4a8e7d017ee85b16540b5853ae2e71",
+    "renderer": {
+      "arch": "amd64",
+      "autoHintingForced": false,
+      "hinting": "Slight",
+      "name": "compose-skiko",
+      "os": "Linux",
+      "skia": "m144-22f58c9fd4",
+      "skiko": "0.144.6",
+      "smoothing": "AntiAlias",
+      "subpixelPositioning": true,
+      "surface": "raster, N32 premultiplied (ImageComposeScene)"
+    }
+  },
+  "require": "eighth",
+  "tolerances": {
+    "baselineDp": 0.5,
+    "inkEdgePx": 1,
+    "inkLevel": 32,
+    "widthDp": 0.5
+  },
+  "total": {
+    "ink": 164868,
+    "max": 134,
+    "over": [
+      14624,
+      12274,
+      7070,
+      1616,
+      24
+    ],
+    "pixels": 3686400,
+    "sum": 509272
+  }
+}

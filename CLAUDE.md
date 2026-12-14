@@ -7,6 +7,8 @@ This file guides Claude Code (claude.ai/code) when working with this repository.
 Read [the staged handoff](docs/perf/RUST-PLAN.md) before starting the Rust work.
 The Kotlin tree remains the reference for compatibility and the shipping app.
 Use a separate profile and synthetic fixtures for early development.
+R0 is recorded in `docs/rust/R0.md`: the workspace in `rust/`, Kotlin's answers in `fixtures/`, and how a piece of
+Kotlin is ported (a lane, its runner and its wrong ports, in one commit).
 
 ## Quick Start
 

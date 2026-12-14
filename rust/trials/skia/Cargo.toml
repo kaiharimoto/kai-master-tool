@@ -1,0 +1,19 @@
+[package]
+name = "trial-skia"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+# A package of its own, outside any workspace around it.
+[workspace]
+
+[dependencies]
+# The toolkit: skia-safe at exactly this version (Skia milestone 145), with SkParagraph (`textlayout`) added to the
+# crate's default features and nothing else. The defaults stay on because the prebuilt Skia archive this builds
+# from exists for exactly that set; skia-safe itself pins skia-bindings to the same exact version.
+skia-safe = { version = "=0.93.1", features = ["textlayout"] }
+
+# Reading the brief and writing the sidecar.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
