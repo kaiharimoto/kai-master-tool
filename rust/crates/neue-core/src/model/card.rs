@@ -125,6 +125,17 @@ impl BanStatus {
         }
     }
 
+    /// `maxCopies`.
+    #[must_use]
+    pub fn max_copies(self) -> usize {
+        match self {
+            Self::Forbidden => 0,
+            Self::Limited => 1,
+            Self::SemiLimited => 2,
+            Self::Unlimited => 3,
+        }
+    }
+
     /// `BanStatus.fromApi`: YGOPRODeck's words, trimmed and lowered; anything else, or nothing, is unlimited.
     #[must_use]
     pub fn from_api(raw: Option<&str>) -> Self {
@@ -255,6 +266,15 @@ impl Card {
             && !kotlin::equals_ignore_case(&self.frame_type, "skill")
             && !kotlin::contains_ignore_case(&self.type_name, "Token")
             && !kotlin::contains_ignore_case(&self.type_name, "Skill Card")
+    }
+
+    /// `banStatus`: its status on the region's list as the pool last read it.
+    #[must_use]
+    pub fn ban_status(&self, format: Format) -> BanStatus {
+        match format {
+            Format::Tcg => self.tcg_ban_status,
+            Format::Ocg => self.ocg_ban_status,
+        }
     }
 
     /// `requiredSection`.

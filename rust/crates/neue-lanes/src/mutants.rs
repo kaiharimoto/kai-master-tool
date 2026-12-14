@@ -44,9 +44,76 @@ const LEGALITY: &str = "crates/neue-core/src/deck/legality.rs";
 const WEB: &str = "crates/neue-core/src/web/web_codec.rs";
 const SIDING: &str = "crates/neue-core/src/siding/deck_siding.rs";
 const QR: &str = "crates/neue-core/src/ydk/deck_qr.rs";
+const VALIDATOR: &str = "crates/neue-core/src/deck/deck_validator.rs";
+const RULES: &str = "crates/neue-core/src/deck/deck_rules.rs";
+const GENESYS: &str = "crates/neue-core/src/deck/genesys_rules.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: whether a deck is legal under the rules in force.
+    Mutant {
+        lane: "deck-rules",
+        file: VALIDATOR,
+        from: "let label = if limit == 0 { \"is Forbidden\".to_string() } else { format!(\"is limited to {limit}\") };",
+        to: "let label = format!(\"is limited to {limit}\");",
+        what: "a Forbidden card said to be limited to none",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: VALIDATOR,
+        from: "let on = limits.and_then(BanSource::label).map(|l| format!(\" on the {l}\")).unwrap_or_default();",
+        to: "let on = String::new();",
+        what: "a dated list's name left out of the words",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: VALIDATOR,
+        from: "        if seen.contains(&card.id) {\n            continue;\n        }",
+        to: "",
+        what: "a card's printings checked once each, so its copies are said twice",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: VALIDATOR,
+        from: "        DeckSection::Extra => card.is_extra_deck(),",
+        to: "        DeckSection::Extra => true,",
+        what: "a Main Deck card let into the Extra Deck",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: VALIDATOR,
+        from: "    if deck.main.len() > 40 {",
+        to: "    if deck.main.len() >= 40 {",
+        what: "a forty-card Main Deck warned about",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: GENESYS,
+        from: "        b.total().cmp(&a.total()).then(b.each.cmp(&a.each))",
+        to: "        a.total().cmp(&b.total()).then(b.each.cmp(&a.each))",
+        what: "the cheapest card first",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: GENESYS,
+        from: "        if !distinct_unknown.contains(&id) {\n            distinct_unknown.push(id);\n        }",
+        to: "        distinct_unknown.push(id);",
+        what: "an unknown card's copies each listed",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: RULES,
+        from: "crate::kotlin::trim(name.split_once(\" Lists\").map_or(name.as_str(), |(before, _)| before))",
+        to: "name",
+        what: "a dated list named whole in the standing",
+    },
+    Mutant {
+        lane: "deck-rules",
+        file: RULES,
+        from: "        let mut v = deck_validator::validate(deck, cards, Format::Tcg, Some(day), Some(&NoList));",
+        to: "        let mut v = deck_validator::validate(deck, cards, Format::Tcg, Some(day), None);",
+        what: "Genesys held to the pool's list",
+    },
     // R1: the deck's QR codes.
     Mutant {
         lane: "deck-qr",

@@ -43,6 +43,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
+    LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "kotlin-chars", at_least: 4, answer: runners::kotlin_chars },

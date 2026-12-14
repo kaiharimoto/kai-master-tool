@@ -18,7 +18,12 @@ import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.siding.SidingMarks
 import com.kaiharimoto.mastertool.core.siding.SidingMath
 import com.kaiharimoto.mastertool.core.siding.Turn
+import com.kaiharimoto.mastertool.core.deck.BanSource
+import com.kaiharimoto.mastertool.core.deck.DeckRules
+import com.kaiharimoto.mastertool.core.deck.DeckValidation
+import com.kaiharimoto.mastertool.core.deck.GenesysRules
 import com.kaiharimoto.mastertool.core.deck.Legality
+import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.remote.CardDto
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -61,7 +66,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -981,6 +986,91 @@ internal object ParityLanes {
                 val cols = DeckQrGrid.columns(count, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat())
                 add(ParityCase("grid ${i + 1}", buildJsonObject { put("op", "grid"); put("count", count); put("width", w); put("height", h); put("gap", gap); put("label", label) }, buildJsonObject {
                     put("columns", cols); put("side", java.lang.Integer.toHexString(DeckQrGrid.side(count, cols, w.toFloat(), h.toFloat(), gap.toFloat(), label.toFloat()).toRawBits()))
+                }))
+            }
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // DeckValidator, DeckRules and GenesysRules (core/deck): whether a deck is legal under the rules in force.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun ruled(id: Int, type: String, frame: String, tcg: BanStatus = BanStatus.UNLIMITED, ocg: BanStatus = BanStatus.UNLIMITED, alternates: List<Int> = emptyList(),
+        formats: List<String> = listOf("TCG", "OCG"), tcgDate: String? = "2002-03-08", ocgDate: String? = "1999-02-04", points: Int? = 0, absent: Set<String> = emptySet()) =
+        Card(id = CardId(id), name = "Card $id", type = type, frameType = frame, tcgBanStatus = tcg, ocgBanStatus = ocg, alternateIds = alternates.map(::CardId),
+            formats = formats, tcgDate = tcgDate, ocgDate = ocgDate, genesysPoints = points, absentFrom = absent)
+
+    private val rulesPool: Map<Int, Card> = run {
+        val two = ruled(2, "Effect Monster", "effect", tcg = BanStatus.LIMITED, alternates = listOf(2, 3), points = 20)
+        listOf(
+            ruled(1, "Normal Monster", "normal", ocg = BanStatus.LIMITED), two, ruled(4, "Link Monster", "link"), ruled(5, "Pendulum Effect Monster", "effect_pendulum", points = 5),
+            ruled(6, "Fusion Monster", "fusion", tcg = BanStatus.FORBIDDEN), ruled(7, "Effect Monster", "effect", formats = listOf("OCG"), tcgDate = null, ocgDate = "2019-01-01", absent = setOf("TCG")),
+            ruled(8, "Effect Monster", "effect", tcgDate = "2025-05-01", ocgDate = "2025-01-01"), ruled(9, "Token", "token"), ruled(10, "Effect Monster", "effect", tcg = BanStatus.SEMI_LIMITED, points = null),
+            ruled(11, "XYZ Pendulum Effect Monster", "xyz_pendulum", points = 1), ruled(12, "Spell Card", "spell", points = 100), ruled(13, "Synchro Monster", "synchro", formats = emptyList()),
+        ).flatMap { card -> card.passcodes.map { it.value to card } }.toMap()
+    }
+
+    private val ruledCards: (CardId) -> Card? = { rulesPool[it.value] }
+
+    private fun ids(vararg pairs: Pair<Int, Int>): List<CardId> = pairs.flatMap { (id, n) -> List(n) { CardId(id) } }
+
+    private val ruledDecks = listOf(
+        Deck(main = ids(1 to 3, 2 to 1, 5 to 3, 8 to 3, 10 to 2, 12 to 28)),
+        Deck(main = ids(1 to 3, 2 to 2, 3 to 2, 12 to 33), extra = ids(6 to 1, 4 to 1, 11 to 1), side = ids(9 to 1, 7 to 1)),
+        Deck(main = ids(1 to 30, 4 to 1, 999 to 1), extra = ids(1 to 1, 13 to 16), side = ids(12 to 16)),
+        Deck(main = ids(12 to 61)), Deck(), Deck(main = ids(5 to 3, 12 to 37), extra = ids(4 to 2, 11 to 1), side = ids(10 to 3)),
+        Deck(main = ids(1 to 3, 7 to 3, 8 to 3, 12 to 31)),
+    )
+
+    private val listed = object : BanSource {
+        override fun statusOf(card: Card): BanStatus = when (card.id.value) { 1 -> BanStatus.FORBIDDEN; 12 -> BanStatus.LIMITED; else -> BanStatus.UNLIMITED }
+        override val label: String = "Test Lists (TCG)"
+    }
+
+    private val ruleSets = listOf(
+        "TCG" to DeckRules(), "OCG" to DeckRules(format = Format.OCG), "TCG then" to DeckRules(asOf = "2020-06-01"),
+        "listed" to DeckRules(asOf = "2021-01-01", limits = listed, listName = "Test Lists (TCG)"), "Genesys" to DeckRules(genesysCap = 100),
+        "Genesys small" to DeckRules(genesysCap = 10, asOf = "2024-01-01"), "noted" to DeckRules(note = "the lists could not be read"),
+    )
+
+    private fun validationJson(v: DeckValidation) = buildJsonObject {
+        put("issues", buildJsonArray {
+            v.issues.forEach { i ->
+                add(buildJsonObject {
+                    put("severity", i.severity.name); put("message", i.message); put("section", i.section?.name?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("card", i.cardId?.let { JsonPrimitive(it.value) } ?: JsonNull)
+                })
+            }
+        })
+        put("isLegal", v.isLegal)
+    }
+
+    private fun deckRules(): ParityLane = ParityLane(
+        "deck-rules", "com.kaiharimoto.mastertool.core.deck: DeckRules, DeckValidator, GenesysRules",
+        buildList {
+            ruleSets.forEach { (label, rules) ->
+                ruledDecks.forEachIndexed { d, deck ->
+                    add(ParityCase("$label deck ${d + 1}", buildJsonObject { put("op", "validate"); put("rules", label); put("deck", deckJson(deck)) }, buildJsonObject {
+                        put("validation", validationJson(rules.validate(deck, ruledCards, "2026-12-14")))
+                        put("points", rules.points(deck, ruledCards)?.let { r ->
+                            buildJsonObject {
+                                put("points", r.points); put("cap", r.cap); put("over", r.over); put("legal", r.legal)
+                                put("problems", buildJsonArray { r.problems.forEach { add(it) } }); put("unknown", buildJsonArray { r.unknown.forEach { add(it.value) } })
+                                put("barred", buildJsonArray { r.barred.forEach { (id, name) -> add(buildJsonArray { add(id.value); add(name) }) } })
+                                put("costs", buildJsonArray { r.costs.forEach { c -> add(buildJsonArray { add(c.id.value); add(c.name); add(c.copies); add(c.each); add(c.total) }) } })
+                            }
+                        } ?: JsonNull)
+                    }))
+                }
+                add(ParityCase("$label words", buildJsonObject { put("op", "words"); put("rules", label) }, buildJsonObject {
+                    put("words", rules.words()); put("short", rules.short()); put("short92", rules.short(92)); put("tag", rules.tag()?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("tag92", rules.tag(92)?.let { JsonPrimitive(it) } ?: JsonNull); put("listWord", rules.listWord); put("isDefault", rules.isDefault)
+                    put("standing", buildJsonArray {
+                        listOf(1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13).forEach { id ->
+                            val st = rules.standing(rulesPool.getValue(id), "2026-12-14")
+                            add(buildJsonArray { add(id); add(st.words); add(st.blocked); add(rules.copyLimit(rulesPool.getValue(id))) })
+                        }
+                    })
                 }))
             }
         },

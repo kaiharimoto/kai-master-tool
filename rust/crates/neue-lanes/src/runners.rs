@@ -6,13 +6,16 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::deck_validator::{DeckValidation, IssueSeverity};
 use neue_core::deck::legality::{self, Release};
 use neue_core::hand::{self, HandConstraint, HandQuery};
 use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
-use neue_core::model::card::{Card, CardId, Format};
+use neue_core::model::card::{BanStatus, Card, CardId, Format};
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::remote::card_dto::{self, DecodeError};
@@ -621,6 +624,138 @@ pub fn deck_qr(input: &Value) -> Value {
             let count = int(input, "count");
             let cols = deck_qr::grid_columns(count, size, float("gap"), float("label"));
             json!({ "columns": cols, "side": format!("{:x}", deck_qr::grid_side(count, cols, size, float("gap"), float("label")).to_bits()) })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// The rules lane's made-up pool, as `ParityLanes.deckRules` builds it.
+fn rules_pool() -> HashMap<i32, Card> {
+    let ruled = |id: i32, type_name: &str, frame: &str| Card {
+        id: CardId(id),
+        name: format!("Card {id}"),
+        type_name: type_name.to_string(),
+        frame_type: frame.to_string(),
+        formats: vec!["TCG".to_string(), "OCG".to_string()],
+        tcg_date: Some("2002-03-08".to_string()),
+        ocg_date: Some("1999-02-04".to_string()),
+        genesys_points: Some(0),
+        ..Card::default()
+    };
+    let cards = vec![
+        Card { ocg_ban_status: BanStatus::Limited, ..ruled(1, "Normal Monster", "normal") },
+        Card {
+            tcg_ban_status: BanStatus::Limited,
+            alternate_ids: vec![CardId(2), CardId(3)],
+            genesys_points: Some(20),
+            ..ruled(2, "Effect Monster", "effect")
+        },
+        ruled(4, "Link Monster", "link"),
+        Card { genesys_points: Some(5), ..ruled(5, "Pendulum Effect Monster", "effect_pendulum") },
+        Card { tcg_ban_status: BanStatus::Forbidden, ..ruled(6, "Fusion Monster", "fusion") },
+        Card {
+            formats: vec!["OCG".to_string()],
+            tcg_date: None,
+            ocg_date: Some("2019-01-01".to_string()),
+            absent_from: ["TCG".to_string()].into_iter().collect(),
+            ..ruled(7, "Effect Monster", "effect")
+        },
+        Card {
+            tcg_date: Some("2025-05-01".to_string()),
+            ocg_date: Some("2025-01-01".to_string()),
+            ..ruled(8, "Effect Monster", "effect")
+        },
+        ruled(9, "Token", "token"),
+        Card { tcg_ban_status: BanStatus::SemiLimited, genesys_points: None, ..ruled(10, "Effect Monster", "effect") },
+        Card { genesys_points: Some(1), ..ruled(11, "XYZ Pendulum Effect Monster", "xyz_pendulum") },
+        Card { genesys_points: Some(100), ..ruled(12, "Spell Card", "spell") },
+        Card { formats: Vec::new(), ..ruled(13, "Synchro Monster", "synchro") },
+    ];
+    cards.into_iter().flat_map(|card| card.passcodes().into_iter().map(move |p| (p.0, card.clone()))).collect()
+}
+
+/// The lane's dated list: card 1 Forbidden, card 12 Limited.
+struct Listed;
+
+impl BanSource for Listed {
+    fn status_of(&self, card: &Card) -> BanStatus {
+        match card.id.0 {
+            1 => BanStatus::Forbidden,
+            12 => BanStatus::Limited,
+            _ => BanStatus::Unlimited,
+        }
+    }
+
+    fn label(&self) -> Option<&str> {
+        Some("Test Lists (TCG)")
+    }
+}
+
+fn rules_named(label: &str) -> DeckRules {
+    let day = |d: &str| Some(d.to_string());
+    match label {
+        "TCG" => DeckRules::default(),
+        "OCG" => DeckRules { format: Format::Ocg, ..DeckRules::default() },
+        "TCG then" => DeckRules { as_of: day("2020-06-01"), ..DeckRules::default() },
+        "listed" => DeckRules {
+            as_of: day("2021-01-01"),
+            limits: Some(Box::new(Listed)),
+            list_name: day("Test Lists (TCG)"),
+            ..DeckRules::default()
+        },
+        "Genesys" => DeckRules { genesys_cap: Some(100), ..DeckRules::default() },
+        "Genesys small" => DeckRules { genesys_cap: Some(10), as_of: day("2024-01-01"), ..DeckRules::default() },
+        "noted" => DeckRules { note: day("the lists could not be read"), ..DeckRules::default() },
+        other => panic!("no rules {other:?}"),
+    }
+}
+
+fn validation_json(v: &DeckValidation) -> Value {
+    let issues: Vec<Value> = v
+        .issues
+        .iter()
+        .map(|i| {
+            json!({
+                "severity": if i.severity == IssueSeverity::Error { "ERROR" } else { "WARNING" },
+                "message": i.message, "section": i.section.map(neue_core::model::deck::DeckSection::name), "card": i.card.map(|c| c.0),
+            })
+        })
+        .collect();
+    json!({ "issues": issues, "isLegal": v.is_legal() })
+}
+
+/// `deck-rules`: `DeckRules`, `DeckValidator` and `GenesysRules` over the made-up pool.
+pub fn deck_rules(input: &Value) -> Value {
+    let pool = rules_pool();
+    let cards = |id: CardId| pool.get(&id.0);
+    let rules = rules_named(text(input, "rules"));
+    let today = "2026-12-14";
+    match text(input, "op") {
+        "validate" => {
+            let deck = deck_of(field(input, "deck"));
+            let points = rules.points(&deck, cards).map(|r| {
+                json!({
+                    "points": r.points, "cap": r.cap, "over": r.over(), "legal": r.legal(), "problems": r.problems,
+                    "unknown": r.unknown.iter().map(|c| c.0).collect::<Vec<_>>(),
+                    "barred": r.barred.iter().map(|(id, name)| json!([id.0, name])).collect::<Vec<_>>(),
+                    "costs": r.costs.iter().map(|c| json!([c.id.0, c.name, c.copies, c.each, c.total()])).collect::<Vec<_>>(),
+                })
+            });
+            json!({ "validation": validation_json(&rules.validate(&deck, cards, today)), "points": points })
+        }
+        "words" => {
+            let standing: Vec<Value> = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+                .into_iter()
+                .map(|id| {
+                    let card = &pool[&id];
+                    let st = rules.standing(card, today);
+                    json!([id, st.words, st.blocked, rules.copy_limit(card)])
+                })
+                .collect();
+            json!({
+                "words": rules.words(), "short": rules.short(None), "short92": rules.short(Some(92)), "tag": rules.tag(None),
+                "tag92": rules.tag(Some(92)), "listWord": rules.list_word(), "isDefault": rules.is_default(), "standing": standing,
+            })
         }
         other => panic!("no op {other:?}"),
     }
