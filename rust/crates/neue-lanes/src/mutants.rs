@@ -527,8 +527,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlin-int-parse",
         file: KOTLIN,
-        from: "0x002b => {}",
-        to: "0x002b => return Err(NumberFormatError),",
+        from: "0x002b => {}\n            _ => return Err(NumberFormatError),",
+        to: "0x002b => return Err(NumberFormatError),\n            _ => return Err(NumberFormatError),",
         what: "a plus sign refused",
     },
     Mutant {
