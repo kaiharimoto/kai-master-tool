@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +112,14 @@ internal fun ReviewCenter(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val state = rememberLazyListState()
+    // The dialog can attach while Compose is still measuring its first frame. Only reset on
+    // a user change, and let the next measure place the new results instead of forcing layout.
+    fun showResults(search: String, view: ReviewFilter) {
+        if (search == query && view == filter) return
+        query = search
+        filter = view
+        state.requestScrollToItem(0)
+    }
     val current = items
     val chosen = selected
     val editor = editing
@@ -155,8 +162,7 @@ internal fun ReviewCenter(
                     save({
                         saveReviewChanges(h.ai.files, deckId, baseline, deckPrint, findings = picked.bytes.decodeToString(), deck = deck)
                     }) {
-                        query = ""
-                        filter = ReviewFilter.FINDINGS
+                        showResults("", ReviewFilter.FINDINGS)
                         "$it findings added for review"
                     }
                 }
@@ -192,7 +198,6 @@ internal fun ReviewCenter(
                 val shown = remember(current, notes, filter, query) { reviewQueue(current, notes, filter, query) }
                 val done = current.count { it.complete }
                 val gates = current.count { it.release && !it.complete }
-                LaunchedEffect(query, filter) { state.scrollToItem(0) }
                 LazyColumn(state = state, modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item("overview") {
                         Words("$done of " + current.size + " reviewed   ·   $gates release checks open", medium = true)
@@ -203,9 +208,9 @@ internal fun ReviewCenter(
                         if (message.isNotEmpty()) Words(message)
                     }
                     item("filters") {
-                        Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "Find a passage, card, finding or source")
+                        Field(query, { showResults(it, filter) }, Modifier.fillMaxWidth(), placeholder = "Find a passage, card, finding or source")
                         FlowRow(Modifier.fillMaxWidth()) {
-                            for (f in ReviewFilter.entries) Action(f.label, { filter = f }, toggled = filter == f)
+                            for (f in ReviewFilter.entries) Action(f.label, { showResults(query, f) }, toggled = filter == f)
                         }
                         val explanation = when (filter) {
                             ReviewFilter.FINDINGS -> "Open decisions, imported questions and blockers"

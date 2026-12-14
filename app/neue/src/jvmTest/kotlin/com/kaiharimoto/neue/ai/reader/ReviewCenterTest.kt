@@ -116,6 +116,11 @@ class ReviewCenterTest {
                     }
                 }
                 waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Author").fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithText("Release").performClick()
+                onNodeWithText("Check the exact edition before publishing", substring = true).assertIsDisplayed()
+                onNodeWithText("All").performClick()
+                onNode(hasSetTextAction()).performTextReplacement("No such example")
+                onNodeWithText("No passages in this view.", substring = true).assertIsDisplayed()
                 onNode(hasSetTextAction()).performTextReplacement("I keep")
                 onNodeWithText("I keep a copy.").performClick()
                 onNodeWithText("Review passage").assertIsDisplayed()
