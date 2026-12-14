@@ -39,11 +39,13 @@ pub struct LaneRunner {
 pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "kotlin-chars", at_least: 4, answer: runners::kotlin_chars },
+    LaneRunner { name: "legality", at_least: 197, answer: runners::legality },
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
     LaneRunner { name: "kotlin-numbers", at_least: 363, answer: runners::kotlin_numbers },
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },

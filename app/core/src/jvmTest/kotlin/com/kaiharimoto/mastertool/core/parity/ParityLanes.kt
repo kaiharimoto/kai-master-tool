@@ -10,6 +10,9 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.deck.StoredGroups
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.CardIdentity
+import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.remote.CardDto
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -41,7 +44,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -587,6 +590,104 @@ internal object ParityLanes {
                 put("rewritten", writtenPayload(extended, stored))
                 put("cleared", writtenPayload(extended, StoredGroups.EMPTY))
             })
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // CardIdentity (core/model/CardIdentity.kt) and Legality (core/deck/Legality.kt), over a made-up pool.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun card(id: Int, alternates: List<Int> = emptyList()) =
+        Card(id = CardId(id), name = "Card $id", type = "Effect Monster", frameType = "effect", alternateIds = alternates.map(::CardId))
+
+    /** A card with three printings, one with none listed, one listed under another passcode, and 300 unknown. */
+    private val pool: Map<Int, Card> = run {
+        val a = card(100, listOf(100, 101, 102))
+        val b = card(200)
+        val c = card(400, listOf(401))
+        mapOf(100 to a, 101 to a, 102 to a, 200 to b, 400 to c, 401 to c)
+    }
+
+    private val lookup: (CardId) -> Card? = { pool[it.value] }
+
+    private val identityLists = listOf(
+        listOf(), listOf(100), listOf(101, 100, 102, 200, 101), listOf(300, 300, 101), listOf(401, 400, 402, 200, 200, 102), listOf(-1, 0, 100),
+    )
+
+    private fun cardIdentity(): ParityLane = ParityLane(
+        "card-identity", "com.kaiharimoto.mastertool.core.model.CardIdentity",
+        buildList {
+            identityLists.forEachIndexed { i, list ->
+                val ids = list.map(::CardId)
+                add(ParityCase("list ${i + 1}", buildJsonObject { put("op", "list"); put("ids", buildJsonArray { list.forEach { add(it) } }) }, buildJsonObject {
+                    put("canonicalised", buildJsonArray { CardIdentity.canonicalised(ids, lookup).forEach { add(it.value) } })
+                    put("distinct", buildJsonArray { CardIdentity.distinct(ids, lookup).forEach { add(it.value) } })
+                    put("counts", buildJsonArray { CardIdentity.counts(ids, lookup).forEach { (id, n) -> add(buildJsonArray { add(id.value); add(n) }) } })
+                }))
+            }
+            val deck = Deck(main = listOf(100, 101, 300, 200).map(::CardId), extra = listOf(102, 401).map(::CardId), side = listOf(101, 400, 300).map(::CardId))
+            listOf(100, 101, 102, 200, 300, 400, 401, 999).forEach { id ->
+                add(ParityCase("copies of $id", buildJsonObject { put("op", "copies"); put("deck", deckJson(deck)); put("id", id) }, buildJsonObject {
+                    put("copies", CardIdentity.copiesOf(deck, CardId(id), lookup))
+                    put("canonical", CardIdentity.canonical(CardId(id), lookup).value)
+                    put("same", buildJsonArray { listOf(100, 101, 200, 300, 401).forEach { add(CardIdentity.same(CardId(id), CardId(it), lookup)) } })
+                }))
+            }
+        },
+    )
+
+    private class Released(val formats: List<String>, val tcg: String?, val ocg: String?, val absent: Set<String> = emptySet())
+
+    private val releases = listOf(
+        Released(emptyList(), "2020-01-01", null), Released(listOf("TCG", "OCG"), "2020-01-01", "2019-06-01"), Released(listOf("OCG"), null, "2019-06-01"),
+        Released(listOf("OCG"), null, "2019-06-01", setOf("TCG")), Released(listOf("TCG"), "2030-12-31", null), Released(listOf("TCG"), "2020-1-1", null),
+        Released(listOf("TCG", "OCG"), null, null), Released(listOf("Speed Duel"), "2020-01-01", null, setOf("TCG", "OCG")), Released(listOf("tcg"), "2020-01-01", null),
+        Released(listOf("TCG"), "2020-02-30", null), Released(listOf("TCG"), "\u0662020-01-01", null), Released(listOf("OCG"), "2020-01-01", "2031-01-01", setOf("TCG")),
+        Released(listOf("TCG"), "2020-01-01", "2019-01-01", setOf("OCG")),
+    )
+    private val asOfs = listOf(null, "2020-01-01", "2019-12-31", "2030-12-31", "2031-01-01", "x", "")
+
+    private val readableDates = listOf(
+        "2026-11-14", "2026-01-01", "2026-12-31", "2026-00-10", "2026-13-01", "2026-1-1", "26-11-14", "2026-11-14x", "x", "", "0000-01-00", "2026-02-30",
+        "\uff12\uff10\uff12\uff16-11-14", "2026-11-1\u0664", "-2026-11-14",
+    )
+
+    private fun legality(): ParityLane = ParityLane(
+        "legality", "com.kaiharimoto.mastertool.core.deck.Legality",
+        buildList {
+            releases.forEachIndexed { r, rel ->
+                val c = Card(id = CardId(r), name = "Card $r", type = "Effect Monster", frameType = "effect", formats = rel.formats, tcgDate = rel.tcg, ocgDate = rel.ocg, absentFrom = rel.absent)
+                Format.entries.forEach { format ->
+                    asOfs.forEach { asOf ->
+                        val release = Legality.release(c, format, asOf)
+                        add(ParityCase(
+                            "card ${r + 1} ${format.name} ${asOf ?: "any day"}",
+                            buildJsonObject {
+                                put("op", "release"); put("format", format.name); put("asOf", asOf?.let { JsonPrimitive(it) } ?: JsonNull)
+                                put("card", buildJsonObject {
+                                    put("name", c.name); put("formats", buildJsonArray { rel.formats.forEach { add(it) } })
+                                    put("tcgDate", rel.tcg?.let { JsonPrimitive(it) } ?: JsonNull); put("ocgDate", rel.ocg?.let { JsonPrimitive(it) } ?: JsonNull)
+                                    put("absentFrom", buildJsonArray { rel.absent.forEach { add(it) } })
+                                })
+                            },
+                            buildJsonObject {
+                                put("release", when (release) {
+                                    is Legality.Release.Legal -> buildJsonObject { put("kind", "Legal") }
+                                    is Legality.Release.Unknown -> buildJsonObject { put("kind", "Unknown") }
+                                    is Legality.Release.NotReleased -> buildJsonObject { put("kind", "NotReleased"); put("format", release.format.name) }
+                                    is Legality.Release.NotYet -> buildJsonObject { put("kind", "NotYet"); put("format", release.format.name); put("date", release.date) }
+                                })
+                                put("playable", Legality.playable(c, format, asOf))
+                                put("problem", Legality.problem(c, format, asOf)?.let { JsonPrimitive(it) } ?: JsonNull)
+                            },
+                        ))
+                    }
+                }
+            }
+            readableDates.forEachIndexed { i, date ->
+                add(ParityCase("date ${i + 1}", buildJsonObject { put("op", "readable"); put("date", date) },
+                    buildJsonObject { put("readable", Legality.readable(date)); put("isDate", Legality.isDate(date)) }))
+            }
         },
     )
 

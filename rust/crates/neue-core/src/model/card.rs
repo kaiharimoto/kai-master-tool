@@ -146,6 +146,17 @@ pub enum Format {
     Ocg,
 }
 
+impl Format {
+    /// Its Kotlin name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Tcg => "TCG",
+            Self::Ocg => "OCG",
+        }
+    }
+}
+
 /// `Card`: one card as the pool knows it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Card {

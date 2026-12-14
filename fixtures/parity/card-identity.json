@@ -1,0 +1,16 @@
+{"lane":"card-identity","kotlin":"com.kaiharimoto.mastertool.core.model.CardIdentity","cases":[
+{"name":"list 1","input":{"op":"list","ids":[]},"expect":{"canonicalised":[],"distinct":[],"counts":[]}},
+{"name":"list 2","input":{"op":"list","ids":[100]},"expect":{"canonicalised":[100],"distinct":[100],"counts":[[100,1]]}},
+{"name":"list 3","input":{"op":"list","ids":[101,100,102,200,101]},"expect":{"canonicalised":[100,100,100,200,100],"distinct":[100,200],"counts":[[100,4],[200,1]]}},
+{"name":"list 4","input":{"op":"list","ids":[300,300,101]},"expect":{"canonicalised":[300,300,100],"distinct":[300,100],"counts":[[300,2],[100,1]]}},
+{"name":"list 5","input":{"op":"list","ids":[401,400,402,200,200,102]},"expect":{"canonicalised":[400,400,402,200,200,100],"distinct":[400,402,200,100],"counts":[[400,2],[402,1],[200,2],[100,1]]}},
+{"name":"list 6","input":{"op":"list","ids":[-1,0,100]},"expect":{"canonicalised":[-1,0,100],"distinct":[-1,0,100],"counts":[[-1,1],[0,1],[100,1]]}},
+{"name":"copies of 100","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":100},"expect":{"copies":4,"canonical":100,"same":[true,true,false,false,false]}},
+{"name":"copies of 101","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":101},"expect":{"copies":4,"canonical":100,"same":[true,true,false,false,false]}},
+{"name":"copies of 102","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":102},"expect":{"copies":4,"canonical":100,"same":[true,true,false,false,false]}},
+{"name":"copies of 200","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":200},"expect":{"copies":1,"canonical":200,"same":[false,false,true,false,false]}},
+{"name":"copies of 300","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":300},"expect":{"copies":2,"canonical":300,"same":[false,false,false,true,false]}},
+{"name":"copies of 400","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":400},"expect":{"copies":2,"canonical":400,"same":[false,false,false,false,true]}},
+{"name":"copies of 401","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":401},"expect":{"copies":2,"canonical":400,"same":[false,false,false,false,true]}},
+{"name":"copies of 999","input":{"op":"copies","deck":{"main":[100,101,300,200],"extra":[102,401],"side":[101,400,300]},"id":999},"expect":{"copies":0,"canonical":999,"same":[false,false,false,false,false]}}
+]}

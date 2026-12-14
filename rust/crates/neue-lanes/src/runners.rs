@@ -8,10 +8,12 @@ use std::collections::{BTreeMap, HashMap};
 
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::deck::legality::{self, Release};
 use neue_core::hand::{self, HandConstraint, HandQuery};
 use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
-use neue_core::model::card::{Card, CardId};
+use neue_core::model::card::{Card, CardId, Format};
+use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::remote::card_dto::{self, DecodeError};
 use neue_core::sync::sha256 as hashing;
@@ -301,6 +303,86 @@ pub fn deck_groups(input: &Value) -> Value {
         "rewritten": written_payload(&extended, &stored),
         "cleared": written_payload(&extended, &StoredGroups::default()),
     })
+}
+
+fn ids_of(value: &Value) -> Vec<CardId> {
+    let items = value.as_array().expect("a list of passcodes");
+    items.iter().map(|id| CardId(i32::try_from(id.as_i64().expect("a passcode")).expect("an Int"))).collect()
+}
+
+/// The lane's made-up pool: one card in three printings, one with none listed, one under two, and 300 unknown.
+fn pool() -> HashMap<i32, Card> {
+    let card = |id: i32, alternates: &[i32]| Card {
+        id: CardId(id),
+        name: format!("Card {id}"),
+        alternate_ids: alternates.iter().copied().map(CardId).collect(),
+        ..Card::default()
+    };
+    let (a, b, c) = (card(100, &[100, 101, 102]), card(200, &[]), card(400, &[401]));
+    HashMap::from([(100, a.clone()), (101, a.clone()), (102, a), (200, b), (400, c.clone()), (401, c)])
+}
+
+/// `card-identity`: `CardIdentity` over the made-up pool.
+pub fn card_identity(input: &Value) -> Value {
+    let pool = pool();
+    let cards = |id: CardId| pool.get(&id.0);
+    let raw = |ids: Vec<CardId>| ids.into_iter().map(|id| id.0).collect::<Vec<_>>();
+    match text(input, "op") {
+        "list" => {
+            let ids = ids_of(field(input, "ids"));
+            json!({
+                "canonicalised": raw(card_identity::canonicalised(&ids, cards)),
+                "distinct": raw(card_identity::distinct(&ids, cards)),
+                "counts": card_identity::counts(&ids, cards).into_iter().map(|(id, n)| json!([id.0, n])).collect::<Vec<_>>(),
+            })
+        }
+        "copies" => {
+            let deck = deck_of(field(input, "deck"));
+            let id = CardId(int(input, "id"));
+            json!({
+                "copies": card_identity::copies_of(&deck, id, cards),
+                "canonical": card_identity::canonical(id, cards).0,
+                "same": ([100, 101, 200, 300, 401].map(|other| card_identity::same(id, CardId(other), cards))),
+            })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+/// `legality`: `Legality.release`, `playable`, `problem`, `readable` and `isDate`.
+pub fn legality(input: &Value) -> Value {
+    match text(input, "op") {
+        "release" => {
+            let c = field(input, "card");
+            let strings = |key: &str| -> Vec<String> { texts(c, key).into_iter().map(str::to_string).collect() };
+            let card = Card {
+                name: text(c, "name").to_string(),
+                formats: strings("formats"),
+                tcg_date: field(c, "tcgDate").as_str().map(str::to_string),
+                ocg_date: field(c, "ocgDate").as_str().map(str::to_string),
+                absent_from: strings("absentFrom").into_iter().collect(),
+                ..Card::default()
+            };
+            let format = if text(input, "format") == "TCG" { Format::Tcg } else { Format::Ocg };
+            let as_of = field(input, "asOf").as_str();
+            let release = match legality::release(&card, format, as_of) {
+                Release::Legal => json!({ "kind": "Legal" }),
+                Release::Unknown => json!({ "kind": "Unknown" }),
+                Release::NotReleased(f) => json!({ "kind": "NotReleased", "format": f.name() }),
+                Release::NotYet(f, date) => json!({ "kind": "NotYet", "format": f.name(), "date": date }),
+            };
+            json!({
+                "release": release,
+                "playable": legality::playable(&card, format, as_of),
+                "problem": legality::problem(&card, format, as_of),
+            })
+        }
+        "readable" => {
+            let date = text(input, "date");
+            json!({ "readable": legality::readable(date), "isDate": legality::is_date(date) })
+        }
+        other => panic!("no op {other:?}"),
+    }
 }
 
 /// `base45`: `Base45.encode` and `Base45.decode`.

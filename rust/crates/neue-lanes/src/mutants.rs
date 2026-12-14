@@ -39,9 +39,61 @@ const EXPORTS: &str = "crates/neue-core/src/ydk/deck_exports.rs";
 const DTO: &str = "crates/neue-core/src/remote/card_dto.rs";
 const GROUPS: &str = "crates/neue-core/src/deck/deck_groups_codec.rs";
 const DECK_GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
+const IDENTITY: &str = "crates/neue-core/src/model/card_identity.rs";
+const LEGALITY: &str = "crates/neue-core/src/deck/legality.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: one card whatever its printing, and where and when it is legal.
+    Mutant {
+        lane: "card-identity",
+        file: IDENTITY,
+        from: "        let card = canonical(*id, &cards);",
+        to: "        let card = *id;",
+        what: "copies counted by passcode, not by card",
+    },
+    Mutant {
+        lane: "card-identity",
+        file: IDENTITY,
+        from: "        None => deck.main.iter().chain(&deck.extra).chain(&deck.side).filter(|each| **each == id).count(),",
+        to: "        None => 0,",
+        what: "a passcode the pool does not know counted as none",
+    },
+    Mutant {
+        lane: "legality",
+        file: LEGALITY,
+        from: "        && kotlin::compare(date, as_of).is_gt()",
+        to: "        && kotlin::compare(date, as_of).is_ge()",
+        what: "a card out on the day asked counted as not yet out",
+    },
+    Mutant {
+        lane: "legality",
+        file: LEGALITY,
+        from: "    if let (Some(as_of), Some(date)) = (as_of, date)\n        && is_date(date)\n",
+        to: "    if let (Some(as_of), Some(date)) = (as_of, date)\n",
+        what: "a release date that is no date compared as one",
+    },
+    Mutant {
+        lane: "legality",
+        file: LEGALITY,
+        from: "        return if card.absent_from.contains(region) { Release::NotReleased(format) } else { Release::Unknown };",
+        to: "        return Release::NotReleased(format);",
+        what: "a region the pool leaves out taken as not released, with no second source",
+    },
+    Mutant {
+        lane: "legality",
+        file: LEGALITY,
+        from: "        (Some(month), Some(day)) => format!(\"{day} {month} {year}\"),",
+        to: "        (Some(month), Some(_)) => format!(\"{} {month} {year}\", parts[2]),",
+        what: "a day written with its leading zero",
+    },
+    Mutant {
+        lane: "legality",
+        file: LEGALITY,
+        from: "let only = if format == Format::Tcg && card.ocg_date.is_some() { \" (OCG only)\" } else { \"\" };",
+        to: "let only = if card.ocg_date.is_some() { \" (OCG only)\" } else { \"\" };",
+        what: "OCG only said of a card missing from the OCG",
+    },
     // R1: the groups in a .ydkx payload.
     Mutant {
         lane: "deck-groups",
