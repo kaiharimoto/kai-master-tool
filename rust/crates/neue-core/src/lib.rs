@@ -31,4 +31,5 @@ pub mod model;
 pub mod remote;
 pub mod sync;
 pub mod update;
+pub mod web;
 pub mod ydk;

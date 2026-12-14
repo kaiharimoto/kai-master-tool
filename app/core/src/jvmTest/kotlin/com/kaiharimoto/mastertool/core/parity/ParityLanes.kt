@@ -20,6 +20,10 @@ import com.kaiharimoto.mastertool.core.ydk.Base45
 import com.kaiharimoto.mastertool.core.ydk.DeckText
 import com.kaiharimoto.mastertool.core.ydk.YdkCodec
 import com.kaiharimoto.mastertool.core.ydk.YdkeCodec
+import com.kaiharimoto.mastertool.core.ydk.YdkDocument
+import com.kaiharimoto.mastertool.core.web.WebCodec
+import com.kaiharimoto.mastertool.core.web.WebFile as Web
+import com.kaiharimoto.mastertool.core.web.WebFileDeck
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -44,7 +48,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -687,6 +691,82 @@ internal object ParityLanes {
             readableDates.forEachIndexed { i, date ->
                 add(ParityCase("date ${i + 1}", buildJsonObject { put("op", "readable"); put("date", date) },
                     buildJsonObject { put("readable", Legality.readable(date)); put("isDate", Legality.isDate(date)) }))
+            }
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // WebCodec (core/web/WebCodec.kt): a web of decks as one `.ydkw` text file.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val webTexts = listOf(
+        "#ydkw 1\n#web {\"name\":\"Spring\",\"notes\":\"n\",\"decks\":[{\"id\":\"a\",\"mine\":true,\"share\":20},{\"id\":\"b\",\"share\":0.5}]}\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n\n#deck b Other\n#main\n5\n",
+        "#ydkw 1\n#web {\"decks\":[{\"id\":\"b\"},{\"id\":\"a\"}]}\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n\n#deck b Other\n#main\n5\n\n#deck c Unlisted\n#main\n6\n",
+        "#ydkw 1\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n",
+        "#ydkw 1\n#web not json\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n",
+        "#ydkw 1\n#web [1,2]\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n",
+        "#ydkw 1\n#web {\"name\":null,\"notes\":5,\"decks\":\"x\"}\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n",
+        "#ydkw 1\n#web {name:\"x\"}\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n",
+        "#ydkw 1\n#web {\"name\":unquoted}\n\n#deck a Snake One\n#main\n1\n2\n#extra\n3\n!side\n4\n#ydkx-extended\n{\"groups\":{\"defs\":[],\"cards\":{}},\"x\":1}\n",
+        "#ydkw 1\n#web {\"decks\":[{\"id\":\"a\",\"share\":\"50%\"},{\"id\":\"b\",\"share\":\" 0.25 \"},{\"id\":\"c\",\"share\":\"150\"},{\"id\":\"d\",\"share\":-1},{\"id\":\"e\",\"share\":\"NaN\"},{\"id\":\"f\",\"share\":\"abc\"},{\"id\":\"g\",\"share\":2.5},{\"id\":\"h\",\"share\":0.005},{\"id\":\"i\",\"share\":99.5},{\"id\":\"j\",\"share\":100.5},{\"id\":\"k\",\"share\":\"1e2\"},{\"id\":\"l\",\"share\":1},{\"id\":\"m\",\"share\":true},{\"id\":\"n\",\"share\":3.5},{\"id\":\"o\",\"share\":\"Infinity\"},{\"id\":\"p\",\"share\":0.125}]}\n#deck a A\n#deck b B\n#deck c C\n#deck d D\n#deck e E\n#deck f F\n#deck g G\n#deck h H\n#deck i I\n#deck j J\n#deck k K\n#deck l L\n#deck m M\n#deck n N\n#deck o O\n#deck p P\n",
+        "#ydkw 1\n#web {\"decks\":[{\"id\":\"a\",\"mine\":\"TRUE\"},{\"id\":\"b\",\"mine\":\"yes\"},{\"id\":\"c\",\"mine\":1},{\"id\":\"d\",\"mine\":\"True\"},{\"name\":\"no id\"},{\"id\":\"\"},{\"id\":\"  \"},{\"id\":5},{\"id\":null}]}\n#deck a A\n#deck b B\n#deck c C\n#deck d D\n#deck 5 Five\n",
+        "#ydkw 1\n#deck a A\n#web {\"name\":\"late\"}\n#main\n1\n",
+        "#ydkw 1\r\n#web {\"name\":\"crlf\"}\r\n#deck a A\r\n#main\r\n1\r\n2\r\n",
+        "#ydkw 1\r#web {\"name\":\"cr\"}\r#deck a A\r#main\r1\r",
+        "#ydk 1\n#deck a A\n",
+        "  #ydkw 1\n#deck a A\n",
+        "\ufeff#ydkw 1\n#deck a A\n",
+        "\u00a0#ydkw 1\n#deck a A\n",
+        "\u0085#ydkw\n#deck a A\n",
+        "",
+        "#YDKW 1\n",
+        "#ydkw 1\n#deck \n#main\n1\n#deck id\n#deck  leading space\n#deck a   spaced   name  \n",
+        "#ydkw 1\n#web {\"decks\":[{\"id\":\"a\",\"share\":10},{\"id\":\"a\",\"share\":30}]}\n#deck a First\n#deck a Second\n",
+        "#ydkw 1\n#web {\"name\":\"  \"}\n",
+        "#ydkw 2\n#web {\"name\":\"two\"}\n#deck x X\n#main\n9\n",
+        "#ydkw 1\n#web {\"name\":\"a\"}\n#web {\"name\":\"b\"}\n#deck x X\n",
+    )
+
+    private fun webJson(file: Web) = buildJsonObject {
+        put("name", file.name); put("notes", file.notes)
+        put("decks", buildJsonArray {
+            file.decks.forEach { d ->
+                add(buildJsonObject {
+                    put("id", d.id); put("name", d.name); put("mine", d.mine); put("share", d.share?.let { JsonPrimitive(it) } ?: JsonNull)
+                    put("deck", deckJson(d.document.deck))
+                    put("extended", ParityJson.outcome { d.document.extended?.let { JsonPrimitive(lenient.encodeToString(JsonElement.serializer(), it)) } ?: JsonNull })
+                })
+            }
+        })
+    }
+
+    private val builtWebs = listOf(
+        Web("Built", "Notes\nwith lines", listOf(
+            WebFileDeck("a b\nc", " x\ny ", YdkDocument(Deck(main = listOf(CardId(1)))), mine = true, share = 25),
+            WebFileDeck("plain", "", YdkDocument(Deck(), extended = lenient.parseToJsonElement("{\"k\":1}") as JsonObject), share = 0),
+            WebFileDeck(" \r", "\u00a0name\u0085", YdkDocument(Deck(side = listOf(CardId(7))))),
+        )),
+        Web("", "", emptyList()), Web("only a name"),
+    )
+
+    private val shares = listOf("20", "0.5", "50%", " 0.25 ", "150", "-1", "NaN", "abc", "2.5", "0.005", "99.5", "100.5", "1e2", "1", "Infinity", "0.125", "", "%", "5%%", "\u00a050\u00a0", "0", "1.0", "0.999", "1e-3", "-0.0")
+
+    private fun webs(): ParityLane = ParityLane(
+        "webs", "com.kaiharimoto.mastertool.core.web.WebCodec: isWeb, read, write, share",
+        buildList {
+            webTexts.forEachIndexed { i, text ->
+                val read = WebCodec.read(text)
+                add(ParityCase("read ${i + 1}", buildJsonObject { put("op", "read"); put("text", text) }, buildJsonObject {
+                    put("isWeb", WebCodec.isWeb(text))
+                    put("read", read?.let { webJson(it) } ?: JsonNull)
+                    put("written", read?.let { r -> ParityJson.outcome { JsonPrimitive(WebCodec.write(r)) } } ?: JsonNull)
+                }))
+            }
+            builtWebs.forEachIndexed { i, web ->
+                add(ParityCase("write ${i + 1}", buildJsonObject { put("op", "write"); put("web", webJson(web)) }, buildJsonObject { put("written", WebCodec.write(web)) }))
+            }
+            shares.forEachIndexed { i, raw ->
+                add(ParityCase("share ${i + 1}", buildJsonObject { put("op", "share"); put("raw", raw) }, buildJsonObject { put("share", WebCodec.share(raw)?.let { JsonPrimitive(it) } ?: JsonNull) }))
             }
         },
     )

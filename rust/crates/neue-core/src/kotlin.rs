@@ -209,6 +209,33 @@ pub fn contains_ignore_case(text: &str, part: &str) -> bool {
         || text.windows(part.len()).any(|run| run.iter().zip(&part).all(|(x, y)| unit_equals_ignore_case(*x, *y)))
 }
 
+/// `String.lines()`: split at `\r\n`, `\n` or `\r`, an empty line after a last line end included.
+pub fn lines(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => {
+                out.push(text.get(start..i).unwrap_or_default());
+                start = i + 1;
+            }
+            b'\r' => {
+                out.push(text.get(start..i).unwrap_or_default());
+                if bytes.get(i + 1) == Some(&b'\n') {
+                    i += 1;
+                }
+                start = i + 1;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(text.get(start..).unwrap_or_default());
+    out
+}
+
 /// The value of a whole number's digits of any script ([`digit`]), with an optional sign, as Kotlin's own
 /// `toLongOrNull` and `toULongOrNull` read them: anything below `'0'` first is a sign or a refusal.
 fn whole(text: &str, signed: bool) -> Option<(bool, u128)> {

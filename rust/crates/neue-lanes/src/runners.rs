@@ -18,9 +18,10 @@ use neue_core::model::deck::Deck;
 use neue_core::remote::card_dto::{self, DecodeError};
 use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
+use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
 use neue_core::ydk::base45 as b45;
 use neue_core::ydk::deck_exports;
-use neue_core::ydk::ydk_codec;
+use neue_core::ydk::ydk_codec::{self, YdkDocument};
 use neue_parity::{double_bits, from_hex, to_hex};
 use serde_json::{Value, json};
 
@@ -381,6 +382,62 @@ pub fn legality(input: &Value) -> Value {
             let date = text(input, "date");
             json!({ "readable": legality::readable(date), "isDate": legality::is_date(date) })
         }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+fn web_json(file: &WebFile) -> Value {
+    json!({
+        "name": file.name, "notes": file.notes,
+        "decks": file.decks.iter().map(|d| {
+            let extended = match &d.document.extended {
+                None => json!({ "ok": null }),
+                Some(object) => match json::write(&json::Element::Object(object.clone())) {
+                    Ok(text) => json!({ "ok": text }),
+                    Err(_) => json!({ "throws": "JsonEncodingException" }),
+                },
+            };
+            json!({ "id": d.id, "name": d.name, "mine": d.mine, "share": d.share, "deck": deck_json(&d.document.deck), "extended": extended })
+        }).collect::<Vec<_>>(),
+    })
+}
+
+/// `webs`: `WebCodec.isWeb`, `read`, `write` and `share`.
+pub fn webs(input: &Value) -> Value {
+    match text(input, "op") {
+        "read" => {
+            let text = text(input, "text");
+            let read = web_codec::read(text);
+            let written = read.as_ref().map(|r| match web_codec::write(r) {
+                Ok(text) => json!({ "ok": text }),
+                Err(_) => json!({ "throws": "JsonEncodingException" }),
+            });
+            json!({ "isWeb": web_codec::is_web(text), "read": read.as_ref().map(web_json), "written": written })
+        }
+        "write" => {
+            let web = field(input, "web");
+            let decks = field(web, "decks")
+                .as_array()
+                .expect("decks")
+                .iter()
+                .map(|d| {
+                    let extended = field(field(d, "extended"), "ok").as_str().map(|text| match json::parse(text) {
+                        Ok(json::Element::Object(object)) => object,
+                        _ => panic!("an extended payload is an object"),
+                    });
+                    WebFileDeck {
+                        id: text(d, "id").to_string(),
+                        name: text(d, "name").to_string(),
+                        document: YdkDocument { deck: deck_of(field(d, "deck")), created_by: None, extended },
+                        mine: field(d, "mine").as_bool().expect("mine"),
+                        share: field(d, "share").as_i64().map(|n| i32::try_from(n).expect("a share")),
+                    }
+                })
+                .collect();
+            let file = WebFile { name: text(web, "name").to_string(), notes: text(web, "notes").to_string(), decks };
+            json!({ "written": web_codec::write(&file).expect("the lane's webs write") })
+        }
+        "share" => json!({ "share": web_codec::share(Some(text(input, "raw"))) }),
         other => panic!("no op {other:?}"),
     }
 }

@@ -200,6 +200,8 @@ struct Reader<'a> {
     depth: usize,
     /// Every entry of an object as it came, a key given twice twice: what kotlinx's typed reader sees.
     stream: bool,
+    /// Keys quoted, as kotlinx's reader wants them when it is not lenient; values may still be words.
+    quoted_keys: bool,
 }
 
 impl Reader<'_> {
@@ -361,7 +363,10 @@ impl Reader<'_> {
             return Ok(Element::Object(object));
         }
         loop {
-            let (key, _) = self.text()?;
+            let (key, quoted) = self.text()?;
+            if self.quoted_keys && !quoted {
+                return Err(self.fail("a key that is not quoted"));
+            }
             self.expect(':', "expected ':' after a key")?;
             let value = self.value()?;
             if self.stream {
@@ -417,18 +422,23 @@ impl Reader<'_> {
 
 /// `Json { isLenient = true }.parseToJsonElement(text)`.
 pub fn parse(text: &str) -> Result<Element, DecodingError> {
-    read(text, false)
+    read(text, false, false)
 }
 
 /// The text as kotlinx's typed reader meets it: [`parse`]'s tree, but every object keeps each entry in the order it
 /// came, a key given twice twice, so a decoder can read each in turn as kotlinx does (the last one stands, and a bad
 /// first one still fails). [`Object::get`] answers the first of them; read such an object through [`Object::entries`].
 pub fn parse_stream(text: &str) -> Result<Element, DecodingError> {
-    read(text, true)
+    read(text, true, false)
 }
 
-fn read(text: &str, stream: bool) -> Result<Element, DecodingError> {
-    let mut reader = Reader { text, at: 0, depth: 0, stream };
+/// `Json { }.parseToJsonElement(text)`, not lenient: [`parse`], but a key must be quoted.
+pub fn parse_strict(text: &str) -> Result<Element, DecodingError> {
+    read(text, false, true)
+}
+
+fn read(text: &str, stream: bool, quoted_keys: bool) -> Result<Element, DecodingError> {
+    let mut reader = Reader { text, at: 0, depth: 0, stream, quoted_keys };
     let value = reader.value()?;
     reader.skip_space();
     if reader.at != text.len() {

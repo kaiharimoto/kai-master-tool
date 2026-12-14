@@ -41,9 +41,67 @@ const GROUPS: &str = "crates/neue-core/src/deck/deck_groups_codec.rs";
 const DECK_GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
 const IDENTITY: &str = "crates/neue-core/src/model/card_identity.rs";
 const LEGALITY: &str = "crates/neue-core/src/deck/legality.rs";
+const WEB: &str = "crates/neue-core/src/web/web_codec.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: webs of decks.
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "    for line in kotlin::lines(text.strip_prefix('\\u{feff}').unwrap_or(text)) {",
+        to: "    for line in kotlin::split(text.strip_prefix('\\u{feff}').unwrap_or(text), '\\n') {",
+        what: "a web split at line feeds only, so a file with carriage returns is one line",
+    },
+    Mutant {
+        lane: "webs",
+        file: JSON,
+        from: "            if self.quoted_keys && !quoted {",
+        to: "            if self.quoted_keys && quoted && !quoted {",
+        what: "a header with unquoted keys read",
+    },
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "    let rounded = percent.round_ties_even();",
+        to: "    let rounded = percent.round();",
+        what: "a share half way rounded up, not to even",
+    },
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "    kotlin::trim_start(text.strip_prefix('\\u{feff}').unwrap_or(text)).starts_with(MAGIC)",
+        to: "    text.strip_prefix('\\u{feff}').unwrap_or(text).trim_start().starts_with(MAGIC)",
+        what: "the space before #ydkw trimmed by Rust's rules",
+    },
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "one_line(&deck.id).replace(' ', \"-\")",
+        to: "one_line(&deck.id)",
+        what: "a deck id with a space written as it is",
+    },
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "let placed = head.decks.iter().rev().find(|d| d.id == id);",
+        to: "let placed = head.decks.iter().find(|d| d.id == id);",
+        what: "the first of two header entries for an id taken",
+    },
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "        if blocks.is_empty()\n            && let Some(rest) = line.strip_prefix(WEB)",
+        to: "        if let Some(rest) = line.strip_prefix(WEB)",
+        what: "a #web line inside a deck read as the header",
+    },
+    Mutant {
+        lane: "webs",
+        file: WEB,
+        from: "    let place = |id: &str| head.decks.iter().position(|d| d.id == id).unwrap_or(usize::MAX);",
+        to: "    let place = |id: &str| head.decks.iter().position(|d| d.id == id).unwrap_or(0);",
+        what: "a deck the header does not list put first",
+    },
     // R1: one card whatever its printing, and where and when it is legal.
     Mutant {
         lane: "card-identity",
