@@ -12,6 +12,12 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.siding.DeckSiding
+import com.kaiharimoto.mastertool.core.siding.SidePlan
+import com.kaiharimoto.mastertool.core.siding.SidingCodec
+import com.kaiharimoto.mastertool.core.siding.SidingMarks
+import com.kaiharimoto.mastertool.core.siding.SidingMath
+import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.deck.Legality
 import com.kaiharimoto.mastertool.core.remote.CardDto
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
@@ -48,7 +54,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -767,6 +773,85 @@ internal object ParityLanes {
             }
             shares.forEachIndexed { i, raw ->
                 add(ParityCase("share ${i + 1}", buildJsonObject { put("op", "share"); put("raw", raw) }, buildJsonObject { put("share", WebCodec.share(raw)?.let { JsonPrimitive(it) } ?: JsonNull) }))
+            }
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Siding (core/siding/DeckSiding.kt): the plans under a .ydkx payload's `siding` key, the legacy tool's patterns
+    // read, and the arithmetic of a plan against a deck.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private val sidingPayloads = listOf(
+        "{}",
+        "{\"notes\":\"n\"}",
+        "{\"siding\":{\"matchups\":[{\"id\":\"m1\",\"name\":\"Snakes\",\"deck\":\"w1\",\"note\":\"why\",\"first\":{\"out\":[1,1,2],\"in\":[9],\"note\":\"go first\",\"outCopies\":{\"1\":[2,0]}},\"second\":{\"out\":[],\"in\":[]},\"covers\":[5,6,7,8]}]}}",
+        "{\"a\":1,\"siding\":{\"matchups\":[{\"id\":\"m1\",\"name\":\"Snakes\",\"deck\":\"w1\",\"note\":\"why\",\"first\":{\"out\":[1,1,2],\"in\":[9],\"note\":\"go first\",\"outCopies\":{\"1\":[2,0]}},\"second\":{\"out\":[],\"in\":[]},\"covers\":[5,6,7,8]},{\"id\":\"m2\",\"name\":\"Other\",\"second\":{\"out\":[3],\"in\":[4,4]}}]},\"b\":2}",
+        "{\"siding\":{\"matchups\":[]}}",
+        "{\"siding\":{\"matchups\":\"x\"}}",
+        "{\"siding\":[]}",
+        "{\"siding\":null,\"sidingPatterns\":{\"Deck A\":{\"out\":[1,\"2\",\" 3 \",-4,0,\"x\",null,1.5],\"in\":[\"9\"]}}}",
+        "{\"siding\":{\"matchups\":[{\"name\":\"no id\"},\"not an object\",{\"id\":5,\"name\":7,\"deck\":null,\"note\":3},{\"id\":\"dup\",\"name\":\"First\"},{\"id\":\"dup\",\"name\":\"Second\"},{}]}}",
+        "{\"siding\":{\"matchups\":[{\"id\":\"c\",\"first\":{\"out\":[\"1e1\",\" 5\",\"\u0663\",\"+7\",\"07\",-2],\"in\":[]},\"covers\":[1,1,2,2,3,3,4]}]}}",
+        "{\"siding\":{\"matchups\":[{\"id\":\"p\",\"first\":{\"out\":[1],\"in\":[],\"outCopies\":{\"1\":[0,0,-1,\"2\",1.5,null],\"0\":[1],\"-3\":[1],\"x\":[1],\"2\":[],\"01\":[3],\"1\":[4]},\"inCopies\":{\"9\":\"x\"}}}]}}",
+        "{\"sidingPatterns\":{\"Deck A\":{\"deckName\":\"Named\",\"goingFirst\":{\"out\":[1],\"in\":[2]},\"goingSecond\":{\"out\":[3],\"in\":[4]}},\"Deck B\":{\"ydkDeckName\":\"From ydk\",\"out\":[5],\"in\":[6]},\"Deck C\":\"x\",\"Deck D\":{\"deckName\":\"  \",\"ydkDeckName\":\"\"},\"Deck E\":{\"goingFirst\":null}}}",
+        "{\"sidingPatterns\":{\"K\":{\"deckName\":5,\"ydkDeckName\":6}}}",
+        "{\"siding\":\"x\",\"sidingPatterns\":{\"L\":{\"out\":[1]}}}",
+        "{\"siding\":{\"matchups\":[{\"id\":\"n\",\"note\":\"  \",\"first\":{\"note\":\"  \",\"out\":[1]},\"second\":{\"note\":\"x\"}}]}}",
+        "{\"siding\":{\"matchups\":[{\"id\":\"w\",\"deck\":\"w2\"},{\"id\":\"v\",\"deck\":\"gone\"},{\"id\":\"u\"}]},\"other\":{\"n\":1e2}}",
+    )
+
+    private fun planJson(p: SidePlan) = buildJsonObject {
+        put("out", buildJsonArray { p.out.forEach { add(it.value) } }); put("in", buildJsonArray { p.into.forEach { add(it.value) } }); put("note", p.note)
+        put("outCopies", buildJsonArray { p.outCopies.forEach { (c, picks) -> add(buildJsonArray { add(c.value); add(buildJsonArray { picks.forEach { add(it) } }) }) } })
+        put("inCopies", buildJsonArray { p.inCopies.forEach { (c, picks) -> add(buildJsonArray { add(c.value); add(buildJsonArray { picks.forEach { add(it) } }) }) } })
+        put("balance", p.balance); put("isEmpty", p.isEmpty); put("sided", p.sided)
+    }
+
+    private fun sidingJson(siding: DeckSiding) = buildJsonArray {
+        siding.matchups.forEach { m ->
+            add(buildJsonObject {
+                put("id", m.id); put("name", m.name); put("deck", m.deckId?.let { JsonPrimitive(it) } ?: JsonNull); put("note", m.note)
+                put("first", planJson(m.first)); put("second", planJson(m.second)); put("covers", buildJsonArray { m.covers.forEach { add(it.value) } })
+                put("marks", "${m.mark(Turn.FIRST)}${m.mark(Turn.SECOND)}")
+            })
+        }
+    }
+
+    private fun payloadText(extended: JsonObject?) = ParityJson.outcome { extended?.let { JsonPrimitive(lenient.encodeToString(JsonElement.serializer(), it)) } ?: JsonNull }
+
+    private val sideDeck = Deck(main = listOf(1, 1, 1, 2, 3, 5, 41).map(::CardId), extra = listOf(40, 41, 1).map(::CardId), side = listOf(9, 9, 4, 40, 7).map(::CardId))
+    private val sidePlans = listOf(
+        SidePlan(), SidePlan(out = listOf(1, 1, 2).map(::CardId), into = listOf(9).map(::CardId)), SidePlan(out = listOf(1, 1, 1, 1, 1).map(::CardId), into = listOf(9, 9, 9, 7).map(::CardId)),
+        SidePlan(out = listOf(40, 2).map(::CardId), into = listOf(40, 4).map(::CardId)), SidePlan(out = listOf(41, 1).map(::CardId)), SidePlan(out = listOf(99).map(::CardId), into = listOf(98).map(::CardId), note = "stale"),
+        SidePlan(out = listOf(1, 1).map(::CardId), into = listOf(9, 9).map(::CardId), outCopies = mapOf(CardId(1) to listOf(2, 7, 2)), inCopies = mapOf(CardId(9) to listOf(1))),
+    )
+
+    private fun siding(): ParityLane = ParityLane(
+        "siding", "com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks",
+        buildList {
+            sidingPayloads.forEachIndexed { i, text ->
+                val extended = lenient.parseToJsonElement(text) as JsonObject
+                val read = SidingCodec.read(extended)
+                add(ParityCase("payload ${i + 1}", buildJsonObject { put("op", "payload"); put("text", text) }, buildJsonObject {
+                    put("read", sidingJson(read))
+                    put("rewritten", payloadText(SidingCodec.write(extended, read)))
+                    put("cleared", payloadText(SidingCodec.write(extended, DeckSiding.EMPTY)))
+                    put("remapped", payloadText(SidingCodec.remap(extended, mapOf("w1" to "n1", "w2" to "n2"))))
+                }))
+            }
+            val isExtra: (CardId) -> Boolean = { it.value >= 40 }
+            sidePlans.forEachIndexed { i, plan ->
+                add(ParityCase("plan ${i + 1}", buildJsonObject { put("op", "plan"); put("deck", deckJson(sideDeck)); put("plan", planJson(plan)) }, buildJsonObject {
+                    put("postSide", deckJson(SidingMath.postSide(sideDeck, plan, isExtra)))
+                    put("stale", buildJsonArray { SidingMath.stale(sideDeck, plan).forEach { (c, n) -> add(buildJsonArray { add(c.value); add(n) }) } })
+                    put("balance", SidingMath.balanceWords(plan))
+                    put("counted", buildJsonArray { SidingMath.counted(plan.out + plan.into).forEach { (c, n) -> add(buildJsonArray { add(c.value); add(n) }) } })
+                    put("outMarks", buildJsonArray { SidingMarks.of(sideDeck.main + sideDeck.extra, plan.out, plan.outCopies).forEach { add(it) } })
+                    put("inMarks", buildJsonArray { SidingMarks.of(sideDeck.side, plan.into, plan.inCopies).forEach { add(it) } })
+                    put("canOut", buildJsonArray { listOf(1, 2, 40, 99).forEach { add(SidingMath.canOut(sideDeck, plan, CardId(it))) } })
+                    put("canIn", buildJsonArray { listOf(9, 4, 40, 98).forEach { add(SidingMath.canIn(sideDeck, plan, CardId(it))) } })
+                }))
             }
         },
     )

@@ -42,9 +42,67 @@ const DECK_GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
 const IDENTITY: &str = "crates/neue-core/src/model/card_identity.rs";
 const LEGALITY: &str = "crates/neue-core/src/deck/legality.rs";
 const WEB: &str = "crates/neue-core/src/web/web_codec.rs";
+const SIDING: &str = "crates/neue-core/src/siding/deck_siding.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
+    // R1: siding plans.
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "let n = e.int_or_null().or_else(|| kotlin::to_int_or_null(kotlin::trim(content)))?;",
+        to: "let n = e.int_or_null()?;",
+        what: "a passcode in another script's digits or with a plus sign dropped",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "if !covers.contains(&card) && covers.len() < COVERS {",
+        to: "if !covers.contains(&card) {",
+        what: "every cover kept, not three",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "            .or_else(|| string(obj, \"ydkDeckName\"))",
+        to: "            .or_else(|| string(obj, \"ydkDeckName\").filter(|n| !kotlin::is_blank(n)))",
+        what: "a blank legacy ydk name passed over for the key",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "        if matchups.iter().any(|m| m.id == id) {\n            continue;\n        }",
+        to: "",
+        what: "two matchups with one id both kept",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "    if extended.and_then(|e| e.get(KEY)).and_then(Element::as_object).is_none() {\n        return extended.cloned();\n    }",
+        to: "",
+        what: "a payload with no siding object rewritten by a remap",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "if is_extra(*card) { (&mut extra, &mut main) } else",
+        to: "if is_extra(*card) { (&mut main, &mut extra) } else",
+        what: "an Extra Deck card sided out of the Main Deck first",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "        for pick in picked.iter().filter(|(c, _)| *c == card).flat_map(|(_, p)| p) {",
+        to: "        for pick in picked.iter().filter(|(c, _)| *c == card && false).flat_map(|(_, p)| p) {",
+        what: "the copies picked ignored",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "    if !kotlin::is_blank(&p.note) {\n        o.put(\"note\", Element::string(&p.note));",
+        to: "    if !p.note.is_empty() {\n        o.put(\"note\", Element::string(&p.note));",
+        what: "a plan's note of spaces written",
+    },
     // R1: webs of decks.
     Mutant {
         lane: "webs",

@@ -29,6 +29,7 @@ pub mod json;
 pub mod kotlin;
 pub mod model;
 pub mod remote;
+pub mod siding;
 pub mod sync;
 pub mod update;
 pub mod web;

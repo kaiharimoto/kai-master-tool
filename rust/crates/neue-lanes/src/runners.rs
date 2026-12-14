@@ -16,6 +16,7 @@ use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::remote::card_dto::{self, DecodeError};
+use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan, Turn};
 use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
@@ -438,6 +439,101 @@ pub fn webs(input: &Value) -> Value {
             json!({ "written": web_codec::write(&file).expect("the lane's webs write") })
         }
         "share" => json!({ "share": web_codec::share(Some(text(input, "raw"))) }),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+fn picks_json(copies: &[(CardId, Vec<i32>)]) -> Value {
+    copies.iter().map(|(c, picks)| json!([c.0, picks])).collect()
+}
+
+fn picks_of(value: &Value) -> Vec<(CardId, Vec<i32>)> {
+    value
+        .as_array()
+        .expect("picks")
+        .iter()
+        .map(|pair| {
+            let card = CardId(i32::try_from(pair[0].as_i64().expect("a card")).expect("an Int"));
+            let picks = pair[1]
+                .as_array()
+                .expect("copies")
+                .iter()
+                .map(|n| i32::try_from(n.as_i64().expect("a copy")).expect("an Int"))
+                .collect();
+            (card, picks)
+        })
+        .collect()
+}
+
+fn plan_json(p: &SidePlan) -> Value {
+    let raw = |ids: &[CardId]| ids.iter().map(|id| id.0).collect::<Vec<_>>();
+    json!({
+        "out": raw(&p.out), "in": raw(&p.into), "note": p.note, "outCopies": picks_json(&p.out_copies),
+        "inCopies": picks_json(&p.in_copies), "balance": p.balance(), "isEmpty": p.is_empty(), "sided": p.sided(),
+    })
+}
+
+fn siding_json(siding: &DeckSiding) -> Value {
+    siding
+        .matchups
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id, "name": m.name, "deck": m.deck_id, "note": m.note, "first": plan_json(&m.first),
+                "second": plan_json(&m.second), "covers": m.covers.iter().map(|c| c.0).collect::<Vec<_>>(),
+                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)),
+            })
+        })
+        .collect()
+}
+
+fn payload_text(extended: Option<json::Object>) -> Value {
+    match extended {
+        None => json!({ "ok": null }),
+        Some(object) => match json::write(&json::Element::Object(object)) {
+            Ok(text) => json!({ "ok": text }),
+            Err(_) => json!({ "throws": "JsonEncodingException" }),
+        },
+    }
+}
+
+/// `siding`: `SidingCodec`, `SidingMath` and `SidingMarks`.
+pub fn siding(input: &Value) -> Value {
+    match text(input, "op") {
+        "payload" => {
+            let Ok(json::Element::Object(extended)) = json::parse(text(input, "text")) else { panic!("an object") };
+            let read = deck_siding::read(Some(&extended));
+            json!({
+                "read": siding_json(&read),
+                "rewritten": payload_text(deck_siding::write(Some(&extended), &read)),
+                "cleared": payload_text(deck_siding::write(Some(&extended), &DeckSiding::default())),
+                "remapped": payload_text(deck_siding::remap(Some(&extended), &[("w1", "n1"), ("w2", "n2")])),
+            })
+        }
+        "plan" => {
+            let deck = deck_of(field(input, "deck"));
+            let p = field(input, "plan");
+            let plan = SidePlan {
+                out: ids_of(field(p, "out")),
+                into: ids_of(field(p, "in")),
+                note: text(p, "note").to_string(),
+                out_copies: picks_of(field(p, "outCopies")),
+                in_copies: picks_of(field(p, "inCopies")),
+            };
+            let pairs = |list: Vec<(CardId, usize)>| list.into_iter().map(|(c, n)| json!([c.0, n])).collect::<Vec<_>>();
+            let all: Vec<CardId> = plan.out.iter().chain(&plan.into).copied().collect();
+            let whole: Vec<CardId> = deck.main.iter().chain(&deck.extra).copied().collect();
+            json!({
+                "postSide": deck_json(&deck_siding::post_side(&deck, &plan, |c| c.0 >= 40)),
+                "stale": pairs(deck_siding::stale(&deck, &plan)),
+                "balance": deck_siding::balance_words(&plan),
+                "counted": pairs(deck_siding::counted(&all)),
+                "outMarks": deck_siding::marks(&whole, &plan.out, &plan.out_copies),
+                "inMarks": deck_siding::marks(&deck.side, &plan.into, &plan.in_copies),
+                "canOut": ([1, 2, 40, 99].map(|c| deck_siding::can_out(&deck, &plan, CardId(c)))),
+                "canIn": ([9, 4, 40, 98].map(|c| deck_siding::can_in(&deck, &plan, CardId(c)))),
+            })
+        }
         other => panic!("no op {other:?}"),
     }
 }
