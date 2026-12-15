@@ -42,6 +42,49 @@ impl PageRaster {
     }
 }
 
+/// R3's bound on one element of a page, within its own bounds: at most this share of its ink more than 64 levels off.
+/// Set on 15 December 2026 from the kit's page, whose worst elements are its two titles (6.4 % in Dark), so that one
+/// control drawn in another state (a tone or a weight flipped, which a whole page's share can hide) is noticed.
+pub const ELEMENT_OVER_64: f64 = 0.10;
+
+/// R3's bound on one element's mean difference over its ink, in levels: 14.7 at worst on the kit's page.
+pub const ELEMENT_MEAN: f64 = 20.0;
+
+impl PageRaster {
+    /// Whether one element is within its bound ([`ELEMENT_OVER_64`], [`ELEMENT_MEAN`]).
+    pub fn element_within_bound(&self) -> bool {
+        self.share_over64() <= ELEMENT_OVER_64 && self.mean() <= ELEMENT_MEAN
+    }
+}
+
+/// `candidate` against `reference` within `[left, top, right, bottom)` alone.
+pub fn compare_within(reference: &Picture, candidate: &Picture, bounds: [u32; 4]) -> Result<PageRaster, String> {
+    if (reference.width(), reference.height()) != (candidate.width(), candidate.height()) {
+        return Err("the pictures are not the same size".to_string());
+    }
+    let [left, top, right, bottom] = bounds;
+    if right > reference.width() || bottom > reference.height() || left > right || top > bottom {
+        return Err(format!("{bounds:?} is not inside the page"));
+    }
+    let paper = reference.rgb(0, 0);
+    let mut raster = PageRaster::default();
+    for y in top..bottom {
+        for x in left..right {
+            let (a, b) = (reference.rgb(x, y), candidate.rgb(x, y));
+            if a == paper && b == paper {
+                continue;
+            }
+            raster.ink += 1;
+            let d = distance(a, b);
+            raster.differ += u64::from(d > 0);
+            raster.over64 += u64::from(d > 64);
+            raster.sum += u64::from(d);
+            raster.max = raster.max.max(d);
+        }
+    }
+    Ok(raster)
+}
+
 /// `candidate` against `reference`, the page's colour read from the reference's top-left pixel.
 pub fn compare(reference: &Picture, candidate: &Picture) -> Result<PageRaster, String> {
     if (reference.width(), reference.height()) != (candidate.width(), candidate.height()) {

@@ -803,6 +803,7 @@ dependencies = [
 name = "neue-kit"
 version = "0.0.0"
 dependencies = [
+ "neue-specimen",
  "serde",
  "serde_json",
  "sha2",

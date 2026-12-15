@@ -53,7 +53,7 @@ const NAMED: &[(&str, &[&str])] = &[
     ("src/tokens.rs", &["no colour but the tokens"]),
     ("src/fonts.rs", &["one family"]),
     // The one fill: the paper's colour behind what stands over the page (`Grounds.kt`'s `holdOver`), a filled box.
-    ("src/grounds.rs", &["no boxes or lines"]),
+    ("src/grounds.rs", &["no boxes or lines", "no fills but the grounds"]),
     ("src/text.rs", &["one family", "two weights", "three sizes"]),
 ];
 
@@ -77,15 +77,17 @@ fn shipped(text: &str) -> String {
 
 #[test]
 fn the_kit_keeps_neue_ui_s_law() {
+    // The kit's sources and the app's: the app draws nothing of its own, only what the kit draws.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
+    sources(&root.join("../neue-app/src"), &mut files);
     files.sort();
     assert!(files.len() >= 4, "the kit's sources were not found: {files:?}");
     let mut broken = Vec::new();
     let mut used: Vec<(&str, &str)> = Vec::new();
     for file in &files {
-        let relative = file.strip_prefix(&root).expect("inside the crate").to_string_lossy().replace('\\', "/");
+        let relative = file.strip_prefix(&root).unwrap_or(file).to_string_lossy().replace('\\', "/");
         let code = shipped(&fs::read_to_string(file).expect("a source"));
         let allowed = NAMED.iter().find(|(name, _)| *name == relative).map_or(&[][..], |(_, laws)| *laws);
         for law in LAWS {

@@ -5,6 +5,11 @@ use skia_safe::{Canvas, Color, Paint};
 
 use crate::layout::Rect;
 
+/// The page's own ground: the whole frame in `colour`, before anything is drawn on it.
+pub fn page(canvas: &Canvas, colour: Color) {
+    canvas.clear(colour);
+}
+
 /// `colour` behind `bounds`.
 pub fn ground(canvas: &Canvas, bounds: Rect, colour: Color) {
     let mut paint = Paint::default();

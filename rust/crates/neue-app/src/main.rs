@@ -45,7 +45,7 @@ impl App {
         let info =
             ImageInfo::new((size.width as i32, size.height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
         let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
-        canvas.canvas().clear(kit.colors.paper);
+        neue_kit::grounds::page(canvas.canvas(), kit.colors.paper);
         placed.paint(canvas.canvas());
         let Ok(mut buffer) = shown.surface.buffer_mut() else { return };
         if let Some(pixels) = canvas.peek_pixels()

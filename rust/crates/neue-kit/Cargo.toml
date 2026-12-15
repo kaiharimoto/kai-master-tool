@@ -16,6 +16,8 @@ serde_json = { workspace = true }
 skia-safe = { workspace = true }
 
 [dev-dependencies]
+# The page's pixels are judged by the specimen's comparison in the kit's own tests.
+neue-specimen = { workspace = true }
 sha2 = { workspace = true }
 
 [lints]

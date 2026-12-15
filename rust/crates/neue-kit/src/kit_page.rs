@@ -33,9 +33,30 @@ fn pane(kit: &Kit) -> Node {
     Node::space().with(Modifier::Width(kit.px(tokens().grid.pane as f32)))
 }
 
-/// The whole page, read top to bottom as `KitStudio.kt`'s is.
-#[allow(clippy::too_many_lines)]
+/// What the page's controls show. The studio's is the default; another is how a test draws a control in a state the
+/// studio's page does not show, to prove the comparison notices it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageState {
+    /// The play chosen in the first row of choices: 0 is TCG.
+    pub play: usize,
+    /// Whether the Groups toggle is on.
+    pub groups: bool,
+}
+
+impl Default for PageState {
+    fn default() -> Self {
+        PageState { play: 0, groups: true }
+    }
+}
+
+/// The whole page as the studio draws it.
 pub fn page(kit: &Kit) -> Node {
+    page_with(kit, PageState::default())
+}
+
+/// The whole page with its controls in `state`, read top to bottom as `KitStudio.kt`'s is.
+#[allow(clippy::too_many_lines)]
+pub fn page_with(kit: &Kit, state: PageState) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let action = |label: &str, style: ActionStyle, name: &str| kit.action(label, style).named(format!("action {name}"));
@@ -97,7 +118,7 @@ pub fn page(kit: &Kit) -> Node {
                 kit,
                 "Choice.row",
                 vec![
-                    kit.choice_row(0, &["TCG", "OCG", "Genesys"]).named("choice play"),
+                    kit.choice_row(state.play, &["TCG", "OCG", "Genesys"]).named("choice play"),
                     pane(kit),
                     kit.choice_row(1, &["As is", "Fitted", "Separate"]).named("choice arrangement"),
                 ],
@@ -109,7 +130,7 @@ pub fn page(kit: &Kit) -> Node {
                 vec![
                     kit.toggle(true, "Auto save", false).named("toggle auto save"),
                     pane(kit),
-                    kit.toggle(true, "Groups", true).named("toggle groups"),
+                    kit.toggle(state.groups, "Groups", true).named("toggle groups"),
                     kit.toggle(false, "Side", true).named("toggle side"),
                 ],
             ),
