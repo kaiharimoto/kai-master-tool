@@ -1,17 +1,19 @@
 //! A card's face as `NeueCard` draws it (`table/.../cards/NeueCard.kt`): the faint ink behind it, its picture decoded as
 //! Coil decodes the small render for the box and drawn `ContentScale.Fit` with Compose's default filter, the copy count
 //! a paper block with an ink edge in the bottom corner, and the whole face at a third of its strength when every copy is
-//! in the deck. The face is content, not chrome: Neue UI's law names this file for the boxes it draws.
+//! in the deck. A picture still arriving is the faint ink alone; one that failed is the card's name in a paper block
+//! (`NeueCard.kt:358-367`). The face is content, not chrome: Neue UI's law names this file for the boxes it draws.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use neue_core::model::card::Card;
 use neue_core::model::deck::DeckSection;
-use neue_kit::kit::Kit;
+use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
+use skia_safe::textlayout::TextAlign;
 use skia_safe::{
     AlphaType, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, SamplingOptions, surfaces,
 };
@@ -32,6 +34,19 @@ const SELECTED_OUT: f32 = 4.0;
 /// The room round a corner mark and either side of its words (`padding(3.dp)`).
 const MARK_INSET: f32 = 3.0;
 
+/// A picture that failed: the name's block this far in from the card's edge (`padding(6.dp)`), the name this far in from
+/// the block's across and down (`padding(horizontal = 4.dp, vertical = 2.dp)`), on at most this many lines.
+const FAILED_INSET: f32 = 6.0;
+const FAILED_ACROSS: f32 = 4.0;
+const FAILED_DOWN: f32 = 2.0;
+const FAILED_LINES: usize = 4;
+
+/// The most pictures kept decoded beside those drawn now; the ones drawn longest ago go first, and are read again from
+/// the preview's own cache when they are drawn again. Coil's memory cache is a quarter of the JVM's heap
+/// (`ImageLoading.kt:29-33`); YGOPRODeck's small render is 268 × 391, about 420 KB decoded, so this is about 170 MB,
+/// a few pools' screens and a whole deck over.
+pub const KEPT: usize = 400;
+
 /// Where a face is drawn, as Compose keeps a box's state from one frame to the next: a pool cell by its card (the grid's
 /// key), a deck cell by its section, its card and which copy of it it is (`key(id, copy)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,13 +59,39 @@ pub enum Slot {
     Inspector,
 }
 
-/// The card pictures, by passcode: each as its file decodes, each decode Coil would hand a box, kept once made, and how
-/// wide each box has been drawn (`reach`, which only rises: a box drawn smaller keeps its sharper decode).
+/// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
+/// memory cache, which keeps the last decode made of each picture by its address alone (`MemoryCacheService.newCacheKey`
+/// puts no size in a key without transformations) and hands it to a later request it is good enough for; and each box,
+/// how wide it has been drawn (`reach`, which only rises: a box drawn smaller keeps its sharper decode) and the decode it
+/// shows. Beside them, the cards whose picture failed, and the cards drawn since [`Faces::settle`] last asked, for a
+/// window that fetches pictures to know which are on screen.
 #[derive(Default)]
 pub struct Faces {
     originals: HashMap<i32, Image>,
-    decodes: RefCell<HashMap<(i32, i32), Image>>,
-    reach: RefCell<Vec<(Slot, i32)>>,
+    /// Coil's memory cache: by passcode, the last decode, whether it was scaled down from its file, and the frame it was
+    /// made in.
+    decodes: RefCell<HashMap<i32, (Image, bool, u64)>>,
+    /// Each box drawn: its reach, and the decode it shows.
+    reach: RefCell<Vec<(Slot, i32, Option<Shows>)>>,
+    /// Which frame is being drawn ([`Faces::frame`]): requests made in one frame all miss the cache together, as the
+    /// requests a composition starts at once do.
+    frame: Cell<u64>,
+    failed: HashSet<i32>,
+    drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
+    /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
+    seen: HashMap<i32, u64>,
+    settled: u64,
+}
+
+/// The decode a box shows: the passcode and the width it was asked for, and the bitmap.
+type Shows = (i32, i32, Image);
+
+/// A picture's file, PNG or JPEG, decoded to pixels: on any thread, so a window decodes off its own.
+pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
+    let image = Image::from_encoded(Data::new_copy(encoded))
+        .ok_or_else(|| format!("the picture of {passcode} does not decode"))?;
+    // Decoded now, once, rather than at every draw of a lazy picture.
+    image.make_raster_image(None, None).ok_or_else(|| format!("the picture of {passcode} has no pixels"))
 }
 
 impl Faces {
@@ -61,13 +102,26 @@ impl Faces {
 
     /// The picture for `passcode`, from its file's bytes (PNG or JPEG).
     pub fn add(&mut self, passcode: i32, encoded: &[u8]) -> Result<(), String> {
-        let image = Image::from_encoded(Data::new_copy(encoded))
-            .ok_or_else(|| format!("the picture of {passcode} does not decode"))?;
-        // Decoded now, once, rather than at every draw of a lazy picture.
-        let image =
-            image.make_raster_image(None, None).ok_or_else(|| format!("the picture of {passcode} has no pixels"))?;
-        self.originals.insert(passcode, image);
+        let image = decode(passcode, encoded)?;
+        self.put(passcode, image);
         Ok(())
+    }
+
+    /// The picture for `passcode`, decoded ([`decode`]).
+    pub fn put(&mut self, passcode: i32, image: Image) {
+        self.failed.remove(&passcode);
+        self.decodes.get_mut().remove(&passcode);
+        Self::forget_shown(self.reach.get_mut(), |p| p == passcode);
+        self.seen.insert(passcode, self.settled);
+        self.originals.insert(passcode, image);
+    }
+
+    /// The picture for `passcode` failed (`AsyncImagePainter.State.Error`): its face is its name, until it is drawn
+    /// again after it was not.
+    pub fn fail(&mut self, passcode: i32) {
+        if !self.originals.contains_key(&passcode) {
+            self.failed.insert(passcode);
+        }
     }
 
     /// Whether there is a picture for `passcode`.
@@ -75,46 +129,129 @@ impl Faces {
         self.originals.contains_key(&passcode)
     }
 
-    /// The bitmap Coil hands a card drawn `drawn` pixels wide in `slot`: the small render asked for at `DecodeSize`'s
-    /// width for the widest the slot has been drawn and the card's height, scaled down by Skia's nearest pixel when it is
-    /// larger than that, as `makeFromImage` does.
+    /// A new frame drawn: what the frames before made is in Coil's memory cache now.
+    pub fn frame(&self) {
+        self.frame.set(self.frame.get() + 1);
+    }
+
+    /// The decodes the boxes show of the pictures `gone` names, let go.
+    fn forget_shown(boxes: &mut [(Slot, i32, Option<Shows>)], gone: impl Fn(i32) -> bool) {
+        for shown in boxes.iter_mut().map(|b| &mut b.2) {
+            if shown.as_ref().is_some_and(|(p, ..)| gone(*p)) {
+                *shown = None;
+            }
+        }
+    }
+
+    /// Whether the picture for `passcode` failed.
+    pub fn failed(&self, passcode: i32) -> bool {
+        self.failed.contains(&passcode)
+    }
+
+    /// The cards drawn since this was last asked, each once, in the order they were drawn: what is on screen. A failure
+    /// of a card no longer drawn is forgotten, as Compose forgets a box's state with the box, so drawn again it is asked
+    /// for again; and past [`KEPT`] pictures, the ones drawn longest ago are let go.
+    pub fn settle(&mut self) -> Vec<i32> {
+        let (order, on_screen) = std::mem::take(self.drawn.get_mut());
+        self.settled += 1;
+        for passcode in &order {
+            if self.originals.contains_key(passcode) {
+                self.seen.insert(*passcode, self.settled);
+            }
+        }
+        self.failed.retain(|p| on_screen.contains(p));
+        if self.originals.len() > KEPT {
+            let mut old: Vec<(u64, i32)> = self
+                .originals
+                .keys()
+                .filter(|p| !on_screen.contains(p))
+                .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
+                .collect();
+            old.sort_unstable();
+            let gone: HashSet<i32> = old.iter().take(self.originals.len() - KEPT).map(|(_, p)| *p).collect();
+            self.originals.retain(|p, _| !gone.contains(p));
+            self.seen.retain(|p, _| !gone.contains(p));
+            self.decodes.get_mut().retain(|p, _| !gone.contains(p));
+            Self::forget_shown(self.reach.get_mut(), |p| gone.contains(&p));
+        }
+        order
+    }
+
+    /// The bitmap Coil hands a card drawn `drawn` pixels wide in `slot`: the box keeps the decode it shows while it asks
+    /// for the same width (`DecodeSize`'s steps for the widest it has been drawn, held to the small render's width); a
+    /// new width is a new request, which takes Coil's memory cache's decode of the picture when that is good enough
+    /// (`isCacheValueValidForSize`, `Precision.INEXACT`), else decodes the file at that width and the card's height,
+    /// scaled down by Skia's nearest pixel when it is larger, as `makeFromImage` does, and puts it in the cache.
     pub fn decoded(&self, slot: Slot, passcode: i32, drawn: i32) -> Option<Image> {
+        {
+            let mut asked = self.drawn.borrow_mut();
+            if asked.1.insert(passcode) {
+                asked.0.push(passcode);
+            }
+        }
+        // The box's reach grows as it is drawn, picture or not, so a picture that arrives later is decoded for the
+        // widest the box has been (`onSizeChanged`).
+        let mut boxes = self.reach.borrow_mut();
+        let at = boxes.iter().position(|(s, ..)| *s == slot).unwrap_or_else(|| {
+            boxes.push((slot, 0, None));
+            boxes.len() - 1
+        });
+        let reach = decode::width(drawn, boxes[at].1, 0);
+        boxes[at].1 = reach;
         let original = self.originals.get(&passcode)?;
-        let reach = {
-            let mut reaches = self.reach.borrow_mut();
-            let at = reaches.iter().position(|(s, _)| *s == slot).unwrap_or_else(|| {
-                reaches.push((slot, 0));
-                reaches.len() - 1
-            });
-            let reach = decode::width(drawn, reaches[at].1, 0);
-            reaches[at].1 = reach;
-            reach
-        };
         let asked = decode::width(reach, 0, decode::SMALL_WIDTH);
-        if let Some(image) = self.decodes.borrow().get(&(passcode, asked)) {
+        if let Some((p, w, image)) = &boxes[at].2
+            && (*p, *w) == (passcode, asked)
+        {
             return Some(image.clone());
         }
-        let source = (original.width(), original.height());
-        let (width, height) = decode::bitmap(source, (asked, decode::height(asked)));
-        let image = if (width, height) == source {
-            original.clone()
-        } else {
-            let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
-            let mut surface = surfaces::raster(&info, None, None)?;
-            let src = skia_safe::Rect::from_iwh(source.0, source.1);
-            let dst = skia_safe::Rect::from_iwh(width, height);
-            surface.canvas().draw_image_rect_with_sampling_options(
-                original,
-                Some((&src, SrcRectConstraint::Strict)),
-                dst,
-                SamplingOptions::new(FilterMode::Nearest, MipmapMode::None),
-                &Paint::default(),
-            );
-            surface.image_snapshot()
+        let wanted = (asked, decode::height(asked));
+        let cached = self.decodes.borrow().get(&passcode).cloned();
+        let image = match cached {
+            Some((image, sampled, made)) if made < self.frame.get() && good_enough(&image, sampled, wanted) => image,
+            _ => {
+                let source = (original.width(), original.height());
+                let (width, height) = decode::bitmap(source, wanted);
+                let image = if (width, height) == source { original.clone() } else { scaled(original, width, height)? };
+                self.decodes
+                    .borrow_mut()
+                    .insert(passcode, (image.clone(), (width, height) != source, self.frame.get()));
+                image
+            }
         };
-        self.decodes.borrow_mut().insert((passcode, asked), image.clone());
+        boxes[at].2 = Some((passcode, asked, image.clone()));
         Some(image)
     }
+}
+
+/// `original` scaled to `width` × `height` by the nearest pixel, as Coil's desktop decoder samples a picture down.
+fn scaled(original: &Image, width: i32, height: i32) -> Option<Image> {
+    let info = ImageInfo::new((width, height), ColorType::N32, AlphaType::Premul, None);
+    let mut surface = surfaces::raster(&info, None, None)?;
+    let src = skia_safe::Rect::from_iwh(original.width(), original.height());
+    let dst = skia_safe::Rect::from_iwh(width, height);
+    surface.canvas().draw_image_rect_with_sampling_options(
+        original,
+        Some((&src, SrcRectConstraint::Strict)),
+        dst,
+        SamplingOptions::new(FilterMode::Nearest, MipmapMode::None),
+        &Paint::default(),
+    );
+    Some(surface.image_snapshot())
+}
+
+/// Whether Coil hands a request for `wanted` (`Scale.FIT`, `Precision.INEXACT`) the decode `image` it cached, `sampled`
+/// when it was scaled down from its file (`MemoryCacheService.isCacheValueValidForSize`, Coil 3.5): a decode of the
+/// whole file always; else one within a pixel of the size on the side that fits, or one no smaller than asked.
+fn good_enough(image: &Image, sampled: bool, wanted: (i32, i32)) -> bool {
+    if !sampled {
+        return true;
+    }
+    let (width, height) = (image.width(), image.height());
+    let across = f64::from(wanted.0) / f64::from(width);
+    let down = f64::from(wanted.1) / f64::from(height);
+    let off = if across < down { (wanted.0 - width).abs() } else { (wanted.1 - height).abs() };
+    off <= 1 || across.min(down) <= 1.0
 }
 
 /// What a face shows besides its picture.
@@ -133,26 +270,40 @@ pub struct Shown {
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
 pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
     let picture = faces.decoded(slot, card.id.0, width);
+    let failed = picture.is_none() && faces.failed(card.id.0);
     let ground = kit.colors.ink06;
     let draw = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        // Compose's paint is anti-aliased: the same pixels on the grid, and soft edges where a raised card's layer
+        // scales them off it.
         let mut paint = Paint::default();
+        paint.set_anti_alias(true);
         paint.set_color(ground);
         canvas.draw_rect(skia_rect(bounds), &paint);
         if let Some(picture) = &picture {
             let (x, y, w, h) = decode::fitted((picture.width(), picture.height()), (bounds.width, bounds.height));
             let src = skia_safe::Rect::from_iwh(picture.width(), picture.height());
             let dst = skia_safe::Rect::from_xywh((bounds.x + x) as f32, (bounds.y + y) as f32, w as f32, h as f32);
+            let mut drawn = Paint::default();
+            drawn.set_anti_alias(true);
+            // Inside the card's `clipToBounds()`, which Compose clips anti-aliased too: a raised card's edge is the two
+            // coverages together.
+            canvas.save();
+            canvas.clip_rect(skia_rect(bounds), skia_safe::ClipOp::Intersect, true);
             canvas.draw_image_rect_with_sampling_options(
                 picture,
                 Some((&src, SrcRectConstraint::Strict)),
                 dst,
                 // Compose's default, `FilterQuality.Low`: bilinear, no mipmaps.
                 SamplingOptions::new(FilterMode::Linear, MipmapMode::None),
-                &Paint::default(),
+                &drawn,
             );
+            canvas.restore();
         }
     }));
     let mut marks = Vec::new();
+    if failed {
+        marks.push(unavailable(kit, &card.name));
+    }
     if shown.copies > 0 {
         marks.push(copies(kit, shown.copies));
     }
@@ -180,6 +331,23 @@ pub fn targeted(mut face: Node, name: String) -> Node {
     let at = face.modifiers.iter().position(|m| matches!(m, Modifier::Scale(_))).map_or(0, |i| i + 1);
     face.modifiers.insert(at, Modifier::Named(name));
     face
+}
+
+/// What stands on a card whose picture failed: its name, in Text ink on at most four lines, in a paper block in the
+/// middle of the card (`NeueCard.kt:362-367`).
+fn unavailable(kit: &Kit, name: &str) -> Node {
+    let paper = kit.colors.paper;
+    let block = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(paper);
+        canvas.draw_rect(skia_rect(bounds), &paint);
+    }));
+    let (across, down, inset) = (kit.px(FAILED_ACROSS), kit.px(FAILED_DOWN), kit.px(FAILED_INSET));
+    let words = kit
+        .nu_text(name, Role::Text, kit.colors.ink, Some(FAILED_LINES), TextAlign::Left)
+        .outside(vec![Modifier::Draw(block), Modifier::Padding(across, down, across, down)]);
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![words])
+        .outside(vec![Modifier::FillMaxSize, Modifier::Padding(inset, inset, inset, inset)])
 }
 
 /// The hover's ring: one line of ink a dp wide just inside the card's edge.
@@ -243,4 +411,50 @@ fn copies(kit: &Kit, count: usize) -> Node {
 
 fn skia_rect(r: Rect) -> skia_safe::Rect {
     skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Faces, KEPT, Slot};
+    use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
+
+    fn picture() -> skia_safe::Image {
+        let info = ImageInfo::new((2, 3), ColorType::N32, AlphaType::Premul, None);
+        surfaces::raster(&info, None, None).expect("a surface").image_snapshot()
+    }
+
+    #[test]
+    fn a_failure_lasts_while_its_card_is_drawn_and_a_picture_ends_it() {
+        let mut faces = Faces::new();
+        faces.fail(7);
+        assert!(faces.decoded(Slot::Pool(7), 7, 100).is_none());
+        assert_eq!(faces.settle(), [7]);
+        assert!(faces.failed(7), "drawn this time, still failed");
+        assert!(faces.settle().is_empty());
+        assert!(!faces.failed(7), "not drawn, forgotten: drawn again, it is asked for again");
+        faces.fail(7);
+        faces.put(7, picture());
+        assert!(!faces.failed(7) && faces.has(7));
+        faces.fail(7);
+        assert!(!faces.failed(7), "a card with a picture does not fail");
+    }
+
+    #[test]
+    fn past_the_most_kept_the_pictures_drawn_longest_ago_are_let_go() {
+        let mut faces = Faces::new();
+        let most = i32::try_from(KEPT).expect("a count");
+        for passcode in 0..most {
+            faces.put(passcode, picture());
+            faces.decoded(Slot::Pool(passcode), passcode, 10);
+            faces.settle();
+        }
+        assert!((0..most).all(|p| faces.has(p)), "as many as are kept");
+        // One more: the first is drawn again, so the second is the one drawn longest ago, and goes.
+        faces.decoded(Slot::Pool(0), 0, 10);
+        faces.put(most, picture());
+        faces.settle();
+        assert!(faces.has(0) && faces.has(most));
+        assert!(!faces.has(1), "drawn longest ago");
+        assert!(faces.has(2));
+    }
 }

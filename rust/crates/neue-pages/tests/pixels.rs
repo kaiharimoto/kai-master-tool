@@ -385,25 +385,13 @@ fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
 const GESTURES_NOT_YET: &[(&str, [i32; 4])] = &[("groups-keys", [1560, 134, 1649, 154])];
 
 /// The strips round a card a gesture script's last page draws outside their bound, by script and the strip's bounds:
-/// still in their page, which is within its bound, and left out of the regions held to their own. In each, a card that
-/// an edit moved to another cell (or the raised card beside one) has its picture fitted a pixel wider or narrower in
-/// its box than the Rust page fits it, so one column of the card's edge is picture where ours is its ground. The box,
-/// the element's own bound and every other card agree; a fresh decode history draws the same, so it is not the box's
-/// reach. Not yet known: most likely Coil's memory cache, which hands an `INEXACT` request a decode made for another
-/// box (`NeueCard.decodeRequest`). May only shrink.
-const GESTURES_STRIPS: &[(&str, [i32; 4])] = &[
-    ("deck-remove", [1296, 238, 1301, 412]),
-    ("pool-drag", [760, 222, 765, 378]),
-    ("undo-redo", [1363, 515, 1368, 671]),
-    ("deck-reorder", [395, 737, 480, 757]),
-    ("deck-reorder", [395, 866, 480, 871]),
-    ("deck-reorder", [470, 866, 554, 871]),
-    // The raised card over its group's outline, As is: the outline's band under the lifted card and its frame.
-    ("groups-keys", [728, 420, 840, 425]),
-];
+/// still in their page, which is within its bound, and left out of the regions held to their own. None now: the seven
+/// listed here were a picture fitted a pixel apart, which was Coil's memory cache handing a box the decode another box
+/// made (`Faces::decoded`), and a raised card's edges, which Compose draws and clips anti-aliased. May only shrink.
+const GESTURES_STRIPS: &[(&str, [i32; 4])] = &[];
 
 /// The most entries [`GESTURES_NOT_YET`] and [`GESTURES_STRIPS`] may hold together: lowered as they shrink.
-const GESTURES_MOST: usize = 8;
+const GESTURES_MOST: usize = 1;
 
 #[test]
 fn every_gesture_script_ends_within_the_bound() {

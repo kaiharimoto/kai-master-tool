@@ -585,6 +585,8 @@ impl Frame {
 
 /// The whole page for a window `width` × `height` pixels at the kit's density.
 pub fn page(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, height: i32) -> Node {
+    // A frame: the pictures' requests made in the frames before are in Coil's memory cache now.
+    faces.frame();
     let frame = Frame::of(state, width, height, kit.density);
     let body = body(kit, state, faces, &frame);
     Node::column(0, Bias::START, vec![bar(kit, state, &frame, width), body.weighted(1.0, true)])
