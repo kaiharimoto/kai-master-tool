@@ -923,6 +923,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "neue-pages"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "neue-kit",
+ "neue-specimen",
+ "serde_json",
+ "skia-safe",
+]
+
+[[package]]
 name = "neue-parity"
 version = "0.0.0"
 dependencies = [

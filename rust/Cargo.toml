@@ -22,6 +22,7 @@ neue-core = { path = "crates/neue-core" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
 neue-net = { path = "crates/neue-net" }
+neue-pages = { path = "crates/neue-pages" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
 neue-specimen = { path = "crates/neue-specimen" }

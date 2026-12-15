@@ -95,7 +95,7 @@ const CLIENT_USER: [&str; 1] = ["neue-net"];
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
 
 /// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
-const DRAWING: [&str; 2] = ["neue-app", "neue-kit"];
+const DRAWING: [&str; 3] = ["neue-app", "neue-kit", "neue-pages"];
 
 /// UI toolkits other than the chosen one, and the windowing, drawing and text packages they are built on: refused
 /// anywhere, so a second toolkit cannot come in under the first. A toolkit not named here still brings one of these.

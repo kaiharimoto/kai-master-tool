@@ -1,0 +1,23 @@
+[package]
+name = "neue-pages"
+description = "Neue's pages as pure functions of their state, laid out by the kit: the builder first."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+neue-core = { workspace = true }
+neue-kit = { workspace = true }
+serde_json = { workspace = true }
+# The toolkit (docs/rust/R0.md): the card faces' pictures are decoded and drawn by Skia, as the kit's words are.
+skia-safe = { workspace = true }
+
+[dev-dependencies]
+# The page's pixels are judged by the specimen's comparison in the crate's own tests.
+neue-specimen = { workspace = true }
+
+[lints]
+workspace = true
