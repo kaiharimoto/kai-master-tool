@@ -121,8 +121,9 @@ tools/shoot.sh --page=builder --scene="$PWD/fixtures/ui/builder" --data=<an empt
 
 `groups-fitted`, `groups-as-is` and `groups-separate` are the same scene with the groups out in each arrangement
 (`--groups=true --arrange=fitted|as_is|separate`, each into an empty folder; `fitted` is also what `--groups=true` alone
-draws, the preference's default). They are the references for the builder's groups, which the Rust page does not draw
-yet: no test reads them so far.
+draws, the preference's default). They are the references for the builder's groups: `neue-pages/tests/bounds.rs` holds
+every named element of each to its bounds, and `tests/pixels.rs` and `cargo xtask builder-page` hold each to R3's raster
+bound, round every card too, where a group's outline and name tab are drawn.
 
 ### `ui/bound/`
 

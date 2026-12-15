@@ -58,6 +58,9 @@ const NAMED: &[(&str, &[&str])] = &[
     // A card's face (`NeueCard.kt`, content): the faint ink behind its picture and the copy count's paper block and ink
     // edge.
     ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
+    // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
+    // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
+    ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

@@ -304,7 +304,16 @@ impl Kit {
 
     /// A field: its label above, then its line with the value, or the placeholder in quiet while it is empty (`Field`).
     pub fn field(&self, value: &str, label: Option<&str>, placeholder: &str) -> Node {
-        let height = self.px(FIELD_LINE);
+        self.field_on(value, label, placeholder, FIELD_LINE)
+    }
+
+    /// A dense field (`Field(dense = true)`): on a line, not a field's line.
+    pub fn dense_field(&self, value: &str, placeholder: &str) -> Node {
+        self.field_on(value, None, placeholder, LINE)
+    }
+
+    fn field_on(&self, value: &str, label: Option<&str>, placeholder: &str, line: f32) -> Node {
+        let height = self.px(line);
         let mut inside = Vec::new();
         if value.is_empty() && !placeholder.is_empty() {
             inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));

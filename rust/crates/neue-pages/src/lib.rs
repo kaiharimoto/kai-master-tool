@@ -8,8 +8,15 @@
 //! - [`faces`]: a card's face, its picture decoded and drawn as Coil and Compose draw it, and its copy count.
 //! - [`decode`]: the sizes a picture is decoded at and drawn in (`DecodeSize`, Coil's own steps).
 //! - [`builder`]: the builder page (`BuilderPage.kt`, `DeckColumn.kt`, `PoolPane.kt`, `Inspector.kt`).
+//! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
+//!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
+//! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
+//! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
 
 pub mod builder;
 pub mod decode;
 pub mod faces;
+pub mod groups;
+pub mod markers;
+pub mod panel;
 pub mod scene;

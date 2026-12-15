@@ -7,8 +7,59 @@ use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 
-use crate::builder::BuilderState;
+use neue_kit::kit::Kit;
+
+use crate::builder::{self, Arrangement, BuilderState};
 use crate::faces::Faces;
+
+/// The studio's shots of the scene (`fixtures/ui/builder/shots/`), each the builder in one state, by the name of its
+/// picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shot {
+    /// The builder in Light with the groups off.
+    Plain,
+    /// The groups out, As is (`--groups=true --arrange=as_is`).
+    GroupsAsIs,
+    /// Fitted, the arrangement's default (`--arrange=fitted`).
+    GroupsFitted,
+    /// Separate (`--arrange=separate`).
+    GroupsSeparate,
+}
+
+impl Shot {
+    /// Every shot, in the order they are drawn.
+    pub const ALL: [Shot; 4] = [Shot::Plain, Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate];
+
+    /// Its picture's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Shot::Plain => "plain",
+            Shot::GroupsAsIs => "groups-as-is",
+            Shot::GroupsFitted => "groups-fitted",
+            Shot::GroupsSeparate => "groups-separate",
+        }
+    }
+
+    /// The builder as the studio shoots it in a window `width` × `height` pixels: opened on the scene and settled as it
+    /// opens, its first frames deciding how wide each face's box has reached (a box keeps its sharpest decode), then set
+    /// as the shot's flags set it.
+    pub fn settle(self, kit: &Kit, state: &mut BuilderState, faces: &Faces, width: i32, height: i32) {
+        drop(builder::page(kit, state, faces, width, height));
+        self.set(state);
+    }
+
+    /// The builder set as the shot's flags set it.
+    pub fn set(self, state: &mut BuilderState) {
+        let arrangement = match self {
+            Shot::Plain => return,
+            Shot::GroupsAsIs => Arrangement::AsIs,
+            Shot::GroupsFitted => Arrangement::Fitted,
+            Shot::GroupsSeparate => Arrangement::Separate,
+        };
+        state.groups_on = true;
+        state.prefs.arrangement = arrangement;
+    }
+}
 
 /// The cards of a `cardinfo.php` answer, `{"data": [...]}`, in its order, each as the Kotlin app decodes it.
 pub fn cards_of(pool: &str) -> Result<Vec<Card>, String> {

@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::model::card::Card;
+use neue_core::model::deck::DeckSection;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
@@ -23,11 +24,23 @@ pub const DIMMED: f32 = 0.35;
 /// The room round a corner mark and either side of its words (`padding(3.dp)`).
 const MARK_INSET: f32 = 3.0;
 
-/// The card pictures, by passcode: each as its file decodes, and each decode Coil would hand a box, kept once made.
+/// Where a face is drawn, as Compose keeps a box's state from one frame to the next: a pool cell by its card (the grid's
+/// key), a deck cell by its section, its card and which copy of it it is (`key(id, copy)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+    /// A pool cell, by passcode.
+    Pool(i32),
+    /// A deck cell: its section, its passcode and which copy, 0 for the first.
+    Deck(DeckSection, i32, usize),
+}
+
+/// The card pictures, by passcode: each as its file decodes, each decode Coil would hand a box, kept once made, and how
+/// wide each box has been drawn (`reach`, which only rises: a box drawn smaller keeps its sharper decode).
 #[derive(Default)]
 pub struct Faces {
     originals: HashMap<i32, Image>,
     decodes: RefCell<HashMap<(i32, i32), Image>>,
+    reach: RefCell<Vec<(Slot, i32)>>,
 }
 
 impl Faces {
@@ -52,11 +65,22 @@ impl Faces {
         self.originals.contains_key(&passcode)
     }
 
-    /// The bitmap Coil hands a card drawn `drawn` pixels wide: the small render asked for at `DecodeSize`'s width and
-    /// the card's height, scaled down by Skia's nearest pixel when it is larger than that, as `makeFromImage` does.
-    pub fn decoded(&self, passcode: i32, drawn: i32) -> Option<Image> {
+    /// The bitmap Coil hands a card drawn `drawn` pixels wide in `slot`: the small render asked for at `DecodeSize`'s
+    /// width for the widest the slot has been drawn and the card's height, scaled down by Skia's nearest pixel when it is
+    /// larger than that, as `makeFromImage` does.
+    pub fn decoded(&self, slot: Slot, passcode: i32, drawn: i32) -> Option<Image> {
         let original = self.originals.get(&passcode)?;
-        let asked = decode::small_width(drawn);
+        let reach = {
+            let mut reaches = self.reach.borrow_mut();
+            let at = reaches.iter().position(|(s, _)| *s == slot).unwrap_or_else(|| {
+                reaches.push((slot, 0));
+                reaches.len() - 1
+            });
+            let reach = decode::width(drawn, reaches[at].1, 0);
+            reaches[at].1 = reach;
+            reach
+        };
+        let asked = decode::width(reach, 0, decode::SMALL_WIDTH);
         if let Some(image) = self.decodes.borrow().get(&(passcode, asked)) {
             return Some(image.clone());
         }
@@ -92,9 +116,9 @@ pub struct Shown {
     pub dimmed: bool,
 }
 
-/// `card`'s face as a node `width` × `height` pixels, read as the card's name.
-pub fn face(kit: &Kit, faces: &Faces, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
-    let picture = faces.decoded(card.id.0, width);
+/// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
+pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
+    let picture = faces.decoded(slot, card.id.0, width);
     let ground = kit.colors.ink06;
     let draw = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();

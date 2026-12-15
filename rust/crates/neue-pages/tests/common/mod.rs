@@ -13,7 +13,7 @@ use neue_kit::layout::{Constraints, Placed, Property, Rect, measure};
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{self, BuilderState};
 use neue_pages::faces::Faces;
-use neue_pages::scene;
+use neue_pages::scene::{self, Shot};
 
 /// The day the scene is opened on: its cards have no release dates, so any day reads them the same.
 pub const TODAY: &str = "2026-12-15";
@@ -37,6 +37,13 @@ pub fn scene() -> (BuilderState, Faces) {
 
 pub fn kit() -> Kit {
     Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0)
+}
+
+/// The builder as the studio shoots it for `shot`: settled as it opens, then set.
+pub fn shot(shot: Shot) -> (BuilderState, Faces) {
+    let (mut state, faces) = scene();
+    shot.settle(&kit(), &mut state, &faces, WIDTH, HEIGHT);
+    (state, faces)
 }
 
 /// The page laid out.

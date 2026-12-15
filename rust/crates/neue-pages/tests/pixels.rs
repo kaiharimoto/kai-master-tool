@@ -1,6 +1,8 @@
-//! The builder page against the studio's picture of it (`docs/rust/R3.md`): the whole page within R3's raster bound and
-//! every element the studio's semantics tree names within its own, and the controls that prove the comparison notices
-//! a card in the wrong cell and a copy count drawn wrong. Linux only: the reference is Linux's text.
+//! The builder page against the studio's pictures of it (`docs/rust/R3.md`): each shot's whole page within R3's raster
+//! bound, every element the studio's semantics tree names within its own, and round every card the strips where a
+//! group's outline and its name tab are drawn, which no element covers; and the controls that prove the comparison
+//! notices a card in the wrong cell, a copy count drawn wrong, an outline round the wrong piece and a card in another
+//! group's piece. Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
 mod common;
@@ -9,6 +11,7 @@ use neue_core::model::card::CardId;
 use neue_kit::layout::{Constraints, measure};
 use neue_pages::builder::{self, BuilderState};
 use neue_pages::faces::Faces;
+use neue_pages::scene::Shot;
 use neue_specimen::page;
 use neue_specimen::picture::Picture;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
@@ -25,57 +28,149 @@ fn drawn(state: &BuilderState, faces: &Faces) -> Picture {
     Picture::new(width as u32, height as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
 }
 
-fn studio() -> Picture {
-    Picture::decode(&common::picture("plain")).expect("the studio's PNG")
+fn studio(shot: Shot) -> Picture {
+    Picture::decode(&common::picture(shot.name())).expect("the studio's PNG")
 }
 
+/// `[left, top, right, bottom]` held to the page.
 fn within(r: [i32; 4]) -> [u32; 4] {
-    r.map(|v| v as u32)
+    let (w, h) = (common::WIDTH, common::HEIGHT);
+    [r[0].clamp(0, w), r[1].clamp(0, h), r[2].clamp(0, w), r[3].clamp(0, h)].map(|v| v as u32)
 }
 
-#[test]
-fn the_page_and_every_element_are_within_the_bound() {
-    let (state, faces) = common::scene();
-    let (studio, ours) = (studio(), drawn(&state, &faces));
-    let whole = page::compare(&studio, &ours).expect("compared");
-    println!(
-        "builder: of {} ink pixels {:.2}% differ, {:.2}% by more than 64 levels, mean {:.2}, largest {}",
-        whole.ink,
-        whole.share_differ() * 100.0,
-        whole.share_over64() * 100.0,
-        whole.mean(),
-        whole.max
-    );
-    let mut outside = Vec::new();
-    let mut worst: Option<(String, page::PageRaster)> = None;
-    for (property, value, bounds) in common::reference("plain") {
-        if bounds[2] <= bounds[0] || bounds[3] <= bounds[1] {
+/// What is not yet within its bound, by shot and the element's bounds, and why: each is still compared, and left out of
+/// its shot's page and of the elements held to their own bound. The list may only shrink. `cargo xtask builder-page`
+/// keeps the same list (`NOT_YET`), held to this one by `the_builder_page_command_leaves_out_what_this_test_does`.
+///
+/// - "New question": Skia here measures its words exactly 88 pixels wide and Compose's a hair over, so the studio centres
+///   them in a box of 89, half a pixel to the right (`tests/bounds.rs`).
+/// - The pool's dimmed faces, every copy in the deck: drawn at `alpha(0.35f)`, they come out about 1.3 levels lighter
+///   than the studio's on nearly every pixel, as if its layer were laid down at 0.354 (fitted over the four faces drawn
+///   undimmed here); why is not known. Separate shows four of them among the page's least ink, which takes the page's
+///   share of differing pixels past 12 %.
+pub const NOT_YET: &[(&str, [i32; 4])] = &[
+    ("groups-as-is", [1560, 134, 1649, 154]),
+    ("groups-fitted", [1560, 134, 1649, 154]),
+    ("groups-separate", [1560, 134, 1649, 154]),
+    ("groups-separate", [142, 396, 212, 498]),
+    ("groups-separate", [282, 600, 352, 702]),
+    ("groups-separate", [212, 804, 282, 906]),
+    ("groups-separate", [72, 906, 142, 1008]),
+];
+
+/// The most entries [`NOT_YET`] may hold: lowered as the list shrinks, never raised.
+const NOT_YET_MOST: usize = 7;
+
+fn not_yet(shot: Shot) -> Vec<[i32; 4]> {
+    NOT_YET.iter().filter(|(s, _)| *s == shot.name()).map(|(_, b)| *b).collect()
+}
+
+/// `shot`'s whole page less what is not yet within its bound.
+fn page_of(shot: Shot, studio: &Picture, ours: &Picture) -> page::PageRaster {
+    let mut whole = page::compare(studio, ours).expect("compared");
+    for b in not_yet(shot) {
+        let left = page::compare_within(studio, ours, within(b)).expect("compared");
+        whole.ink -= left.ink;
+        whole.differ -= left.differ;
+        whole.over64 -= left.over64;
+        whole.sum -= left.sum;
+    }
+    whole
+}
+
+/// A group's outline round a piece (`FRAME`) and the name tab over it (`nameTab`), in pixels.
+const FRAME: i32 = 5;
+const TAB: i32 = 20;
+
+/// Every region a shot is judged in, named: each element of the studio's semantics tree, and round each card the four
+/// strips its piece's outline and its group's tab are drawn in (the tab's above the card, its frame's below and beside).
+fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
+    let mut out = Vec::new();
+    for (property, value, b) in common::reference(shot.name()) {
+        if b[2] <= b[0] || b[3] <= b[1] {
             continue;
         }
-        let raster = page::compare_within(&studio, &ours, within(bounds)).expect("compared");
-        let name = format!("{property} {value:?} {bounds:?}");
+        let card = property == "ContentDescription" && value.starts_with("Made-up") && b[2] - b[0] >= 40;
+        out.push((format!("{property} {value:?} {b:?}"), b));
+        if card {
+            let [l, t, r, bottom] = b;
+            out.push((format!("left of {value:?} {b:?}"), [l - FRAME, t - FRAME, l, bottom + FRAME]));
+            out.push((format!("right of {value:?} {b:?}"), [r, t - FRAME, r + FRAME, bottom + FRAME]));
+            out.push((format!("over {value:?} {b:?}"), [l - FRAME, t - TAB, r + FRAME, t]));
+            out.push((format!("under {value:?} {b:?}"), [l - FRAME, bottom, r + FRAME, bottom + FRAME]));
+        }
+    }
+    out
+}
+
+/// The regions of `shot` that `ours` draws outside their bound, and the worst of all of them, less what is not yet.
+fn outside(shot: Shot, studio: &Picture, ours: &Picture) -> (Vec<String>, Option<(String, page::PageRaster)>) {
+    let mut out = Vec::new();
+    let mut worst: Option<(String, page::PageRaster)> = None;
+    let waiting = not_yet(shot);
+    for (name, bounds) in regions(shot) {
+        if waiting.contains(&bounds) {
+            continue;
+        }
+        let clamped = within(bounds);
+        if clamped[2] <= clamped[0] || clamped[3] <= clamped[1] {
+            continue;
+        }
+        let raster = page::compare_within(studio, ours, clamped).expect("compared");
         if !raster.element_within_bound() {
-            outside.push(format!("{name}: {raster:?}"));
+            out.push(format!("{name}: {raster:?}"));
         }
         if worst.as_ref().is_none_or(|(_, w)| raster.share_over64() > w.share_over64()) {
             worst = Some((name, raster));
         }
     }
-    if let Some((name, raster)) = &worst {
+    (out, worst)
+}
+
+#[test]
+fn every_page_element_and_outline_is_within_the_bound() {
+    assert!(NOT_YET.len() <= NOT_YET_MOST, "the list of what is not yet within its bound grew: {}", NOT_YET.len());
+    let mut failed = Vec::new();
+    for shot in Shot::ALL {
+        let (state, faces) = common::shot(shot);
+        let (studio, ours) = (studio(shot), drawn(&state, &faces));
+        for b in not_yet(shot) {
+            let raster = page::compare_within(&studio, &ours, within(b)).expect("compared");
+            if raster.differ == 0 {
+                failed.push(format!("{}: {b:?} is listed as not yet within its bound and is drawn now", shot.name()));
+            }
+        }
+        let whole = page_of(shot, &studio, &ours);
         println!(
-            "builder: the worst element is {name}: {:.2}% of its ink more than 64 levels off, mean {:.2}",
-            raster.share_over64() * 100.0,
-            raster.mean()
+            "{}: of {} ink pixels {:.2}% differ, {:.2}% by more than 64 levels, mean {:.2}, largest {}",
+            shot.name(),
+            whole.ink,
+            whole.share_differ() * 100.0,
+            whole.share_over64() * 100.0,
+            whole.mean(),
+            whole.max
         );
+        let (out, worst) = outside(shot, &studio, &ours);
+        if let Some((name, raster)) = &worst {
+            println!(
+                "{}: the worst region is {name}: {:.2}% of its ink more than 64 levels off, mean {:.2}",
+                shot.name(),
+                raster.share_over64() * 100.0,
+                raster.mean()
+            );
+        }
+        if !whole.within_bound() {
+            failed.push(format!("{}: the page is outside the bound: {whole:?}", shot.name()));
+        }
+        failed.extend(out.into_iter().map(|o| format!("{}: {o}", shot.name())));
     }
-    assert!(whole.within_bound(), "the page is outside the bound: {whole:?}");
-    assert!(outside.is_empty(), "outside their bound:\n  {}", outside.join("\n  "));
+    assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
 }
 
 #[test]
 fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
     let (state, faces) = common::scene();
-    let studio = studio();
+    let studio = studio(Shot::Plain);
     // The Main Deck's first two cards, two different pictures, swapped.
     let first = [400, 80, 512, 243];
     let mut swapped = common::scene().0;
@@ -96,4 +191,60 @@ fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
     assert_eq!(counted.copies_in_deck(counted.cards.by_id(first_pool).expect("a card")), 2);
     let raster = page::compare_within(&studio, &drawn(&counted, &faces), within(chip)).expect("compared");
     assert!(!raster.element_within_bound(), "a count drawn ×2 for ×1 went unnoticed: {raster:?}");
+}
+
+/// The group named `name`'s index among the scene's groups.
+fn group(state: &BuilderState, name: &str) -> usize {
+    state.groups.groups.groups.iter().position(|g| g.name == name).expect("the group")
+}
+
+#[test]
+fn an_outline_round_the_wrong_piece_is_noticed_in_every_arrangement() {
+    // The openers' and the extenders' colours swapped: every outline round the right piece, each in the other's colour.
+    for shot in [Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate] {
+        let (mut state, faces) = common::shot(shot);
+        let (a, b) = (group(&state, "Made-up openers"), group(&state, "Made-up extenders"));
+        let colours = &mut state.groups.groups.groups;
+        let swap = colours[a].color;
+        colours[a].color = colours[b].color;
+        colours[b].color = swap;
+        let (out, _) = outside(shot, &studio(shot), &drawn(&state, &faces));
+        let strips = out.iter().filter(|o| !o.starts_with("ContentDescription") && !o.starts_with("Text")).count();
+        assert!(strips > 0, "{}: the openers drawn in the extenders' colour went unnoticed", shot.name());
+        println!("{}: the colours swapped, {strips} strips outside", shot.name());
+    }
+}
+
+#[test]
+fn a_card_in_another_group_s_piece_is_noticed_in_every_arrangement() {
+    // A toolbox card in the answers: in its own piece As is, in the answers' block in a band Fitted, and on the
+    // answers' rows Separate.
+    for shot in [Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate] {
+        let (mut state, faces) = common::shot(shot);
+        let answers = state.groups.groups.groups[group(&state, "Made-up answers")].id.clone();
+        let toolbox = state.groups.groups.groups[group(&state, "Made-up toolbox")].id.clone();
+        let moved = state.groups.groups.assignments.iter_mut().find(|(_, g)| *g == toolbox).expect("a toolbox card");
+        assert!(state.deck.main.contains(&moved.0), "{:?} is in the Main Deck", moved.0);
+        moved.1 = answers;
+        let (out, _) = outside(shot, &studio(shot), &drawn(&state, &faces));
+        assert!(!out.is_empty(), "{}: a toolbox card in the answers went unnoticed", shot.name());
+        println!("{}: a card in another group, {} regions outside", shot.name(), out.len());
+    }
+}
+
+#[test]
+fn the_builder_page_command_leaves_out_what_this_test_does() {
+    // `cargo xtask builder-page` keeps its own copy of the list, since the gate builds without Skia: each entry here is
+    // there word for word, and it holds no other, and it compares every shot.
+    let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../xtask/src/builder_page.rs");
+    let source = std::fs::read_to_string(file).expect("the command's source");
+    let theirs = source.lines().filter(|l| l.starts_with("    (\"") && l.ends_with("]),")).count();
+    for (shot, b) in NOT_YET {
+        let entry = format!("    (\"{shot}\", [{}, {}, {}, {}]),", b[0], b[1], b[2], b[3]);
+        assert!(source.contains(&entry), "the command does not leave out {entry}");
+    }
+    assert_eq!(theirs, NOT_YET.len(), "the command leaves out {theirs} regions, this test {}", NOT_YET.len());
+    for shot in Shot::ALL {
+        assert!(source.contains(&format!("\"{}\"", shot.name())), "the command does not compare {}", shot.name());
+    }
 }

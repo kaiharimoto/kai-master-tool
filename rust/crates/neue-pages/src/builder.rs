@@ -14,6 +14,8 @@ use neue_core::input::desk_words;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
 use neue_core::layout::deck_labels;
+use neue_core::layout::group_bands::BandLayout;
+use neue_core::layout::group_pieces::{self, PieceLayout};
 use neue_core::layout::pane_budget::{self, Choices, Holds};
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::card_identity;
@@ -28,7 +30,10 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::faces::{self, Faces, Shown};
+use crate::faces::{self, Faces, Shown, Slot};
+use crate::groups::{Bands, Keying, Placer, main_bands, roles};
+use crate::markers::{self, Outlines};
+use crate::panel;
 
 /// How the groups stand when they are out (`GroupArrangement`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +86,10 @@ pub struct Preferences {
     pub deck_zoom: f32,
     /// The pool's columns; 0 for as many as cards the deck's size fill.
     pub pool_columns: i32,
+    /// The palette the groups' colours are read through (`GroupMarkers.palettes`).
+    pub group_palette: String,
+    /// The gap between the groups' pieces, in gaps (the Shift-wheel's).
+    pub group_gap: f32,
 }
 
 impl Preferences {
@@ -103,6 +112,8 @@ impl Preferences {
             },
             deck_zoom: stored.deck_zoom,
             pool_columns: stored.pool_columns,
+            group_palette: stored.group_palette.clone(),
+            group_gap: stored.group_gap,
         }
     }
 }
@@ -169,6 +180,12 @@ impl BuilderState {
         let scope = if self.prefs.search_effects { SearchScope::All } else { SearchScope::Names };
         let outcome = self.cards.search(&self.query, &CardFilter::default(), scope, RESULT_LIMIT, || false);
         (outcome.cards, outcome.match_count)
+    }
+
+    /// A section keyed by the lens in use (`DeckBuilderState.keying`): the Roles lens with the groups out, else none.
+    pub fn keying(&self, section: DeckSection) -> Keying {
+        let ids = self.deck.section(section);
+        if self.groups_on { roles(ids, &self.groups.groups) } else { Keying::none(ids.len()) }
     }
 
     /// Copies of `card` in the deck, counted by card (`copiesInDeck`).
@@ -258,35 +275,193 @@ fn columns_of(section: DeckSection) -> i32 {
     if section == DeckSection::Main { deck_box::MAIN_COLUMNS } else { deck_box::OTHER_COLUMNS }
 }
 
-/// The deck fitted to its column, `width` × `height` pixels (`DeckBody`'s `fitAt`, which works in pixels): plain, the
-/// groups closed, at `density` pixels a dp.
-fn fit_deck(state: &BuilderState, width: f32, height: f32, zoom: f32, density: f32) -> deck_labels::LabeledFit {
-    let requests: Vec<SectionFitRequest> = sections(state)
-        .into_iter()
-        .map(|section| {
-            let count = state.deck.section(section).len() as i32;
-            let baseline = if section == DeckSection::Main { section.min_size() } else { section.max_size() } as i32;
-            SectionFitRequest {
-                chrome_height: chrome_of(section) * density,
-                ..SectionFitRequest::new(count, columns_of(section), baseline, 0.0)
+/// `PIECE_GAP`: the gap between two pieces with the groups out, before the Shift-wheel's share of it.
+const PIECE_GAP: f32 = deck_box::BAND_GAP;
+
+/// `nameTab()`: the tab a group's name is written on, the Label's line and a little air, at least `NAME_LINE`.
+fn name_tab() -> f32 {
+    deck_box::NAME_LINE.max(tokens().types.label.line_height + 4.0)
+}
+
+/// `GAP_SHARE`: the most of a section's width its pieces' gaps may take before they give way.
+const GAP_SHARE: f32 = 0.25;
+
+/// One section of the deck as it is drawn: its groups, its pieces and the gaps between them, in pixels.
+pub struct Section {
+    /// Which section.
+    pub section: DeckSection,
+    /// Each position's group, by the Roles lens with the groups out, else none.
+    pub keying: Keying,
+    /// Its pieces: the Main Deck's bands when they are on, else `GroupPieces` over its rows.
+    pub pieces: PieceLayout,
+    /// The gap between two pieces across, after any squeeze.
+    pub gap_x: f32,
+    /// And down.
+    pub gap_y: f32,
+}
+
+/// The deck's pieces as `DeckBody` works them out before it fits: each section's groups and pieces, the Main Deck's bands
+/// when Fitted or Separate stand, how far apart the pieces are, and the room for a name tab, in pixels.
+pub struct Pieces {
+    /// The sections on show, in order.
+    pub sections: Vec<Section>,
+    /// The Main Deck's bands, when they are on.
+    pub bands: Option<BandLayout>,
+    /// 1 with the groups out, 0 with the deck plain.
+    pub crack: f32,
+    /// A name tab's height.
+    pub tab: f32,
+}
+
+impl Pieces {
+    /// `deck_width` × `under` pixels (the deck's column under the bar) at `density`.
+    fn of(state: &BuilderState, deck_width: f32, under: f32, density: f32) -> Self {
+        let crack = if state.groups_on { 1.0 } else { 0.0 };
+        let gap = PIECE_GAP * density * state.prefs.group_gap;
+        let shown = sections(state);
+        // `deckHeight - chrome`: the column less its row, the paper under it, each section's paper and one name tab, in dp.
+        let chrome = shown.iter().fold(0.0, |sum, s| sum + chrome_of(*s)) + name_tab();
+        let deck_height = under / density - LENS_ROW as f32 - BOTTOM_SAFE as f32;
+        let keyings: Vec<Keying> = shown.iter().map(|s| state.keying(*s)).collect();
+        let bands = match state.prefs.arrangement {
+            Arrangement::AsIs => None,
+            _ if !state.groups_on => None,
+            how => {
+                let ids: Vec<i32> = state.deck.main.iter().map(|id| id.0).collect();
+                let others = i32::from(state.prefs.extra_visible) + i32::from(state.prefs.side_visible);
+                let fitted: Vec<i32> = state.groups.groups.fitted.iter().map(|id| id.0).collect();
+                let how = if how == Arrangement::Separate { Bands::Separate } else { Bands::Fitted };
+                main_bands(
+                    &ids,
+                    &keyings[0],
+                    (deck_width, (deck_height - chrome) * density),
+                    others,
+                    (gap, gap),
+                    &fitted,
+                    how,
+                )
             }
-        })
-        .collect();
-    let labelled = vec![false; requests.len()];
-    // `deckHeight.toPx()`: the column less its row and the paper under it, each a dp length.
-    let deck_height = (height / density - LENS_ROW as f32 - BOTTOM_SAFE as f32) * density;
-    deck_labels::place(
-        (width * zoom, deck_height * zoom),
-        CARD_RATIO,
-        LABEL_GUTTER * density,
-        LABEL_ROW * density,
-        &requests,
-        &labelled,
-    )
+        };
+        let sections = shown
+            .into_iter()
+            .zip(keyings)
+            .map(|(section, keying)| {
+                let pieces = match (&bands, section) {
+                    (Some(bands), DeckSection::Main) => bands.pieces(),
+                    _ => group_pieces::of(&keying.of_cell, columns_of(section)),
+                };
+                Section { section, keying, pieces, gap_x: gap, gap_y: gap }
+            })
+            .collect();
+        Pieces { sections, bands, crack, tab: name_tab() * density }
+    }
+
+    /// `cols`: a section's row width, the bands' for the Main Deck in bands.
+    fn columns(&self, section: DeckSection) -> i32 {
+        match (&self.bands, section) {
+            (Some(bands), DeckSection::Main) => bands.columns,
+            _ => columns_of(section),
+        }
+    }
+
+    /// `nameLines`: one over each band of the Main Deck, one over a plain deck's pieces, none over one piece.
+    fn name_lines(&self, section: &Section) -> i32 {
+        if section.pieces.pieces() <= 1 {
+            return 0;
+        }
+        match (&self.bands, section.section) {
+            (Some(bands), DeckSection::Main) => {
+                let mut seen: Vec<i32> = Vec::new();
+                for block in &bands.blocks {
+                    if !seen.contains(&block.band) {
+                        seen.push(block.band);
+                    }
+                }
+                seen.len().max(1) as i32
+            }
+            _ => 1,
+        }
+    }
+
+    /// The room over a section's grid for the name tabs of its top row (`labelRoom`).
+    pub fn label_room(&self, section: &Section) -> f32 {
+        if section.pieces.pieces() > 1 { self.tab } else { 0.0 }
+    }
+
+    /// `fitAt(z)`: the deck fitted to its column at the wheel's `zoom`, `width` × `deck_height` pixels, at `density`.
+    fn fit(
+        &self,
+        state: &BuilderState,
+        width: f32,
+        deck_height: f32,
+        zoom: f32,
+        density: f32,
+    ) -> deck_labels::LabeledFit {
+        let requests: Vec<SectionFitRequest> = self
+            .sections
+            .iter()
+            .map(|s| {
+                let section = s.section;
+                // Bands are a grid of their own: every cell of it, filled or not, is room.
+                let cells = match (&self.bands, section) {
+                    (Some(bands), DeckSection::Main) => Some(bands.columns * bands.rows),
+                    _ => None,
+                };
+                let count = cells.unwrap_or(state.deck.section(section).len() as i32);
+                let baseline =
+                    cells.unwrap_or(
+                        if section == DeckSection::Main { section.min_size() } else { section.max_size() } as i32
+                    );
+                SectionFitRequest {
+                    chrome_height: chrome_of(section) * density,
+                    extra_width: s.pieces.span_x() as f32 * s.gap_x * self.crack,
+                    extra_height: s.pieces.span_y() as f32 * s.gap_y * self.crack
+                        + self.name_lines(s) as f32 * self.tab * self.crack,
+                    ..SectionFitRequest::new(count, self.columns(section), baseline, 0.0)
+                }
+            })
+            .collect();
+        let labelled = vec![false; requests.len()];
+        deck_labels::place(
+            (width * zoom, deck_height * zoom),
+            CARD_RATIO,
+            LABEL_GUTTER * density,
+            LABEL_ROW * density,
+            &requests,
+            &labelled,
+        )
+    }
+
+    /// The deck fitted at the wheel's size and at the size that fills its column, the gaps of the Extra and Side Decks
+    /// given way first where they would take more than a quarter of the deck's width.
+    fn fitted(
+        &mut self,
+        state: &BuilderState,
+        width: f32,
+        deck_height: f32,
+        density: f32,
+    ) -> (deck_labels::LabeledFit, deck_labels::LabeledFit) {
+        let zoom = state.prefs.deck_zoom;
+        let loose = self.fit(state, width, deck_height, zoom, density);
+        let mut squeezed = false;
+        for s in &mut self.sections {
+            let spent = s.pieces.span_x() as f32 * s.gap_x * self.crack;
+            let room = loose.fit.content_width * GAP_SHARE;
+            if s.section != DeckSection::Main && spent > room {
+                let squeeze = room / spent;
+                s.gap_x *= squeeze;
+                s.gap_y *= squeeze;
+                squeezed = true;
+            }
+        }
+        let placed = if squeezed { self.fit(state, width, deck_height, zoom, density) } else { loose };
+        let full = if zoom < 0.999 { self.fit(state, width, deck_height, 1.0, density) } else { placed.clone() };
+        (placed, full)
+    }
 }
 
 /// Where the page stands, worked out once as the Kotlin layout reaches it: `PaneBudget`'s panes in dp, then the deck's
-/// column and its fit in pixels.
+/// column, its pieces and its fit in pixels.
 pub struct Frame {
     /// What `PaneBudget` shared out, in dp.
     pub budget: pane_budget::Panes,
@@ -298,6 +473,8 @@ pub struct Frame {
     pub deck_width: i32,
     /// The page's height under the bar, in pixels.
     pub height: i32,
+    /// The deck's sections, their groups and pieces.
+    pub pieces: Pieces,
     /// The deck fitted at the wheel's size.
     pub fit: deck_labels::LabeledFit,
     /// And at the size that fills its column.
@@ -327,13 +504,25 @@ impl Frame {
         let column = if budget.column > 0 { px(budget.column) + px(pane_budget::PANE_GAP) } else { 0 };
         let deck_left = px(pane_budget::MARGIN) + pool;
         let deck_width = width - 2 * px(pane_budget::MARGIN) - pool - column;
-        let fit = fit_deck(state, deck_width as f32, under as f32, state.prefs.deck_zoom, density);
-        let full = fit_deck(state, deck_width as f32, under as f32, 1.0, density);
+        let mut pieces = Pieces::of(state, deck_width as f32, under as f32, density);
+        // `deckHeight.toPx()`: the column less its row and the paper under it, each a dp length.
+        let deck_height = (under as f32 / density - LENS_ROW as f32 - BOTTOM_SAFE as f32) * density;
+        let (fit, full) = pieces.fitted(state, deck_width as f32, deck_height, density);
         // In dp, as Kotlin works it out, then a padding's whole pixels.
         let room = deck_width as f32 / density;
         let full_width = full.fit.content_width / density;
         let inset = ((room - full_width) / 2.0).max(0.0).min(((room - ROW_LEAST) / 2.0).max(0.0));
-        Frame { budget, density, deck_left, deck_width, height: under, fit, full, inset: kotlin_round(inset * density) }
+        Frame {
+            budget,
+            density,
+            deck_left,
+            deck_width,
+            height: under,
+            pieces,
+            fit,
+            full,
+            inset: kotlin_round(inset * density),
+        }
     }
 
     /// A length of pixels Kotlin turned into dp and back (`toDp()`, then a size's `roundToPx()`).
@@ -459,7 +648,20 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     if budget.column > 0 {
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
         let column = match budget.holds {
-            Holds::Card | Holds::GroupsAndCard | Holds::Groups => card_part(kit),
+            // The Groups part on top, the twelve lines and a blank of `GROUPS_PART`, and the card under it.
+            Holds::GroupsAndCard => Node::column(
+                0,
+                Bias::START,
+                vec![
+                    Node::stack((Bias::START, Bias::START), vec![panel::groups(kit, state, true)])
+                        .with(Modifier::FillMaxWidth)
+                        .with(Modifier::Height(kit.px(GROUPS_PART))),
+                    card_part(kit, false).outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true),
+                ],
+            )
+            .with(Modifier::FillMaxSize),
+            Holds::Groups => panel::groups(kit, state, true),
+            Holds::Card => card_part(kit, true),
             Holds::Ai | Holds::None => Node::space(),
         };
         row.push(column.with(Modifier::FillMaxHeight).outside(vec![Modifier::Width(px(budget.column))]));
@@ -616,7 +818,7 @@ fn pool_grid(
         for (col, card) in chunk.iter().enumerate() {
             let shown = Shown { copies: state.copies_in_deck(card), dimmed: state.remaining(card) == 0 };
             let width = widths[col];
-            cells.push(faces::face(kit, faces, card, width, aspect_height(width), shown));
+            cells.push(faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown));
             at.push((x, y));
             x += width;
         }
@@ -640,9 +842,9 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let row = lens_row(kit, state, frame.deck_width, frame.inset);
     let content_width = frame.round_trip(fit.content_width);
     let mut panes_of = Vec::new();
-    for (section, section_fit) in sections(state).into_iter().zip(&fit.sections) {
+    for (section, section_fit) in frame.pieces.sections.iter().zip(&fit.sections) {
         let grid_height = frame.round_trip(section_fit.grid_height);
-        panes_of.push(section_pane(kit, state, faces, section, section_fit, (content_width, grid_height)));
+        panes_of.push(section_pane(kit, state, faces, frame, section, section_fit, (content_width, grid_height)));
     }
     let sections = Node::column(0, Bias::START, panes_of).outside(vec![
         Modifier::Padding(0, kit.px(LENS_ROW as f32), 0, kit.px(BOTTOM_SAFE as f32)),
@@ -661,16 +863,31 @@ fn lens_row(kit: &Kit, state: &BuilderState, width: i32, inset: i32) -> Node {
     let set_style = ActionStyle { opens: true, toggled: if on { None } else { Some(false) }, ..ActionStyle::default() };
     let chosen = if on { Arrangement::ALL.iter().position(|a| *a == state.prefs.arrangement) } else { None };
     let words: Vec<&str> = Arrangement::ALL.iter().map(|a| a.words()).collect();
-    let gap = px(12.0);
+    // A narrow deck gives up the set's long name first, then the long words, and never a word (`narrow`, `tight`).
+    let row = (width - 2 * inset) as f32 / kit.density;
+    let (narrow, tight) = (row < 860.0, row < 720.0);
+    let gap = px(if tight { 8.0 } else { 12.0 });
+    let set_width = if tight {
+        72.0
+    } else if narrow {
+        120.0
+    } else {
+        180.0
+    };
     let before = vec![
         kit.toggle(on, "Groups", true),
         Node::stack((Bias::START, Bias::START), vec![kit.action(&set, set_style)])
-            .with(Modifier::WidthIn(0, px(180.0 + 16.0))),
+            .with(Modifier::WidthIn(0, px(set_width + 16.0))),
         kit.toggle(state.prefs.foil, "Foil", true),
-        kit.toggle(state.prefs.extra_visible, "Extra", true),
-        kit.toggle(state.prefs.side_visible, "Side", true),
+        kit.toggle(state.prefs.extra_visible, if tight { "Ex" } else { "Extra" }, true),
+        kit.toggle(state.prefs.side_visible, if tight { "Si" } else { "Side" }, true),
     ];
-    let after = vec![kit.choice_row(chosen.unwrap_or(usize::MAX), &words)];
+    // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
+    let after = if tight {
+        vec![kit.action(state.prefs.arrangement.words(), ActionStyle { opens: true, ..ActionStyle::default() })]
+    } else {
+        vec![kit.choice_row(chosen.unwrap_or(usize::MAX), &words)]
+    };
     // The counts have the room the rest of the row leaves (`CountLine`'s weight).
     let taken: i32 =
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
@@ -701,54 +918,97 @@ fn count_line(kit: &Kit, deck: &Deck, room: i32) -> Node {
     Node::stack((Bias::END, Bias::CENTER), label.into_iter().collect())
 }
 
-/// A section of the deck (`DeckSectionPane`): its paper over and under, and its cards each in its own cell, placed as
-/// `PiecePlacer` places them at rest and rounded as `DeckCardSlot` rounds them.
+/// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
+/// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
+/// rounds them.
 fn section_pane(
     kit: &Kit,
     state: &BuilderState,
     faces: &Faces,
-    section: DeckSection,
+    frame: &Frame,
+    section: &Section,
     fit: &SectionFit,
     (width, height): (i32, i32),
 ) -> Node {
-    let ids = state.deck.section(section);
+    let pieces = &frame.pieces;
+    let ids = state.deck.section(section.section);
+    let placer = Placer {
+        columns: fit.columns,
+        card_width: fit.card_width,
+        card_height: fit.card_height,
+        gap: section.gap_x,
+        gap_y: section.gap_y,
+        pieces: &section.pieces,
+        crack: pieces.crack,
+        label_room: pieces.label_room(section),
+    };
+    let rest: Vec<(f32, f32)> = (0..ids.len() as i32).map(|p| (placer.x(p), placer.y(p))).collect();
     let mut at = Vec::new();
     let mut cells = Vec::new();
-    for (p, id) in ids.iter().enumerate() {
-        let position = p as i32;
-        let left = (position % fit.columns) as f32 * fit.card_width;
-        let top = (position / fit.columns) as f32 * fit.card_height;
+    let mut copies: Vec<(CardId, usize)> = Vec::new();
+    for (id, (left, top)) in ids.iter().zip(&rest) {
+        // Which copy of its card the cell holds: with the passcode, its key in the section.
+        let copy = if let Some(seen) = copies.iter_mut().find(|(c, _)| c == id) {
+            seen.1 += 1;
+            seen.1
+        } else {
+            copies.push((*id, 0));
+            0
+        };
         // `round(left).toInt()`: Kotlin's `round` takes a half to the even.
         let x = left.round_ties_even() as i32;
         let y = top.round_ties_even() as i32;
         let right = (left + fit.card_width).round_ties_even() as i32;
         let bottom = (top + fit.card_height).round_ties_even() as i32;
         let Some(card) = state.cards.by_id(*id) else { continue };
-        cells.push(faces::face(kit, faces, card, right - x, bottom - y, Shown::default()));
+        let slot = Slot::Deck(section.section, id.0, copy);
+        cells.push(faces::face(kit, faces, slot, card, right - x, bottom - y, Shown::default()));
         at.push((x, y));
     }
-    let grid = Node::place(at, cells).with(Modifier::Width(width)).with(Modifier::Height(height));
+    let mut grid = Node::place(at, cells).with(Modifier::Width(width)).with(Modifier::Height(height));
+    if !section.keying.is_empty() && pieces.crack > 0.01 {
+        let outlines = Outlines {
+            keying: &section.keying,
+            pieces: &section.pieces,
+            at: &rest,
+            card_width: fit.card_width,
+            card_height: fit.card_height,
+            palette: markers::palette(&state.prefs.group_palette),
+            tab: Some(pieces.tab),
+        };
+        if let Some(painter) = markers::outlines(kit, &outlines) {
+            grid = grid.with(Modifier::Draw(painter));
+        }
+    }
     Node::stack((Bias::CENTER, Bias::START), vec![grid]).with(Modifier::FillMaxWidth).with(Modifier::Padding(
         0,
-        kit.px(pad_top(section)),
+        kit.px(pad_top(section.section)),
         0,
         kit.px(air()),
     ))
 }
 
-/// The side column with no card read (`CardPart`): Hide at its end, then what it is for, in words.
-fn card_part(kit: &Kit) -> Node {
+/// `GROUPS_PART`: how tall the side column's Groups part is, so the card part starts 360 down.
+const GROUPS_PART: f32 = 360.0;
+
+/// The side column's card part with no card read (`CardPart`): Hide at its end when the column holds the card alone, then
+/// what it is for, in words.
+fn card_part(kit: &Kit, hide: bool) -> Node {
     let grid = tokens().grid;
-    let hide =
-        Node::row(0, Bias::CENTER, vec![Node::space().weighted(1.0, true), kit.action("Hide", ActionStyle::default())])
-            .with(Modifier::FillMaxWidth);
-    Node::column(
-        kit.px((grid.unit * 2) as f32),
-        Bias::START,
-        vec![hide, kit.title("Nothing here.", false), kit.words(desk_words::inspector_empty(false), false, true)],
-    )
-    .with(Modifier::FillMaxSize)
-    .with(Modifier::Clip)
+    let mut children = Vec::new();
+    if hide {
+        children.push(
+            Node::row(
+                0,
+                Bias::CENTER,
+                vec![Node::space().weighted(1.0, true), kit.action("Hide", ActionStyle::default())],
+            )
+            .with(Modifier::FillMaxWidth),
+        );
+    }
+    children.push(kit.title("Nothing here.", false));
+    children.push(kit.words(desk_words::inspector_empty(false), false, true));
+    Node::column(kit.px((grid.unit * 2) as f32), Bias::START, children).with(Modifier::FillMaxSize).with(Modifier::Clip)
 }
 
 #[cfg(test)]
