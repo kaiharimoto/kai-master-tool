@@ -176,21 +176,41 @@ pub fn write_dir(target: &Path, lanes: &[Lane]) -> Result<Manifest, FixtureError
 
 /// Copies `source` to `target` with the expectation of one case of `lane` changed ([`mutated`]) and the manifest's
 /// hash for that lane made right again. Returns the changed case's name. `case` counts round the lane's cases.
+///
+/// Only the changed lane is read and written again. Every other lane's file is the source's own bytes, linked where the
+/// file system allows and copied where it does not, so the folder is whole and every hash in it still holds, at the cost
+/// of one lane rather than all of them.
 pub fn corrupted_copy(source: &Path, target: &Path, lane: &str, case: usize) -> Result<String, FixtureError> {
-    let manifest = read_manifest(source)?;
-    let mut lanes = Vec::with_capacity(manifest.lanes.len());
-    let mut changed = None;
-    for name in manifest.lanes.keys() {
-        let mut loaded = load_lane(source, &manifest, name)?;
+    let mut manifest = read_manifest(source)?;
+    let mut loaded = load_lane(source, &manifest, lane)?;
+    let at = case % loaded.cases.len();
+    loaded.cases[at].expect = mutated(&loaded.cases[at].expect);
+    let changed = loaded.cases[at].name.clone();
+
+    fs::create_dir_all(target).map_err(|e| FixtureError::Io { path: target.to_path_buf(), error: e.to_string() })?;
+    for (name, entry) in &manifest.lanes {
         if name == lane {
-            let at = case % loaded.cases.len();
-            loaded.cases[at].expect = mutated(&loaded.cases[at].expect);
-            changed = Some(loaded.cases[at].name.clone());
+            continue;
         }
-        lanes.push(loaded);
+        let (from, to) = (source.join(&entry.file), target.join(&entry.file));
+        if to.exists() {
+            fs::remove_file(&to).map_err(|e| FixtureError::Io { path: to.clone(), error: e.to_string() })?;
+        }
+        if fs::hard_link(&from, &to).is_err() {
+            fs::copy(&from, &to).map_err(|e| FixtureError::Io { path: to.clone(), error: e.to_string() })?;
+        }
     }
-    let changed = changed.ok_or_else(|| FixtureError::UnknownLane { lane: lane.to_string() })?;
-    write_dir(target, &lanes)?;
+    let entry = manifest.lanes.get_mut(lane).ok_or_else(|| FixtureError::UnknownLane { lane: lane.to_string() })?;
+    let bytes = serde_json::to_vec(&loaded).expect("a lane is JSON");
+    // A folder used before may hold this file as a link to the source's: written through, it would change the source.
+    let changed_file = target.join(&entry.file);
+    if changed_file.exists() {
+        fs::remove_file(&changed_file)
+            .map_err(|e| FixtureError::Io { path: changed_file.clone(), error: e.to_string() })?;
+    }
+    write(&changed_file, &bytes)?;
+    entry.sha256 = sha256_hex(&bytes);
+    write(&target.join(MANIFEST), &serde_json::to_vec(&manifest).expect("a manifest is JSON"))?;
     Ok(changed)
 }
 
@@ -318,6 +338,27 @@ mod tests {
         let outcome = run_lane(target.path(), &manifest, "doubling", &double).unwrap();
         let wrong: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
         assert_eq!(wrong, ["two"]);
+    }
+
+    #[test]
+    fn a_control_written_again_over_its_own_links_never_changes_the_source() {
+        let source_dir = tempfile::tempdir().unwrap();
+        let source = source_dir.path();
+        write_dir(source, &[doubling(), lane("other", &[("one", json!(1), json!(2)), ("two", json!(2), json!(4))])])
+            .unwrap();
+        let before: Vec<Vec<u8>> =
+            ["doubling.json", "other.json", MANIFEST].iter().map(|f| fs::read(source.join(f)).unwrap()).collect();
+        let target_dir = tempfile::tempdir().unwrap();
+        let target = target_dir.path();
+        // The first control links "doubling" to the source; the second changes it, in the same folder.
+        corrupted_copy(source, target, "other", 0).unwrap();
+        corrupted_copy(source, target, "doubling", 0).unwrap();
+        let after: Vec<Vec<u8>> =
+            ["doubling.json", "other.json", MANIFEST].iter().map(|f| fs::read(source.join(f)).unwrap()).collect();
+        assert_eq!(before, after, "the source is as it was");
+        verify(source).expect("the source still verifies");
+        verify(target).expect("the control verifies, its one changed lane's hash made right");
+        assert_ne!(fs::read(target.join("doubling.json")).unwrap(), before[0]);
     }
 
     #[test]
