@@ -1,0 +1,119 @@
+//! Neue (Rust preview) (`docs/rust/R3.md`): the app's window. For now it shows the kit's own page at the window's size
+//! and scale; the builder takes its place as R3 goes on. Everything that can be tested without a screen lives in the
+//! kit, so this file only opens the window, draws frames into it and passes its events on.
+
+use std::num::NonZeroU32;
+use std::rc::Rc;
+
+use neue_kit::fonts::Fonts;
+use neue_kit::kit::Kit;
+use neue_kit::kit_page::page;
+use neue_kit::layout::{Constraints, measure};
+use neue_kit::tokens::{Look, tokens};
+use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::window::{Window, WindowId};
+
+/// The window's title: the preview's own name, never the Kotlin app's.
+const TITLE: &str = "Neue (Rust preview)";
+
+/// The window and what draws into it, once the system has given one.
+struct Shown {
+    window: Rc<Window>,
+    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+}
+
+struct App {
+    fonts: Fonts,
+    shown: Option<Shown>,
+}
+
+impl App {
+    /// One frame: the page laid out at the window's size in pixels and its scale, drawn on the CPU, then handed over.
+    fn draw(&mut self) {
+        let Some(shown) = &mut self.shown else { return };
+        let size = shown.window.inner_size();
+        let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        if shown.surface.resize(width, height).is_err() {
+            return;
+        }
+        let density = shown.window.scale_factor() as f32;
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), density);
+        let mut placed = measure(&page(&kit), Constraints::fixed(size.width as i32, size.height as i32));
+        let info =
+            ImageInfo::new((size.width as i32, size.height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
+        let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
+        canvas.canvas().clear(kit.colors.paper);
+        placed.paint(canvas.canvas());
+        let Ok(mut buffer) = shown.surface.buffer_mut() else { return };
+        if let Some(pixels) = canvas.peek_pixels()
+            && let Some(bytes) = pixels.bytes()
+        {
+            // BGRA in memory is 0xAARRGGBB as a little-endian word; softbuffer takes 0x00RRGGBB.
+            for (out, px) in buffer.iter_mut().zip(bytes.chunks_exact(4)) {
+                *out = u32::from_le_bytes([px[0], px[1], px[2], px[3]]) & 0x00ff_ffff;
+            }
+        }
+        let _ = buffer.present();
+    }
+}
+
+impl ApplicationHandler for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.shown.is_some() {
+            return;
+        }
+        let attributes = Window::default_attributes().with_title(TITLE);
+        let Ok(window) = event_loop.create_window(attributes) else {
+            event_loop.exit();
+            return;
+        };
+        let window = Rc::new(window);
+        let Ok(context) = softbuffer::Context::new(window.clone()) else {
+            event_loop.exit();
+            return;
+        };
+        let Ok(surface) = softbuffer::Surface::new(&context, window.clone()) else {
+            event_loop.exit();
+            return;
+        };
+        self.shown = Some(Shown { window, surface });
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                if let Some(shown) = &self.shown {
+                    shown.window.request_redraw();
+                }
+            }
+            WindowEvent::RedrawRequested => self.draw(),
+            _ => {}
+        }
+    }
+}
+
+fn main() -> std::process::ExitCode {
+    let fonts = match Fonts::new() {
+        Ok(fonts) => fonts,
+        Err(why) => {
+            eprintln!("{TITLE}: the fonts did not load: {why}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let Ok(event_loop) = EventLoop::new() else {
+        eprintln!("{TITLE}: this system has no window to open");
+        return std::process::ExitCode::FAILURE;
+    };
+    let mut app = App { fonts, shown: None };
+    match event_loop.run_app(&mut app) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("{TITLE}: {why}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}

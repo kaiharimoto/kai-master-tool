@@ -1,6 +1,7 @@
 //! `cargo xtask deps`: what the workspace is built from.
 //!
-//! Four rules, read off `cargo metadata` for the locked dependency graph:
+//! Four rules, read off `cargo metadata` for the locked dependency graph as each system the preview ships on builds it
+//! ([`TARGETS`]):
 //!
 //! - **Licences.** The repository is MIT and public. Every package's licence expression must be met by licences on
 //!   [`ALLOWED`]; a package with no expression, or one this cannot read, fails. A licence is added to the list on
@@ -305,27 +306,50 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
     }
 }
 
+/// The systems the preview is built for: the graph is judged as each builds it, so a package only another target pulls
+/// in (winit's browser support brings an async runtime for WebAssembly) is not counted against a desktop.
+const TARGETS: [&str; 4] =
+    ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"];
+
 pub fn run(args: &[String]) -> Result<(), String> {
     Args::read("deps", args, &[])?;
     let manifest = repository().join("rust/Cargo.toml");
-    let output = Command::new(env!("CARGO"))
-        .args(["metadata", "--format-version", "1", "--locked", "--manifest-path"])
-        .arg(&manifest)
-        .output()
-        .map_err(|e| format!("cargo metadata did not start: {e}"))?;
-    if !output.status.success() {
-        return Err(format!("cargo metadata failed:\n{}", String::from_utf8_lossy(&output.stderr)));
+    let mut wrong = Vec::new();
+    let mut packages = 0;
+    let mut built = 0;
+    let mut by_licence: BTreeMap<String, usize> = BTreeMap::new();
+    for target in TARGETS {
+        let output = Command::new(env!("CARGO"))
+            .args(["metadata", "--format-version", "1", "--locked", "--filter-platform", target, "--manifest-path"])
+            .arg(&manifest)
+            .output()
+            .map_err(|e| format!("cargo metadata did not start: {e}"))?;
+        if !output.status.success() {
+            return Err(format!("cargo metadata failed for {target}:\n{}", String::from_utf8_lossy(&output.stderr)));
+        }
+        let metadata: Value =
+            serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata is not JSON: {e}"))?;
+        match judge(&metadata) {
+            Ok(graph) => {
+                println!("dependencies for {target}: {} packages", graph.packages);
+                if graph.packages > packages {
+                    packages = graph.packages;
+                    by_licence = graph.by_licence;
+                }
+                built = built.max(graph.built);
+            }
+            Err(why) => wrong.push(format!("{target}: {why}")),
+        }
     }
-    let metadata: Value =
-        serde_json::from_slice(&output.stdout).map_err(|e| format!("cargo metadata is not JSON: {e}"))?;
-    let graph = judge(&metadata)?;
-    println!("dependencies: {} packages", graph.packages);
-    for (licence, count) in &graph.by_licence {
+    if !wrong.is_empty() {
+        return Err(wrong.join("\n"));
+    }
+    println!("licences, on the largest of them ({packages} packages):");
+    for (licence, count) in &by_licence {
         println!("  {count:>4}  {licence}");
     }
     println!(
-        "every licence is allowed, no network package is in the graph, the toolkit only under the crates that draw and no other, and none of {} names built here is the Kotlin app's",
-        graph.built
+        "every licence is allowed, no network package is in the graph, the toolkit only under the crates that draw and no other, and none of {built} names built here is the Kotlin app's"
     );
     Ok(())
 }

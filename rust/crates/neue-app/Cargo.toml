@@ -1,0 +1,25 @@
+[package]
+name = "neue-app"
+description = "Neue (Rust preview): the app's window, drawn by the kit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "neue-preview"
+path = "src/main.rs"
+
+[dependencies]
+neue-kit = { workspace = true }
+skia-safe = { workspace = true }
+# The window (docs/rust/R0.md): winit for the window and its input, softbuffer to put the kit's frames on it.
+# On Linux, X11 only: the Kotlin app's window is X11 too (AWT), and runs under XWayland on a Wayland desktop. Without
+# Wayland, winit draws no title bar of its own, so no second drawing library comes in.
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
+softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
+
+[lints]
+workspace = true
