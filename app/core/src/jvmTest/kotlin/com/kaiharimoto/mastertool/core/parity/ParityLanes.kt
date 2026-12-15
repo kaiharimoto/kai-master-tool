@@ -517,7 +517,7 @@ internal object ParityLanes {
     // ---------------------------------------------------------------------------------------------------------
 
     private val cardTexts = listOf(
-        "{\"id\":10000001,\"name\":\"Test Dragon\",\"type\":\"Effect Monster\",\"frameType\":\"effect\",\"desc\":\"Text.\",\"race\":\"Dragon\",\"attribute\":\"DARK\",\"atk\":2500,\"def\":2000,\"level\":7,\"archetype\":\"Test\",\"card_images\":[{\"id\":10000001,\"image_url\":\"u1\",\"image_url_small\":\"s1\"},{\"id\":10000002,\"image_url\":\"u2\"}],\"banlist_info\":{\"ban_tcg\":\"Limited\",\"ban_ocg\":\"Semi-Limited\"},\"misc_info\":[{\"formats\":[\"TCG\",\"OCG\",\" Master Duel \",\"\"],\"tcg_date\":\"2020-01-01\",\"ocg_date\":\"2019-12-01\",\"konami_id\":12345,\"genesys_points\":3,\"views\":5}]}",
+        "{\"id\":900000101,\"name\":\"Test Dragon\",\"type\":\"Effect Monster\",\"frameType\":\"effect\",\"desc\":\"Text.\",\"race\":\"Dragon\",\"attribute\":\"DARK\",\"atk\":2500,\"def\":2000,\"level\":7,\"archetype\":\"Test\",\"card_images\":[{\"id\":900000101,\"image_url\":\"u1\",\"image_url_small\":\"s1\"},{\"id\":900000102,\"image_url\":\"u2\"}],\"banlist_info\":{\"ban_tcg\":\"Limited\",\"ban_ocg\":\"Semi-Limited\"},\"misc_info\":[{\"formats\":[\"TCG\",\"OCG\",\" Master Duel \",\"\"],\"tcg_date\":\"2020-01-01\",\"ocg_date\":\"2019-12-01\",\"konami_id\":12345,\"genesys_points\":3,\"views\":5}]}",
         "{\"id\":2,\"name\":\"X\",\"type\":\"XYZ Monster\",\"frameType\":\"\",\"level\":4}",
         "{\"id\":3,\"name\":\"L\",\"type\":\"Link Monster\",\"frameType\":\"link\",\"atk\":1000,\"linkval\":2,\"linkmarkers\":[\"Top\",\"Bottom\"]}",
         "{\"id\":4,\"name\":\"P\",\"type\":\"Pendulum Effect Fusion Monster\",\"frameType\":\"fusion_pendulum\",\"scale\":4}",
