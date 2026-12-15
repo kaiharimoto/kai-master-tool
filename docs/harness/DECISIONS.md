@@ -305,3 +305,8 @@ decisions are at the top of each section, each with its date (UTC).
   serializers, which are then turned into R1's `LimitationList` and `RegionDoc`; R1's hand-written enums are named by
   the generator rather than declared twice, so a card's format or ban status has one type everywhere. The cache's
   `version` field, which R1 did not carry, is now kept.
+- **R3 holds text to its layout exactly and its raster within measured bounds** (2026-12-15). Compose's own settings
+  were read from its classes and the skia trial run again with each lever moved (`docs/rust/R3.md`): slight hinting and
+  Skia's default text contrast and gamma are already the best, at a mean of 3.09 levels at glyphs' edges. What remains
+  comes from two Skia builds with two FreeTypes; embedding Skia's own FreeType has no prebuilt archive and would cost a
+  Skia build on every CI run. Layout, tokens and the specimen's wrong-on-purpose controls are caught exactly as before.
