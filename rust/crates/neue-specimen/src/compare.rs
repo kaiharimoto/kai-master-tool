@@ -226,10 +226,11 @@ impl Raster {
     }
 }
 
-/// Where 32 and 64 levels stand in [`LEVELS`].
+/// Where 0, 32 and 64 levels stand in [`LEVELS`].
+const OVER_0: usize = 0;
 const OVER_32: usize = 2;
 const OVER_64: usize = 3;
-const _: () = assert!(LEVELS[OVER_32] == 32 && LEVELS[OVER_64] == 64);
+const _: () = assert!(LEVELS[OVER_0] == 0 && LEVELS[OVER_32] == 32 && LEVELS[OVER_64] == 64);
 
 /// What ranks one render against another, in the order `rust/trials/README.md` gives. The first number that differs
 /// decides, and less is better in every one.
@@ -385,6 +386,18 @@ impl Report {
     /// Whether the candidate is at least as near as `require`: no problem anywhere, and no picture in a worse class.
     pub fn passes(&self, require: Class) -> bool {
         self.problems().next().is_none() && self.class().is_some_and(|class| class <= require)
+    }
+
+    /// Whether the candidate is within R3's bound (`--require bounded`): no problem anywhere, every picture compared,
+    /// and over all the lines together no more of the ink off than [`crate::BOUND_ANY`], [`crate::BOUND_OVER_64`] and
+    /// [`crate::BOUND_MEAN`] allow.
+    pub fn within_bound(&self) -> bool {
+        let total = self.raster();
+        self.problems().next().is_none()
+            && self.class().is_some()
+            && total.share(OVER_0) <= crate::BOUND_ANY
+            && total.share(OVER_64) <= crate::BOUND_OVER_64
+            && total.mean() <= crate::BOUND_MEAN
     }
 
     /// What ranks this candidate against another.

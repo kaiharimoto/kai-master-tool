@@ -79,6 +79,14 @@ other cut, another face, one token a step off), so that the comparison can be sh
 - **Read by Rust.** `rust/crates/neue-specimen` reads the folder and compares a render with it, and
   `cargo xtask specimen` (from `rust/`) is the gate.
 
+### `ui/bound/`
+
+The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in
+the specimen's shape: R0's skia trial drawn at Compose's own text settings (`compose-settings/`, the same bytes as the
+trial's committed hashes, `rust/trials/skia/round-1/pictures.sha256`), and drawn at a text contrast of 0.3
+(`contrast-0.3/`), the nearest wrong setting measured. `cargo xtask specimen` judges both on every run: the first must
+be within the bound and the second outside it. Drawn on Ubuntu 24.04 with the system's FreeType 2.13.2.
+
 A render is compared in four steps, and a picture has to get through each before the next means anything. The
 tolerances are constants in `neue-specimen/src/lib.rs`, fixed before any toolkit was tried:
 

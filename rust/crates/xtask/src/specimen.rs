@@ -10,7 +10,9 @@
 //!   hold the same pixels and the same measures as the committed one. Kotlin against Kotlin is exact.
 //! - `--candidate <folder> --require <class>`: a render's twelve pictures against the reference. It fails unless
 //!   nothing is wrong below the raster and no picture's text is further off than `<class>` (`equal`, `eighth`,
-//!   `quarter`, or `beyond` to take any raster). `--report <file>` writes every number; `--differences <folder>`
+//!   `quarter`, or `beyond` to take any raster), or, with `bounded`, unless the text is within R3's bound
+//!   (`neue_specimen::BOUND_ANY` and the two beside it). With no argument, the bound's two controls are judged too:
+//!   the skia trial at Compose's settings must be within it, and at a wrong text contrast must not. `--report <file>` writes every number; `--differences <folder>`
 //!   writes each picture's differences as a picture.
 //! - `--rank <report>...`: reports written by `--report`, in the order `rust/trials/README.md` ranks renders by.
 
@@ -106,6 +108,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
         ));
     }
 
+    bound_controls(&reference)?;
+
     if let Some(folder) = args.one("--brief") {
         let written = neue_specimen::brief::write(&reference, &tokens, Path::new(folder))?;
         println!(
@@ -124,24 +128,56 @@ pub fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// R3's bound, held to its two controls (`fixtures/ui/bound/`): the skia trial at Compose's own settings is within
+/// it, and the same trial at a text contrast of 0.3, the nearest wrong setting measured, is not. A bound that let the
+/// wrong one through, or refused the right one, would mean nothing.
+fn bound_controls(reference: &Reference) -> Result<(), String> {
+    let folder = repository().join("fixtures/ui/bound");
+    for (name, within) in [("compose-settings", true), ("contrast-0.3", false)] {
+        let candidate = Candidate::read(&folder.join(name), reference);
+        let report = compare(reference, &candidate);
+        let total = report.raster();
+        let said =
+            format!("{name}: mean {:.2} levels, {} of {} ink pixels differ", total.mean(), total.over[0], total.ink);
+        if report.within_bound() != within {
+            return Err(format!(
+                "specimen: the bound's control {said}, and is {} the bound, which it must not be",
+                if within { "outside" } else { "within" }
+            ));
+        }
+        println!(
+            "specimen: bound control {said}: {} the bound, as it must be",
+            if within { "within" } else { "outside" }
+        );
+    }
+    Ok(())
+}
+
 /// A render's pictures against the reference: every number printed, written with `--report`, drawn with
 /// `--differences`, and refused unless it is within the class `--require` names.
 fn held(args: &Args, folder: &str, reference: &Reference) -> Result<(), String> {
     let renderer = &reference.shots.values().next().expect("twelve pictures").sidecar.renderer;
-    let word = args
-        .one("--require")
-        .ok_or("specimen: --candidate needs --require <equal|eighth|quarter|beyond>: say how near it has to be")?;
-    let require =
-        Class::of(word).ok_or_else(|| format!("specimen: --require {word}: one of equal, eighth, quarter, beyond"))?;
+    let word = args.one("--require").ok_or(
+        "specimen: --candidate needs --require <equal|eighth|quarter|beyond|bounded>: say how near it has to be",
+    )?;
+    let bounded = word == "bounded";
+    let require = if bounded {
+        Class::Beyond
+    } else {
+        Class::of(word)
+            .ok_or_else(|| format!("specimen: --require {word}: one of equal, eighth, quarter, beyond, bounded"))?
+    };
     let candidate = Candidate::read(Path::new(folder), reference);
     let report = compare(reference, &candidate);
+    let passes = if bounded { report.within_bound() } else { report.passes(require) };
     print(&report);
     if let Some(file) = args.one("--report") {
         let whole = json!({
             "reference": { "commit": reference.manifest.commit, "renderer": renderer },
             "candidate": folder,
-            "require": require.word(),
-            "passes": report.passes(require),
+            "require": word,
+            "passes": passes,
+            "bound": { "any": neue_specimen::BOUND_ANY, "over64": neue_specimen::BOUND_OVER_64, "mean": neue_specimen::BOUND_MEAN },
             "class": report.class().map(Class::word),
             "levels": LEVELS,
             "tolerances": { "widthDp": WIDTH_DP, "baselineDp": neue_specimen::BASELINE_DP, "inkEdgePx": INK_EDGE_PX, "inkLevel": neue_specimen::INK_LEVEL },
@@ -155,10 +191,10 @@ fn held(args: &Args, folder: &str, reference: &Reference) -> Result<(), String> 
     if let Some(out) = args.one("--differences") {
         differences(reference, &candidate, Path::new(out))?;
     }
-    if !report.passes(require) {
-        return Err(format!("specimen: {folder} is not within \"{}\" of the reference", require.word()));
+    if !passes {
+        return Err(format!("specimen: {folder} is not within \"{word}\" of the reference"));
     }
-    println!("specimen: {folder} is within \"{}\" of the reference", require.word());
+    println!("specimen: {folder} is within \"{word}\" of the reference");
     Ok(())
 }
 

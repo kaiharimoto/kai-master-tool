@@ -73,3 +73,16 @@ pub const LEVELS: [u8; 5] = [0, 8, 32, 64, 128];
 /// other cut, every line of the specimen holds between 0.76 and 0.78 or between 1.26 and 1.32 times the ink (the
 /// studio's own wrong picture, `controls/weights`), so half the smaller step is the line between the two.
 pub const MASS_SUSPECT: f64 = 0.12;
+
+/// R3's bound on a render's text raster, `--require bounded` (`docs/rust/R3.md`): over every picture's lines together,
+/// at most this share of the ink differs at all. Set on 15 December 2026 from the skia trial, before the kit drew
+/// anything: at Compose's own settings 8.9 % of the ink differs (`fixtures/ui/bound/compose-settings`), and at a text
+/// contrast of 0.3 or 0.7, the nearest wrong settings measured, 27.6 to 27.9 % (`fixtures/ui/bound/contrast-0.3`).
+pub const BOUND_ANY: f64 = 0.12;
+
+/// R3's bound on the share of the ink more than 64 levels off: 0.98 % at Compose's settings. It is loose on purpose;
+/// the share differing at all and the mean are what part right settings from wrong ones.
+pub const BOUND_OVER_64: f64 = 0.015;
+
+/// R3's bound on the mean difference over the ink, in levels: 3.09 at Compose's settings, 4.44 at a contrast of 0.3.
+pub const BOUND_MEAN: f64 = 3.6;
