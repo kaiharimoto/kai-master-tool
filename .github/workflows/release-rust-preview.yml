@@ -79,9 +79,13 @@ jobs:
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
           rustup toolchain install "$channel" --profile minimal --no-self-update
 
-      - name: Skia's Linux link libraries
+      # Skia's link libraries, and the X libraries winit, xkbcommon and softbuffer open when the window starts (the
+      # .deb's Depends names the same ones; the clean install below holds it to them).
+      - name: Skia's Linux link libraries and X's
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
+        run: >-
+          sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
+          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0
 
       - name: Build the preview
         run: cargo build --locked --release --package neue-app
