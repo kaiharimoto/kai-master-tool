@@ -93,6 +93,19 @@ tools/shoot.sh --kit=specimen --kit-words=made-up --kit-bounds="$PWD/fixtures/ui
 tools/shoot.sh --kit=specimen --theme=ink --kit-words=made-up --out="$PWD/fixtures/ui/kit" --name=kit-dark
 ```
 
+### `ui/builder/`
+
+The builder's made-up scene, the Rust rewrite's reference for the builder (`docs/rust/R3.md`): sixty made-up cards in
+YGOPRODeck's shape (`pool.json`, every name "Made-up ...", every passcode in the 900000000s), a forty-card deck of
+them with its Extra and Side Decks (`deck.ydk`), and each card's small picture (`art/<passcode>.png`), shapes in its
+frame's colour drawn from its passcode. Nothing in it is a real card or a real picture. `tools/rust/builder_scene.py`
+writes it and, with `--check`, fails when the committed files are not what it writes. The studio seeds its pool and
+imports its deck with `--scene=`, so a shot of the builder draws nothing from YGOPRODeck:
+
+```
+tools/shoot.sh --page=builder --scene="$PWD/fixtures/ui/builder" --data=<an empty folder> --ai-off=true
+```
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in

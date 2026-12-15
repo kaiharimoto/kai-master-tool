@@ -203,7 +203,10 @@ fun neueMain(args: Array<String>) {
     val out = File(map["out"] ?: "../shots").apply { mkdirs() }
     val name = map["name"] ?: "neue-${map["page"] ?: "builder"}"
     val data = File(map["data"] ?: File(System.getProperty("user.home"), ".cache/mastertool-studio").path).apply { mkdirs() }
-    val deck = File(map["deck"] ?: "../ydk/lab.ydkx")
+    // --scene=<folder>: the made-up builder scene (tools/rust/builder_scene.py; BuilderScene), its pool seeded and its deck
+    // imported, so nothing is drawn from YGOPRODeck.
+    val sceneDir = map["scene"]?.let { File(it) }
+    val deck = File(map["deck"] ?: sceneDir?.let { File(it, "deck.ydk").path } ?: "../ydk/lab.ydkx")
     // --chessy[=grin,fangs]: Chessy's sheet through the app's renderer, no app around her (ChessyStudio)
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
     // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)
@@ -217,6 +220,7 @@ fun neueMain(args: Array<String>) {
     // to photograph the path a GPU desk draws; without it the studio draws the CPU path, as a software desk does.
     if (map["material-shader"] == "true") System.setProperty("neue.groundShader", "true")
 
+    if (sceneDir != null) BuilderScene.seed(File(data, "neue-" + DatabaseFactory.DATABASE_NAME), sceneDir, System.currentTimeMillis())
     val deps = dependencies(data, deck)
     runBlocking { println("[neue-studio] card pool: ${deps.cardRepository.sync(force = false)}") }
 
@@ -245,6 +249,8 @@ fun neueMain(args: Array<String>) {
                     // 47976189113), a false "moved" on the contact sheet. Held still unless asked, as kai has them
                     // (desk_prefs, 2026-12-08); --slides-auto=true turns them again.
                     slidesAutoplay = map["slides-auto"] == "true",
+                    // --foil=off: the card faces with no foil (Foil.OFF), for a reference whose pixels no shader moves.
+                    foil = map["foil"] ?: it.foil,
                 )
             }
             // --form=phone: Neue as a phone draws itself (v1.3.5), whatever the desk is.
