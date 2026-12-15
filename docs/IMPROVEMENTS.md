@@ -747,6 +747,23 @@ word on why, never deleted.
   test; move the lanes' fixtures and the Rust port in the same commit.
 - **Size** S. **Release** Both tracks.
 
+### 91. Deck editing's edge cases, found porting it to Rust
+
+- **Seen** on 2026-12-15, porting the deck's editing to Rust (lanes `deck-editor`, `deck-history`, `deck-marks`,
+  which hold the port to these answers on purpose):
+  - A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
+    free mark has 36 suffixes and `first { it !in taken }` then never returns, so the app would hang.
+  - A group named with an emoji first gets half of it as its mark (`GroupMarks.kt:80,82` cut by UTF-16 unit).
+  - What uses a card is matched by substring and ignoring case (`DeckDependents.kt:33-34`): "Made-up Twin" also
+    catches "Made-up Twinkle", so taking out a card's last copy can warn about combos that never used it.
+  - History counts by passcode (`DeckHistory.kt:30-31`): swapping a card's printing reads as one card added and one
+    taken out.
+  - `move` with the same section from and to answers Applied for a card not in the deck (`DeckEditor.kt:141`), and
+    moving a copy held as another printing answers NOT_PRESENT (`:149`, `:154`).
+- **Change**. Bound the marks' search and cut by character, match dependents by whole name, count history by card
+  (`CardIdentity`), each with a test; move the lanes' fixtures and the Rust port in the same commit.
+- **Size** S each. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
