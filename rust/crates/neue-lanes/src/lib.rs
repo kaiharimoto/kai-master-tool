@@ -20,6 +20,7 @@ use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane,
 use serde_json::Value;
 
 mod cursor;
+mod deck;
 mod input;
 mod layout;
 pub mod mutants;
@@ -57,11 +58,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
+    LaneRunner { name: "deck-history", at_least: 48, answer: deck::deck_history },
+    LaneRunner { name: "deck-marks", at_least: 50, answer: deck::deck_marks },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
     LaneRunner { name: "deck-reorder", at_least: 37, answer: layout::deck_reorder },
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
+    LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
     LaneRunner { name: "desk-menu-bar", at_least: 52, answer: cursor::desk_menu_bar },

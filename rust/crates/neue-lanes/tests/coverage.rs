@@ -119,6 +119,17 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("layout/group_rows.rs", "group_rows"),
     ("layout/group_rows.rs", "RowInput"),
     ("layout/pane_budget.rs", "pane_budget"),
+    ("deck/card_marks.rs", "CardFailures"),
+    ("deck/card_marks.rs", "CardMarks"),
+    ("deck/deck_counts.rs", "deck_counts"),
+    ("deck/deck_dependents.rs", "deck_dependents"),
+    ("deck/deck_editor.rs", "deck_editor"),
+    ("deck/deck_grouping.rs", "deck_grouping"),
+    ("deck/deck_history.rs", "deck_history"),
+    ("deck/deck_sorter.rs", "deck_sorter"),
+    ("deck/deck_sorter.rs", "SortMode"),
+    ("deck/deck_statistics.rs", "DeckStatistics"),
+    ("deck/group_marks.rs", "group_marks"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -328,8 +339,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ydk/deck_qr.rs", "PREFIX", "write and read put and find a code's start by it"),
     ("ydk/deck_qr.rs", "PART_PREFIX", "write and offer write and read a part's header by it"),
     ("deck/deck_validator.rs", "validate", "DeckRules::validate checks every deck through it"),
-    ("deck/deck_validator.rs", "copy_limit", "DeckRules::copy_limit and validate read each card's limit through it"),
-    ("deck/deck_validator.rs", "section_accepts", "validate places each card through it"),
     ("deck/genesys_rules.rs", "check", "DeckRules::points and validate count Genesys points through it"),
     ("deck/genesys_rules.rs", "barred_kind", "check and DeckRules::standing find a barred monster through it"),
     ("deck/genesys_rules.rs", "barred_words", "check and DeckRules::validate word a barred monster through it"),
