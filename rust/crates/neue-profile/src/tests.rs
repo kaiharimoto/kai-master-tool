@@ -1016,10 +1016,9 @@ fn a_scratch_folder_is_new_empty_and_gone_when_dropped() {
     one.root().write("duel/x.json", b"{}").expect("a file");
     assert!(two.root().files("duel").expect("listed").is_empty(), "each its own");
     let path = one.root().file_path("duel/x.json").expect("a path");
-    assert!(
-        path.starts_with(std::env::temp_dir())
-            || path.starts_with(fs::canonicalize(std::env::temp_dir()).expect("real"))
-    );
+    // Compared as the system resolves both: Windows may give the temporary folder a short name or a verbatim prefix.
+    let real = fs::canonicalize(&path).expect("it exists");
+    assert!(real.starts_with(fs::canonicalize(std::env::temp_dir()).expect("real")), "{}", real.display());
     drop(one);
     assert!(!path.exists(), "removed with everything in it");
 }
