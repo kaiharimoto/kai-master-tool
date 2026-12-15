@@ -15,7 +15,7 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::{BuilderState, CARD_RATIO, flow};
+use crate::builder::{BuilderState, CARD_RATIO, SCROLL_REACH, flow};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
 
@@ -192,7 +192,10 @@ pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hid
         }
         Some(card) => children.extend(read(kit, state, faces, card, width)),
     }
-    Node::column(kit.px(unit * 2.0), Bias::START, children).with(Modifier::FillMaxSize).with(Modifier::Clip)
+    // `fillMaxSize().verticalScroll(…)`: what the card says laid out whole, the column's height of it shown.
+    Node::column(kit.px(unit * 2.0), Bias::START, children)
+        .with(Modifier::FillMaxSize)
+        .with(Modifier::VerticalScroll(kit.px(SCROLL_REACH)))
 }
 
 /// What the part says of `card`, in its order.
@@ -261,16 +264,18 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     if let Some(archetype) = &card.archetype {
         tags.push(kit.tag(archetype, false, None));
     }
-    let in_deck = Node::column(
-        kit.px(16.0),
-        Bias::START,
-        vec![
-            copies(kit, state, card),
-            // `CardWorth`: Cards like this, and its column of Shootout's numbers, empty with no results.
-            kit.action("Cards like this", ActionStyle::default()),
-            Node::space(),
-        ],
-    );
+    // `CardWorth`: Cards like this, and for a Main Deck card its column of Shootout's numbers (none here) and the 41st
+    // card's paired run, offered while the Main Deck holds one or two copies of it.
+    let mut worth = vec![copies(kit, state, card), kit.action("Cards like this", ActionStyle::default())];
+    if card.required_section() == DeckSection::Main {
+        let lookup = |id| state.cards.by_id(id);
+        let canonical = card_identity::canonical(card.id, lookup);
+        let held = state.deck.main.iter().filter(|id| card_identity::canonical(**id, lookup) == canonical).count();
+        let more =
+            (1..=2).contains(&held).then(|| kit.action("One more copy, on the same hands", ActionStyle::default()));
+        worth.push(Node::column(kit.px(6.0), Bias::START, more.into_iter().collect()));
+    }
+    let in_deck = Node::column(kit.px(16.0), Bias::START, worth);
     let art = Node::row(
         kit.px(unit * 2.0),
         Bias::CENTER,

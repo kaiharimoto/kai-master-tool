@@ -3,6 +3,8 @@
 
 #![allow(dead_code)]
 
+pub mod gestures;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
@@ -106,7 +108,17 @@ pub fn ours(placed: &Placed) -> Vec<Read> {
 /// `ContentDescription` and `EditableText`, the lists' brackets taken off, each once for a box (a card's face is read
 /// by its box and by its picture, with the same bounds).
 pub fn reference(name: &str) -> BTreeSet<Read> {
-    let file = folder().join(format!("shots/{name}.semantics.jsonl"));
+    semantics(&format!("shots/{name}.semantics.jsonl"))
+}
+
+/// What the studio's semantics tree says of the page a gesture script ended on (`gestures/<name>.semantics.jsonl`).
+pub fn gesture_reference(name: &str) -> BTreeSet<Read> {
+    semantics(&format!("gestures/{name}.semantics.jsonl"))
+}
+
+/// A semantics tree of the scene's folder, read as [`reference`] reads one.
+fn semantics(path: &str) -> BTreeSet<Read> {
+    let file = folder().join(path);
     let mut out = BTreeSet::new();
     for line in fs::read_to_string(file).expect("the semantics").lines() {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");
@@ -128,4 +140,9 @@ pub fn reference(name: &str) -> BTreeSet<Read> {
 /// The studio's picture.
 pub fn picture(name: &str) -> Vec<u8> {
     fs::read(folder().join(format!("shots/{name}.png"))).expect("the studio's picture")
+}
+
+/// The studio's picture of the page a gesture script ended on.
+pub fn gesture_picture(name: &str) -> Vec<u8> {
+    fs::read(folder().join(format!("gestures/{name}.png"))).expect("the studio's picture")
 }

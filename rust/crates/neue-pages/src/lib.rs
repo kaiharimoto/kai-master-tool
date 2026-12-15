@@ -8,6 +8,10 @@
 //! - [`faces`]: a card's face, its picture decoded and drawn as Coil and Compose draw it, and its copy count.
 //! - [`decode`]: the sizes a picture is decoded at and drawn in (`DecodeSize`, Coil's own steps).
 //! - [`builder`]: the builder page (`BuilderPage.kt`, `DeckColumn.kt`, `PoolPane.kt`, `Inspector.kt`).
+//! - [`edits`]: the builder's edits and their history (`DeckBuilderState`'s editing, undo and redo).
+//! - [`desk`]: the builder's hands, a pointer's gestures and the keys, made into what Kotlin makes of them
+//!   (`CardPointer.kt`, `CardActions.kt`, `NeueKeys.kt`).
+//! - [`carry`]: a card carried by the pointer and let go (`NeueDrag.kt`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
@@ -15,7 +19,10 @@
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
 pub mod builder;
+pub mod carry;
 pub mod decode;
+pub mod desk;
+pub mod edits;
 pub mod faces;
 pub mod groups;
 pub mod inspector;

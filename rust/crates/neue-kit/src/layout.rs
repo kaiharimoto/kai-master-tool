@@ -181,6 +181,9 @@ pub enum Modifier {
     Clip,
     /// `alpha(…)`: what is inside drawn in a layer at this opacity.
     Alpha(f32),
+    /// `clipScrollableContainer(Vertical)`, as a lazy list or grid clips: what is inside drawn, and read, only between
+    /// the box's top and bottom, and within this many pixels either side of it (`MaxSupportedElevation`, 30 dp).
+    ScrollClip(i32),
     /// What the box draws behind what is inside, at its bounds (`drawBehind`): content, such as a card's face.
     Draw(Painter),
     /// `clearAndSetSemantics {}`: nothing inside is read.
@@ -194,6 +197,9 @@ pub enum Modifier {
     /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
     /// and read where it is drawn; laid out at its own size, so nothing round it moves.
     Scale(f32),
+    /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
+    /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
+    VerticalScroll(i32),
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -366,6 +372,8 @@ pub struct Placed {
     pub text: Option<String>,
     /// Whether what is inside is drawn, and read, only within it.
     pub clip: bool,
+    /// How far either side of the box a clip reaches, in pixels: a scrolling container's.
+    pub clip_out: i32,
     /// The opacity of a layer what is inside is drawn in.
     pub alpha: Option<f32>,
     /// What it draws behind what is inside.
@@ -431,6 +439,7 @@ impl Placed {
             paragraph: None,
             text: None,
             clip: false,
+            clip_out: 0,
             alpha: None,
             drawn: None,
             silent: false,
@@ -451,14 +460,47 @@ impl Placed {
 
     fn named_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, Rect)>) {
         let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
-        let shown = clipped(drawn.rect(self.bounds), clip);
+        let own = drawn.rect(self.bounds);
+        let shown = clipped(own, clip);
         if let Some(name) = &self.name {
             out.push((name.clone(), covering(shown)));
         }
-        let inner = if self.clip { Some(shown) } else { clip };
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
         for child in &self.children {
             child.named_within(inner, drawn, out);
         }
+    }
+
+    /// Every named box whose name starts with `prefix`, where it is drawn and within the clips round it (left, top,
+    /// right and bottom, a fraction of a pixel off the grid inside a scaled layer), in the order they are painted: of
+    /// two that hold a point, the later is on top.
+    pub fn targets(&self, prefix: &str) -> Vec<(String, [f32; 4])> {
+        let mut out = Vec::new();
+        self.targets_within(prefix, None, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    fn targets_within(&self, prefix: &str, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, [f32; 4])>) {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let own = drawn.rect(self.bounds);
+        let shown = clipped(own, clip);
+        if let Some(name) = self.name.as_ref().filter(|n| n.starts_with(prefix)) {
+            out.push((name.clone(), shown));
+        }
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        for child in &self.children {
+            child.targets_within(prefix, inner, drawn, out);
+        }
+    }
+
+    /// The named box starting with `prefix` that a pointer at `x`, `y` is over: the one painted last of those whose
+    /// drawn bounds hold it, its left and top edges in and its right and bottom out, as Compose tests a pointer.
+    pub fn hit(&self, prefix: &str, x: f32, y: f32) -> Option<String> {
+        self.targets(prefix)
+            .into_iter()
+            .rev()
+            .find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
+            .map(|(name, _)| name)
     }
 
     /// What a screen reader is told of the page, in the order the tree holds it: each text node's words, each box's
@@ -471,7 +513,8 @@ impl Placed {
 
     fn read_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<Reading>) {
         let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
-        let shown = clipped(drawn.rect(self.bounds), clip);
+        let own = drawn.rect(self.bounds);
+        let shown = clipped(own, clip);
         let bounds = covering(shown);
         for (property, value) in &self.reads {
             out.push(Reading { property: *property, value: value.clone(), bounds, exact: shown });
@@ -482,7 +525,7 @@ impl Placed {
         if let Some(text) = &self.text {
             out.push(Reading { property: Property::Text, value: text.clone(), bounds, exact: shown });
         }
-        let inner = if self.clip { Some(shown) } else { clip };
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
         for child in &self.children {
             child.read_within(inner, drawn, out);
         }
@@ -513,7 +556,9 @@ impl Placed {
         let clipped = self.clip.then(|| {
             let saved = canvas.save();
             let r = self.bounds;
-            let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
+            let out = self.clip_out as f32;
+            let bounds =
+                skia_safe::Rect::from_xywh(r.x as f32 - out, r.y as f32, r.width as f32 + 2.0 * out, r.height as f32);
             canvas.clip_rect(bounds, ClipOp::Intersect, false);
             saved
         });
@@ -532,6 +577,12 @@ impl Placed {
         if let Some(saved) = scaled {
             canvas.restore_to_count(saved);
         }
+    }
+
+    /// Where its clip reaches, from `own` (its drawn bounds), `scale` pixels of the page to one of its own.
+    fn reach(&self, own: [f32; 4], scale: f32) -> [f32; 4] {
+        let out = self.clip_out as f32 * scale;
+        [own[0] - out, own[1], own[2] + out, own[3]]
     }
 
     fn moved(&mut self, dx: i32, dy: i32) {
@@ -593,6 +644,10 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             Placed { ground: Some(*colour), ..Placed::around(inner, w, h) }
         }
         Modifier::Clip => wrapped(node, rest, constraints, |p| p.clip = true),
+        Modifier::ScrollClip(out) => wrapped(node, rest, constraints, |p| {
+            p.clip = true;
+            p.clip_out = *out;
+        }),
         Modifier::Alpha(alpha) => wrapped(node, rest, constraints, |p| p.alpha = Some(*alpha)),
         Modifier::Draw(painter) => wrapped(node, rest, constraints, |p| p.drawn = Some(painter.clone())),
         Modifier::Silent => wrapped(node, rest, constraints, |p| p.silent = true),
@@ -607,6 +662,13 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
+        Modifier::VerticalScroll(out) => {
+            // `ScrollingLayoutNode`: the child measured with no most height, the box held within what came in.
+            let inner = chain(node, rest, Constraints { max_height: INFINITY, ..constraints });
+            let width = constraints.constrain_width(inner.bounds.width);
+            let height = constraints.constrain_height(inner.bounds.height);
+            Placed { clip: true, clip_out: *out, ..Placed::around(inner, width, height) }
+        }
     }
 }
 
@@ -871,6 +933,36 @@ mod tests {
         measure(&node, Constraints::up_to(100, 100)).named(&mut named);
         assert_eq!(named[0], ("outer".to_string(), Rect { x: 0, y: 0, width: 18, height: 18 }));
         assert_eq!(named[1], ("inner".to_string(), Rect { x: 4, y: 4, width: 10, height: 10 }));
+    }
+
+    #[test]
+    fn a_vertical_scroll_lays_out_what_is_inside_whole_and_shows_its_top() {
+        let tall = Node::column(0, Bias::START, vec![boxed(10, 30).named("one"), boxed(10, 30).named("two")]);
+        let node = tall.with(Modifier::VerticalScroll(0)).outside(vec![Modifier::Height(40)]);
+        let placed = measure(&node, Constraints::up_to(100, 100));
+        assert_eq!(placed.bounds.height, 40);
+        let mut named = Vec::new();
+        placed.named(&mut named);
+        // The second box laid out whole below the first, and shown only as far as the box reaches.
+        assert_eq!(named[1].1, Rect { x: 0, y: 30, width: 10, height: 10 });
+    }
+
+    #[test]
+    fn a_pointer_hits_the_box_painted_last_within_its_clip() {
+        let cell = |name: &str| boxed(10, 10).named(name);
+        // Two boxes overlapping at (5..10, 5..10); the second is painted over the first. A third outside the clip.
+        let node = Node::place(vec![(0, 0), (5, 5), (30, 0)], vec![cell("t:a"), cell("t:b"), cell("t:c")])
+            .with(Modifier::Width(20))
+            .with(Modifier::Height(20))
+            .outside(vec![Modifier::Clip, Modifier::Named("other".into())]);
+        let placed = measure(&node, Constraints::up_to(100, 100));
+        assert_eq!(placed.hit("t:", 2.0, 2.0).as_deref(), Some("t:a"));
+        assert_eq!(placed.hit("t:", 7.0, 7.0).as_deref(), Some("t:b"));
+        // The right edge is out; a box clipped away is never hit.
+        assert_eq!(placed.hit("t:", 15.0, 7.0).as_deref(), None);
+        assert_eq!(placed.hit("t:", 32.0, 2.0).as_deref(), None);
+        assert_eq!(placed.hit("other", 32.0, 2.0).as_deref(), None);
+        assert_eq!(placed.targets("t:").len(), 3);
     }
 
     #[test]

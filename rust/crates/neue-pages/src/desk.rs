@@ -1,0 +1,607 @@
+//! The builder's hands: a pointer's presses and moves, and the keys, made into what the Kotlin app makes of them. One
+//! [`Desk::dispatch`] for every way in, the window's events and a test's script alike, free of any toolkit.
+//!
+//! - **What a press is over** is asked of the page as laid out ([`Placed::hit`]): the card painted on top at that point,
+//!   a raised card where it is drawn.
+//! - **What a gesture is** follows `CardPointer.cardPointer`: a primary press selects at once, then is a click when it
+//!   comes up, a drag once it passes the slop, or a hold after [`desk_mouse::HOLD_MS`] of stillness; a second press on
+//!   the same card within [`desk_mouse::DOUBLE_CLICK_MS`] is a double-click; a secondary press is a right-click when it
+//!   comes up before the hold, else a right-hold, with Shift read as it went down.
+//! - **What a gesture does** is the ported table's ([`desk_mouse::resolve`]) and `CardActions.onPool` / `onDeck`'s,
+//!   through the builder's edits ([`crate::edits`]); a drag is [`Carry`].
+//! - **What a key does** is the ported shortcut table's ([`desk_shortcuts::resolve`]) in the builder's context, then the
+//!   window's `run(action)` for the actions the builder answers; a key nothing binds types into a focused search.
+
+use neue_core::input::back_chain::{self, BackFlags, Unwind};
+use neue_core::input::desk_mouse::{self, MouseAction, MouseGesture, MouseTarget};
+use neue_core::input::desk_shortcuts::{self, DeskAction, DeskContext};
+use neue_core::input::key_chord::KeyChord;
+use neue_core::layout::grid_step::{self, StepDirection};
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::DeckSection;
+use neue_kit::layout::Placed;
+
+use crate::builder::{Arrangement, BuilderState, Frame, Selection, TARGET};
+use crate::carry::{Carry, Targets};
+
+/// A mouse button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    /// The primary, the left on most mice.
+    Primary,
+    /// The secondary, the right.
+    Secondary,
+}
+
+/// One thing the hands did. Positions are pixels of the page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Input<'a> {
+    /// The pointer moved to `x`, `y`.
+    Moved(f32, f32),
+    /// A button went down at `x`, `y`, with Shift held or not.
+    Pressed(f32, f32, Button, bool),
+    /// A button came up at `x`, `y`.
+    Released(f32, f32, Button),
+    /// The pointer left the window.
+    Left,
+    /// A key went down: its name as the shortcut table names keys (`z`, `slash`, `delete`, `left`), and Ctrl (or
+    /// Command), Shift and Alt.
+    Key(&'a str, bool, bool, bool),
+    /// Words typed, for a field that has the keys.
+    Typed(&'a str),
+    /// Time passed, for a press held still.
+    Tick,
+}
+
+/// The page as it is drawn, for a dispatch to find what the pointer is over.
+pub struct View<'a> {
+    /// The page laid out.
+    pub page: &'a Placed,
+    /// Where its panes and the deck's cards stand.
+    pub frame: &'a Frame,
+}
+
+/// What a dispatch did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // Four facts, each read alone.
+pub struct Outcome {
+    /// Anything that is drawn changed: draw the page again.
+    pub redraw: bool,
+    /// The deck or its groups changed: what Auto save waits on.
+    pub edited: bool,
+    /// The person asked for the deck to be saved (`Ctrl S`).
+    pub save: bool,
+    /// The input was the builder's, and nothing else should take it.
+    pub handled: bool,
+}
+
+/// What a card under the pointer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// A card of the pool, by its place in the results.
+    Pool(usize),
+    /// A card of the deck, by section and position.
+    Deck(DeckSection, usize),
+}
+
+impl Target {
+    fn parse(name: &str) -> Option<Self> {
+        let rest = name.strip_prefix(TARGET)?;
+        let (place, at) = rest.split_once(':')?;
+        let at: usize = at.parse().ok()?;
+        Some(match place {
+            "pool" => Target::Pool(at),
+            "main" => Target::Deck(DeckSection::Main, at),
+            "extra" => Target::Deck(DeckSection::Extra, at),
+            "side" => Target::Deck(DeckSection::Side, at),
+            _ => return None,
+        })
+    }
+
+    fn mouse(self) -> MouseTarget {
+        match self {
+            Target::Pool(_) => MouseTarget::Pool,
+            Target::Deck(..) => MouseTarget::Deck,
+        }
+    }
+
+    /// The card it holds, and its size as drawn.
+    fn card(self, state: &BuilderState) -> Option<Card> {
+        match self {
+            Target::Pool(row) => state.results().0.get(row).map(|c| (*c).clone()),
+            Target::Deck(section, at) => {
+                state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).cloned()
+            }
+        }
+    }
+}
+
+/// A press in progress.
+#[derive(Debug, Clone)]
+struct Press {
+    target: Target,
+    card: Card,
+    button: Button,
+    shift: bool,
+    at: (f32, f32),
+    size: (i32, i32),
+    time: i64,
+    /// Waiting to be a click, a drag or a hold; or spent, when what it does is done.
+    waiting: bool,
+}
+
+/// `touchSlop` (18 dp on the desktop) times Compose's mouse share of it (`mouseSlop` / `defaultTouchSlop`, 0.125 dp
+/// over 18): how far a mouse moves before a press is a drag.
+const MOUSE_SLOP: f32 = 0.125;
+
+/// The builder's hands: where the pointer is, the press in progress, and the last click on each card.
+#[derive(Debug, Default)]
+pub struct Desk {
+    pointer: Option<(f32, f32)>,
+    press: Option<Press>,
+    last_click: Option<(Target, i64)>,
+    /// The card opened large by a hold (`NeueState.viewing`).
+    pub viewing: Option<CardId>,
+}
+
+impl Desk {
+    /// No pointer yet, nothing pressed.
+    pub fn new() -> Self {
+        Desk::default()
+    }
+
+    /// Where the pointer is, if it is over the window.
+    pub fn pointer(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
+
+    /// Whether a card is being pressed or carried: the window keeps time for a hold while it is.
+    pub fn pressing(&self) -> bool {
+        self.press.as_ref().is_some_and(|p| p.waiting)
+    }
+
+    /// One input at `time` (milliseconds on any steady clock), against the page as drawn now.
+    pub fn dispatch(&mut self, state: &mut BuilderState, view: &View<'_>, input: Input<'_>, time: i64) -> Outcome {
+        let before = (state.deck.clone(), state.groups.clone(), state.groups_on);
+        let mut outcome = match input {
+            Input::Moved(x, y) => self.moved(state, view, (x, y), time),
+            Input::Pressed(x, y, button, shift) => self.pressed(state, view, (x, y), button, shift, time),
+            Input::Released(x, y, button) => self.released(state, view, (x, y), button, time),
+            Input::Left => {
+                self.pointer = None;
+                Outcome { redraw: state.hovered.take().is_some(), ..Outcome::default() }
+            }
+            Input::Key(key, ctrl, shift, alt) => self.key(state, view, KeyChord { key, ctrl, shift, alt }),
+            Input::Typed(words) => typed(state, words),
+            Input::Tick => self.tick(state, time),
+        };
+        if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
+            outcome.edited = true;
+            outcome.redraw = true;
+        }
+        outcome
+    }
+
+    /// After the page is laid out again: the card under a pointer that did not move, as Compose's synthetic move
+    /// tells the cards after a layout.
+    pub fn settle(&mut self, state: &mut BuilderState, view: &View<'_>) -> bool {
+        if self.press.as_ref().is_some_and(|p| p.waiting) || state.carry.is_some() {
+            return false;
+        }
+        let hovered = self.pointer.and_then(|at| under(view, at)).and_then(|t| t.card(state)).map(|c| c.id);
+        let changed = hovered != state.hovered;
+        state.hovered = hovered;
+        changed
+    }
+
+    fn moved(&mut self, state: &mut BuilderState, view: &View<'_>, at: (f32, f32), time: i64) -> Outcome {
+        self.pointer = Some(at);
+        let mut outcome = Outcome::default();
+        if let Some(mut carry) = state.carry.take() {
+            let targets = Targets::of(state, view.frame, view.page);
+            carry.move_to(state, &targets, at);
+            state.carry = Some(carry);
+            return Outcome { redraw: true, handled: true, ..outcome };
+        }
+        if let Some(press) = self.press.clone().filter(|p| p.waiting) {
+            if press.button == Button::Primary {
+                let (dx, dy) = (at.0 - press.at.0, at.1 - press.at.1);
+                let slop = MOUSE_SLOP * view.frame.density;
+                if time - press.time >= desk_mouse::HOLD_MS {
+                    outcome = self.hold(state, time);
+                } else if (dx * dx + dy * dy).sqrt() > slop {
+                    // Past the slop: a drag, where the card may be carried (a pool card while copies remain).
+                    let enabled = match press.target {
+                        Target::Pool(_) => state.remaining(&press.card) > 0,
+                        Target::Deck(..) => true,
+                    };
+                    if let Some(p) = &mut self.press {
+                        p.waiting = false;
+                    }
+                    if enabled {
+                        // A drag is not the second half of a double-click.
+                        self.last_click = None;
+                        let targets = Targets::of(state, view.frame, view.page);
+                        let (from, index) = match press.target {
+                            Target::Pool(row) => (None, row),
+                            Target::Deck(section, at) => (Some(section), at),
+                        };
+                        let held = (press.card.id, from, index, press.size);
+                        state.carry = Some(Carry::start(state, &targets, held, at));
+                        return Outcome { redraw: true, handled: true, ..Outcome::default() };
+                    }
+                }
+            }
+            return Outcome { handled: true, ..outcome };
+        }
+        // Hover: the card under the pointer is read in the side column.
+        let hovered = under(view, at).and_then(|t| t.card(state)).map(|c| c.id);
+        if hovered != state.hovered {
+            state.hovered = hovered;
+            outcome.redraw = true;
+        }
+        outcome
+    }
+
+    fn pressed(
+        &mut self,
+        state: &mut BuilderState,
+        view: &View<'_>,
+        at: (f32, f32),
+        button: Button,
+        shift: bool,
+        time: i64,
+    ) -> Outcome {
+        self.pointer = Some(at);
+        let Some((target, rect)) = under_with_box(view, at) else { return Outcome::default() };
+        let Some(card) = target.card(state) else { return Outcome::default() };
+        let size = ((rect[2] - rect[0]).round() as i32, (rect[3] - rect[1]).round() as i32);
+        let mut press = Press { target, card, button, shift, at, size, time, waiting: true };
+        let mut outcome = Outcome { redraw: true, handled: true, ..Outcome::default() };
+        if button == Button::Primary {
+            if let Some((last, then)) = self.last_click
+                && last == target
+                && time - then < desk_mouse::DOUBLE_CLICK_MS
+            {
+                self.last_click = None;
+                let gesture = if shift { MouseGesture::ShiftDoubleClick } else { MouseGesture::DoubleClick };
+                fire(state, &mut self.viewing, &press, gesture);
+                press.waiting = false;
+            } else {
+                self.last_click = Some((target, time));
+                fire(state, &mut self.viewing, &press, MouseGesture::Click);
+            }
+        }
+        if press.waiting || button == Button::Primary {
+            self.press = Some(press);
+        }
+        outcome.redraw = true;
+        outcome
+    }
+
+    fn released(
+        &mut self,
+        state: &mut BuilderState,
+        view: &View<'_>,
+        at: (f32, f32),
+        button: Button,
+        time: i64,
+    ) -> Outcome {
+        self.pointer = Some(at);
+        if let Some(carry) = state.carry.take() {
+            self.press = None;
+            let mut carry = carry;
+            let targets = Targets::of(state, view.frame, view.page);
+            carry.move_to(state, &targets, at);
+            carry.drop(state);
+            return Outcome { redraw: true, handled: true, ..Outcome::default() };
+        }
+        let Some(press) = self.press.take().filter(|p| p.button == button) else { return Outcome::default() };
+        if !press.waiting {
+            return Outcome { handled: true, ..Outcome::default() };
+        }
+        let held = time - press.time >= desk_mouse::HOLD_MS;
+        match button {
+            Button::Secondary => {
+                let gesture = match (held, press.shift) {
+                    (true, _) => MouseGesture::RightHold,
+                    (false, true) => MouseGesture::ShiftRightClick,
+                    (false, false) => MouseGesture::RightClick,
+                };
+                fire(state, &mut self.viewing, &press, gesture);
+            }
+            // Up before the hold: the click it was is already done. Held still past it: the hold, then the lift.
+            Button::Primary if held => {
+                self.press = Some(press);
+                let outcome = self.hold(state, time);
+                self.press = None;
+                return outcome;
+            }
+            Button::Primary => {}
+        }
+        Outcome { redraw: true, handled: true, ..Outcome::default() }
+    }
+
+    fn tick(&mut self, state: &mut BuilderState, time: i64) -> Outcome {
+        match &self.press {
+            Some(p) if p.waiting && time - p.time >= desk_mouse::HOLD_MS => self.hold(state, time),
+            _ => Outcome::default(),
+        }
+    }
+
+    /// A press held still for the hold: once, then it is spent.
+    fn hold(&mut self, state: &mut BuilderState, _time: i64) -> Outcome {
+        let Some(press) = &mut self.press else { return Outcome::default() };
+        press.waiting = false;
+        self.last_click = None;
+        let press = press.clone();
+        let gesture = if press.button == Button::Primary { MouseGesture::Hold } else { MouseGesture::RightHold };
+        fire(state, &mut self.viewing, &press, gesture);
+        Outcome { redraw: true, handled: true, ..Outcome::default() }
+    }
+
+    fn key(&mut self, state: &mut BuilderState, view: &View<'_>, chord: KeyChord<'_>) -> Outcome {
+        let context = DeskContext {
+            text_input_focused: state.search_focused,
+            search_focused: state.search_focused,
+            ai: false,
+            ..DeskContext::default()
+        };
+        let Some(action) = desk_shortcuts::resolve(&chord, &context) else {
+            // A key nothing binds, in the search: a field's own editing.
+            if state.search_focused && chord.key == "backspace" && !chord.ctrl && !chord.alt {
+                let mut query = state.query.clone();
+                query.pop();
+                return set_query(state, query);
+            }
+            return Outcome::default();
+        };
+        let mut outcome = Outcome { redraw: true, handled: true, ..Outcome::default() };
+        self.run(state, view, action, &mut outcome);
+        outcome
+    }
+
+    /// `run(action)`: the actions the builder answers.
+    fn run(&mut self, state: &mut BuilderState, view: &View<'_>, action: DeskAction, outcome: &mut Outcome) {
+        match action {
+            DeskAction::Undo => state.undo(),
+            DeskAction::Redo => state.redo(),
+            DeskAction::Save => outcome.save = true,
+            DeskAction::FocusSearch => {
+                state.prefs.pool_visible = true;
+                state.search_focused = true;
+            }
+            DeskAction::Dismiss => {
+                let flags = BackFlags {
+                    focus: state.search_focused,
+                    selection: state.selection.is_some(),
+                    top: self.viewing.is_some(),
+                    ..BackFlags::default()
+                };
+                match back_chain::esc(&flags) {
+                    Some(Unwind::Top) => self.viewing = None,
+                    Some(Unwind::Focus) => state.search_focused = false,
+                    Some(Unwind::Selection) => state.selection = None,
+                    _ => {}
+                }
+            }
+            DeskAction::PoolPrevious => move_selection(state, view, StepDirection::Up),
+            DeskAction::PoolNext => move_selection(state, view, StepDirection::Down),
+            DeskAction::SelectLeft => move_selection(state, view, StepDirection::Left),
+            DeskAction::SelectRight => move_selection(state, view, StepDirection::Right),
+            DeskAction::PoolAdd | DeskAction::PoolAddToSide => {
+                let card = state.results().0.get(state.pool_cursor).map(|c| (*c).clone());
+                if let Some(card) = card {
+                    let side = (action == DeskAction::PoolAddToSide) != state.prefs.pool_to_side;
+                    add(state, &card, side);
+                }
+            }
+            DeskAction::RemoveSelected => {
+                if let Some(Selection::InDeck(id, section, at)) = state.selection {
+                    if let Some(card) = state.cards.by_id(id).cloned() {
+                        state.remove_at(&card, section, at as i32);
+                    }
+                    // Stay on the same slot, so Delete held down clears a row.
+                    let ids = state.deck.section(section);
+                    let next = at.min(ids.len().saturating_sub(1));
+                    state.selection = ids.get(next).map(|id| Selection::InDeck(*id, section, next));
+                }
+            }
+            DeskAction::ViewSelected => {
+                self.viewing = match state.selection {
+                    Some(Selection::InDeck(id, ..) | Selection::InPool(id, _)) => Some(id),
+                    None => state.results().0.get(state.pool_cursor).map(|c| c.id),
+                };
+            }
+            DeskAction::ToggleKeys => state.groups_on = !state.groups_on,
+            DeskAction::Groups => state.groups_on = true,
+            DeskAction::GroupArrangement => {
+                // As is, fitted, separate, round; the groups come out if they were not.
+                let all = Arrangement::ALL;
+                let at = all.iter().position(|a| *a == state.prefs.arrangement).unwrap_or(0);
+                state.prefs.arrangement = all[(at + 1) % all.len()];
+                state.groups_on = true;
+            }
+            DeskAction::ToggleInspector => state.prefs.inspector_visible = !state.prefs.inspector_visible,
+            DeskAction::TogglePool => state.prefs.pool_visible = !state.prefs.pool_visible,
+            _ => *outcome = Outcome::default(),
+        }
+    }
+}
+
+/// The card painted on top at `at`, and where it is drawn.
+fn under_with_box(view: &View<'_>, at: (f32, f32)) -> Option<(Target, [f32; 4])> {
+    let (name, rect) = view
+        .page
+        .targets(TARGET)
+        .into_iter()
+        .rev()
+        .find(|(_, r)| at.0 >= r[0] && at.1 >= r[1] && at.0 < r[2] && at.1 < r[3])?;
+    Some((Target::parse(&name)?, rect))
+}
+
+fn under(view: &View<'_>, at: (f32, f32)) -> Option<Target> {
+    under_with_box(view, at).map(|(t, _)| t)
+}
+
+/// What `gesture` on the pressed card does (`DeskMouse.resolve`, then `CardActions`).
+fn fire(state: &mut BuilderState, viewing: &mut Option<CardId>, press: &Press, gesture: MouseGesture) {
+    let Some(action) = desk_mouse::resolve(press.target.mouse(), gesture) else { return };
+    match press.target {
+        Target::Pool(row) => on_pool(state, viewing, action, &press.card, row),
+        Target::Deck(section, at) => on_deck(state, viewing, action, &press.card, section, at),
+    }
+}
+
+/// `CardActions.add`: into the card's own section, or the Side Deck.
+fn add(state: &mut BuilderState, card: &Card, side: bool) -> bool {
+    let section = if side { DeckSection::Side } else { card.required_section() };
+    state.add_card(card, section)
+}
+
+/// `CardActions.onPool`, with the pool's own `poolCursor` on a click.
+fn on_pool(state: &mut BuilderState, viewing: &mut Option<CardId>, action: MouseAction, card: &Card, row: usize) {
+    if action == MouseAction::Select {
+        state.pool_cursor = row;
+    }
+    // The pool's Side switch trades its two adds.
+    match desk_mouse::for_pool(action, state.prefs.pool_to_side) {
+        MouseAction::Select => state.selection = Some(Selection::InPool(card.id, row)),
+        MouseAction::Add => {
+            add(state, card, false);
+        }
+        MouseAction::AddToSide => {
+            add(state, card, true);
+        }
+        MouseAction::View => {
+            state.selection = Some(Selection::InPool(card.id, row));
+            *viewing = Some(card.id);
+        }
+        MouseAction::AddCopy | MouseAction::Remove | MouseAction::Inspect | MouseAction::PickUp => {}
+    }
+}
+
+/// `CardActions.onDeck`.
+fn on_deck(
+    state: &mut BuilderState,
+    viewing: &mut Option<CardId>,
+    action: MouseAction,
+    card: &Card,
+    section: DeckSection,
+    at: usize,
+) {
+    match action {
+        MouseAction::Select => state.selection = Some(Selection::InDeck(card.id, section, at)),
+        // Another copy: beside this one in its own section, else at the end of the card's own.
+        MouseAction::AddCopy => {
+            if state.remaining(card) > 0 {
+                let home = card.required_section();
+                if section == home {
+                    state.add_card_at(card, section, at as i32 + 1);
+                } else {
+                    state.add_card(card, home);
+                }
+            }
+        }
+        MouseAction::Remove => {
+            state.remove_at(card, section, at as i32);
+            if let Some(Selection::InDeck(_, s, i)) = state.selection
+                && s == section
+                && i >= at
+            {
+                state.selection = None;
+            }
+        }
+        MouseAction::View => {
+            state.selection = Some(Selection::InDeck(card.id, section, at));
+            *viewing = Some(card.id);
+        }
+        MouseAction::Add | MouseAction::AddToSide | MouseAction::Inspect | MouseAction::PickUp => {}
+    }
+}
+
+/// `moveSelection`: the arrows walk the selected deck card's section (by a decklist's rows), on into the next section
+/// up or down, or the pool's selected card through its grid; with nothing selected, or the search's keys, the results.
+fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDirection) {
+    let selection = if state.search_focused { None } else { state.selection };
+    match selection {
+        Some(Selection::InDeck(_, section, at)) => {
+            let columns = columns_of(section);
+            let size = state.deck.section(section).len() as i32;
+            if let Some(next) = grid_step::step(at as i32, size, columns, direction) {
+                let id = state.deck.section(section)[next as usize];
+                state.selection = Some(Selection::InDeck(id, section, next as usize));
+            } else if matches!(direction, StepDirection::Up | StepDirection::Down) {
+                let mut shown = vec![DeckSection::Main];
+                if state.prefs.extra_visible {
+                    shown.push(DeckSection::Extra);
+                }
+                if state.prefs.side_visible {
+                    shown.push(DeckSection::Side);
+                }
+                shown.retain(|s| !state.deck.section(*s).is_empty());
+                let here = shown.iter().position(|s| *s == section);
+                let there = here
+                    .and_then(|h| if direction == StepDirection::Down { h.checked_add(1) } else { h.checked_sub(1) });
+                if let Some(target) = there.and_then(|t| shown.get(t)).copied() {
+                    let size = state.deck.section(target).len() as i32;
+                    let cols = columns_of(target);
+                    let column = (at as i32 % columns).min(cols - 1);
+                    let index = if direction == StepDirection::Down {
+                        column.min(size - 1)
+                    } else {
+                        (((size - 1) / cols) * cols + column).min(size - 1)
+                    };
+                    let id = state.deck.section(target)[index as usize];
+                    state.selection = Some(Selection::InDeck(id, target, index as usize));
+                }
+            }
+        }
+        Some(Selection::InPool(_, row)) => {
+            let results: Vec<CardId> = state.results().0.iter().map(|c| c.id).collect();
+            let columns = pool_columns(view).max(1);
+            if let Some(next) = grid_step::step(row as i32, results.len() as i32, columns, direction) {
+                let next = next as usize;
+                state.selection = Some(Selection::InPool(results[next], next));
+                state.pool_cursor = next;
+            }
+        }
+        None => {
+            let count = state.results().0.len();
+            match direction {
+                StepDirection::Up => state.pool_cursor = state.pool_cursor.saturating_sub(1),
+                StepDirection::Down => state.pool_cursor = (state.pool_cursor + 1).min(count.saturating_sub(1)),
+                StepDirection::Left | StepDirection::Right => {}
+            }
+        }
+    }
+    state.hovered = None;
+}
+
+/// `columnsOf`: a decklist's row, ten for the Main Deck and fifteen for the others.
+fn columns_of(section: DeckSection) -> i32 {
+    if section == DeckSection::Main { 10 } else { 15 }
+}
+
+/// How many cards a row of the pool holds as drawn (`NeueState.poolColumns`).
+fn pool_columns(view: &View<'_>) -> i32 {
+    let cells = view.page.targets(&format!("{TARGET}pool:"));
+    let Some((_, first)) = cells.first() else { return 0 };
+    cells.iter().filter(|(_, r)| (r[1] - first[1]).abs() < 0.5).count() as i32
+}
+
+/// Words typed into the search, when it has the keys (`PoolSearchLine`'s `onQuery`).
+fn typed(state: &mut BuilderState, words: &str) -> Outcome {
+    if !state.search_focused || words.chars().any(char::is_control) {
+        return Outcome::default();
+    }
+    let mut query = state.query.clone();
+    query.push_str(words);
+    set_query(state, query)
+}
+
+fn set_query(state: &mut BuilderState, query: String) -> Outcome {
+    state.query = query;
+    state.pool_cursor = 0;
+    Outcome { redraw: true, handled: true, ..Outcome::default() }
+}

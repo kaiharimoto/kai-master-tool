@@ -168,6 +168,14 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
     Node::stack((Bias::END, Bias::END), marks).outside(chain)
 }
 
+/// A face named as a pointer finds it: inside its layer, so a raised card is hit where it is drawn, as Compose tests a
+/// pointer through a layer's scale; else the whole face.
+pub fn targeted(mut face: Node, name: String) -> Node {
+    let at = face.modifiers.iter().position(|m| matches!(m, Modifier::Scale(_))).map_or(0, |i| i + 1);
+    face.modifiers.insert(at, Modifier::Named(name));
+    face
+}
+
 /// The selection's mark (`drawWithContent`, NEUE-UI §12): one line of ink outside the card's edge, all the way round.
 fn frame(kit: &Kit) -> Painter {
     let ink = kit.colors.ink;

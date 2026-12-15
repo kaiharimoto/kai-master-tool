@@ -29,6 +29,8 @@ use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
+use crate::carry::Carry;
+use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
@@ -124,11 +126,16 @@ impl Default for Preferences {
     }
 }
 
-/// The card the person has picked out (`Selection`): one copy in the deck, by its section and position.
+/// The card the person has picked out (`Selection`): one copy in the deck, by its section and position, or a card of the
+/// pool, by its passcode and its row in the results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
-    /// A card of the deck (`Selection.InDeck`).
-    InDeck(DeckSection, usize),
+    /// A card of the deck (`Selection.InDeck`): the card picked out, and its section and position. The position is
+    /// what is raised; the card is what the side column reads, as Kotlin keeps both, so the two part when the deck is
+    /// reordered under them.
+    InDeck(CardId, DeckSection, usize),
+    /// A card of the pool (`Selection.InPool`): the card, and the row it was picked out at.
+    InPool(CardId, usize),
 }
 
 /// Everything the builder page is drawn from: the pool, the deck and its groups, and what the person has chosen. No
@@ -155,12 +162,23 @@ pub struct BuilderState {
     pub today: String,
     /// Changed since it was saved.
     pub dirty: bool,
-    /// Something to undo.
-    pub can_undo: bool,
-    /// Something to redo.
-    pub can_redo: bool,
+    /// The deck's id in the library, once it has been saved.
+    pub deck_id: Option<String>,
+    /// What undo and redo take back and put back (`DeckBuilderState`'s two stacks).
+    pub history: History,
     /// The card picked out, which the side column reads while no other is pointed at.
     pub selection: Option<Selection>,
+    /// The card under the pointer (`NeueState.hovered`), which the side column reads first.
+    pub hovered: Option<CardId>,
+    /// The pool's search field has the keyboard.
+    pub search_focused: bool,
+    /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
+    pub pool_cursor: usize,
+    /// A card being carried, from the pool or the deck.
+    pub carry: Option<Carry>,
+    /// The last thing the builder said in a passing note (`DeckBuilderState.toast`): why an edit was refused, or what
+    /// was done.
+    pub toast: Option<String>,
 }
 
 impl BuilderState {
@@ -177,17 +195,24 @@ impl BuilderState {
             format: Format::Tcg,
             today: today.to_string(),
             dirty: false,
-            can_undo: false,
-            can_redo: false,
+            deck_id: None,
+            history: History::default(),
             selection: None,
+            hovered: None,
+            search_focused: false,
+            pool_cursor: 0,
+            carry: None,
+            toast: None,
         }
     }
 
-    /// The card the side column reads (`NeueState.inspected`): the one under the pointer, which a page drawn at rest has
-    /// none of, else the selected one.
+    /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.
     pub fn inspected(&self) -> Option<&Card> {
+        if let Some(card) = self.hovered.and_then(|id| self.cards.by_id(id)) {
+            return Some(card);
+        }
         match self.selection? {
-            Selection::InDeck(section, at) => self.deck.section(section).get(at).and_then(|id| self.cards.by_id(*id)),
+            Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.cards.by_id(id),
         }
     }
 
@@ -254,6 +279,9 @@ const RAIL_GUTTER: f32 = 32.0;
 
 /// `SEARCH_FIELD_MIN`: the least the pool's search field keeps on one line with its words.
 const SEARCH_FIELD_MIN: f32 = 120.0;
+
+/// `MaxSupportedElevation`: how far either side of a scrolling container its clip reaches, in dp.
+pub const SCROLL_REACH: f32 = 30.0;
 
 /// `CARD_RATIO`: a card's width over its height, 59 by 86.
 pub const CARD_RATIO: f32 = 59.0 / 86.0;
@@ -608,8 +636,8 @@ fn builder_bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
     items.push(kit.action("Guide", ActionStyle::default()));
     if !minimal {
         let mut history = vec![
-            kit.action("Undo", ActionStyle { disabled: !state.can_undo, ..ActionStyle::default() }),
-            kit.action("Redo", ActionStyle { disabled: !state.can_redo, ..ActionStyle::default() }),
+            kit.action("Undo", ActionStyle { disabled: !state.history.can_undo(), ..ActionStyle::default() }),
+            kit.action("Redo", ActionStyle { disabled: !state.history.can_redo(), ..ActionStyle::default() }),
         ];
         if full {
             history.push(kit.action("History", ActionStyle::default()));
@@ -657,7 +685,7 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
         row.push(
             pool(kit, state, faces, card, px(budget.pool), frame.height)
                 .with(Modifier::FillMaxHeight)
-                .outside(vec![Modifier::Width(px(budget.pool))]),
+                .outside(vec![Modifier::Named(POOL.into()), Modifier::Width(px(budget.pool))]),
         );
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
     }
@@ -827,6 +855,9 @@ fn pool_grid(
     let widths: Vec<i32> = (0..count).map(|i| if i < extra { cell + 1 } else { cell }).collect();
     let mut at = Vec::new();
     let mut cells = Vec::new();
+    // The keyboard's place in the results, while the search has the keys, is drawn as the selection.
+    let cursor = state.search_focused.then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
+    let mut raised = None;
     for (row, chunk) in results.chunks(count as usize).enumerate() {
         let height = aspect_height(widths[0]);
         let y = top + row as i32 * height;
@@ -835,18 +866,35 @@ fn pool_grid(
         }
         let mut x = start;
         for (col, card) in chunk.iter().enumerate() {
+            let i = row * count as usize + col;
+            let selected =
+                matches!(state.selection, Some(Selection::InPool(id, _)) if id == card.id) || cursor == Some(i);
+            // A pool card in the air is dimmed where it was picked up from.
+            let held = state.carry.as_ref().is_some_and(|c| c.from.is_none() && c.card == card.id);
             let shown =
-                Shown { copies: state.copies_in_deck(card), dimmed: state.remaining(card) == 0, ..Shown::default() };
+                Shown { copies: state.copies_in_deck(card), dimmed: state.remaining(card) == 0 || held, selected };
+            if selected {
+                raised = Some(cells.len());
+            }
             let width = widths[col];
-            cells.push(faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown));
+            let face = faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown);
+            cells.push(faces::targeted(face, format!("{TARGET}pool:{i}")));
             at.push((x, y));
             x += width;
         }
     }
+    // The selected card over its neighbours (`zIndex` 1), so its frame is seen whole.
+    if let Some(i) = raised {
+        let cell = cells.remove(i);
+        cells.push(cell);
+        let place = at.remove(i);
+        at.push(place);
+    }
+    // The grid clips as a lazy grid does, only top and bottom: a selected card's frame is seen whole at its side.
     Node::place(at, cells).outside(vec![
         Modifier::FillMaxSize,
         Modifier::Padding(0, 0, px(12.0), 0),
-        Modifier::Clip,
+        Modifier::ScrollClip(px(SCROLL_REACH)),
         Modifier::FillMaxSize,
     ])
 }
@@ -952,17 +1000,8 @@ fn section_pane(
 ) -> Node {
     let pieces = &frame.pieces;
     let ids = state.deck.section(section.section);
-    let placer = Placer {
-        columns: fit.columns,
-        card_width: fit.card_width,
-        card_height: fit.card_height,
-        gap: section.gap_x,
-        gap_y: section.gap_y,
-        pieces: &section.pieces,
-        crack: pieces.crack,
-        label_room: pieces.label_room(section),
-    };
-    let rest: Vec<(f32, f32)> = (0..ids.len() as i32).map(|p| (placer.x(p), placer.y(p))).collect();
+    let rest = rests(frame, section, fit, ids.len());
+    let word = section_word(section.section);
     let mut at = Vec::new();
     let mut cells = Vec::new();
     let mut copies: Vec<(CardId, usize)> = Vec::new();
@@ -983,12 +1022,13 @@ fn section_pane(
         let bottom = (top + fit.card_height).round_ties_even() as i32;
         let Some(card) = state.cards.by_id(*id) else { continue };
         let slot = Slot::Deck(section.section, id.0, copy);
-        let selected = state.selection == Some(Selection::InDeck(section.section, p));
+        let selected = matches!(state.selection, Some(Selection::InDeck(_, s, at)) if s == section.section && at == p);
         if selected {
             raised = Some(cells.len());
         }
         let shown = Shown { selected, ..Shown::default() };
-        cells.push(faces::face(kit, faces, slot, card, right - x, bottom - y, shown));
+        let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
+        cells.push(faces::targeted(face, format!("{TARGET}{word}:{p}")));
         at.push((x, y));
     }
     // The selected card over its neighbours (`zIndex` 2), so its frame is seen whole.
@@ -998,7 +1038,10 @@ fn section_pane(
         let place = at.remove(i);
         at.push(place);
     }
-    let mut grid = Node::place(at, cells).with(Modifier::Width(width)).with(Modifier::Height(height));
+    let mut grid = Node::place(at, cells)
+        .with(Modifier::Width(width))
+        .with(Modifier::Height(height))
+        .named(format!("{GRID}{word}"));
     if !section.keying.is_empty() && pieces.crack > 0.01 {
         let outlines = Outlines {
             keying: &section.keying,
@@ -1013,12 +1056,90 @@ fn section_pane(
             grid = grid.with(Modifier::Draw(painter));
         }
     }
-    Node::stack((Bias::CENTER, Bias::START), vec![grid]).with(Modifier::FillMaxWidth).with(Modifier::Padding(
-        0,
-        kit.px(pad_top(section.section)),
-        0,
-        kit.px(air()),
-    ))
+    Node::stack((Bias::CENTER, Bias::START), vec![grid])
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Padding(0, kit.px(pad_top(section.section)), 0, kit.px(air())))
+        .named(format!("{PANE}{word}"))
+}
+
+/// What a pointer can be over on the page, by the names its boxes are given: a card, by `card:pool:<row>` or
+/// `card:<section>:<position>`.
+pub const TARGET: &str = "card:";
+
+/// A deck section's grid of cards (`grid:<section>`), where its cards are placed from.
+pub const GRID: &str = "grid:";
+
+/// A deck section's whole pane, its paper over and under included (`pane:<section>`): where a card let go lands in it.
+pub const PANE: &str = "pane:";
+
+/// The pool's whole pane (`pool`): a deck card let go over it leaves the deck.
+pub const POOL: &str = "pool";
+
+/// A section's word in the names of its boxes.
+pub fn section_word(section: DeckSection) -> &'static str {
+    match section {
+        DeckSection::Main => "main",
+        DeckSection::Extra => "extra",
+        DeckSection::Side => "side",
+    }
+}
+
+/// Where each of a section's `count` cards rests from its grid's top left, in pixels (`PiecePlacer.rest`).
+fn rests(frame: &Frame, section: &Section, fit: &SectionFit, count: usize) -> Vec<(f32, f32)> {
+    let placer = Placer {
+        columns: fit.columns,
+        card_width: fit.card_width,
+        card_height: fit.card_height,
+        gap: section.gap_x,
+        gap_y: section.gap_y,
+        pieces: &section.pieces,
+        crack: frame.pieces.crack,
+        label_room: frame.pieces.label_room(section),
+    };
+    (0..count as i32).map(|p| (placer.x(p), placer.y(p))).collect()
+}
+
+/// A section's cards as a drop reads them (`GridGeometry`, less where the grid stands, which is the page's): each card's
+/// size and resting place, each position's passcode, and in bands each position's group and the Fitted order as drawn.
+pub struct Places {
+    /// Which section.
+    pub section: DeckSection,
+    /// A card's width, in pixels.
+    pub card_width: f32,
+    /// And its height.
+    pub card_height: f32,
+    /// Where each card rests from the grid's top left.
+    pub rests: Vec<(f32, f32)>,
+    /// Each position's passcode.
+    pub ids: Vec<i32>,
+    /// In bands, each position's group.
+    pub band_keys: Option<Vec<Option<String>>>,
+    /// In bands, the Fitted order as drawn (`BandLayout.setOrder`).
+    pub band_sets: Option<Vec<i32>>,
+}
+
+impl Frame {
+    /// Every section on show as a drop reads it.
+    pub fn places(&self, state: &BuilderState) -> Vec<Places> {
+        self.pieces
+            .sections
+            .iter()
+            .zip(&self.fit.fit.sections)
+            .map(|(section, fit)| {
+                let ids: Vec<i32> = state.deck.section(section.section).iter().map(|id| id.0).collect();
+                let bands = self.pieces.bands.as_ref().filter(|_| section.section == DeckSection::Main);
+                Places {
+                    section: section.section,
+                    card_width: fit.card_width,
+                    card_height: fit.card_height,
+                    rests: rests(self, section, fit, ids.len()),
+                    band_keys: bands.map(|_| section.keying.of_cell.clone()),
+                    band_sets: bands.and_then(|b| b.set_order(&ids).ok()),
+                    ids,
+                }
+            })
+            .collect()
+    }
 }
 
 /// `GROUPS_PART`: how tall the side column's Groups part is, so the card part starts 360 down.

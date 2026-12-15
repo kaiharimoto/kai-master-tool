@@ -1,7 +1,7 @@
 //! The Groups panel in the side column (`GroupsPanel.kt` with `column = true`, `Questions.kt`'s `QuestionsStrip`): the
 //! deck's questions with the column's Hide at the end of their line, then the groups' head with `1st` and `2nd`, each
 //! group on a line of its square, its name where it is edited, its count over every section and its chance of opening
-//! going first and second, then New group… and More….
+//! going first and second, the chosen group's actions under its line, then New group… and More….
 
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -9,8 +9,8 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use crate::builder::BuilderState;
-use crate::groups::{DEFAULT_HAND, at_least_one, count_in, pct_bare};
+use crate::builder::{BuilderState, Selection};
+use crate::groups::{DEFAULT_HAND, at_least_one, count_in, group_of, pct_bare};
 use crate::markers;
 
 /// `FIGURE`: a figure's column under `1st` and `2nd`, wide enough for `>99`.
@@ -83,7 +83,12 @@ pub fn groups(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
         ));
     }
     let palette = markers::palette(&state.prefs.group_palette);
-    for group in &groups {
+    // The actions stand under the chosen group alone: the selected card's (`chosenKey`; no group is isolated here).
+    let chosen = state.selection.and_then(|selection| {
+        let (Selection::InDeck(id, ..) | Selection::InPool(id, _)) = selection;
+        group_of(&state.groups.groups, id)
+    });
+    for (index, group) in groups.iter().enumerate() {
         // Every section's cards: a group may hold Extra and Side Deck cards.
         let count: usize = [DeckSection::Main, DeckSection::Extra, DeckSection::Side]
             .into_iter()
@@ -100,7 +105,20 @@ pub fn groups(kit: &Kit, state: &BuilderState, hide: bool) -> Node {
                 figure(kit, &odds(&second, &group.id), Role::Text, false),
             ],
         );
-        children.push(Node::column(0, Bias::START, vec![line]).with(Modifier::FillMaxWidth));
+        let mut rows = vec![line];
+        if chosen.as_deref() == Some(group.id.as_str()) {
+            // Its actions under its name, as words, from the name's edge: `Edit cards  ↑ ↓  Delete`.
+            let (first, last) = (index == 0, index + 1 == groups.len());
+            let actions = vec![
+                kit.action("Edit cards", ActionStyle::default()),
+                kit.glyph("\u{2191}", first, false).with(Modifier::Describes("Move up".into())),
+                kit.glyph("\u{2193}", last, false).with(Modifier::Describes("Move down".into())),
+                kit.action("Delete", ActionStyle::default()),
+            ];
+            let start = kit.px(SQUARE) + kit.px(unit * 2.0);
+            rows.push(Node::row(0, Bias::CENTER, actions).outside(vec![Modifier::Padding(start, 0, 0, 0)]));
+        }
+        children.push(Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth));
     }
     // New group…, and the column's More… at the line's end: Share of the deck and the palettes.
     let more = kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() });

@@ -109,8 +109,13 @@ const SQUARE_GAP: i32 = 8;
 /// its piece's outline and its group's tab are drawn in (the tab's above the card, its frame's below and beside); and
 /// before each group's name in the side column, its colour's square.
 fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
+    regions_of(common::reference(shot.name()))
+}
+
+/// Every region of a page the studio's semantics tree `reference` says, as [`regions`] names them.
+fn regions_of(reference: std::collections::BTreeSet<common::Read>) -> Vec<(String, [i32; 4])> {
     let mut out = Vec::new();
-    for (property, value, exact) in common::reference(shot.name()) {
+    for (property, value, exact) in reference {
         let b = common::covering(exact);
         if b[2] <= b[0] || b[3] <= b[1] {
             continue;
@@ -136,10 +141,19 @@ fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
 
 /// The regions of `shot` that `ours` draws outside their bound, and the worst of all of them, less what is not yet.
 fn outside(shot: Shot, studio: &Picture, ours: &Picture) -> (Vec<String>, Option<(String, page::PageRaster)>) {
+    outside_of(regions(shot), &listed(NOT_YET, shot), studio, ours)
+}
+
+/// The `regions` that `ours` draws outside their bound, and the worst of them, less what is `waiting`.
+fn outside_of(
+    regions: Vec<(String, [i32; 4])>,
+    waiting: &[[i32; 4]],
+    studio: &Picture,
+    ours: &Picture,
+) -> (Vec<String>, Option<(String, page::PageRaster)>) {
     let mut out = Vec::new();
     let mut worst: Option<(String, page::PageRaster)> = None;
-    let waiting = listed(NOT_YET, shot);
-    for (name, bounds) in regions(shot) {
+    for (name, bounds) in regions {
         if waiting.contains(&bounds) {
             continue;
         }
@@ -335,12 +349,88 @@ fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
         let raster = page::compare_within(&studio, &right, within(b)).expect("compared");
         assert!(raster.element_within_bound(), "{b:?} as the studio draws it: {raster:?}");
     }
-    let Some(builder::Selection::InDeck(section, at)) = state.selection else { panic!("a card selected") };
+    let Some(builder::Selection::InDeck(_, section, at)) = state.selection else { panic!("a card selected") };
     assert_ne!(state.deck.main[at + 1], state.deck.main[at]);
-    state.selection = Some(builder::Selection::InDeck(section, at + 1));
+    state.selection = Some(builder::Selection::InDeck(state.deck.main[at + 1], section, at + 1));
     let wrong = drawn(&state, &faces);
     for b in [raised, named] {
         let raster = page::compare_within(&studio, &wrong, within(b)).expect("compared");
         assert!(!raster.element_within_bound(), "{b:?} with the wrong card selected went unnoticed: {raster:?}");
     }
+}
+
+/// What a gesture script's last page does not yet draw within its bound, by script and bounds, left out of its page
+/// and of the regions held to their own bound: "New question", as in the groups shots ([`NOT_YET`]).
+const GESTURES_NOT_YET: &[(&str, [i32; 4])] = &[("groups-keys", [1560, 134, 1649, 154])];
+
+/// The strips round a card a gesture script's last page draws outside their bound, by script and the strip's bounds:
+/// still in their page, which is within its bound, and left out of the regions held to their own. In each, a card that
+/// an edit moved to another cell (or the raised card beside one) has its picture fitted a pixel wider or narrower in
+/// its box than the Rust page fits it, so one column of the card's edge is picture where ours is its ground. The box,
+/// the element's own bound and every other card agree; a fresh decode history draws the same, so it is not the box's
+/// reach. Not yet known: most likely Coil's memory cache, which hands an `INEXACT` request a decode made for another
+/// box (`NeueCard.decodeRequest`). May only shrink.
+const GESTURES_STRIPS: &[(&str, [i32; 4])] = &[
+    ("deck-remove", [1296, 238, 1301, 412]),
+    ("pool-drag", [760, 222, 765, 378]),
+    ("undo-redo", [1363, 515, 1368, 671]),
+    ("deck-reorder", [395, 737, 480, 757]),
+    ("deck-reorder", [395, 866, 480, 871]),
+    ("deck-reorder", [470, 866, 554, 871]),
+    // The raised card over its group's outline, As is: the outline's band under the lifted card and its frame.
+    ("groups-keys", [728, 420, 840, 425]),
+];
+
+/// The most entries [`GESTURES_NOT_YET`] and [`GESTURES_STRIPS`] may hold together: lowered as they shrink.
+const GESTURES_MOST: usize = 8;
+
+#[test]
+fn every_gesture_script_ends_within_the_bound() {
+    assert!(GESTURES_NOT_YET.len() + GESTURES_STRIPS.len() <= GESTURES_MOST, "the lists grew");
+    let mut failed = Vec::new();
+    for script in common::gestures::scripts() {
+        let (driver, _) = common::gestures::played(&script);
+        let studio = Picture::decode(&common::gesture_picture(&script.name)).expect("the studio's PNG");
+        let ours = drawn_in(Look::Light, &driver.state, &driver.faces);
+        // `NEUE_GESTURES_OUT=<folder>`: each last page written there too, to be laid beside the studio's.
+        if let Ok(out) = std::env::var("NEUE_GESTURES_OUT") {
+            let png = ours.encode().expect("a PNG");
+            std::fs::write(std::path::Path::new(&out).join(format!("{}.png", script.name)), png).expect("written");
+        }
+        let waiting: Vec<[i32; 4]> =
+            GESTURES_NOT_YET.iter().filter(|(s, _)| *s == script.name).map(|(_, b)| *b).collect();
+        for b in &waiting {
+            let raster = page::compare_within(&studio, &ours, within(*b)).expect("compared");
+            assert!(!raster.element_within_bound(), "{}: {b:?} is within its bound now: take it off", script.name);
+        }
+        let whole = page_less(&studio, &ours, &waiting);
+        println!(
+            "{}: of {} ink pixels {:.2}% differ, {:.2}% by more than 64 levels, mean {:.2}, largest {}",
+            script.name,
+            whole.ink,
+            whole.share_differ() * 100.0,
+            whole.share_over64() * 100.0,
+            whole.mean(),
+            whole.max
+        );
+        if !whole.within_bound() {
+            failed.push(format!("{}: the page is outside the bound: {whole:?}", script.name));
+        }
+        let strips: Vec<[i32; 4]> =
+            GESTURES_STRIPS.iter().filter(|(s, _)| *s == script.name).map(|(_, b)| *b).collect();
+        for b in &strips {
+            let raster = page::compare_within(&studio, &ours, within(*b)).expect("compared");
+            if raster.element_within_bound() {
+                failed.push(format!("{}: the strip {b:?} is within its bound now: take it off", script.name));
+            }
+        }
+        let regions = regions_of(common::gesture_reference(&script.name));
+        let skipped: Vec<[i32; 4]> = waiting.iter().chain(&strips).copied().collect();
+        let (out, worst) = outside_of(regions, &skipped, &studio, &ours);
+        if let Some((name, raster)) = &worst {
+            println!("{}: the worst region is {name}: mean {:.2}", script.name, raster.mean());
+        }
+        failed.extend(out.into_iter().map(|o| format!("{}: {o}", script.name)));
+    }
+    assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
 }

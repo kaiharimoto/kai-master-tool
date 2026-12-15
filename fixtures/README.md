@@ -132,6 +132,32 @@ it. A box in the raised card's layer is read where it is drawn, a fraction of a 
 semantics tree are not whole pixels. Each was shot twice into empty folders, the same picture byte for byte and the same
 named bounds both times.
 
+### `ui/builder/gestures/`
+
+The builder's gestures and keys as Kotlin answers them, played on the made-up scene: what the Rust builder's hands
+(`rust/crates/neue-pages/src/desk.rs`) are held to. `scripts.json` lists each script by name, what it does in words, an
+optional search typed first (`query`) and its steps (`gestures`), which the studio plays through the app's own handlers
+(`--gestures=`, `app/studio/.../GestureStudio.kt`): `left`, `right`, `shift-right`, `left-hold`, `right-hold` at
+fractions of the page; `drag@x,y>x,y`, pressed, moved in 16 steps a frame apart and let go; `key@ctrl+shift+z` through
+the window's key handler; `move@x,y`; `leave@x,y`, the pointer moved there and out of the window; and `rest@ms`, frames
+drawn for that long by the wall's clock, so a note has gone and Auto save has written the deck before the picture.
+Every script ends with the pointer out of the window, so nothing is hovered and no pointer is drawn.
+
+Beside each script the studio leaves `<name>.log`, the whole deck by passcode after every step with the selection, the
+history, the search, the lens, the arrangement and whether the pool and the side column are out; `<name>.png`, the page
+at the end; and `<name>.semantics.jsonl`, its semantics tree, read as `shots/` reads one.
+`neue-pages/tests/gestures.rs` plays every script through the Rust builder and requires the same log after every step
+and every named element of the last page at the same bounds, and `tests/pixels.rs` its pixels within R3's bound.
+`tools/rust/builder_gestures.py` shoots them, each into an empty data folder, and `--compare` holds two shootings to
+each other (the same logs and pictures byte for byte, and the same semantics by bounds and properties). Two shootings
+were the same before these were committed:
+
+```
+tools/rust/builder_gestures.py --out <scratch>/a && tools/rust/builder_gestures.py --out <scratch>/b
+tools/rust/builder_gestures.py --compare <scratch>/a <scratch>/b
+tools/rust/builder_gestures.py      # into this folder
+```
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in

@@ -2,9 +2,9 @@
 //! pool as YGOPRODeck answers `cardinfo.php`, each card read by R1's decoder, and the deck through R1's `.ydk` codec. The
 //! files are read by whoever calls; nothing here touches the disk.
 
-use neue_core::deck::deck_groups_codec;
+use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::model::card::Card;
-use neue_core::model::deck::DeckSection;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::card_dto;
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 
@@ -67,7 +67,7 @@ impl Shot {
         let arrangement = match self {
             Shot::Plain | Shot::Dark => return,
             Shot::Selected => {
-                state.selection = Some(Selection::InDeck(DeckSection::Main, 3));
+                state.selection = Some(Selection::InDeck(state.deck.main[3], DeckSection::Main, 3));
                 return;
             }
             Shot::GroupsAsIs => Arrangement::AsIs,
@@ -78,6 +78,9 @@ impl Shot {
         state.prefs.arrangement = arrangement;
     }
 }
+
+/// The name of a deck that was never named (`DeckBuilderState.deckName`'s first value).
+pub const UNTITLED: &str = "Untitled Deck";
 
 /// The cards of a `cardinfo.php` answer, `{"data": [...]}`, in its order, each as the Kotlin app decodes it.
 pub fn cards_of(pool: &str) -> Result<Vec<Card>, String> {
@@ -119,8 +122,12 @@ pub fn builder(
         }
     }
     let groups = deck_groups_codec::read(document.extended.as_ref());
-    let mut state = BuilderState::new(cards, document.deck, &name_of(file), groups, today);
-    state.can_undo = true;
+    // The builder opens on no deck, and the import is a step undo can take back.
+    let mut state = BuilderState::new(cards, Deck::default(), UNTITLED, StoredGroups::default(), today);
+    state.adopt(document.deck, &name_of(file), groups);
+    // Auto save has written it, and its note has gone, by the time the studio shoots.
+    state.dirty = false;
+    state.toast = None;
     state.prefs.foil = false;
     Ok((state, faces))
 }

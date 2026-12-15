@@ -1,0 +1,312 @@
+//! The builder's edits and their history, as `DeckBuilderState` makes them (`builder/.../DeckBuilderState.kt`): every
+//! change to the deck goes through the ported `DeckEditor` and lands on the undo stack, which keeps whole decks, not
+//! edits; an edit that replaces the whole deck (an import) keeps who the deck was, and one that touches the groups keeps
+//! them, so undo puts each back. A refused edit says why in the builder's words and changes nothing.
+
+use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
+use neue_core::deck::deck_groups_codec::StoredGroups;
+use neue_core::deck::deck_lens::Lens;
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::deck_validator;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::{Deck, DeckSection};
+
+use crate::builder::BuilderState;
+
+/// `UNDO_DEPTH`: the most steps undo keeps.
+pub const UNDO_DEPTH: usize = 50;
+
+/// Who the deck is: its name and its id in the library (`DeckIdentity`; the `.ydkx` payload is kept by the groups).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Identity {
+    /// The deck's name.
+    pub name: String,
+    /// Its id, once saved.
+    pub id: Option<String>,
+}
+
+/// One step of the history (`HistoryEntry`): the deck as it was, and who it was and its groups only when the step
+/// changed them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Entry {
+    /// The deck.
+    pub deck: Deck,
+    /// Who it was, for a step that replaced the whole deck.
+    pub identity: Option<Identity>,
+    /// Its groups, for a step that touched them.
+    pub groups: Option<StoredGroups>,
+}
+
+/// The two stacks, the newest step last in each.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct History {
+    /// What undo takes back.
+    pub undo: Vec<Entry>,
+    /// What redo puts back.
+    pub redo: Vec<Entry>,
+}
+
+impl History {
+    /// Something to undo (`canUndo`).
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    /// Something to redo (`canRedo`).
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+}
+
+impl BuilderState {
+    /// The groups as the history keeps them: with the lens they are read through, Roles while they are out.
+    fn stored_groups(&self) -> StoredGroups {
+        let mut groups = self.groups.clone();
+        groups.lens = if self.groups_on {
+            Lens::Roles
+        } else if groups.lens == Lens::Roles {
+            Lens::Deck
+        } else {
+            groups.lens
+        };
+        groups
+    }
+
+    fn apply_groups(&mut self, groups: StoredGroups) {
+        self.groups_on = groups.lens == Lens::Roles;
+        self.groups = groups;
+    }
+
+    fn identity(&self) -> Identity {
+        Identity { name: self.name.clone(), id: self.deck_id.clone() }
+    }
+
+    /// `pushUndo`: the deck as it was before an edit, with who it was and its groups when the edit changes them. A new
+    /// edit forgets what was undone.
+    fn push_undo(&mut self, previous: Deck, identity: Option<Identity>, groups: Option<StoredGroups>) {
+        self.history.undo.push(Entry { deck: previous, identity, groups });
+        if self.history.undo.len() > UNDO_DEPTH {
+            self.history.undo.remove(0);
+        }
+        self.history.redo = Vec::new();
+        self.dirty = true;
+    }
+
+    /// `adopt`: a deck read from a file put in place of this one, as one step that undo takes back whole.
+    pub fn adopt(&mut self, deck: Deck, name: &str, groups: StoredGroups) {
+        let previous = std::mem::take(&mut self.deck);
+        let (identity, stored) = (self.identity(), self.stored_groups());
+        self.push_undo(previous, Some(identity), Some(stored));
+        self.deck = deck;
+        self.name = name.to_string();
+        self.deck_id = None;
+        self.apply_groups(groups);
+        self.toast = Some(format!("Imported {} cards.", self.deck.total_cards()));
+    }
+
+    /// `applyEdit`: an edit made, onto the history when it changed the deck; refused, said why.
+    pub fn apply(&mut self, edit: DeckEdit) -> bool {
+        match edit {
+            DeckEdit::Applied(deck) => {
+                if deck != self.deck {
+                    let previous = std::mem::replace(&mut self.deck, deck);
+                    self.push_undo(previous, None, None);
+                }
+                true
+            }
+            DeckEdit::Rejected(reason, card) => {
+                self.toast = Some(self.explain(reason, card.as_deref()));
+                false
+            }
+        }
+    }
+
+    /// `explain`: why an edit was refused, in the builder's words.
+    fn explain(&self, reason: RejectionReason, card: Option<&Card>) -> String {
+        let name = card.map_or("", |c| c.name.as_str());
+        match reason {
+            RejectionReason::SectionFull => "That section is full.".to_string(),
+            RejectionReason::CopyLimit => {
+                let limit = card.map_or(0, |c| deck_validator::copy_limit(c, self.format, None));
+                let rules = DeckRules { format: self.format, ..DeckRules::default() };
+                let place = if rules.genesys_cap.is_some() { "Genesys".to_string() } else { rules.short(None) };
+                if limit == 0 {
+                    format!("{name} is Forbidden in {place}.")
+                } else {
+                    format!("{name} is limited to {limit} {} in {place}.", if limit == 1 { "copy" } else { "copies" })
+                }
+            }
+            RejectionReason::WrongSection => {
+                if card.is_some_and(Card::is_extra_deck) {
+                    format!("{name} belongs in the Extra Deck.")
+                } else {
+                    format!("{name} can't go in the Extra Deck.")
+                }
+            }
+            RejectionReason::NotPlayable => format!("{name} can't be put in a deck."),
+            RejectionReason::NotPresent => "That card isn't in this section.".to_string(),
+        }
+    }
+
+    /// `addCard`: a copy at the end of `section`; whether it went in.
+    pub fn add_card(&mut self, card: &Card, section: DeckSection) -> bool {
+        self.apply(deck_editor::add(&self.deck, card, section, self.format, None))
+    }
+
+    /// `addCardAt`: a copy at a place.
+    pub fn add_card_at(&mut self, card: &Card, section: DeckSection, index: i32) -> bool {
+        self.apply(deck_editor::add_at(&self.deck, card, section, index, self.format, None))
+    }
+
+    /// `moveCardTo`: the copy at `from_index` of `from` into `to` before `insert_before`.
+    pub fn move_card_to(
+        &mut self,
+        card: &Card,
+        from: DeckSection,
+        from_index: i32,
+        to: DeckSection,
+        insert_before: i32,
+    ) -> bool {
+        self.apply(deck_editor::move_at(&self.deck, card, from, from_index, to, insert_before))
+    }
+
+    /// `removeAt`: the copy at `index` of `section` out of the deck, said in a note.
+    pub fn remove_at(&mut self, card: &Card, section: DeckSection, index: i32) -> bool {
+        match deck_editor::remove_at(&self.deck, section, index) {
+            DeckEdit::Applied(deck) => {
+                let previous = std::mem::replace(&mut self.deck, deck);
+                self.push_undo(previous, None, None);
+                self.toast = Some(format!("Removed {}.", card.name));
+                true
+            }
+            DeckEdit::Rejected(..) => false,
+        }
+    }
+
+    /// `reorderSection`: `section` holding the same cards in `order`, as one step; anything but a reordering of what is
+    /// there is refused.
+    pub fn reorder_section(&mut self, section: DeckSection, order: Vec<CardId>) -> bool {
+        let current = self.deck.section(section);
+        if order == current || order.len() != current.len() {
+            return false;
+        }
+        let tally = |ids: &[CardId]| {
+            let mut sorted: Vec<i32> = ids.iter().map(|id| id.0).collect();
+            sorted.sort_unstable();
+            sorted
+        };
+        if tally(&order) != tally(current) {
+            return false;
+        }
+        let next = self.deck.with(section, order);
+        let previous = std::mem::replace(&mut self.deck, next);
+        self.push_undo(previous, None, None);
+        true
+    }
+
+    /// `setFittedOrder`: the order the groups stand in Fitted and Separate, a change to the groups that undo takes back.
+    pub fn set_fitted_order(&mut self, order: Vec<CardId>) {
+        if self.groups.groups.fitted == order {
+            return;
+        }
+        let snapshot = self.stored_groups();
+        self.push_undo(self.deck.clone(), None, Some(snapshot));
+        self.groups.groups.fitted = order;
+    }
+
+    /// `canDrop`: whether a card carried from `from` (the pool when `None`) may be let go in `to`.
+    pub fn can_drop(&self, card: &Card, from: Option<DeckSection>, to: DeckSection) -> bool {
+        if !deck_validator::section_accepts(card, to) {
+            return false;
+        }
+        if from.is_none() && self.remaining(card) == 0 {
+            return false;
+        }
+        !(from != Some(to) && self.deck.section(to).len() >= to.max_size())
+    }
+
+    /// `undo`: the last step taken back; who the deck was and its groups too, when the step changed them.
+    pub fn undo(&mut self) {
+        let Some(entry) = self.history.undo.pop() else { return };
+        let back = Entry {
+            deck: self.deck.clone(),
+            identity: entry.identity.as_ref().map(|_| self.identity()),
+            groups: entry.groups.as_ref().map(|_| self.stored_groups()),
+        };
+        self.history.redo.push(back);
+        self.restore(entry);
+    }
+
+    /// `redo`: the last step undone, put back.
+    pub fn redo(&mut self) {
+        let Some(entry) = self.history.redo.pop() else { return };
+        let back = Entry {
+            deck: self.deck.clone(),
+            identity: entry.identity.as_ref().map(|_| self.identity()),
+            groups: entry.groups.as_ref().map(|_| self.stored_groups()),
+        };
+        self.history.undo.push(back);
+        self.restore(entry);
+    }
+
+    fn restore(&mut self, entry: Entry) {
+        self.deck = entry.deck;
+        if let Some(identity) = entry.identity {
+            self.name = identity.name;
+            self.deck_id = identity.id;
+        }
+        if let Some(groups) = entry.groups {
+            self.apply_groups(groups);
+        }
+        self.dirty = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::model::deck::Deck;
+
+    fn state() -> BuilderState {
+        let deck = Deck { main: vec![CardId(1), CardId(2)], extra: Vec::new(), side: Vec::new() };
+        BuilderState::new(Vec::new(), deck, "deck", StoredGroups::default(), "2026-12-15")
+    }
+
+    #[test]
+    fn undo_takes_a_step_back_and_redo_puts_it_back() {
+        let mut s = state();
+        assert!(s.reorder_section(DeckSection::Main, vec![CardId(2), CardId(1)]));
+        assert!(s.history.can_undo() && !s.history.can_redo() && s.dirty);
+        s.undo();
+        assert_eq!(s.deck.main, [CardId(1), CardId(2)]);
+        assert!(!s.history.can_undo() && s.history.can_redo());
+        s.redo();
+        assert_eq!(s.deck.main, [CardId(2), CardId(1)]);
+        // A reorder of nothing, or of other cards, is no step.
+        assert!(!s.reorder_section(DeckSection::Main, vec![CardId(2), CardId(1)]));
+        assert!(!s.reorder_section(DeckSection::Main, vec![CardId(2), CardId(3)]));
+        assert_eq!(s.history.undo.len(), 1);
+    }
+
+    #[test]
+    fn an_import_undone_brings_back_who_the_deck_was() {
+        let mut s = state();
+        s.deck_id = Some("d-1".into());
+        s.adopt(Deck::default(), "other", StoredGroups::default());
+        assert_eq!((s.name.as_str(), s.deck_id.as_deref()), ("other", None));
+        s.undo();
+        assert_eq!((s.name.as_str(), s.deck_id.as_deref(), s.deck.main.len()), ("deck", Some("d-1"), 2));
+        s.redo();
+        assert_eq!((s.name.as_str(), s.deck.main.len()), ("other", 0));
+    }
+
+    #[test]
+    fn the_history_keeps_fifty_steps() {
+        let mut s = state();
+        for _ in 0..60 {
+            let flipped: Vec<CardId> = s.deck.main.iter().rev().copied().collect();
+            assert!(s.reorder_section(DeckSection::Main, flipped));
+        }
+        assert_eq!(s.history.undo.len(), UNDO_DEPTH);
+    }
+}

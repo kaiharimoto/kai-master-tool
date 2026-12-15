@@ -1,0 +1,49 @@
+[
+  {
+    "name": "pool-add",
+    "about": "Right-click two pool cards into the Main Deck, then Shift right-click one toward the full Side Deck, which refuses it.",
+    "gestures": "right@0.0740,0.2722;right@0.1469,0.4611;shift-right@0.1469,0.2722;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "deck-remove",
+    "about": "Right-click a Main, an Extra and a Side Deck card out, then Shift right-click a Main Deck card for another copy beside it.",
+    "gestures": "right@0.2958,0.1491;right@0.3052,0.7509;right@0.2276,0.8741;shift-right@0.3542,0.3009;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "select",
+    "about": "Click a pool card, then a deck card, then the right arrow: the selection moves to the next card, raised and read in the side column.",
+    "gestures": "left@0.0740,0.2722;left@0.4125,0.3009;key@right;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "pool-drag",
+    "about": "Drag a pool card into the Main Deck, between two cards of its second row.",
+    "gestures": "drag@0.0740,0.4611>0.3833,0.3009;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "deck-reorder",
+    "about": "Drag a Main Deck card along its row onto another, then an Extra Deck card the same way: each takes the other's place.",
+    "gestures": "drag@0.2958,0.1491>0.5875,0.1491;drag@0.2276,0.7509>0.3833,0.7509;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "copy-limit",
+    "about": "A card with all three copies in the deck: right-clicked and dragged from the pool, and Shift right-clicked in the deck, all refused; one copy taken out lets the pool add it again.",
+    "query": "lantern",
+    "gestures": "rest@1500;right@0.0740,0.2722;drag@0.0740,0.2722>0.3833,0.3009;shift-right@0.2375,0.1491;right@0.2375,0.1491;right@0.0740,0.2722;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "undo-redo",
+    "about": "Two cards added, undone twice and redone twice (Ctrl Shift Z, Ctrl Y), then a deck card clicked, Delete, and the right arrow.",
+    "gestures": "right@0.0740,0.2722;right@0.1469,0.2722;key@ctrl+z;key@ctrl+z;key@ctrl+shift+z;key@ctrl+y;left@0.4125,0.3009;key@delete;key@right;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "groups-keys",
+    "about": "K brings the groups out, Shift K steps the arrangement twice (Separate, then As is), and a click selects a card among the pieces.",
+    "gestures": "key@k;key@shift+k;key@shift+k;left@0.4125,0.3009;leave@0.8850,0.6500;rest@7000"
+  },
+  {
+    "name": "query",
+    "about": "The pool searched for \"ca\": the names that hold it first, then the cards whose words do.",
+    "query": "ca",
+    "gestures": "rest@1500;leave@0.8850,0.6500;rest@1000"
+  }
+]
