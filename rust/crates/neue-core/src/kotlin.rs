@@ -94,6 +94,98 @@ pub fn uppercase_char(unit: u16) -> u16 {
     mapped(&tables::UPPER, unit)
 }
 
+/// What a table of code points maps `code_point` to: itself when it is not there.
+fn mapped_wide(table: &[(u32, u32)], code_point: u32) -> u32 {
+    table
+        .binary_search_by_key(&code_point, |(from, _)| *from)
+        .ok()
+        .and_then(|i| table.get(i))
+        .map_or(code_point, |(_, to)| *to)
+}
+
+/// `Character.toLowerCase(int)`: a code point's simple lower case, past U+FFFF too.
+#[must_use]
+pub fn lowercase_code_point(code_point: u32) -> u32 {
+    match u16::try_from(code_point) {
+        Ok(unit) => u32::from(lowercase_char(unit)),
+        Err(_) => mapped_wide(&tables::LOWER_WIDE, code_point),
+    }
+}
+
+/// `Character.toUpperCase(int)`: a code point's simple upper case, past U+FFFF too.
+#[must_use]
+pub fn uppercase_code_point(code_point: u32) -> u32 {
+    match u16::try_from(code_point) {
+        Ok(unit) => u32::from(uppercase_char(unit)),
+        Err(_) => mapped_wide(&tables::UPPER_WIDE, code_point),
+    }
+}
+
+/// `String.lowercase()`: `toLowerCase(Locale.ROOT)`, the full mapping. Each character's simple lower case, except
+/// that `İ` is `i` and a combining dot above, and a capital sigma that ends a word is the final `ς`.
+///
+/// The JDK finds a word's end with its word break iterator. This reads a word as letters, digits and marks joined by
+/// `_`, `.`, `'`, `:`, `·`, `’` and a soft hyphen, which is the iterator's answer on every case the
+/// `kotlin-strings` lane asks; a sigma beside rarer punctuation may differ.
+#[must_use]
+pub fn lowercase(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (at, c) in chars.iter().enumerate() {
+        match *c {
+            '\u{130}' => out.push_str("i\u{307}"),
+            '\u{3a3}' => out.push(if final_sigma(&chars, at) { '\u{3c2}' } else { '\u{3c3}' }),
+            c => out.push(char::from_u32(lowercase_code_point(u32::from(c))).unwrap_or(c)),
+        }
+    }
+    out
+}
+
+/// Whether `c` has a case, as the JDK's special casing asks: it changes in one case or the other, or is one of the
+/// modifier letters and numerals Unicode calls lower or upper case without a mapping.
+fn cased(c: char) -> bool {
+    let code = u32::from(c);
+    lowercase_code_point(code) != code
+        || uppercase_code_point(code) != code
+        || matches!(code, 0x02b0..=0x02b8 | 0x02c0..=0x02c1 | 0x02e0..=0x02e4 | 0x0345 | 0x037a | 0x1d2c..=0x1d61)
+        || matches!(code, 0x2160..=0x217f | 0x24b6..=0x24e9)
+}
+
+/// Whether `c` belongs to a word, for the final sigma.
+fn joins_word(c: char) -> bool {
+    let letter = match u16::try_from(u32::from(c)) {
+        Ok(unit) => is_letter_or_digit(unit),
+        Err(_) => c.is_alphanumeric(),
+    };
+    letter
+        || is_non_spacing_mark(u32::from(c))
+        || matches!(c, '_' | '.' | '\'' | ':' | '\u{b7}' | '\u{2019}' | '\u{ad}')
+}
+
+/// Whether the capital sigma at `at` ends its word: a letter with a case before it in the word, and none after.
+fn final_sigma(chars: &[char], at: usize) -> bool {
+    let boundary = |i: usize| match (i.checked_sub(1).and_then(|b| chars.get(b)), chars.get(i)) {
+        (Some(before), Some(after)) => !joins_word(*before) || !joins_word(*after),
+        _ => true,
+    };
+    let mut i = at;
+    while !boundary(i) {
+        let Some(before) = i.checked_sub(1).and_then(|b| chars.get(b)) else { break };
+        if cased(*before) {
+            let mut j = at + 1;
+            while !boundary(j) {
+                if chars.get(j).is_some_and(|c| cased(*c)) {
+                    return false;
+                }
+                j += 1;
+            }
+            return true;
+        }
+        i -= 1;
+    }
+    false
+}
+
 /// `Character.getType(codePoint) == Character.NON_SPACING_MARK`: what a regex's word boundary looks through.
 #[must_use]
 pub fn is_non_spacing_mark(code_point: u32) -> bool {

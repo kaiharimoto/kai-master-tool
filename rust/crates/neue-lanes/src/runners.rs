@@ -6,7 +6,12 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use neue_core::ai::rules::yugipedia;
 use neue_core::ai::web::html_text;
+use neue_core::cards::banlist_store::{self, BanlistDoc, Members};
+use neue_core::cards::banlist_words;
+use neue_core::cards::banlists::{self, BanSpell, BanlistHistory, LimitationList, ListChanges};
+use neue_core::cards::region_check::{self, RegionDoc, RegionNames};
 use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
@@ -97,6 +102,18 @@ pub fn kotlin_chars(input: &Value) -> Value {
         return json!({ "ranges": ranges });
     }
     if let Some(mapping) = input.get("mapping").and_then(Value::as_str) {
+        let wide: Option<fn(u32) -> u32> = match mapping {
+            "toLowerCase(codePoint)" => Some(kotlin::lowercase_code_point),
+            "toUpperCase(codePoint)" => Some(kotlin::uppercase_code_point),
+            _ => None,
+        };
+        if let Some(map) = wide {
+            let changes: Vec<Value> = (0x1_0000..=0x10_ffff_u32)
+                .filter(|code| map(*code) != *code)
+                .map(|code| json!([code, map(code)]))
+                .collect();
+            return json!({ "changes": changes });
+        }
         let map: fn(u16) -> u16 = match mapping {
             "lowercaseChar" => kotlin::lowercase_char,
             "uppercaseChar" => kotlin::uppercase_char,
@@ -167,6 +184,7 @@ pub fn kotlin_strings(input: &Value) -> Value {
             json!({ "signs": signs })
         }
         "split" => json!({ "parts": kotlin::split(text(input, "text"), '.').collect::<Vec<_>>() }),
+        "lowercase" => json!({ "lowercase": kotlin::lowercase(text(input, "text")) }),
         other => panic!("no op {other:?}"),
     }
 }
@@ -880,4 +898,505 @@ pub fn text_matching(input: &Value) -> Value {
 /// `html-text`: the character references in a page's text decoded.
 pub fn html_text(input: &Value) -> Value {
     json!({ "decoded": html_text::decode(text(input, "text")) })
+}
+
+/// A status by its Kotlin name.
+fn ban_status(name: &str) -> BanStatus {
+    [BanStatus::Forbidden, BanStatus::Limited, BanStatus::SemiLimited, BanStatus::Unlimited]
+        .into_iter()
+        .find(|s| s.name() == name)
+        .unwrap_or_else(|| panic!("no status {name:?}"))
+}
+
+fn region_named(name: &str) -> Format {
+    [Format::Tcg, Format::Ocg].into_iter().find(|f| f.name() == name).unwrap_or_else(|| panic!("no region {name:?}"))
+}
+
+/// A list as the lane writes it.
+fn limitation_json(l: &LimitationList) -> Value {
+    let statuses: Vec<Value> = l.statuses().iter().map(|(n, s)| json!([n, s.name()])).collect();
+    json!({
+        "region": l.region.name(), "title": l.title, "start": l.start, "end": l.end, "statuses": statuses,
+        "prev": l.prev, "next": l.next, "inferred": l.inferred,
+    })
+}
+
+/// A list from what the lane wrote.
+fn limitation_of(v: &Value) -> LimitationList {
+    let statuses = field(v, "statuses")
+        .as_array()
+        .expect("statuses")
+        .iter()
+        .map(|pair| (pair[0].as_str().expect("a name").to_string(), ban_status(pair[1].as_str().expect("a status"))))
+        .collect();
+    let mut list = LimitationList::new(
+        region_named(text(v, "region")),
+        text(v, "title"),
+        text(v, "start"),
+        v["end"].as_str(),
+        statuses,
+    );
+    list.prev = v["prev"].as_str().map(str::to_string);
+    list.next = v["next"].as_str().map(str::to_string);
+    list.inferred = texts(v, "inferred").into_iter().map(str::to_string).collect();
+    list
+}
+
+fn ban_card(id: i32, name: &str, alternates: &[i32]) -> Card {
+    Card {
+        id: CardId(id),
+        name: name.to_string(),
+        type_name: "Effect Monster".to_string(),
+        frame_type: "effect".to_string(),
+        alternate_ids: alternates.iter().map(|a| CardId(*a)).collect(),
+        ..Card::default()
+    }
+}
+
+fn ban_pool() -> Vec<Card> {
+    vec![
+        ban_card(1001, "Made-up Dragon", &[1002]),
+        ban_card(1003, "Fake Spellbook", &[]),
+        ban_card(1004, "Mock Monster", &[]),
+        ban_card(1005, "Sample Card", &[1006]),
+        ban_card(1007, "Unlisted Card", &[]),
+        ban_card(1008, "Another Sample", &[]),
+        ban_card(1009, "Freed Card", &[]),
+        ban_card(1010, "Pot of Fakes", &[]),
+    ]
+}
+
+/// The pool's name lookup, as the lane's: a name normalised, with two spellings the pool knows another way.
+fn ban_lookup<'p>(pool: &'p [Card], name: &str) -> Option<&'p Card> {
+    let key = text_matching::normalize(name);
+    let alias = match key.as_str() {
+        "old dragon name" => Some(1001),
+        "sample card alt" => Some(1005),
+        _ => None,
+    };
+    match alias {
+        Some(id) => pool.iter().find(|c| c.id == CardId(id)),
+        None => pool.iter().find(|c| text_matching::normalize(&c.name) == key),
+    }
+}
+
+fn spells_json(spells: &[BanSpell]) -> Value {
+    spells
+        .iter()
+        .map(|s| json!({ "status": s.status.name(), "from": s.from, "until": s.until, "lists": s.lists }))
+        .collect()
+}
+
+fn changes_json(c: Option<&ListChanges>) -> Value {
+    c.map_or(Value::Null, |c| {
+        let changes: Vec<Value> =
+            c.changes.iter().map(|ch| json!([ch.name, ch.before.name(), ch.after.name()])).collect();
+        json!({ "from": c.from.title, "to": c.to.title, "changes": changes, "words": banlist_words::changes(c) })
+    })
+}
+
+const HISTORY_DATES: [&str; 10] = [
+    "2018-12-31",
+    "2019-01-01",
+    "2020-01-19",
+    "2020-01-20",
+    "2020-04-20",
+    "2020-07-19",
+    "2020-07-20",
+    "2020-10-01",
+    "2099-01-01",
+    "",
+];
+const HISTORY_NAMES: [&str; 10] = [
+    "Made-up Dragon",
+    "made up dragon!",
+    "Mock Monster",
+    "Pot of Fakes",
+    "Never Listed",
+    "Sample Card",
+    "Freed Card",
+    "Old Dragon Name",
+    "Unlisted Card",
+    "",
+];
+
+fn banlist_history(input: &Value) -> Value {
+    let lists: Vec<LimitationList> =
+        field(input, "lists").as_array().expect("lists").iter().map(limitation_of).collect();
+    let h = BanlistHistory::new(region_named(text(input, "region")), &lists);
+    let mut pool = ban_pool();
+    pool.push(ban_card(2001, "Stranger", &[1002]));
+    pool.push(ban_card(2002, "Freed Card", &[]));
+    let lookup_pool = ban_pool();
+    let lookup = |name: &str| ban_lookup(&lookup_pool, name);
+    let named: Vec<Option<&str>> =
+        ["july 2020 lists (tcg)", "  April 2020 Lists (TCG) ", "April 2020 Lists (OCG)", "Nothing", ""]
+            .iter()
+            .map(|t| h.named(t).map(|l| l.title.as_str()))
+            .collect();
+    let changes: Vec<Value> = [
+        ("2020-01-20", "2020-07-20"),
+        ("2018-01-01", "2020-05-01"),
+        ("2020-04-20", "2020-04-21"),
+        ("2020-10-01", "2020-01-20"),
+        ("2019-06-01", "2099-01-01"),
+    ]
+    .iter()
+    .map(|(a, b)| changes_json(h.changes(a, b).as_ref()))
+    .collect();
+    let status_of: Vec<Option<&str>> = HISTORY_NAMES
+        .iter()
+        .flat_map(|n| HISTORY_DATES.iter().map(|d| h.status_of(n, d).map(BanStatus::name)))
+        .collect();
+    let status_of_card: Vec<Option<&str>> = pool
+        .iter()
+        .flat_map(|c| {
+            HISTORY_DATES.iter().flat_map(|d| {
+                [
+                    h.status_of_card(c, d, None).map(BanStatus::name),
+                    h.status_of_card(c, d, Some(&lookup)).map(BanStatus::name),
+                ]
+            })
+        })
+        .collect();
+    let history_of: Vec<Value> = HISTORY_NAMES.iter().map(|n| spells_json(&h.history_of(n))).collect();
+    let history_of_card: Vec<Value> = pool
+        .iter()
+        .flat_map(|c| [spells_json(&h.history_of_card(c, None)), spells_json(&h.history_of_card(c, Some(&lookup)))])
+        .collect();
+    let lines: Vec<Option<String>> = HISTORY_NAMES.iter().map(|n| banlist_words::line(&h.history_of(n))).collect();
+    let histories: Vec<String> = HISTORY_NAMES.iter().map(|n| banlist_words::history(n, &h.history_of(n))).collect();
+    json!({
+        "lists": h.lists().iter().map(limitation_json).collect::<Vec<_>>(),
+        "isEmpty": h.is_empty(),
+        "latest": h.latest().map(|l| l.title.as_str()),
+        "asOf": HISTORY_DATES.iter().map(|d| h.as_of(d).map(|l| l.title.as_str())).collect::<Vec<_>>(),
+        "named": named,
+        "changes": changes,
+        "statusOf": status_of,
+        "statusOfCard": status_of_card,
+        "historyOf": history_of,
+        "historyOfCard": history_of_card,
+        "lines": lines,
+        "histories": histories,
+    })
+}
+
+fn banlist_list(input: &Value) -> Value {
+    let l = limitation_of(field(input, "list"));
+    let pool = ban_pool();
+    let lookup = |name: &str| ban_lookup(&pool, name);
+    let m = l.matched(&lookup);
+    let probes = [
+        "Made-up Dragon",
+        "made up dragon",
+        "MADE-UP DRAGON!",
+        "Freed Card",
+        "Unknown",
+        "",
+        "Fake  Spellbook",
+        "Sample Card Alt",
+    ];
+    let mut cards = ban_pool();
+    cards.extend([
+        ban_card(9999, "Stranger", &[1002]),
+        ban_card(9998, "Freed Card", &[]),
+        ban_card(9997, "sample card", &[]),
+    ]);
+    let statuses = [BanStatus::Forbidden, BanStatus::Limited, BanStatus::SemiLimited, BanStatus::Unlimited];
+    let many: Vec<String> = (1..=35).map(|i| format!("Name {i}")).collect();
+    json!({
+        "statusOf": probes.iter().map(|p| l.status_of(p).name()).collect::<Vec<_>>(),
+        "names": probes.iter().map(|p| l.names(p)).collect::<Vec<_>>(),
+        "at": statuses.iter().map(|s| l.at(*s)).collect::<Vec<_>>(),
+        "inForce": (["2025-04-06", "2025-04-07", "2025-05-01", "2025-07-06", "2025-07-07", "2030-01-01", ""]
+            .iter()
+            .map(|d| l.in_force(d))
+            .collect::<Vec<_>>()),
+        "byCard": m.by_card.iter().map(|(id, s)| json!([id.0, s.name()])).collect::<Vec<_>>(),
+        "unmatched": m.unmatched,
+        "cardStatus": cards.iter().flat_map(|c| [m.status_of(c).name(), l.status_of_card(c).name()]).collect::<Vec<_>>(),
+        "label": m.label(),
+        "header": banlist_words::header(&l),
+        "body": banlist_words::body(&l, &[]),
+        "bodyUnmatched": banlist_words::body(&l, &m.unmatched),
+        "bodyMany": banlist_words::body(&l, &many),
+        "bodyThirty": banlist_words::body(&l, &many[..30]),
+    })
+}
+
+fn banlist_words_case() -> Value {
+    let spell = |status, from: &str, until: Option<&str>, lists: &[&str]| BanSpell {
+        status,
+        from: from.to_string(),
+        until: until.map(str::to_string),
+        lists: lists.iter().map(|l| (*l).to_string()).collect(),
+    };
+    let spells = vec![
+        spell(BanStatus::Limited, "2019-01-01", Some("2021-06-01"), &["A", "B", "C"]),
+        spell(BanStatus::Unlimited, "2021-06-01", Some("2022-01-01"), &["D"]),
+        spell(BanStatus::Forbidden, "2022-01-01", Some("2022-03-01"), &["E"]),
+        spell(BanStatus::SemiLimited, "1999-04-01", Some("2001-04-01"), &["F", "G"]),
+        spell(BanStatus::Limited, "2023-01-01", None, &["H"]),
+        spell(BanStatus::SemiLimited, "??", Some("2024"), &["I"]),
+    ];
+    let unlimited: Vec<BanSpell> = spells.iter().filter(|s| s.status == BanStatus::Unlimited).cloned().collect();
+    let sample = sample_list();
+    let mut open = sample.clone();
+    open.end = None;
+    let mut odd = sample.clone();
+    odd.start = "soon".to_string();
+    odd.end = Some("2025-13-40".to_string());
+    let mut inferred = sample.clone();
+    inferred.inferred = vec!["Zeta Card".to_string(), "alpha Card".to_string(), "Beta Card".to_string()];
+    let empty = LimitationList::new(Format::Ocg, "Empty Lists (OCG)", "2020-01-01", None, Vec::new());
+    let mut other = sample.clone();
+    other.title = "Other Lists (TCG)".to_string();
+    json!({
+        "status": ([BanStatus::Forbidden, BanStatus::Limited, BanStatus::SemiLimited, BanStatus::Unlimited].map(banlist_words::status)),
+        "line": banlist_words::line(&spells),
+        "lineNone": banlist_words::line(&unlimited),
+        "lineEmpty": banlist_words::line(&[]),
+        "history": banlist_words::history("Made-up Dragon", &spells),
+        "historyEmpty": banlist_words::history("Made-up Dragon", &[]),
+        "span": ([&sample, &open, &odd].map(banlist_words::span)),
+        "bodyInferred": banlist_words::body(&inferred, &[]),
+        "bodyEmpty": banlist_words::body(&empty, &[]),
+        "sameList": banlist_words::changes(&banlists::changes(&sample, &sample)),
+        "nothingMoved": banlist_words::changes(&banlists::changes(&sample, &other)),
+    })
+}
+
+/// The lane's sample list, as `ParityLanes.kt` makes it.
+fn sample_list() -> LimitationList {
+    let statuses = [
+        ("Made-up Dragon", BanStatus::Forbidden),
+        ("Fake Spellbook", BanStatus::Limited),
+        ("Mock Monster", BanStatus::SemiLimited),
+        ("Freed Card", BanStatus::Unlimited),
+        ("Old Dragon Name", BanStatus::Limited),
+        ("Nobody Knows", BanStatus::Forbidden),
+        ("SAMPLE CARD!", BanStatus::SemiLimited),
+        ("made up dragon", BanStatus::Limited),
+        ("Sample Card Alt", BanStatus::Forbidden),
+    ];
+    LimitationList::new(
+        Format::Tcg,
+        "April 2025 Lists (TCG)",
+        "2025-04-07",
+        Some("2025-07-06"),
+        statuses.iter().map(|(n, s)| ((*n).to_string(), *s)).collect(),
+    )
+}
+
+/// `banlists`: pages read, dates, lists matched to a pool, a region's history and the words.
+pub fn banlists(input: &Value) -> Value {
+    match text(input, "op") {
+        "read" => {
+            let (title, page) = (text(input, "title"), text(input, "wikitext"));
+            let region = input["region"].as_str().map(region_named);
+            let outcome = banlists::read(title, page, region);
+            json!({
+                "list": outcome.list.as_ref().map_or(Value::Null, limitation_json),
+                "problem": outcome.problem,
+                "parsed": banlists::parse(title, page, region).map(|l| l.title),
+            })
+        }
+        "date" => json!({ "date": banlists::date(text(input, "value")) }),
+        "fromTitle" => json!({ "date": banlists::from_title(text(input, "title")) }),
+        "list" => banlist_list(input),
+        "history" => banlist_history(input),
+        "words" => banlist_words_case(),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+fn doc_json(doc: Option<&BanlistDoc>) -> Value {
+    doc.map_or(Value::Null, |d| {
+        json!({
+            "version": d.version, "region": d.region.name(),
+            "lists": d.lists.iter().map(limitation_json).collect::<Vec<_>>(),
+            "unreadable": d.unreadable.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>(),
+            "fetched": d.fetched.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>(),
+            "checked": d.checked,
+        })
+    })
+}
+
+fn doc_of(v: &Value) -> Option<BanlistDoc> {
+    if v.is_null() {
+        return None;
+    }
+    let pairs = |key: &str| field(v, key).as_array().expect("pairs").clone();
+    Some(BanlistDoc {
+        version: int(v, "version"),
+        region: region_named(text(v, "region")),
+        lists: field(v, "lists").as_array().expect("lists").iter().map(limitation_of).collect(),
+        unreadable: pairs("unreadable")
+            .iter()
+            .map(|p| (p[0].as_str().expect("a title").to_string(), p[1].as_str().expect("why").to_string()))
+            .collect(),
+        fetched: pairs("fetched")
+            .iter()
+            .map(|p| (p[0].as_str().expect("a title").to_string(), p[1].as_i64().expect("a time")))
+            .collect(),
+        checked: field(v, "checked").as_i64().expect("checked"),
+    })
+}
+
+fn owned_texts(v: &Value, key: &str) -> Vec<String> {
+    texts(v, key).into_iter().map(str::to_string).collect()
+}
+
+fn members_json(m: Option<Members>) -> Value {
+    m.map_or(Value::Null, |m| json!({ "titles": m.titles, "next": m.continue_from }))
+}
+
+fn region_cards() -> Vec<Card> {
+    let card = |id: i32, name: &str, formats: &[&str], absent: &[&str]| Card {
+        id: CardId(id),
+        name: name.to_string(),
+        type_name: "Trap Card".to_string(),
+        frame_type: "trap".to_string(),
+        formats: formats.iter().map(|f| (*f).to_string()).collect(),
+        absent_from: absent.iter().map(|a| (*a).to_string()).collect(),
+        ..Card::default()
+    };
+    vec![
+        card(1, "Trap Holic", &["OCG", "Master Duel"], &[]),
+        card(2, "Only OCG", &["OCG"], &[]),
+        card(3, "Only TCG", &["TCG"], &[]),
+        card(4, "Unknown Card", &["OCG"], &[]),
+        card(5, "Only OCG", &[], &[]),
+        card(6, "Only OCG", &["OCG"], &["TCG"]),
+        card(7, "Only OCG", &["OCG"], &["Speed"]),
+        card(8, "Only TCG", &["Master Duel"], &[]),
+        card(9, "Both Card", &["Speed Duel"], &[]),
+        card(10, "ONLY ocg!", &["tcg"], &[]),
+        card(11, "Spaced Name (card)", &["Rush"], &[]),
+    ]
+}
+
+/// The plan lane's addresses and constants.
+fn plan_addresses() -> Value {
+    let owned = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<Vec<String>>();
+    let regions = [Format::Tcg, Format::Ocg];
+    let batches: Vec<Vec<String>> = vec![
+        Vec::new(),
+        owned(&["April 2025 Lists (TCG)"]),
+        owned(&["A & B", "C#D", "\u{dc}ber Lists"]),
+        (1..=50).map(|i| format!("Page {i}")).collect(),
+        (1..=51).map(|i| format!("Page {i}")).collect(),
+    ];
+    json!({
+        "category": regions.map(banlist_store::category),
+        "categoryUrl": regions
+            .iter()
+            .flat_map(|r| [banlist_store::category_url(*r, None), banlist_store::category_url(*r, Some("page|4f43 & more"))])
+            .collect::<Vec<_>>(),
+        "pagesUrl": batches.iter().map(|b| banlist_store::pages_url(b)).collect::<Vec<_>>(),
+        "pageUrl": banlist_store::page_url("April 2025 Lists (TCG)"),
+        "batch": banlist_store::BATCH,
+        "regionCategoryUrl": [
+            region_check::category_url(region_check::TCG_CATEGORY, None),
+            region_check::category_url(region_check::OCG_CATEGORY, Some("page|abc")),
+        ],
+        "file": regions.map(banlist_store::file),
+        "api": yugipedia::API,
+        "attribution": yugipedia::ATTRIBUTION,
+        "week": banlist_store::WEEK_MS,
+        "version": banlist_store::VERSION,
+        "regionFile": region_check::FILE,
+        "maxPages": region_check::MAX_PAGES,
+        "regionWeek": region_check::WEEK_MS,
+    })
+}
+
+/// `banlist-plan`: what a refresh asks for and keeps, Yugipedia's addresses and answers, and the region check.
+pub fn banlist_plan(input: &Value) -> Value {
+    let owned = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<Vec<String>>();
+    match text(input, "op") {
+        "stale" => {
+            let doc = doc_of(field(input, "doc"));
+            let nows: Vec<i64> =
+                field(input, "nows").as_array().expect("nows").iter().map(|n| n.as_i64().expect("a time")).collect();
+            json!({ "stale": nows.iter().map(|now| banlist_store::stale(doc.as_ref(), *now)).collect::<Vec<_>>() })
+        }
+        "pages" => {
+            let doc = doc_of(field(input, "doc"));
+            let titles = owned_texts(input, "titles");
+            let now = field(input, "now").as_i64().expect("now");
+            json!({ "pages": banlist_store::pages(doc.as_ref(), &titles, text(input, "today"), now) })
+        }
+        "merge" => {
+            let doc = doc_of(field(input, "doc"));
+            let titles = (!field(input, "titles").is_null()).then(|| owned_texts(input, "titles"));
+            let read: Vec<LimitationList> =
+                field(input, "read").as_array().expect("read").iter().map(limitation_of).collect();
+            let failed: Vec<(String, String)> = field(input, "failed")
+                .as_array()
+                .expect("failed")
+                .iter()
+                .map(|p| (p[0].as_str().expect("a title").to_string(), p[1].as_str().expect("why").to_string()))
+                .collect();
+            let now = field(input, "now").as_i64().expect("now");
+            let region = region_named(text(input, "region"));
+            json!({ "doc": doc_json(Some(&banlist_store::merge(doc.as_ref(), region, titles.as_deref(), &read, &failed, now))) })
+        }
+        "addresses" => plan_addresses(),
+        "title" => json!({ "title": yugipedia::title(text(input, "page")) }),
+        "members" => {
+            let answer = text(input, "json");
+            json!({
+                "lists": members_json(banlist_store::members(answer)),
+                "all": members_json(banlist_store::members_kept(answer, |_| true)),
+            })
+        }
+        "pagesAnswer" => json!({ "pages": banlist_store::pages_answer(text(input, "json")) }),
+        "confirm" => {
+            let names = match int(input, "which") {
+                0 => RegionNames::new(
+                    &owned(&["Trap Holic", "Both Card (card)", "Only TCG", "  Spaced Name  "]),
+                    &owned(&["Trap Holic", "Both Card", "Only OCG", "Spaced Name"]),
+                ),
+                1 => RegionNames::new(&[], &owned(&["Only OCG"])),
+                _ => RegionDoc { tcg: owned(&["Only TCG"]), ocg: owned(&["Only OCG"]), ..RegionDoc::default() }.names(),
+            };
+            let cards: Vec<Value> = region_cards()
+                .iter()
+                .map(|card| {
+                    let out = names.confirm(card);
+                    let absent = out.as_ref().unwrap_or(card).absent_from.iter().collect::<Vec<_>>();
+                    json!({ "changed": out.is_some(), "absentFrom": absent })
+                })
+                .collect();
+            json!({ "isEmpty": names.is_empty(), "cards": cards })
+        }
+        "keys" => {
+            let names = [
+                "Dark Magician (card)",
+                "  Dark Magician (card)  ",
+                "Name (card) (card)",
+                "(card)",
+                " (card)",
+                "Trap Holic",
+                "TRAP HOLIC!",
+                "Name(card)",
+                "Name (Card)",
+                "",
+            ];
+            json!({ "keys": names.map(region_check::key) })
+        }
+        "regionDoc" => {
+            let doc = RegionDoc {
+                checked: field(input, "checked").as_i64().expect("checked"),
+                tcg: owned_texts(input, "tcg"),
+                ocg: owned_texts(input, "ocg"),
+            };
+            let nows: Vec<i64> =
+                field(input, "nows").as_array().expect("nows").iter().map(|n| n.as_i64().expect("a time")).collect();
+            json!({ "stale": nows.iter().map(|now| doc.stale(*now)).collect::<Vec<_>>(), "isEmpty": doc.names().is_empty() })
+        }
+        other => panic!("no op {other:?}"),
+    }
 }

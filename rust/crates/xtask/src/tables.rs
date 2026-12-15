@@ -7,6 +7,9 @@
 //!
 //! The lane holds the file to Kotlin, whoever wrote it. This command is how it is written, and `--check` says
 //! whether it is still what the fixture makes.
+//!
+//! This command is built with the crate it writes into, so a new table is first added to the file by hand, empty
+//! (`[(u32, u32); 0] = []`), for the crate to build; the command then writes it whole.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -112,6 +115,22 @@ fn source(fixture: &Value) -> Result<String, String> {
         "`Char.uppercaseChar()`: every UTF-16 unit it changes, in order, and what to.",
         &pairs(fixture, "uppercaseChar", "changes")?,
         4,
+    );
+    table(
+        &mut out,
+        "LOWER_WIDE",
+        "u32",
+        "`Character.toLowerCase(codePoint)` past U+FFFF: every code point it changes, in order, and what to.",
+        &pairs(fixture, "toLowerCase(codePoint)", "changes")?,
+        5,
+    );
+    table(
+        &mut out,
+        "UPPER_WIDE",
+        "u32",
+        "`Character.toUpperCase(codePoint)` past U+FFFF: every code point it changes, in order, and what to.",
+        &pairs(fixture, "toUpperCase(codePoint)", "changes")?,
+        5,
     );
     table(
         &mut out,

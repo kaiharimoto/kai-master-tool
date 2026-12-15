@@ -1,6 +1,19 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.ai.web.HtmlText
+import com.kaiharimoto.mastertool.core.ai.rules.Yugipedia
+import com.kaiharimoto.mastertool.core.cards.BanlistCodec
+import com.kaiharimoto.mastertool.core.cards.BanlistDoc
+import com.kaiharimoto.mastertool.core.cards.BanlistPlan
+import com.kaiharimoto.mastertool.core.cards.RegionDoc
+import com.kaiharimoto.mastertool.core.cards.RegionNames
+import com.kaiharimoto.mastertool.core.cards.YugipediaLists
+import com.kaiharimoto.mastertool.core.cards.BanSpell
+import com.kaiharimoto.mastertool.core.cards.BanlistHistory
+import com.kaiharimoto.mastertool.core.cards.BanlistWords
+import com.kaiharimoto.mastertool.core.cards.LimitationList
+import com.kaiharimoto.mastertool.core.cards.LimitationParser
+import com.kaiharimoto.mastertool.core.cards.ListChanges
 import com.kaiharimoto.mastertool.core.hand.HandConstraint
 import com.kaiharimoto.mastertool.core.hand.HandOdds
 import com.kaiharimoto.mastertool.core.hand.HandQuery
@@ -68,7 +81,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -91,6 +104,14 @@ internal object ParityLanes {
     private fun changes(map: (Char) -> Char): JsonArray = buildJsonArray {
         for (code in 0..0xffff) {
             val mapped = map(code.toChar()).code
+            if (mapped != code) add(buildJsonArray { add(code); add(mapped) })
+        }
+    }
+
+    /** Every code point past U+FFFF [map] changes, as pairs `[code point, what it maps to]`. */
+    private fun wideChanges(map: (Int) -> Int): JsonArray = buildJsonArray {
+        for (code in 0x10000..0x10ffff) {
+            val mapped = map(code)
             if (mapped != code) add(buildJsonArray { add(code); add(mapped) })
         }
     }
@@ -138,6 +159,15 @@ internal object ParityLanes {
             ),
             ParityCase("lowercaseChar", buildJsonObject { put("mapping", "lowercaseChar") }, buildJsonObject { put("changes", changes { it.lowercaseChar() }) }),
             ParityCase("uppercaseChar", buildJsonObject { put("mapping", "uppercaseChar") }, buildJsonObject { put("changes", changes { it.uppercaseChar() }) }),
+            // Past U+FFFF, where a Char cannot reach: what String.lowercase() does to each code point of a pair.
+            ParityCase(
+                "toLowerCase(codePoint)", buildJsonObject { put("mapping", "toLowerCase(codePoint)") },
+                buildJsonObject { put("changes", wideChanges { Character.toLowerCase(it) }) },
+            ),
+            ParityCase(
+                "toUpperCase(codePoint)", buildJsonObject { put("mapping", "toUpperCase(codePoint)") },
+                buildJsonObject { put("changes", wideChanges { Character.toUpperCase(it) }) },
+            ),
             // The marks a regex's word boundary looks through (java.util.regex.Pattern's Bound), over every code point.
             ParityCase(
                 "NON_SPACING_MARK", buildJsonObject { put("codePoints", "NON_SPACING_MARK") },
@@ -181,10 +211,18 @@ internal object ParityLanes {
     /** Every unit the JVM calls whitespace, alone and at both ends of a word, so trimming is asked about each one. */
     private val spaces = (0..0xffff).map { it.toChar() }.filter { it.isWhitespace() }.flatMap { listOf(it.toString(), it.toString() + "x" + it) }
 
+    /** Capital sigma where a word ends and where it does not, and the letters past U+FFFF that have a case. */
+    private val greek = listOf(
+        "\u039f\u0394\u039f\u03a3", "\u03a3\u0391", "\u0391\u03a3 \u0392", "\u03a3", "\u0391\u03a3", "\u0391\u03a3\u0391", "\u0391.\u03a3", "\u0391\u03a3.",
+        "\u0391\u03a31", "\u0391\u03a3\u0301", "\u0391\u0301\u03a3", "\u0391'\u03a3", "1\u03a3", "\u0391\u03a3\u0391\u03a3", "\u0130", "\u0130\u0130",
+        "\ud801\udc00\ud801\udc01", "\ud83a\udd00", "\ud803\udd50", "\u1e9e", "\u2126", "\u212a\u212b", "\u03a3\u03a3\u03a3", "a\u03a3", "\u00e0\u03a3",
+        "\u0391\u03a3\u2028\u0392", "\u0391\u03a3_\u0392", "\u0391\u03a3\u00ad", "\u0391\u00ad\u03a3",
+    )
+
     private val splits = listOf("", ".", "..", "a", "a.b", "a..b", ".a", "a.", ".a.", "1.2.3", "1.2.3.", "\ud83d\ude00.x")
 
     private fun kotlinStrings() = ParityLane(
-        "kotlin-strings", "kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char)",
+        "kotlin-strings", "kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char), lowercase",
         buildList {
             (texts + spaces).forEachIndexed { i, text ->
                 add(ParityCase(
@@ -204,6 +242,10 @@ internal object ParityLanes {
                     buildJsonObject { put("op", "compare"); put("left", left); put("rights", buildJsonArray { ordered.forEach { add(it) } }) },
                     buildJsonObject { put("signs", buildJsonArray { ordered.forEach { add(left.compareTo(it).sign) } }) },
                 ))
+            }
+            // String.lowercase(): Locale.ROOT, the full mapping, a capital sigma at the end of a word final.
+            (texts + cardNames + greek).distinct().forEachIndexed { i, text ->
+                add(ParityCase("lowercase ${i + 1}", buildJsonObject { put("op", "lowercase"); put("text", text) }, buildJsonObject { put("lowercase", text.lowercase()) }))
             }
             splits.forEachIndexed { i, text ->
                 add(ParityCase(
@@ -1417,4 +1459,445 @@ internal object ParityLanes {
             refs.mapIndexed { i, s -> ParityCase("references ${i + 1}", buildJsonObject { put("text", s) }, buildJsonObject { put("decoded", HtmlText.decode(s)) }) },
         )
     }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Banlists (core/cards/Banlists.kt, BanlistWords.kt): every Forbidden & Limited list by date, read off a page.
+    // Made-up pages, names and cards only.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun limitationJson(l: LimitationList) = buildJsonObject {
+        put("region", l.region.name)
+        put("title", l.title)
+        put("start", l.start)
+        put("end", l.end)
+        put("statuses", buildJsonArray { l.statuses.forEach { (n, s) -> add(buildJsonArray { add(n); add(s.name) }) } })
+        put("prev", l.prev)
+        put("next", l.next)
+        put("inferred", buildJsonArray { l.inferred.forEach { add(it) } })
+    }
+
+    private fun limitation(region: Format, title: String, start: String, end: String?, vararg statuses: Pair<String, BanStatus>) =
+        LimitationList(region, title, start, end, linkedMapOf(*statuses))
+
+    private fun banCard(id: Int, name: String, vararg alternates: Int) =
+        Card(id = CardId(id), name = name, type = "Effect Monster", frameType = "effect", alternateIds = alternates.map(::CardId))
+
+    private val banPool = listOf(
+        banCard(1001, "Made-up Dragon", 1002), banCard(1003, "Fake Spellbook"), banCard(1004, "Mock Monster"),
+        banCard(1005, "Sample Card", 1006), banCard(1007, "Unlisted Card"), banCard(1008, "Another Sample"), banCard(1009, "Freed Card"),
+        banCard(1010, "Pot of Fakes"),
+    )
+
+    /** The pool's name lookup, as the app's is: a name normalised, with two spellings the pool knows another way. */
+    private fun banLookup(name: String): Card? {
+        val key = TextMatching.normalize(name)
+        mapOf("old dragon name" to 1001, "sample card alt" to 1005)[key]?.let { id -> return banPool.first { it.id.value == id } }
+        return banPool.firstOrNull { TextMatching.normalize(it.name) == key }
+    }
+
+    private fun page(vararg lines: String) = lines.joinToString("\n")
+
+    private val banPages: List<Triple<String, String, Format?>> = listOf(
+        Triple("April 2025 Lists (TCG)", page(
+            "Some words before.", "{{Limitation list", "| medium = TCG", "| start_date = April 7, 2025", "| end_date =",
+            "| prev = [[January 2025 Lists (TCG)|January 2025]]", "| next =", "| forbidden =", "Made-up Dragon // prev::Limited",
+            "[[Fake Spellbook|Fake Spellbook (card)]]", "* Pretend Trap <!-- a note -->", "| limited =", "Mock Monster<ref>a source</ref>",
+            "| semi-limited = Sample Card", "Another Sample // prev::Forbidden", "| no_longer_on_list =", "Freed Card", "}}", "Text after the template.",
+        ), null),
+        Triple("January 2016 Lists (OCG)", page(
+            "{{ limitation_list", "| start_date = 1 January 2016", "| end_date = March 31, 2016", "| forbidden =", "#Pot of Fakes",
+            ":Indented Card", ";Semi Colon Card", "* * Double Star", "Name | annotation", "}}",
+        ), null),
+        Triple("No Template Lists", page("Just some text", "| forbidden =", "Made-up Dragon"), null),
+        Triple("Some Lists", page("{{Limitation list", "| start = 2024-01-05", "| forbidden =", "A Card", "}}"), null),
+        Triple("Some Lists", page("{{Limitation list", "| start = 2024-1-5", "| forbidden =", "A Card", "}}"), Format.OCG),
+        Triple("October 2023 Lists (TCG)", page("{{Limitation list", "| limited =", "Mock Monster", "}}"), null),
+        Triple("Lists of Things (TCG)", page("{{Limitation list", "| start_date = sometime", "| limited =", "Mock Monster", "}}"), null),
+        Triple("May 2020 Lists (TCG)", page("{{Limitation list}}", "| forbidden =", "Made-up Dragon"), null),
+        Triple("June 2020 Lists (TCG)", page("{{Limitation list", "| start_date = 2025-04-07", "| end_date = 2025-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("July 2020 Lists (TCG)", page(
+            "{{Limitation listing}}", "{{Limitation list", "| medium = TCG", "| start = 2020-02-02", "| end = 2020-03-03", "| forbidden =", "Real Card", "}}",
+        ), null),
+        Triple("Marks (TCG)", page("{{Limitation list\u0301", "| start = 2020-01-01", "| forbidden =", "Hidden", "}}", "{{Limitation list", "| start = 2021-01-01", "| forbidden =", "Shown", "}}"), null),
+        Triple("Accent (TCG)", page("{{Limitation list\u00e9", "| start = 2020-01-01", "| forbidden =", "Accented", "}}"), null),
+        Triple("Dotted (TCG)", page("{{L\u0130M\u0130TAT\u0130ON L\u0130ST", "| start = 2020-01-01", "| forbidden =", "Dotted", "}}"), null),
+        Triple("Dotless (TCG)", page("{{\u0131imitation_list", "| start = 2020-01-01", "| forbidden =", "Dotless", "}}"), null),
+        Triple("Long S (TCG)", page("{{Limitation li\u017ft", "| start = 2020-01-01", "| forbidden =", "Long", "}}"), null),
+        Triple("Capitals (TCG)", page("{{LIMITATION_LIST|", "| start = 2020-01-01", "| forbidden =", "Shouted", "}}"), null),
+        Triple("Tab (TCG)", page("{{Limitation\tlist", "| start = 2020-01-01", "| forbidden =", "Tabbed", "}}"), null),
+        Triple("Media", page("{{Limitation list", "| medium = ocg ", "| start = 2020-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("Media", page("{{Limitation list", "| medium = [[TCG]]", "| start = 2020-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("Media", page("{{Limitation list", "| Medium = Tcg<!-- x -->", "| start = 2020-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("Media", page("{{Limitation list", "|medium=OCG<ref>r</ref>", "| start = 2020-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("Media (TCG)", page("{{Limitation list", "| medium = Speed", "| start = 2020-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("Media (OCG) (TCG)", page("{{Limitation list", "| start = 2020-01-01", "| forbidden =", "A", "}}"), null),
+        Triple("Keys (TCG)", page(
+            "{{Limitation list", "| Start Date = 2025-01-01", "| END-DATE = 2025-02-02", "| Forbidden=Inline Card // note", "| semi limited =", "Semi One",
+            "| semilimited =", "Semi Two", "| banned =", "Banned One", "| unlimited =", "Unlimited One", "| Semi--Limited =", "Semi Three",
+            "| no longer on list =", "Off One", "| PREV = Before (TCG)", "| next = &amp;After", "}}",
+        ), null),
+        Triple("Sections (TCG)", page(
+            "{{Limitation list", "Stray line", "| start = 2020-01-01", "| forbidden =", "A", "| notes = whatever", "B not a card", "| limited =", "C",
+            "| =", "D after a broken field", "|=value", "|1st = x", "| m\u00e9dium = TCG", "| prev = A\u2028B", "|tab\there = x", "| sp ace = x", "E", "}}",
+            "| forbidden =", "After the end",
+        ), null),
+        Triple("Crlf (TCG)", listOf("{{Limitation list", "| start = 2020-01-01", "| forbidden =", "Windows One", "Windows Two", "}}").joinToString("\r\n"), null),
+        Triple("Cr (TCG)", listOf("{{Limitation list", "| start = 2020-01-01", "| limited =", "Mac One", "", "   ", "Mac Two", " }} closing").joinToString("\r"), null),
+        Triple("Dups (TCG)", page("{{Limitation list", "| start = 2020-01-01", "| forbidden =", "Dup Card", "| limited =", "Dup Card", "dup card", "| forbidden = Dup Card", "}}"), null),
+        Triple("Markup (TCG)", page(
+            "{{Limitation list", "| start = 2020-01-01", "| forbidden =", "&amp; Name", "Name&nbsp;Two", "{{Card|x}} Templated", "<span>Spanned</span>",
+            "Broken<br/>", "<ref name=a/>Referenced", "Opened <ref>never closed", "<!-- unclosed comment", "Note // prev::Limited // more", "//only note",
+            "\uff26\uff55\uff4c\uff4c Name", "Name\u0085Two", "Open<!-- open\u0085rest", "Final<!-- open\u0085", "Tail<!-- a\u2028b -->end", "<REF>Upper ref</REF>Shown",
+            "<reference>Not a ref</reference>", "<ref\u0301>x</ref>y", "[[Link]] extra", "[[A|B]]|annotation", "[[Unclosed link", "[[a]b]] odd",
+            "{{a{b}}c", "&#x41;BC", "<ref>one</ref>Mid<ref>two</ref>", "<ref/>Self", "<ref name=\"q\">ab</ref >Spaced", "R<ref\u2028>x</ref>z",
+            "Line\u2028<!-- c -->Sep", "\u2028Lead", "x<!---->y", "x<!-- a -- b -->y", "x<!-- a --->y", "#", "*", "* # : ;", "|Piped first",
+            "[[Pipe|in]] link", "<b>Bold</b> // <i>note</i>", "Amp &AMP; Caps", "&#9;Tabbed", "Nbsp&#160;Code", "}}",
+        ), null),
+    )
+
+    private val banDates = listOf(
+        "April 7, 2025", "7 April 2025", "2025-04-07", "2025-4-7", "Apr. 7 2025", "April 2025", "7th April 2025", "April 7th, 2025",
+        "{{Date|2025|04|07}}", "[[April 7]], [[2025]]", "Sept 2025", "Jun 31 2025", "2025-13-01", "2025-04-32", "0005-04-07", "20255-04-07",
+        "\u0662\u0660\u0662\u0665 April 7", "+2025 April", "-2025 April", "April 1989", "April 2201", "2200 April", "1990 Ma 3", "Ma 1999", "May", "",
+        "   ", "<!-- c -->", "March 2025 (estimated)", "2025 March 2025", "March 1 2 2025", "March 2025 2026", "31 31 2025 Dec", "Dec 2025 31st",
+        "December 0 2025", "2025-04-07T00:00", "Aprill 7 2025", "APR 7 2025", "Juli 4 2025", "Mayday 2025", "1st of Jan 2025", "Jan 1st 2025",
+        "2025 Jan 22nd", "Jan 3rd 2025", "Jan 4th 2025", "Jan 5ths 2025", "Jan 2nd2025", "\uff2a\uff41\uff4e 2025", "Jan \uff11\uff12 2025",
+        "Jan\u00a02025", "Jan\t2025", "Jan,2025", "Jan.2025", "2025/04/07", "&nbsp;June 3 2024", "June&#32;3&#44;2024", "K\u212aJune 2024",
+        "Feb 30 2025", "Nov 2025 7", "2025 7 Nov", "Octobers 2025", "Oct 2025", "Octo 2025", "o\u0301ct 2025", "2025-04-07 ", " 2025-04-07",
+        "2025-004-07", "2025-04-7", "\u0662\u0660\u0662\u0665-04-07", "Jan 2025 <ref>Dec 2024</ref>", "[[Jan|Feb]] 2025",
+    )
+
+    private val banTitles = listOf(
+        "April 2025 Lists (TCG)", "XApril 2025 Lists", "Big 2025 Lists", "Lists", "April  2025  Lists", "April 2025 Lists", "April 20255 Lists",
+        "April 2025Lists", "April\t2025\tLists", "The April 2025 Lists", "april 2025 lists", "May 2025 Lists (OCG)", "Mar 2025 Lists",
+        "Ma 2025 Lists", "Sept 1999 Lists", "Junee 2000 Lists", "April 2025 Listsx", "April \u0662\u0660\u0662\u0665 Lists",
+        "2025 April 2025 Lists", "Big 2025 Lists then April 2025 Lists", "December 0001 Lists", "\u00c9t\u00e9 2025 Lists", "\u212aune 2025 Lists",
+    )
+
+    private val sampleList = limitation(
+        Format.TCG, "April 2025 Lists (TCG)", "2025-04-07", "2025-07-06",
+        "Made-up Dragon" to BanStatus.FORBIDDEN, "Fake Spellbook" to BanStatus.LIMITED, "Mock Monster" to BanStatus.SEMI_LIMITED,
+        "Freed Card" to BanStatus.UNLIMITED, "Old Dragon Name" to BanStatus.LIMITED, "Nobody Knows" to BanStatus.FORBIDDEN,
+        "SAMPLE CARD!" to BanStatus.SEMI_LIMITED, "made up dragon" to BanStatus.LIMITED, "Sample Card Alt" to BanStatus.FORBIDDEN,
+    )
+
+    private val historyLists = listOf(
+        limitation(Format.TCG, "July 2020 Lists (TCG)", "2020-07-20", null,
+            "Pot of Fakes" to BanStatus.FORBIDDEN, "made-up dragon" to BanStatus.LIMITED, "Mock Monster" to BanStatus.SEMI_LIMITED,
+            "Old Dragon Name" to BanStatus.FORBIDDEN, "Another Sample" to BanStatus.LIMITED, "Sample Card" to BanStatus.SEMI_LIMITED),
+        limitation(Format.TCG, "January 2020 Lists (TCG)", "2020-01-20", "2020-04-19",
+            "Made-up Dragon" to BanStatus.FORBIDDEN, "Mock Monster" to BanStatus.LIMITED, "Sample Card" to BanStatus.SEMI_LIMITED,
+            "Pot of Fakes" to BanStatus.FORBIDDEN, "Another Sample" to BanStatus.LIMITED, "Freed Card" to BanStatus.LIMITED),
+        limitation(Format.TCG, "April 2020 Lists (TCG)", "2020-04-20", "2020-07-19",
+            "Made-up Dragon" to BanStatus.FORBIDDEN, "Mock Monster" to BanStatus.SEMI_LIMITED, "Sample Card" to BanStatus.UNLIMITED),
+        limitation(Format.OCG, "April 2020 Lists (OCG)", "2020-04-01", null, "Made-up Dragon" to BanStatus.LIMITED),
+        limitation(Format.TCG, "April 2020 Lists (TCG)", "2020-04-20", "2020-07-19",
+            "Made-up Dragon" to BanStatus.FORBIDDEN, "Mock Monster" to BanStatus.SEMI_LIMITED, "Sample Card" to BanStatus.UNLIMITED,
+            "Fake Spellbook" to BanStatus.LIMITED),
+        limitation(Format.TCG, "October 2020 Lists (TCG)", "2020-10-01", null,
+            "Made-up Dragon" to BanStatus.LIMITED, "Freed Card" to BanStatus.UNLIMITED, "Pot of Fakes" to BanStatus.FORBIDDEN),
+        limitation(Format.TCG, "Alpha Lists (TCG)", "2020-10-01", null, "Unlisted Card" to BanStatus.LIMITED),
+        limitation(Format.TCG, "Before Lists (TCG)", "2019-01-01", "2020-01-19", "Pot of Fakes" to BanStatus.LIMITED),
+    )
+
+    private fun spellsJson(spells: List<BanSpell>) = buildJsonArray {
+        spells.forEach { s -> add(buildJsonObject { put("status", s.status.name); put("from", s.from); put("until", s.until); put("lists", buildJsonArray { s.lists.forEach { add(it) } }) }) }
+    }
+
+    private fun changesJson(c: ListChanges?) = if (c == null) JsonNull else buildJsonObject {
+        put("from", c.from.title)
+        put("to", c.to.title)
+        put("changes", buildJsonArray { c.changes.forEach { ch -> add(buildJsonArray { add(ch.name); add(ch.before.name); add(ch.after.name) }) } })
+        put("words", BanlistWords.changes(c))
+    }
+
+    private val historyDates = listOf("2018-12-31", "2019-01-01", "2020-01-19", "2020-01-20", "2020-04-20", "2020-07-19", "2020-07-20", "2020-10-01", "2099-01-01", "")
+    private val historyNames = listOf("Made-up Dragon", "made up dragon!", "Mock Monster", "Pot of Fakes", "Never Listed", "Sample Card", "Freed Card", "Old Dragon Name", "Unlisted Card", "")
+
+    private fun historyCase(name: String, region: Format, lists: List<LimitationList>): ParityCase {
+        val h = BanlistHistory(region, lists)
+        val pool = banPool + listOf(banCard(2001, "Stranger", 1002), banCard(2002, "Freed Card"))
+        return ParityCase(
+            name, buildJsonObject { put("op", "history"); put("region", region.name); put("lists", buildJsonArray { lists.forEach { add(limitationJson(it)) } }) },
+            buildJsonObject {
+                put("lists", buildJsonArray { h.lists.forEach { add(limitationJson(it)) } })
+                put("isEmpty", h.isEmpty)
+                put("latest", h.latest?.title)
+                put("asOf", buildJsonArray { historyDates.forEach { add(h.asOf(it)?.title) } })
+                put("named", buildJsonArray { listOf("july 2020 lists (tcg)", "  April 2020 Lists (TCG) ", "April 2020 Lists (OCG)", "Nothing", "").forEach { add(h.named(it)?.title) } })
+                put("changes", buildJsonArray {
+                    listOf("2020-01-20" to "2020-07-20", "2018-01-01" to "2020-05-01", "2020-04-20" to "2020-04-21", "2020-10-01" to "2020-01-20", "2019-06-01" to "2099-01-01")
+                        .forEach { (a, b) -> add(changesJson(h.changes(a, b))) }
+                })
+                put("statusOf", buildJsonArray { historyNames.forEach { n -> historyDates.forEach { d -> add(h.statusOf(n, d)?.name) } } })
+                put("statusOfCard", buildJsonArray { pool.forEach { c -> historyDates.forEach { d -> add(h.statusOf(c, d)?.name); add(h.statusOf(c, d, ::banLookup)?.name) } } })
+                put("historyOf", buildJsonArray { historyNames.forEach { n -> add(spellsJson(h.historyOf(n))) } })
+                put("historyOfCard", buildJsonArray { pool.forEach { c -> add(spellsJson(h.historyOf(c))); add(spellsJson(h.historyOf(c, ::banLookup))) } })
+                put("lines", buildJsonArray { historyNames.forEach { n -> add(BanlistWords.line(h.historyOf(n))) } })
+                put("histories", buildJsonArray { historyNames.forEach { n -> add(BanlistWords.history(n, h.historyOf(n))) } })
+            },
+        )
+    }
+
+    private fun banlists(): ParityLane = ParityLane(
+        "banlists", "com.kaiharimoto.mastertool.core.cards: LimitationList, BanlistMatch, BanlistHistory, LimitationParser, BanlistWords",
+        buildList {
+            banPages.forEachIndexed { i, (title, text, region) ->
+                val read = LimitationParser.read(title, text, region)
+                add(ParityCase(
+                    "page ${i + 1}", buildJsonObject { put("op", "read"); put("title", title); put("wikitext", text); put("region", region?.name) },
+                    buildJsonObject {
+                        put("list", read.list?.let(::limitationJson) ?: JsonNull)
+                        put("problem", read.problem)
+                        put("parsed", LimitationParser.parse(title, text, region)?.title)
+                    },
+                ))
+            }
+            banDates.forEachIndexed { i, v ->
+                add(ParityCase("date ${i + 1}", buildJsonObject { put("op", "date"); put("value", v) }, buildJsonObject { put("date", LimitationParser.date(v)) }))
+            }
+            banTitles.forEachIndexed { i, t ->
+                add(ParityCase("title ${i + 1}", buildJsonObject { put("op", "fromTitle"); put("title", t) }, buildJsonObject { put("date", LimitationParser.fromTitle(t)) }))
+            }
+            listOf(sampleList, sampleList.copy(end = null), historyLists[1], LimitationParser.parse(banPages[0].first, banPages[0].second)!!).forEachIndexed { i, l ->
+                val m = l.match(::banLookup)
+                val probes = listOf("Made-up Dragon", "made up dragon", "MADE-UP DRAGON!", "Freed Card", "Unknown", "", "Fake  Spellbook", "Sample Card Alt")
+                val cards = banPool + listOf(banCard(9999, "Stranger", 1002), banCard(9998, "Freed Card"), banCard(9997, "sample card"))
+                add(ParityCase(
+                    "list ${i + 1}", buildJsonObject { put("op", "list"); put("list", limitationJson(l)) },
+                    buildJsonObject {
+                        put("statusOf", buildJsonArray { probes.forEach { add(l.statusOf(it).name) } })
+                        put("names", buildJsonArray { probes.forEach { add(l.names(it)) } })
+                        put("at", buildJsonArray { BanStatus.entries.forEach { s -> add(buildJsonArray { l.at(s).forEach { add(it) } }) } })
+                        put("inForce", buildJsonArray { listOf("2025-04-06", "2025-04-07", "2025-05-01", "2025-07-06", "2025-07-07", "2030-01-01", "").forEach { add(l.inForce(it)) } })
+                        put("byCard", buildJsonArray { m.byCard.forEach { (id, s) -> add(buildJsonArray { add(id.value); add(s.name) }) } })
+                        put("unmatched", buildJsonArray { m.unmatched.forEach { add(it) } })
+                        put("cardStatus", buildJsonArray { cards.forEach { add(m.statusOf(it).name); add(l.statusOf(it).name) } })
+                        put("label", m.label)
+                        put("header", BanlistWords.header(l))
+                        put("body", BanlistWords.body(l))
+                        put("bodyUnmatched", BanlistWords.body(l, m.unmatched))
+                        put("bodyMany", BanlistWords.body(l, (1..35).map { "Name $it" }))
+                        put("bodyThirty", BanlistWords.body(l, (1..30).map { "Name $it" }))
+                    },
+                ))
+            }
+            add(historyCase("history of the TCG", Format.TCG, historyLists))
+            add(historyCase("history of the OCG", Format.OCG, historyLists))
+            add(historyCase("no history", Format.TCG, emptyList()))
+            add(historyCase("one list", Format.TCG, historyLists.take(1)))
+            add(historyCase("two lists", Format.TCG, historyLists.drop(1).take(2)))
+            // A card that came off on both sides is no gap, and two names that tie on status sort by their lower case.
+            add(historyCase("came off either side", Format.TCG, listOf(
+                limitation(Format.TCG, "January 2020 Lists (TCG)", "2020-01-20", null, "Gone Card" to BanStatus.UNLIMITED, "alpha card" to BanStatus.LIMITED, "Beta Card" to BanStatus.LIMITED),
+                limitation(Format.TCG, "April 2020 Lists (TCG)", "2020-04-20", null, "Other Card" to BanStatus.LIMITED),
+                limitation(Format.TCG, "July 2020 Lists (TCG)", "2020-07-20", null, "Gone Card" to BanStatus.UNLIMITED, "alpha card" to BanStatus.FORBIDDEN, "Beta Card" to BanStatus.FORBIDDEN),
+            )))
+            add(ParityCase("words", buildJsonObject { put("op", "words") }, buildJsonObject {
+                put("status", buildJsonArray { BanStatus.entries.forEach { add(BanlistWords.status(it)) } })
+                val spells = listOf(
+                    BanSpell(BanStatus.LIMITED, "2019-01-01", "2021-06-01", listOf("A", "B", "C")), BanSpell(BanStatus.UNLIMITED, "2021-06-01", "2022-01-01", listOf("D")),
+                    BanSpell(BanStatus.FORBIDDEN, "2022-01-01", "2022-03-01", listOf("E")), BanSpell(BanStatus.SEMI_LIMITED, "1999-04-01", "2001-04-01", listOf("F", "G")),
+                    BanSpell(BanStatus.LIMITED, "2023-01-01", null, listOf("H")), BanSpell(BanStatus.SEMI_LIMITED, "??", "2024", listOf("I")),
+                )
+                put("line", BanlistWords.line(spells))
+                put("lineNone", BanlistWords.line(spells.filter { it.status == BanStatus.UNLIMITED }))
+                put("lineEmpty", BanlistWords.line(emptyList()))
+                put("history", BanlistWords.history("Made-up Dragon", spells))
+                put("historyEmpty", BanlistWords.history("Made-up Dragon", emptyList()))
+                put("span", buildJsonArray { listOf(sampleList, sampleList.copy(end = null), sampleList.copy(start = "soon", end = "2025-13-40")).forEach { add(BanlistWords.span(it)) } })
+                val inferred = sampleList.copy(inferred = setOf("Zeta Card", "alpha Card", "Beta Card"))
+                put("bodyInferred", BanlistWords.body(inferred))
+                put("bodyEmpty", BanlistWords.body(limitation(Format.OCG, "Empty Lists (OCG)", "2020-01-01", null)))
+                put("sameList", BanlistWords.changes(BanlistHistory.changes(sampleList, sampleList)))
+                put("nothingMoved", BanlistWords.changes(BanlistHistory.changes(sampleList, sampleList.copy(title = "Other Lists (TCG)"))))
+            }))
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // BanlistStore and RegionCheck (core/cards): what a refresh asks Yugipedia for, what it reads back and what it keeps.
+    // The documents' files are R2's, with every stored shape; this is the arithmetic and the addresses.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun docJson(d: BanlistDoc?) = if (d == null) JsonNull else buildJsonObject {
+        put("version", d.version)
+        put("region", d.region.name)
+        put("lists", buildJsonArray { d.lists.forEach { add(limitationJson(it)) } })
+        put("unreadable", buildJsonArray { d.unreadable.forEach { (k, v) -> add(buildJsonArray { add(k); add(v) }) } })
+        put("fetched", buildJsonArray { d.fetched.forEach { (k, v) -> add(buildJsonArray { add(k); add(v) }) } })
+        put("checked", d.checked)
+    }
+
+    private const val NOW = 1_800_000_000_000L
+    private const val WEEK = BanlistPlan.WEEK_MS
+
+    private val planDoc = BanlistDoc(
+        region = Format.TCG,
+        lists = listOf(
+            limitation(Format.TCG, "Old Lists (TCG)", "2019-01-01", "2020-01-01", "A" to BanStatus.LIMITED),
+            limitation(Format.TCG, "Now Lists (TCG)", "2026-10-01", null, "B" to BanStatus.FORBIDDEN),
+            limitation(Format.TCG, "Until Lists (TCG)", "2026-07-01", "2026-12-31", "C" to BanStatus.SEMI_LIMITED),
+            limitation(Format.TCG, "Gone Lists (TCG)", "2026-01-01", null, "D" to BanStatus.LIMITED),
+        ),
+        unreadable = linkedMapOf("Broken (TCG)" to "it would not parse", "Gone Lists (TCG)" to "read since", "Lost (TCG)" to "no page"),
+        fetched = linkedMapOf("Old Lists (TCG)" to 1000L, "Now Lists (TCG)" to NOW - WEEK + 1, "Until Lists (TCG)" to NOW - WEEK, "Lost (TCG)" to 5L),
+        checked = NOW - WEEK + 5,
+    )
+
+    private val planDocs = listOf(null, BanlistDoc(region = Format.OCG), BanlistDoc(region = Format.TCG, checked = NOW), planDoc)
+
+    private val categoryAnswers = listOf(
+        """{"batchcomplete":"","continue":{"cmcontinue":"page|4f43|1234","continue":"-||"},"query":{"categorymembers":[""" +
+            """{"pageid":1,"ns":0,"title":"April 2025 Lists (TCG)"},{"pageid":2,"ns":14,"title":"Category:Old Lists"},""" +
+            """{"pageid":3,"ns":0,"title":"Forbidden & Limited Lists"},{"pageid":4,"ns":0,"title":"Speed Duel Format"},""" +
+            """{"ns":"0","title":"Quoted ns Lists"},{"ns":null,"title":"Null ns Lists"},{"title":"No ns Lists"},{"ns":0,"title":null},""" +
+            """{"ns":0},"stray",{"ns":" 0 ","title":"Spaced ns Lists"},{"ns":0.0,"title":"Decimal ns Lists"},{"ns":0,"title":7}]}}""",
+        """{"query":{"categorymembers":[{"ns":0,"title":"October 2023 Lists (OCG)"}]}}""",
+        """{"query":{"categorymembers":[{"ns":0,"title":Bare Lists}]},"continue":{"cmcontinue":null}}""",
+        """{"error":{"code":"badtitle","info":"Bad title"}}""",
+        """{"query":{"categorymembers":{}}}""", """{"query":{}}""", """{"query":[]}""", "[]", "not json", "", """{"query":{"categorymembers":[]}}""",
+        """{"query":{"categorymembers":[]},"continue":{"cmcontinue":12}}""", """{"query":{"categorymembers":[]},"continue":[]}""",
+        """{unquoted:{"categorymembers":[]}}""", """{query:{"categorymembers":[{"ns":0,"title":"Lenient Lists"}]}}""",
+    )
+
+    private val pagesAnswers = listOf(
+        """{"query":{"pages":{"11":{"pageid":11,"ns":0,"title":"April 2025 Lists (TCG)","revisions":[{"contentformat":"text/x-wiki","*":"{{Limitation list}}"}]},""" +
+            """"-1":{"ns":0,"title":"Missing Lists (TCG)","missing":""},"12":{"title":"Content Lists (TCG)","revisions":[{"content":"from content"}]},""" +
+            """"13":{"title":"Slots Lists (TCG)","revisions":[{"slots":{"main":{"*":"from slots"}}}]},""" +
+            """"14":{"title":"Slots Content (TCG)","revisions":[{"slots":{"main":{"content":"main content"}}}]},""" +
+            """"15":{"title":"Empty Revisions (TCG)","revisions":[]},"16":{"title":"Odd Revision (TCG)","revisions":["text"]},""" +
+            """"17":{"revisions":[{"*":"no title"}]},"18":"stray","19":{"title":"Null Text (TCG)","revisions":[{"*":null,"content":"after null"}]},""" +
+            """"20":{"title":"Number Text (TCG)","revisions":[{"*":42}]},"21":{"title":"Both (TCG)","revisions":[{"*":"star","content":"content"}]}}}}""",
+        """{"query":{"pages":[{"title":"Array Lists (TCG)","revisions":[{"slots":{"main":{"content":"v2"}}}]},{"title":"Array Missing (TCG)","missing":true},""" +
+            """{"title":"Array Lists (TCG)","revisions":[{"content":"again"}]}]}}""",
+        """{"error":{"code":"x"}}""", """{"query":{"pages":"no"}}""", """{"query":{}}""", "[]", "{", """{"query":{"pages":{}}}""",
+    )
+
+    private fun banlistPlan(): ParityLane = ParityLane(
+        "banlist-plan", "com.kaiharimoto.mastertool.core.cards: BanlistPlan, YugipediaLists, RegionNames, RegionDoc; core.ai.rules.Yugipedia.title",
+        buildList {
+            planDocs.forEachIndexed { i, doc ->
+                val nows = listOf(0L, NOW, (doc?.checked ?: 0L) + WEEK - 1, (doc?.checked ?: 0L) + WEEK)
+                add(ParityCase(
+                    "stale ${i + 1}", buildJsonObject { put("op", "stale"); put("doc", docJson(doc)); put("nows", buildJsonArray { nows.forEach { add(it) } }) },
+                    buildJsonObject { put("stale", buildJsonArray { nows.forEach { add(BanlistPlan.stale(doc, it)) } }) },
+                ))
+            }
+            val titles = listOf("Old Lists (TCG)", "Now Lists (TCG)", "Until Lists (TCG)", "New Lists (TCG)", "Now Lists (TCG)", "Gone Lists (TCG)", "Lost (TCG)")
+            listOf(null, planDoc).forEach { doc ->
+                listOf("2026-12-15", "2026-12-31", "2027-01-01").forEach { today ->
+                    listOf(NOW, NOW + 1, NOW + WEEK).forEach { now ->
+                        add(ParityCase(
+                            "pages ${size + 1}",
+                            buildJsonObject { put("op", "pages"); put("doc", docJson(doc)); put("titles", buildJsonArray { titles.forEach { add(it) } }); put("today", today); put("now", now) },
+                            buildJsonObject { put("pages", buildJsonArray { BanlistPlan.pages(doc, titles, today, now).forEach { add(it) } }) },
+                        ))
+                    }
+                }
+            }
+            val read = listOf(
+                limitation(Format.TCG, "New Lists (TCG)", "2027-01-01", null, "E" to BanStatus.FORBIDDEN),
+                limitation(Format.TCG, "Now Lists (TCG)", "2026-10-01", "2026-12-31", "B" to BanStatus.LIMITED),
+            )
+            val failed = linkedMapOf("Broken (TCG)" to "again", "Now Lists (TCG)" to "read after all", "Other (TCG)" to "no answer")
+            listOf(null, planDoc).forEach { doc ->
+                listOf(null, listOf("Now Lists (TCG)", "New Lists (TCG)", "Broken (TCG)", "Old Lists (TCG)"), emptyList()).forEach { cat ->
+                    listOf(Format.TCG, Format.OCG).forEach { region ->
+                        add(ParityCase(
+                            "merge ${size + 1}",
+                            buildJsonObject {
+                                put("op", "merge"); put("doc", docJson(doc)); put("region", region.name)
+                                put("titles", cat?.let { t -> buildJsonArray { t.forEach { add(it) } } } ?: JsonNull)
+                                put("read", buildJsonArray { read.forEach { add(limitationJson(it)) } })
+                                put("failed", buildJsonArray { failed.forEach { (k, v) -> add(buildJsonArray { add(k); add(v) }) } })
+                                put("now", NOW)
+                            },
+                            buildJsonObject { put("doc", docJson(BanlistPlan.merge(doc, region, cat, read, failed, NOW))) },
+                        ))
+                    }
+                }
+            }
+            add(ParityCase("addresses", buildJsonObject { put("op", "addresses") }, buildJsonObject {
+                put("category", buildJsonArray { Format.entries.forEach { add(YugipediaLists.category(it)) } })
+                put("categoryUrl", buildJsonArray { Format.entries.forEach { add(YugipediaLists.categoryUrl(it)); add(YugipediaLists.categoryUrl(it, "page|4f43 & more")) } })
+                val batches = listOf(emptyList(), listOf("April 2025 Lists (TCG)"), listOf("A & B", "C#D", "\u00dcber Lists"), (1..50).map { "Page $it" }, (1..51).map { "Page $it" })
+                put("pagesUrl", buildJsonArray { batches.forEach { b -> add(runCatching { YugipediaLists.pagesUrl(b) }.getOrNull()) } })
+                put("pageUrl", YugipediaLists.pageUrl("April 2025 Lists (TCG)"))
+                put("batch", YugipediaLists.BATCH)
+                put("regionCategoryUrl", buildJsonArray { add(RegionNames.categoryUrl(RegionNames.TCG_CATEGORY)); add(RegionNames.categoryUrl(RegionNames.OCG_CATEGORY, "page|abc")) })
+                put("file", buildJsonArray { Format.entries.forEach { add(BanlistCodec.file(it)) } })
+                put("api", Yugipedia.API)
+                put("attribution", Yugipedia.ATTRIBUTION)
+                put("week", BanlistPlan.WEEK_MS)
+                put("version", BanlistDoc.VERSION)
+                put("regionFile", RegionDoc.FILE)
+                put("maxPages", RegionDoc.MAX_PAGES)
+                put("regionWeek", RegionDoc.WEEK_MS)
+            }))
+            listOf("Some Page", "  trimmed  ", "A&B#C?D%E+F=G", "\u00dcn\u00efcode", "emoji \ud83d\ude00", "-_.~:/()!,'*;@", "tab\there", "Lists (TCG)", "", "\u3000wide\u3000", "a\"b<c>d[e]f{g}h|i\\j^k`l\$m").forEachIndexed { i, page ->
+                add(ParityCase("title ${i + 1}", buildJsonObject { put("op", "title"); put("page", page) }, buildJsonObject { put("title", Yugipedia.title(page)) }))
+            }
+            categoryAnswers.forEachIndexed { i, answer ->
+                add(ParityCase("members ${i + 1}", buildJsonObject { put("op", "members"); put("json", answer) }, buildJsonObject {
+                    put("lists", YugipediaLists.members(answer)?.let { m -> buildJsonObject { put("titles", buildJsonArray { m.titles.forEach { add(it) } }); put("next", m.continueFrom) } } ?: JsonNull)
+                    put("all", YugipediaLists.members(answer) { true }?.let { m -> buildJsonObject { put("titles", buildJsonArray { m.titles.forEach { add(it) } }); put("next", m.continueFrom) } } ?: JsonNull)
+                }))
+            }
+            pagesAnswers.forEachIndexed { i, answer ->
+                add(ParityCase("pages answer ${i + 1}", buildJsonObject { put("op", "pagesAnswer"); put("json", answer) }, buildJsonObject {
+                    put("pages", YugipediaLists.pages(answer)?.let { p -> buildJsonArray { p.forEach { (t, text) -> add(buildJsonArray { add(t); add(text) }) } } } ?: JsonNull)
+                }))
+            }
+            val names = RegionNames(listOf("Trap Holic", "Both Card (card)", "Only TCG", "  Spaced Name  "), listOf("Trap Holic", "Both Card", "Only OCG", "Spaced Name"))
+            val regionCards = listOf(
+                Card(id = CardId(1), name = "Trap Holic", type = "Trap Card", frameType = "trap", formats = listOf("OCG", "Master Duel")),
+                Card(id = CardId(2), name = "Only OCG", type = "Trap Card", frameType = "trap", formats = listOf("OCG")),
+                Card(id = CardId(3), name = "Only TCG", type = "Trap Card", frameType = "trap", formats = listOf("TCG")),
+                Card(id = CardId(4), name = "Unknown Card", type = "Trap Card", frameType = "trap", formats = listOf("OCG")),
+                Card(id = CardId(5), name = "Only OCG", type = "Trap Card", frameType = "trap"),
+                Card(id = CardId(6), name = "Only OCG", type = "Trap Card", frameType = "trap", formats = listOf("OCG"), absentFrom = setOf("TCG")),
+                Card(id = CardId(7), name = "Only OCG", type = "Trap Card", frameType = "trap", formats = listOf("OCG"), absentFrom = setOf("Speed")),
+                Card(id = CardId(8), name = "Only TCG", type = "Trap Card", frameType = "trap", formats = listOf("Master Duel")),
+                Card(id = CardId(9), name = "Both Card", type = "Trap Card", frameType = "trap", formats = listOf("Speed Duel")),
+                Card(id = CardId(10), name = "ONLY ocg!", type = "Trap Card", frameType = "trap", formats = listOf("tcg")),
+                Card(id = CardId(11), name = "Spaced Name (card)", type = "Trap Card", frameType = "trap", formats = listOf("Rush")),
+            )
+            listOf(names, RegionNames(emptyList(), listOf("Only OCG")), RegionDoc(tcg = listOf("Only TCG"), ocg = listOf("Only OCG")).names()).forEachIndexed { i, n ->
+                add(ParityCase(
+                    "confirm ${i + 1}",
+                    buildJsonObject {
+                        put("op", "confirm")
+                        put("which", i)
+                    },
+                    buildJsonObject {
+                        put("isEmpty", n.isEmpty)
+                        put("cards", buildJsonArray {
+                            regionCards.forEach { c ->
+                                val out = n.confirm(c)
+                                add(buildJsonObject { put("changed", out !== c); put("absentFrom", buildJsonArray { out.absentFrom.sorted().forEach { add(it) } }) })
+                            }
+                        })
+                    },
+                ))
+            }
+            add(ParityCase("keys", buildJsonObject { put("op", "keys") }, buildJsonObject {
+                put("keys", buildJsonArray {
+                    listOf("Dark Magician (card)", "  Dark Magician (card)  ", "Name (card) (card)", "(card)", " (card)", "Trap Holic", "TRAP HOLIC!", "Name(card)", "Name (Card)", "").forEach { add(RegionNames.key(it)) }
+                })
+            }))
+            listOf(RegionDoc(), RegionDoc(checked = NOW, tcg = listOf("A")), RegionDoc(checked = NOW, tcg = listOf("A"), ocg = listOf("B")), RegionDoc(checked = 0, tcg = listOf("A"), ocg = listOf("B"))).forEachIndexed { i, d ->
+                val nows = listOf(0L, NOW, NOW + RegionDoc.WEEK_MS, NOW + RegionDoc.WEEK_MS + 1)
+                add(ParityCase(
+                    "region doc ${i + 1}",
+                    buildJsonObject {
+                        put("op", "regionDoc"); put("checked", d.checked)
+                        put("tcg", buildJsonArray { d.tcg.forEach { add(it) } }); put("ocg", buildJsonArray { d.ocg.forEach { add(it) } })
+                        put("nows", buildJsonArray { nows.forEach { add(it) } })
+                    },
+                    buildJsonObject { put("stale", buildJsonArray { nows.forEach { add(d.stale(it)) } }); put("isEmpty", d.names().isEmpty) },
+                ))
+            }
+        },
+    )
 }

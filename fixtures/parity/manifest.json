@@ -1,5 +1,7 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"9f06dc2ae7ab4e5d0e0691175d6257eb7e1a7f13","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"ee0d4ae9f57044a807f581c2d6c480b8acb3e008","lanes":{
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
+"banlist-plan":{"file":"banlist-plan.json","kotlin":"com.kaiharimoto.mastertool.core.cards: BanlistPlan, YugipediaLists, RegionNames, RegionDoc; core.ai.rules.Yugipedia.title","cases":77,"sha256":"dda412bec12e2784358a2ef5f4c31d4e37f78d3d52f1ca9c564569901e1d9fa6"},
+"banlists":{"file":"banlists.json","kotlin":"com.kaiharimoto.mastertool.core.cards: LimitationList, BanlistMatch, BanlistHistory, LimitationParser, BanlistWords","cases":134,"sha256":"8b89cb9cf3cb98fca246a99908b061662c03f3bf77655817d2e0fe33f1b69569"},
 "base45":{"file":"base45.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.Base45","cases":126,"sha256":"d96ab2a62b56b74f9c8e675f3cb82b6b5845b12c23cbd175794936e76ae668a1"},
 "card-identity":{"file":"card-identity.json","kotlin":"com.kaiharimoto.mastertool.core.model.CardIdentity","cases":14,"sha256":"e5f38902cca99a83da33545a0d657d7cef6ec39fa01fca0fd0fabb457e7f63d7"},
 "cards":{"file":"cards.json","kotlin":"com.kaiharimoto.mastertool.core.remote.CardDto, read by YgoProDeckApi.json, toDomain","cases":96,"sha256":"bf7648cb0ad07f5fdbc23e8e4e7d9fb9b03c41fd5cc0c79d63b259f19e9434fd"},
@@ -9,10 +11,10 @@
 "deck-text":{"file":"deck-text.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.DeckText.write","cases":10,"sha256":"276be323599c60d71874ec3b342cb41a6228b544500ecea3539a1cd40179fc57"},
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
 "html-text":{"file":"html-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.HtmlText: decode","cases":75,"sha256":"7274e314ea7c301870ff1d32dd5f8f3dbf707d95fb571c580382f6e43f768704"},
-"kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; java.lang.Character.digit, getType","cases":8,"sha256":"db7f1d8230d0fe13d1ee2ea96b49cc62100081dc3f6c22dcec81b1deeed80e19"},
+"kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; java.lang.Character.digit, getType","cases":10,"sha256":"7a728313c7c56eceb1994dddb6e7fdbd42a889d1243997380457a75cc8c6ddac"},
 "kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":56,"sha256":"4190793416fa617dece0e3874ec9c25ebdb5f7f4367a0c86dc46e6b6dc7d5ec7"},
 "kotlin-numbers":{"file":"kotlin-numbers.json","kotlin":"kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull; java.lang.Double.toString","cases":363,"sha256":"83d2330f296ceb97686ec287306311ba07b4c0e8cd5392c030e857cbc8fe0d71"},
-"kotlin-strings":{"file":"kotlin-strings.json","kotlin":"kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char)","cases":173,"sha256":"92035d2e15f865556bfba2bd2912bedb9ad183f34e421f54eb7c5aaaa7cfa791"},
+"kotlin-strings":{"file":"kotlin-strings.json","kotlin":"kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char), lowercase","cases":311,"sha256":"1d198e882e24e8a595d57e403296c1370c624aafabf928b6bca719da5d97eaa1"},
 "kotlinx-json":{"file":"kotlinx-json.json","kotlin":"kotlinx.serialization.json.Json { ignoreUnknownKeys; isLenient }: parseToJsonElement, encodeToString","cases":99,"sha256":"7c6a888645d906070de659467ce3f7b6439ce573c6743cae20080509b65c9b26"},
 "legality":{"file":"legality.json","kotlin":"com.kaiharimoto.mastertool.core.deck.Legality","cases":197,"sha256":"13595980733889b19b13fd7860685b1ff7a8d329630d609ce2e296dc00c85d2a"},
 "sha256":{"file":"sha256.json","kotlin":"com.kaiharimoto.mastertool.core.sync.Sha256","cases":38,"sha256":"6e6aa351ad973abf6c3aeb023cbf4beb3e12d517b4c21b7750e842fce0e89d1b"},

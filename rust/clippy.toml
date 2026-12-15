@@ -17,4 +17,4 @@ disallowed-types = [
 ]
 
 # Names the ports write in their documents as names, not as code.
-doc-valid-idents = ["..", "YGOPRODeck", "YGOPro"]
+doc-valid-idents = ["..", "YGOPRODeck", "YGOPro", "MediaWiki"]

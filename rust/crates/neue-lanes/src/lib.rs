@@ -38,6 +38,8 @@ pub struct LaneRunner {
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
+    LaneRunner { name: "banlist-plan", at_least: 77, answer: runners::banlist_plan },
+    LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },

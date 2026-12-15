@@ -13,6 +13,11 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    ("ai/rules/yugipedia.rs", "yugipedia"),
+    ("cards/banlist_store.rs", "banlist_store"),
+    ("cards/banlist_words.rs", "banlist_words"),
+    ("cards/region_check.rs", "region_check"),
+    ("cards/banlists.rs", "banlists"),
     ("deck/deck_groups.rs", "DeckGroups"),
     ("deck/deck_groups_codec.rs", "deck_groups_codec"),
     ("deck/deck_lens.rs", "Lens"),
@@ -46,6 +51,12 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "cards/banlists.rs",
+        "new",
+        "read makes every list it reads with LimitationList::new, and BanlistHistory::new makes each history the runner asks",
+    ),
+    ("cards/region_check.rs", "new", "RegionDoc::names makes its names through RegionNames::new"),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("kotlin.rs", "equals_ignore_case", "Card's attribute, frame and kind are matched through it"),
@@ -83,7 +94,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("deck/genesys_rules.rs", "barred_kind", "check and DeckRules::standing find a barred monster through it"),
     ("deck/genesys_rules.rs", "barred_words", "check and DeckRules::validate word a barred monster through it"),
     ("deck/deck_rules.rs", "ban_source", "DeckRules::copy_limit and status_of read the list in force through it"),
-    ("deck/deck_rules.rs", "status_of", "DeckRules::standing reads a card's status through it"),
     ("deck/deck_rules.rs", "status_word", "DeckRules::standing words a status through it"),
     ("model/deck.rs", "ENTRIES", "deck_validator::validate walks the sections through it"),
     ("model/deck.rs", "display_name", "deck_validator::validate names a section through it"),

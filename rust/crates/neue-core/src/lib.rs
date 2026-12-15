@@ -24,6 +24,7 @@
 #![deny(clippy::as_conversions)]
 
 pub mod ai;
+pub mod cards;
 pub mod deck;
 pub mod hand;
 pub mod json;
