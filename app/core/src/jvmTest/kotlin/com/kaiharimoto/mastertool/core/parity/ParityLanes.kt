@@ -42,6 +42,7 @@ import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.remote.CardDto
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.ydk.Base45
 import com.kaiharimoto.mastertool.core.ydk.DeckCodes
 import com.kaiharimoto.mastertool.core.ydk.DeckQr
@@ -81,7 +82,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -1418,11 +1419,11 @@ internal object ParityLanes {
 
     /** Card names and the letters that are not what they look like: titlecase, Kelvin, Cherokee, a Unicode 16 letter. */
     private val cardNames = listOf(
-        "Ash Blossom & Joyous Spring", "Nibiru, the Primal Being", "Ip Masquerena", "D/D/D Wave King", "  Leading and trailing  ",
+        "Ember Petal & Quiet Brook", "Orvek, the First Shape", "Iz Mirrorline", "Q/Q/Q Tide Lord", "  Leading and trailing  ",
         "\u00c9lan Vital", "\uff21\uff22\uff23 \uff11\uff12\uff13", "\u0130stanbul", "K\u212aelvin", "\u01c5ungla", "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3",
         "\u216b twelve \u217b", "\u2460 \u2461 \u00b2", "\u01f0 \u00df \ufb01", "\u0345", "\u13a0 Cherokee \uab70", "\u1c90 Mtavruli", "\ua7cb ramshorn",
         "\u65e5\u672c\u8a9e\u306e\u540d\u524d", "\ud55c\uad6d\uc5b4", "a\ud83d\ude00b", "\ud801\udc00 Deseret", "x__y--z", "tab\there", "1st", "!!!",
-        "a!!!b", "\u00aa\u00ba", "\u02b0", "\u3005", "\u0660\u0661", "\u00b5", "\u1e9e", "\u2c2f", "\u0130\u0131", "\u0587", "\u1f88", "Dark Magician (card)",
+        "a!!!b", "\u00aa\u00ba", "\u02b0", "\u3005", "\u0660\u0661", "\u00b5", "\u1e9e", "\u2c2f", "\u0130\u0131", "\u0587", "\u1f88", "Pale Conjurer (card)",
     )
 
     private fun textMatching() = ParityLane(
@@ -1849,9 +1850,9 @@ internal object ParityLanes {
                     put("pages", YugipediaLists.pages(answer)?.let { p -> buildJsonArray { p.forEach { (t, text) -> add(buildJsonArray { add(t); add(text) }) } } } ?: JsonNull)
                 }))
             }
-            val names = RegionNames(listOf("Trap Holic", "Both Card (card)", "Only TCG", "  Spaced Name  "), listOf("Trap Holic", "Both Card", "Only OCG", "Spaced Name"))
+            val names = RegionNames(listOf("Snare Lover", "Both Card (card)", "Only TCG", "  Spaced Name  "), listOf("Snare Lover", "Both Card", "Only OCG", "Spaced Name"))
             val regionCards = listOf(
-                Card(id = CardId(1), name = "Trap Holic", type = "Trap Card", frameType = "trap", formats = listOf("OCG", "Master Duel")),
+                Card(id = CardId(1), name = "Snare Lover", type = "Trap Card", frameType = "trap", formats = listOf("OCG", "Master Duel")),
                 Card(id = CardId(2), name = "Only OCG", type = "Trap Card", frameType = "trap", formats = listOf("OCG")),
                 Card(id = CardId(3), name = "Only TCG", type = "Trap Card", frameType = "trap", formats = listOf("TCG")),
                 Card(id = CardId(4), name = "Unknown Card", type = "Trap Card", frameType = "trap", formats = listOf("OCG")),
@@ -1883,7 +1884,7 @@ internal object ParityLanes {
             }
             add(ParityCase("keys", buildJsonObject { put("op", "keys") }, buildJsonObject {
                 put("keys", buildJsonArray {
-                    listOf("Dark Magician (card)", "  Dark Magician (card)  ", "Name (card) (card)", "(card)", " (card)", "Trap Holic", "TRAP HOLIC!", "Name(card)", "Name (Card)", "").forEach { add(RegionNames.key(it)) }
+                    listOf("Pale Conjurer (card)", "  Pale Conjurer (card)  ", "Name (card) (card)", "(card)", " (card)", "Snare Lover", "SNARE LOVER!", "Name(card)", "Name (Card)", "").forEach { add(RegionNames.key(it)) }
                 })
             }))
             listOf(RegionDoc(), RegionDoc(checked = NOW, tcg = listOf("A")), RegionDoc(checked = NOW, tcg = listOf("A"), ocg = listOf("B")), RegionDoc(checked = 0, tcg = listOf("A"), ocg = listOf("B"))).forEachIndexed { i, d ->
@@ -1900,4 +1901,33 @@ internal object ParityLanes {
             }
         },
     )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Deck (core/model/Deck.kt): a decklist's sections, its copies of a card, and one section replaced.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun decks(): ParityLane {
+        fun ids(vararg n: Int) = n.map(::CardId)
+        val decks = listOf(
+            Deck(), Deck(main = ids(1, 2, 2, 3)), Deck(main = ids(1, 1, 1), extra = ids(1, 4), side = ids(1, 5, 5)), Deck(side = ids(9)),
+            Deck(extra = ids(4, 4, 4, 4)), Deck(main = ids(-1, 0, 2147483647, -2147483648)),
+        )
+        return ParityLane(
+            "decks", "com.kaiharimoto.mastertool.core.model.Deck: get, with, copiesOf, totalCards, isEmpty, EMPTY, MAX_COPIES",
+            decks.mapIndexed { i, d ->
+                ParityCase(
+                    "deck ${i + 1}", buildJsonObject { put("deck", deckJson(d)) },
+                    buildJsonObject {
+                        put("sections", buildJsonArray { DeckSection.entries.forEach { s -> add(buildJsonArray { d[s].forEach { add(it.value) } }) } })
+                        put("copies", buildJsonArray { listOf(-1, 0, 1, 2, 3, 4, 5, 9, 2147483647).forEach { add(d.copiesOf(CardId(it))) } })
+                        put("total", d.totalCards)
+                        put("isEmpty", d.isEmpty)
+                        put("with", buildJsonArray { DeckSection.entries.forEach { s -> add(deckJson(d.with(s, ids(7, 7)))); add(deckJson(d.with(s, emptyList()))) } })
+                        put("equalsEmpty", d == Deck.EMPTY)
+                        put("maxCopies", Deck.MAX_COPIES)
+                    },
+                )
+            },
+        )
+    }
 }

@@ -23,7 +23,7 @@ use neue_core::json;
 use neue_core::kotlin::{self, NumberFormatError};
 use neue_core::model::card::{BanStatus, Card, CardId, Format};
 use neue_core::model::card_identity;
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::card_dto::{self, DecodeError};
 use neue_core::search::text_matching;
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan, Turn};
@@ -1263,7 +1263,7 @@ fn region_cards() -> Vec<Card> {
         ..Card::default()
     };
     vec![
-        card(1, "Trap Holic", &["OCG", "Master Duel"], &[]),
+        card(1, "Snare Lover", &["OCG", "Master Duel"], &[]),
         card(2, "Only OCG", &["OCG"], &[]),
         card(3, "Only TCG", &["TCG"], &[]),
         card(4, "Unknown Card", &["OCG"], &[]),
@@ -1356,8 +1356,8 @@ pub fn banlist_plan(input: &Value) -> Value {
         "confirm" => {
             let names = match int(input, "which") {
                 0 => RegionNames::new(
-                    &owned(&["Trap Holic", "Both Card (card)", "Only TCG", "  Spaced Name  "]),
-                    &owned(&["Trap Holic", "Both Card", "Only OCG", "Spaced Name"]),
+                    &owned(&["Snare Lover", "Both Card (card)", "Only TCG", "  Spaced Name  "]),
+                    &owned(&["Snare Lover", "Both Card", "Only OCG", "Spaced Name"]),
                 ),
                 1 => RegionNames::new(&[], &owned(&["Only OCG"])),
                 _ => RegionDoc { tcg: owned(&["Only TCG"]), ocg: owned(&["Only OCG"]), ..RegionDoc::default() }.names(),
@@ -1374,13 +1374,13 @@ pub fn banlist_plan(input: &Value) -> Value {
         }
         "keys" => {
             let names = [
-                "Dark Magician (card)",
-                "  Dark Magician (card)  ",
+                "Pale Conjurer (card)",
+                "  Pale Conjurer (card)  ",
                 "Name (card) (card)",
                 "(card)",
                 " (card)",
-                "Trap Holic",
-                "TRAP HOLIC!",
+                "Snare Lover",
+                "SNARE LOVER!",
                 "Name(card)",
                 "Name (Card)",
                 "",
@@ -1399,4 +1399,20 @@ pub fn banlist_plan(input: &Value) -> Value {
         }
         other => panic!("no op {other:?}"),
     }
+}
+
+/// `decks`: a decklist's sections, its copies of a card, and one section replaced.
+pub fn decks(input: &Value) -> Value {
+    let d = deck_of(field(input, "deck"));
+    let sections: Vec<Vec<i32>> =
+        DeckSection::ENTRIES.iter().map(|s| d.section(*s).iter().map(|id| id.0).collect()).collect();
+    let copies: Vec<usize> = [-1, 0, 1, 2, 3, 4, 5, 9, i32::MAX].iter().map(|id| d.copies_of(CardId(*id))).collect();
+    let with: Vec<Value> = DeckSection::ENTRIES
+        .iter()
+        .flat_map(|s| [deck_json(&d.with(*s, vec![CardId(7), CardId(7)])), deck_json(&d.with(*s, Vec::new()))])
+        .collect();
+    json!({
+        "sections": sections, "copies": copies, "total": d.total_cards(), "isEmpty": d.is_empty(), "with": with,
+        "equalsEmpty": d == Deck::default(), "maxCopies": Deck::MAX_COPIES,
+    })
 }

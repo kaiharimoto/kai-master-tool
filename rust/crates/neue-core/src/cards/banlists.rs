@@ -45,8 +45,8 @@ pub struct LimitationList {
 }
 
 impl LimitationList {
-    /// A list of `statuses` in their order, each name once: a name given again keeps its first status, as Kotlin's
-    /// map keeps a key's first place.
+    /// A list of `statuses` in their order, each name once: a name given again keeps its first place and takes the
+    /// later status, as a Kotlin map built from pairs does.
     #[must_use]
     pub fn new(
         region: Format,

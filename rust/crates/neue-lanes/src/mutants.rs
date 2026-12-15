@@ -53,6 +53,7 @@ const HTML: &str = "crates/neue-core/src/ai/web/html_text.rs";
 const BANLISTS: &str = "crates/neue-core/src/cards/banlists.rs";
 const WIKITEXT: &str = "crates/neue-core/src/cards/wikitext.rs";
 const BAN_WORDS: &str = "crates/neue-core/src/cards/banlist_words.rs";
+const DECK: &str = "crates/neue-core/src/model/deck.rs";
 const BAN_STORE: &str = "crates/neue-core/src/cards/banlist_store.rs";
 const REGIONS: &str = "crates/neue-core/src/cards/region_check.rs";
 const YUGIPEDIA: &str = "crates/neue-core/src/ai/rules/yugipedia.rs";
@@ -1299,6 +1300,34 @@ pub const MUTANTS: &[Mutant] = &[
         to: "        self.tcg.is_empty() && self.ocg.is_empty()
 ",
         what: "one category unread taken as enough",
+    },
+    Mutant {
+        lane: "decks",
+        file: DECK,
+        from: "DeckSection::ENTRIES.iter().map(|s| self.section(*s)",
+        to: "[DeckSection::Main].iter().map(|s| self.section(*s)",
+        what: "copies counted in the Main Deck only",
+    },
+    Mutant {
+        lane: "decks",
+        file: DECK,
+        from: "DeckSection::Extra => out.extra = cards,",
+        to: "DeckSection::Extra => out.side = cards,",
+        what: "the Extra Deck replaced in the Side Deck's place",
+    },
+    Mutant {
+        lane: "decks",
+        file: DECK,
+        from: "self.total_cards() == 0",
+        to: "self.main.is_empty()",
+        what: "a deck with an empty Main Deck called empty",
+    },
+    Mutant {
+        lane: "decks",
+        file: DECK,
+        from: "pub const MAX_COPIES: usize = 3;",
+        to: "pub const MAX_COPIES: usize = 4;",
+        what: "four copies allowed",
     },
     // Kotlin's strings.
     Mutant {

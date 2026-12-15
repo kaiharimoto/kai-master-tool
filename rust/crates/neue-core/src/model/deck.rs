@@ -26,6 +26,9 @@ pub enum DeckSection {
 }
 
 impl Deck {
+    /// `Deck.MAX_COPIES`: the most copies of one card the base game allows.
+    pub const MAX_COPIES: usize = 3;
+
     /// `deck[section]`.
     #[must_use]
     pub fn section(&self, section: DeckSection) -> &[CardId] {
@@ -34,6 +37,37 @@ impl Deck {
             DeckSection::Extra => &self.extra,
             DeckSection::Side => &self.side,
         }
+    }
+
+    /// `with`: this deck with `section` replaced by `cards`.
+    #[must_use]
+    pub fn with(&self, section: DeckSection, cards: Vec<CardId>) -> Self {
+        let mut out = self.clone();
+        match section {
+            DeckSection::Main => out.main = cards,
+            DeckSection::Extra => out.extra = cards,
+            DeckSection::Side => out.side = cards,
+        }
+        out
+    }
+
+    /// `copiesOf`: the copies of `id` in every section, which is what a banlist counts. By passcode: an alternate
+    /// artwork is another passcode here (`CardIdentity` counts by card).
+    #[must_use]
+    pub fn copies_of(&self, id: CardId) -> usize {
+        DeckSection::ENTRIES.iter().map(|s| self.section(*s).iter().filter(|c| **c == id).count()).sum()
+    }
+
+    /// `totalCards`.
+    #[must_use]
+    pub fn total_cards(&self) -> usize {
+        self.main.len() + self.extra.len() + self.side.len()
+    }
+
+    /// `isEmpty`.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.total_cards() == 0
     }
 }
 

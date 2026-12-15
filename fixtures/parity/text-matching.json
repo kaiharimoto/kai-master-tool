@@ -74,10 +74,10 @@
 {"name":"text 73","input":{"text":"\ud808\udc5f"},"expect":{"normalized":"","tokens":[]}},
 {"name":"text 74","input":{"text":"\ud80c\udc00"},"expect":{"normalized":"","tokens":[]}},
 {"name":"text 75","input":{"text":"\ud808\udc28"},"expect":{"normalized":"","tokens":[]}},
-{"name":"text 76","input":{"text":"Ash Blossom & Joyous Spring"},"expect":{"normalized":"ash blossom joyous spring","tokens":["ash","blossom","joyous","spring"]}},
-{"name":"text 77","input":{"text":"Nibiru, the Primal Being"},"expect":{"normalized":"nibiru the primal being","tokens":["nibiru","the","primal","being"]}},
-{"name":"text 78","input":{"text":"Ip Masquerena"},"expect":{"normalized":"ip masquerena","tokens":["ip","masquerena"]}},
-{"name":"text 79","input":{"text":"D/D/D Wave King"},"expect":{"normalized":"d d d wave king","tokens":["d","d","d","wave","king"]}},
+{"name":"text 76","input":{"text":"Ember Petal & Quiet Brook"},"expect":{"normalized":"ember petal quiet brook","tokens":["ember","petal","quiet","brook"]}},
+{"name":"text 77","input":{"text":"Orvek, the First Shape"},"expect":{"normalized":"orvek the first shape","tokens":["orvek","the","first","shape"]}},
+{"name":"text 78","input":{"text":"Iz Mirrorline"},"expect":{"normalized":"iz mirrorline","tokens":["iz","mirrorline"]}},
+{"name":"text 79","input":{"text":"Q/Q/Q Tide Lord"},"expect":{"normalized":"q q q tide lord","tokens":["q","q","q","tide","lord"]}},
 {"name":"text 80","input":{"text":"  Leading and trailing  "},"expect":{"normalized":"leading and trailing","tokens":["leading","and","trailing"]}},
 {"name":"text 81","input":{"text":"\u00c9lan Vital"},"expect":{"normalized":"\u00e9lan vital","tokens":["\u00e9lan","vital"]}},
 {"name":"text 82","input":{"text":"\uff21\uff22\uff23 \uff11\uff12\uff13"},"expect":{"normalized":"\uff41\uff42\uff43 \uff11\uff12\uff13","tokens":["\uff41\uff42\uff43","\uff11\uff12\uff13"]}},
@@ -109,5 +109,5 @@
 {"name":"text 108","input":{"text":"\u0130\u0131"},"expect":{"normalized":"i\u0131","tokens":["i\u0131"]}},
 {"name":"text 109","input":{"text":"\u0587"},"expect":{"normalized":"\u0587","tokens":["\u0587"]}},
 {"name":"text 110","input":{"text":"\u1f88"},"expect":{"normalized":"\u1f80","tokens":["\u1f80"]}},
-{"name":"text 111","input":{"text":"Dark Magician (card)"},"expect":{"normalized":"dark magician card","tokens":["dark","magician","card"]}}
+{"name":"text 111","input":{"text":"Pale Conjurer (card)"},"expect":{"normalized":"pale conjurer card","tokens":["pale","conjurer","card"]}}
 ]}
