@@ -81,7 +81,7 @@ jobs:
 
       - name: Skia's Linux link libraries
         if: matrix.name == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
 
       - name: Build the preview
         run: cargo build --locked --release --package neue-app
@@ -99,6 +99,23 @@ jobs:
           if [ "${{ matrix.name }}" = windows ]; then exe="$exe.exe"; fi
           "$exe" --copy-check "$copy"
 
+      # Built is not started: the program opens its window on the made-up scene (no network, no data of anyone's) and
+      # is still open fifteen seconds later. On Linux under Xvfb, on the Mac and Windows in the runner's own session.
+      - name: The built preview opens its window and stays open
+        run: |
+          exe=target/release/neue-preview
+          if [ "${{ matrix.name }}" = windows ]; then exe="$exe.exe"; fi
+          if [ "${{ matrix.name }}" = linux ]; then
+            Xvfb :98 -ac -screen 0 1600x1000x24 &
+            export DISPLAY=:98
+            sleep 2
+          fi
+          "$exe" --scene ../fixtures/ui/builder &
+          pid=$!
+          sleep 15
+          kill -0 "$pid" || { echo "the preview did not stay open"; exit 1; }
+          kill "$pid" 2>/dev/null || true
+
       - name: Package (.deb)
         if: matrix.name == 'linux'
         run: |
@@ -109,6 +126,24 @@ jobs:
           cp packaging/linux/neue-rs-preview.desktop "$root/usr/share/applications/"
           mkdir -p "$RUNNER_TEMP/out"
           dpkg-deb --build --root-owner-group "$root" "$RUNNER_TEMP/out/neue-rs-preview-$VERSION-amd64.deb"
+
+      # The package on a clean Ubuntu, its Depends the only libraries installed: winit and softbuffer load X's libraries
+      # when they run, so the build cannot tell whether Depends names them all. The X server is the runner's, shared in.
+      - name: The .deb installs and starts on a clean Ubuntu
+        if: matrix.name == 'linux'
+        run: |
+          Xvfb :99 -ac -screen 0 1600x1000x24 &
+          sleep 2
+          docker run --rm -e DISPLAY=:99 -v /tmp/.X11-unix:/tmp/.X11-unix \
+            -v "$RUNNER_TEMP/out:/out:ro" -v "$PWD/../fixtures/ui/builder:/scene:ro" ubuntu:24.04 bash -c '
+              set -e
+              apt-get update -q
+              apt-get install -y -q --no-install-recommends /out/neue-rs-preview-*.deb
+              /opt/neue-rs-preview/neue-preview --scene /scene &
+              pid=$!
+              sleep 15
+              kill -0 "$pid" || { echo "the installed preview did not stay open"; exit 1; }
+              kill "$pid"'
 
       - name: Package (.msi)
         if: matrix.name == 'windows'
