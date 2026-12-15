@@ -2,7 +2,7 @@
 """The made-up builder scene: the Rust rewrite's reference for the builder (docs/rust/R3.md, "The builder's scene").
 
 Writes fixtures/ui/builder/: pool.json (made-up cards in YGOPRODeck's shape, each picture a file beside it),
-deck.ydk (a made-up deck of them) and art/<id>.png (each card's small picture, drawn here from its id and frame).
+deck.ydkx (a made-up deck of them, with made-up groups) and art/<id>.png (each card's small picture, drawn here from its id and frame).
 Nothing in it is a real card: every name begins "Made-up", every passcode is in the 900000000s, and the pictures are
 shapes in a frame's colour. It is the same on every run, so the studio's shots of it and the preview's can be compared
 for as long as the scene is not changed.
@@ -131,8 +131,29 @@ def scene():
     main = main[:40]
     side = ids[50:56] * 2 + ids[56:59]
     deck = ["#created by the builder's made-up scene", "#main", *map(str, main), "#extra", *map(str, extra + extra[:5]),
-            "!side", *map(str, side[:15]), ""]
-    files["deck.ydk"] = "\n".join(deck).encode("ascii")
+            "!side", *map(str, side[:15])]
+    # Groups by passcode, as the builder keeps them (`DeckGroupsCodec`): three in the Main Deck with ungrouped cards
+    # between them, one reaching into the Extra Deck and one into the Side Deck, so pieces, bands and rows all have
+    # something to do.
+    groups = {
+        "defs": [
+            {"id": "g-openers", "name": "Made-up openers", "color": 0, "order": 0},
+            {"id": "g-extenders", "name": "Made-up extenders", "color": 2, "order": 1},
+            {"id": "g-answers", "name": "Made-up answers", "color": 4, "order": 2},
+            {"id": "g-toolbox", "name": "Made-up toolbox", "color": 5, "order": 3},
+            {"id": "g-siding", "name": "Made-up siding", "color": 1, "order": 4},
+        ],
+        "cards": {
+            **{str(i): "g-openers" for i in main_monsters[0:4] + spells[0:2]},
+            **{str(i): "g-extenders" for i in main_monsters[4:9]},
+            **{str(i): "g-answers" for i in traps[0:2] + spells[4:6]},
+            **{str(i): "g-toolbox" for i in extra[0:5] + main_monsters[11:13]},
+            **{str(i): "g-siding" for i in ids[50:54]},
+        },
+    }
+    payload = json.dumps({"groups": groups}, sort_keys=True, separators=(",", ":"))
+    deck += ["#ydkx-extended", payload, ""]
+    files["deck.ydkx"] = "\n".join(deck).encode("ascii")
     return files
 
 

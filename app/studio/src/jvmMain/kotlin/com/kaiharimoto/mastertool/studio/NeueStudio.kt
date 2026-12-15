@@ -206,7 +206,7 @@ fun neueMain(args: Array<String>) {
     // --scene=<folder>: the made-up builder scene (tools/rust/builder_scene.py; BuilderScene), its pool seeded and its deck
     // imported, so nothing is drawn from YGOPRODeck.
     val sceneDir = map["scene"]?.let { File(it) }
-    val deck = File(map["deck"] ?: sceneDir?.let { File(it, "deck.ydk").path } ?: "../ydk/lab.ydkx")
+    val deck = File(map["deck"] ?: sceneDir?.let { File(it, "deck.ydkx").path } ?: "../ydk/lab.ydkx")
     // --chessy[=grin,fangs]: Chessy's sheet through the app's renderer, no app around her (ChessyStudio)
     if (map["chessy"] != null) return chessyShot(map, out, if (map["name"] != null) name else "chessy")
     // --kit=specimen: the kit on one page, no app around it (Neue UI, slice 2; KitStudio)

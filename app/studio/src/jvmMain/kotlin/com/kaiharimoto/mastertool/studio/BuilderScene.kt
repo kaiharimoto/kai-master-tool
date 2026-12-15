@@ -16,7 +16,7 @@ import java.io.File
 /**
  * The made-up builder scene (`tools/rust/builder_scene.py`, `docs/rust/R3.md`): the Rust rewrite's reference for the
  * builder. `--scene=<folder>` seeds the studio's database with the scene's `pool.json`, each picture the file beside it
- * by a `file:` address, and imports its `deck.ydk`, so a shot of the builder draws nothing from YGOPRODeck and is the
+ * by a `file:` address, and imports its `deck.ydkx`, so a shot of the builder draws nothing from YGOPRODeck and is the
  * same on every run.
  *
  * The pool is seeded as the emulator walk seeds one, with its sync state and its record beside it, so the builder takes
