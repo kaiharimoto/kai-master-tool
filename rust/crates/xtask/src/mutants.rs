@@ -98,9 +98,23 @@ fn caught(run: &Run, mutant: &Mutant) -> bool {
             .any(|line| line.starts_with(&format!("lane {}: ", mutant.lane)) && line.ends_with("cases differ"))
 }
 
+/// `--shard i/n`: the i-th of n shares, counted from 1, as the pair (i - 1, n).
+fn shard(given: Option<&str>) -> Result<(usize, usize), String> {
+    let Some(text) = given else { return Ok((0, 1)) };
+    let wrong = || format!("mutants: --shard takes i/n with 1 <= i <= n, not {text:?}");
+    let (i, n) = text.split_once('/').ok_or_else(wrong)?;
+    let (i, n): (usize, usize) = (i.parse().map_err(|_| wrong())?, n.parse().map_err(|_| wrong())?);
+    if i == 0 || i > n {
+        return Err(wrong());
+    }
+    Ok((i - 1, n))
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
-    let args = Args::read("mutants", args, &[("--lane", Takes::One)])?;
+    let args = Args::read("mutants", args, &[("--lane", Takes::One), ("--shard", Takes::One)])?;
     let only = args.one("--lane");
+    // Every n-th wrong port from the i-th, so each share holds some of every lane and the shares together hold all.
+    let (share, shares) = shard(args.one("--shard"))?;
     if let Some(lane) = only
         && !LANES.iter().any(|known| known.name == lane)
     {
@@ -122,7 +136,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(format!("the unchanged copy fails parity, so no mutant can be judged:\n{}", unchanged.said));
     }
 
-    let chosen: Vec<&Mutant> = MUTANTS.iter().filter(|mutant| only.is_none_or(|lane| lane == mutant.lane)).collect();
+    let chosen: Vec<&Mutant> = MUTANTS
+        .iter()
+        .filter(|mutant| only.is_none_or(|lane| lane == mutant.lane))
+        .enumerate()
+        .filter(|(index, _)| index % shares == share)
+        .map(|(_, mutant)| mutant)
+        .collect();
     if chosen.is_empty() {
         return Err("no mutant was chosen".to_string());
     }
@@ -152,11 +172,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     let lanes: BTreeSet<&str> = chosen.iter().map(|mutant| mutant.lane).collect();
     println!(
-        "mutants: {} of {} wrong ports caught by their lanes ({} of {} lanes)",
+        "mutants: {} of {} wrong ports caught by their lanes ({} of {} lanes){}",
         chosen.len() - wrong.len(),
         chosen.len(),
         lanes.len(),
-        LANES.len()
+        LANES.len(),
+        if shares > 1 { format!(", share {} of {shares}", share + 1) } else { String::new() }
     );
     if wrong.is_empty() {
         Ok(())
@@ -166,5 +187,20 @@ pub fn run(args: &[String]) -> Result<(), String> {
              (ParityLanes.kt), write the fixtures again, and leave the mutant in:\n  {}",
             wrong.join("\n  ")
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shard;
+
+    #[test]
+    fn a_shard_is_one_of_n_counted_from_one() {
+        assert_eq!(shard(None), Ok((0, 1)));
+        assert_eq!(shard(Some("1/4")), Ok((0, 4)));
+        assert_eq!(shard(Some("4/4")), Ok((3, 4)));
+        for wrong in ["0/4", "5/4", "4", "a/4", "1/0", "/"] {
+            assert!(shard(Some(wrong)).is_err(), "{wrong}");
+        }
     }
 }

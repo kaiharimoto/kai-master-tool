@@ -4,7 +4,8 @@
 //! - `trace-gate --trace <folder>`: the duel physics prototype against Kotlin's engine trace, with the counts held.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
-//! - `mutants [--lane <name>]`: every wrong port a lane lists, built and held to failing that lane.
+//! - `mutants [--lane <name>] [--shard <i>/<n>]`: every wrong port a lane lists, built and held to failing that lane;
+//!   a share of them with `--shard`, so CI runs the shares side by side.
 //! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>] [--rank <report>...]`: Kotlin's picture of
 //!   the type and the looks, the controls that prove its comparison, a render held to it, and renders in order.
 //! - `tables [--check]`: the JVM's character tables written into the port from Kotlin's answers, or checked.
@@ -58,7 +59,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
 const USAGE: &str = "cargo xtask parity [--fresh <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo xtask deps
-cargo xtask mutants [--lane <name>]
+cargo xtask mutants [--lane <name>] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
 cargo xtask stored [--check] [--from <folder>]
