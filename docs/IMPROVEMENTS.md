@@ -705,6 +705,19 @@ word on why, never deleted.
   reopened the gallery) and log it, then fix what that shows, either the walk's timing or the viewer.
 - **Size** S to M. **Release** None if it is the walk; both tracks if it is the viewer.
 
+### 88. kai's configurations, measured with the foil off as kai has it, are 1.5 to 1.6 times the reference
+
+- **Seen** on 2026-12-15, when the studio briefly read a `--foil` flag (the Rust rewrite's builder scene, 3be51208):
+  `tools/configs/kai.json`'s need "foil-off" was met by itself, `--foil=off` went onto kai's forms and the reference,
+  and build-app.yml's "kai's configurations" failed: kai-desk-idle 1.61, kai-desk-parked 1.60, kai-desk-unfocused 1.59
+  and kai-pointer-left-card 1.51 times the reference's median frame, over the budget of 1.46 (job 152350273377). The
+  budget was set while both drew the foil, which is most of the plain builder's cost, so the reference fell further than
+  kai's forms. The flag was taken out again (the scene turns the foil off itself), so the need waits as before.
+- **Change**. Decide what kai's forms are held against once they draw as kai's desk does: a reference also drawn with
+  the foil off and a budget set again with that reason in the commit, or the need met only with a new reference. Then
+  let the studio read `--foil` again.
+- **Size** S. **Release** None: the harness and the studio ship nothing.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search

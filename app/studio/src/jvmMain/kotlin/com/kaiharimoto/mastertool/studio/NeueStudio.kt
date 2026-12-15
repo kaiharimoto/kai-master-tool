@@ -249,8 +249,10 @@ fun neueMain(args: Array<String>) {
                     // 47976189113), a false "moved" on the contact sheet. Held still unless asked, as kai has them
                     // (desk_prefs, 2026-12-08); --slides-auto=true turns them again.
                     slidesAutoplay = map["slides-auto"] == "true",
-                    // --foil=off: the card faces with no foil (Foil.OFF), for a reference whose pixels no shader moves.
-                    foil = map["foil"] ?: it.foil,
+                    // The made-up scene draws its faces with no foil, so no shader moves a pixel of the Rust rewrite's
+                    // reference. Not a --foil flag: tools/configs/kai.json waits on the studio reading one ("foil-off"),
+                    // and its budgets were set against shots with the foil on.
+                    foil = if (sceneDir != null) "off" else it.foil,
                 )
             }
             // --form=phone: Neue as a phone draws itself (v1.3.5), whatever the desk is.

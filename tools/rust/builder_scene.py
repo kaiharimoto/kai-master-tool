@@ -99,10 +99,12 @@ def picture(passcode, kind):
             if 12 <= y < 30 and 10 <= x < WIDTH - 10:
                 colour = tuple(min(255, c + 40) for c in ground)
             elif 44 <= y < 172 and 20 <= x < WIDTH - 20:
-                u, v = x - 20, y - 44
-                band = ((u * (1 + seed % 3) + v * (1 + (seed >> 3) % 3)) // (10 + seed % 9)) % 3
-                ring = ((u - 64) ** 2 + (v - 64) ** 2) // (180 + (seed >> 5) % 200) % 2
-                colour = tuple((h * (band + 1) // 3 + 60 * ring) % 256 for h in hue)
+                # Blocks of 16 px, no feature under 8: a face is a resampled picture with the foil off, and fine
+                # bands would measure two libraries' resampling instead of where and how the card is drawn.
+                u, v = (x - 20) // 16, (y - 44) // 16
+                shade = (u * (1 + seed % 5) + v * (1 + (seed >> 3) % 5) + (seed >> 7)) % 4
+                disc = (u - 3.5) ** 2 + (v - 3.5) ** 2 < 2 + (seed >> 11) % 8
+                colour = tuple((h * (shade + 1) // 4 + (90 if disc else 0)) % 256 for h in hue)
             elif 180 <= y < 236 and 12 <= x < WIDTH - 12:
                 colour = (236, 230, 214)
             row += bytes(colour)

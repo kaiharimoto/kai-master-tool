@@ -90,6 +90,10 @@ pub fn get_reporting(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<u8>
         return Err(NetError::Refused(url.to_string()));
     }
     let response = agent().get(url).call().map_err(|e| NetError::Failed(e.to_string()))?;
+    // ureq answers an error status as an error already; said here too, so nothing reads a page of an error as a pool.
+    if !response.status().is_success() {
+        return Err(NetError::Failed(format!("{url} answered {}", response.status())));
+    }
     let mut reader = response.into_body().into_with_config().limit(MOST).reader();
     let mut bytes = Vec::new();
     let mut chunk = vec![0; CHUNK];

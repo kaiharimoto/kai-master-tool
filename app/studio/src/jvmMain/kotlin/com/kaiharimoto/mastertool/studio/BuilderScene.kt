@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.studio
 
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.PoolRecord
+import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -40,7 +41,7 @@ internal object BuilderScene {
 
     private fun number(card: JsonObject, key: String): Long? = card[key]?.jsonPrimitive?.intOrNull?.toLong()
 
-    private fun insert(database: com.kaiharimoto.mastertool.core.db.MasterToolDatabase, card: JsonObject, scene: File) {
+    private fun insert(database: MasterToolDatabase, card: JsonObject, scene: File) {
         val id = card.getValue("id").jsonPrimitive.int
         val picture = card["card_images"]?.jsonArray?.firstOrNull()?.jsonObject?.let { text(it, "image_url_small") }
             ?.let { File(scene, it).absoluteFile.toURI().toString() }
