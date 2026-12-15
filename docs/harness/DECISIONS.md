@@ -310,3 +310,7 @@ decisions are at the top of each section, each with its date (UTC).
   Skia's default text contrast and gamma are already the best, at a mean of 3.09 levels at glyphs' edges. What remains
   comes from two Skia builds with two FreeTypes; embedding Skia's own FreeType has no prebuilt archive and would cost a
   Skia build on every CI run. Layout, tokens and the specimen's wrong-on-purpose controls are caught exactly as before.
+- **The preview's window on Linux is X11, as the Kotlin app's is** (R3, 2026-12-15). winit and softbuffer are built
+  with X11 alone: the Kotlin app's AWT window is X11 and runs under XWayland on a Wayland desktop, and with Wayland
+  winit would draw its own title bars with a second drawing library (`tiny-skia`), which the dependency gate refuses.
+  Native Wayland can come later, with title bars drawn by the kit.
