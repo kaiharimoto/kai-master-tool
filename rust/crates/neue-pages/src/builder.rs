@@ -131,8 +131,8 @@ pub struct BuilderState {
 }
 
 impl BuilderState {
-    /// The builder as it opens on `deck` from `cards`, every preference at its default.
-    pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups) -> Self {
+    /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
+    pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
             cards: CardIndex::build(cards),
             deck,
@@ -142,7 +142,7 @@ impl BuilderState {
             query: String::new(),
             prefs: Preferences::default(),
             format: Format::Tcg,
-            today: String::from("2026-12-15"),
+            today: today.to_string(),
             dirty: false,
             can_undo: false,
             can_redo: false,
@@ -244,62 +244,101 @@ fn columns_of(section: DeckSection) -> i32 {
     if section == DeckSection::Main { deck_box::MAIN_COLUMNS } else { deck_box::OTHER_COLUMNS }
 }
 
-/// The deck fitted to its column `width` × `height` dp (`DeckBody`'s `fitAt`): plain, the groups closed.
-fn fit_deck(state: &BuilderState, width: f32, height: f32, zoom: f32) -> deck_labels::LabeledFit {
+/// The deck fitted to its column, `width` × `height` pixels (`DeckBody`'s `fitAt`, which works in pixels): plain, the
+/// groups closed, at `density` pixels a dp.
+fn fit_deck(state: &BuilderState, width: f32, height: f32, zoom: f32, density: f32) -> deck_labels::LabeledFit {
     let requests: Vec<SectionFitRequest> = sections(state)
         .into_iter()
         .map(|section| {
             let count = state.deck.section(section).len() as i32;
             let baseline = if section == DeckSection::Main { section.min_size() } else { section.max_size() } as i32;
             SectionFitRequest {
-                chrome_height: chrome_of(section),
+                chrome_height: chrome_of(section) * density,
                 ..SectionFitRequest::new(count, columns_of(section), baseline, 0.0)
             }
         })
         .collect();
     let labelled = vec![false; requests.len()];
-    let deck_height = height - LENS_ROW as f32 - BOTTOM_SAFE as f32;
-    deck_labels::place((width * zoom, deck_height * zoom), CARD_RATIO, LABEL_GUTTER, LABEL_ROW, &requests, &labelled)
+    // `deckHeight.toPx()`: the column less its row and the paper under it, each a dp length.
+    let deck_height = (height / density - LENS_ROW as f32 - BOTTOM_SAFE as f32) * density;
+    deck_labels::place(
+        (width * zoom, deck_height * zoom),
+        CARD_RATIO,
+        LABEL_GUTTER * density,
+        LABEL_ROW * density,
+        &requests,
+        &labelled,
+    )
 }
 
-/// Where the page's panes stand, in dp from the window's left, for a window `width` × `height` dp.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Panes {
-    /// What `PaneBudget` shared out.
+/// Where the page stands, worked out once as the Kotlin layout reaches it: `PaneBudget`'s panes in dp, then the deck's
+/// column and its fit in pixels.
+pub struct Frame {
+    /// What `PaneBudget` shared out, in dp.
     pub budget: pane_budget::Panes,
-    /// The deck column's left edge.
+    /// Pixels a dp.
+    pub density: f32,
+    /// The deck column's left edge and width, in pixels.
     pub deck_left: i32,
+    /// The deck column's width, in pixels.
+    pub deck_width: i32,
+    /// The page's height under the bar, in pixels.
+    pub height: i32,
+    /// The deck fitted at the wheel's size.
+    pub fit: deck_labels::LabeledFit,
+    /// And at the size that fills its column.
+    pub full: deck_labels::LabeledFit,
+    /// How far in the deck's row stands, in pixels (`rowInset`).
+    pub inset: i32,
 }
 
-/// The panes of the page under the bar (`BuilderPage`'s `PaneBudget.solve`).
-pub fn panes(state: &BuilderState, width: i32, height: i32) -> Panes {
-    let budget = pane_budget::solve(
-        width,
-        height - tokens().grid.bar,
-        Choices {
-            touch: false,
-            groups_on: state.groups_on,
-            ai_docked: false,
-            pool_hidden: !state.prefs.pool_visible,
-            column_hidden: !state.prefs.inspector_visible,
-        },
-    );
-    let gap = if budget.pool > 0 { pane_budget::PANE_GAP } else { 0 };
-    Panes { budget, deck_left: pane_budget::MARGIN + budget.pool + gap }
+impl Frame {
+    /// The page `width` × `height` pixels at `density`.
+    pub fn of(state: &BuilderState, width: i32, height: i32, density: f32) -> Self {
+        let px = |dp: i32| kotlin_round(dp as f32 * density);
+        let grid = tokens().grid;
+        let under = height - px(grid.bar);
+        let budget = pane_budget::solve(
+            (width as f32 / density) as i32,
+            (under as f32 / density) as i32,
+            Choices {
+                touch: false,
+                groups_on: state.groups_on,
+                ai_docked: false,
+                pool_hidden: !state.prefs.pool_visible,
+                column_hidden: !state.prefs.inspector_visible,
+            },
+        );
+        let pool = if budget.pool > 0 { px(budget.pool) + px(pane_budget::PANE_GAP) } else { 0 };
+        let column = if budget.column > 0 { px(budget.column) + px(pane_budget::PANE_GAP) } else { 0 };
+        let deck_left = px(pane_budget::MARGIN) + pool;
+        let deck_width = width - 2 * px(pane_budget::MARGIN) - pool - column;
+        let fit = fit_deck(state, deck_width as f32, under as f32, state.prefs.deck_zoom, density);
+        let full = fit_deck(state, deck_width as f32, under as f32, 1.0, density);
+        // In dp, as Kotlin works it out, then a padding's whole pixels.
+        let room = deck_width as f32 / density;
+        let full_width = full.fit.content_width / density;
+        let inset = ((room - full_width) / 2.0).max(0.0).min(((room - ROW_LEAST) / 2.0).max(0.0));
+        Frame { budget, density, deck_left, deck_width, height: under, fit, full, inset: kotlin_round(inset * density) }
+    }
+
+    /// A length of pixels Kotlin turned into dp and back (`toDp()`, then a size's `roundToPx()`).
+    fn round_trip(&self, px: f32) -> i32 {
+        kotlin_round(px / self.density * self.density)
+    }
 }
 
 /// The whole page for a window `width` × `height` pixels at the kit's density.
 pub fn page(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, height: i32) -> Node {
-    let dp = |px: i32| (px as f32 / kit.density).floor() as i32;
-    let panes = panes(state, dp(width), dp(height));
-    let body = body(kit, state, faces, &panes, dp(height) - tokens().grid.bar);
-    Node::column(0, Bias::START, vec![bar(kit, state, &panes, dp(width)), body.weighted(1.0, true)])
+    let frame = Frame::of(state, width, height, kit.density);
+    let body = body(kit, state, faces, &frame);
+    Node::column(0, Bias::START, vec![bar(kit, state, &frame, width), body.weighted(1.0, true)])
         .with(Modifier::FillMaxSize)
 }
 
 /// The window's one bar with the builder's items (`TitleBar` with `BuilderBar`): where you are, the deck's name on the
 /// deck's edge and whether it may be played, the deck's actions in groups, and Full screen.
-fn bar(kit: &Kit, state: &BuilderState, panes: &Panes, width: i32) -> Node {
+fn bar(kit: &Kit, state: &BuilderState, frame: &Frame, width: i32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     // Where you are (`Place`): the page's numeral and name, which open the index.
@@ -309,12 +348,15 @@ fn bar(kit: &Kit, state: &BuilderState, panes: &Panes, width: i32) -> Node {
         vec![kit.label("01", false), kit.words_line("Builder", false, TextAlign::Left)],
     )
     .with(Modifier::Describes("Builder: Open the index".into()));
-    // `toEdge`: widened so the deck's name starts on the deck's edge, capped to keep the actions in view.
-    let edge = panes.deck_left + row_inset(state, panes);
-    let limit = (width / 3).min(width - 1136);
-    let want = (edge - grid.margin - grid.gutter).min(limit);
-    let place = Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(px(want), INFINITY));
-    let builder = builder_bar(kit, state, width - 2 * grid.margin - want - 3 * grid.gutter - grid.line);
+    // `toEdge`: widened so the deck's name starts on the deck's edge (the deck's row, in pixels), capped to keep the
+    // actions in view.
+    let edge = frame.deck_left + frame.inset;
+    let window = width as f32 / kit.density;
+    let limit = kit.px((window / 3.0).min(window - 1136.0));
+    let want = (edge - px(grid.margin) - px(grid.gutter)).min(limit);
+    let place = Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY));
+    let room = width - 2 * px(grid.margin) - want.max(0) - 3 * px(grid.gutter) - px(grid.line);
+    let builder = builder_bar(kit, state, room as f32 / kit.density);
     let full_screen = kit.glyph("\u{2197}", false, false).with(Modifier::Describes("Full screen".into()));
     Node::row(px(grid.gutter), Bias::CENTER, vec![place, builder.weighted(1.0, true), Node::space(), full_screen])
         .with(Modifier::FillMaxWidth)
@@ -323,11 +365,11 @@ fn bar(kit: &Kit, state: &BuilderState, panes: &Panes, width: i32) -> Node {
 }
 
 /// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
-fn builder_bar(kit: &Kit, state: &BuilderState, room: i32) -> Node {
+fn builder_bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
-    let full = room >= 900;
-    let minimal = room < 540;
+    let full = room >= 900.0;
+    let minimal = room < 540.0;
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
         .clamp(px(48), px(560));
@@ -384,21 +426,22 @@ fn builder_bar(kit: &Kit, state: &BuilderState, room: i32) -> Node {
     Node::row(px(grid.gutter), Bias::CENTER, items).with(Modifier::FillMaxWidth)
 }
 
-/// The page under the bar (`BuilderPage`): the pool, the deck and the side column, a pane's gap apart, `height` dp high.
-fn body(kit: &Kit, state: &BuilderState, faces: &Faces, panes: &Panes, height: i32) -> Node {
+/// The page under the bar (`BuilderPage`): the pool, the deck and the side column, a pane's gap apart.
+fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let px = |dp: i32| kit.px(dp as f32);
-    let budget = panes.budget;
+    let budget = frame.budget;
     let mut row = Vec::new();
     if budget.pool > 0 {
-        let card = deck_card_width(state, panes, height);
+        // The pool's cells are the deck's card at the size that fills its column (`deckCardWidth`).
+        let card = frame.full.fit.sections.first().map_or(0, |s| frame.round_trip(s.card_width));
         row.push(
-            pool(kit, state, faces, card, budget.pool, height)
+            pool(kit, state, faces, card, px(budget.pool), frame.height)
                 .with(Modifier::FillMaxHeight)
                 .outside(vec![Modifier::Width(px(budget.pool))]),
         );
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
     }
-    row.push(deck(kit, state, faces, panes, height).with(Modifier::FillMaxHeight).weighted(1.0, true));
+    row.push(deck(kit, state, faces, frame).with(Modifier::FillMaxHeight).weighted(1.0, true));
     if budget.column > 0 {
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
         let column = match budget.holds {
@@ -415,24 +458,9 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, panes: &Panes, height: i
     ))
 }
 
-/// The card width the deck is drawn at, at the size that fills its column: what the pool's cells are sized to.
-fn deck_card_width(state: &BuilderState, panes: &Panes, height: i32) -> f32 {
-    let fit = fit_deck(state, panes.budget.deck as f32, height as f32, 1.0);
-    fit.fit.sections.first().map_or(0.0, |s| s.card_width)
-}
-
-/// `rowInset`: how far in the deck's row stands, so it starts on the deck's edge at the size that fills the column,
-/// never so far in that the row gives up its buttons.
-fn row_inset(state: &BuilderState, panes: &Panes) -> i32 {
-    let width = panes.budget.deck as f32;
-    let full = fit_deck(state, width, panes.budget.deck_height as f32 + (LENS_ROW + pane_budget::FOOT) as f32, 1.0);
-    let inset = ((width - full.fit.content_width) / 2.0).max(0.0).min(((width - ROW_LEAST) / 2.0).max(0.0));
-    kotlin_round(inset)
-}
-
-/// The pool (`PoolPane`), `width` × `height` dp: its search, its lists and switches, its count, and its cards in a
-/// grid of the deck's size.
-fn pool(kit: &Kit, state: &BuilderState, faces: &Faces, deck_card: f32, width: i32, height: i32) -> Node {
+/// The pool (`PoolPane`), `width` × `height` pixels: its search, its lists and switches, its count, and its cards in
+/// a grid of `deck_card` pixels' cells (0 for not yet known).
+fn pool(kit: &Kit, state: &BuilderState, faces: &Faces, deck_card: i32, width: i32, height: i32) -> Node {
     let grid = tokens().grid;
     let px = |dp: f32| kit.px(dp);
     let (results, matched) = state.results();
@@ -446,7 +474,7 @@ fn pool(kit: &Kit, state: &BuilderState, faces: &Faces, deck_card: f32, width: i
         pool_sync::grouped(matched as i64)
     };
     // The header's room: the pool less the rail's gutter and its own padding either side.
-    let room = px(width as f32 - RAIL_GUTTER - 32.0);
+    let room = width - px(RAIL_GUTTER) - 2 * px(16.0);
     let header = Node::column(
         px(grid.unit as f32),
         Bias::START,
@@ -479,9 +507,9 @@ fn pool(kit: &Kit, state: &BuilderState, faces: &Faces, deck_card: f32, width: i
     )
     .with(Modifier::Padding(px(16.0), px(12.0), px(16.0), px((grid.unit * 3) as f32)));
     // The grid has what the header leaves: its rows are composed against that height.
-    let header_height = measure(&header, Constraints::up_to(px(width as f32 - RAIL_GUTTER), INFINITY)).bounds.height;
-    let grid_width = px(width as f32 - RAIL_GUTTER - 12.0);
-    let cards = pool_grid(kit, state, faces, &results, deck_card, grid_width, px(height as f32) - header_height);
+    let header_height = measure(&header, Constraints::up_to(width - px(RAIL_GUTTER), INFINITY)).bounds.height;
+    let grid_width = width - px(RAIL_GUTTER) - px(12.0);
+    let cards = pool_grid(kit, state, faces, &results, deck_card, grid_width, height - header_height);
     Node::column(0, Bias::START, vec![header, cards.weighted(1.0, true)])
         .with(Modifier::FillMaxSize)
         .with(Modifier::Padding(px(RAIL_GUTTER), 0, 0, 0))
@@ -546,15 +574,14 @@ fn pool_grid(
     state: &BuilderState,
     faces: &Faces,
     results: &[&Card],
-    deck_card: f32,
+    deck_card: i32,
     width: i32,
     viewport: i32,
 ) -> Node {
     let px = |dp: f32| kit.px(dp);
     let (start, top, end) = (px(16.0), px(12.0), px(4.0));
     let available = width - start - end;
-    let target = if deck_card > 0.0 { deck_card } else { POOL_TARGET };
-    let want = px(target).max(1);
+    let want = if deck_card > 0 { deck_card } else { px(POOL_TARGET) }.max(1);
     let count = if state.prefs.pool_columns > 0 {
         state.prefs.pool_columns
     } else {
@@ -594,17 +621,14 @@ fn aspect_height(width: i32) -> i32 {
 }
 
 /// The deck (`DeckColumn`, `DeckBody`): its row over it, then each section on show, fitted to the column.
-fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, panes: &Panes, height: i32) -> Node {
-    let width = panes.budget.deck as f32;
-    let zoom = state.prefs.deck_zoom;
-    let fitted = fit_deck(state, width, height as f32, zoom);
-    let fit = &fitted.fit;
-    let inset = row_inset(state, panes);
-    let row = lens_row(kit, state, kit.px(width), inset);
-    let content_width = kit.px(fit.content_width / kit.density);
+fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
+    let fit = &frame.fit.fit;
+    let row = lens_row(kit, state, frame.deck_width, frame.inset);
+    let content_width = frame.round_trip(fit.content_width);
     let mut panes_of = Vec::new();
     for (section, section_fit) in sections(state).into_iter().zip(&fit.sections) {
-        panes_of.push(section_pane(kit, state, faces, section, section_fit, content_width));
+        let grid_height = frame.round_trip(section_fit.grid_height);
+        panes_of.push(section_pane(kit, state, faces, section, section_fit, (content_width, grid_height)));
     }
     let sections = Node::column(0, Bias::START, panes_of).outside(vec![
         Modifier::Padding(0, kit.px(LENS_ROW as f32), 0, kit.px(BOTTOM_SAFE as f32)),
@@ -671,7 +695,7 @@ fn section_pane(
     faces: &Faces,
     section: DeckSection,
     fit: &SectionFit,
-    content_width: i32,
+    (width, height): (i32, i32),
 ) -> Node {
     let ids = state.deck.section(section);
     let mut at = Vec::new();
@@ -689,9 +713,7 @@ fn section_pane(
         cells.push(faces::face(kit, faces, card, right - x, bottom - y, Shown::default()));
         at.push((x, y));
     }
-    let grid = Node::place(at, cells)
-        .with(Modifier::Width(content_width))
-        .with(Modifier::Height(kit.px(fit.grid_height / kit.density)));
+    let grid = Node::place(at, cells).with(Modifier::Width(width)).with(Modifier::Height(height));
     Node::stack((Bias::CENTER, Bias::START), vec![grid]).with(Modifier::FillMaxWidth).with(Modifier::Padding(
         0,
         kit.px(pad_top(section)),
@@ -722,20 +744,28 @@ mod tests {
     fn scene() -> BuilderState {
         let main = (0..40).map(CardId).collect();
         let deck = Deck { main, extra: (0..15).map(CardId).collect(), side: (0..15).map(CardId).collect() };
-        BuilderState::new(Vec::new(), deck, "deck", StoredGroups::default())
+        BuilderState::new(Vec::new(), deck, "deck", StoredGroups::default(), "2026-12-15")
     }
 
     #[test]
     fn the_panes_and_the_deck_stand_where_kotlin_s_do_in_a_1920_by_1080_window() {
         let state = scene();
-        let panes = panes(&state, 1920, 1080);
-        assert_eq!((panes.budget.pool, panes.budget.deck, panes.budget.column), (344, 1120, 344));
-        assert_eq!(panes.deck_left, 400);
-        let fit = fit_deck(&state, 1120.0, 1032.0, 1.0);
-        let main = fit.fit.sections[0];
+        let frame = Frame::of(&state, 1920, 1080, 1.0);
+        assert_eq!((frame.budget.pool, frame.budget.deck, frame.budget.column), (344, 1120, 344));
+        assert_eq!((frame.deck_left, frame.deck_width, frame.height, frame.inset), (400, 1120, 1032, 0));
+        let main = frame.fit.fit.sections[0];
         assert!((main.card_width - 112.0).abs() < 1e-3, "{main:?}");
-        assert_eq!(kotlin_round(main.grid_height), 653);
-        assert_eq!(kotlin_round(fit.fit.sections[1].grid_height), 109);
-        assert_eq!(row_inset(&state, &panes), 0);
+        assert_eq!(frame.round_trip(main.grid_height), 653);
+        assert_eq!(frame.round_trip(frame.fit.fit.sections[1].grid_height), 109);
+    }
+
+    #[test]
+    fn at_twice_the_density_the_deck_is_fitted_in_pixels() {
+        let state = scene();
+        let frame = Frame::of(&state, 3840, 2160, 2.0);
+        assert_eq!((frame.budget.pool, frame.budget.deck, frame.budget.column), (344, 1120, 344));
+        assert_eq!((frame.deck_left, frame.deck_width, frame.height, frame.inset), (800, 2240, 2064, 0));
+        let main = frame.fit.fit.sections[0];
+        assert!((main.card_width - 224.0).abs() < 1e-3, "{main:?}");
     }
 }

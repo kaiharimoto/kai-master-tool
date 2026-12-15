@@ -29,9 +29,10 @@ fn main() -> ExitCode {
 fn draw(out: &Path) -> Result<(), String> {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
     let read = |name: &str| fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"));
-    let (state, faces) = scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", |passcode| {
-        fs::read(dir.join(format!("art/{passcode}.png"))).ok()
-    })?;
+    let (state, faces) =
+        scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", "2026-12-15", |passcode| {
+            fs::read(dir.join(format!("art/{passcode}.png"))).ok()
+        })?;
     let kit = Kit::new(Fonts::new()?, *tokens().colors(Look::Light, false), 1.0);
     let (width, height) = (1920, 1080);
     let mut placed = measure(&builder::page(&kit, &state, &faces, width, height), Constraints::fixed(width, height));

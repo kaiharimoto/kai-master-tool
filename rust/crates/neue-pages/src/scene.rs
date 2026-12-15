@@ -31,13 +31,14 @@ pub fn name_of(file: &str) -> String {
     }
 }
 
-/// The builder as the studio opens it on a scene: the pool's `cardinfo.php` words, the deck file's words and name, and
-/// `art` giving each card's picture by passcode (none where it has no picture). The deck is imported, so undo can take
+/// The builder as the studio opens it on a scene on `today`: the pool's `cardinfo.php` words, the deck file's words and
+/// name, and `art` giving each card's picture by passcode (none where it has no picture). The deck is imported, so undo can take
 /// that step back, and the faces have no foil, as the studio draws a scene.
 pub fn builder(
     pool: &str,
     deck: &str,
     file: &str,
+    today: &str,
     mut art: impl FnMut(i32) -> Option<Vec<u8>>,
 ) -> Result<(BuilderState, Faces), String> {
     let cards = cards_of(pool)?;
@@ -49,7 +50,7 @@ pub fn builder(
         }
     }
     let groups = deck_groups_codec::read(document.extended.as_ref());
-    let mut state = BuilderState::new(cards, document.deck, &name_of(file), groups);
+    let mut state = BuilderState::new(cards, document.deck, &name_of(file), groups, today);
     state.can_undo = true;
     state.prefs.foil = false;
     Ok((state, faces))

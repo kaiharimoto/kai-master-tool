@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::model::deck::Deck;
@@ -28,7 +29,7 @@ pub fn load(source: &Source) -> Result<(BuilderState, Faces), String> {
         Source::Scene(folder) => from_scene(Path::new(folder)),
         Source::Own => Ok(from_own().unwrap_or_else(|why| {
             eprintln!("Neue (Rust preview): the builder starts empty: {why}");
-            (BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default()), Faces::new())
+            (BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), &today()), Faces::new())
         })),
     }
 }
@@ -36,7 +37,7 @@ pub fn load(source: &Source) -> Result<(BuilderState, Faces), String> {
 /// The scene in `folder`, read as the studio's `--scene` reads it.
 fn from_scene(folder: &Path) -> Result<(BuilderState, Faces), String> {
     let read = |name: &str| fs::read_to_string(folder.join(name)).map_err(|e| format!("{name}: {e}"));
-    scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", |passcode| {
+    scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", &today(), |passcode| {
         fs::read(folder.join(format!("art/{passcode}.png"))).ok()
     })
 }
@@ -54,7 +55,28 @@ fn from_own() -> Result<(BuilderState, Faces), String> {
         }
         None => (Deck::default(), String::new(), StoredGroups::default()),
     };
-    Ok((BuilderState::new(cards, deck, &name, groups), Faces::new()))
+    Ok((BuilderState::new(cards, deck, &name, groups, &today()), Faces::new()))
+}
+
+/// Today by the system's clock, `yyyy-MM-dd`, in UTC: what the deck's legality is read on.
+fn today() -> String {
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
+    let (year, month, day) = civil(i64::try_from(seconds / 86_400).unwrap_or(0));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The calendar day `days` after 1 January 1970, in the proleptic Gregorian calendar.
+fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 { shifted + 3 } else { shifted - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month, day)
 }
 
 /// The preview's own pool again, after the pool's thread has brought it up to date.
@@ -62,4 +84,17 @@ pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
     let (fresh, _) = from_own()?;
     state.cards = fresh.cards;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::civil;
+
+    #[test]
+    fn a_day_count_is_its_calendar_day() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(11_016), (2000, 2, 29));
+        assert_eq!(civil(20_802), (2026, 12, 15));
+        assert_eq!(civil(-1), (1969, 12, 31));
+    }
 }
