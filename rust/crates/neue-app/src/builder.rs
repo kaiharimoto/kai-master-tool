@@ -59,6 +59,8 @@ fn from_own() -> Result<(BuilderState, Faces), String> {
     };
     let mut state = BuilderState::new(cards, deck, &name, groups, &today());
     state.prefs = Preferences::of(&stored, classic.search_effects);
+    // The format played is the classic row's (`UiPreferences`), as the Kotlin app still reads it.
+    state.format = classic.format;
     Ok((state, Faces::new()))
 }
 
