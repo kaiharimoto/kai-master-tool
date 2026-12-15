@@ -165,7 +165,7 @@ in-app updater installs from. Two hard-learned rules:
   `com.kaiharimoto.mastertool`, signed with the same key, reading the same
   `kai_master_tool.db` — so installed tablets update onto it and keep their
   decks. Its settings are Neue's `neue.ui` document; the classic
-  `UiPreferences` row stays in the database, unread. The APK updates on the `v*`
+  `UiPreferences` row stays in the database, read only for the format played and whether search reads the cards' text. The APK updates on the `v*`
   track (`/releases/latest`), never the `neue-v*` one.
 - **Neue's two permanent numbers** are `windows.upgradeUuid` in
   `app/neue/build.gradle.kts` and the rule that its version only rises. Neue
@@ -1411,6 +1411,11 @@ kai's progress lives in what older builds wrote; every release must read it. So:
   one; documents are read with unknown keys ignored, so an older build reads a newer document too.
 - New `NeuePreferences`/`AiPrefs` fields are sorted into `SyncedPrefs.SYNCED` or `DEVICE`, and described in
   `AiSettings` or listed `INTERNAL` (two tests fail otherwise).
+- **A stored document's shape is held by the Rust rewrite's fixtures** (`docs/rust/R2.md`): a property added to, or a
+  default changed in, `NeuePreferences`, `WebLibrary`, `PrepDoc`, `UiPreferences` or `PoolRecord` moves
+  `fixtures/parity/stored-*.json`, and `:core`'s tests fail until they are written again
+  (`NEUE_PARITY_WRITE=1 ./gradlew :core:jvmTest --tests '*ParityFixturesTest'`) and `cargo xtask stored` is run in
+  `rust/` and committed with them. A shape added to `OldDataTest` for these documents is added to `ParityStored.oldShapes`.
 - The SQLite schema only rises, with a migration `MigrationTest` proves; the `.ydkx` payload's unknown keys
   pass through as equal JSON (not equal bytes: `docs/formats/README.md`), and a key the app owns is rewritten whole.
 - A stored bare JSON array keeps that shape for good (an object would read as nothing on an older device, and be

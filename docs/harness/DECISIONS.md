@@ -262,3 +262,28 @@ decisions are at the top of each section, each with its date (UTC).
   it was given, comments included, and `Card.sq` and `Deck.sq` carry comments inside two tables. The port's schema keeps
   them, so a database the preview makes reads in `sqlite_master` as one the app made; the `store-rows` lane found the
   difference the first time it compared the two.
+- **The stored documents' types are generated from Kotlin's serializers** (R2, 2026-12-15). `neue.ui`, `neue.webs`,
+  `neue.prep`, `deckbuilder.ui` and `card.pool` reach about sixty classes and five hundred properties. The `stored-schema` lane exports
+  each class as its serializer declares it, with its defaults as Kotlin encodes them, and `cargo xtask stored` writes
+  `neue-core/src/stored/generated.rs` from that; CI checks the file is what the fixture makes, so a property added in
+  Kotlin fails until it is ported. What no serializer says is written by hand and held by the `stored-docs` lane: each
+  `sanitised()`, and the one default that reads another property (`phoneOverview`, which that lane found by itself).
+- **The preview saves a settings document only over one it read whole** (R2, 2026-12-15). Kotlin answers a document that
+  does not read with its defaults, and saves them over it on its next save; and it reads a document a newer build wrote
+  by leaving out the keys it does not know, then saves it without them. The preview refuses both saves
+  (`neue_store::prefs::SaveError::Unreadable`, `Unknown`), so a broken or newer document of kai's waits for the app that
+  can read it. The classic tablet's row (`deckbuilder.ui`) is typed whole, so it fails to read where Kotlin's does,
+  but Neue uses two of its fields, the format played and whether search reads the cards' text, and the preview writes
+  only those two keys into it; the rest of it is the tablet's old play stage, whose `sanitised()` (32 sliders) the
+  preview does not port. A row the preview does not know is never written. One small difference is kept on purpose: Ai's name is cut at 24 UTF-16 units, and where that
+  cut falls inside a pair the preview drops the pair's first half, where Kotlin keeps it alone (and SQLite then writes it
+  as a question mark).
+- **Later stages may run beside each other, one reviewer merging** (kai, 2026-12-15, asked whether stages could split
+  across a team of agents "as long as one agent reviews and runs the Kotlin parity checks before anything merges").
+  Inside R2, no: its parts share the store, the typed reading and the fixtures, and run one after another. From R3, yes,
+  two workers at most beside the main thread: R4's engine and search, and the pure halves of R6 that R1 set aside,
+  while R3 builds the window. Each works in its own worktree on a local branch and pushes nothing; this session is the
+  one reviewer, merging one track at a time, writing Kotlin's answers again with `--rerun`, running the whole gate, and
+  only then pushing to the one branch. The files every lane touches (`ParityLanes.all()`, `LANES`, `mutants.rs`, the
+  coverage tables) are split by lane before the first worker starts, or every merge conflicts. It saves time, not
+  tokens, so it starts with one worker and grows only while the reviews come back clean.

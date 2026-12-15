@@ -160,23 +160,22 @@ impl BanStatus {
     }
 }
 
-/// `Format`: which region's list a deck is checked against.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Format {
-    /// The TCG.
-    Tcg,
-    /// The OCG.
-    Ocg,
+crate::kotlinx_enum! {
+    /// `Format`: which region's list a deck is checked against. Stored in the classic settings by its name, so it is
+    /// one of the stored documents' enums too (`cargo xtask stored` names it rather than declaring another).
+    pub enum Format {
+        /// The TCG.
+        Tcg = "TCG",
+        /// The OCG.
+        Ocg = "OCG",
+    }
 }
 
 impl Format {
     /// Its Kotlin name.
     #[must_use]
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Tcg => "TCG",
-            Self::Ocg => "OCG",
-        }
+        self.serial_name()
     }
 }
 

@@ -62,6 +62,9 @@ const MAPPER: &str = "crates/neue-core/src/data/card_mapper.rs";
 const STORE_DECKS: &str = "crates/neue-store/src/decks.rs";
 const STORE_CARDS: &str = "crates/neue-store/src/cards.rs";
 const SCHEMA: &str = "crates/neue-store/src/schema.rs";
+const GENERATED: &str = "crates/neue-core/src/stored/generated.rs";
+const SANITISE: &str = "crates/neue-core/src/stored/sanitise.rs";
+const DOCUMENTS: &str = "crates/neue-core/src/stored/documents.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
@@ -2307,6 +2310,90 @@ pub const MUTANTS: &[Mutant] = &[
         from: "\"SELECT count(*) FROM cardEntity\"",
         to: "\"SELECT count(*) FROM cardEntity WHERE id > 0\"",
         what: "a card with a negative passcode not counted",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: GENERATED,
+        from: r#""phoneOverview" => pub phone_overview: bool = phone_card_size == "STANDARD","#,
+        to: r#""phoneOverview" => pub phone_overview: bool = true,"#,
+        what: "the phone's overview on whatever the card size",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: DOCUMENTS,
+        from: "pub fn classic_ui(stored: Option<&str>) -> Read<UiPreferences> {\n    read_or(stored, &PREFERENCES,",
+        to: "pub fn classic_ui(stored: Option<&str>) -> Read<UiPreferences> {\n    read_or(stored, &RECORD,",
+        what: "the classic settings read without their defaults' settings",
+    },
+    Mutant {
+        lane: "stored-schema",
+        file: GENERATED,
+        from: r#""tier" => pub tier: i32 = 1,"#,
+        to: r#""tier" => pub tier: i32 = 2,"#,
+        what: "an event of another tier when none is said",
+    },
+    Mutant {
+        lane: "stored-schema",
+        file: GENERATED,
+        from: r#""scale" => pub scale: f32 = 1.0_f32,"#,
+        to: r#""scale" => pub scale: f32 = 1.25_f32,"#,
+        what: "another default scale",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: SANITISE,
+        from: "coerce(self.speech_rate, 0.5, 2.0)",
+        to: "coerce(self.speech_rate, 0.5, 2.5)",
+        what: "Ai's speech let past twice as fast",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: SANITISE,
+        from: "let keep = once.len().saturating_sub(3);",
+        to: "let keep = once.len().saturating_sub(2);",
+        what: "two covers kept, not three",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: SANITISE,
+        from: "let h = kotlin::lowercase(bare.split('/').next().unwrap_or(\"\"));",
+        to: "let h = bare.split('/').next().unwrap_or(\"\").to_string();",
+        what: "the operator's host name kept in its own case",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: SANITISE,
+        from: "if !out.merges && !out.distils { Self { merges: true, ..out } } else { out }",
+        to: "if !out.merges && !out.distils { Self { distils: true, ..out } } else { out }",
+        what: "a sleep that does nothing made to distil, not to merge",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: SANITISE,
+        from: "uses: self.uses.max(0),",
+        to: "uses: self.uses,",
+        what: "a count of uses below nothing kept",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: DOCUMENTS,
+        from: "const PREFERENCES: Config = Config { ignore_unknown_keys: true,",
+        to: "const PREFERENCES: Config = Config { ignore_unknown_keys: false,",
+        what: "the settings refused for a key a newer build wrote",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: DOCUMENTS,
+        from: "    is_lenient: true,\n    coerce_input_values: true,",
+        to: "    is_lenient: true,\n    coerce_input_values: false,",
+        what: "Prep's null where a default stands refusing the document",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: DOCUMENTS,
+        from: "const RECORD: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };",
+        to: "const RECORD: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };",
+        what: "the pool's record written with its defaults",
     },
 ];
 

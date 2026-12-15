@@ -23,6 +23,10 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/decks.rs", "decks"),
     ("store/schema.rs", "schema"),
     ("store/lib.rs", "neue_store"),
+    ("store/prefs.rs", "prefs"),
+    ("stored/documents.rs", "documents"),
+    ("stored/generated.rs", "generated"),
+    ("stored/sanitise.rs", "sanitise"),
     ("deck/deck_groups.rs", "DeckGroups"),
     ("deck/deck_groups_codec.rs", "deck_groups_codec"),
     ("deck/deck_lens.rs", "Lens"),
@@ -72,11 +76,86 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("kotlinx.rs", "enum_coercible", "kotlinx_enum! says which names coerceInputValues coerces through it"),
     ("kotlinx.rs", "ENTRIES", "kotlinx_enum! declares it on each enum and reads every value through it"),
     ("kotlinx.rs", "NAMES", "kotlinx_enum! declares it on each enum and matches every name against it"),
-    ("kotlinx.rs", "serial_name", "kotlinx_enum! declares it on each enum and writes every value through it"),
     ("json.rs", "parse_stream_quoted", "kotlinx::decode reads every document that is not lenient through it"),
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
+    (
+        "kotlinx.rs",
+        "constant",
+        "every generated default that is no literal reads through it, and each document's empty one",
+    ),
+    (
+        "stored/sanitise.rs",
+        "sanitised",
+        "documents::neue_ui and neue_ui_text sanitise the settings through it, and each class sanitises those it holds",
+    ),
+    ("stored/documents.rs", "default_preferences", "neue_ui answers settings that do not read with it"),
+    (
+        "store/prefs.rs",
+        "get",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "upsert",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "keys",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "neue_ui",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "save_neue_ui",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "webs",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "save_webs",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "prep",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "save_prep",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "pool_record",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "save_pool_record",
+        "cargo xtask exchange writes or reads every settings row through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "classic_ui",
+        "cargo xtask exchange reads Neue's two classic choices through it, held to Kotlin's reading",
+    ),
+    (
+        "store/prefs.rs",
+        "save_classic_choices",
+        "cargo xtask exchange writes Neue's two classic choices through it, read back by Kotlin",
+    ),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
@@ -98,7 +177,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "parse_stream", "card_dto::decode reads a card through it"),
     ("json.rs", "decode_long", "decode_int reads through it"),
     ("json.rs", "decode_int", "card_dto::decode reads every whole number through it"),
-    ("json.rs", "entries", "card_dto::decode walks each object through it, a key given twice twice"),
     ("model/card.rs", "from_api", "card_dto::decode reads the attribute and both bans through it"),
     ("deck/group_sets.rs", "FIRST_ID", "GroupSets' default, which read answers for a deck with no sets, is made of it"),
     ("deck/group_sets.rs", "FIRST_NAME", "is_plain decides by it"),
@@ -403,7 +481,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     sources(&store_root, &store_root, &mut store);
     port.extend(store.into_iter().map(|(file, text)| (format!("store/{file}"), text)));
     // Every file of runners: `runners.rs`, `typed.rs`, whose made-up types the port's macros declare, and `store.rs`.
-    let runners = ["src/runners.rs", "src/typed.rs", "src/store.rs"]
+    let runners = ["src/runners.rs", "src/typed.rs", "src/store.rs", "src/stored.rs"]
         .iter()
         .map(|file| fs::read_to_string(here.join(file)).expect("the runners"))
         .collect::<Vec<_>>()

@@ -1,5 +1,5 @@
 {
-  "about": "What each language writes into a database for the other to read (docs/rust/R2.md): made-up cards and decks only. The writer saves the pool at pool.now, then each deck save, rename and delete in order at its time; the reader reads the pool and the library and has to find expect.",
+  "about": "What each language writes into a database for the other to read (docs/rust/R2.md): made-up cards, decks and settings only. The writer saves the pool at pool.now, then each deck save, rename and delete in order at its time, then each typed settings document (read as the app reads it, then saved as the app saves it; of the classic settings, the format and the effect search alone) and each raw row as it is; the reader reads the pool, the library and every settings row, and has to find expect. A typed document is compared by the leaves it writes that differ from what its empty document writes.",
   "pool": {
     "now": 7000,
     "cards": [
@@ -396,6 +396,146 @@
         "created": 100,
         "updated": 300
       }
-    ]
+    ],
+    "prefs": {
+      "keys": [
+        "card.pool",
+        "deckbuilder.ui",
+        "made-up.later",
+        "neue.prep",
+        "neue.ui",
+        "neue.webs"
+      ],
+      "typed": {
+        "neue.ui": {
+          "ai.chessyGifts.bell": "2",
+          "ai.name": "\"Made-up Ai\"",
+          "ai.panelWidth": "500.0",
+          "arts.70": "-1",
+          "covers.deck-a": "[70,5]",
+          "duel.names": "[\"Made-up One\",\"Made-up Two \u00e9\"]",
+          "phoneCardSize": "\"LARGE\"",
+          "phoneOverview": "false",
+          "poolWidth": "512.5",
+          "scale": "1.25",
+          "theme": "\"INK\"",
+          "window": "absent",
+          "window.height": "800.0",
+          "window.maximised": "false",
+          "window.width": "1280.0",
+          "window.x": "10.0",
+          "window.y": "20.0"
+        },
+        "neue.webs": {
+          "webs": "[{\"id\":\"web-1\",\"name\":\"Made-up field\",\"notes\":\"n\u00e9\",\"entries\":[{\"deckId\":\"deck-a\",\"mine\":true,\"share\":40,\"shareSource\":null},{\"deckId\":\"deck-x\",\"mine\":false,\"share\":60,\"shareSource\":\"made-up\"}],\"updatedAtEpochMs\":123}]"
+        },
+        "neue.prep": {
+          "active": "\"e1\"",
+          "earlier": "false",
+          "events": "[{\"id\":\"e1\",\"name\":\"Made-up Regional\",\"date\":\"2027-01-02\",\"tier\":2,\"attendance\":120,\"webId\":null,\"deckId\":null,\"decklist\":\"PAPER\",\"deadline\":null,\"checkIn\":null,\"notes\":\"\",\"checked\":[],\"otherShare\":0,\"otherWin\":50,\"countTime\":false}]",
+          "profile.name": "\"Made-up Player\""
+        },
+        "card.pool": {
+          "bytes": "1234",
+          "misc": "true",
+          "version": "\"made-up 1\""
+        },
+        "deckbuilder.ui": {
+          "format": "OCG",
+          "searchEffects": false
+        }
+      },
+      "raw": {
+        "made-up.later": "not even JSON"
+      }
+    }
+  },
+  "prefs": {
+    "typed": {
+      "neue.ui": {
+        "theme": "INK",
+        "scale": 1.25,
+        "poolWidth": 512.5,
+        "covers": {
+          "deck-a": [
+            70,
+            5
+          ]
+        },
+        "arts": {
+          "70": -1
+        },
+        "window": {
+          "x": 10,
+          "y": 20,
+          "width": 1280,
+          "height": 800
+        },
+        "ai": {
+          "name": "Made-up Ai",
+          "panelWidth": 500,
+          "chessyGifts": {
+            "bell": 2
+          }
+        },
+        "phoneCardSize": "LARGE",
+        "duel": {
+          "names": [
+            "Made-up One",
+            "Made-up Two \u00e9"
+          ]
+        }
+      },
+      "neue.webs": {
+        "webs": [
+          {
+            "id": "web-1",
+            "name": "Made-up field",
+            "notes": "n\u00e9",
+            "updatedAtEpochMs": 123,
+            "entries": [
+              {
+                "deckId": "deck-a",
+                "mine": true,
+                "share": 40
+              },
+              {
+                "deckId": "deck-x",
+                "share": 60,
+                "shareSource": "made-up"
+              }
+            ]
+          }
+        ]
+      },
+      "neue.prep": {
+        "events": [
+          {
+            "id": "e1",
+            "name": "Made-up Regional",
+            "date": "2027-01-02",
+            "tier": 2,
+            "attendance": 120
+          }
+        ],
+        "profile": {
+          "name": "Made-up Player"
+        },
+        "active": "e1",
+        "earlier": false
+      },
+      "card.pool": {
+        "version": "made-up 1",
+        "bytes": 1234,
+        "misc": true
+      },
+      "deckbuilder.ui": {
+        "format": "OCG",
+        "searchEffects": false
+      }
+    },
+    "raw": {
+      "made-up.later": "not even JSON"
+    }
   }
 }

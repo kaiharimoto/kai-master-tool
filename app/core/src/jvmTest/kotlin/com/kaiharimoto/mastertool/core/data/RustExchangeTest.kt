@@ -9,6 +9,11 @@ import com.kaiharimoto.mastertool.core.model.BanStatus
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.prep.PrepCodec
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.web.WebLibrary
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -136,6 +141,25 @@ class RustExchangeTest {
                 decks.rename(r.jsonObject.getValue("id").jsonPrimitive.content, r.jsonObject.getValue("name").jsonPrimitive.content)
             }
             writes.getValue("deletes").jsonArray.forEach { decks.delete(it.jsonPrimitive.content) }
+            // Settings: each typed document read as the app reads it and saved as the app saves it; a raw row as it is.
+            val prefs = fixture.getValue("prefs").jsonObject
+            val typed = prefs.getValue("typed").jsonObject
+            val repository = PreferencesRepository(database)
+            repository.saveNeue(prefsJson.decodeFromString(NeuePreferences.serializer(), typed.getValue(NeuePreferences.KEY).toString()))
+            repository.saveWebs(prefsJson.decodeFromString(WebLibrary.serializer(), typed.getValue(WebLibrary.KEY).toString()))
+            repository.savePrep(PrepCodec.decode(typed.getValue(PrepDoc.KEY).toString()))
+            // Neue's two choices in the classic settings, as `DeckLayoutState` writes them: the whole document saved.
+            val classic = typed.getValue(PreferencesRepository.KEY).jsonObject
+            repository.save(
+                repository.load().copy(
+                    format = Format.valueOf(classic.getValue("format").jsonPrimitive.content),
+                    searchEffects = classic.getValue("searchEffects").jsonPrimitive.content.toBooleanStrict(),
+                ),
+            )
+            // `CardRepository.keep`, which is private: the record as the pool's fetch writes it down.
+            val record = recordJson.decodeFromString(PoolRecord.serializer(), typed.getValue(PoolRecord.KEY).toString())
+            database.preferenceQueries.upsert(PoolRecord.KEY, recordJson.encodeToString(PoolRecord.serializer(), record))
+            prefs.getValue("raw").jsonObject.forEach { (key, value) -> database.preferenceQueries.upsert(key, value.jsonPrimitive.content) }
         } finally {
             driver.close()
         }
@@ -179,6 +203,7 @@ class RustExchangeTest {
                 put("cards", JsonArray(database.cardQueries.selectAll().executeAsList().map { cardJson(CardMapper.toDomain(it)) }))
                 put("count", database.cardQueries.countAll().executeAsOne())
                 put("saved", database.cardQueries.selectSyncState().executeAsOneOrNull()?.lastSyncEpochMs)
+                put("prefs", prefsRead(database, driver))
                 put("decks", buildJsonArray {
                     decks.all().forEach { s ->
                         add(buildJsonObject {
@@ -192,6 +217,51 @@ class RustExchangeTest {
         } finally {
             driver.close()
             assertEquals(bytes, sha256(file), "reading $file changed it")
+        }
+    }
+
+    private val prefsJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val recordJson = Json { ignoreUnknownKeys = true }
+
+    /** Every leaf of [e] by its dotted place: an array whole, as its text. */
+    private fun leaves(e: JsonElement, prefix: String, out: MutableMap<String, String>) {
+        if (e is JsonObject) e.forEach { (k, v) -> leaves(v, if (prefix.isEmpty()) k else "$prefix.$k", out) } else out[prefix] = e.toString()
+    }
+
+    /** The leaves [written] holds that differ from [empty]'s, as the exchange compares a typed document. */
+    private fun changed(written: String, empty: String): JsonObject {
+        val (mine, base) = mutableMapOf<String, String>() to mutableMapOf<String, String>()
+        leaves(Json.parseToJsonElement(written), "", mine)
+        leaves(Json.parseToJsonElement(empty), "", base)
+        return buildJsonObject { (mine.keys + base.keys).sorted().forEach { k -> if (mine[k] != base[k]) put(k, mine[k] ?: "absent") } }
+    }
+
+    /** Every settings row: its keys, each typed document as the app reads it, and each other row as it is. */
+    private suspend fun prefsRead(database: MasterToolDatabase, driver: SqlDriver): JsonObject {
+        val repository = PreferencesRepository(database)
+        val keys = driver.texts("SELECT prefKey FROM preferenceEntity ORDER BY prefKey").map { it!! }
+        val typedKeys = setOf(NeuePreferences.KEY, WebLibrary.KEY, PrepDoc.KEY, PoolRecord.KEY, PreferencesRepository.KEY)
+        return buildJsonObject {
+            put("keys", JsonArray(keys.map { JsonPrimitive(it) }))
+            put("typed", buildJsonObject {
+                put(NeuePreferences.KEY, changed(
+                    prefsJson.encodeToString(NeuePreferences.serializer(), repository.loadNeue()),
+                    prefsJson.encodeToString(NeuePreferences.serializer(), NeuePreferences.DEFAULT),
+                ))
+                put(WebLibrary.KEY, changed(
+                    prefsJson.encodeToString(WebLibrary.serializer(), repository.loadWebs()),
+                    prefsJson.encodeToString(WebLibrary.serializer(), WebLibrary.EMPTY),
+                ))
+                put(PrepDoc.KEY, changed(PrepCodec.encode(repository.loadPrep()), PrepCodec.encode(PrepDoc.EMPTY)))
+                val classic = repository.load()
+                put(PreferencesRepository.KEY, buildJsonObject { put("format", classic.format.name); put("searchEffects", classic.searchEffects) })
+                val record = database.preferenceQueries.selectByKey(PoolRecord.KEY).executeAsOneOrNull()
+                    ?.let { runCatching { recordJson.decodeFromString(PoolRecord.serializer(), it) }.getOrNull() }
+                put(PoolRecord.KEY, record?.let { changed(recordJson.encodeToString(PoolRecord.serializer(), it), "{}") } ?: JsonNull)
+            })
+            put("raw", buildJsonObject {
+                keys.filter { it !in typedKeys }.forEach { put(it, database.preferenceQueries.selectByKey(it).executeAsOne()) }
+            })
         }
     }
 

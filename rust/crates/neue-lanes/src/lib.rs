@@ -22,6 +22,7 @@ use serde_json::Value;
 pub mod mutants;
 mod runners;
 mod store;
+mod stored;
 mod typed;
 
 /// One lane's Rust side.
@@ -62,6 +63,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
+    LaneRunner { name: "stored-docs", at_least: 1344, answer: stored::stored_docs },
+    LaneRunner { name: "stored-schema", at_least: 4, answer: stored::stored_schema },
     LaneRunner { name: "text-matching", at_least: 111, answer: runners::text_matching },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },

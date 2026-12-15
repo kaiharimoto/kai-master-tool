@@ -11,11 +11,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use neue_core::json::{self, Element, Object};
+use neue_core::kotlin;
+use neue_core::model::card::Format;
 use neue_core::model::card::{Attribute, BanStatus, Card, CardId};
 use neue_core::model::deck::Deck;
-use neue_store::{cards, decks, schema};
+use neue_core::stored::documents;
+use neue_store::{cards, decks, prefs, schema};
 use rusqlite::Connection;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 use crate::args::{Args, Takes};
 use crate::repository;
@@ -230,7 +234,106 @@ fn write(fixture: &Value, file: &Path) -> Result<(), String> {
     for id in writes["deletes"].as_array().ok_or("no deletes")? {
         decks::delete(&connection, id.as_str().ok_or("a delete is not an id")?).map_err(sqlite)?;
     }
+    write_prefs(&connection, &fixture["prefs"]).map_err(|e| format!("{}: {e}", file.display()))?;
     connection.close().map_err(|(_, e)| sqlite(e))
+}
+
+/// The settings: each typed document read as the preview reads it and saved as it saves it; a raw row as it is.
+fn write_prefs(connection: &Connection, given: &Value) -> Result<(), String> {
+    let typed = &given["typed"];
+    let text = |key: &str| typed[key].to_string();
+    let saved = |e: prefs::SaveError| format!("a settings document was not saved: {e:?}");
+    let ui = documents::neue_ui(Some(&text(documents::NEUE_UI)));
+    let webs = documents::webs(Some(&text(documents::WEBS)));
+    let prep = documents::prep(Some(&text(documents::PREP)));
+    if !(ui.readable && webs.readable && prep.readable) {
+        return Err("a typed settings document in the fixture does not read".to_string());
+    }
+    prefs::save_neue_ui(connection, &ui.value).map_err(saved)?;
+    prefs::save_webs(connection, &webs.value).map_err(saved)?;
+    prefs::save_prep(connection, &prep.value).map_err(saved)?;
+    let classic = &typed[documents::CLASSIC_UI];
+    let format = match classic["format"].as_str() {
+        Some("OCG") => Format::Ocg,
+        Some("TCG") => Format::Tcg,
+        other => return Err(format!("the fixture's format {other:?} is not one")),
+    };
+    let search = classic["searchEffects"].as_bool().ok_or("the fixture's effect search is not true or false")?;
+    prefs::save_classic_choices(connection, format, search).map_err(saved)?;
+    let record =
+        documents::pool_record(Some(&text(documents::POOL))).ok_or("the fixture's pool record does not read")?;
+    prefs::save_pool_record(connection, &record).map_err(saved)?;
+    for (key, value) in given["raw"].as_object().ok_or("no raw rows")? {
+        prefs::upsert(connection, key, value.as_str().ok_or("a raw row is not text")?).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Every leaf of a written document by its dotted place, an array whole, as `JsonElement.toString()` writes it.
+fn leaves(element: &Element, prefix: &str, out: &mut BTreeMap<String, String>) {
+    match element {
+        Element::Object(object) => {
+            for (key, value) in object.entries() {
+                leaves(value, &if prefix.is_empty() { key.to_string() } else { format!("{prefix}.{key}") }, out);
+            }
+        }
+        other => {
+            out.insert(prefix.to_string(), json::to_text(other));
+        }
+    }
+}
+
+/// The leaves `written` holds that differ from `empty`'s.
+fn changed(written: &str, empty: &str) -> Result<Value, String> {
+    let of = |text: &str| -> Result<BTreeMap<String, String>, String> {
+        let mut out = BTreeMap::new();
+        leaves(&json::parse_strict(text).map_err(|e| format!("{e:?}"))?, "", &mut out);
+        Ok(out)
+    };
+    let (mine, base) = (of(written)?, of(empty)?);
+    let mut keys: Vec<&String> = mine.keys().chain(base.keys()).collect();
+    keys.sort_by(|a, b| kotlin::compare(a, b));
+    keys.dedup();
+    Ok(Value::Object(
+        keys.into_iter()
+            .filter(|k| mine.get(*k) != base.get(*k))
+            .map(|k| (k.clone(), Value::String(mine.get(k).cloned().unwrap_or_else(|| "absent".to_string()))))
+            .collect(),
+    ))
+}
+
+/// Every settings row: its keys, each typed document as the preview reads it, and each other row as it is.
+fn read_prefs(connection: &Connection) -> Result<Value, String> {
+    let sqlite = |e: rusqlite::Error| e.to_string();
+    let written = |e: neue_core::kotlinx::Failure| e.to_string();
+    let keys = prefs::keys(connection).map_err(sqlite)?;
+    let ui = documents::neue_ui_text(&prefs::neue_ui(connection).map_err(sqlite)?.value).map_err(written)?;
+    let ui_empty = documents::neue_ui_text(&documents::default_preferences()).map_err(written)?;
+    let webs = documents::webs_text(&prefs::webs(connection).map_err(sqlite)?.value).map_err(written)?;
+    let webs_empty = documents::webs_text(&documents::webs(None).value).map_err(written)?;
+    let prep = documents::prep_text(&prefs::prep(connection).map_err(sqlite)?.value).map_err(written)?;
+    let prep_empty = documents::prep_text(&documents::prep(None).value).map_err(written)?;
+    let pool = match prefs::pool_record(connection).map_err(sqlite)? {
+        Some(record) => changed(&documents::pool_record_text(&record).map_err(written)?, "{}")?,
+        None => Value::Null,
+    };
+    let classic = prefs::classic_ui(connection).map_err(sqlite)?.value;
+    let typed = [documents::NEUE_UI, documents::WEBS, documents::PREP, documents::POOL, documents::CLASSIC_UI];
+    let mut raw = serde_json::Map::new();
+    for key in keys.iter().filter(|k| !typed.contains(&k.as_str())) {
+        raw.insert(key.clone(), Value::from(prefs::get(connection, key).map_err(sqlite)?));
+    }
+    Ok(json!({
+        "keys": keys,
+        "typed": {
+            documents::NEUE_UI: changed(&ui, &ui_empty)?,
+            documents::WEBS: changed(&webs, &webs_empty)?,
+            documents::PREP: changed(&prep, &prep_empty)?,
+            documents::POOL: pool,
+            documents::CLASSIC_UI: { "format": classic.format.serial_name(), "searchEffects": classic.search_effects },
+        },
+        "raw": raw,
+    }))
 }
 
 /// What the preview finds in a database: its version, the pool and the library.
@@ -260,6 +363,7 @@ fn read(connection: &mut Connection) -> Result<Value, String> {
         "count": count,
         "saved": saved,
         "decks": library,
+        "prefs": read_prefs(connection)?,
     }))
 }
 
@@ -267,7 +371,7 @@ fn same(expect: &Value, read: &Value, file: &Path) -> Result<(), String> {
     if expect == read {
         return Ok(());
     }
-    let keys = ["userVersion", "cards", "count", "saved", "decks"];
+    let keys = ["userVersion", "cards", "count", "saved", "decks", "prefs"];
     let differ: Vec<&str> = keys.iter().copied().filter(|key| expect[key] != read[key]).collect();
     Err(format!(
         "{} does not read as the fixture says ({}):\n  expected {}\n  found    {}",

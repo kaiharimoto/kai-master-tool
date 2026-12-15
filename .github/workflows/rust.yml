@@ -190,6 +190,12 @@ jobs:
       - name: Parity with Kotlin at this commit
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
 
+      # The stored documents' types are what Kotlin's serializers declare: generated from the committed fixture, and
+      # the committed file is what it makes (fixtures/parity/stored-schema.json, docs/rust/R2.md).
+      - name: The stored documents' types are Kotlin's
+        if: matrix.name == 'linux'
+        run: cargo xtask stored --check
+
       # The same lanes in the release profile, optimised and with its overflow checks (rust/Cargo.toml): what ships is
       # held, not only the debug build. Once is enough: the optimiser is the same on every system.
       - name: Parity in the release profile

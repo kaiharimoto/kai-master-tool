@@ -120,6 +120,18 @@ pub fn decode<T: Typed>(text: &str, config: &Config) -> Result<T, Failure> {
     T::read(&element, config)
 }
 
+/// A stored class's default that is no plain literal (a nested class, or a list or a map with something in it): its
+/// text as Kotlin encodes it, which `cargo xtask stored` copies from the `stored-schema` lane, read as the app reads.
+///
+/// # Panics
+///
+/// The text does not read as `T`: the generator wrote it wrong, which the `stored-docs` lane finds on its first case.
+#[must_use]
+pub fn constant<T: Typed>(text: &str) -> T {
+    decode(text, &Config::DEFAULT)
+        .unwrap_or_else(|failure| panic!("a generated default does not read ({failure}): {text}"))
+}
+
 /// Writes a document, compact or pretty as `config` says.
 ///
 /// # Errors

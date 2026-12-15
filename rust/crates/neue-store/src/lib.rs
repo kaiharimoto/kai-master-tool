@@ -17,6 +17,7 @@ use rusqlite::{Connection, OpenFlags};
 
 pub mod cards;
 pub mod decks;
+pub mod prefs;
 pub mod schema;
 
 /// The database's name inside the preview's data folder.
