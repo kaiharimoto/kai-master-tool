@@ -21,6 +21,8 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::search::card_filter::CardFilter;
 use neue_core::search::card_index::CardIndex;
 use neue_core::search::search_query::SearchScope;
+use neue_core::stored::documents;
+use neue_core::stored::generated::NeuePreferences;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::tokens::tokens;
@@ -29,10 +31,9 @@ use skia_safe::textlayout::TextAlign;
 use crate::faces::{self, Faces, Shown};
 
 /// How the groups stand when they are out (`GroupArrangement`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arrangement {
     /// The deck's own order, in pieces.
-    #[default]
     AsIs,
     /// Bands of group blocks.
     Fitted,
@@ -82,21 +83,34 @@ pub struct Preferences {
     pub pool_columns: i32,
 }
 
-impl Default for Preferences {
-    fn default() -> Self {
+impl Preferences {
+    /// What the page reads of the stored settings (`neue.ui`, the ported `NeuePreferences`), and of the classic row
+    /// whether search reads the cards' text.
+    pub fn of(stored: &NeuePreferences, search_effects: bool) -> Self {
         Preferences {
-            extra_visible: true,
-            side_visible: true,
-            auto_save: true,
-            search_effects: true,
-            pool_to_side: false,
-            foil: true,
-            pool_visible: true,
-            inspector_visible: true,
-            arrangement: Arrangement::AsIs,
-            deck_zoom: 1.0,
-            pool_columns: 0,
+            extra_visible: stored.extra_visible,
+            side_visible: stored.side_visible,
+            auto_save: stored.auto_save_on,
+            search_effects,
+            pool_to_side: stored.pool_to_side,
+            foil: stored.foil != "off",
+            pool_visible: stored.pool_visible,
+            inspector_visible: stored.inspector_visible,
+            arrangement: match stored.group_arrangement.as_str() {
+                "AS_IS" => Arrangement::AsIs,
+                "SEPARATE" => Arrangement::Separate,
+                _ => Arrangement::Fitted,
+            },
+            deck_zoom: stored.deck_zoom,
+            pool_columns: stored.pool_columns,
         }
+    }
+}
+
+impl Default for Preferences {
+    /// Kotlin's defaults: `NeuePreferences.DEFAULT`, and search reading the cards' text (`UiPreferences`).
+    fn default() -> Self {
+        Preferences::of(&documents::default_preferences(), true)
     }
 }
 
@@ -757,6 +771,15 @@ mod tests {
         assert!((main.card_width - 112.0).abs() < 1e-3, "{main:?}");
         assert_eq!(frame.round_trip(main.grid_height), 653);
         assert_eq!(frame.round_trip(frame.fit.fit.sections[1].grid_height), 109);
+    }
+
+    #[test]
+    fn the_preferences_are_kotlin_s_defaults() {
+        let prefs = Preferences::default();
+        assert_eq!(prefs.arrangement, Arrangement::Fitted);
+        assert!(prefs.extra_visible && prefs.side_visible && prefs.auto_save && prefs.foil && prefs.search_effects);
+        assert!(prefs.pool_visible && prefs.inspector_visible && !prefs.pool_to_side);
+        assert_eq!((prefs.deck_zoom, prefs.pool_columns), (1.0, 0));
     }
 
     #[test]

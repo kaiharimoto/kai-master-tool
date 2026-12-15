@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::model::deck::Deck;
-use neue_pages::builder::BuilderState;
+use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
 use neue_pages::scene;
 use neue_profile::DataRoot;
@@ -42,12 +42,14 @@ fn from_scene(folder: &Path) -> Result<(BuilderState, Faces), String> {
     })
 }
 
-/// The preview's own pool and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
+/// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
 fn from_own() -> Result<(BuilderState, Faces), String> {
     let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?;
     let connection = neue_store::open(&root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
+    let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
+    let classic = neue_store::prefs::classic_ui(&connection).map_err(|why| why.to_string())?.value;
     let (deck, name, groups) = match decks.into_iter().next() {
         Some(stored) => {
             let groups = deck_groups_codec::read(stored.extended.as_ref());
@@ -55,7 +57,9 @@ fn from_own() -> Result<(BuilderState, Faces), String> {
         }
         None => (Deck::default(), String::new(), StoredGroups::default()),
     };
-    Ok((BuilderState::new(cards, deck, &name, groups, &today()), Faces::new()))
+    let mut state = BuilderState::new(cards, deck, &name, groups, &today());
+    state.prefs = Preferences::of(&stored, classic.search_effects);
+    Ok((state, Faces::new()))
 }
 
 /// Today by the system's clock, `yyyy-MM-dd`, in UTC: what the deck's legality is read on.
