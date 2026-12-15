@@ -511,6 +511,25 @@ const LINKS: usize = 40;
 ///
 /// A link whose target is missing is there, and is not a name that does not exist yet: a file made through it is
 /// made at its target. So it is read as its target, and that is resolved in turn.
+/// Whether `folder` is one of the Kotlin app's own data folders on this machine, lies inside one, or holds one: by
+/// every home the JVM may take and every spelling of the app's name, and on Unix by identity too, so a second path to
+/// the same folder is known. The copy check (`neue_store::check`) reads a copy of kai's data and refuses the folder the
+/// app itself writes.
+///
+/// # Errors
+///
+/// The environment or the folder cannot be read as the wall reads them.
+pub fn is_kotlins_folder(folder: &Path) -> Result<bool, Refusal> {
+    let env = Env::of_process()?;
+    let real = resolved(env.os, folder)?;
+    let roots = production_roots(&env)?;
+    if roots.iter().any(|root| real.is_within(root) || root.is_within(&real)) {
+        return Ok(true);
+    }
+    let mine = identity(folder);
+    Ok(mine.is_some() && roots.iter().any(|root| identity(Path::new(&root.text())) == mine))
+}
+
 fn resolved(os: Os, path: &Path) -> Result<Lexical, Refusal> {
     let mut existing = path.to_path_buf();
     let mut rest = Vec::new();
@@ -750,6 +769,27 @@ pub struct DataRoot {
     identified: Vec<Known>,
 }
 
+/// A data folder of its own in the temporary folder ([`DataRoot::scratch`]), removed when dropped.
+#[derive(Debug)]
+pub struct Scratch {
+    root: DataRoot,
+    dir: PathBuf,
+}
+
+impl Scratch {
+    /// The folder, through the wall's doors.
+    #[must_use]
+    pub fn root(&self) -> &DataRoot {
+        &self.root
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
 impl DataRoot {
     /// The preview's data folder for this process's environment: decided, checked by every rule of this crate, made
     /// and marked.
@@ -767,8 +807,46 @@ impl DataRoot {
         Self::open_in(&env)
     }
 
+    /// A new, empty data folder of the preview's own inside this system's temporary folder, checked by every rule
+    /// of this crate, for work that must touch nothing of the preview's own data: the copy check restores each
+    /// backup into one. It is removed, with everything in it, when the [`Scratch`] is dropped.
+    ///
+    /// # Errors
+    ///
+    /// The temporary folder cannot be used, or the wall refuses the folder.
+    pub fn scratch() -> Result<Scratch, Refusal> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let base = std::env::temp_dir();
+        let dir = loop {
+            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let candidate = base.join(format!("neue-rs-scratch-{}-{n}", std::process::id()));
+            match fs::create_dir(&candidate) {
+                Ok(()) => break candidate,
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(io(&candidate, &error)),
+            }
+        };
+        let opened = dir
+            .to_str()
+            .ok_or_else(|| Refusal::Unknown { what: "the temporary folder is not text".to_string() })
+            .and_then(|text| {
+                let env = Env { chosen: Var::Text(text.to_string()), ..Env::of_process()? };
+                if !Self::scratch_folder(env.os, &resolved(env.os, &dir)?)? {
+                    return Err(Refusal::Outside { path: text.to_string() });
+                }
+                Self::open_in(&env)
+            });
+        match opened {
+            Ok(root) => Ok(Scratch { root, dir }),
+            Err(refusal) => {
+                let _ = fs::remove_dir_all(&dir);
+                Err(refusal)
+            }
+        }
+    }
+
     /// Whether `real` is inside this system's temporary folder, by its real name.
-    fn scratch(os: Os, real: &Lexical) -> Result<bool, Refusal> {
+    fn scratch_folder(os: Os, real: &Lexical) -> Result<bool, Refusal> {
         let temp = resolved(os, &std::env::temp_dir())?;
         Ok(real.is_within_exact(&temp) && real != &temp)
     }
@@ -789,7 +867,7 @@ impl DataRoot {
         let real = resolved(env.os, &path)?;
         allowed(&real, &roots)?;
         above(&real)?;
-        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch(env.os, &real)? {
+        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch_folder(env.os, &real)? {
             return Err(Refusal::Outside { path: real.text() });
         }
         let real_path = PathBuf::from(real.text());
@@ -950,6 +1028,45 @@ impl DataRoot {
                     .map_err(|_| Refusal::Unknown { what: "a name that is not text".to_string() })
             })
             .collect()
+    }
+
+    /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in
+    /// order: a name beginning with `.`, a file ending `.tmp` and a file half written by [`DataRoot::write`] are left
+    /// out, as a backup leaves them, and a link is never followed. Nothing when the folder is not there.
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
+    pub fn files(&self, relative: &str) -> Result<Vec<String>, Refusal> {
+        let mut out = Vec::new();
+        let mut folders = vec![relative.to_string()];
+        while let Some(folder) = folders.pop() {
+            let path = self.inside(&folder)?;
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.is_dir() => {}
+                Ok(_) => continue,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(io(&path, &error)),
+            }
+            for name in self.list(&folder)? {
+                if name.starts_with('.') || name.contains(".writing-") {
+                    continue;
+                }
+                // Looked at as it stands in its folder, before the wall resolves it: a link is passed by, wherever
+                // it points.
+                let seen = path.join(&name);
+                let meta = fs::symlink_metadata(&seen).map_err(|error| io(&seen, &error))?;
+                if meta.file_type().is_symlink() {
+                    continue;
+                }
+                let child = format!("{folder}/{name}");
+                self.inside(&child)?;
+                if meta.is_dir() {
+                    folders.push(child);
+                } else if meta.is_file() && !name.ends_with(".tmp") {
+                    out.push(child);
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
     }
 
     /// Removes a file inside the folder.

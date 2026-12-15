@@ -65,6 +65,9 @@ const SCHEMA: &str = "crates/neue-store/src/schema.rs";
 const GENERATED: &str = "crates/neue-core/src/stored/generated.rs";
 const SANITISE: &str = "crates/neue-core/src/stored/sanitise.rs";
 const DOCUMENTS: &str = "crates/neue-core/src/stored/documents.rs";
+const PATHS: &str = "crates/neue-core/src/backup/paths.rs";
+const BACKUP: &str = "crates/neue-core/src/backup/mod.rs";
+const STORE_BACKUP: &str = "crates/neue-store/src/backup.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
@@ -2317,6 +2320,104 @@ pub const MUTANTS: &[Mutant] = &[
         from: r#""phoneOverview" => pub phone_overview: bool = phone_card_size == "STANDARD","#,
         to: r#""phoneOverview" => pub phone_overview: bool = true,"#,
         what: "the phone's overview on whatever the card size",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "    \"lab\",\n",
+        to: "",
+        what: "a device's own folder taken from a backup",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "        || rel.starts_with(\"crews/\")\n",
+        to: "",
+        what: "a crew's log, this device's alone, taken from outside",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "(parts[2] == \"items.json\" || parts[2] == \"archive.json\")",
+        to: "parts[2] == \"items.json\"",
+        what: "a brain's archive kept off the other devices",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "s.is_empty() || s == \".\" || s == \"..\" || s.starts_with('.')",
+        to: "s.is_empty() || s == \".\" || s == \"..\"",
+        what: "a hidden name written from a backup",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "!(parts.len() >= 2 && parts[1] == \"takes\")",
+        to: "!(parts.len() > 2 && parts[1] == \"takes\")",
+        what: "a take's folder named alone taken as no take",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "let well_formed = (1..=10).contains(&bytes.len())",
+        to: "let well_formed = (1..=9).contains(&bytes.len())",
+        what: "a ten-digit passcode's script left behind",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: PATHS,
+        from: "if name.starts_with(\"deckversions/\") && is_safe {",
+        to: "if name.starts_with(\"deckversions/\") && is_safe && name.ends_with(\".json\") {",
+        what: "a version's other files skipped where Kotlin puts them back",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: BACKUP,
+        from: "        if !(c == ' ' && closed.ends_with(' ')) {",
+        to: "        if !(c == ' ' && closed.is_empty()) {",
+        what: "a reason's spaces left in the name",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: BACKUP,
+        from: "    sorted.sort_by(|a, b| kotlin::compare(a, b));\n",
+        to: "",
+        what: "the oldest let go by the order found, not by name",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: BACKUP,
+        from: "Some(_) if last_at.is_none_or(|at| now - at >= WEEK)",
+        to: "Some(_) if last_at.is_none_or(|at| now - at > WEEK)",
+        what: "a week to the millisecond not yet a week",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: BACKUP,
+        from: "ignore_unknown_keys: true, encode_defaults: true, explicit_nulls: false,",
+        to: "ignore_unknown_keys: true, encode_defaults: true, explicit_nulls: true,",
+        what: "a backup's nulls written",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: STORE_BACKUP,
+        from: "                    other.entries.retain(|e| !owned.contains(&e.deck_id));\n",
+        to: "",
+        what: "a deck left in two webs",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: BAN_STORE,
+        from: "    coerce_input_values: true,\n    ..crate::kotlinx::Config::DEFAULT\n};",
+        to: "    coerce_input_values: false,\n    ..crate::kotlinx::Config::DEFAULT\n};",
+        what: "the banlist cache refused for a null where a default stands",
+    },
+    Mutant {
+        lane: "stored-docs",
+        file: REGIONS,
+        from: "Some(RegionDoc { version: stored.version,",
+        to: "Some(RegionDoc { version: 1,",
+        what: "a later version of the regions' file written down as the first",
     },
     Mutant {
         lane: "stored-docs",

@@ -24,6 +24,7 @@
 #![deny(clippy::as_conversions)]
 
 pub mod ai;
+pub mod backup;
 pub mod cards;
 pub mod data;
 pub mod deck;

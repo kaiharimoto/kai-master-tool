@@ -1,0 +1,57 @@
+{
+  "about": "What restoring kotlin-2026-12-15.nmtbackup puts back (docs/rust/R2.md). The backup was made by the Kotlin app's own BackupCenter (BackupRoundTripTest.aBackupForTheRustPreview, run alone on an empty test home) at commit c92eb69e, with the backup code every release since neue-v1.2.17 ships; every deck, setting and file in it is made up.",
+  "manifest": {
+    "format": 1,
+    "version": "0.0.0-dev",
+    "reason": "By hand",
+    "decks": 2,
+    "files": 5
+  },
+  "decks": [
+    {
+      "id": "rs-d1",
+      "name": "Made-up One",
+      "main": [
+        900000001,
+        900000001,
+        900000002
+      ],
+      "extra": [
+        900000003
+      ],
+      "side": [],
+      "notes": "made-up notes",
+      "extended": {
+        "groups": {
+          "made-up": 1
+        },
+        "aFutureKey": "kept as written"
+      }
+    },
+    {
+      "id": "rs-d2",
+      "name": "Made-up Two \u00e9",
+      "main": [
+        900000004
+      ],
+      "extra": [],
+      "side": [
+        900000005
+      ],
+      "notes": "",
+      "extended": null
+    }
+  ],
+  "settings": {
+    "foil": "made-up",
+    "scale": "1.25",
+    "aiName": "Made-up Ai"
+  },
+  "files": {
+    "ai/decks/rs-d1.md": "- made-up note\n",
+    "duel/replays/rs-r1.json": "{\"made\":\"up\"}",
+    "shootout/rs-d1/alone.json": "{\"trials\":[]}",
+    "deckversions/rs-d1/p1.json": "{\"deckId\":\"rs-d1\"}",
+    "effects/900000001.js": "// made-up\n"
+  }
+}

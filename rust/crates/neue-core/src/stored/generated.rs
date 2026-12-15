@@ -4,7 +4,7 @@
 
 #![allow(clippy::unreadable_literal, clippy::struct_excessive_bools, clippy::doc_markdown)]
 
-use crate::kotlinx::{self, Map};
+use crate::kotlinx::{self, Map, Set};
 use crate::{kotlinx_class, kotlinx_enum};
 
 kotlinx_enum! {
@@ -1192,6 +1192,63 @@ kotlinx_class! {
 }
 
 kotlinx_class! {
+    /// `com.kaiharimoto.mastertool.core.cards.BanlistDoc`.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BanlistDoc {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `region`.
+        "region" => pub region: crate::model::card::Format = crate::model::card::Format::Tcg,
+        /// `lists`.
+        "lists" => pub lists: Vec<LimitationList> = Vec::new(),
+        /// `unreadable`.
+        "unreadable" => pub unreadable: Map<String, String> = Map(Vec::new()),
+        /// `fetched`.
+        "fetched" => pub fetched: Map<String, i64> = Map(Vec::new()),
+        /// `checked`.
+        "checked" => pub checked: i64 = 0,
+    }
+}
+
+kotlinx_class! {
+    /// `com.kaiharimoto.mastertool.core.cards.LimitationList`.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct LimitationList {
+        /// `region`.
+        "region" => pub region: crate::model::card::Format,
+        /// `title`.
+        "title" => pub title: String,
+        /// `start`.
+        "start" => pub start: String,
+        /// `end`.
+        "end" => pub end: Option<String> = None,
+        /// `statuses`.
+        "statuses" => pub statuses: Map<String, crate::model::card::BanStatus> = Map(Vec::new()),
+        /// `prev`.
+        "prev" => pub prev: Option<String> = None,
+        /// `next`.
+        "next" => pub next: Option<String> = None,
+        /// `inferred`.
+        "inferred" => pub inferred: Set<String> = Set(Vec::new()),
+    }
+}
+
+kotlinx_class! {
+    /// `com.kaiharimoto.mastertool.core.cards.RegionDoc`.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct RegionDoc {
+        /// `version`.
+        "version" => pub version: i32 = 1,
+        /// `checked`.
+        "checked" => pub checked: i64 = 0,
+        /// `tcg`.
+        "tcg" => pub tcg: Vec<String> = Vec::new(),
+        /// `ocg`.
+        "ocg" => pub ocg: Vec<String> = Vec::new(),
+    }
+}
+
+kotlinx_class! {
     /// `com.kaiharimoto.mastertool.core.data.PoolRecord`.
     #[derive(Debug, Clone, PartialEq)]
     pub struct PoolRecord {
@@ -1255,6 +1312,9 @@ pub fn defaults_of(serial: &str, minimal: &str) -> Option<Result<String, kotlinx
         "com.kaiharimoto.mastertool.core.tune.CardTune" => kotlinx::decode::<CardTune>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
         "com.kaiharimoto.mastertool.core.tune.FocusTune" => kotlinx::decode::<FocusTune>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
         "com.kaiharimoto.mastertool.core.tune.RoomTune" => kotlinx::decode::<RoomTune>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
+        "com.kaiharimoto.mastertool.core.cards.BanlistDoc" => kotlinx::decode::<BanlistDoc>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
+        "com.kaiharimoto.mastertool.core.cards.LimitationList" => kotlinx::decode::<LimitationList>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
+        "com.kaiharimoto.mastertool.core.cards.RegionDoc" => kotlinx::decode::<RegionDoc>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
         "com.kaiharimoto.mastertool.core.data.PoolRecord" => kotlinx::decode::<PoolRecord>(minimal, &config).and_then(|v| kotlinx::encode(&v, &config)),
         _ => return None,
     })

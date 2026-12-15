@@ -1,8 +1,8 @@
 //! `core/cards/BanlistStore.kt`: what a refresh of the lists asks Yugipedia for, what it reads back and what it keeps.
 //!
-//! The lists are kept in `<data>/banlists/<tcg|ocg>.json`, a cache this device alone holds. The document's file, read
-//! and written as kotlinx does with every stored shape, is R2's; here are the document, the refresh's arithmetic
-//! ([`stale`], [`pages`], [`merge`]) and Yugipedia's addresses and answers.
+//! The lists are kept in `<data>/banlists/<tcg|ocg>.json`, a cache this device alone holds, read and written as
+//! `BanlistCodec` does ([`decode`], [`encode`], through the stored documents' generated shapes); here too are the
+//! refresh's arithmetic ([`stale`], [`pages`], [`merge`]) and Yugipedia's addresses and answers.
 
 use std::cmp::Ordering;
 
@@ -46,6 +46,73 @@ impl Default for BanlistDoc {
             checked: 0,
         }
     }
+}
+
+/// `BanlistCodec`'s settings: unknown keys ignored, a value it cannot use taken as its default, every default written.
+const CODEC: crate::kotlinx::Config = crate::kotlinx::Config {
+    ignore_unknown_keys: true,
+    encode_defaults: true,
+    coerce_input_values: true,
+    ..crate::kotlinx::Config::DEFAULT
+};
+
+/// `BanlistCodec.decode`: the document in a cache file, or none for anything that is not one (the caller fetches
+/// again).
+#[must_use]
+pub fn decode(text: &str) -> Option<BanlistDoc> {
+    use crate::stored::generated;
+    let stored: generated::BanlistDoc = crate::kotlinx::decode(text, &CODEC).ok()?;
+    let lists = stored
+        .lists
+        .into_iter()
+        .map(|l| {
+            let mut list = LimitationList::new(l.region, &l.title, &l.start, l.end.as_deref(), l.statuses.0);
+            list.prev = l.prev;
+            list.next = l.next;
+            list.inferred = l.inferred.0;
+            list
+        })
+        .collect();
+    Some(BanlistDoc {
+        version: stored.version,
+        region: stored.region,
+        lists,
+        unreadable: stored.unreadable.0,
+        fetched: stored.fetched.0,
+        checked: stored.checked,
+    })
+}
+
+/// `BanlistCodec.encode`.
+///
+/// # Errors
+///
+/// None in practice: the document holds no float.
+pub fn encode(doc: &BanlistDoc) -> Result<String, crate::kotlinx::Failure> {
+    use crate::kotlinx::{Map, Set};
+    use crate::stored::generated;
+    let stored = generated::BanlistDoc {
+        version: doc.version,
+        region: doc.region,
+        lists: doc
+            .lists
+            .iter()
+            .map(|l| generated::LimitationList {
+                region: l.region,
+                title: l.title.clone(),
+                start: l.start.clone(),
+                end: l.end.clone(),
+                statuses: Map(l.statuses().to_vec()),
+                prev: l.prev.clone(),
+                next: l.next.clone(),
+                inferred: Set(l.inferred.clone()),
+            })
+            .collect(),
+        unreadable: Map(doc.unreadable.clone()),
+        fetched: Map(doc.fetched.clone()),
+        checked: doc.checked,
+    };
+    crate::kotlinx::encode(&stored, &CODEC)
 }
 
 /// `BanlistCodec.file`: the document's name under `<data>/banlists/`.

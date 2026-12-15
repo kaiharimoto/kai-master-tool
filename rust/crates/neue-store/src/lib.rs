@@ -15,7 +15,9 @@ use neue_profile::{DataRoot, Refusal};
 use rusqlite::backup::Backup;
 use rusqlite::{Connection, OpenFlags};
 
+pub mod backup;
 pub mod cards;
+pub mod check;
 pub mod decks;
 pub mod prefs;
 pub mod schema;

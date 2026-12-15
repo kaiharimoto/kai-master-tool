@@ -1395,6 +1395,7 @@ pub fn banlist_plan(input: &Value) -> Value {
         }
         "regionDoc" => {
             let doc = RegionDoc {
+                version: 1,
                 checked: field(input, "checked").as_i64().expect("checked"),
                 tcg: owned_texts(input, "tcg"),
                 ocg: owned_texts(input, "ocg"),

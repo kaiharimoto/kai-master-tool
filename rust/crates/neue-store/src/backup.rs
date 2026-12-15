@@ -1,0 +1,489 @@
+//! A `.nmtbackup` read, restored and written as the Kotlin app does it (`BackupCenter`, `docs/formats/NMTBACKUP.md`).
+//!
+//! A restore puts each entry back by its name ([`paths::route`]): a deck through the library, a file at its place in the
+//! data folder through the wall's doors, and the four settings documents decoded and saved, Neue's keeping this
+//! device's own parts. Two differences from Kotlin, both on the side of keeping what is there: a settings document is
+//! not saved over one the preview cannot read whole ([`prefs::SaveError`]), and a Heavy Swarm campaign's record is
+//! left out until R6 ports how a restored campaign is paused, so a restore never puts back a campaign that could run.
+
+use std::io::{Cursor, Read as _, Write as _};
+
+use neue_core::backup::{self, BackupDeck, BackupManifest, paths};
+use neue_core::kotlinx::{self, Failure};
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
+use neue_core::stored::documents;
+use neue_core::stored::generated::{AiPrefs, NeuePreferences, UiPreferences, WebLibrary};
+use neue_profile::{DataRoot, Refusal};
+use rusqlite::Connection;
+
+use crate::{decks, prefs};
+
+/// A backup read whole: its manifest and its entries, each once, in the order first met.
+#[derive(Debug, Clone)]
+pub struct Backup {
+    /// The manifest.
+    pub manifest: BackupManifest,
+    entries: Vec<(String, Vec<u8>)>,
+}
+
+impl Backup {
+    /// Every entry, by name, in the order first met.
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &[u8])> {
+        self.entries.iter().map(|(name, data)| (name.as_str(), data.as_slice()))
+    }
+
+    /// An entry's bytes.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&[u8]> {
+        self.entries.iter().find(|(n, _)| n == name).map(|(_, data)| data.as_slice())
+    }
+}
+
+/// Why a file is not a backup the preview can read.
+#[derive(Debug)]
+pub enum ReadError {
+    /// Not a zip, or a zip that does not read.
+    Zip(String),
+    /// A zip with no manifest that reads: "That file is not a Neue Master Tool backup".
+    NotABackup,
+}
+
+/// `BackupCenter.unzip` and its manifest: a key given twice keeps its first place and its last bytes.
+///
+/// # Errors
+///
+/// Not a zip, an entry that does not read, or no manifest that reads.
+pub fn read(bytes: &[u8]) -> Result<Backup, ReadError> {
+    let zip_error = |e: zip::result::ZipError| ReadError::Zip(e.to_string());
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(zip_error)?;
+    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(zip_error)?;
+        if file.is_dir() {
+            continue;
+        }
+        let name = file.name().to_string();
+        let mut data = Vec::new();
+        file.read_to_end(&mut data).map_err(|e| ReadError::Zip(e.to_string()))?;
+        match entries.iter_mut().find(|(n, _)| *n == name) {
+            Some(entry) => entry.1 = data,
+            None => entries.push((name, data)),
+        }
+    }
+    let manifest = entries
+        .iter()
+        .find(|(n, _)| n == backup::MANIFEST)
+        .and_then(|(_, data)| std::str::from_utf8(data).ok())
+        .and_then(backup::manifest)
+        .ok_or(ReadError::NotABackup)?;
+    Ok(Backup { manifest, entries })
+}
+
+/// What a restore put back, and what it left, by name.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Restored {
+    /// Decks put back through the library.
+    pub decks: usize,
+    /// Files put back in the data folder.
+    pub files: usize,
+    /// The settings documents saved, by entry.
+    pub settings: Vec<String>,
+    /// What was left, each with why.
+    pub left: Vec<(String, String)>,
+}
+
+/// Why a restore stopped.
+#[derive(Debug)]
+pub enum RestoreError {
+    /// SQLite failed.
+    Sqlite(rusqlite::Error),
+    /// The wall refused a file.
+    Wall(Refusal),
+}
+
+impl From<rusqlite::Error> for RestoreError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sqlite(error)
+    }
+}
+
+/// Neue's settings from a backup, with this device's own parts kept: sync, the steps seen, the window, the operator,
+/// Ai World's Python, the Lounge, Mapper training, recording, and Heavy Swarm's three switches
+/// (`BackupCenter.restore`'s `copy`, pinned by `tests/backup_pins.rs`).
+#[must_use]
+pub fn kept_on_this_device(restored: NeuePreferences, here: &NeuePreferences) -> NeuePreferences {
+    let ai = AiPrefs {
+        heavy_swarm: here.ai.heavy_swarm,
+        swarm_keep_awake: here.ai.swarm_keep_awake,
+        swarm_login_start: here.ai.swarm_login_start,
+        ..restored.ai
+    };
+    NeuePreferences {
+        sync: here.sync.clone(),
+        start: here.start.clone(),
+        window: here.window.clone(),
+        operator: here.operator.clone(),
+        world: here.world.clone(),
+        lounge: here.lounge.clone(),
+        mapper_train: here.mapper_train.clone(),
+        record: here.record.clone(),
+        ai,
+        ..restored
+    }
+}
+
+/// `Webs.restore`: each web of the backup in place of the one with its id, else last, its decks leaving any other web.
+#[must_use]
+pub fn webs_restored(mut library: WebLibrary, from: WebLibrary) -> WebLibrary {
+    for web in from.webs {
+        let owned: Vec<String> = web.entries.iter().map(|e| e.deck_id.clone()).collect();
+        let had = library.webs.iter().any(|w| w.id == web.id);
+        let mut next: Vec<_> = library
+            .webs
+            .into_iter()
+            .map(|mut other| {
+                if other.id == web.id {
+                    web.clone()
+                } else {
+                    other.entries.retain(|e| !owned.contains(&e.deck_id));
+                    other
+                }
+            })
+            .collect();
+        if !had {
+            next.push(web);
+        }
+        library = WebLibrary { webs: next };
+    }
+    library
+}
+
+fn text(data: &[u8]) -> Option<&str> {
+    std::str::from_utf8(data).ok()
+}
+
+/// A file put back at its place: its folder made, the wall's checks on every name.
+fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
+    if let Some((folder, _)) = name.rsplit_once('/') {
+        root.create_dir(folder)?;
+    }
+    root.write(name, data)
+}
+
+/// `BackupCenter.restore`, after the "Before restoring" backup the caller makes with [`write`]: every entry put back
+/// by its name at `now`, nothing made since deleted.
+///
+/// # Errors
+///
+/// SQLite fails, or the wall refuses a file (which [`paths::safe`] passed).
+pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Result<Restored, RestoreError> {
+    let mut done = Restored::default();
+    for (name, data) in backup.entries() {
+        match paths::route(name) {
+            paths::Route::Deck => match text(data).and_then(backup::deck) {
+                Some(deck) => {
+                    save_deck(connection, &deck, now)?;
+                    done.decks += 1;
+                }
+                None => done.left.push((name.to_string(), "not a deck".to_string())),
+            },
+            paths::Route::Ai | paths::Route::File => {
+                put(root, name, data).map_err(RestoreError::Wall)?;
+                done.files += 1;
+            }
+            paths::Route::AiCampaign => done.left.push((
+                name.to_string(),
+                "a Heavy Swarm campaign's record, put back once R6 pauses a restored campaign".to_string(),
+            )),
+            paths::Route::None => {}
+        }
+    }
+    restore_settings(connection, backup, &mut done)?;
+    Ok(done)
+}
+
+fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<(), RestoreError> {
+    let ids = |v: &[i32]| v.iter().copied().map(CardId).collect::<Vec<_>>();
+    let cards = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side: ids(&deck.side) };
+    match decks::save(connection, &deck.id, &deck.name, &cards, deck.extended.as_ref(), &deck.notes, now) {
+        Ok(_) | Err(decks::SaveError::Payload(_)) => Ok(()),
+        Err(decks::SaveError::Sqlite(e)) => Err(RestoreError::Sqlite(e)),
+    }
+}
+
+/// The four settings documents, each decoded and saved; one that does not decode, or whose place here does not read
+/// whole, is left and said.
+fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Restored) -> Result<(), RestoreError> {
+    let mut outcome = |entry: &str, saved: Result<(), prefs::SaveError>| -> Result<(), RestoreError> {
+        match saved {
+            Ok(()) => done.settings.push(entry.to_string()),
+            Err(prefs::SaveError::Sqlite(e)) => return Err(RestoreError::Sqlite(e)),
+            Err(why) => done.left.push((entry.to_string(), format!("not saved over the settings here: {why:?}"))),
+        }
+        Ok(())
+    };
+    let decoded = |entry: &str| backup.get(entry).and_then(text);
+    if let Some(restored) =
+        decoded(backup::NEUE_UI).and_then(|t| kotlinx::decode::<NeuePreferences>(t, &backup::CONFIG).ok())
+    {
+        let here = prefs::neue_ui(connection)?.value;
+        outcome(backup::NEUE_UI, prefs::save_neue_ui(connection, &kept_on_this_device(restored, &here)))?;
+    }
+    if let Some(stored) = decoded(backup::CLASSIC_UI)
+        && kotlinx::decode::<UiPreferences>(stored, &backup::CONFIG).is_ok()
+    {
+        outcome(backup::CLASSIC_UI, prefs::replace_classic_ui(connection, stored))?;
+    }
+    if let Some(from) = decoded(backup::WEBS).and_then(|t| kotlinx::decode::<WebLibrary>(t, &backup::CONFIG).ok()) {
+        let here = prefs::webs(connection)?.value;
+        outcome(backup::WEBS, prefs::save_webs(connection, &webs_restored(here, from)))?;
+    }
+    if let Some(stored) = decoded(backup::PREP) {
+        outcome(backup::PREP, prefs::save_prep(connection, &documents::prep(Some(stored)).value))?;
+    }
+    Ok(())
+}
+
+/// What a backup is made with that the database does not say.
+#[derive(Debug, Clone)]
+pub struct Made<'a> {
+    /// The app version writing it.
+    pub version: &'a str,
+    /// Why, in words: "By hand", "Before restoring".
+    pub reason: &'a str,
+    /// The device's name.
+    pub device: &'a str,
+    /// When, in milliseconds.
+    pub at: i64,
+}
+
+/// Why a backup was not written.
+#[derive(Debug)]
+pub enum WriteError {
+    /// SQLite failed.
+    Sqlite(rusqlite::Error),
+    /// The wall refused a file.
+    Wall(Refusal),
+    /// A document did not write.
+    Encoding(Failure),
+    /// The zip did not write.
+    Zip(String),
+}
+
+impl From<rusqlite::Error> for WriteError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sqlite(error)
+    }
+}
+
+impl From<Failure> for WriteError {
+    fn from(error: Failure) -> Self {
+        Self::Encoding(error)
+    }
+}
+
+/// The data folder's folders a backup carries, each with what of it travels (`BackupCenter.write`, pinned).
+#[allow(clippy::case_sensitive_file_extension_comparisons)]
+fn travels(folder: &str, rel: &str) -> bool {
+    match folder {
+        "ai" => !paths::ai_private(rel) || paths::swarm_backed_up(rel),
+        "present" => paths::take_syncs(rel),
+        "world" => paths::world_syncs(rel),
+        "deckversions" => rel.ends_with(".json"), // Case for case, as Kotlin's `endsWith`.
+        "effects" => paths::fx_syncs(rel),
+        _ => true,
+    }
+}
+
+/// The folders, in the order a backup writes them.
+const FOLDERS: &[&str] = &["ai", "custom-art", "present", "duel", "world", "shootout", "deckversions", "effects"];
+
+/// `BackupCenter.write`'s zip: every deck, the four settings documents, the folders that travel, and the manifest
+/// last.
+///
+/// # Errors
+///
+/// SQLite fails, the wall refuses a file, a document does not write, or the zip does not.
+pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Result<Vec<u8>, WriteError> {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let zipped = |e: zip::result::ZipError| WriteError::Zip(e.to_string());
+    let add = |zip: &mut zip::ZipWriter<Cursor<Vec<u8>>>, name: &str, data: &[u8]| -> Result<(), WriteError> {
+        zip.start_file(name, options).map_err(zipped)?;
+        zip.write_all(data).map_err(|e| WriteError::Zip(e.to_string()))
+    };
+    let mut deck_count: usize = 0;
+    for stored in decks::all(connection)? {
+        let e = &stored.entry;
+        let ids = |v: &[CardId]| v.iter().map(|id| id.0).collect::<Vec<_>>();
+        let deck = BackupDeck {
+            id: e.id.clone(),
+            name: e.name.clone(),
+            main: ids(&e.deck.main),
+            extra: ids(&e.deck.extra),
+            side: ids(&e.deck.side),
+            notes: e.notes.clone(),
+            extended: stored.extended.clone(),
+            created_at: e.created_at,
+            updated_at: e.updated_at,
+        };
+        add(&mut zip, &format!("decks/{}.json", e.id), backup::deck_text(&deck)?.as_bytes())?;
+        deck_count += 1;
+    }
+    let neue = prefs::neue_ui(connection)?.value;
+    add(&mut zip, backup::NEUE_UI, kotlinx::encode(&neue, &backup::CONFIG)?.as_bytes())?;
+    let classic = prefs::classic_ui(connection)?.value;
+    add(&mut zip, backup::CLASSIC_UI, kotlinx::encode(&classic, &backup::CONFIG)?.as_bytes())?;
+    let webs = prefs::webs(connection)?.value;
+    add(&mut zip, backup::WEBS, kotlinx::encode(&webs, &backup::CONFIG)?.as_bytes())?;
+    add(&mut zip, backup::PREP, documents::prep_text(&prefs::prep(connection)?.value)?.as_bytes())?;
+    let mut file_count: usize = 0;
+    for folder in FOLDERS {
+        for name in root.files(folder).map_err(WriteError::Wall)? {
+            let rel = name.strip_prefix(&format!("{folder}/")).unwrap_or(&name);
+            if travels(folder, rel) {
+                add(&mut zip, &name, &root.read(&name).map_err(WriteError::Wall)?)?;
+                file_count += 1;
+            }
+        }
+    }
+    let manifest = BackupManifest {
+        format: 1,
+        app: String::from("Neue Master Tool"),
+        version: made.version.to_string(),
+        at: made.at,
+        reason: made.reason.to_string(),
+        device: made.device.to_string(),
+        decks: i32::try_from(deck_count).unwrap_or(i32::MAX),
+        files: i32::try_from(file_count).unwrap_or(i32::MAX),
+    };
+    add(&mut zip, backup::MANIFEST, backup::manifest_text(&manifest)?.as_bytes())?;
+    Ok(zip.finish().map_err(zipped)?.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::json::{self, Element};
+
+    fn store(dir: &std::path::Path) -> (Connection, DataRoot) {
+        let root = DataRoot::open_at(&dir.join("data")).expect("a data folder");
+        let connection = crate::open(&root).expect("the database");
+        (connection, root)
+    }
+
+    fn made(reason: &str) -> Made<'_> {
+        Made { version: "0.0.1", reason, device: "made-up", at: 1000 }
+    }
+
+    /// A zip of `entries`, written as Java writes one: deflated, in order.
+    fn zipped(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            zip.start_file(*name, options).expect("an entry");
+            zip.write_all(data).expect("its bytes");
+        }
+        zip.finish().expect("a zip").into_inner()
+    }
+
+    #[test]
+    fn a_backup_written_restores_into_another_store_as_it_was() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (from, from_root) = store(&dir.path().join("a"));
+        let Element::Object(payload) = json::parse_strict(r#"{"groups":{"x":1},"later":[1]}"#).expect("JSON") else {
+            panic!("an object")
+        };
+        let deck = Deck { main: vec![CardId(1), CardId(1)], extra: vec![CardId(2)], side: vec![] };
+        decks::save(&from, "d1", "Made-up", &deck, Some(&payload), "notes", 50).expect("a deck");
+        let mut ui = prefs::neue_ui(&from).expect("read").value;
+        ui.scale = 1.25;
+        ui.foil = String::from("made-up");
+        prefs::save_neue_ui(&from, &ui).expect("settings");
+        from_root.create_dir("duel/replays").expect("a folder");
+        from_root.write("duel/replays/r1.json", b"{\"r\":1}").expect("a replay");
+        from_root.create_dir("ai").expect("a folder");
+        from_root.write("ai/MEMORY.md", b"- kept\n").expect("notes");
+        from_root.write("ai/credentials.json", b"key").expect("a key");
+        from_root.create_dir("deckversions/d1").expect("a folder");
+        from_root.write("deckversions/d1/p1.json", b"{}").expect("a version");
+        from_root.write("deckversions/d1/p1.txt", b"x").expect("not a version");
+
+        let bytes = write(&from, &from_root, &made("By hand")).expect("written");
+        let backup = read(&bytes).expect("read");
+        assert_eq!(backup.manifest.decks, 1);
+        assert_eq!(backup.manifest.files, 3, "the replay, the notes and the version");
+        assert_eq!(backup.entries().last().map(|(n, _)| n), Some("manifest.json"), "the manifest last");
+        assert!(backup.get("ai/credentials.json").is_none(), "never a key");
+        assert!(backup.get("deckversions/d1/p1.txt").is_none());
+
+        let (to, to_root) = store(&dir.path().join("b"));
+        let done = restore(&to, &to_root, &backup, 900).expect("restored");
+        assert_eq!((done.decks, done.files), (1, 3));
+        let back = decks::by_id(&to, "d1").expect("asked").expect("the deck");
+        assert_eq!(
+            (back.entry.name.as_str(), &back.entry.deck, back.entry.notes.as_str()),
+            ("Made-up", &deck, "notes")
+        );
+        assert_eq!(back.extended.as_ref(), Some(&payload), "its payload's unknown keys too");
+        assert_eq!((back.entry.created_at, back.entry.updated_at), (900, 900), "its times are not restored");
+        let settings = prefs::neue_ui(&to).expect("read").value;
+        assert_eq!((settings.scale, settings.foil.as_str()), (1.25, "made-up"));
+        assert_eq!(to_root.read("duel/replays/r1.json").expect("the replay"), b"{\"r\":1}");
+        assert_eq!(to_root.read("ai/MEMORY.md").expect("the notes"), b"- kept\n");
+    }
+
+    #[test]
+    fn this_devices_own_settings_stay_and_a_campaign_waits() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let mut here = prefs::neue_ui(&connection).expect("read").value;
+        here.operator.on = true;
+        here.ai.heavy_swarm = true;
+        here.sync.service = String::from("folder");
+        prefs::save_neue_ui(&connection, &here).expect("settings");
+        let backed = br#"{"theme":"INK","operator":{"on":false,"door":true},"ai":{"heavySwarm":false,"name":"Made-up"},"sync":{"service":"off"}}"#;
+        let manifest = br#"{"format":1,"version":"1.0.69"}"#;
+        let bytes = zipped(&[
+            ("prefs/neue.ui.json", backed),
+            ("ai/swarm/c1/campaign.json", b"{}"),
+            ("ai/swarm/c1/drafts/x.json", b"{}"),
+            ("secrets/key.bin", b"key"),
+            ("duel/../escape.json", b"{}"),
+            ("decks/bad.json", b"not json"),
+            ("manifest.json", manifest),
+        ]);
+        let done = restore(&connection, &root, &read(&bytes).expect("a backup"), 5).expect("restored");
+        let after = prefs::neue_ui(&connection).expect("read").value;
+        assert_eq!(after.ai.name, "Made-up", "the backup's settings");
+        assert!(after.operator.on && after.ai.heavy_swarm && after.sync.service == "folder", "this device's own kept");
+        assert!(!after.operator.door, "the door kept as here, never opened by a restore");
+        assert_eq!(done.files, 0);
+        assert!(done.left.iter().any(|(n, _)| n == "ai/swarm/c1/campaign.json"), "a campaign's record left for R6");
+        assert!(done.left.iter().any(|(n, _)| n == "decks/bad.json"));
+        assert!(root.read("secrets/key.bin").is_err() && root.files("ai").expect("listed").is_empty());
+    }
+
+    #[test]
+    fn a_zip_without_a_manifest_is_not_a_backup() {
+        assert!(matches!(read(b"not a zip"), Err(ReadError::Zip(_))));
+        assert!(matches!(read(&zipped(&[("decks/d1.json", b"{}")])), Err(ReadError::NotABackup)));
+        assert!(matches!(read(&zipped(&[("manifest.json", b"[]")])), Err(ReadError::NotABackup)));
+    }
+
+    #[test]
+    fn webs_from_a_backup_take_the_place_of_their_own_and_the_rest_stay() {
+        let lib = |text: &str| kotlinx::decode::<WebLibrary>(text, &backup::CONFIG).expect("a library");
+        let here = lib(
+            r#"{"webs":[{"id":"w1","name":"Here","entries":[{"deckId":"d1"},{"deckId":"d2"}]},{"id":"w2","name":"Kept","entries":[{"deckId":"d3"}]}]}"#,
+        );
+        let from =
+            lib(r#"{"webs":[{"id":"w2","name":"Backed","entries":[{"deckId":"d2"}]},{"id":"w3","name":"New"}]}"#);
+        let restored = webs_restored(here, from);
+        let names: Vec<&str> = restored.webs.iter().map(|w| w.name.as_str()).collect();
+        assert_eq!(names, ["Here", "Backed", "New"]);
+        let decks: Vec<&str> = restored.webs[0].entries.iter().map(|e| e.deck_id.as_str()).collect();
+        assert_eq!(decks, ["d1"], "a deck the backup's web holds leaves the others");
+    }
+}

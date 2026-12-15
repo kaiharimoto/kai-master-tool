@@ -282,6 +282,40 @@ impl Typed for bool {
     }
 }
 
+/// A key given twice in `element`, anywhere in it, kept once: its first place and its last value, as kotlinx's tree
+/// keeps a `JsonObject` it reads.
+fn as_tree(element: &Element) -> Element {
+    match element {
+        Element::Object(object) => {
+            let mut out = Object::default();
+            for (key, value) in object.entries() {
+                out.put(key, as_tree(value));
+            }
+            Element::Object(out)
+        }
+        Element::Array(items) => Element::Array(items.iter().map(as_tree).collect()),
+        other => other.clone(),
+    }
+}
+
+/// `JsonObject`: whatever object stands there, kept as JSON (a deck's `#ydkx-extended` payload in a backup).
+impl Typed for Object {
+    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+        match as_tree(element) {
+            Element::Object(object) => Ok(object),
+            _ => Err(Failure::new("not an object")),
+        }
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        Ok(Element::Object(self.clone()))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
 impl<T: Typed> Typed for Option<T> {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         match element {

@@ -16,7 +16,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
@@ -170,6 +177,81 @@ class BackupRoundTripTest {
         assertFalse(File(Platform.dataDir, "from-a-newer-build.json").exists())
         runBlocking { h.deps.deckRepository.delete(id) }
         zip.delete()
+    }
+
+    /**
+     * A backup for the Rust preview to restore (`docs/rust/R2.md`, §3's third condition): made-up work, backed up by hand
+     * through the real `BackupCenter`, and the file copied to `NEUE_BACKUP_OUT`. Run alone on an empty test home, so
+     * nothing of another test rides in it; `fixtures/backups/` keeps one from each version, and the preview's tests
+     * restore every one.
+     */
+    @Test
+    fun aBackupForTheRustPreview() {
+        val out = System.getenv("NEUE_BACKUP_OUT").orEmpty()
+        if (out.isEmpty() || !inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val payload = buildJsonObject {
+            put("groups", buildJsonObject { put("made-up", 1) })
+            put("aFutureKey", JsonPrimitive("kept as written"))
+        }
+        runBlocking {
+            h.deps.deckRepository.save("rs-d1", "Made-up One", Deck(listOf(900000001, 900000001, 900000002).map(::CardId), listOf(900000003).map(::CardId), emptyList()), payload, notes = "made-up notes")
+            h.deps.deckRepository.save("rs-d2", "Made-up Two \u00e9", Deck(listOf(900000004).map(::CardId), emptyList(), listOf(900000005).map(::CardId)), null, notes = "")
+        }
+        File(h.ai.files.root, "decks/rs-d1.md").apply { parentFile.mkdirs(); writeText("- made-up note\n") }
+        File(Platform.dataDir, "duel/replays/rs-r1.json").apply { parentFile.mkdirs(); writeText("""{"made":"up"}""") }
+        File(Platform.dataDir, "shootout/rs-d1/alone.json").apply { parentFile.mkdirs(); writeText("""{"trials":[]}""") }
+        File(Platform.dataDir, "deckversions/rs-d1/p1.json").apply { parentFile.mkdirs(); writeText("""{"deckId":"rs-d1"}""") }
+        File(Platform.dataDir, "effects/900000001.js").apply { parentFile.mkdirs(); writeText("// made-up\n") }
+        h.neue.update { it.copy(foil = "made-up", scale = 1.25f, ai = it.ai.copy(name = "Made-up Ai")) }
+        val before = b.list().size
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size > before && b.working == null }
+        val made = b.list().first()
+        val target = File(out).apply { mkdirs() }
+        made.file.copyTo(File(target, "neue-${made.manifest.version}.nmtbackup"), overwrite = true)
+        println("BackupRoundTripTest: wrote ${File(target, "neue-${made.manifest.version}.nmtbackup")}")
+    }
+
+    /**
+     * The other way (`docs/rust/R2.md`, §3's second condition for backups): the file at `NEUE_BACKUP_IN`, which the Rust
+     * preview wrote (`cargo xtask backup-out`) after restoring `fixtures/backups/kotlin-2026-12-15.nmtbackup`, restored by
+     * the real `BackupCenter` and held to that backup's own expectations. Run alone on an empty test home.
+     */
+    @Test
+    fun aBackupTheRustPreviewMade() {
+        val given = System.getenv("NEUE_BACKUP_IN").orEmpty()
+        if (given.isEmpty() || !inTestsFolder()) return
+        val expect = Json.parseToJsonElement(File("../../fixtures/backups/kotlin-2026-12-15.json").readText()).jsonObject
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val decks = expect.getValue("decks").jsonArray.map { it.jsonObject }
+        b.restore(BackupCenter.Entry(File(given), BackupManifest()))
+        waitFor("the preview's backup was restored") {
+            decks.all { d -> runBlocking { h.deps.deckRepository.byId(d.getValue("id").jsonPrimitive.content) } != null } && b.working == null
+        }
+        fun ids(d: JsonObject, key: String) = d.getValue(key).jsonArray.map { it.jsonPrimitive.int }
+        decks.forEach { d ->
+            val id = d.getValue("id").jsonPrimitive.content
+            val back = assertNotNull(runBlocking { h.deps.deckRepository.byId(id) }, id)
+            assertEquals(d.getValue("name").jsonPrimitive.content, back.entry.name, id)
+            assertEquals(ids(d, "main"), back.entry.deck.main.map { it.value }, id)
+            assertEquals(ids(d, "extra"), back.entry.deck.extra.map { it.value }, id)
+            assertEquals(ids(d, "side"), back.entry.deck.side.map { it.value }, id)
+            assertEquals(d.getValue("notes").jsonPrimitive.content, back.entry.notes, id)
+            val payload = d.getValue("extended").takeIf { it != JsonNull }
+            assertEquals(payload, back.extended, "$id's payload")
+        }
+        val settings = expect.getValue("settings").jsonObject
+        waitFor("the settings were restored") { h.neue.prefs.foil == settings.getValue("foil").jsonPrimitive.content }
+        assertEquals(settings.getValue("scale").jsonPrimitive.content, h.neue.prefs.scale.toString())
+        assertEquals(settings.getValue("aiName").jsonPrimitive.content, h.neue.prefs.ai.name)
+        expect.getValue("files").jsonObject.forEach { (name, text) ->
+            val file = if (name.startsWith("ai/")) File(h.ai.files.root, name.removePrefix("ai/")) else File(Platform.dataDir, name)
+            assertEquals(text.jsonPrimitive.content, file.readTextOrNull(), name)
+        }
+        println("BackupRoundTripTest: the preview's backup restored as expected: ${decks.size} decks, ${expect.getValue("files").jsonObject.size} files")
     }
 
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()

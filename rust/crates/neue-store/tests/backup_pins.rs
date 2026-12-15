@@ -1,0 +1,71 @@
+//! The Kotlin lines `backup.rs` and `neue_core::backup::paths::route` were read from, held to the Kotlin source.
+//!
+//! A restore's routes, the settings it keeps on this device and what a backup carries are written in `:neue`
+//! (`BackupCenter`, `NeueSyncLocal`), which no lane can call, so the lines are pinned as text: when one of them changes,
+//! this fails, and the change is made on both sides or not at all. The `backup-paths` lane holds the rules they call.
+
+use std::fs;
+use std::path::PathBuf;
+
+/// A Kotlin file, and the lines of it the port depends on.
+const PINS: &[(&str, &[&str])] = &[
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt",
+        &[
+            r#"name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)"#,
+            r#"name.startsWith("decks/") ->"#,
+            r#"name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), data)"#,
+            r#"name.startsWith("ai/") && InboundPath.restorable(name) != null -> {"#,
+            r#"name.startsWith("custom-art/") && safe(name) -> put(File(Platform.dataDir, name), data)"#,
+            r#"name.startsWith("present/") && safe(name) && TakePaths.syncs(name.removePrefix("present/")) -> put(File(Platform.dataDir, name), data)"#,
+            r#"name.startsWith("duel/") && safe(name) -> put(File(Platform.dataDir, name), data)"#,
+            r#"name.startsWith("world/") && safe(name) -> put(File(Platform.dataDir, name), data)"#,
+            r#"name.startsWith("${ShootoutPaths.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)"#,
+            r#"name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)"#,
+            r"sync = it.sync, start = it.start, window = it.window, operator = it.operator,",
+            r"world = it.world, lounge = it.lounge, mapperTrain = it.mapperTrain, record = it.record,",
+            r"ai = restored.ai.copy(heavySwarm = it.ai.heavySwarm, swarmKeepAwake = it.ai.swarmKeepAwake, swarmLoginStart = it.ai.swarmLoginStart),",
+            r#"tree(h.ai.files.root).filter { !NeueSyncLocal.privateToDevice(it.first) || SwarmPaths.backedUp(it.first) }.forEach { (rel, f) -> add("ai/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, "custom-art")).forEach { (rel, f) -> add("custom-art/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, "present")).filter { !it.first.endsWith(".tmp") && TakePaths.syncs(it.first) }.forEach { (rel, f) -> add("present/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, "duel")).filter { !it.first.endsWith(".tmp") }.forEach { (rel, f) -> add("duel/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, "world")).filter { NeueSyncLocal.worldSyncs(it.first) }.forEach { (rel, f) -> add("world/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, ShootoutPaths.FOLDER)).filter { !it.first.endsWith(".tmp") }.forEach { (rel, f) -> add("${ShootoutPaths.FOLDER}/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, DeckVersions.FOLDER)).filter { it.first.endsWith(".json") }.forEach { (rel, f) -> add("${DeckVersions.FOLDER}/$rel", f.readBytes()); files++ }"#,
+            r#"tree(File(Platform.dataDir, FxPaths.FOLDER)).filter { FxPaths.syncs(it.first) }.forEach { (rel, f) -> add("${FxPaths.FOLDER}/$rel", f.readBytes()); files++ }"#,
+            r#"if (!root.isDirectory) emptyList() else root.walkTopDown().onEnter { it == root || !it.name.startsWith(".") }"#,
+            r#".filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt",
+        &[
+            r"fun privateToDevice(rel: String): Boolean = InboundPath.aiPrivate(rel)",
+            r"fun worldSyncs(rel: String): Boolean =",
+            r#"!rel.endsWith(".tmp") && "/.py/" !in "/$rel" && rel.split('/').none { it == ".." }"#,
+        ],
+    ),
+];
+
+fn repository() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
+}
+
+#[test]
+fn the_kotlin_lines_a_restore_was_read_from_are_still_there() {
+    let mut held = 0;
+    for (file, lines) in PINS {
+        let path = repository().join(file);
+        let source = fs::read_to_string(&path).unwrap_or_else(|error| {
+            panic!("{file} cannot be read ({error}). The backup's port was read from it: find where the rule went and pin it here.")
+        });
+        for line in *lines {
+            assert!(
+                source.contains(line),
+                "{file} no longer holds\n    {line}\nChange neue-store's backup.rs (and paths::route, and the backup-paths lane) to match the new Kotlin, then pin the new line here."
+            );
+            held += 1;
+        }
+    }
+    assert!(held >= 26, "pinned lines were lost: {held}");
+}

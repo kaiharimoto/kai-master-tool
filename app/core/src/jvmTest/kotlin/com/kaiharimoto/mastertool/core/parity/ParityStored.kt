@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.cards.BanlistCodec
+import com.kaiharimoto.mastertool.core.cards.BanlistDoc
+import com.kaiharimoto.mastertool.core.cards.RegionDoc
 import com.kaiharimoto.mastertool.core.data.PoolRecord
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
@@ -66,6 +69,16 @@ internal object ParityStored {
             val read = runCatching { prefsJson.decodeFromString(UiPreferences.serializer(), text) }
             val ui = read.getOrElse { UiPreferences.DEFAULT }.sanitised()
             (read.isFailure) to buildJsonObject { put("format", ui.format.name); put("searchEffects", ui.searchEffects) }.toString()
+        },
+        // The banlist cache's two files, `<data>/banlists/<tcg|ocg>.json` and `regions.json`: read as `BanlistCodec` and
+        // `RegionDoc` read them, none for a file that is not one, and written again.
+        Doc("banlists", BanlistDoc.serializer()) { text ->
+            val read = BanlistCodec.decode(text)
+            (read == null) to read?.let(BanlistCodec::encode)
+        },
+        Doc(RegionDoc.FILE, RegionDoc.serializer()) { text ->
+            val read = RegionDoc.decode(text)
+            (read == null) to read?.let(RegionDoc::encode)
         },
         Doc(PoolRecord.KEY, PoolRecord.serializer()) { text ->
             val read = runCatching { recordJson.decodeFromString(PoolRecord.serializer(), text) }
@@ -374,6 +387,12 @@ internal object ParityStored {
             PrepDoc.KEY, "F.3",
             """{"drills":{"m1:FIRST":{"seen":2,"correct":1,"lastAt":5,"box":1},"misplay:r9:12":{"seen":1,"correct":1,"lastAt":6,"box":1}}}""",
         ),
+        Triple(
+            "banlists", "1.1.1",
+            """{"version":1,"region":"TCG","lists":[{"region":"TCG","title":"April 2025 Lists (TCG)","start":"2025-04-07","end":"2025-09-14","statuses":{"Made-up A":"FORBIDDEN","Made-up B":"LIMITED","Made-up C":"SEMI_LIMITED","Made-up D":"UNLIMITED"},"prev":"December 2024 Lists (TCG)","next":"September 2025 Lists (TCG)"},{"region":"TCG","title":"September 2026 Lists (TCG)","start":"2026-09-21","end":null,"statuses":{"Made-up \"E\"":"FORBIDDEN"},"prev":null,"next":null}],"unreadable":{"X Lists":"X Lists names no cards."},"fetched":{"April 2025 Lists (TCG)":1759000000000},"checked":1759000000000}""",
+        ),
+        Triple("banlists", "a later version", """{"version":2,"region":"OCG","lists":[],"source":"elsewhere"}"""),
+        Triple("banlists", "a broken file", "{\"version\":1,\"lists\":[{]"),
         Triple(PoolRecord.KEY, "1.0.99", """{"version":"147.20","bytes":21336136}"""),
         Triple(PoolRecord.KEY, "1.1.0", """{"version":"147.20","bytes":21336136,"misc":true}"""),
     )
@@ -419,12 +438,12 @@ internal object ParityStored {
     fun lanes(): List<ParityLane> = listOf(
         ParityLane(
             "stored-schema",
-            "kotlinx.serialization descriptors and defaults of NeuePreferences, WebLibrary, PrepDoc, UiPreferences and PoolRecord, and every class they reach",
+            "kotlinx.serialization descriptors and defaults of NeuePreferences, WebLibrary, PrepDoc, UiPreferences, BanlistDoc, RegionDoc and PoolRecord, and every class they reach",
             docs.map { doc -> ParityCase(doc.key, schemaInput(doc), schemaExpect(doc)) },
         ),
         ParityLane(
             "stored-docs",
-            "PreferencesRepository.loadNeue, loadWebs and load, PrepCodec, CardRepository.record: a document read, as the app writes it back",
+            "PreferencesRepository.loadNeue, loadWebs and load, PrepCodec, BanlistCodec, RegionDoc, CardRepository.record: a document read, as the app writes it back",
             buildList {
                 for (doc in docs) {
                     val base = mutableMapOf<String, String>()

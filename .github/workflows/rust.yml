@@ -34,6 +34,9 @@ on:
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt'
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/**'
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt'
+      # The Kotlin lines rust/crates/neue-store/tests/backup_pins.rs holds a restore to.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -57,6 +60,9 @@ on:
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt'
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/**'
       - 'app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt'
+      # The Kotlin lines rust/crates/neue-store/tests/backup_pins.rs holds a restore to.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -206,6 +212,16 @@ jobs:
       # written here for the exchange job's Kotlin to read.
       - name: Read the database Kotlin wrote
         run: cargo xtask exchange --read "$RUNNER_TEMP/reference/exchange"
+
+      # §3's check on a copy made of what the Kotlin app wrote: its database, and every backup it made that the
+      # repository keeps, read, written back and restored with nothing lost.
+      - name: The copy check on a copy of Kotlin's files
+        run: |
+          copy="$RUNNER_TEMP/copy"
+          mkdir -p "$copy/backups"
+          cp "$RUNNER_TEMP/reference/exchange/kotlin-wrote.db" "$copy/kai_master_tool.db"
+          cp ../fixtures/backups/*.nmtbackup "$copy/backups/"
+          cargo xtask copy-check "$copy"
 
       - name: Write a database for Kotlin to read
         run: cargo xtask exchange --write "$RUNNER_TEMP/exchange/${{ matrix.name }}"

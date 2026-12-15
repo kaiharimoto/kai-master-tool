@@ -90,14 +90,48 @@ impl RegionNames {
 }
 
 /// `RegionDoc`: the two categories as kept on the device, and when they were read.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct RegionDoc {
+    /// The shape's version, 1; a newer one is still read.
+    pub version: i32,
     /// When it was read, epoch milliseconds.
     pub checked: i64,
     /// "TCG cards".
     pub tcg: Vec<String>,
     /// "OCG cards".
     pub ocg: Vec<String>,
+}
+
+impl Default for RegionDoc {
+    fn default() -> Self {
+        Self { version: 1, checked: 0, tcg: Vec::new(), ocg: Vec::new() }
+    }
+}
+
+/// `RegionDoc.json`: unknown keys ignored, every default written.
+const CODEC: crate::kotlinx::Config =
+    crate::kotlinx::Config { ignore_unknown_keys: true, encode_defaults: true, ..crate::kotlinx::Config::DEFAULT };
+
+/// `RegionDoc.decode`: the document in `regions.json`, or none for anything that is not one.
+#[must_use]
+pub fn decode(text: &str) -> Option<RegionDoc> {
+    let stored: crate::stored::generated::RegionDoc = crate::kotlinx::decode(text, &CODEC).ok()?;
+    Some(RegionDoc { version: stored.version, checked: stored.checked, tcg: stored.tcg, ocg: stored.ocg })
+}
+
+/// `RegionDoc.encode`.
+///
+/// # Errors
+///
+/// None in practice: the document holds no float.
+pub fn encode(doc: &RegionDoc) -> Result<String, crate::kotlinx::Failure> {
+    let stored = crate::stored::generated::RegionDoc {
+        version: doc.version,
+        checked: doc.checked,
+        tcg: doc.tcg.clone(),
+        ocg: doc.ocg.clone(),
+    };
+    crate::kotlinx::encode(&stored, &CODEC)
 }
 
 impl RegionDoc {

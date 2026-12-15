@@ -32,7 +32,10 @@ const COMPUTED: &[(&str, &str, &str)] =
 
 /// Kotlin types the port already declares by hand, by serial name: the generator names them rather than declaring
 /// them again. Each must read and write as kotlinx does (`kotlinx_enum!`).
-const KNOWN: &[(&str, &str)] = &[("com.kaiharimoto.mastertool.core.model.Format", "crate::model::card::Format")];
+const KNOWN: &[(&str, &str)] = &[
+    ("com.kaiharimoto.mastertool.core.model.Format", "crate::model::card::Format"),
+    ("com.kaiharimoto.mastertool.core.model.BanStatus", "crate::model::card::BanStatus"),
+];
 
 /// Rust's keywords, which a field takes with a trailing underscore.
 const KEYWORDS: &[&str] = &[

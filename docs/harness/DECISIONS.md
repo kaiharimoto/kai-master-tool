@@ -287,3 +287,21 @@ decisions are at the top of each section, each with its date (UTC).
   only then pushing to the one branch. The files every lane touches (`ParityLanes.all()`, `LANES`, `mutants.rs`, the
   coverage tables) are split by lane before the first worker starts, or every merge conflicts. It saves time, not
   tokens, so it starts with one worker and grows only while the reviews come back clean.
+- **A backup restores as Kotlin restores it, with two differences that keep what is there** (R2, 2026-12-15). Decks go
+  back through the library, files through the wall, and Neue's settings keep this device's own parts, as
+  `BackupCenter.restore` does (its branches and keep-list pinned as text, since `:neue` cannot be called from a lane).
+  A settings document is not saved over one the preview cannot read whole, and a Heavy Swarm campaign's record is left
+  out until R6 ports how a restored campaign is paused: putting one back unpaused could let it run. A backup the real
+  Kotlin app made is kept in `fixtures/backups/` and restored by the preview's tests; one is added for each version
+  whose backup changes, and none is removed.
+- **§3's first and third conditions are a tool run on kai's machine, not in this session** (R2, 2026-12-15). The copy
+  check (`cargo xtask copy-check`) is built and runs in CI on a copy made of Kotlin's own files, but kai's data stays on
+  kai's computer: it is never pulled through the operator or into a cloud session. The preview writes none of kai's
+  data until kai has run it on a copy and the result is recorded in `docs/rust/R2.md`. The wall gained two doors for
+  it, both read-only towards kai: `is_kotlins_folder`, so the check refuses the real folder, and `DataRoot::scratch`, a
+  self-removing folder of the preview's own in the temporary folder.
+- **The banlist cache is read through generated shadows, and R1's `Format` and `BanStatus` are the stored enums**
+  (R2, 2026-12-15). `BanlistCodec` and `RegionDoc` decode into types `cargo xtask stored` writes from Kotlin's own
+  serializers, which are then turned into R1's `LimitationList` and `RegionDoc`; R1's hand-written enums are named by
+  the generator rather than declared twice, so a card's format or ban status has one type everywhere. The cache's
+  `version` field, which R1 did not carry, is now kept.

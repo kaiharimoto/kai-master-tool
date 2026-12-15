@@ -52,6 +52,16 @@ fn written(doc: &str, stored: &str) -> (Value, Option<String>) {
                 ),
             )
         }
+        "banlists" => {
+            let read = neue_core::cards::banlist_store::decode(stored);
+            let text = read.as_ref().map(|doc| neue_core::cards::banlist_store::encode(doc).unwrap_or_else(failure));
+            (Value::Bool(read.is_none()), text)
+        }
+        neue_core::cards::region_check::FILE => {
+            let read = neue_core::cards::region_check::decode(stored);
+            let text = read.as_ref().map(|doc| neue_core::cards::region_check::encode(doc).unwrap_or_else(failure));
+            (Value::Bool(read.is_none()), text)
+        }
         documents::POOL => {
             let read = documents::pool_record(Some(stored));
             let text = read.as_ref().map(|record| documents::pool_record_text(record).unwrap_or_else(failure));
@@ -99,4 +109,55 @@ pub fn stored_docs(input: &Value) -> Value {
         .map(|k| (k.clone(), Value::String(mine.get(k).cloned().unwrap_or_else(|| "absent".to_string()))))
         .collect();
     json!({ "failed": failed, "sha256": sha256::hex_text(&text), "changed": changed })
+}
+
+/// `backup-paths`: an entry's path checks and route, and a backup's manifest and deck read and written again.
+pub fn backup_paths(input: &Value) -> Value {
+    use neue_core::backup::{self, paths};
+    match text(input, "op") {
+        "entry" => {
+            let name = text(input, "name");
+            json!({ "safe": paths::safe(name), "restorable": paths::restorable(name), "route": paths::route(name).word() })
+        }
+        "manifest" => {
+            let written = backup::manifest(text(input, "text"))
+                .map(|m| backup::manifest_text(&m).unwrap_or_else(|e| panic!("a manifest did not write: {e}")));
+            json!({ "written": written })
+        }
+        "deck" => {
+            let written = backup::deck(text(input, "text"))
+                .map(|d| backup::deck_text(&d).unwrap_or_else(|e| panic!("a deck did not write: {e}")));
+            json!({ "written": written })
+        }
+        "fileName" => json!({ "name": backup::file_name(text(input, "stamp"), text(input, "reason")) }),
+        "toDelete" => {
+            let names: Vec<String> = input["names"]
+                .as_array()
+                .expect("names")
+                .iter()
+                .map(|n| n.as_str().expect("a name").to_string())
+                .collect();
+            let keep = usize::try_from(input["keep"].as_u64().expect("keep")).expect("small");
+            json!({ "delete": backup::to_delete(&names, keep) })
+        }
+        "due" => json!({
+            "reason": backup::due(
+                input["lastVersion"].as_str(),
+                text(input, "current"),
+                input["lastAt"].as_i64(),
+                input["now"].as_i64().expect("now"),
+                input["hasData"].as_bool().expect("has data"),
+            )
+        }),
+        "websRestore" => {
+            use neue_core::kotlinx;
+            use neue_core::stored::generated::WebLibrary;
+            let config =
+                kotlinx::Config { ignore_unknown_keys: true, encode_defaults: true, ..kotlinx::Config::DEFAULT };
+            let here: WebLibrary = kotlinx::decode(text(input, "here"), &config).expect("a library");
+            let from: WebLibrary = kotlinx::decode(text(input, "from"), &config).expect("a library");
+            json!({ "written": kotlinx::encode(&neue_store::backup::webs_restored(here, from), &config).expect("written") })
+        }
+        other => panic!("no op {other:?}"),
+    }
 }

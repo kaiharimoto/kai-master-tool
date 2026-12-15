@@ -105,36 +105,34 @@ impl CardCategory {
     }
 }
 
-/// `BanStatus`: how many copies a deck may hold, across every section.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum BanStatus {
-    /// None.
-    Forbidden,
-    /// One.
-    Limited,
-    /// Two.
-    SemiLimited,
-    /// Three.
-    #[default]
-    Unlimited,
+crate::kotlinx_enum! {
+    /// `BanStatus`: how many copies a deck may hold, across every section. Stored in the banlist cache by its name, so
+    /// it is one of the stored documents' enums too (`cargo xtask stored` names it rather than declaring another).
+    #[derive(Default)]
+    pub enum BanStatus {
+        /// None.
+        Forbidden = "FORBIDDEN",
+        /// One.
+        Limited = "LIMITED",
+        /// Two.
+        SemiLimited = "SEMI_LIMITED",
+        /// Three.
+        #[default]
+        Unlimited = "UNLIMITED",
+    }
 }
 
 impl BanStatus {
     /// `BanStatus.valueOf`: the value of exactly that name, as a stored row names it; none for any other text.
     #[must_use]
     pub fn value_of(name: &str) -> Option<Self> {
-        [Self::Forbidden, Self::Limited, Self::SemiLimited, Self::Unlimited].into_iter().find(|s| s.name() == name)
+        Self::ENTRIES.iter().copied().find(|s| s.name() == name)
     }
 
     /// Its Kotlin name.
     #[must_use]
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Forbidden => "FORBIDDEN",
-            Self::Limited => "LIMITED",
-            Self::SemiLimited => "SEMI_LIMITED",
-            Self::Unlimited => "UNLIMITED",
-        }
+        self.serial_name()
     }
 
     /// `maxCopies`.

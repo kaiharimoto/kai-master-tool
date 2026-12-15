@@ -91,6 +91,34 @@ fn save_over<T: Typed>(
     Ok(())
 }
 
+/// Why the preview keeps the row `key` holding `text` as it is and never saves a document of its own over it, or none
+/// when it saves the row as it reads it: the one rule every save here keeps.
+#[must_use]
+pub fn kept_as_it_is(key: &str, text: &str) -> Option<&'static str> {
+    let prep = Config {
+        ignore_unknown_keys: true,
+        is_lenient: true,
+        coerce_input_values: true,
+        encode_defaults: true,
+        ..Config::DEFAULT
+    };
+    let (readable, whole) = match key {
+        documents::NEUE_UI => (documents::neue_ui(Some(text)).readable, whole::<NeuePreferences>(text, &PREFERENCES)),
+        documents::WEBS => (documents::webs(Some(text)).readable, whole::<WebLibrary>(text, &PREFERENCES)),
+        documents::PREP => (documents::prep(Some(text)).readable, whole::<PrepDoc>(text, &prep)),
+        documents::POOL => return documents::pool_record(Some(text)).is_none().then_some("it does not read"),
+        documents::CLASSIC_UI => return Some("the preview writes only the format and the effect search into it"),
+        _ => return Some("this build does not know it"),
+    };
+    if !readable {
+        Some("it does not read")
+    } else if !whole {
+        Some("it holds keys this build does not know")
+    } else {
+        None
+    }
+}
+
 /// `PreferencesRepository`'s settings for kotlinx.
 const PREFERENCES: Config = Config { ignore_unknown_keys: true, encode_defaults: true, ..Config::DEFAULT };
 
@@ -228,6 +256,25 @@ pub fn save_classic_choices(connection: &Connection, format: Format, search_effe
         kotlinx::encode(&ui, &PREFERENCES).map_err(SaveError::Encoding)?
     };
     upsert(connection, documents::CLASSIC_UI, &text)?;
+    Ok(())
+}
+
+/// The classic settings replaced whole by `text`, as a restore replaces them (Kotlin's `layout.update`), over settings
+/// read whole only.
+///
+/// # Errors
+///
+/// SQLite fails, or the stored settings were not read whole.
+pub fn replace_classic_ui(connection: &Connection, text: &str) -> Result<(), SaveError> {
+    if let Some(stored) = get(connection, documents::CLASSIC_UI)? {
+        if !documents::classic_ui(Some(&stored)).readable {
+            return Err(SaveError::Unreadable);
+        }
+        if !whole::<UiPreferences>(&stored, &PREFERENCES) {
+            return Err(SaveError::Unknown);
+        }
+    }
+    upsert(connection, documents::CLASSIC_UI, text)?;
     Ok(())
 }
 

@@ -24,6 +24,10 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/schema.rs", "schema"),
     ("store/lib.rs", "neue_store"),
     ("store/prefs.rs", "prefs"),
+    ("store/backup.rs", "backup"),
+    ("store/check.rs", "check"),
+    ("backup/mod.rs", "backup"),
+    ("backup/paths.rs", "paths"),
     ("stored/documents.rs", "documents"),
     ("stored/generated.rs", "generated"),
     ("stored/sanitise.rs", "sanitise"),
@@ -156,6 +160,62 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "save_classic_choices",
         "cargo xtask exchange writes Neue's two classic choices through it, read back by Kotlin",
     ),
+    ("backup/mod.rs", "EXTENSION", "file_name ends every backup's name with it"),
+    ("backup/mod.rs", "MANIFEST", "neue-store's backup reads a backup by it and writes it last"),
+    ("backup/mod.rs", "NEUE_UI", "neue-store's backup restores and writes Neue's settings by it"),
+    ("backup/mod.rs", "CLASSIC_UI", "neue-store's backup restores and writes the classic settings by it"),
+    ("backup/mod.rs", "WEBS", "neue-store's backup restores and writes the webs by it"),
+    ("backup/mod.rs", "PREP", "neue-store's backup restores and writes Prep by it"),
+    ("backup/mod.rs", "CONFIG", "manifest, deck and their texts read and write through it"),
+    ("backup/mod.rs", "WEEK", "due waits a week by it"),
+    ("backup/paths.rs", "DEVICE_FOLDERS", "safe refuses every one of them"),
+    ("backup/paths.rs", "ai_private", "safe refuses Ai's private files through it"),
+    ("backup/paths.rs", "brain_synced", "ai_private lets a brain's items and archive through it"),
+    ("backup/paths.rs", "swarm_backed_up", "restorable takes a campaign's record through it"),
+    ("backup/paths.rs", "take_syncs", "route leaves a take through it"),
+    (
+        "backup/paths.rs",
+        "world_syncs",
+        "neue-store's backup writes a world's files through it (BackupCenter.write, pinned)",
+    ),
+    ("backup/paths.rs", "source_of", "fx_syncs takes a card's source through it"),
+    ("backup/paths.rs", "compiled_of", "fx_syncs takes a compiled script through it"),
+    ("backup/paths.rs", "review_of", "fx_syncs takes a review through it"),
+    ("backup/paths.rs", "helper", "fx_syncs takes a helper through it"),
+    ("backup/paths.rs", "mapper_syncs", "fx_syncs takes a deck's mapper files through it"),
+    ("backup/paths.rs", "fx_syncs", "route takes the effects library's files through it"),
+    (
+        "store/backup.rs",
+        "read",
+        "neue-store's tests restore every backup the Kotlin app made through it, and the copy check reads a copy's",
+    ),
+    (
+        "store/backup.rs",
+        "restore",
+        "neue-store's tests restore every backup the Kotlin app made through it, held to fixtures/backups",
+    ),
+    ("store/backup.rs", "write", "neue-store's tests write a backup and restore it into another store through it"),
+    (
+        "store/backup.rs",
+        "kept_on_this_device",
+        "restore keeps this device's settings through it (BackupCenter's copy, pinned)",
+    ),
+    ("store/prefs.rs", "replace_classic_ui", "neue-store's backup restores the classic settings through it"),
+    ("store/check.rs", "DATABASE", "check_copy reads the copy's database by it"),
+    ("store/check.rs", "passed", "cargo xtask copy-check says nothing was lost through it"),
+    ("store/check.rs", "of", "check_copy reads the copy and the store it wrote through it"),
+    (
+        "store/check.rs",
+        "compare",
+        "check_copy finds what was lost through it, and its own tests drop a row to see it said",
+    ),
+    (
+        "store/check.rs",
+        "check_copy",
+        "cargo xtask copy-check runs it on a copy made of Kotlin's exchange database and backups",
+    ),
+    ("store/decks.rs", "put", "check_copy writes every deck's row as it stands through it"),
+    ("store/prefs.rs", "kept_as_it_is", "check_copy keeps what the preview never writes over through it"),
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
@@ -487,8 +547,12 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         .collect::<Vec<_>>()
         .join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other.
-    let exchange = here.join("../xtask/src/exchange.rs");
-    let users = [("xtask/exchange.rs".to_string(), fs::read_to_string(&exchange).expect("the exchange"))];
+    let users: Vec<(String, String)> = ["exchange.rs", "copy_check.rs"]
+        .iter()
+        .map(|file| {
+            (format!("xtask/{file}"), fs::read_to_string(here.join("../xtask/src").join(file)).expect("an xtask"))
+        })
+        .collect();
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
 

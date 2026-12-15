@@ -198,13 +198,16 @@ class ParityFixturesTest {
         val sources = folder.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".kt") && it.name != "ParityFixturesTest.kt" }
         assertTrue(sources.any { it.name == "ParityLanes.kt" }, "the lanes' source was not found in $folder")
         val refused = listOf(
-            "java.io", "java.nio", "java.net", "kotlin.io", "okio", "File(", "Path", "readText", "readBytes", "readLines", "useLines", "getenv", "getProperty",
+            "java.io", "java.nio", "java.net", "kotlin.io", "okio", "File(", "readText", "readBytes", "readLines", "useLines", "getenv", "getProperty",
             "Platform", "dataDir", "ProcessBuilder", "Runtime", "HttpClient", "URL(", "URI(", "Socket", "Clock", "currentTimeMillis", "nanoTime", "Random(",
         )
         val found = buildList {
             for (file in sources) {
                 file.readLines().forEachIndexed { i, line ->
                     refused.filter { it in line }.forEach { add("${file.name}:${i + 1} names $it") }
+                    // `Path` and `Paths` as words: the file system's types. The app's own path rules (`InboundPath`,
+                    // `FxPaths`) are strings in and strings out, and a lane may ask them.
+                    Regex("\\bPaths?\\b").findAll(line).forEach { add("${file.name}:${i + 1} names ${it.value}") }
                     if (line.any { it.code !in 0x20..0x7e }) add("${file.name}:${i + 1} holds a character outside printable ASCII: write it as an escape")
                 }
             }

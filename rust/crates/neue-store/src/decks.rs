@@ -130,6 +130,33 @@ pub fn save(
     })
 }
 
+/// A deck's row written as it stands, its times included: what a copy of a library is made with. The app's own
+/// saves go through [`save`].
+///
+/// # Errors
+///
+/// SQLite fails, or the payload holds a number that is not finite.
+pub fn put(connection: &Connection, deck: &StoredDeck) -> Result<(), SaveError> {
+    let e = &deck.entry;
+    let payload = payload_text(deck.extended.as_ref()).map_err(SaveError::Payload)?;
+    connection.execute(
+        "INSERT OR REPLACE INTO deckEntity(id, name, main, extra, side, notes, extendedJson, createdAtEpochMs, updatedAtEpochMs)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            e.id,
+            e.name,
+            join_ids(&e.deck.main),
+            join_ids(&e.deck.extra),
+            join_ids(&e.deck.side),
+            e.notes,
+            payload,
+            e.created_at,
+            e.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
 /// `delete`.
 ///
 /// # Errors

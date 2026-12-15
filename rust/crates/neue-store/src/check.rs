@@ -1,0 +1,427 @@
+//! §3's first and third conditions on a copy of kai's data folder (`docs/perf/RUST-PLAN.md`, `docs/rust/R2.md`).
+//!
+//! The copy's database is read without a byte of it written ([`crate::read_copy`]), written whole into a scratch store
+//! of the preview's own and read back, and the two compared as data; and every backup in the copy's `backups/` is
+//! restored into a scratch store of its own. The report holds counts and the names of keys and fields, never a value:
+//! a deck's name, a card, a setting's value or a file's words never appear in it. Nothing is opened but the database
+//! and the backups, so a key (`secrets/`, Ai's `credentials.*`, the course browser's profile) is never read. What the
+//! check does not read as data is counted by folder ([`Report::unread`]), so a run is never taken to cover the guides,
+//! playbooks, ledgers, replays or records before a stage reads them.
+
+use std::path::Path;
+
+use neue_core::json::{self, Element};
+use neue_core::model::card::Card;
+use neue_core::stored::documents;
+use neue_profile::{DataRoot, Refusal};
+use rusqlite::Connection;
+
+use crate::decks::StoredDeck;
+use crate::{OpenError, backup, cards, decks, prefs};
+
+/// The Kotlin app's database inside its data folder (`DatabaseFactory.DATABASE_NAME`).
+pub const DATABASE: &str = "kai_master_tool.db";
+
+/// What the check found: what it read and did, a line each, and what was lost, a line each.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Report {
+    /// What was read and done, as counts and names.
+    pub lines: Vec<String>,
+    /// What did not come back as it was. The check passes when this is empty.
+    pub lost: Vec<String>,
+    /// The copy's files the check did not read as data, a line for each top folder with how many files it holds: what
+    /// a pass says nothing about.
+    pub unread: Vec<String>,
+}
+
+impl Report {
+    /// Whether nothing was lost.
+    #[must_use]
+    pub fn passed(&self) -> bool {
+        self.lost.is_empty()
+    }
+}
+
+/// Why the check did not run.
+#[derive(Debug)]
+pub enum CheckError {
+    /// The folder is the Kotlin app's own, or inside or round it: the check reads a copy, never the folder the app
+    /// writes.
+    KotlinsOwn,
+    /// The wall refused a scratch folder, or could not judge the folder.
+    Wall(Refusal),
+    /// The copy's database, or a scratch store, did not open.
+    Open(OpenError),
+    /// SQLite failed.
+    Sqlite(rusqlite::Error),
+    /// A backup's folder could not be listed or a backup read from the disk.
+    Io(String),
+}
+
+impl From<rusqlite::Error> for CheckError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Sqlite(error)
+    }
+}
+
+impl From<OpenError> for CheckError {
+    fn from(error: OpenError) -> Self {
+        Self::Open(error)
+    }
+}
+
+/// Everything a database holds, as the preview reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    /// Every deck, by id.
+    pub decks: Vec<StoredDeck>,
+    /// The pool.
+    pub cards: Vec<Card>,
+    /// When the pool was saved.
+    pub saved: Option<i64>,
+    /// Every settings row, by key.
+    pub prefs: Vec<(String, String)>,
+}
+
+impl Snapshot {
+    /// What `connection` holds.
+    ///
+    /// # Errors
+    ///
+    /// SQLite fails.
+    pub fn of(connection: &Connection) -> rusqlite::Result<Self> {
+        let mut decks = decks::all(connection)?;
+        decks.sort_by(|a, b| a.entry.id.cmp(&b.entry.id));
+        let mut rows = Vec::new();
+        for key in prefs::keys(connection)? {
+            let text = prefs::get(connection, &key)?.unwrap_or_default();
+            rows.push((key, text));
+        }
+        Ok(Self { decks, cards: cards::all(connection)?, saved: cards::status(connection)?.1, prefs: rows })
+    }
+}
+
+/// Every leaf of a document by its dotted place, an array whole, as JSON text; none for text that is not JSON.
+fn leaves(text: &str) -> Option<Vec<(String, String)>> {
+    fn walk(element: &Element, prefix: &str, out: &mut Vec<(String, String)>) {
+        match element {
+            Element::Object(object) => {
+                for (key, value) in object.entries() {
+                    walk(value, &if prefix.is_empty() { key.to_string() } else { format!("{prefix}.{key}") }, out);
+                }
+            }
+            other => out.push((prefix.to_string(), json::to_text(other))),
+        }
+    }
+    let mut out = Vec::new();
+    walk(&json::parse_strict(text).ok()?, "", &mut out);
+    out.sort();
+    Some(out)
+}
+
+/// What of `before` is not in `after` as it was, a line each, by count and name: what the check calls lost.
+#[must_use]
+pub fn compare(before: &Snapshot, after: &Snapshot) -> Vec<String> {
+    let mut lost = Vec::new();
+    if before.decks.len() != after.decks.len() {
+        lost.push(format!("decks: {} read, {} back", before.decks.len(), after.decks.len()));
+    }
+    for (i, deck) in before.decks.iter().enumerate() {
+        match after.decks.iter().find(|d| d.entry.id == deck.entry.id) {
+            None => lost.push(format!("deck {} of {}: not back", i + 1, before.decks.len())),
+            Some(back) => {
+                let (a, b) = (&deck.entry, &back.entry);
+                let fields = [
+                    ("name", a.name == b.name),
+                    ("cards", a.deck == b.deck),
+                    ("notes", a.notes == b.notes),
+                    ("payload", deck.extended == back.extended),
+                    ("created", a.created_at == b.created_at),
+                    ("updated", a.updated_at == b.updated_at),
+                ];
+                for (field, same) in fields {
+                    if !same {
+                        lost.push(format!("deck {} of {}: its {field} differs", i + 1, before.decks.len()));
+                    }
+                }
+            }
+        }
+    }
+    if before.cards != after.cards {
+        let differing = before.cards.iter().filter(|c| !after.cards.contains(c)).count();
+        lost.push(format!(
+            "cards: {} read, {} back, {differing} not as they were",
+            before.cards.len(),
+            after.cards.len()
+        ));
+    }
+    if before.saved != after.saved {
+        lost.push("cards: the time the pool was saved differs".to_string());
+    }
+    for (key, text) in &before.prefs {
+        match after.prefs.iter().find(|(k, _)| k == key) {
+            None => lost.push(format!("settings {key}: not back")),
+            Some((_, back)) if back == text => {}
+            Some((_, back)) => match (leaves(text), leaves(back)) {
+                (Some(a), Some(b)) => {
+                    let mut changed: Vec<&str> = a
+                        .iter()
+                        .filter(|leaf| !b.contains(leaf))
+                        .map(|(place, _)| place.as_str())
+                        .chain(b.iter().filter(|leaf| !a.contains(leaf)).map(|(place, _)| place.as_str()))
+                        .collect();
+                    changed.sort_unstable();
+                    changed.dedup();
+                    if !changed.is_empty() {
+                        lost.push(format!(
+                            "settings {key}: {} not as they were: {}",
+                            changed.len(),
+                            changed.join(", ")
+                        ));
+                    }
+                }
+                _ => lost.push(format!("settings {key}: its text differs")),
+            },
+        }
+    }
+    lost
+}
+
+/// `before` written into `connection`, a fresh store, as the preview would keep it: every deck's row as it stands, the
+/// pool, each settings document read and saved as the preview saves it, and a row it never writes over
+/// ([`prefs::kept_as_it_is`]) kept as it is.
+fn write_back(connection: &mut Connection, before: &Snapshot) -> Result<Vec<String>, CheckError> {
+    let mut lines = Vec::new();
+    for deck in &before.decks {
+        if decks::put(connection, deck).is_err() {
+            lines.push("a deck's payload holds a number that is not finite".to_string());
+        }
+    }
+    cards::replace_all(connection, &before.cards, before.saved.unwrap_or(0))?;
+    for (key, text) in &before.prefs {
+        if let Some(why) = prefs::kept_as_it_is(key, text) {
+            // What the preview never writes over, the copy holds as it was.
+            prefs::upsert(connection, key, text)?;
+            lines.push(format!("settings {key}: kept as it is: {why}"));
+            continue;
+        }
+        let saved = match key.as_str() {
+            documents::NEUE_UI => prefs::save_neue_ui(connection, &documents::neue_ui(Some(text)).value),
+            documents::WEBS => prefs::save_webs(connection, &documents::webs(Some(text)).value),
+            documents::PREP => prefs::save_prep(connection, &documents::prep(Some(text)).value),
+            _ => match documents::pool_record(Some(text)) {
+                Some(record) => prefs::save_pool_record(connection, &record),
+                None => Err(prefs::SaveError::Unreadable),
+            },
+        };
+        match saved {
+            Ok(()) => {}
+            Err(prefs::SaveError::Sqlite(e)) => return Err(CheckError::Sqlite(e)),
+            Err(why) => lines.push(format!("settings {key}: not saved ({why:?})")),
+        }
+    }
+    Ok(lines)
+}
+
+/// Folders the check does not even list: the keys, the command-line apps' own folder, the course browser's profile.
+const NOT_LISTED: &[&str] = &["secrets", "cli-run", "browser"];
+
+/// How many files lie under `dir`, links not followed.
+fn files_under(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| match std::fs::symlink_metadata(entry.path()) {
+            Ok(meta) if meta.is_dir() => files_under(&entry.path()),
+            Ok(meta) if meta.is_file() => 1,
+            _ => 0,
+        })
+        .sum()
+}
+
+/// What of the copy the check does not read as data: every top folder but the backups, with its count of files, and
+/// the loose files beside the database. Names of folders and counts only.
+fn unread(folder: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let mut folders = Vec::new();
+    let mut loose = 0usize;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(meta) = std::fs::symlink_metadata(entry.path()) else { continue };
+        if meta.is_dir() {
+            if name == "backups" {
+                continue;
+            }
+            let line = if NOT_LISTED.contains(&name.as_str()) {
+                format!("{name}: not listed")
+            } else {
+                format!("{name}: {} files", files_under(&entry.path()))
+            };
+            folders.push(line);
+        } else if meta.is_file() && !name.starts_with(DATABASE) {
+            loose += 1;
+        }
+    }
+    folders.sort();
+    if loose > 0 {
+        folders.push(format!("beside the database: {loose} files"));
+    }
+    folders
+}
+
+/// Every backup in the copy's `backups/`, by file name, in order.
+fn backups_in(folder: &Path) -> Result<Vec<std::path::PathBuf>, CheckError> {
+    let dir = folder.join("backups");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Ok(Vec::new());
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|e| CheckError::Io(e.to_string()))?.path();
+        if path.extension().is_some_and(|e| e == neue_core::backup::EXTENSION) && path.is_file() {
+            found.push(path);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// The check, on the copy of a data folder at `folder`.
+///
+/// # Errors
+///
+/// The folder is the Kotlin app's own, its database does not open, or a scratch folder cannot be made.
+pub fn check_copy(folder: &Path) -> Result<Report, CheckError> {
+    if neue_profile::is_kotlins_folder(folder).map_err(CheckError::Wall)? {
+        return Err(CheckError::KotlinsOwn);
+    }
+    let mut report = Report::default();
+    let original = crate::read_copy(&folder.join(DATABASE))?;
+    let before = Snapshot::of(&original)?;
+    let keys: Vec<&str> = before.prefs.iter().map(|(k, _)| k.as_str()).collect();
+    report.lines.push(format!(
+        "database: version {}, {} decks, {} cards, settings rows {}",
+        crate::schema::version(&original)?,
+        before.decks.len(),
+        before.cards.len(),
+        keys.join(", ")
+    ));
+    let scratch = DataRoot::scratch().map_err(CheckError::Wall)?;
+    let mut copy = crate::open(scratch.root())?;
+    report.lines.extend(write_back(&mut copy, &before)?);
+    let after = Snapshot::of(&copy)?;
+    report.lost.extend(compare(&before, &after));
+    report.lines.push(format!("written into a store of the preview's own and read back: {} lost", report.lost.len()));
+
+    for file in backups_in(folder)? {
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let bytes = std::fs::read(&file).map_err(|e| CheckError::Io(e.to_string()))?;
+        let read = match backup::read(&bytes) {
+            Ok(read) => read,
+            Err(why) => {
+                report.lost.push(format!("backup {name}: does not read ({why:?})"));
+                continue;
+            }
+        };
+        let room = DataRoot::scratch().map_err(CheckError::Wall)?;
+        let store = crate::open(room.root())?;
+        match backup::restore(&store, room.root(), &read, 0) {
+            Ok(done) => {
+                report.lines.push(format!(
+                    "backup {name}: by {} ({}), {} decks and {} files back, settings {}",
+                    read.manifest.version,
+                    read.manifest.reason,
+                    done.decks,
+                    done.files,
+                    done.settings.join(", ")
+                ));
+                if i64::try_from(done.decks).ok() != Some(i64::from(read.manifest.decks)) {
+                    report.lost.push(format!("backup {name}: {} decks said, {} back", read.manifest.decks, done.decks));
+                }
+                for (entry, why) in done.left {
+                    let campaign = entry.starts_with("ai/swarm/");
+                    let line = format!("backup {name}: {entry} left: {why}");
+                    if campaign { report.lines.push(line) } else { report.lost.push(line) }
+                }
+            }
+            Err(why) => report.lost.push(format!("backup {name}: did not restore ({why:?})")),
+        }
+    }
+    report.unread = unread(folder);
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::model::card::CardId;
+    use neue_core::model::deck::Deck;
+
+    fn snapshot_with_two_decks() -> (tempfile::TempDir, Snapshot) {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let connection = crate::open(&root).expect("a store");
+        let deck = Deck { main: vec![CardId(1)], extra: vec![], side: vec![] };
+        decks::save(&connection, "d1", "One", &deck, None, "", 5).expect("a deck");
+        decks::save(&connection, "d2", "Two", &deck, None, "n", 6).expect("a deck");
+        prefs::upsert(&connection, "neue.ui", r#"{"scale":1.25}"#).expect("a row");
+        let snapshot = Snapshot::of(&connection).expect("read");
+        (dir, snapshot)
+    }
+
+    #[test]
+    fn a_snapshot_is_its_own_equal() {
+        let (_dir, before) = snapshot_with_two_decks();
+        assert!(compare(&before, &before.clone()).is_empty());
+    }
+
+    #[test]
+    fn a_row_dropped_is_lost_and_said_without_its_values() {
+        let (_dir, before) = snapshot_with_two_decks();
+        let mut after = before.clone();
+        after.decks.pop();
+        let lost = compare(&before, &after);
+        assert_eq!(lost, ["decks: 2 read, 1 back", "deck 2 of 2: not back"]);
+        let mut renamed = before.clone();
+        renamed.decks[0].entry.name = String::from("Changed");
+        assert_eq!(compare(&before, &renamed), ["deck 1 of 2: its name differs"]);
+        let mut moved = before.clone();
+        moved.prefs[0].1 = String::from(r#"{"scale":1.5}"#);
+        assert_eq!(compare(&before, &moved), ["settings neue.ui: 1 not as they were: scale"]);
+        assert!(!lost.iter().chain(compare(&before, &renamed).iter()).any(|l| l.contains("One") || l.contains("Two")));
+    }
+
+    #[test]
+    fn what_is_not_read_is_counted_by_folder_and_the_keys_are_not_listed() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let copy = dir.path();
+        for (place, words) in [
+            ("ai/decks/d1.md", "a guide"),
+            ("ai/playbooks/d1.json", "{}"),
+            ("duel/replays/r1.json", "{}"),
+            ("secrets/neue.keys", "a key"),
+            ("backups/a.nmtbackup", "a backup"),
+            ("loose.txt", "beside"),
+            (DATABASE, "the database"),
+        ] {
+            let path = copy.join(place);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+            std::fs::write(path, words).expect("written");
+        }
+        assert_eq!(
+            unread(copy),
+            ["ai: 2 files", "duel: 1 files", "secrets: not listed", "beside the database: 1 files"]
+        );
+    }
+
+    #[test]
+    fn the_kotlin_apps_own_folder_is_refused() {
+        let env = neue_profile::Env::of_process().expect("this process");
+        let root = neue_profile::production_roots(&env).expect("its folders").into_iter().next().expect("one");
+        assert!(matches!(check_copy(Path::new(&root.text())), Err(CheckError::KotlinsOwn)));
+    }
+}

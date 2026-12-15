@@ -4,3 +4,4 @@
 /rust/** text=auto eol=lf
 # The specimen's pictures are pixels, whatever a system would guess from their first bytes.
 /fixtures/**/*.png binary
+/fixtures/**/*.nmtbackup binary

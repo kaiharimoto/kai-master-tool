@@ -968,3 +968,58 @@ fn files_are_reached_through_the_folder_and_written_whole() {
     }
     assert!(root.describe().ends_with("data"), "{}", root.describe());
 }
+
+#[test]
+fn the_files_below_a_folder_are_listed_as_a_backup_reads_them() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    root.create_dir("duel/replays").expect("folders");
+    root.create_dir("duel/.hidden").expect("a hidden folder");
+    root.write("duel/current.json", b"{}").expect("a file");
+    root.write("duel/replays/r1.json", b"{}").expect("a file");
+    root.write("duel/half.tmp", b"{}").expect("a file");
+    root.write("duel/.dot", b"{}").expect("a file");
+    root.write("duel/.hidden/x.json", b"{}").expect("a file");
+    assert_eq!(root.files("duel").expect("listed"), ["duel/current.json", "duel/replays/r1.json"]);
+    assert_eq!(root.files("world").expect("listed"), Vec::<String>::new(), "a folder not there holds nothing");
+    #[cfg(unix)]
+    {
+        let outside = dir.path().join("outside");
+        std::fs::create_dir(&outside).expect("a folder outside");
+        std::fs::write(outside.join("secret.json"), b"{}").expect("a file outside");
+        std::os::unix::fs::symlink(&outside, dir.path().join("data/duel/link")).expect("a link");
+        assert_eq!(
+            root.files("duel").expect("listed"),
+            ["duel/current.json", "duel/replays/r1.json"],
+            "a link is never followed"
+        );
+    }
+}
+
+#[test]
+fn a_copy_is_not_the_kotlin_apps_folder_and_the_folder_is() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    assert!(!is_kotlins_folder(dir.path()).expect("judged"), "a scratch folder is a copy's place");
+    let env = Env::of_process().expect("this process");
+    for root in production_roots(&env).expect("the Kotlin app's folders") {
+        assert!(is_kotlins_folder(Path::new(&root.text())).expect("judged"), "{}", root.text());
+        let inside = Path::new(&root.text()).join("backups");
+        assert!(is_kotlins_folder(&inside).expect("judged"), "inside {}", root.text());
+    }
+}
+
+#[test]
+fn a_scratch_folder_is_new_empty_and_gone_when_dropped() {
+    let one = DataRoot::scratch().expect("a scratch folder");
+    let two = DataRoot::scratch().expect("another");
+    one.root().create_dir("duel").expect("a folder");
+    one.root().write("duel/x.json", b"{}").expect("a file");
+    assert!(two.root().files("duel").expect("listed").is_empty(), "each its own");
+    let path = one.root().file_path("duel/x.json").expect("a path");
+    assert!(
+        path.starts_with(std::env::temp_dir())
+            || path.starts_with(fs::canonicalize(std::env::temp_dir()).expect("real"))
+    );
+    drop(one);
+    assert!(!path.exists(), "removed with everything in it");
+}
