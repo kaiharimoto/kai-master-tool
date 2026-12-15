@@ -1,7 +1,7 @@
 //! What the window's builder is drawn from: a made-up scene the studio also draws (`--scene <folder>`, the folder
 //! `fixtures/ui/builder/` holds), or else the preview's own card pool and the deck it saved last, from its own folder
 //! (`docs/rust/R3.md`, "The card pool"), where its edits are saved as Kotlin's Auto save saves them. A scene is never
-//! written. The preview fetches no card pictures yet, so its own pool's faces are their faint ground alone.
+//! written. A scene's faces are its own pictures; the preview's own pool's are fetched as they are drawn (`pictures`).
 
 use std::fs;
 use std::path::Path;

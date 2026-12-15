@@ -1,11 +1,12 @@
 //! Neue (Rust preview) (`docs/rust/R3.md`): the app's window, showing the builder page at the window's size and scale,
 //! from the preview's own pool and deck, or from a made-up scene with `--scene <folder>`. Everything that can be tested
-//! without a screen lives in the kit and the pages, so this file only opens the window, passes its pointer and keys to
-//! the builder's hands ([`neue_pages::desk`], the same dispatch the tests play scripts through), draws a frame when
-//! something changed, and saves the deck as Kotlin's Auto save does.
+//! without a screen lives in the kit and the pages, so this file only opens the window, passes its pointer, wheel and
+//! keys to the builder's hands ([`neue_pages::desk`], the same dispatch the tests play scripts through), draws a frame
+//! when something changed, asks for the pictures of the cards it draws, and saves the deck as Kotlin's Auto save does.
 
 mod builder;
 mod keys;
+mod pictures;
 mod pointer;
 mod pool;
 
@@ -13,17 +14,18 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use neue_core::model::card::CardId;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{BuilderState, Frame, page};
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Desk, Input, Outcome, View};
+use neue_pages::desk::{Button, Desk, Input, Outcome, View, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
@@ -36,6 +38,25 @@ const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 
 /// How often a held press is looked at, for a hold.
 const HOLD_TICK: Duration = Duration::from_millis(50);
+
+/// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
+/// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
+/// from the system here), and the Mac's 1.
+const WHEEL: (WheelSystem, f32) = if cfg!(target_os = "windows") {
+    (WheelSystem::Windows, 3.0)
+} else if cfg!(target_os = "macos") {
+    (WheelSystem::Mac, 1.0)
+} else {
+    (WheelSystem::Linux, 3.0)
+};
+
+/// What the window hears from its other threads.
+enum AppEvent {
+    /// The card pool's.
+    Pool(pool::PoolEvent),
+    /// The pictures'.
+    Picture(pictures::PictureEvent),
+}
 
 /// The window and what draws into it, once the system has given one.
 struct Shown {
@@ -63,6 +84,8 @@ struct App {
     faces: Faces,
     /// Where the deck is saved: the preview's own library; none for a scene.
     store: Option<builder::Store>,
+    /// Where the cards' pictures come from: YGOPRODeck, for the preview's own pool; none for a scene.
+    pictures: Option<pictures::Pictures>,
     /// The builder's hands.
     desk: Desk,
     /// The page as last laid out; none once something changed.
@@ -92,12 +115,43 @@ impl App {
             let density = shown.window.scale_factor() as f32;
             let kit = Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), density);
             let (width, height) = (size.width as i32, size.height as i32);
-            let placed =
+            let mut placed =
                 measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
+            // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
+            if self.ask_pictures() {
+                placed =
+                    measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
+                self.faces.settle();
+            }
             let frame = Frame::of(&self.state, width, height, density);
             self.laid = Some(Laid { placed, frame, kit, size: (size.width, size.height) });
         }
         self.laid.as_ref()
+    }
+
+    /// The pictures of the cards just drawn that are not here, asked for in the order they were drawn, in place of
+    /// what was asked before; whether a card drawn has no address to ask, and so failed now.
+    fn ask_pictures(&mut self) -> bool {
+        let drawn = self.faces.settle();
+        let Some(pictures) = &self.pictures else { return false };
+        let mut wanted = Vec::new();
+        let mut failed = false;
+        for passcode in drawn {
+            if self.faces.has(passcode) || self.faces.failed(passcode) {
+                continue;
+            }
+            // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
+            let card = self.state.cards.by_id(CardId(passcode));
+            match card.and_then(|c| c.image_url_small.as_ref().or(c.image_url.as_ref())) {
+                Some(url) if neue_net::allowed(url) => wanted.push((passcode, url.clone())),
+                _ => {
+                    self.faces.fail(passcode);
+                    failed = true;
+                }
+            }
+        }
+        pictures.want(wanted);
+        failed
     }
 
     /// One frame: the page as laid out, drawn on the CPU, then handed over.
@@ -204,7 +258,7 @@ impl App {
     }
 }
 
-impl ApplicationHandler<pool::PoolEvent> for App {
+impl ApplicationHandler<AppEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_some() {
             return;
@@ -232,8 +286,10 @@ impl ApplicationHandler<pool::PoolEvent> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => {
-                // What Auto save still owes is written before the window goes.
-                self.save();
+                // As Kotlin's desktop closes (`Main.kt:428-434`, `NeueEffects.kt:178-186`): it writes its settings, the
+                // Prep page, the duel, the slides and the seminar, and not the deck. A change made within Auto save's
+                // second and a half of the close is not saved, there as here; only the APK saves a changed deck as it
+                // leaves the screen (`MainActivity.kt:472`).
                 event_loop.exit();
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
@@ -253,6 +309,21 @@ impl ApplicationHandler<pool::PoolEvent> for App {
             WindowEvent::CursorLeft { .. } => {
                 self.dispatch(Input::Left);
             }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let notches = match delta {
+                    // winit's lines are up the page for a positive turn, AWT's down: the sign turned, and a turn across
+                    // (the Mac's Shift and wheel, a tilted wheel) taken as Compose takes it (`scrollDelta.y` else `.x`).
+                    MouseScrollDelta::LineDelta(x, y) => -(if y == 0.0 { x } else { y }),
+                    // A touchpad's pixels, as notches of the Mac's 10 dp, so the Mac scrolls the pixels it was given.
+                    MouseScrollDelta::PixelDelta(at) => {
+                        let scale = self.shown.as_ref().map_or(1.0, |shown| shown.window.scale_factor());
+                        (-(if at.y == 0.0 { at.x } else { at.y }) / (10.0 * scale)) as f32
+                    }
+                };
+                let (system, lines) = WHEEL;
+                let shift = self.modifiers.shift_key();
+                self.dispatch(Input::Wheel(Wheel { notches, shift, system, lines }));
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
@@ -271,7 +342,9 @@ impl ApplicationHandler<pool::PoolEvent> for App {
                     eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
                 }
                 let m = self.modifiers;
-                // Control and Command are folded together, as the shortcut table is written.
+                // Control and Command (or the Windows key, or Super) are one modifier on every system, as Kotlin's
+                // `DeskKeys.chord` reads a key (`ctrl = event.isCtrlPressed || event.isMetaPressed`, `DeskKeys.kt:96`):
+                // only the shortcuts' labels and the Mac's menu bar say Command.
                 let ctrl = m.control_key() || m.super_key();
                 let handled = keys::name(event.physical_key)
                     .is_some_and(|name| self.dispatch(Input::Key(name, ctrl, m.shift_key(), m.alt_key())).handled);
@@ -301,7 +374,22 @@ impl ApplicationHandler<pool::PoolEvent> for App {
         }
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: pool::PoolEvent) {
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+        let event = match event {
+            AppEvent::Pool(event) => event,
+            AppEvent::Picture(picture) => {
+                // A picture landed, or failed: the page is laid out again with it, and drawn.
+                match picture {
+                    pictures::PictureEvent::Arrived(passcode, image) => self.faces.put(passcode, image),
+                    pictures::PictureEvent::Failed(passcode) => self.faces.fail(passcode),
+                }
+                self.laid = None;
+                if let Some(shown) = &self.shown {
+                    shown.window.request_redraw();
+                }
+                return;
+            }
+        };
         let done = matches!(event, pool::PoolEvent::Done(_));
         let (pool::PoolEvent::Step(words) | pool::PoolEvent::Done(words)) = event;
         self.pool = words;
@@ -358,13 +446,21 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let Ok(event_loop) = EventLoop::<pool::PoolEvent>::with_user_event().build() else {
+    let Ok(event_loop) = EventLoop::<AppEvent>::with_user_event().build() else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
-    let proxy: EventLoopProxy<pool::PoolEvent> = event_loop.create_proxy();
+    let proxy: EventLoopProxy<AppEvent> = event_loop.create_proxy();
     // A scene is drawn from its own files: the network is not asked.
-    if matches!(source, builder::Source::Own) {
+    let own = matches!(source, builder::Source::Own);
+    let pictures = own.then(|| {
+        let proxy = proxy.clone();
+        pictures::Pictures::start(move |event| {
+            // The window may have closed; then there is no one to tell.
+            let _ = proxy.send_event(AppEvent::Picture(event));
+        })
+    });
+    if own {
         start_pool(proxy);
     }
     let mut app = App {
@@ -375,6 +471,7 @@ fn main() -> std::process::ExitCode {
         state,
         faces,
         store,
+        pictures,
         desk: Desk::new(),
         laid: None,
         save_at: None,
@@ -410,12 +507,12 @@ fn copy_check(folder: &str) -> std::process::ExitCode {
 }
 
 /// The pool brought up to date on a thread of its own, each step told to the window.
-fn start_pool(proxy: EventLoopProxy<pool::PoolEvent>) {
+fn start_pool(proxy: EventLoopProxy<AppEvent>) {
     pool::start(move |event| {
         if let pool::PoolEvent::Done(words) = &event {
             eprintln!("{TITLE}: the card pool: {words}");
         }
         // The window may have closed; then there is no one to tell.
-        let _ = proxy.send_event(event);
+        let _ = proxy.send_event(AppEvent::Pool(event));
     });
 }
