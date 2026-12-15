@@ -897,6 +897,10 @@ pub fn sha256(input: &Value) -> Value {
 
 /// `text-matching`: a name as the pool and the banlists match it, and its words.
 pub fn text_matching(input: &Value) -> Value {
+    // The fuzzy half's cases (R3) name an op; R1's normalising cases name none.
+    if input.get("op").is_some() {
+        return crate::search::fuzzy(input);
+    }
     let text = text(input, "text");
     json!({ "normalized": text_matching::normalize(text), "tokens": text_matching::tokenize(text) })
 }

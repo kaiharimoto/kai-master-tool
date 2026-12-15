@@ -87,7 +87,8 @@ internal object ParityLanes {
         listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
             ParityStored.lanes() +
             ParityInput.lanes() +
-            ParityPool.lanes()
+            ParityPool.lanes() +
+            ParitySearch.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -1450,8 +1451,9 @@ internal object ParityLanes {
         "a!!!b", "\u00aa\u00ba", "\u02b0", "\u3005", "\u0660\u0661", "\u00b5", "\u1e9e", "\u2c2f", "\u0130\u0131", "\u0587", "\u1f88", "Pale Conjurer (card)",
     )
 
+    // The fuzzy half (editDistanceAtMost, score) joined in R3: its cases are ParitySearch's, after these.
     private fun textMatching() = ParityLane(
-        "text-matching", "com.kaiharimoto.mastertool.core.search.TextMatching: normalize, tokenize",
+        "text-matching", "com.kaiharimoto.mastertool.core.search.TextMatching: normalize, tokenize, editDistanceAtMost, score",
         (texts + cardNames).distinct().mapIndexed { i, text ->
             ParityCase(
                 "text ${i + 1}", buildJsonObject { put("text", text) },
@@ -1460,7 +1462,7 @@ internal object ParityLanes {
                     put("tokens", buildJsonArray { TextMatching.tokenize(text).forEach { add(it) } })
                 },
             )
-        },
+        } + ParitySearch.fuzzyCases(),
     )
 
     // ---------------------------------------------------------------------------------------------------------
