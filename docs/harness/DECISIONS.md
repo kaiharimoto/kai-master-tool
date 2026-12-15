@@ -352,3 +352,10 @@ decisions are at the top of each section, each with its date (UTC).
   cancelled the Apple-silicon Rust job three times with "not acquired by Runner of type hosted" and a notice of macOS
   arm64 capacity, no step run. That says nothing about the code, so it is re-run until a runner takes it; the rule
   against re-running for a green result is about jobs that ran.
+- **The preview's installers are checked by name before anything is published, on every run** (R3, 2026-12-15). The
+  first dispatch of 0.3.0 stopped at its last step: Windows had put light's `.wixpdb` beside the `.msi`, so five files
+  came back where four were counted. Nothing was published, so the number was not spent. Each build now leaves one
+  installer and says so, and the collecting job checks the four names before `gh release create`. That job had been
+  skipped on every dry run, first by its own condition and then because the version check it follows is skipped on a
+  push, so it now has a condition of its own and runs on a dry run too. Before 0.3.0 was dispatched again, the check
+  was run by hand on that dry run's four installers.

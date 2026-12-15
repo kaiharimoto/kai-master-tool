@@ -190,8 +190,10 @@ jobs:
 
   publish:
     # Runs on every run, so a dry run checks the four names too; only a dispatch with `publish` creates the release.
+    # Without its own `if`, the version check skipped on a push skipped this job as well.
     name: Collect the four installers, and publish when asked
     needs: build
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
