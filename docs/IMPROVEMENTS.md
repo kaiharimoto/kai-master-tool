@@ -790,6 +790,25 @@ word on why, never deleted.
   Correct the comment.
 - **Size** S. **Release** Desktop.
 
+### 94. An arrow at a card that went back to the hand follows it through its new veil, found porting the duel to Rust
+
+- **Seen** on 2026-12-15, porting the duel's rules to Rust (R4.1), which copies all of this on purpose
+  (`fixtures/parity/duel-rules.json`, `duel-view.json`):
+  - `reveiled` drops every arrow at a card that takes a new veil, so nothing follows it into the hand
+    (`DuelRules.kt:264-276`, the red team's second pass in 1.0.85). But `ChainResolve` and `ChainClear` build on
+    `rehidden()` and then take `arrows` from the table before it (`DuelRules.kt:73-75`, `:84`), so the dropped arrows
+    come back. `DuelView` draws an arrow's end at a hidden card as that card's current veil (`DuelView.kt:94`, `:118`),
+    so the other seat sees which card in the hand it points at, until the turn ends and the arrows are cleared.
+  - Some actions throw instead of being refused. A token's zone seat is not checked (`DuelRules.kt:357` checks the
+    owner's seat only), so a token sent to a seat the table does not have throws IndexOutOfBounds. A card that is
+    its own material recurses in `DuelView.of` until the stack overflows (`DuelView.kt:89-91`). A card whose owner is
+    no seat, moved to a pile, leaves every list but stays in `cards` (`DuelRules.kt:157`). Whether a guest's message
+    or only a damaged file can reach these was not checked.
+- **Change**. Build the arrows on the rehidden table in both places, with a test that an arrow at a card back in the
+  hand is gone from the other seat's view. Refuse a token whose zone seat is not a seat, a material that is the card
+  itself or holds it, and a card whose owner is no seat. Move the fixtures and the Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
