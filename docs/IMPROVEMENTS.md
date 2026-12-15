@@ -684,6 +684,16 @@ word on why, never deleted.
   case in `commonTest`.
 - **Size** S. **Release** Both tracks.
 
+### 86. The Rust banlist history reads every list's names again for every card
+
+- **Seen** in R1's port of `BanlistHistory`: Kotlin keeps each list's names resolved through the pool once per lookup
+  (`reached`, docs/PERFORMANCE.md §2.3, F2: the inspector read every list for every card hovered). The Rust port
+  resolves them on every call, so a card's history through the pool costs every list's names each time. It answers
+  the same, and nothing calls it on a hover yet.
+- **Change**. Before the Rust inspector shows a card's history (R3), keep the resolved lists per lookup as Kotlin does,
+  and hold it with the `banlists` lane and a count of lookups made.
+- **Size** S. **Release** None until R3 (the Rust preview).
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
