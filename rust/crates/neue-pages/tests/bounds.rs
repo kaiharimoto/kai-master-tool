@@ -19,7 +19,8 @@ type NotYet = (&'static str, &'static str, &'static str, [i32; 4], Option<[i32; 
 /// "New question" is set in Text, whose intrinsic width Skia here measures as exactly 88 pixels, and Compose's Skia a
 /// hair over: its box is a pixel wider in the studio (89), so the words are where Compose's are and their box is not.
 /// "Nothing here.", exactly 122 here, is 122 there too: the two builds differ in this one line's advances, not in how a
-/// width is rounded.
+/// width is rounded. The references are Linux's text, so the list is held exactly on Linux; on another system an entry
+/// may be said in either place.
 const NOT_YET_DRAWN: &[NotYet] = &[
     ("groups-as-is", "Text", "New question", [1560, 134, 1649, 154], Some([1560, 134, 1648, 154])),
     ("groups-fitted", "Text", "New question", [1560, 134, 1649, 154], Some([1560, 134, 1648, 154])),
@@ -33,16 +34,18 @@ fn read(property: &str, value: &str, bounds: [i32; 4]) -> Read {
     (property.to_string(), value.to_string(), common::milli(bounds))
 }
 
-/// What is not drawn yet: the studio's readings the Rust page does not say, and what it says in their place.
+/// What is not drawn yet: the studio's readings the Rust page does not say, and what it says in their place; held
+/// exactly (`strict`) where the references' text was drawn.
 #[derive(Default)]
 struct Waiting {
     theirs: BTreeSet<Read>,
     instead: BTreeSet<Read>,
+    strict: bool,
 }
 
 impl Waiting {
     fn of(shot: &str) -> Self {
-        let mut waiting = Waiting::default();
+        let mut waiting = Waiting { strict: cfg!(target_os = "linux"), ..Waiting::default() };
         for (s, property, words, theirs, instead) in NOT_YET_DRAWN {
             if *s == shot {
                 waiting.theirs.insert(read(property, words, *theirs));
@@ -81,7 +84,7 @@ fn differences(theirs: &BTreeSet<Read>, ours: &[Read], waiting: &Waiting) -> Vec
         ));
     }
     for reading in said.difference(&expected) {
-        if waiting.instead.contains(reading) {
+        if waiting.instead.contains(reading) || (!waiting.strict && waiting.theirs.contains(reading)) {
             continue;
         }
         let why = if waiting.theirs.contains(reading) { "drawn now: take it off the list" } else { "not the studio's" };
@@ -91,7 +94,9 @@ fn differences(theirs: &BTreeSet<Read>, ours: &[Read], waiting: &Waiting) -> Vec
         wrong.push(format!("{reading:?} is listed as not drawn yet and is not the studio's"));
     }
     for reading in waiting.instead.difference(&said) {
-        wrong.push(format!("{reading:?} is listed as said in its place and is not: take it off the list"));
+        if waiting.strict {
+            wrong.push(format!("{reading:?} is listed as said in its place and is not: take it off the list"));
+        }
     }
     wrong
 }
@@ -116,7 +121,7 @@ fn every_card_and_word_stands_where_the_studio_put_it() {
                 waiting.theirs.len(),
                 wrong.join("\n  ")
             ));
-        } else if ours.len() + waiting.theirs.len() != theirs.len() + waiting.instead.len() {
+        } else if waiting.strict && ours.len() + waiting.theirs.len() != theirs.len() + waiting.instead.len() {
             report.push(format!("{}: {} readings for the studio's {}", shot.name(), ours.len(), theirs.len()));
         }
     }
@@ -128,7 +133,7 @@ fn a_card_said_twice_a_word_moved_or_one_too_many_is_noticed() {
     let (state, faces) = common::scene();
     let ours = common::ours(&common::laid_out(&state, &faces));
     let theirs = common::reference("plain");
-    let none = Waiting::default();
+    let none = Waiting { strict: true, ..Waiting::default() };
     assert!(differences(&theirs, &ours, &none).is_empty());
     let card = read("ContentDescription", "Made-up Lantern", [400, 80, 512, 243]);
     let hide = read("Text", "Hide", [1857, 50, 1888, 70]);
@@ -152,7 +157,7 @@ fn a_card_said_twice_a_word_moved_or_one_too_many_is_noticed() {
     let wrong = differences(&theirs, &more, &none);
     assert!(wrong.len() == 1 && wrong[0].contains("not the studio's"), "{wrong:?}");
 
-    let waiting = Waiting { theirs: [card].into(), instead: BTreeSet::new() };
+    let waiting = Waiting { theirs: [card].into(), instead: BTreeSet::new(), strict: true };
     let wrong = differences(&theirs, &ours, &waiting);
     assert!(wrong.len() == 1 && wrong[0].contains("drawn now"), "{wrong:?}");
 }
