@@ -8,8 +8,13 @@
 //! - [`fonts`]: Instrument Sans, the one family, carried inside the program and nothing else.
 //! - [`text`]: words laid out and drawn as Compose draws them, with Compose's own raster settings.
 //! - [`layout`]: constraints, modifiers, Row, Column and Box, as Compose lays them out, in whole pixels.
+//! - [`kit`]: the components, words where Master UI drew boxes, and [`grounds`], the one fill.
+//! - [`kit_page`]: the kit's own specimen page, as the studio draws it.
 
 pub mod fonts;
+pub mod grounds;
+pub mod kit;
+pub mod kit_page;
 pub mod layout;
 pub mod text;
 pub mod tokens;

@@ -47,10 +47,13 @@ const LAWS: &[Law] = &[
 ];
 
 /// The files that may break a law, each with the laws its drawing needs and why: the tokens are where colour is
-/// read, the fonts where the family is carried, the text where the role's family, weight and size are set.
+/// read, the fonts where the family is carried, the ground where the one fill is drawn, the text where the role's
+/// family, weight and size are set.
 const NAMED: &[(&str, &[&str])] = &[
     ("src/tokens.rs", &["no colour but the tokens"]),
     ("src/fonts.rs", &["one family"]),
+    // The one fill: the paper's colour behind what stands over the page (`Grounds.kt`'s `holdOver`), a filled box.
+    ("src/grounds.rs", &["no boxes or lines"]),
     ("src/text.rs", &["one family", "two weights", "three sizes"]),
 ];
 

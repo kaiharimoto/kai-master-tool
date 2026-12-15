@@ -2,7 +2,8 @@
 //! (`app/table/src/commonMain/composeResources/font/`), carried inside the program, and held by a test to the size and
 //! the SHA-256 the tokens name, so a changed file shows here before it draws.
 //!
-//! Each face is made by Skia's `FreeType` font manager with no system font in it (`FontMgr::custom_empty`) and kept in a
+//! Each face is made by Skia's `FreeType` font manager with no system font in it (`FontMgr::custom_empty`), or by the
+//! system's own where Skia has no such manager (Windows, the Mac), and kept in a
 //! provider under its file's name, which is the family a style asks for; the collection has that provider and no
 //! fallback, so nothing is ever drawn from a system font by accident.
 
@@ -28,7 +29,8 @@ pub const FILES: [(&str, &[u8]); 2] = [
     ),
 ];
 
-/// The kit's fonts: a typeface for each file, and the collection `SkParagraph` finds them in.
+/// The kit's fonts: a typeface for each file, and the collection `SkParagraph` finds them in. A clone shares them.
+#[derive(Clone)]
 pub struct Fonts {
     faces: BTreeMap<&'static str, Typeface>,
     collection: FontCollection,
@@ -38,7 +40,10 @@ impl Fonts {
     /// Every file's typeface, made anew. Skia keeps the glyphs it has rasterised by typeface, and `SkParagraph` the text
     /// it has shaped by collection, so a caller that wants nothing carried over makes its own.
     pub fn new() -> Result<Self, String> {
-        let manager = FontMgr::custom_empty().ok_or("this Skia has no font manager without system fonts")?;
+        // Linux: Skia's FreeType manager with no system font in it, as the specimen's pictures were drawn. Windows and
+        // the Mac, whose prebuilt Skia has none: the system's own (DirectWrite, Core Text), which is also what Compose
+        // draws with there. Either way it only turns these files' bytes into faces; no system font reaches the page.
+        let manager = FontMgr::custom_empty().unwrap_or_default();
         let mut provider = TypefaceFontProvider::new();
         let mut faces = BTreeMap::new();
         for (file, bytes) in FILES {

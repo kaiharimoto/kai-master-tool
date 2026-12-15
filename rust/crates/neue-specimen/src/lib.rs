@@ -33,6 +33,7 @@
 pub mod brief;
 pub mod compare;
 pub mod control;
+pub mod page;
 pub mod picture;
 pub mod reference;
 

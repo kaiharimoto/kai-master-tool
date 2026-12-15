@@ -4,8 +4,10 @@
 //! kit's pages are trees of [`Node`]s built for each frame; [`measure`] places them, and the placed tree is what is
 //! painted, hit and read by a screen reader.
 
-use skia_safe::Canvas;
-use skia_safe::textlayout::{Paragraph, TextAlign};
+use skia_safe::textlayout::Paragraph;
+use skia_safe::{Canvas, Color};
+
+use crate::text::Words;
 
 /// Compose's unbounded length.
 pub const INFINITY: i32 = i32::MAX;
@@ -47,13 +49,11 @@ impl Constraints {
     /// `other` held within these, as `Constraints.constrain(other)`.
     #[must_use]
     pub fn constrain(&self, other: Constraints) -> Constraints {
-        let w = |v: i32| v.clamp(self.min_width, self.max_width.max(self.min_width));
-        let h = |v: i32| v.clamp(self.min_height, self.max_height.max(self.min_height));
         Constraints {
-            min_width: w(other.min_width),
-            max_width: w(other.max_width),
-            min_height: h(other.min_height),
-            max_height: h(other.max_height),
+            min_width: self.constrain_width(other.min_width),
+            max_width: self.constrain_width(other.max_width),
+            min_height: self.constrain_height(other.min_height),
+            max_height: self.constrain_height(other.max_height),
         }
     }
 
@@ -99,8 +99,7 @@ impl Rect {
     }
 }
 
-/// Where a child stands across a Row (top, centre, bottom) or a Column (start, centre, end), or within a Box: a bias
-/// from -1 to 1, as Compose's `BiasAlignment`.
+/// Where a child stands across a Row or a Column, or within a Box: a bias from -1 to 1, as Compose's `BiasAlignment`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bias(pub f32);
 
@@ -125,7 +124,7 @@ pub fn kotlin_round(value: f32) -> i32 {
 }
 
 /// One step of a modifier chain, from the outside in.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum Modifier {
     /// `padding(start, top, end, bottom)`, in pixels.
     Padding(i32, i32, i32, i32),
@@ -141,6 +140,10 @@ pub enum Modifier {
     FillMaxWidth,
     /// `fillMaxSize()`.
     FillMaxSize,
+    /// A name for the box at this point of the chain, as a test or a screen reader finds it.
+    Named(String),
+    /// A ground of this colour behind the box at this point of the chain (`holdOver`, `Grounds.kt`).
+    Ground(Color),
 }
 
 /// What a node is.
@@ -164,30 +167,36 @@ pub enum Kind {
         /// `contentAlignment`.
         align: (Bias, Bias),
     },
-    /// Words: a paragraph built for each width it is laid out in.
-    Text(Box<dyn Fn() -> Paragraph>, TextAlign),
+    /// Words.
+    Text(Words),
     /// Nothing but its modifiers' size.
     Space,
 }
 
-/// A node of a page: what it is, its modifiers from the outside in, its weight in a Row or Column, its children, and a
-/// name a test and a screen reader can find it by.
+/// A weight in a Row or Column, as `Modifier.weight(weight, fill)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Weight {
+    /// Its share.
+    pub weight: f32,
+    /// Whether it takes all its share, or only what it asks for within it.
+    pub fill: bool,
+}
+
+/// A node of a page: what it is, its modifiers from the outside in, its weight in a Row or Column, and its children.
 pub struct Node {
     /// What it is.
     pub kind: Kind,
     /// Its modifiers, from the outside in.
     pub modifiers: Vec<Modifier>,
-    /// Its share of what a Row or Column has left, as `Modifier.weight`.
-    pub weight: Option<f32>,
+    /// Its share of what a Row or Column has left.
+    pub weight: Option<Weight>,
     /// Its children.
     pub children: Vec<Node>,
-    /// Its name, if it has one.
-    pub name: Option<String>,
 }
 
 impl Node {
     fn of(kind: Kind) -> Self {
-        Node { kind, modifiers: Vec::new(), weight: None, children: Vec::new(), name: None }
+        Node { kind, modifiers: Vec::new(), weight: None, children: Vec::new() }
     }
 
     /// A Row.
@@ -206,8 +215,8 @@ impl Node {
     }
 
     /// Words.
-    pub fn text(paragraph: impl Fn() -> Paragraph + 'static, align: TextAlign) -> Self {
-        Node::of(Kind::Text(Box::new(paragraph), align))
+    pub fn text(words: Words) -> Self {
+        Node::of(Kind::Text(words))
     }
 
     /// Room and nothing else.
@@ -222,35 +231,59 @@ impl Node {
         self
     }
 
-    /// With a weight.
+    /// With modifiers added outside the ones it has, as a caller's `modifier` comes first in a component's chain.
     #[must_use]
-    pub fn weighted(mut self, weight: f32) -> Self {
-        self.weight = Some(weight);
+    pub fn outside(mut self, modifiers: Vec<Modifier>) -> Self {
+        let mut chain = modifiers;
+        chain.append(&mut self.modifiers);
+        self.modifiers = chain;
         self
     }
 
-    /// With a name.
+    /// With a weight.
     #[must_use]
-    pub fn named(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
+    pub fn weighted(mut self, weight: f32, fill: bool) -> Self {
+        self.weight = Some(Weight { weight, fill });
         self
+    }
+
+    /// Named, outside everything it has.
+    #[must_use]
+    pub fn named(self, name: impl Into<String>) -> Self {
+        self.outside(vec![Modifier::Named(name.into())])
     }
 }
 
-/// A node laid out: where it stands, in pixels of the page, its words, its children.
+/// A node laid out: where it stands, in pixels of the page, and what it draws.
 pub struct Placed {
-    /// Its bounds, modifiers and all.
+    /// Its bounds.
     pub bounds: Rect,
-    /// Its name.
+    /// Its name, if this box of a chain was named.
     pub name: Option<String>,
+    /// A ground drawn behind it.
+    pub ground: Option<Color>,
     /// Its words, laid out, with where they are drawn from.
     pub paragraph: Option<(Paragraph, f32, f32)>,
-    /// Its children, laid out.
+    /// What is inside it.
     pub children: Vec<Placed>,
 }
 
 impl Placed {
-    /// Every named node's bounds, in the order the tree holds them.
+    fn leaf(width: i32, height: i32) -> Self {
+        Placed {
+            bounds: Rect { x: 0, y: 0, width, height },
+            name: None,
+            ground: None,
+            paragraph: None,
+            children: Vec::new(),
+        }
+    }
+
+    fn around(inner: Placed, width: i32, height: i32) -> Self {
+        Placed { children: vec![inner], ..Placed::leaf(width, height) }
+    }
+
+    /// Every named box's bounds, in the order the tree holds them.
     pub fn named(&self, out: &mut Vec<(String, Rect)>) {
         if let Some(name) = &self.name {
             out.push((name.clone(), self.bounds));
@@ -260,8 +293,11 @@ impl Placed {
         }
     }
 
-    /// Draws every node's words.
+    /// Draws every ground and every node's words, the outside first.
     pub fn paint(&mut self, canvas: &Canvas) {
+        if let Some(colour) = self.ground {
+            crate::grounds::ground(canvas, self.bounds, colour);
+        }
         if let Some((paragraph, x, y)) = &mut self.paragraph {
             paragraph.paint(canvas, (*x, *y));
         }
@@ -293,43 +329,46 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
     let Some((first, rest)) = modifiers.split_first() else {
         return content(node, constraints);
     };
-    match *first {
+    match first {
         Modifier::Padding(start, top, end, bottom) => {
+            let (start, top, end, bottom) = (*start, *top, *end, *bottom);
             let mut inner = chain(node, rest, constraints.shrunk(start + end, top + bottom));
             let width = constraints.constrain_width(inner.bounds.width + start + end);
             let height = constraints.constrain_height(inner.bounds.height + top + bottom);
             inner.moved(start, top);
-            wrap(node, inner, width, height)
+            Placed::around(inner, width, height)
         }
-        Modifier::Width(width) => sized(node, rest, constraints, Some((width, width)), None),
-        Modifier::Height(height) => sized(node, rest, constraints, None, Some((height, height))),
-        Modifier::WidthIn(min, max) => sized(node, rest, constraints, Some((min, max)), None),
-        Modifier::HeightIn(min, max) => sized(node, rest, constraints, None, Some((min, max))),
-        Modifier::FillMaxWidth => {
+        Modifier::Width(width) => sized(node, rest, constraints, Some((*width, *width)), None),
+        Modifier::Height(height) => sized(node, rest, constraints, None, Some((*height, *height))),
+        Modifier::WidthIn(min, max) => sized(node, rest, constraints, Some((*min, *max)), None),
+        Modifier::HeightIn(min, max) => sized(node, rest, constraints, None, Some((*min, *max))),
+        Modifier::FillMaxWidth | Modifier::FillMaxSize => {
             let mut c = constraints;
             if c.max_width != INFINITY {
                 c.min_width = c.max_width;
             }
-            let inner = chain(node, rest, c);
-            let (w, h) = (inner.bounds.width, inner.bounds.height);
-            wrap(node, inner, w, h)
-        }
-        Modifier::FillMaxSize => {
-            let mut c = constraints;
-            if c.max_width != INFINITY {
-                c.min_width = c.max_width;
-            }
-            if c.max_height != INFINITY {
+            if *first == Modifier::FillMaxSize && c.max_height != INFINITY {
                 c.min_height = c.max_height;
             }
             let inner = chain(node, rest, c);
             let (w, h) = (inner.bounds.width, inner.bounds.height);
-            wrap(node, inner, w, h)
+            Placed::around(inner, w, h)
+        }
+        Modifier::Named(name) => {
+            let inner = chain(node, rest, constraints);
+            let (w, h) = (inner.bounds.width, inner.bounds.height);
+            Placed { name: Some(name.clone()), ..Placed::around(inner, w, h) }
+        }
+        Modifier::Ground(colour) => {
+            let inner = chain(node, rest, constraints);
+            let (w, h) = (inner.bounds.width, inner.bounds.height);
+            Placed { ground: Some(*colour), ..Placed::around(inner, w, h) }
         }
     }
 }
 
-/// `SizeNode` with `enforceIncoming`: the size asked for, held within what comes in.
+/// `SizeNode` with `enforceIncoming`: the size asked for, held within what comes in; a side it does not size is left as
+/// it came in.
 fn sized(
     node: &Node,
     rest: &[Modifier],
@@ -337,70 +376,47 @@ fn sized(
     width: Option<(i32, i32)>,
     height: Option<(i32, i32)>,
 ) -> Placed {
-    let (min_width, max_width) = width.map_or((0, INFINITY), |(min, max)| (min.min(max).max(0), max.max(0)));
-    let (min_height, max_height) = height.map_or((0, INFINITY), |(min, max)| (min.min(max).max(0), max.max(0)));
-    let target = Constraints { min_width, max_width, min_height, max_height };
-    let mut wrapped = constraints.constrain(target);
-    // A side the modifier does not size is left as it came in.
-    if width.is_none() {
-        wrapped.min_width = constraints.min_width;
-        wrapped.max_width = constraints.max_width;
-    }
-    if height.is_none() {
-        wrapped.min_height = constraints.min_height;
-        wrapped.max_height = constraints.max_height;
-    }
-    let inner = chain(node, rest, wrapped);
+    let target = |asked: Option<(i32, i32)>, least: i32, most: i32| match asked {
+        None => (least, most),
+        Some((min, max)) => {
+            let max = max.max(0);
+            let min = min.min(max).max(0);
+            let held = |v: i32| v.clamp(least, most.max(least));
+            (held(min), held(max))
+        }
+    };
+    let (min_width, max_width) = target(width, constraints.min_width, constraints.max_width);
+    let (min_height, max_height) = target(height, constraints.min_height, constraints.max_height);
+    let inner = chain(node, rest, Constraints { min_width, max_width, min_height, max_height });
     let (w, h) = (inner.bounds.width, inner.bounds.height);
-    wrap(node, inner, w, h)
-}
-
-/// The modifier's own box round what is inside it. Only the outermost keeps the node's name; the inner boxes are the
-/// same node.
-fn wrap(_node: &Node, inner: Placed, width: i32, height: i32) -> Placed {
-    let mut outer = inner;
-    outer.bounds = Rect { x: 0, y: 0, width, height };
-    outer
+    Placed::around(inner, w, h)
 }
 
 /// The node itself, inside its modifiers.
 fn content(node: &Node, constraints: Constraints) -> Placed {
-    let mut placed = match &node.kind {
-        Kind::Space => Placed {
-            bounds: Rect { x: 0, y: 0, width: constraints.min_width, height: constraints.min_height },
-            name: None,
-            paragraph: None,
-            children: Vec::new(),
-        },
-        Kind::Text(build, align) => text(build, *align, constraints),
+    match &node.kind {
+        Kind::Space => Placed::leaf(constraints.min_width, constraints.min_height),
+        Kind::Text(words) => text(words, constraints),
         Kind::Stack { align } => stack(&node.children, *align, constraints),
         Kind::Row { space, across } => line(&node.children, *space, *across, constraints, true),
         Kind::Column { space, across } => line(&node.children, *space, *across, constraints, false),
-    };
-    placed.name.clone_from(&node.name);
-    placed
+    }
 }
 
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
 /// width they give; its size the paragraph's, rounded up and held within them.
-fn text(build: &dyn Fn() -> Paragraph, align: TextAlign, constraints: Constraints) -> Placed {
-    let mut paragraph = build();
+fn text(words: &Words, constraints: Constraints) -> Placed {
+    let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
     let width = if constraints.min_width == constraints.max_width {
         constraints.max_width
     } else {
         (paragraph.max_intrinsic_width().ceil() as i32).clamp(constraints.min_width, constraints.max_width.max(0))
     };
-    let _ = align;
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
     let size_h = constraints.constrain_height(paragraph.height().ceil() as i32);
-    Placed {
-        bounds: Rect { x: 0, y: 0, width: size_w, height: size_h },
-        name: None,
-        paragraph: Some((paragraph, 0.0, 0.0)),
-        children: Vec::new(),
-    }
+    Placed { paragraph: Some((paragraph, 0.0, 0.0)), ..Placed::leaf(size_w, size_h) }
 }
 
 /// `Box`: each child measured with no least size, the box as big as its biggest child within the constraints, and
@@ -414,7 +430,7 @@ fn stack(children: &[Node], align: (Bias, Bias), constraints: Constraints) -> Pl
         let dy = align.1.place(child.bounds.height, height);
         child.moved(dx, dy);
     }
-    Placed { bounds: Rect { x: 0, y: 0, width, height }, name: None, paragraph: None, children: placed }
+    Placed { children: placed, ..Placed::leaf(width, height) }
 }
 
 /// `RowColumnMeasurePolicy` with `spacedBy` (or `Start`/`Top` at 0) and start alignment along the main axis: the
@@ -441,7 +457,7 @@ fn line(children: &[Node], space: i32, across: Bias, constraints: Constraints, r
     let gaps = space * (children.len() as i32 - 1).max(0);
     for (i, child) in children.iter().enumerate() {
         if let Some(w) = child.weight {
-            weights += w;
+            weights += w.weight;
             continue;
         }
         let left = if main_max == INFINITY { INFINITY } else { (main_max - fixed - gaps).max(0) };
@@ -450,28 +466,24 @@ fn line(children: &[Node], space: i32, across: Bias, constraints: Constraints, r
         placed[i] = Some(p);
     }
     if weights > 0.0 {
-        let room = if main_max == INFINITY { 0 } else { (main_max - fixed - gaps).max(0) };
+        let target = if main_max == INFINITY { main_min } else { main_max };
+        let room = (target - fixed - gaps).max(0);
         let unit = room as f32 / weights;
-        let mut remainder =
-            room - children.iter().filter_map(|c| c.weight).map(|w| kotlin_round(w * unit)).sum::<i32>();
+        let shares: i32 = children.iter().filter_map(|c| c.weight).map(|w| kotlin_round(w.weight * unit)).sum();
+        let mut remainder = room - shares;
         for (i, child) in children.iter().enumerate() {
             let Some(w) = child.weight else { continue };
-            let mut share = kotlin_round(w * unit);
-            // What rounding left over goes one pixel at a time to the first weighted children.
-            if remainder != 0 {
-                let step = remainder.signum();
-                share += step;
-                remainder -= step;
-            }
-            let share = share.max(0);
-            let p = measure(child, child_constraints(share, share));
+            // What rounding left over goes a pixel at a time to the first weighted children.
+            let step = remainder.signum();
+            remainder -= step;
+            let share = (kotlin_round(w.weight * unit) + step).max(0);
+            let p = measure(child, child_constraints(share, if w.fill { share } else { 0 }));
             fixed += main_of(&p);
             placed[i] = Some(p);
         }
     }
     let mut placed: Vec<Placed> = placed.into_iter().map(|p| p.expect("every child measured")).collect();
-    let content = fixed + gaps;
-    let main = content.max(main_min);
+    let main = (fixed + gaps).max(main_min);
     let cross_content = placed.iter().map(cross_of).max().unwrap_or(0);
     let (width, height) = if row {
         (constraints.constrain_width(main), constraints.constrain_height(cross_content))
@@ -489,7 +501,7 @@ fn line(children: &[Node], space: i32, across: Bias, constraints: Constraints, r
         }
         at += main_of(child) + space;
     }
-    Placed { bounds: Rect { x: 0, y: 0, width, height }, name: None, paragraph: None, children: placed }
+    Placed { children: placed, ..Placed::leaf(width, height) }
 }
 
 #[cfg(test)]
@@ -529,21 +541,42 @@ mod tests {
 
     #[test]
     fn a_box_centres_with_kotlin_s_rounding() {
-        let stack = Node::stack((Bias::CENTER, Bias::CENTER), vec![boxed(5, 5)])
+        let stack = Node::stack((Bias::CENTER, Bias::CENTER), vec![boxed(5, 5).named("child")])
             .with(Modifier::Width(10))
             .with(Modifier::Height(10));
-        let placed = measure(&stack, Constraints::up_to(100, 100));
-        let child = placed.children[0].bounds;
+        let mut named = Vec::new();
+        measure(&stack, Constraints::up_to(100, 100)).named(&mut named);
         // (10 - 5) / 2 = 2.5 rounds up to 3.
-        assert_eq!((child.x, child.y), (3, 3));
+        assert_eq!(named[0].1, Rect { x: 3, y: 3, width: 5, height: 5 });
     }
 
     #[test]
     fn weights_share_what_is_left() {
-        let row =
-            Node::row(0, Bias::START, vec![boxed(10, 1), Node::space().weighted(1.0), Node::space().weighted(2.0)]);
-        let placed = measure(&row.with(Modifier::Width(100)), Constraints::up_to(100, 10));
-        let widths: Vec<i32> = placed.children.iter().map(|c| c.bounds.width).collect();
-        assert_eq!(widths, [10, 30, 60]);
+        let row = Node::row(
+            0,
+            Bias::START,
+            vec![
+                boxed(10, 1),
+                Node::space().weighted(1.0, true).named("one"),
+                Node::space().weighted(2.0, true).named("two"),
+            ],
+        );
+        let mut named = Vec::new();
+        measure(&row.with(Modifier::Width(100)), Constraints::up_to(100, 10)).named(&mut named);
+        let widths: Vec<i32> = named.iter().map(|(_, r)| r.width).collect();
+        assert_eq!(widths, [30, 60]);
+    }
+
+    #[test]
+    fn a_name_is_the_box_where_it_stands_in_the_chain() {
+        let node = boxed(10, 10).outside(vec![
+            Modifier::Named("outer".into()),
+            Modifier::Padding(4, 4, 4, 4),
+            Modifier::Named("inner".into()),
+        ]);
+        let mut named = Vec::new();
+        measure(&node, Constraints::up_to(100, 100)).named(&mut named);
+        assert_eq!(named[0], ("outer".to_string(), Rect { x: 0, y: 0, width: 18, height: 18 }));
+        assert_eq!(named[1], ("inner".to_string(), Rect { x: 4, y: 4, width: 10, height: 10 }));
     }
 }

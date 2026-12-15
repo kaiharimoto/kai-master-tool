@@ -1,0 +1,401 @@
+//! Neue UI's components (`app/table/.../neue/kit/`, `docs/neue-ui/NEUE-UI.md` §6): words where Master UI drew boxes.
+//! Nothing here draws a box, a line, a fill or an icon; a state is a word's weight (medium for "this one") or its tone
+//! (quiet for off, not chosen, disabled). Each function builds the node tree its Kotlin namesake lays out, modifier for
+//! modifier, so the Rust kit's page stands where Compose's does.
+
+use skia_safe::textlayout::TextAlign;
+
+use crate::fonts::Fonts;
+use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use crate::text::{Raster, Words};
+use crate::tokens::{Colors, TypeRole, tokens};
+
+/// A control's words and the room either side of them: two units on the desk.
+const WORD_PAD: f32 = 8.0;
+/// A line on the desk.
+const LINE: f32 = 24.0;
+/// A field's line on the desk.
+const FIELD_LINE: f32 = 28.0;
+/// A menu's words stand this far in from its edge.
+const MENU_INSET: f32 = 16.0;
+/// The narrowest a menu is.
+pub const MENU_MIN: f32 = 176.0;
+
+/// The kit as a page draws it: the fonts, the look's colours, the density and the raster settings.
+#[derive(Clone)]
+pub struct Kit {
+    /// The fonts.
+    pub fonts: Fonts,
+    /// The look's colours.
+    pub colors: Colors,
+    /// Pixels a dp.
+    pub density: f32,
+    /// How glyphs are rasterised.
+    pub raster: Raster,
+}
+
+/// The type role a piece of words is set in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// Label, 12 over 16, medium.
+    Label,
+    /// Text, 14 over 20.
+    Text,
+    /// Text, medium.
+    TextMedium,
+    /// Title, 20 over 28.
+    Title,
+}
+
+impl Role {
+    fn of(self) -> &'static TypeRole {
+        let types = &tokens().types;
+        match self {
+            Role::Label => &types.label,
+            Role::Text => &types.text,
+            Role::TextMedium => &types.text_medium,
+            Role::Title => &types.title,
+        }
+    }
+}
+
+/// How an action shows itself (`Action`'s parameters).
+#[derive(Debug, Clone, Copy, Default)]
+// Kotlin's own parameters, one for one, so a call reads as its Kotlin does.
+#[allow(clippy::struct_excessive_bools)]
+pub struct ActionStyle {
+    /// The one to press: medium, last on its line.
+    pub primary: bool,
+    /// A word that stays on: some for on or off, none for an ordinary action.
+    pub toggled: Option<bool>,
+    /// It asks before it acts: `…`.
+    pub opens: bool,
+    /// It goes somewhere else: ` →`.
+    pub goes: bool,
+    /// Whether it can be pressed now.
+    pub disabled: bool,
+}
+
+/// An entry of a menu (`MenuEntry`).
+#[derive(Debug, Clone, Default)]
+pub struct MenuEntry {
+    /// Its words.
+    pub label: String,
+    /// What else does it, in Label quiet on the right.
+    pub hint: Option<String>,
+    /// Whether it can be chosen now.
+    pub disabled: bool,
+    /// Half a line of room before it.
+    pub separator_before: bool,
+    /// The one chosen, in medium.
+    pub chosen: bool,
+}
+
+/// The words an action shows: `…` when it asks first, ` →` when it goes, never twice (`actionWords`).
+pub fn action_words(label: &str, opens: bool, goes: bool) -> String {
+    let mut words = label.to_string();
+    if opens && !words.ends_with('\u{2026}') && !words.ends_with("...") {
+        words.push('\u{2026}');
+    }
+    if goes && !words.ends_with('\u{2192}') {
+        words.push_str(" \u{2192}");
+    }
+    words
+}
+
+impl Kit {
+    /// The kit in a look, at a density, with Compose's raster settings for this system.
+    pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
+        Kit { fonts, colors, density, raster: Raster::compose() }
+    }
+
+    /// A length in dp as whole pixels, as `Dp.roundToPx`.
+    pub fn px(&self, dp: f32) -> i32 {
+        kotlin_round(dp * self.density)
+    }
+
+    fn line(&self) -> i32 {
+        self.px(LINE)
+    }
+
+    fn pad(&self) -> i32 {
+        self.px(WORD_PAD)
+    }
+
+    /// Words in a role and a colour, laid out as `NuText` lays them: `max_lines` of them, ending in an ellipsis past it.
+    pub fn nu_text(
+        &self,
+        text: &str,
+        role: Role,
+        colour: skia_safe::Color,
+        max_lines: Option<usize>,
+        align: TextAlign,
+    ) -> Node {
+        Node::text(Words {
+            fonts: self.fonts.clone(),
+            role: role.of().clone(),
+            colour,
+            density: self.density,
+            raster: self.raster,
+            text: text.to_string(),
+            align,
+            max_lines,
+        })
+    }
+
+    /// The width `text` takes in a role, in whole pixels (`NuType.widthOf`, measured as `NuWidths` measures it).
+    pub fn width_of(&self, text: &str, role: Role) -> i32 {
+        let mut paragraph = Words {
+            fonts: self.fonts.clone(),
+            role: role.of().clone(),
+            colour: self.colors.ink,
+            density: self.density,
+            raster: self.raster,
+            text: text.to_string(),
+            align: TextAlign::Left,
+            max_lines: Some(1),
+        }
+        .paragraph();
+        paragraph.layout(f32::INFINITY);
+        paragraph.max_intrinsic_width().ceil() as i32
+    }
+
+    /// Text (14/20): everything read. `medium` is "this one"; `quiet` is off, not chosen, a placeholder.
+    pub fn words(&self, text: &str, medium: bool, quiet: bool) -> Node {
+        let role = if medium { Role::TextMedium } else { Role::Text };
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        self.nu_text(text, role, colour, None, TextAlign::Left)
+    }
+
+    /// Words on one line.
+    pub fn words_line(&self, text: &str, quiet: bool, align: TextAlign) -> Node {
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        self.nu_text(text, Role::Text, colour, Some(1), align)
+    }
+
+    /// Label (12/16 medium): what names. Never capitals.
+    pub fn label(&self, text: &str, quiet: bool) -> Node {
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        self.nu_text(text, Role::Label, colour, Some(1), TextAlign::Left)
+    }
+
+    /// Title (20/28): a page's subject, a dialog's title, one figure.
+    pub fn title(&self, text: &str, quiet: bool) -> Node {
+        let colour = if quiet { self.colors.quiet } else { self.colors.ink };
+        self.nu_text(text, Role::Title, colour, Some(1), TextAlign::Left)
+    }
+
+    /// A figure with what it is: its label above, quiet, its value in Text.
+    pub fn figure(&self, label: &str, value: &str) -> Node {
+        Node::column(0, Bias::START, vec![self.label(label, true), self.words_line(value, false, TextAlign::Left)])
+    }
+
+    /// A key's name beside the action it presses, in Label quiet.
+    pub fn keys(&self, text: &str) -> Node {
+        self.label(text, true)
+    }
+
+    /// Progress and busy, in words and a figure.
+    pub fn working(&self, words: &str, figure: Option<&str>) -> Node {
+        let mut children = vec![self.label(words, false)];
+        if let Some(figure) = figure {
+            children.push(self.words_line(figure, false, TextAlign::Left));
+        }
+        Node::row(self.pad(), Bias::CENTER, children)
+    }
+
+    /// An action: a verb in Text, the one to press in medium; `…` when it asks first and ` →` when it goes, drawn apart
+    /// from its name; quiet when it cannot be pressed.
+    pub fn action(&self, label: &str, style: ActionStyle) -> Node {
+        let tail = action_words(label, style.opens, style.goes)[label.len()..].to_string();
+        let medium = style.primary || style.toggled == Some(true);
+        let role = if medium { Role::TextMedium } else { Role::Text };
+        let tone = if style.disabled || style.toggled == Some(false) { self.colors.quiet } else { self.colors.ink };
+        let reserve = if style.toggled.is_some() { self.width_of(label, Role::TextMedium) } else { 0 };
+        let mut words = vec![
+            self.nu_text(label, role, tone, Some(1), TextAlign::Center).with(Modifier::WidthIn(reserve, INFINITY)),
+        ];
+        if !tail.is_empty() {
+            words.push(self.nu_text(&tail, role, tone, Some(1), TextAlign::Left));
+        }
+        Node::stack((Bias::CENTER, Bias::CENTER), vec![Node::row(0, Bias::CENTER, words)])
+            .with(Modifier::HeightIn(self.line(), INFINITY))
+            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+    }
+
+    /// A glyph that is type, standing alone where a word would be absurd: `← ↑ → ↓ × ‹ ›`, in a target at least a
+    /// line square.
+    pub fn glyph(&self, glyph: &str, disabled: bool, toggled: bool) -> Node {
+        let role = if toggled { Role::TextMedium } else { Role::Text };
+        let colour = if disabled { self.colors.quiet } else { self.colors.ink };
+        Node::stack((Bias::CENTER, Bias::CENTER), vec![self.nu_text(glyph, role, colour, Some(1), TextAlign::Left)])
+            .with(Modifier::HeightIn(self.line(), INFINITY))
+            .with(Modifier::WidthIn(self.line(), INFINITY))
+    }
+
+    /// One option of a row of choices, or a word that stays on: its words centred in their medium width, so choosing
+    /// never shifts its neighbours.
+    fn chosen_word(&self, words: &str, chosen: bool, ink: bool) -> Node {
+        let role = if chosen { Role::TextMedium } else { Role::Text };
+        let colour = if ink { self.colors.ink } else { self.colors.quiet };
+        let reserve = self.width_of(words, Role::TextMedium);
+        Node::stack(
+            (Bias::CENTER, Bias::CENTER),
+            vec![
+                self.nu_text(words, role, colour, Some(1), TextAlign::Center)
+                    .with(Modifier::WidthIn(reserve, INFINITY)),
+            ],
+        )
+        .with(Modifier::HeightIn(self.line(), INFINITY))
+        .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+    }
+
+    /// Every option in view and in its place: the chosen one in medium ink, the rest in quiet (`Choice.row`).
+    pub fn choice_row(&self, chosen: usize, options: &[&str]) -> Node {
+        let words = options.iter().enumerate().map(|(i, option)| self.chosen_word(option, i == chosen, i == chosen));
+        Node::row(0, Bias::CENTER, words.collect())
+    }
+
+    /// The chosen value with `…`, the rest a press away (`Choice.menu`).
+    pub fn choice_menu(&self, value: &str) -> Node {
+        Node::stack(
+            (Bias::START, Bias::CENTER),
+            vec![self.words_line(&format!("{value}\u{2026}"), false, TextAlign::Left)],
+        )
+        .with(Modifier::HeightIn(self.line(), INFINITY))
+    }
+
+    /// A switch: `On` and `Off` side by side, the one in force in medium ink; or, as a `bar`, its name alone, medium
+    /// ink when on (`Toggle`).
+    pub fn toggle(&self, on: bool, name: &str, bar: bool) -> Node {
+        if bar {
+            return self.chosen_word(name, on, on);
+        }
+        let words =
+            [(true, "On"), (false, "Off")].map(|(state, word)| self.chosen_word(word, state == on, state == on));
+        Node::row(0, Bias::CENTER, words.into()).with(Modifier::HeightIn(self.line(), INFINITY))
+    }
+
+    /// An amount between two ends, stepped by `−` and `+` with its value between them (`Amount` of a float).
+    pub fn amount(&self, shown: &str, at_least: bool, at_most: bool) -> Node {
+        let value = Node::stack((Bias::CENTER, Bias::CENTER), vec![self.words_line(shown, false, TextAlign::Center)])
+            .with(Modifier::WidthIn(self.px(40.0), INFINITY))
+            .with(Modifier::HeightIn(self.line(), INFINITY))
+            .weighted(1.0, false);
+        Node::row(
+            0,
+            Bias::CENTER,
+            vec![self.glyph("\u{2212}", at_least, false), value, self.glyph("+", at_most, false)],
+        )
+    }
+
+    /// A count of copies, stepped by `−` and `+` (`Amount` of an int).
+    pub fn count(&self, count: i32, min: i32, max: i32) -> Node {
+        let value = self
+            .words_line(&count.to_string(), false, TextAlign::Center)
+            .with(Modifier::WidthIn(self.line(), INFINITY));
+        Node::row(
+            0,
+            Bias::CENTER,
+            vec![self.glyph("\u{2212}", count <= min, false), value, self.glyph("+", count >= max, false)],
+        )
+    }
+
+    /// A field: its label above, then its line with the value, or the placeholder in quiet while it is empty (`Field`).
+    pub fn field(&self, value: &str, label: Option<&str>, placeholder: &str) -> Node {
+        let height = self.px(FIELD_LINE);
+        let mut inside = Vec::new();
+        if value.is_empty() && !placeholder.is_empty() {
+            inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
+        }
+        // The text field: as wide as the line, its words at its start, and the line at least a field high.
+        let text = Node::stack(
+            (Bias::START, Bias::CENTER),
+            vec![self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left)],
+        )
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::HeightIn(height, INFINITY))
+        .outside(vec![Modifier::FillMaxWidth]);
+        inside.push(text);
+        let line = Node::stack((Bias::START, Bias::CENTER), inside).with(Modifier::HeightIn(height, INFINITY));
+        match label {
+            Some(label) => {
+                Node::column(0, Bias::START, vec![self.label(label, false), line.outside(vec![Modifier::FillMaxWidth])])
+            }
+            None => line,
+        }
+    }
+
+    /// A tag: its words in their medium width, medium ink when chosen, and a count beside them (`Tag`).
+    pub fn tag(&self, text: &str, selected: bool, count: Option<&str>) -> Node {
+        let role = if selected { Role::TextMedium } else { Role::Text };
+        let colour = if selected { self.colors.ink } else { self.colors.quiet };
+        let reserve = self.width_of(text, Role::TextMedium);
+        let mut children =
+            vec![self.nu_text(text, role, colour, Some(1), TextAlign::Left).with(Modifier::WidthIn(reserve, INFINITY))];
+        if let Some(count) = count {
+            children.push(self.label(count, true));
+        }
+        Node::row(self.px(4.0), Bias::CENTER, children)
+            .with(Modifier::HeightIn(self.line(), INFINITY))
+            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+    }
+
+    /// A row of a menu: its words, and a hint on the right (`MenuRow`).
+    pub fn menu_row(&self, entry: &MenuEntry) -> Node {
+        let role = if entry.chosen { Role::TextMedium } else { Role::Text };
+        let colour = if entry.disabled { self.colors.quiet } else { self.colors.ink };
+        let mut children = vec![self.nu_text(&entry.label, role, colour, Some(1), TextAlign::Left).weighted(1.0, true)];
+        if let Some(hint) = &entry.hint {
+            children.push(self.label(hint, true));
+        }
+        Node::row(self.px(16.0), Bias::CENTER, children)
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::HeightIn(self.line(), INFINITY))
+            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+    }
+
+    /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's
+    /// modifier, which Kotlin applies inside the menu's ground and padding.
+    pub fn menu(&self, entries: &[MenuEntry], inside: Vec<Modifier>) -> Node {
+        let mut rows = Vec::new();
+        for (i, entry) in entries.iter().enumerate() {
+            if entry.separator_before && i > 0 {
+                rows.push(Node::space().with(Modifier::Height(self.px(LINE / 2.0))));
+            }
+            rows.push(self.menu_row(entry));
+        }
+        let pad = self.px(MENU_INSET - WORD_PAD);
+        let mut chain =
+            vec![Modifier::Ground(self.colors.paper), Modifier::Padding(pad, self.px(8.0), pad, self.px(8.0))];
+        chain.extend(inside);
+        Node::column(0, Bias::START, rows).outside(chain)
+    }
+
+    /// A note: its words and an action beside them, on a ground (`Notice`).
+    pub fn notice(&self, message: &str, action: Option<&str>) -> Node {
+        let mut children =
+            vec![self.nu_text(message, Role::Text, self.colors.ink, Some(3), TextAlign::Left).weighted(1.0, false)];
+        if let Some(action) = action {
+            children.push(self.action(action, ActionStyle { primary: true, ..ActionStyle::default() }));
+        }
+        let (gutter, unit2) = (self.px(16.0), self.px(8.0));
+        Node::row(gutter, Bias::CENTER, children).outside(vec![
+            Modifier::WidthIn(0, self.px(480.0)),
+            Modifier::Ground(self.colors.paper),
+            Modifier::Padding(gutter, unit2, gutter, unit2),
+        ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_action_says_what_follows_its_words() {
+        assert_eq!(action_words("Import", true, false), "Import\u{2026}");
+        assert_eq!(action_words("All decks", false, true), "All decks \u{2192}");
+        assert_eq!(action_words("Open\u{2026}", true, false), "Open\u{2026}");
+    }
+}

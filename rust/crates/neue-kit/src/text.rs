@@ -3,7 +3,7 @@
 
 use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
-use skia_safe::textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextHeightBehavior, TextStyle};
+use skia_safe::textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextHeightBehavior, TextStyle};
 use skia_safe::{Color, FontHinting, FontStyle};
 
 use crate::fonts::Fonts;
@@ -96,6 +96,45 @@ pub fn words_within(
     let mut paragraph = build(fonts, role, colour, density, raster, words);
     paragraph.layout(width);
     paragraph
+}
+
+/// Words as the kit's text node holds them: what they say and how, laid out at whatever width a layout gives.
+#[derive(Clone)]
+pub struct Words {
+    /// The fonts.
+    pub fonts: Fonts,
+    /// The type role.
+    pub role: TypeRole,
+    /// Their colour.
+    pub colour: Color,
+    /// Pixels a dp.
+    pub density: f32,
+    /// How glyphs are rasterised.
+    pub raster: Raster,
+    /// What they say.
+    pub text: String,
+    /// Where they stand within the width they are given.
+    pub align: TextAlign,
+    /// The most lines, or none for no limit; past it they end in an ellipsis, as `TextOverflow.Ellipsis`.
+    pub max_lines: Option<usize>,
+}
+
+impl Words {
+    /// Their paragraph, built but not laid out.
+    pub fn paragraph(&self) -> Paragraph {
+        let mut paragraph_style = ParagraphStyle::new();
+        paragraph_style.set_text_style(&style(&self.role, self.colour, self.density, self.raster));
+        paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
+        paragraph_style.set_fake_missing_font_styles(false);
+        paragraph_style.set_text_align(self.align);
+        if let Some(lines) = self.max_lines {
+            paragraph_style.set_max_lines(lines);
+            paragraph_style.set_ellipsis("\u{2026}");
+        }
+        let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.collection());
+        builder.add_text(&self.text);
+        builder.build()
+    }
 }
 
 fn build(fonts: &Fonts, role: &TypeRole, colour: Color, density: f32, raster: Raster, words: &str) -> Paragraph {

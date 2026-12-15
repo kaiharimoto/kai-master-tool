@@ -270,6 +270,14 @@ jobs:
           diff "$RUNNER_TEMP/trial.sha" "$RUNNER_TEMP/kit.sha"
           cargo xtask specimen --candidate "$RUNNER_TEMP/kit" --require bounded
 
+      # The kit's own page (docs/rust/R3.md): every element where the studio laid it out is the kit's own test; here
+      # its pixels, in Light and Dark, against the studio's pictures (fixtures/ui/kit/), within the bound.
+      - name: The kit's page, held to the studio's
+        if: matrix.name == 'linux'
+        run: |
+          cargo run --quiet --locked --release --package neue-kit --example kit_page -- --out "$RUNNER_TEMP/kit-page"
+          cargo xtask kit-page --candidate "$RUNNER_TEMP/kit-page"
+
       # Windows and the Mac: Compose draws their text with normal hinting and the system's own font engine, so the
       # reference (Linux's) is not theirs. The kit draws there too, and how near it comes is reported, not yet held.
       - name: The kit's specimen on this system, reported
