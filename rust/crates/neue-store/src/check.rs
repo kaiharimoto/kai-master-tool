@@ -379,11 +379,11 @@ pub fn verdict(folder: &Path) -> Result<Vec<String>, Vec<String>> {
     })?;
     let mut said: Vec<String> = report.lines.iter().map(|line| format!("copy-check: {line}")).collect();
     said.extend(report.unread.iter().map(|line| format!("copy-check: not read as data yet: {line}")));
-    if !report.lost.is_empty() {
-        said.push(format!("copy-check: lost\n  {}", report.lost.join("\n  ")));
-        return Err(said);
-    }
-    if !report.moved.is_empty() {
+    if !report.passed() {
+        if !report.lost.is_empty() {
+            said.push(format!("copy-check: lost\n  {}", report.lost.join("\n  ")));
+            return Err(said);
+        }
         said.push(format!(
             "copy-check: nothing lost, but reading moved {} stored values; the run passes only once each is traced to a \
              sanitised() or coercion the stored-docs lane holds (docs/rust/R2.md):\n  {}",

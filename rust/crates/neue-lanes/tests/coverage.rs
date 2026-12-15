@@ -282,7 +282,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("store/prefs.rs", "replace_classic_ui", "neue-store's backup restores the classic settings through it"),
     ("store/check.rs", "DATABASE", "check_copy reads the copy's database by it"),
-    ("store/check.rs", "passed", "cargo xtask copy-check says nothing was lost through it"),
+    ("store/check.rs", "passed", "verdict says nothing was lost through it"),
+    (
+        "store/check.rs",
+        "verdict",
+        "cargo xtask copy-check prints it on a copy made of Kotlin's exchange database and backups, and the installers' \
+         workflow has each built preview print it with --copy-check",
+    ),
     ("store/check.rs", "of", "check_copy reads the copy and the store it wrote through it"),
     (
         "store/check.rs",
