@@ -82,7 +82,10 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) + ParityStored.lanes()
+    // From R3 on, an area's lanes live in a file of their own and join here on a line of their own.
+    fun all(): List<ParityLane> =
+        listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
+            ParityStored.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.

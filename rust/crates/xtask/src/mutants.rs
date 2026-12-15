@@ -1,6 +1,6 @@
 //! `cargo xtask mutants`: every wrong port a lane lists, built and held to failing that lane.
 //!
-//! The list is `neue_lanes::mutants::MUTANTS`. Each is one replacement in the ported code. The workspace is copied
+//! The list is `neue_lanes::mutants::all()`. Each is one replacement in the ported code. The workspace is copied
 //! to `target/mutants/src` once; for each mutant the text is changed there, the copy is built, and its own
 //! `xtask parity` is run on the real fixtures. The mutant is caught when the lane it names reports a difference.
 //!
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use neue_lanes::LANES;
-use neue_lanes::mutants::{MUTANTS, Mutant};
+use neue_lanes::mutants::{self, Mutant};
 use neue_parity::{DIR_ENV, committed_dir};
 
 use crate::args::{Args, Takes};
@@ -136,8 +136,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(format!("the unchanged copy fails parity, so no mutant can be judged:\n{}", unchanged.said));
     }
 
-    let chosen: Vec<&Mutant> = MUTANTS
-        .iter()
+    let chosen: Vec<&Mutant> = mutants::all()
         .filter(|mutant| only.is_none_or(|lane| lane == mutant.lane))
         .enumerate()
         .filter(|(index, _)| index % shares == share)

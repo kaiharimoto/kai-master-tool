@@ -12,6 +12,15 @@
 //! build, so a lane cannot be thinned to its floor without this list saying which mistake is let back in. A case no
 //! wrong port hangs on is held by its count alone.
 
+/// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
+/// `mutants/`, so work on two areas at once adds to two files.
+pub const SETS: &[&[Mutant]] = &[MUTANTS];
+
+/// Every wrong port, set after set.
+pub fn all() -> impl Iterator<Item = &'static Mutant> {
+    SETS.iter().flat_map(|set| set.iter())
+}
+
 /// One wrong port: a piece of the ported code, and what it is changed to.
 #[derive(Debug, Clone, Copy)]
 pub struct Mutant {
@@ -69,7 +78,7 @@ const PATHS: &str = "crates/neue-core/src/backup/paths.rs";
 const BACKUP: &str = "crates/neue-core/src/backup/mod.rs";
 const STORE_BACKUP: &str = "crates/neue-store/src/backup.rs";
 
-/// Every wrong port.
+/// R0 to R2's wrong ports.
 pub const MUTANTS: &[Mutant] = &[
     // R1: whether a deck is legal under the rules in force.
     Mutant {
@@ -2506,14 +2515,14 @@ mod tests {
     #[test]
     fn every_lane_names_wrong_ports_it_must_catch() {
         for lane in LANES {
-            let count = MUTANTS.iter().filter(|mutant| mutant.lane == lane.name).count();
+            let count = all().filter(|mutant| mutant.lane == lane.name).count();
             assert!(
                 count >= 2,
                 "lane {} lists {count} wrong ports: a lane says what it was written to refuse",
                 lane.name
             );
         }
-        for mutant in MUTANTS {
+        for mutant in all() {
             assert!(LANES.iter().any(|lane| lane.name == mutant.lane), "{}: no such lane", mutant.lane);
             assert_ne!(mutant.from, mutant.to, "{}", mutant.what);
         }

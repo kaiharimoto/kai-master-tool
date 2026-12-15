@@ -147,8 +147,7 @@ fn places(a: &[(String, String)], b: &[(String, String)]) -> Vec<String> {
 /// What reading a settings row as the app does changes of its stored text, a line for each row it changes: values
 /// `sanitised()` or a coercion moves, and defaults a newer build writes that an older one did not. The Kotlin app does
 /// the same to the row on its own next save, so none of it is lost; it is said by name so a person can look.
-#[must_use]
-pub fn read_moves(before: &Snapshot) -> Vec<String> {
+fn read_moves(before: &Snapshot) -> Vec<String> {
     let mut lines = Vec::new();
     for (key, text) in &before.prefs {
         if prefs::kept_as_it_is(key, text).is_some() {

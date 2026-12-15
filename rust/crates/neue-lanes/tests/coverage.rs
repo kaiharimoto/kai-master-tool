@@ -540,12 +540,20 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let mut store = Vec::new();
     sources(&store_root, &store_root, &mut store);
     port.extend(store.into_iter().map(|(file, text)| (format!("store/{file}"), text)));
-    // Every file of runners: `runners.rs`, `typed.rs`, whose made-up types the port's macros declare, and `store.rs`.
-    let runners = ["src/runners.rs", "src/typed.rs", "src/store.rs", "src/stored.rs"]
-        .iter()
-        .map(|file| fs::read_to_string(here.join(file)).expect("the runners"))
-        .collect::<Vec<_>>()
-        .join("\n");
+    // Every file of runners: each `.rs` in `src/` but the crate's root and the wrong ports, so a lane in a file of its
+    // own is read without this list changing. `typed.rs` holds the made-up types the port's macros declare.
+    let mut runner_files: Vec<_> = fs::read_dir(here.join("src"))
+        .expect("the runners' folder")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| {
+            path.extension().is_some_and(|e| e == "rs")
+                && !path.file_name().is_some_and(|n| n == "lib.rs" || n == "mutants.rs")
+        })
+        .collect();
+    runner_files.sort();
+    assert!(runner_files.len() >= 4, "the runners were not found: {runner_files:?}");
+    let runners =
+        runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other.
     let users: Vec<(String, String)> = ["exchange.rs", "copy_check.rs"]
         .iter()
