@@ -441,6 +441,35 @@ pub fn to_double_or_null(text: &str) -> Option<f64> {
     Some(if negative { -value } else { value })
 }
 
+/// `String.toFloatOrNull()`: [`to_double_or_null`]'s grammar, rounded once, to the nearest float, as Java's
+/// `Float.parseFloat` rounds. A hexadecimal number goes through the double first, which differs only on a mantissa
+/// longer than a double's.
+#[must_use]
+#[allow(clippy::as_conversions, clippy::cast_possible_truncation)]
+pub fn to_float_or_null(text: &str) -> Option<f32> {
+    let text = text.trim_matches(|c: char| c <= ' ');
+    let (negative, body) = match text.as_bytes().first() {
+        Some(b'-') => (true, text.get(1..)?),
+        Some(b'+') => (false, text.get(1..)?),
+        _ => (false, text),
+    };
+    let value = match body {
+        "NaN" => f32::NAN,
+        "Infinity" => f32::INFINITY,
+        _ => {
+            let body = body.strip_suffix(['f', 'F', 'd', 'D']).unwrap_or(body);
+            if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+                // The one narrowing in the crate: a double to the float nearest it.
+                hexadecimal(hex)? as f32
+            } else {
+                decimal(body)?;
+                body.parse().ok()?
+            }
+        }
+    };
+    Some(if negative { -value } else { value })
+}
+
 /// A decimal by Java's grammar: digits, a point, digits (one side at least), then `e` or `E`, a sign and digits.
 fn decimal(body: &str) -> Option<f64> {
     let bytes = body.as_bytes();
@@ -580,19 +609,52 @@ pub fn double_to_string(value: f64) -> String {
     // Rust's shortest digits, and how many: Java takes the closest decimal of that length, which Rust does not
     // promise, and two digits where one would do (`4.9E-324`, not `5E-324`).
     let shortest = format!("{:e}", value.abs());
-    let length = shortest.split('e').next().unwrap_or_default().chars().filter(char::is_ascii_digit).count().max(2);
-    let closest = format!("{:.*e}", length - 1, value.abs());
+    let closest = format!("{:.*e}", shortest_length(&shortest) - 1, value.abs());
     let scientific = if closest.parse::<f64>().is_ok_and(|read: f64| read.to_bits() == value.abs().to_bits()) {
         closest
     } else {
         shortest
     };
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
+    java_decimal(value < 0.0, &scientific)
+}
+
+/// `Float.toString()` on the JVM since JDK 19: [`double_to_string`]'s rules for a 32-bit float, whose shortest
+/// digits are its own (`1.15`, not the `1.149999976158142` of the same value widened).
+#[must_use]
+pub fn float_to_string(value: f32) -> String {
+    if value.is_nan() {
+        return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value > 0.0 { "Infinity" } else { "-Infinity" }.to_string();
+    }
+    if value == 0.0 {
+        return if value.is_sign_negative() { "-0.0" } else { "0.0" }.to_string();
+    }
+    let shortest = format!("{:e}", value.abs());
+    let closest = format!("{:.*e}", shortest_length(&shortest) - 1, value.abs());
+    let scientific = if closest.parse::<f32>().is_ok_and(|read: f32| read.to_bits() == value.abs().to_bits()) {
+        closest
+    } else {
+        shortest
+    };
+    java_decimal(value < 0.0, &scientific)
+}
+
+/// How many significant digits Rust's shortest form has, and never fewer than two.
+fn shortest_length(scientific: &str) -> usize {
+    scientific.split('e').next().unwrap_or_default().chars().filter(char::is_ascii_digit).count().max(2)
+}
+
+/// Digits in Rust's `d.ddde<n>` written as Java writes a double or a float: plain from 10^-3 up to 10^7 with a digit
+/// after the point, otherwise `d.dddE<n>`.
+fn java_decimal(negative: bool, scientific: &str) -> String {
+    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((scientific, "0"));
     let exponent: i64 = exponent.parse().unwrap_or(0);
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let digits = digits.trim_end_matches('0');
     let digits = if digits.is_empty() { "0" } else { digits };
-    let sign = if value < 0.0 { "-" } else { "" };
+    let sign = if negative { "-" } else { "" };
     if (-3..7).contains(&exponent) {
         let point = usize::try_from(exponent + 1).unwrap_or(0);
         if exponent < 0 {

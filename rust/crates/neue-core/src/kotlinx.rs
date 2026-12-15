@@ -1,0 +1,645 @@
+//! kotlinx.serialization's typed JSON: what a `@Serializable` class reads and writes under a `Json { … }`
+//! configuration.
+//!
+//! Every document the Kotlin app stores is a class written through one of 138 configurations (`docs/rust/STORED.md`),
+//! and a Rust reader of those documents has to accept what Kotlin accepts and refuse what it refuses: a quoted number
+//! for a whole number, `2e1` and `05` but not `21.0` or `+5`, `True` for a Boolean, a key given twice read twice (the
+//! last value stands and a bad first one still fails), and each setting's own rules. `serde` answers differently on
+//! each of those, so the stored documents are read here, on [`json::Element`], held to Kotlin by the
+//! `kotlinx-typed` lane.
+//!
+//! A class is declared with [`kotlinx_class!`], an enum with [`kotlinx_enum!`]; lists, sets, maps, nullable values and
+//! the primitives are [`Typed`] already. A document fails whole, as Kotlin's decoder throws.
+
+use crate::json::{self, Element, Object};
+use crate::kotlin;
+
+/// The settings of a `Json { … }` configuration that change what a typed document reads or writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct Config {
+    /// `ignoreUnknownKeys`: a key with no property is skipped, at any depth; off, it fails the document.
+    pub ignore_unknown_keys: bool,
+    /// `encodeDefaults`: every property is written; off, one equal to its default is left out.
+    pub encode_defaults: bool,
+    /// `explicitNulls`: a null is written, and a nullable property with no default is required; off, a null is left
+    /// out and a missing nullable property reads as null.
+    pub explicit_nulls: bool,
+    /// `isLenient`: an unquoted value reads as a string, and an unquoted key is accepted.
+    pub is_lenient: bool,
+    /// `coerceInputValues`: a null for a non-nullable property, or an enum name this build does not know, reads as the
+    /// property's default where it has one.
+    pub coerce_input_values: bool,
+    /// `prettyPrint`: four spaces a level and `"key": value`.
+    pub pretty_print: bool,
+    /// `classDiscriminator`: the key that names a sealed class's subclass.
+    pub class_discriminator: &'static str,
+}
+
+impl Config {
+    /// The library's defaults: `Json { }`.
+    pub const DEFAULT: Self = Self {
+        ignore_unknown_keys: false,
+        encode_defaults: false,
+        explicit_nulls: true,
+        is_lenient: false,
+        coerce_input_values: false,
+        pretty_print: false,
+        class_discriminator: "type",
+    };
+}
+
+/// Why a document does not read or does not write. Kotlin throws, and its callers read the document as nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    /// What was wrong, in words.
+    pub what: String,
+}
+
+impl Failure {
+    /// A failure saying `what`.
+    pub fn new(what: impl Into<String>) -> Self {
+        Self { what: what.into() }
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.what)
+    }
+}
+
+impl std::error::Error for Failure {}
+
+/// A type kotlinx reads and writes.
+pub trait Typed: Sized {
+    /// Reads a value from a JSON value under `config`.
+    ///
+    /// # Errors
+    ///
+    /// The value is not one kotlinx reads as this type.
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure>;
+
+    /// Writes the value.
+    ///
+    /// # Errors
+    ///
+    /// A float that is not finite, which kotlinx refuses to write.
+    fn write(&self, config: &Config) -> Result<Element, Failure>;
+
+    /// Whether `coerceInputValues` reads `element` as a property's default: a null for a type that is not nullable,
+    /// and for an enum a name it does not declare.
+    fn coercible(element: &Element, _config: &Config) -> bool {
+        matches!(element, Element::Null)
+    }
+
+    /// The value a missing nullable property reads as when `explicitNulls` is off; none for a type that is not
+    /// nullable, whose property is then required.
+    fn absent() -> Option<Self> {
+        None
+    }
+
+    /// Whether this value is a null, which `explicitNulls` off leaves out.
+    fn is_null(&self) -> bool {
+        false
+    }
+
+    /// Whether two values are equal as Kotlin decides whether a property is at its default: a float by
+    /// `Float.compare`, so NaN is NaN and -0.0 is not 0.0; everything else by its parts.
+    fn same(&self, other: &Self) -> bool;
+}
+
+/// Reads a document: the whole text one value of `T`, with white space round it and nothing else.
+///
+/// # Errors
+///
+/// The text is not JSON kotlinx reads under `config`, or not a `T`.
+pub fn decode<T: Typed>(text: &str, config: &Config) -> Result<T, Failure> {
+    let parsed = if config.is_lenient { json::parse_stream(text) } else { json::parse_stream_quoted(text) };
+    let element = parsed.map_err(|error| Failure::new(error.to_string()))?;
+    T::read(&element, config)
+}
+
+/// Writes a document, compact or pretty as `config` says.
+///
+/// # Errors
+///
+/// A float that is not finite.
+pub fn encode<T: Typed>(value: &T, config: &Config) -> Result<String, Failure> {
+    let element = value.write(config)?;
+    let text = if config.pretty_print { json::write_pretty(&element) } else { json::write(&element) };
+    text.map_err(|error| Failure::new(error.to_string()))
+}
+
+/// The object a class reads from.
+///
+/// # Errors
+///
+/// The value is not an object.
+pub fn object(element: &Element) -> Result<&Object, Failure> {
+    match element {
+        Element::Object(object) => Ok(object),
+        _ => Err(Failure::new("expected an object")),
+    }
+}
+
+/// A key the class does not have, under `config`.
+///
+/// # Errors
+///
+/// `ignoreUnknownKeys` is off.
+pub fn unknown(key: &str, config: &Config) -> Result<(), Failure> {
+    if config.ignore_unknown_keys { Ok(()) } else { Err(Failure::new(format!("{key:?} is no property"))) }
+}
+
+/// The text of a primitive kotlinx reads as a number or a Boolean, quoted or not.
+fn token(element: &Element) -> Result<&str, Failure> {
+    match element {
+        Element::Primitive { content, .. } => Ok(content),
+        Element::Null => Err(Failure::new("null where a value is expected")),
+        _ => Err(Failure::new("a list or an object where a value is expected")),
+    }
+}
+
+impl Typed for String {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        match element {
+            Element::Primitive { content, is_string } if *is_string || config.is_lenient => Ok(content.clone()),
+            Element::Primitive { .. } => Err(Failure::new("an unquoted value where a string is expected")),
+            _ => Err(Failure::new("expected a string")),
+        }
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        Ok(Element::string(self.clone()))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl Typed for i64 {
+    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+        token(element)?;
+        json::decode_long(element).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        Ok(Element::literal(self.to_string()))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl Typed for i32 {
+    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+        token(element)?;
+        json::decode_int(element).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        Ok(Element::literal(self.to_string()))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl Typed for f64 {
+    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+        let value = kotlin::to_double_or_null(token(element)?).ok_or_else(|| Failure::new("not a number"))?;
+        if value.is_finite() { Ok(value) } else { Err(Failure::new("a number that is not finite")) }
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        if self.is_finite() {
+            Ok(Element::literal(kotlin::double_to_string(*self)))
+        } else {
+            Err(Failure::new("a number that is not finite cannot be written"))
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        // `Double.compare`: NaN is NaN, and -0.0 is not 0.0.
+        (self.is_nan() && other.is_nan()) || self.to_bits() == other.to_bits()
+    }
+}
+
+impl Typed for f32 {
+    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+        let value = kotlin::to_float_or_null(token(element)?).ok_or_else(|| Failure::new("not a number"))?;
+        if value.is_finite() { Ok(value) } else { Err(Failure::new("a number that is not finite")) }
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        if self.is_finite() {
+            Ok(Element::literal(kotlin::float_to_string(*self)))
+        } else {
+            Err(Failure::new("a number that is not finite cannot be written"))
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        // `Float.compare`: NaN is NaN, and -0.0 is not 0.0.
+        (self.is_nan() && other.is_nan()) || self.to_bits() == other.to_bits()
+    }
+}
+
+impl Typed for bool {
+    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
+        let text = token(element)?;
+        if text.eq_ignore_ascii_case("true") {
+            Ok(true)
+        } else if text.eq_ignore_ascii_case("false") {
+            Ok(false)
+        } else {
+            Err(Failure::new("not true or false"))
+        }
+    }
+
+    fn write(&self, _: &Config) -> Result<Element, Failure> {
+        Ok(Element::literal(if *self { "true" } else { "false" }))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
+}
+
+impl<T: Typed> Typed for Option<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        match element {
+            Element::Null => Ok(None),
+            _ => T::read(element, config).map(Some),
+        }
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        match self {
+            None => Ok(Element::Null),
+            Some(value) => value.write(config),
+        }
+    }
+
+    fn coercible(element: &Element, config: &Config) -> bool {
+        !matches!(element, Element::Null) && T::coercible(element, config)
+    }
+
+    fn absent() -> Option<Self> {
+        Some(None)
+    }
+
+    fn is_null(&self) -> bool {
+        self.is_none()
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same(b),
+            _ => false,
+        }
+    }
+}
+
+impl<T: Typed> Typed for Vec<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        match element {
+            Element::Array(items) => items.iter().map(|item| T::read(item, config)).collect(),
+            _ => Err(Failure::new("expected a list")),
+        }
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        self.iter().map(|item| item.write(config)).collect::<Result<Vec<_>, _>>().map(Element::Array)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().zip(other).all(|(a, b)| a.same(b))
+    }
+}
+
+/// A `Set`: a list kept in the order first read, each value once.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Set<T>(pub Vec<T>);
+
+impl<T: Typed + PartialEq> Typed for Set<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        let mut out: Vec<T> = Vec::new();
+        for item in Vec::<T>::read(element, config)? {
+            if !out.contains(&item) {
+                out.push(item);
+            }
+        }
+        Ok(Self(out))
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        self.0.write(config)
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+}
+
+/// A map's key: a string, or a whole number written as a quoted one.
+pub trait Key: Sized + PartialEq {
+    /// Reads the key's text.
+    ///
+    /// # Errors
+    ///
+    /// The text is not such a key.
+    fn read_key(text: &str) -> Result<Self, Failure>;
+
+    /// The key as text.
+    fn write_key(&self) -> String;
+}
+
+impl Key for String {
+    fn read_key(text: &str) -> Result<Self, Failure> {
+        Ok(text.to_string())
+    }
+
+    fn write_key(&self) -> String {
+        self.clone()
+    }
+}
+
+impl Key for i32 {
+    fn read_key(text: &str) -> Result<Self, Failure> {
+        json::decode_int(&Element::literal(text)).map_err(|error| Failure::new(error.to_string()))
+    }
+
+    fn write_key(&self) -> String {
+        self.to_string()
+    }
+}
+
+/// A `Map`: its entries in the order first read, a key given twice keeping its first place and its last value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Map<K, V>(pub Vec<(K, V)>);
+
+impl<K, V> Default for Map<K, V> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<K: Key, V: Typed> Typed for Map<K, V> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        let mut out: Vec<(K, V)> = Vec::new();
+        for (key, value) in object(element)?.entries() {
+            let (key, value) = (K::read_key(key)?, V::read(value, config)?);
+            match out.iter_mut().find(|(k, _)| *k == key) {
+                Some(entry) => entry.1 = value,
+                None => out.push((key, value)),
+            }
+        }
+        Ok(Self(out))
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        // Each entry as it stands: a map holds a key once, so nothing here needs merging.
+        let mut object = Object::default();
+        for (key, value) in &self.0 {
+            object.push(key.write_key(), value.write(config)?);
+        }
+        Ok(Element::Object(object))
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|((ka, va), (kb, vb))| ka == kb && va.same(vb))
+    }
+}
+
+/// An enum's value by its serial name, as kotlinx's `decodeEnum` reads it: a quoted name (any text when lenient),
+/// matched exactly.
+///
+/// # Errors
+///
+/// Not a name of `names`.
+pub fn enum_index(element: &Element, config: &Config, names: &[&str]) -> Result<usize, Failure> {
+    let name = String::read(element, config)?;
+    names.iter().position(|n| *n == name).ok_or_else(|| Failure::new(format!("{name:?} is no value of the enum")))
+}
+
+/// Whether `element` is a name `coerceInputValues` reads as an enum property's default: a null, or a string that is
+/// no name of `names`.
+#[must_use]
+pub fn enum_coercible(element: &Element, config: &Config, names: &[&str]) -> bool {
+    match element {
+        Element::Null => true,
+        Element::Primitive { content, is_string } if *is_string || config.is_lenient => {
+            !names.contains(&content.as_str())
+        }
+        _ => false,
+    }
+}
+
+/// Declares an enum kotlinx reads and writes by its serial names.
+#[macro_export]
+macro_rules! kotlinx_enum {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident { $( $(#[$vmeta:meta])* $variant:ident = $serial:literal ),* $(,)? }
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        $vis enum $name { $( $(#[$vmeta])* $variant ),* }
+
+        impl $name {
+            /// Every value, in its declared order.
+            pub const ENTRIES: &'static [Self] = &[$(Self::$variant),*];
+            /// Every serial name, in the same order.
+            pub const NAMES: &'static [&'static str] = &[$($serial),*];
+
+            /// The value's serial name.
+            #[must_use]
+            pub fn serial_name(self) -> &'static str {
+                match self { $( Self::$variant => $serial ),* }
+            }
+        }
+
+        impl $crate::kotlinx::Typed for $name {
+            fn read(
+                element: &$crate::json::Element,
+                config: &$crate::kotlinx::Config,
+            ) -> Result<Self, $crate::kotlinx::Failure> {
+                let i = $crate::kotlinx::enum_index(element, config, Self::NAMES)?;
+                Self::ENTRIES.get(i).copied().ok_or_else(|| $crate::kotlinx::Failure::new("no such value"))
+            }
+
+            fn write(&self, _: &$crate::kotlinx::Config) -> Result<$crate::json::Element, $crate::kotlinx::Failure> {
+                Ok($crate::json::Element::string(self.serial_name()))
+            }
+
+            fn coercible(element: &$crate::json::Element, config: &$crate::kotlinx::Config) -> bool {
+                $crate::kotlinx::enum_coercible(element, config, Self::NAMES)
+            }
+
+            fn same(&self, other: &Self) -> bool {
+                self == other
+            }
+        }
+    };
+}
+
+/// Declares a class kotlinx reads and writes. Each property is its serial name, an optional `always`
+/// (`@EncodeDefault`), the field, its type and its default when it has one:
+///
+/// ```ignore
+/// kotlinx_class! {
+///     pub struct Inner {
+///         "name" => pub name: String,
+///         "size" => pub size: i32 = 3,
+///     }
+/// }
+/// ```
+///
+/// A property with no default is required; a nullable one with none is required while `explicitNulls` is on.
+#[macro_export]
+macro_rules! kotlinx_class {
+    (
+        $(#[$meta:meta])*
+        $vis:vis struct $name:ident {
+            $(
+                $(#[$fmeta:meta])*
+                $key:literal $($always:ident)? => $fvis:vis $field:ident : $ty:ty $(= $default:expr)?
+            ),* $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        $vis struct $name { $( $(#[$fmeta])* $fvis $field: $ty, )* }
+
+        impl $crate::kotlinx::Typed for $name {
+            fn read(
+                element: &$crate::json::Element,
+                config: &$crate::kotlinx::Config,
+            ) -> Result<Self, $crate::kotlinx::Failure> {
+                let object = $crate::kotlinx::object(element)?;
+                $( let mut $field: Option<$ty> = None; )*
+                for (key, value) in object.entries() {
+                    match key {
+                        $(
+                            $key => {
+                                let has_default = $crate::kotlinx_class!(@has $($default)?);
+                                $field = if config.coerce_input_values
+                                    && has_default
+                                    && <$ty as $crate::kotlinx::Typed>::coercible(value, config)
+                                {
+                                    None
+                                } else {
+                                    Some(<$ty as $crate::kotlinx::Typed>::read(value, config)?)
+                                };
+                            }
+                        )*
+                        _ => $crate::kotlinx::unknown(key, config)?,
+                    }
+                }
+                Ok(Self {
+                    $(
+                        $field: match $field {
+                            Some(value) => value,
+                            None => $crate::kotlinx_class!(@missing $key, $ty, config $(, $default)?)?,
+                        },
+                    )*
+                })
+            }
+
+            fn write(&self, config: &$crate::kotlinx::Config) -> Result<$crate::json::Element, $crate::kotlinx::Failure> {
+                let mut object = $crate::json::Object::default();
+                $(
+                    {
+                        let value = &self.$field;
+                        let left_out = !config.encode_defaults
+                            && !$crate::kotlinx_class!(@always $($always)?)
+                            && $crate::kotlinx_class!(@is_default value, $ty $(, $default)?);
+                        let null_left_out = !config.explicit_nulls && <$ty as $crate::kotlinx::Typed>::is_null(value);
+                        if !left_out && !null_left_out {
+                            object.put($key, <$ty as $crate::kotlinx::Typed>::write(value, config)?);
+                        }
+                    }
+                )*
+                Ok($crate::json::Element::Object(object))
+            }
+
+            fn same(&self, other: &Self) -> bool {
+                true $( && <$ty as $crate::kotlinx::Typed>::same(&self.$field, &other.$field) )*
+            }
+        }
+    };
+    (@has) => { false };
+    (@has $default:expr) => { true };
+    (@always) => { false };
+    (@always always) => { true };
+    (@is_default $value:ident, $ty:ty) => { false };
+    (@is_default $value:ident, $ty:ty, $default:expr) => {{
+        let default: $ty = $default;
+        <$ty as $crate::kotlinx::Typed>::same($value, &default)
+    }};
+    (@missing $key:literal, $ty:ty, $config:ident) => {
+        match <$ty as $crate::kotlinx::Typed>::absent() {
+            Some(null) if !$config.explicit_nulls => Ok(null),
+            _ => Err($crate::kotlinx::Failure::new(concat!("\"", $key, "\" is required"))),
+        }
+    };
+    (@missing $key:literal, $ty:ty, $config:ident, $default:expr) => {
+        Ok::<$ty, $crate::kotlinx::Failure>($default)
+    };
+}
+
+/// A sealed class's subclass read from an object, by its discriminator under `config`: the subclass's name, and the
+/// object it is read from.
+///
+/// kotlinx reads the object two ways. When the discriminator is its first key, as a stream: that first value names the
+/// subclass, and every other key is the subclass's to read, a later discriminator key included (an unknown key to
+/// it). When it stands anywhere else, through a tree: each key once with its last value, the discriminator's last
+/// value naming the subclass and the key left out.
+///
+/// # Errors
+///
+/// No discriminator, or one that is not a value.
+pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Element), Failure> {
+    let source = object(element)?;
+    let mut rest = Object::default();
+    let mut entries = source.entries();
+    let named = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
+    if let Some((key, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {
+        let _ = key;
+        let kind = named(value)?;
+        for (key, value) in entries {
+            rest.push(key, value.clone());
+        }
+        return Ok((kind, Element::Object(rest)));
+    }
+    let mut kind: Option<&Element> = None;
+    for (key, value) in source.entries() {
+        if key == config.class_discriminator {
+            kind = Some(value);
+        } else {
+            rest.put(key, value.clone());
+        }
+    }
+    let kind = kind.ok_or_else(|| Failure::new("no class discriminator"))?;
+    Ok((named(kind)?, Element::Object(rest)))
+}
+
+/// A subclass written with its discriminator first.
+///
+/// # Errors
+///
+/// The subclass did not write an object.
+pub fn with_discriminator(kind: &str, written: Element, config: &Config) -> Result<Element, Failure> {
+    let Element::Object(fields) = written else { return Err(Failure::new("a subclass that is no object")) };
+    let mut object = Object::default();
+    object.put(config.class_discriminator, Element::string(kind));
+    for (key, value) in fields.entries() {
+        object.put(key, value.clone());
+    }
+    Ok(Element::Object(object))
+}

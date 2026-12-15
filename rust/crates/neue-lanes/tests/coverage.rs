@@ -1,8 +1,8 @@
 //! Every public function and constant of the port is asked by a lane.
 //!
 //! A ported function no lane asks is held to Kotlin by nothing, and nothing would say so: the lanes run what they
-//! have and pass. This test reads `neue-core`'s source for what it offers and `src/runners.rs` for what the lanes
-//! call, as text.
+//! have and pass. This test reads `neue-core`'s source for what it offers and the runners (`src/runners.rs` and
+//! `src/typed.rs`) for what the lanes call, as text.
 //!
 //! It finds the function added with no lane. It does not find a runner that names a function and throws its answer
 //! away: the wrong ports in `src/mutants.rs` are for that. Types, fields and what a trait gives (the words of an
@@ -31,6 +31,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("hand/hand_goal.rs", "hand_goal"),
     ("hand/mod.rs", "hand"),
     ("json.rs", "json"),
+    ("kotlinx.rs", "kotlinx"),
+    ("kotlinx.rs", "Config"),
+    ("kotlinx.rs", "Failure"),
     ("kotlin.rs", "kotlin"),
     ("sync/sha256.rs", "hashing"),
     ("update/app_version.rs", "AppVersion"),
@@ -58,6 +61,16 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "read makes every list it reads with LimitationList::new, and BanlistHistory::new makes each history the runner asks",
     ),
     ("cards/region_check.rs", "new", "RegionDoc::names makes its names through RegionNames::new"),
+    ("kotlinx.rs", "object", "kotlinx_class! reads every class's object through it"),
+    ("kotlinx.rs", "unknown", "kotlinx_class! answers every key a class does not have through it"),
+    ("kotlinx.rs", "enum_index", "kotlinx_enum! reads every enum through it"),
+    ("kotlinx.rs", "enum_coercible", "kotlinx_enum! says which names coerceInputValues coerces through it"),
+    ("kotlinx.rs", "ENTRIES", "kotlinx_enum! declares it on each enum and reads every value through it"),
+    ("kotlinx.rs", "NAMES", "kotlinx_enum! declares it on each enum and matches every name against it"),
+    ("kotlinx.rs", "serial_name", "kotlinx_enum! declares it on each enum and writes every value through it"),
+    ("json.rs", "parse_stream_quoted", "kotlinx::decode reads every document that is not lenient through it"),
+    ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
+    ("kotlin.rs", "to_float_or_null", "kotlinx reads every 32-bit float through it"),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("kotlin.rs", "equals_ignore_case", "Card's attribute, frame and kind are matched through it"),
@@ -355,7 +368,12 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let mut port = Vec::new();
     sources(&root, &root, &mut port);
     assert!(port.iter().any(|(file, _)| file == "kotlin.rs"), "the port's source was read: {}", root.display());
-    let runners = fs::read_to_string(here.join("src/runners.rs")).expect("the runners");
+    // Every file of runners: `runners.rs`, and `typed.rs`, whose made-up types the port's macros declare.
+    let runners = ["src/runners.rs", "src/typed.rs"]
+        .iter()
+        .map(|file| fs::read_to_string(here.join(file)).expect("the runners"))
+        .collect::<Vec<_>>()
+        .join("\n");
     let wrong = unasked(&port, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
 

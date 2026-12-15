@@ -127,6 +127,12 @@ impl Object {
         }
     }
 
+    /// Adds `value` under `key` at the end, even when the key is there: an object as the stream reader meets it,
+    /// a key given twice twice.
+    pub fn push(&mut self, key: impl Into<String>, value: Element) {
+        self.entries.push((key.into(), value));
+    }
+
     /// The keys, in their order.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         self.entries.iter().map(|(key, _)| key.as_str())
@@ -432,6 +438,11 @@ pub fn parse_stream(text: &str) -> Result<Element, DecodingError> {
     read(text, true, false)
 }
 
+/// The text as kotlinx's typed reader meets it when not lenient: [`parse_stream`], but a key must be quoted.
+pub fn parse_stream_quoted(text: &str) -> Result<Element, DecodingError> {
+    read(text, true, true)
+}
+
 /// `Json { }.parseToJsonElement(text)`, not lenient: [`parse`], but a key must be quoted.
 pub fn parse_strict(text: &str) -> Result<Element, DecodingError> {
     read(text, false, true)
@@ -531,6 +542,54 @@ pub fn write(element: &Element) -> Result<String, EncodingError> {
     let mut out = String::new();
     put(&mut out, element)?;
     Ok(out)
+}
+
+/// `Json { prettyPrint = true }`'s writing: four spaces a level, `"key": value`, an empty list or object on one line,
+/// a line end between lines and none after the last.
+pub fn write_pretty(element: &Element) -> Result<String, EncodingError> {
+    let mut out = String::new();
+    put_pretty(&mut out, element, 0)?;
+    Ok(out)
+}
+
+fn indent(out: &mut String, level: usize) {
+    out.push('\n');
+    for _ in 0..level {
+        out.push_str("    ");
+    }
+}
+
+fn put_pretty(out: &mut String, element: &Element, level: usize) -> Result<(), EncodingError> {
+    match element {
+        Element::Array(items) if !items.is_empty() => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                indent(out, level + 1);
+                put_pretty(out, item, level + 1)?;
+            }
+            indent(out, level);
+            out.push(']');
+        }
+        Element::Object(object) if !object.entries.is_empty() => {
+            out.push('{');
+            for (i, (key, value)) in object.entries.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                indent(out, level + 1);
+                quote(out, key);
+                out.push_str(": ");
+                put_pretty(out, value, level + 1)?;
+            }
+            indent(out, level);
+            out.push('}');
+        }
+        _ => put(out, element)?,
+    }
+    Ok(())
 }
 
 fn put(out: &mut String, element: &Element) -> Result<(), EncodingError> {

@@ -214,6 +214,10 @@ pub fn kotlin_numbers(input: &Value) -> Value {
             let value = f64::from_bits(u64::from_str_radix(bits, 16).expect("hex"));
             json!({ "text": kotlin::double_to_string(value) })
         }
+        "floatToString" => {
+            let value = f32::from_bits(u32::from_str_radix(text(input, "bits"), 16).expect("hex"));
+            json!({ "text": kotlin::float_to_string(value) })
+        }
         other => panic!("no op {other:?}"),
     }
 }

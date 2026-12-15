@@ -54,6 +54,7 @@ const BANLISTS: &str = "crates/neue-core/src/cards/banlists.rs";
 const WIKITEXT: &str = "crates/neue-core/src/cards/wikitext.rs";
 const BAN_WORDS: &str = "crates/neue-core/src/cards/banlist_words.rs";
 const DECK: &str = "crates/neue-core/src/model/deck.rs";
+const KOTLINX: &str = "crates/neue-core/src/kotlinx.rs";
 const BAN_STORE: &str = "crates/neue-core/src/cards/banlist_store.rs";
 const REGIONS: &str = "crates/neue-core/src/cards/region_check.rs";
 const YUGIPEDIA: &str = "crates/neue-core/src/ai/rules/yugipedia.rs";
@@ -657,8 +658,24 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlin-numbers",
         file: KOTLIN,
-        from: concat!("        closest\n", "    } else {\n", "        shortest\n"),
-        to: concat!("        shortest\n", "    } else {\n", "        shortest\n"),
+        from: concat!(
+            "read.to_bits() == value.abs().to_bits()) {\n",
+            "        closest\n",
+            "    } else {\n",
+            "        shortest\n",
+            "    };\n",
+            "    java_decimal(value < 0.0, &scientific)\n",
+            "}\n\n/// `Float.toString()`"
+        ),
+        to: concat!(
+            "read.to_bits() == value.abs().to_bits()) {\n",
+            "        shortest\n",
+            "    } else {\n",
+            "        shortest\n",
+            "    };\n",
+            "    java_decimal(value < 0.0, &scientific)\n",
+            "}\n\n/// `Float.toString()`"
+        ),
         what: "the shortest digits Rust finds, not the closest of that length",
     },
     Mutant {
@@ -1328,6 +1345,104 @@ pub const MUTANTS: &[Mutant] = &[
         from: "pub const MAX_COPIES: usize = 3;",
         to: "pub const MAX_COPIES: usize = 4;",
         what: "four copies allowed",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "let shortest = format!(\"{:e}\", value.abs());\n    let closest = format!(\"{:.*e}\", shortest_length(&shortest) - 1, value.abs());\n    let scientific = if closest.parse::<f32>()",
+        to: "let shortest = format!(\"{:e}\", f64::from(value.abs()));\n    let closest = format!(\"{:.*e}\", shortest_length(&shortest) - 1, value.abs());\n    let scientific = if closest.parse::<f32>()",
+        what: "a float written with its widened double's digits",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "if text.eq_ignore_ascii_case(\"true\") {",
+        to: "if text == \"true\" {",
+        what: "a Boolean in capitals refused",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "if *is_string || config.is_lenient => Ok(content.clone()),",
+        to: "if *is_string => Ok(content.clone()),",
+        what: "an unquoted string refused when lenient",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "json::parse_stream_quoted(text) };",
+        to: "json::parse_stream(text) };",
+        what: "an unquoted key read when not lenient",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "if !out.contains(&item) {",
+        to: "if true {",
+        what: "a set keeping a value twice",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "                Some(entry) => entry.1 = value,\n                None => out.push((key, value)),",
+        to: "                _ => out.push((key, value)),",
+        what: "a map keeping a key twice",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "!names.contains(&content.as_str())",
+        to: "true",
+        what: "every enum name coerced to the default",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "$field = if config.coerce_input_values\n",
+        to: "$field = if true\n",
+        what: "every null coerced, whatever the setting",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "let left_out = !config.encode_defaults\n",
+        to: "let left_out = true\n",
+        what: "defaults left out when every property is to be written",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "let null_left_out = !config.explicit_nulls &&",
+        to: "let null_left_out = false &&",
+        what: "a null written when explicitNulls is off",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "(@always always) => { true };",
+        to: "(@always always) => { false };",
+        what: "an @EncodeDefault property left out at its default",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "Some(null) if !$config.explicit_nulls => Ok(null),",
+        to: "Some(null) => Ok(null),",
+        what: "a missing nullable property read as null when explicitNulls is on",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
+        from: "if let Some((key, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {",
+        to: "if let Some((key, value)) = entries.next().filter(|_| false) {",
+        what: "a sealed class always read through a tree",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: JSON,
+        from: "        out.push_str(\"    \");",
+        to: "        out.push_str(\"  \");",
+        what: "pretty printing two spaces a level",
     },
     // Kotlin's strings.
     Mutant {

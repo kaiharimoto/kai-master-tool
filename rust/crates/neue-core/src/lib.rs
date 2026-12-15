@@ -29,6 +29,7 @@ pub mod deck;
 pub mod hand;
 pub mod json;
 pub mod kotlin;
+pub mod kotlinx;
 pub mod model;
 pub mod remote;
 pub mod search;

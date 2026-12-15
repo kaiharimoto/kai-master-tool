@@ -82,7 +82,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -300,10 +300,20 @@ internal object ParityLanes {
         ) + List(160) { Double.fromBits(random.next()) } + List(40) { (random.next() ushr 11).toDouble() / (1L shl (random.below(60))) }
     }
 
+    /** Floats as a 32-bit property is written: the ones that surprise, then random bit patterns and fractions. */
+    private fun printedFloats(): List<Float> {
+        val random = SplitMix(1953)
+        return listOf(
+            0f, -0f, 1f, -1f, 1.15f, 0.3f, 1e-4f, 1e7f, 1.6777216E7f, Float.MAX_VALUE, Float.MIN_VALUE, java.lang.Float.MIN_NORMAL, 0.001f,
+            9.99e-4f, 9999999f, 1.0E7f, 0.1f, 2f / 3, 1f / 3, 100f, 1e10f, 123456.79f, 1.4E-45f, 2.8E-45f, 4.35f, 1.1f, 3.3f, 16777217f,
+            Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 0.5f, 1.25f, 9.999999E-4f, 8.5E-44f, 3.4028235E38f,
+        ) + List(200) { Float.fromBits(random.next().toInt()) } + List(60) { (random.next() ushr 40).toFloat() / (1L shl random.below(40)) }
+    }
+
     private fun kotlinNumbers(): ParityLane {
         val texts = numerals + decimals
         return ParityLane(
-            "kotlin-numbers", "kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull; java.lang.Double.toString",
+            "kotlin-numbers", "kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull; java.lang.Double.toString, Float.toString",
             buildList {
                 texts.forEachIndexed { i, text ->
                     add(ParityCase(
@@ -320,6 +330,13 @@ internal object ParityLanes {
                     add(ParityCase(
                         "printed ${i + 1}", buildJsonObject { put("op", "toString"); put("double", ParityJson.double(d)) },
                         buildJsonObject { put("text", d.toString()) }, note = null,
+                    ))
+                }
+                printedFloats().forEachIndexed { i, f ->
+                    add(ParityCase(
+                        "printed float ${i + 1}",
+                        buildJsonObject { put("op", "floatToString"); put("bits", java.lang.Integer.toHexString(f.toRawBits()).padStart(8, '0')) },
+                        buildJsonObject { put("text", f.toString()) },
                     ))
                 }
             },

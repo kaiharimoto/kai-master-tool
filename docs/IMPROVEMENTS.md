@@ -694,6 +694,17 @@ word on why, never deleted.
   and hold it with the `banlists` lane and a count of lookups made.
 - **Size** S. **Release** None until R3 (the Rust preview).
 
+### 87. The phone walk's card viewer opens the wrong card about half the time
+
+- **Seen** on 2026-12-14 and 15: `NeueSmokeTest.aPhoneHeldUpright` fails on pixel_7 with "The viewer opened the wrong
+  card" after pressing "English text" on the last Side Deck card (runs 49436469869, and on `main` at 89ccab8f), while
+  the same app code passes on the next commit (ee0d4ae9, 8d800dcc). Five of the nine finished walks on the Rust branch
+  failed, on commits that changed nothing under `app/`, the three whose logs were read with this message; the tablet
+  walk passed each time. Not entry 63 (the two-finger undo), a second fault in the same walk.
+- **Change**. Read the viewer's own state when the check fails (which card it shows, and whether "English text"
+  reopened the gallery) and log it, then fix what that shows, either the walk's timing or the viewer.
+- **Size** S to M. **Release** None if it is the walk; both tracks if it is the viewer.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
