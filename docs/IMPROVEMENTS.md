@@ -778,6 +778,18 @@ word on why, never deleted.
   the gesture fixtures and the Rust port in the same commit.
 - **Size** S. **Release** Both tracks.
 
+### 93. A deck changed just before the window closes is lost on the desktop
+
+- **Seen** on 2026-12-15, porting Auto save to Rust, which copies this on purpose: Auto save waits 1.5 s after the
+  last change (`NeueApp.kt:770-779`, a `LaunchedEffect` that dies with the window), and the window's close
+  (`Main.kt:428-434`) and `NeueEffects.kt:178-186` flush the settings, Prep, the duel, the slides and the seminar, but
+  not the deck. An edit made in the last 1.5 s before closing is gone. The APK saves when it leaves the screen
+  (`MainActivity.kt:471`), so only the desktop loses it. Smaller: `NeueCard.kt:118-119` still describes hatches the
+  card no longer draws.
+- **Change**. Save a dirty deck in the close's flush when Auto save is on, with a test; move the Rust port with it.
+  Correct the comment.
+- **Size** S. **Release** Desktop.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
