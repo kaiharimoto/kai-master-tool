@@ -55,7 +55,8 @@ impl Lexical {
         // `\\?\C:\x` is `C:\x` said to the kernel directly: one folder, folded to the plain form. Every other
         // double-backslash form is a share or a device, and the preview has no reason to live on either.
         let plain = match unified.strip_prefix("\\\\?\\") {
-            Some(rest) if rest.len() >= 4 && rest[..4].eq_ignore_ascii_case("UNC\\") => {
+            // By characters, not bytes: `\\?\` then a wide character cut at byte 4 panicked (W6).
+            Some(rest) if rest.get(..4).is_some_and(|start| start.eq_ignore_ascii_case("UNC\\")) => {
                 return Err(malformed("it is a network path"));
             }
             Some(rest) => rest,
@@ -142,6 +143,15 @@ impl Lexical {
     pub fn is_within(&self, other: &Self) -> bool {
         let ((my_drive, mine), (their_drive, theirs)) = (self.folded(), other.folded());
         my_drive == their_drive && mine.len() >= theirs.len() && mine[..theirs.len()] == theirs[..]
+    }
+
+    /// Whether `self` is `other` or lies inside it, every part compared exactly and the drive letter in either
+    /// case. For two paths the file system has resolved, whose case is the disk's own: on a disk that tells case
+    /// apart, `Data` and `data` are two folders, and folding them would call one inside the other (W9).
+    pub fn is_within_exact(&self, other: &Self) -> bool {
+        self.drive.eq_ignore_ascii_case(&other.drive)
+            && self.parts.len() >= other.parts.len()
+            && self.parts[..other.parts.len()] == other.parts[..]
     }
 
     /// The path as its system writes it.

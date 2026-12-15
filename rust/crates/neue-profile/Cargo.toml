@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# `DataRoot::open_at`, for other crates' tests: a data folder in the system's temporary folder only.
+testing = []
+
 [dev-dependencies]
 tempfile = { workspace = true }
 

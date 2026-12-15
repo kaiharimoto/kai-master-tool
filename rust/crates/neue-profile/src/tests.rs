@@ -1,7 +1,8 @@
 //! The wall, tested for all three systems on whichever one this runs on, and on real folders of the one it is.
 //!
 //! Nothing here opens the real environment's folder: every `Env` that reaches the file system is written by hand
-//! round a temporary folder (`no_test_opens_the_real_folder` reads this file to hold that).
+//! round a temporary folder, and `DataRoot::open_in` refuses any other in a test build
+//! (`a_test_can_open_only_a_scratch_folder`).
 
 use super::*;
 use std::fs;
@@ -21,6 +22,7 @@ fn windows() -> Env {
         xdg_config_home: Var::Unset,
         chosen: Var::Unset,
         working: text("C:\\Program Files\\Neue Rs Preview"),
+        other_homes: Vec::new(),
     }
 }
 
@@ -34,6 +36,7 @@ fn mac() -> Env {
         xdg_config_home: Var::Unset,
         chosen: Var::Unset,
         working: text("/"),
+        other_homes: Vec::new(),
     }
 }
 
@@ -480,6 +483,7 @@ fn here(base: &Path, chosen: &Path) -> Env {
         xdg_config_home: Var::Unset,
         chosen: text(chosen.to_str().expect("text")),
         working: text(base.to_str().expect("text")),
+        other_homes: Vec::new(),
     }
 }
 
@@ -498,7 +502,7 @@ fn a_new_folder_is_made_marked_and_opened_again() {
     let chosen = base.join("preview").join("data");
     let env = here(&base, &chosen);
 
-    let root = DataRoot::open(&env).expect("a new folder is the preview's");
+    let root = DataRoot::open_in(&env).expect("a new folder is the preview's");
     assert_eq!(root.path(), chosen);
     assert_eq!(fs::read_to_string(chosen.join(MARKER)).expect("the marker"), MARKER_TEXT);
 
@@ -507,7 +511,7 @@ fn a_new_folder_is_made_marked_and_opened_again() {
     fs::create_dir_all(file.parent().expect("a folder")).expect("made");
     fs::write(&file, b"{}").expect("written");
 
-    let again = DataRoot::open(&env).expect("the preview's own folder, with files in it, opens again");
+    let again = DataRoot::open_in(&env).expect("the preview's own folder, with files in it, opens again");
     assert_eq!(again.path(), chosen);
     assert_eq!(listing(&chosen), ["decks", MARKER]);
 }
@@ -517,7 +521,7 @@ fn an_empty_folder_is_taken() {
     let (_keep, base) = scratch();
     let chosen = base.join("empty");
     fs::create_dir_all(&chosen).expect("made");
-    DataRoot::open(&here(&base, &chosen)).expect("an empty folder is nobody's");
+    DataRoot::open_in(&here(&base, &chosen)).expect("an empty folder is nobody's");
     assert_eq!(listing(&chosen), [MARKER]);
 }
 
@@ -527,7 +531,7 @@ fn somebody_elses_folder_is_refused_and_left_as_it_was() {
     let chosen = base.join("documents");
     fs::create_dir_all(chosen.join("letters")).expect("made");
     fs::write(chosen.join("notes.txt"), b"mine").expect("written");
-    let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("a folder with files and no marker");
+    let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err("a folder with files and no marker");
     assert!(matches!(refusal, Refusal::NotOurs { .. }), "{refusal}");
     assert_eq!(listing(&chosen), ["letters", "notes.txt"], "nothing was written");
 }
@@ -541,7 +545,7 @@ fn a_folder_with_the_kotlin_apps_files_is_refused_even_marked() {
         fs::write(chosen.join(MARKER), MARKER_TEXT).expect("written");
         fs::write(chosen.join(file), b"").expect("written");
         let before = listing(&chosen);
-        let refusal = DataRoot::open(&here(&base, &chosen)).expect_err(file);
+        let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err(file);
         assert!(matches!(&refusal, Refusal::Fingerprint { file: found, .. } if found == file), "{file}: {refusal}");
         assert_eq!(listing(&chosen), before, "{file}: nothing was written");
     }
@@ -550,7 +554,7 @@ fn a_folder_with_the_kotlin_apps_files_is_refused_even_marked() {
     let chosen = base.join("cloud");
     fs::create_dir_all(chosen.join("NeueMasterTool").join("blobs")).expect("made");
     fs::write(chosen.join(MARKER), MARKER_TEXT).expect("written");
-    let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("it holds a folder of the Kotlin app's");
+    let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err("it holds a folder of the Kotlin app's");
     assert!(matches!(refusal, Refusal::Fingerprint { .. }), "{refusal}");
 }
 
@@ -563,7 +567,7 @@ fn a_folder_inside_a_copy_of_the_kotlin_apps_data_is_refused() {
         fs::create_dir_all(copy.join("ai")).expect("made");
         fs::write(copy.join(file), b"").expect("written");
         for chosen in [copy.join("preview"), copy.join("ai").join("deep").join("preview")] {
-            let refusal = DataRoot::open(&here(&base, &chosen)).expect_err(file);
+            let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err(file);
             assert!(matches!(&refusal, Refusal::Fingerprint { file: found, .. } if found == file), "{file}: {refusal}");
             assert!(!chosen.exists(), "{file}: nothing was made");
         }
@@ -575,7 +579,7 @@ fn a_file_is_not_a_folder() {
     let (_keep, base) = scratch();
     let chosen = base.join("a-file");
     fs::write(&chosen, b"x").expect("written");
-    let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("a file");
+    let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err("a file");
     assert!(matches!(refusal, Refusal::Malformed { .. }), "{refusal}");
     assert_eq!(fs::read(&chosen).expect("still there"), b"x");
 }
@@ -587,13 +591,13 @@ fn kotlins_folder_on_this_machine_is_refused_before_anything_is_made() {
     for root in production_roots(&env).expect("the folders can be known") {
         for chosen in [root.clone(), root.child("x")] {
             let chosen = PathBuf::from(chosen.text());
-            assert!(DataRoot::open(&here(&base, &chosen)).is_err(), "{}", chosen.display());
+            assert!(DataRoot::open_in(&here(&base, &chosen)).is_err(), "{}", chosen.display());
             assert!(!chosen.exists(), "{} was made", chosen.display());
         }
     }
     // The home folder holds them all, and has folders in it: refused twice over.
     let home = base.join("home");
-    assert!(DataRoot::open(&here(&base, &home)).is_err());
+    assert!(DataRoot::open_in(&here(&base, &home)).is_err());
     assert!(!home.join(MARKER).exists(), "nothing was written into the home folder");
 }
 
@@ -601,7 +605,7 @@ fn kotlins_folder_on_this_machine_is_refused_before_anything_is_made() {
 fn a_path_inside_stays_inside() {
     let (_keep, base) = scratch();
     let chosen = base.join("data");
-    let root = DataRoot::open(&here(&base, &chosen)).expect("opened");
+    let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
     for relative in
         ["a.json", "decks/a.json", "ai/sessions/2026-12/x.json", "cards/Blue-Eyes White Dragon.png", "a.b.c"]
     {
@@ -637,7 +641,7 @@ fn a_path_inside_stays_inside() {
 #[test]
 fn a_path_inside_is_a_plain_name_by_windows_rules() {
     let (_keep, base) = scratch();
-    let root = DataRoot::open(&here(&base, &base.join("data"))).expect("opened");
+    let root = DataRoot::open_in(&here(&base, &base.join("data"))).expect("opened");
     for relative in ["C:", "C:x", "D:\\x", "a:stream", "nul", "con.txt", "a.", "a ", "a/b.", "a*b", "a?b"] {
         assert!(root.inside(relative).is_err(), "{relative:?} was allowed");
     }
@@ -664,7 +668,7 @@ mod links {
         let link = base.join("my-data");
         symlink(&kotlin, &link).expect("linked");
         for chosen in [link.clone(), link.join("sub")] {
-            let refusal = DataRoot::open(&Env { chosen: text(chosen.to_str().expect("text")), ..env.clone() })
+            let refusal = DataRoot::open_in(&Env { chosen: text(chosen.to_str().expect("text")), ..env.clone() })
                 .expect_err("a link to Kotlin's folder");
             assert!(matches!(refusal, Refusal::ProductionName { .. }), "{refusal}");
         }
@@ -672,7 +676,7 @@ mod links {
         // A link to the folder that holds it.
         let above = base.join("shared");
         symlink(kotlin.parent().expect("a parent"), &above).expect("linked");
-        let refusal = DataRoot::open(&Env { chosen: text(above.to_str().expect("text")), ..env.clone() })
+        let refusal = DataRoot::open_in(&Env { chosen: text(above.to_str().expect("text")), ..env.clone() })
             .expect_err("a link to the folder above");
         assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Holds, .. }), "{refusal}");
 
@@ -693,7 +697,7 @@ mod links {
         let link = base.join("starts");
         symlink(&registered, &link).expect("linked");
         let chosen = link.join("preview");
-        let refusal = DataRoot::open(&Env { chosen: text(chosen.to_str().expect("text")), ..env })
+        let refusal = DataRoot::open_in(&Env { chosen: text(chosen.to_str().expect("text")), ..env })
             .expect_err("inside Kotlin's folder, through a link");
         assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{refusal}");
         assert!(listing(&registered).is_empty(), "nothing was made there");
@@ -722,7 +726,7 @@ mod links {
             Ok(chosen.to_str().expect("text").to_string()),
             "by its text alone the folder is nobody's"
         );
-        let refusal = DataRoot::open(&env).expect_err("it is Kotlin's folder by its real name");
+        let refusal = DataRoot::open_in(&env).expect_err("it is Kotlin's folder by its real name");
         assert!(matches!(refusal, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{refusal}");
         assert!(!chosen.exists(), "nothing was made");
     }
@@ -731,7 +735,7 @@ mod links {
     fn a_path_inside_does_not_follow_a_link_out() {
         let (_keep, base) = scratch();
         let chosen = base.join("data");
-        let root = DataRoot::open(&here(&base, &chosen)).expect("opened");
+        let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
         let elsewhere = base.join("elsewhere");
         fs::create_dir_all(&elsewhere).expect("made");
         symlink(&elsewhere, chosen.join("escape")).expect("linked");
@@ -755,7 +759,7 @@ mod links {
     fn a_link_to_what_is_not_there_yet_is_where_it_points() {
         let (_keep, base) = scratch();
         let chosen = base.join("data");
-        let root = DataRoot::open(&here(&base, &chosen)).expect("opened");
+        let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
         let kotlin = kotlin_folder(&base);
         fs::create_dir_all(&kotlin).expect("made");
         fs::write(kotlin.join("neue.lock"), b"").expect("written");
@@ -790,7 +794,7 @@ mod links {
         let target = base.join("disk").join("nmt");
         symlink(&target, &kotlin).expect("linked");
         for chosen in [target.clone(), target.join("preview")] {
-            let refusal = DataRoot::open(&here(&base, &chosen)).expect_err("it is Kotlin's folder, by its target");
+            let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err("it is Kotlin's folder, by its target");
             assert!(matches!(refusal, Refusal::ProductionRoot { .. }), "{refusal}");
         }
         assert!(!target.exists(), "nothing was made");
@@ -800,7 +804,7 @@ mod links {
     fn a_second_name_of_a_file_is_refused() {
         let (_keep, base) = scratch();
         let chosen = base.join("data");
-        let root = DataRoot::open(&here(&base, &chosen)).expect("opened");
+        let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
         let kotlin = kotlin_folder(&base);
         fs::create_dir_all(kotlin.join("ai")).expect("made");
         fs::write(kotlin.join("ai/MEMORY.md"), b"what Ai knows").expect("written");
@@ -831,13 +835,136 @@ fn on_this_machine_the_default_is_the_previews_own() {
 }
 
 #[test]
-fn no_test_opens_the_real_folder() {
-    // `DataRoot::open` writes. It may only ever be handed an environment built by `here`, round a temporary folder.
-    let source = include_str!("tests.rs");
-    let real = ["Env::", "of_process"].concat();
-    assert_eq!(source.matches(&real).count(), 1, "one test reads the real environment, and only to plan");
-    for line in source.lines().filter(|line| line.contains(&["DataRoot::", "open("].concat())) {
-        let handed = line.contains("here(&base") || line.contains("..env") || line.contains("&env)");
-        assert!(handed, "DataRoot::open is handed something else: {line}");
+fn a_test_can_open_only_a_scratch_folder() {
+    // W12: a test may reach the file system only in the system's temporary folder, held at run time, not by reading
+    // this file for spellings.
+    let (_dir, base) = scratch();
+    let target = fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("target"))
+        .expect("the workspace's target folder");
+    let folder = target.join("never-a-data-folder");
+    let elsewhere =
+        Lexical::read(Os::host().expect("a desktop system"), folder.to_str().expect("text")).expect("plain");
+    let env = Env { chosen: text(&elsewhere.text()), ..here(&base, &base.join("unused")) };
+    let refusal = DataRoot::open_in(&env).expect_err("a folder outside the temporary folder");
+    assert!(matches!(refusal, Refusal::Outside { .. }), "{refusal}");
+    assert!(!Path::new(&elsewhere.text()).exists(), "nothing was made there");
+}
+
+#[test]
+fn every_spelling_of_the_kotlin_app_is_its_name() {
+    // W4 and W11.
+    for part in [
+        "Neue Master Tool",
+        "neue_master_tool",
+        "NEUE.MASTER.TOOL",
+        "NeueMasterTool-backup",
+        "mastertool-studio",
+        "info.kaiharimoto.neue",
+        "com.kaiharimoto.mastertool",
+    ] {
+        assert!(production_name(part).is_some(), "{part:?} was not known");
     }
+    for part in ["NeueRsPreview", "neue-rs-preview", "kaiharimoto", "master tool", "neue"] {
+        assert!(production_name(part).is_none(), "{part:?} was taken for the Kotlin app");
+    }
+}
+
+#[test]
+fn kotlins_folders_are_known_under_every_home() {
+    // W3: the JVM's home is the password entry's, which need not be the variable's.
+    let env = Env { other_homes: vec!["/home/real".to_string(), "not absolute".to_string()], ..linux() };
+    let known = roots(&env);
+    assert!(known.contains(&"/home/real/.local/share/neue-master-tool".to_string()), "{known:?}");
+    assert!(known.contains(&"/home/real/.config/autostart".to_string()), "{known:?}");
+    assert!(known.contains(&"/home/someone/.config/autostart".to_string()), "{known:?}");
+    let refusal = plan(&choosing(&env, "/home/real/.config/autostart/preview")).expect_err("under the real home");
+    assert!(matches!(refusal, Refusal::ProductionRoot { .. }), "{refusal}");
+    let windows = Env { other_homes: vec!["D:\\Profiles\\someone".to_string()], ..windows() };
+    assert!(roots(&windows).contains(&"D:\\Profiles\\someone\\AppData\\Roaming\\NeueMasterTool".to_string()));
+}
+
+#[test]
+fn a_wide_character_after_the_kernel_prefix_is_refused_not_a_panic() {
+    // W6.
+    for text in ["\\\\?\\\u{e9}\\x", "\\\\?\\\u{e9}\u{e9}\\x", "\\\\?\\\u{1f600}"] {
+        assert!(Lexical::read(Os::Windows, text).is_err(), "{text:?}");
+    }
+}
+
+#[test]
+fn a_folder_refused_while_it_is_made_leaves_nothing_behind() {
+    // W7: made a folder at a time, and each one checked; at a refusal what this call made is taken away.
+    let (_dir, base) = scratch();
+    let os = Os::host().expect("a desktop system");
+    let read = |path: &Path| Lexical::read(os, path.to_str().expect("text")).expect("plain");
+    let kotlin = base.join("ok").join("kotlin-folder");
+    let target = read(&kotlin.join("inner"));
+    let refusal = make(os, &target, &[read(&kotlin)]).expect_err("it would be inside Kotlin's folder");
+    assert!(matches!(refusal, Refusal::ProductionRoot { .. }), "{refusal}");
+    assert!(!base.join("ok").exists(), "the folders made on the way were taken away");
+}
+
+#[test]
+fn a_copy_of_kotlins_data_deeper_in_the_folder_is_seen() {
+    // W10: the preview's own folder, marked, with a Kotlin database further down.
+    let (_dir, base) = scratch();
+    let chosen = base.join("data");
+    let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
+    root.create_dir("backups/old/deep").expect("made");
+    root.write("backups/old/deep/kai_master_tool.db", b"not really").expect("written");
+    let refusal = DataRoot::open_in(&here(&base, &chosen)).expect_err("a Kotlin database inside");
+    assert!(matches!(refusal, Refusal::Fingerprint { .. }), "{refusal}");
+}
+
+#[cfg(unix)]
+#[test]
+fn one_folder_by_two_paths_is_known_by_its_identity() {
+    // W8: a mount shows no link, so a folder is also compared by its device and number. A link stands in for the
+    // mount here: `identity` follows it as the kernel follows a mount.
+    let (_dir, base) = scratch();
+    let os = Os::host().expect("a desktop system");
+    let read = |path: &Path| Lexical::read(os, path.to_str().expect("text")).expect("plain");
+    let kotlin = base.join("home").join("kotlin");
+    fs::create_dir_all(&kotlin).expect("made");
+    std::os::unix::fs::symlink(&kotlin, base.join("mounted")).expect("linked");
+    let known = identities(&[read(&kotlin)]);
+    let within = identified(&read(&base.join("mounted")), &known).expect_err("the same folder");
+    assert!(matches!(within, Refusal::ProductionRoot { relation: Relation::Within, .. }), "{within}");
+    let holds = identified(&read(&base.join("home")), &known).expect_err("it holds it");
+    assert!(matches!(holds, Refusal::ProductionRoot { relation: Relation::Holds, .. }), "{holds}");
+    identified(&read(&base), &known).expect_err("the scratch folder holds it too");
+    fs::create_dir_all(base.join("elsewhere")).expect("made");
+    identified(&read(&base.join("elsewhere")), &known).expect("another folder");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_link_to_a_folder_named_in_other_case_is_outside() {
+    // W9: on a disk that tells case apart, `DATA` is not `data`.
+    let (_dir, base) = scratch();
+    let root = DataRoot::open_in(&here(&base, &base.join("data"))).expect("opened");
+    fs::create_dir_all(base.join("DATA")).expect("another folder");
+    std::os::unix::fs::symlink(base.join("DATA"), base.join("data").join("x")).expect("linked");
+    assert!(matches!(root.file_path("x/y.json"), Err(Refusal::Outside { .. })), "it leaves the folder");
+}
+
+#[test]
+fn files_are_reached_through_the_folder_and_written_whole() {
+    // W2: the folder's own doors, each checked as it is used.
+    let (_dir, base) = scratch();
+    let root = DataRoot::open_in(&here(&base, &base.join("data"))).expect("opened");
+    root.create_dir("decks/archive").expect("made");
+    root.write("decks/one.json", b"{\"a\":1}").expect("written");
+    root.write("decks/one.json", b"{\"a\":2}").expect("written again");
+    assert_eq!(root.read("decks/one.json").expect("read"), b"{\"a\":2}");
+    let mut names = root.list("decks").expect("listed");
+    names.sort();
+    assert_eq!(names, ["archive", "one.json"], "nothing is left beside the file");
+    root.remove_file("decks/one.json").expect("removed");
+    assert!(root.read("decks/one.json").is_err());
+    for relative in ["../x", "decks/../../x", "/etc/passwd", "decks\\x", "NeueMasterTool/x", ""] {
+        assert!(root.write(relative, b"x").is_err(), "{relative:?} was written");
+        assert!(root.create_dir(relative).is_err(), "{relative:?} was made");
+    }
+    assert!(root.describe().ends_with("data"), "{}", root.describe());
 }

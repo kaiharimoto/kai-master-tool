@@ -2,8 +2,11 @@
 //!
 //! The Kotlin app ships, and its data folder is a person's decks, guides, keys and sync identity. Until the Rust
 //! app reads all of it, it must never write a byte there (`docs/perf/RUST-PLAN.md` §1). This crate is that rule as
-//! code. Every file the preview touches is reached through a [`DataRoot`], and a `DataRoot` can only be made by
-//! [`DataRoot::open`], which refuses any folder that is, is inside, or holds a folder the Kotlin app uses.
+//! code. A [`DataRoot`] is made only by [`DataRoot::open`], from this process's environment (and, for other crates'
+//! tests, by [`DataRoot::open_at`], in the system's temporary folder only); it refuses any folder that is, is inside,
+//! or holds a folder the Kotlin app uses, and its files are read and written through its own methods, each checked
+//! again as it is used. Nothing outside this crate can check that a caller keeps to those doors: a file opened by a
+//! path of its own making is not behind the wall.
 //!
 //! The Kotlin app has no setting for its folder (`Platform.dataDir`), so it cannot be told to keep away from the
 //! preview: the preview keeps away from it. The checks are layered, because the environment can lie (a changed
@@ -14,11 +17,13 @@
 //! 2. **Names.** No part of the path may be named for the Kotlin app ([`production_name`]), wherever it is. This is
 //!    the only rule that catches a sync folder or a backup a person put somewhere of their own choosing.
 //! 3. **Kotlin's folders.** The folders the Kotlin app, its installer and its tools write, computed the way Kotlin
-//!    computes them from the same variables ([`production_roots`]): the preview may not be one, be inside one, or
-//!    hold one.
-//! 4. **The real folder.** The path with every link resolved is put through 2 and 3 again.
+//!    computes them from the same variables and under every folder the JVM may take as home ([`production_roots`]):
+//!    the preview may not be one, be inside one, or hold one.
+//! 4. **The real folder.** The path with every link resolved is put through 2 and 3 again, and, on Linux and the
+//!    Mac, compared with Kotlin's folders by device and number too, which a mount does not hide.
 //! 5. **What is in it.** A folder that holds files and not the preview's own marker is not the preview's, whatever
-//!    it is called; and a folder that holds the Kotlin app's lock or database is the Kotlin app's, marker or not.
+//!    it is called; and a folder that holds the Kotlin app's lock or database, at its top or further down, is the
+//!    Kotlin app's, marker or not.
 //!
 //! Everything fails closed: when the home folder is unknown, a variable is not text, or the file system will not
 //! say, the answer is a refusal.
@@ -125,6 +130,10 @@ pub struct Env {
     pub chosen: Var,
     /// The working directory, which Kotlin resolves a relative variable against.
     pub working: Var,
+    /// Other folders the JVM may take as home (`user.home`), beside the variable: the password entry's home on
+    /// Linux, `/Users/<user>` on the Mac, `HOMEDRIVE` and `HOMEPATH` on Windows. Kotlin's folders are computed under
+    /// each, as well as under the variable.
+    pub other_homes: Vec<String>,
 }
 
 impl Env {
@@ -144,6 +153,7 @@ impl Env {
             xdg_config_home: Var::of("XDG_CONFIG_HOME"),
             chosen: Var::of(DIR_ENV),
             working,
+            other_homes: other_homes(os),
         })
     }
 
@@ -156,6 +166,44 @@ impl Env {
         Lexical::read(self.os, text)
             .map_err(|_| Refusal::Unknown { what: format!("{name} is not an absolute folder: {text:?}") })
     }
+}
+
+/// The other folders the JVM may take as home on `os`, as this process sees them; each that cannot be read is left out,
+/// since the variable's home is required and these only add folders to refuse.
+fn other_homes(os: Os) -> Vec<String> {
+    let text = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    match os {
+        Os::Windows => match (text("HOMEDRIVE"), text("HOMEPATH")) {
+            (Some(drive), Some(path)) => vec![format!("{drive}{path}")],
+            _ => Vec::new(),
+        },
+        Os::Mac => {
+            text("USER").or_else(|| text("LOGNAME")).map(|user| vec![format!("/Users/{user}")]).unwrap_or_default()
+        }
+        Os::Linux => password_homes(),
+    }
+}
+
+/// The homes `/etc/passwd` gives this process's user, found by the owner of `/proc/self` (W3: the JVM reads the
+/// password entry, not `HOME`). Users the system keeps elsewhere are not read here.
+#[cfg(unix)]
+fn password_homes() -> Vec<String> {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(me) = fs::metadata("/proc/self").map(|metadata| metadata.uid()) else { return Vec::new() };
+    let Ok(passwd) = fs::read_to_string("/etc/passwd") else { return Vec::new() };
+    passwd
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split(':').collect();
+            let uid = fields.get(2)?.parse::<u32>().ok()?;
+            (uid == me).then(|| fields.get(5).map(|home| (*home).to_string())).flatten()
+        })
+        .collect()
+}
+
+#[cfg(not(unix))]
+fn password_homes() -> Vec<String> {
+    Vec::new()
 }
 
 /// How a folder stands to one of the Kotlin app's.
@@ -266,13 +314,20 @@ impl std::error::Error for Refusal {}
 
 /// The name of the Kotlin app this part carries, when it carries one.
 ///
-/// Matched anywhere in the part and without regard to case, so a renamed copy (`NeueMasterTool-backup`) is still
-/// somebody's data: the app's folder on each system, its Android and Mac identifiers, and the studio's store.
+/// Matched anywhere in the part, without regard to case, and with spaces, hyphens, underscores and dots taken out, so
+/// a renamed copy (`NeueMasterTool-backup`) and every spelling the app's folders, installer and menu use (`Neue Master
+/// Tool`, `neue-master-tool`, `neue_master_tool`) are somebody's data. Its Android and Mac identifiers keep their dots
+/// (`com.kaiharimoto.`, `info.kaiharimoto.`), since a person's own folder may be called after them.
 #[must_use]
 pub fn production_name(part: &str) -> Option<&'static str> {
-    const NAMES: [&str; 4] = ["neuemastertool", "neue-master-tool", "com.kaiharimoto.", "mastertool-studio"];
+    const SPELLED: [&str; 2] = ["neuemastertool", "mastertoolstudio"];
+    const DOTTED: [&str; 2] = ["com.kaiharimoto.", "info.kaiharimoto."];
     let folded = fold(part);
-    NAMES.into_iter().find(|name| folded.contains(name))
+    let squeezed: String = folded.chars().filter(|c| !matches!(c, ' ' | '-' | '_' | '.')).collect();
+    SPELLED
+        .into_iter()
+        .find(|name| squeezed.contains(name))
+        .or_else(|| DOTTED.into_iter().find(|name| folded.contains(name)))
 }
 
 /// Files the Kotlin app writes at the top of its data folder. A folder that holds one is, or was, the Kotlin app's.
@@ -342,7 +397,22 @@ fn as_kotlin_joins(env: &Env, parent: &str, name: &str) -> Result<Lexical, Refus
 /// JVM's own idea of home (`user.home`) need not be the variable's. Beside it: where the installer puts the program,
 /// the folders the app registers itself to start from, and the studio's store.
 pub fn production_roots(env: &Env) -> Result<Vec<Lexical>, Refusal> {
-    let home = env.home()?;
+    let mut roots = roots_for_home(env, &env.home()?)?;
+    for other in &env.other_homes {
+        // An other home that is not an absolute folder adds nothing: the variable's home is the one required.
+        let Ok(home) = Lexical::read(env.os, other) else { continue };
+        for root in roots_for_home(env, &home)? {
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+    }
+    Ok(roots)
+}
+
+/// Kotlin's folders for one home, and the ones the environment's variables name.
+fn roots_for_home(env: &Env, home: &Lexical) -> Result<Vec<Lexical>, Refusal> {
+    let home = home.clone();
     let under = |base: &Lexical, parts: &[&str]| parts.iter().fold(base.clone(), |path, part| path.child(part));
     let mut roots = Vec::new();
     match env.os {
@@ -535,33 +605,193 @@ fn with_real(os: Os, roots: Vec<Lexical>) -> Result<Vec<Lexical>, Refusal> {
     Ok(all)
 }
 
+/// How deep below its top [`inspect_deep`] reads a folder, and how many entries at most.
+const DEEP_LEVELS: usize = 8;
+const DEEP_ENTRIES: usize = 50_000;
+
+/// Check 5 below the top: a Kotlin lock or database anywhere in the folder means a copy of the Kotlin app's data is
+/// in it (W10). Links are not followed. Past [`DEEP_ENTRIES`] entries or [`DEEP_LEVELS`] levels it stops reading; a
+/// folder that large was made by the preview, which writes neither file.
+fn inspect_deep(dir: &Path) -> Result<(), Refusal> {
+    let mut folders = vec![(dir.to_path_buf(), 0)];
+    let mut seen = 0;
+    while let Some((folder, depth)) = folders.pop() {
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(io(&folder, &error)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|error| io(&folder, &error))?;
+            seen += 1;
+            if seen > DEEP_ENTRIES {
+                return Ok(());
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if fingerprint(&name) {
+                return Err(Refusal::Fingerprint { path: folder.display().to_string(), file: name });
+            }
+            let kind = entry.file_type().map_err(|error| io(&entry.path(), &error))?;
+            if kind.is_dir() && depth < DEEP_LEVELS {
+                folders.push((entry.path(), depth + 1));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A folder's device and its number there.
+type Identity = (u64, u64);
+
+/// One of the Kotlin app's folders that is there: its path, its identity, and the identities of the folders above it.
+type Known = (Lexical, Identity, Vec<Identity>);
+
+/// A folder's identity on its disk: its device and its number there. Two paths with one identity are one folder,
+/// however each is reached; a bind mount is one such path no link shows (W8).
+#[cfg(unix)]
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    fs::metadata(path).ok().map(|metadata| (metadata.dev(), metadata.ino()))
+}
+
+/// Windows names no identity a safe program can read yet: a mount there is seen by its link alone.
+#[cfg(not(unix))]
+fn identity(_: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+/// The identities of `path` and of every folder above it that is there.
+fn lineage(path: &Lexical) -> Vec<(u64, u64)> {
+    let mut out = Vec::new();
+    let mut current = Some(path.clone());
+    while let Some(folder) = current {
+        if let Some(id) = identity(Path::new(&folder.text())) {
+            out.push(id);
+        }
+        current = folder.parent();
+    }
+    out
+}
+
+/// Checks 3 by identity: `path` is not one of the Kotlin app's folders reached another way, inside one, or holding
+/// one. `roots` are the Kotlin folders that are there, each with its identity and the identities above it.
+fn identified(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    let Some(mine) = identity(Path::new(&path.text())) else { return Ok(()) };
+    let above_me = lineage(path);
+    for (root, id, above_root) in roots {
+        if above_me.contains(id) {
+            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Within });
+        }
+        if above_root.contains(&mine) {
+            return Err(Refusal::ProductionRoot { path: path.text(), root: root.text(), relation: Relation::Holds });
+        }
+    }
+    Ok(())
+}
+
+/// The Kotlin folders of `roots` that are there, with their identities.
+fn identities(roots: &[Lexical]) -> Vec<Known> {
+    roots
+        .iter()
+        .filter_map(|root| identity(Path::new(&root.text())).map(|id| (root.clone(), id, lineage(root))))
+        .collect()
+}
+
+/// Makes `target` and the folders above it that are missing, one at a time, each checked as soon as it is there;
+/// at a refusal the folders made by this call are taken away again, so nothing is left behind (W7).
+fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
+    let mut missing = Vec::new();
+    let mut current = Some(target.clone());
+    while let Some(folder) = current {
+        if fs::symlink_metadata(folder.text()).is_ok() {
+            break;
+        }
+        current = folder.parent();
+        missing.push(folder);
+    }
+    let mut made: Vec<PathBuf> = Vec::new();
+    let undo = |made: &[PathBuf]| {
+        for folder in made.iter().rev() {
+            let _ = fs::remove_dir(folder);
+        }
+    };
+    for folder in missing.iter().rev() {
+        let path = PathBuf::from(folder.text());
+        match fs::create_dir(&path) {
+            Ok(()) => made.push(path.clone()),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => {
+                undo(&made);
+                return Err(io(&path, &error));
+            }
+        }
+        let checked = resolved(os, &path).and_then(|real| {
+            allowed(&real, roots)?;
+            above(&real)
+        });
+        if let Err(refusal) = checked {
+            undo(&made);
+            return Err(refusal);
+        }
+    }
+    Ok(())
+}
+
 /// The preview's data folder: made, marked, and checked to be nobody else's.
 ///
-/// There is no other way to make one than [`DataRoot::open`], and no way to get a path out of one that leaves it.
-/// Code that keeps files takes a `&DataRoot`, never a path of its own making.
+/// [`DataRoot::open`] makes one from this process's environment, and nothing else does outside tests. Its files are
+/// reached through it ([`DataRoot::read`], [`DataRoot::write`] and the rest), each checked again as it is used; a
+/// path comes out only from [`DataRoot::file_path`], for a library that opens files itself, and is opened at once.
 #[derive(Debug)]
 pub struct DataRoot {
     path: PathBuf,
     real: Lexical,
     roots: Vec<Lexical>,
+    identified: Vec<Known>,
 }
 
 impl DataRoot {
-    /// Decides the preview's data folder for `env`, checks it by every rule of this crate, makes it and marks it.
-    ///
-    /// `env` must describe this machine: the folder is made on it.
-    pub fn open(env: &Env) -> Result<Self, Refusal> {
+    /// The preview's data folder for this process's environment: decided, checked by every rule of this crate, made
+    /// and marked.
+    pub fn open() -> Result<Self, Refusal> {
+        Self::open_in(&Env::of_process()?)
+    }
+
+    /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
+    /// Kotlin app's folders of this process's own environment. For other crates' tests (the `testing` feature): it
+    /// refuses a folder anywhere else, so a test cannot reach a real data folder through it (W12).
+    #[cfg(feature = "testing")]
+    pub fn open_at(dir: &Path) -> Result<Self, Refusal> {
+        let text = dir.to_str().ok_or_else(|| Refusal::Unknown { what: "the folder is not text".to_string() })?;
+        let env = Env { chosen: Var::Text(text.to_string()), ..Env::of_process()? };
+        Self::open_in(&env)
+    }
+
+    /// Whether `real` is inside this system's temporary folder, by its real name.
+    fn scratch(os: Os, real: &Lexical) -> Result<bool, Refusal> {
+        let temp = resolved(os, &std::env::temp_dir())?;
+        Ok(real.is_within_exact(&temp) && real != &temp)
+    }
+
+    /// Decides the data folder for `env`, checks it by every rule of this crate, makes it and marks it. `env` must
+    /// describe this machine: the folder is made on it. Outside this crate's own code only [`DataRoot::open`] and,
+    /// for tests, [`DataRoot::open_at`] reach it.
+    pub(crate) fn open_in(env: &Env) -> Result<Self, Refusal> {
         if Os::host() != Some(env.os) {
             return Err(Refusal::Unsupported);
         }
         let planned = plan(env)?;
         let roots = with_real(env.os, production_roots(env)?)?;
+        let known = identities(&roots);
         let path = PathBuf::from(planned.text());
 
         // The same checks on the real path: a link, a junction or a mapped drive names another folder than it says.
         let real = resolved(env.os, &path)?;
         allowed(&real, &roots)?;
         above(&real)?;
+        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch(env.os, &real)? {
+            return Err(Refusal::Outside { path: real.text() });
+        }
         let real_path = PathBuf::from(real.text());
         match fs::metadata(&real_path) {
             Ok(metadata) if !metadata.is_dir() => {
@@ -572,13 +802,16 @@ impl DataRoot {
             Err(error) => return Err(io(&real_path, &error)),
         }
         inspect(&real_path)?;
+        inspect_deep(&real_path)?;
+        identified_or_above(&real, &known)?;
 
-        // The first write. Everything is then checked once more on what is really there, since the checks above
-        // and the making are not one step.
-        fs::create_dir_all(&real_path).map_err(|error| io(&real_path, &error))?;
+        // The first write, a folder at a time. Everything is then checked once more on what is really there, since
+        // the checks above and the making are not one step.
+        make(env.os, &real, &roots)?;
         let made = resolved(env.os, &real_path)?;
         allowed(&made, &roots)?;
         above(&made)?;
+        identified(&made, &known)?;
         let made_path = PathBuf::from(made.text());
         inspect(&made_path)?;
         let marker = made_path.join(MARKER);
@@ -589,24 +822,31 @@ impl DataRoot {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(io(&marker, &error)),
         }
-        Ok(Self { path: made_path, real: made, roots })
+        Ok(Self { path: made_path, real: made, roots, identified: known })
     }
 
-    /// The folder.
+    /// The folder, for this crate's tests. Code that keeps files reaches them through the methods below.
+    #[cfg(test)]
     #[must_use]
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The folder as words: what to say when telling a person where the preview keeps its files.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        self.real.text()
     }
 
     /// A path inside the folder, for `relative`: parts separated by `/`, each a plain name by the system's own rules,
     /// none of them `.` or `..` or named for the Kotlin app, and the whole of it still inside the folder once every
-    /// link on the way is resolved, a link to what is not there yet included. On Linux and the Mac a file that is
-    /// there with a second name (a hard link) is refused too, since a write in place changes the other name's file;
-    /// Windows gives no way to count a file's names yet.
+    /// link on the way is resolved, a link to what is not there yet included, compared part for part in the disk's
+    /// own case. Nothing on the way may be one of the Kotlin app's folders by identity (a bind mount). On Linux and
+    /// the Mac a file that is there with a second name (a hard link) is refused too, since a write in place changes
+    /// the other name's file; Windows gives no way to count a file's names yet.
     ///
-    /// Nothing is made. A file is opened at the path this returns, and nowhere else. The answer is about this moment:
-    /// a link put in the path after it is not seen (`docs/rust/R0.md`).
-    pub fn inside(&self, relative: &str) -> Result<PathBuf, Refusal> {
+    /// Nothing is made. The answer is about this moment: a link put in the path after it is not seen.
+    fn inside(&self, relative: &str) -> Result<PathBuf, Refusal> {
         let outside = || Refusal::Outside { path: relative.to_string() };
         if relative.is_empty() || relative.contains('\\') || relative.contains('\0') {
             return Err(outside());
@@ -627,15 +867,108 @@ impl DataRoot {
         }
         named(&lexical)?;
         let real = resolved(self.real.os(), &path)?;
-        if !real.is_within(&self.real) || self.real.is_within(&real) {
+        if !real.is_within_exact(&self.real) || self.real.is_within_exact(&real) {
             return Err(outside());
         }
         allowed(&real, &self.roots)?;
+        identified_or_above(&real, &self.identified)?;
         if one_of_several_names(&path) {
             return Err(outside());
         }
         Ok(path)
     }
+
+    /// A file's path inside the folder, checked as [`DataRoot::inside`] checks it, for a library that opens files
+    /// itself (a database). The caller opens it at once and keeps no copy of the path.
+    pub fn file_path(&self, relative: &str) -> Result<PathBuf, Refusal> {
+        self.inside(relative)
+    }
+
+    /// The bytes of a file inside the folder.
+    pub fn read(&self, relative: &str) -> Result<Vec<u8>, Refusal> {
+        let path = self.inside(relative)?;
+        fs::read(&path).map_err(|error| io(&path, &error))
+    }
+
+    /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
+    /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
+    pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        let target = self.inside(relative)?;
+        let beside = format!("{relative}.writing-{}", std::process::id());
+        let temporary = self.inside(&beside)?;
+        let written = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
+        if let Err(error) = written {
+            let _ = fs::remove_file(&temporary);
+            return Err(io(&temporary, &error));
+        }
+        // Checked again just before the file takes its place.
+        let target_now = self.inside(relative)?;
+        if target_now != target {
+            let _ = fs::remove_file(&temporary);
+            return Err(Refusal::Outside { path: relative.to_string() });
+        }
+        fs::rename(&temporary, &target).map_err(|error| {
+            let _ = fs::remove_file(&temporary);
+            io(&target, &error)
+        })
+    }
+
+    /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is
+    /// made.
+    pub fn create_dir(&self, relative: &str) -> Result<(), Refusal> {
+        let mut so_far = String::new();
+        for part in relative.split('/') {
+            if !so_far.is_empty() {
+                so_far.push('/');
+            }
+            so_far.push_str(part);
+            let path = self.inside(&so_far)?;
+            match fs::create_dir(&path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
+                Err(error) => return Err(io(&path, &error)),
+            }
+            self.inside(&so_far)?;
+        }
+        Ok(())
+    }
+
+    /// The names in a folder inside the folder, in no particular order.
+    pub fn list(&self, relative: &str) -> Result<Vec<String>, Refusal> {
+        let path = self.inside(relative)?;
+        let entries = fs::read_dir(&path).map_err(|error| io(&path, &error))?;
+        entries
+            .map(|entry| {
+                let entry = entry.map_err(|error| io(&path, &error))?;
+                entry
+                    .file_name()
+                    .into_string()
+                    .map_err(|_| Refusal::Unknown { what: "a name that is not text".to_string() })
+            })
+            .collect()
+    }
+
+    /// Removes a file inside the folder.
+    pub fn remove_file(&self, relative: &str) -> Result<(), Refusal> {
+        let path = self.inside(relative)?;
+        fs::remove_file(&path).map_err(|error| io(&path, &error))
+    }
+}
+
+/// [`identified`] on `path`, or, when it is not there yet, on the nearest folder above it that is.
+fn identified_or_above(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> {
+    let mut current = Some(path.clone());
+    while let Some(folder) = current {
+        if identity(Path::new(&folder.text())).is_some() {
+            return identified(&folder, roots);
+        }
+        current = folder.parent();
+    }
+    Ok(())
 }
 
 /// Whether `path` is a file that is there under more than one name.
