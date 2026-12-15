@@ -78,7 +78,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
     LaneRunner { name: "tap-burst", at_least: 50, answer: cursor::tap_burst },
     LaneRunner { name: "text-matching", at_least: 111, answer: runners::text_matching },
-    LaneRunner { name: "touch-metrics", at_least: 1, answer: cursor::touch_metrics },
+    LaneRunner { name: "touch-metrics", at_least: 3, answer: cursor::touch_metrics },
     LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
     LaneRunner { name: "two-finger", at_least: 147, answer: cursor::two_finger },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },

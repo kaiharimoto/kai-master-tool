@@ -587,14 +587,16 @@ internal object ParityCursor {
     // TouchMetrics (core/input/TouchMetrics.kt): a finger's chrome, in dp.
     // ---------------------------------------------------------------------------------------------------------
 
+    /** Three cases, so the controls change a first, a middle and a last one, as they do every lane's. */
     private fun touchMetrics(): ParityLane = ParityLane(
         "touch-metrics", "com.kaiharimoto.mastertool.core.input.TouchMetrics",
-        listOf(ParityCase("constants", op("constants"), buildJsonObject {
-            with(TouchMetrics) {
-                put("MIN_PITCH", MIN_PITCH); put("CHIP", CHIP); put("CHIP_GAP", CHIP_GAP); put("CHIP_PAD", CHIP_PAD); put("LINK", LINK)
-                put("MENU_ROW", MENU_ROW); put("SEGMENT", SEGMENT); put("ICON", ICON); put("SETTING_ROW", SETTING_ROW)
-            }
-        })),
+        with(TouchMetrics) {
+            listOf(
+                ParityCase("a finger apart", op("pitch"), buildJsonObject { put("MIN_PITCH", MIN_PITCH); put("SEGMENT", SEGMENT); put("ICON", ICON) }),
+                ParityCase("chips", op("chips"), buildJsonObject { put("CHIP", CHIP); put("CHIP_GAP", CHIP_GAP); put("CHIP_PAD", CHIP_PAD) }),
+                ParityCase("rows", op("rows"), buildJsonObject { put("LINK", LINK); put("MENU_ROW", MENU_ROW); put("SETTING_ROW", SETTING_ROW) }),
+            )
+        },
     )
 
     // ---------------------------------------------------------------------------------------------------------

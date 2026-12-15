@@ -1,3 +1,5 @@
 {"lane":"touch-metrics","kotlin":"com.kaiharimoto.mastertool.core.input.TouchMetrics","cases":[
-{"name":"constants","input":{"op":"constants"},"expect":{"MIN_PITCH":44,"CHIP":32,"CHIP_GAP":12,"CHIP_PAD":14,"LINK":32,"MENU_ROW":44,"SEGMENT":36,"ICON":40,"SETTING_ROW":48}}
+{"name":"a finger apart","input":{"op":"pitch"},"expect":{"MIN_PITCH":44,"SEGMENT":36,"ICON":40}},
+{"name":"chips","input":{"op":"chips"},"expect":{"CHIP":32,"CHIP_GAP":12,"CHIP_PAD":14}},
+{"name":"rows","input":{"op":"rows"},"expect":{"LINK":32,"MENU_ROW":44,"SETTING_ROW":48}}
 ]}

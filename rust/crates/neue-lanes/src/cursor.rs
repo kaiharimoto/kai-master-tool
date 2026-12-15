@@ -542,18 +542,22 @@ pub fn two_finger(input: &Value) -> Value {
 // touch-metrics, keyboard-let-go, desk-words
 // -------------------------------------------------------------------------------------------------------------
 
-/// `touch-metrics`: the constants.
+/// `touch-metrics`: the constants, in three cases.
 pub fn touch_metrics(input: &Value) -> Value {
     match text(input, "op") {
-        "constants" => json!({
+        "pitch" => json!({
             "MIN_PITCH": touch_metrics::MIN_PITCH,
+            "SEGMENT": touch_metrics::SEGMENT,
+            "ICON": touch_metrics::ICON,
+        }),
+        "chips" => json!({
             "CHIP": touch_metrics::CHIP,
             "CHIP_GAP": touch_metrics::CHIP_GAP,
             "CHIP_PAD": touch_metrics::CHIP_PAD,
+        }),
+        "rows" => json!({
             "LINK": touch_metrics::LINK,
             "MENU_ROW": touch_metrics::MENU_ROW,
-            "SEGMENT": touch_metrics::SEGMENT,
-            "ICON": touch_metrics::ICON,
             "SETTING_ROW": touch_metrics::SETTING_ROW,
         }),
         other => panic!("no op {other:?}"),
