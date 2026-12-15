@@ -216,7 +216,8 @@ impl Kit {
             self.nu_text(label, role, tone, Some(1), TextAlign::Center).with(Modifier::WidthIn(reserve, INFINITY)),
         ];
         if !tail.is_empty() {
-            words.push(self.nu_text(&tail, role, tone, Some(1), TextAlign::Left));
+            // The tail is drawn and never read (`clearAndSetSemantics {}`): the action is its words.
+            words.push(self.nu_text(&tail, role, tone, Some(1), TextAlign::Left).with(Modifier::Silent));
         }
         Node::stack((Bias::CENTER, Bias::CENTER), vec![Node::row(0, Bias::CENTER, words)])
             .with(Modifier::HeightIn(self.line(), INFINITY))
@@ -308,14 +309,15 @@ impl Kit {
         if value.is_empty() && !placeholder.is_empty() {
             inside.push(self.nu_text(placeholder, Role::Text, self.colors.quiet, Some(1), TextAlign::Left));
         }
-        // The text field: as wide as the line, its words at its start, and the line at least a field high.
+        // The text field: as wide as the line, its words at its start, and the line at least a field high. It is read as
+        // its value, never as words drawn.
         let text = Node::stack(
             (Bias::START, Bias::CENTER),
             vec![self.nu_text(value, Role::Text, self.colors.ink, Some(1), TextAlign::Left)],
         )
         .with(Modifier::FillMaxWidth)
         .with(Modifier::HeightIn(height, INFINITY))
-        .outside(vec![Modifier::FillMaxWidth]);
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
         inside.push(text);
         let line = Node::stack((Bias::START, Bias::CENTER), inside).with(Modifier::HeightIn(height, INFINITY));
         match label {

@@ -2,10 +2,12 @@
 //! the outside in, Row and Column measuring their children as `RowColumnMeasurePolicy` does, Box aligning as `Alignment`
 //! rounds, and text laid out at its intrinsic width rounded up and held to its constraints, as `BasicText` is. The
 //! kit's pages are trees of [`Node`]s built for each frame; [`measure`] places them, and the placed tree is what is
-//! painted, hit and read by a screen reader.
+//! painted, hit and read by a screen reader ([`Placed::readings`], what Compose's semantics tree says of it).
+
+use std::rc::Rc;
 
 use skia_safe::textlayout::Paragraph;
-use skia_safe::{Canvas, Color};
+use skia_safe::{Canvas, ClipOp, Color};
 
 use crate::text::Words;
 
@@ -77,7 +79,7 @@ impl Constraints {
 }
 
 /// A rectangle in whole pixels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Rect {
     /// Its left edge.
     pub x: i32,
@@ -90,6 +92,21 @@ pub struct Rect {
 }
 
 impl Rect {
+    /// The part of it inside `other`, or the empty rectangle at the origin when none is, as Compose clips a node's
+    /// bounds to what holds it.
+    #[must_use]
+    pub fn within(&self, other: Rect) -> Rect {
+        let left = self.x.max(other.x);
+        let top = self.y.max(other.y);
+        let right = (self.x + self.width).min(other.x + other.width);
+        let bottom = (self.y + self.height).min(other.y + other.height);
+        if right <= left || bottom <= top {
+            Rect::default()
+        } else {
+            Rect { x: left, y: top, width: right - left, height: bottom - top }
+        }
+    }
+
     /// Whether the point is inside.
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x as f32
@@ -123,6 +140,20 @@ pub fn kotlin_round(value: f32) -> i32 {
     (value + 0.5).floor() as i32
 }
 
+/// What a box draws of its own: a function of the canvas and the box's bounds in pixels of the page. It draws content,
+/// such as a card's face, never chrome; Neue UI's law names the files that may make one.
+#[derive(Clone)]
+pub struct Painter(pub Rc<Draws>);
+
+/// The function a [`Painter`] calls.
+pub type Draws = dyn Fn(&Canvas, Rect);
+
+impl PartialEq for Painter {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 /// One step of a modifier chain, from the outside in.
 #[derive(Clone, PartialEq)]
 pub enum Modifier {
@@ -138,12 +169,61 @@ pub enum Modifier {
     HeightIn(i32, i32),
     /// `fillMaxWidth()`.
     FillMaxWidth,
+    /// `fillMaxHeight()`.
+    FillMaxHeight,
     /// `fillMaxSize()`.
     FillMaxSize,
     /// A name for the box at this point of the chain, as a test or a screen reader finds it.
     Named(String),
     /// A ground of this colour behind the box at this point of the chain (`holdOver`, `Grounds.kt`).
     Ground(Color),
+    /// `clipToBounds()`: what is inside is drawn, and read, only within this box.
+    Clip,
+    /// `alpha(…)`: what is inside drawn in a layer at this opacity.
+    Alpha(f32),
+    /// What the box draws behind what is inside, at its bounds (`drawBehind`): content, such as a card's face.
+    Draw(Painter),
+    /// `clearAndSetSemantics {}`: nothing inside is read.
+    Silent,
+    /// `clearAndSetSemantics { contentDescription = … }`: read as these words, and nothing inside.
+    Says(String),
+    /// `semantics { contentDescription = … }`: read as these words, and what is inside as well.
+    Describes(String),
+    /// A text field's value, read as its `EditableText`.
+    Editable(String),
+}
+
+/// What a screen reader is told of a box, as Compose's semantics properties name it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Property {
+    /// Words drawn: `Text`.
+    Text,
+    /// Words that stand for the box: `ContentDescription`.
+    ContentDescription,
+    /// A text field's value: `EditableText`.
+    EditableText,
+}
+
+impl Property {
+    /// Compose's name for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Property::Text => "Text",
+            Property::ContentDescription => "ContentDescription",
+            Property::EditableText => "EditableText",
+        }
+    }
+}
+
+/// One thing a screen reader is told: the property, its words, and the box it is told of, clipped to what is on show.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Reading {
+    /// The property.
+    pub property: Property,
+    /// Its words.
+    pub value: String,
+    /// The box's bounds within every clip round it; the empty rectangle at the origin when none of it is on show.
+    pub bounds: Rect,
 }
 
 /// What a node is.
@@ -171,6 +251,12 @@ pub enum Kind {
     Text(Words),
     /// Nothing but its modifiers' size.
     Space,
+    /// Children each at its own place from the box's top left, as a `Layout` that places them by offset; the box is
+    /// as big as its modifiers make it.
+    Place {
+        /// Where each child stands, in the order of the children.
+        at: Vec<(i32, i32)>,
+    },
 }
 
 /// A weight in a Row or Column, as `Modifier.weight(weight, fill)`.
@@ -224,6 +310,11 @@ impl Node {
         Node::of(Kind::Space)
     }
 
+    /// Children each at its own place.
+    pub fn place(at: Vec<(i32, i32)>, children: Vec<Node>) -> Self {
+        Node { children, ..Node::of(Kind::Place { at }) }
+    }
+
     /// With a modifier added inside the ones it has.
     #[must_use]
     pub fn with(mut self, modifier: Modifier) -> Self {
@@ -264,6 +355,18 @@ pub struct Placed {
     pub ground: Option<Color>,
     /// Its words, laid out, with where they are drawn from.
     pub paragraph: Option<(Paragraph, f32, f32)>,
+    /// The words of a text node, as they are read.
+    pub text: Option<String>,
+    /// Whether what is inside is drawn, and read, only within it.
+    pub clip: bool,
+    /// The opacity of a layer what is inside is drawn in.
+    pub alpha: Option<f32>,
+    /// What it draws behind what is inside.
+    pub drawn: Option<Painter>,
+    /// Whether nothing inside is read.
+    pub silent: bool,
+    /// What is read of the box itself.
+    pub reads: Vec<(Property, String)>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -275,6 +378,12 @@ impl Placed {
             name: None,
             ground: None,
             paragraph: None,
+            text: None,
+            clip: false,
+            alpha: None,
+            drawn: None,
+            silent: false,
+            reads: Vec::new(),
             children: Vec::new(),
         }
     }
@@ -283,26 +392,78 @@ impl Placed {
         Placed { children: vec![inner], ..Placed::leaf(width, height) }
     }
 
-    /// Every named box's bounds, in the order the tree holds them.
+    /// Every named box's bounds, in the order the tree holds them, each within the clips round it.
     pub fn named(&self, out: &mut Vec<(String, Rect)>) {
+        self.named_within(None, out);
+    }
+
+    fn named_within(&self, clip: Option<Rect>, out: &mut Vec<(String, Rect)>) {
+        let shown = clip.map_or(self.bounds, |c| self.bounds.within(c));
         if let Some(name) = &self.name {
-            out.push((name.clone(), self.bounds));
+            out.push((name.clone(), shown));
         }
+        let inner = if self.clip { Some(shown) } else { clip };
         for child in &self.children {
-            child.named(out);
+            child.named_within(inner, out);
         }
     }
 
-    /// Draws every ground and every node's words, the outside first.
+    /// What a screen reader is told of the page, in the order the tree holds it: each text node's words, each box's
+    /// description and each field's value, with nothing from inside a silent box or one that says its own words.
+    pub fn readings(&self) -> Vec<Reading> {
+        let mut out = Vec::new();
+        self.read_within(None, &mut out);
+        out
+    }
+
+    fn read_within(&self, clip: Option<Rect>, out: &mut Vec<Reading>) {
+        let shown = clip.map_or(self.bounds, |c| self.bounds.within(c));
+        for (property, value) in &self.reads {
+            out.push(Reading { property: *property, value: value.clone(), bounds: shown });
+        }
+        if self.silent {
+            return;
+        }
+        if let Some(text) = &self.text {
+            out.push(Reading { property: Property::Text, value: text.clone(), bounds: shown });
+        }
+        let inner = if self.clip { Some(shown) } else { clip };
+        for child in &self.children {
+            child.read_within(inner, out);
+        }
+    }
+
+    /// Draws every ground, every box's own drawing and every node's words, the outside first.
     pub fn paint(&mut self, canvas: &Canvas) {
+        let layer = self.alpha.map(|alpha| {
+            let r = self.bounds;
+            let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
+            canvas.save_layer_alpha_f(bounds, alpha)
+        });
         if let Some(colour) = self.ground {
             crate::grounds::ground(canvas, self.bounds, colour);
         }
+        if let Some(Painter(draw)) = &self.drawn {
+            draw(canvas, self.bounds);
+        }
+        let clipped = self.clip.then(|| {
+            let saved = canvas.save();
+            let r = self.bounds;
+            let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
+            canvas.clip_rect(bounds, ClipOp::Intersect, false);
+            saved
+        });
         if let Some((paragraph, x, y)) = &mut self.paragraph {
             paragraph.paint(canvas, (*x, *y));
         }
         for child in &mut self.children {
             child.paint(canvas);
+        }
+        if let Some(saved) = clipped {
+            canvas.restore_to_count(saved);
+        }
+        if let Some(saved) = layer {
+            canvas.restore_to_count(saved);
         }
     }
 
@@ -342,12 +503,12 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Height(height) => sized(node, rest, constraints, None, Some((*height, *height))),
         Modifier::WidthIn(min, max) => sized(node, rest, constraints, Some((*min, *max)), None),
         Modifier::HeightIn(min, max) => sized(node, rest, constraints, None, Some((*min, *max))),
-        Modifier::FillMaxWidth | Modifier::FillMaxSize => {
+        Modifier::FillMaxWidth | Modifier::FillMaxHeight | Modifier::FillMaxSize => {
             let mut c = constraints;
-            if c.max_width != INFINITY {
+            if *first != Modifier::FillMaxHeight && c.max_width != INFINITY {
                 c.min_width = c.max_width;
             }
-            if *first == Modifier::FillMaxSize && c.max_height != INFINITY {
+            if *first != Modifier::FillMaxWidth && c.max_height != INFINITY {
                 c.min_height = c.max_height;
             }
             let inner = chain(node, rest, c);
@@ -364,7 +525,30 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let (w, h) = (inner.bounds.width, inner.bounds.height);
             Placed { ground: Some(*colour), ..Placed::around(inner, w, h) }
         }
+        Modifier::Clip => wrapped(node, rest, constraints, |p| p.clip = true),
+        Modifier::Alpha(alpha) => wrapped(node, rest, constraints, |p| p.alpha = Some(*alpha)),
+        Modifier::Draw(painter) => wrapped(node, rest, constraints, |p| p.drawn = Some(painter.clone())),
+        Modifier::Silent => wrapped(node, rest, constraints, |p| p.silent = true),
+        Modifier::Says(words) => wrapped(node, rest, constraints, |p| {
+            p.reads.push((Property::ContentDescription, words.clone()));
+            p.silent = true;
+        }),
+        Modifier::Describes(words) => {
+            wrapped(node, rest, constraints, |p| p.reads.push((Property::ContentDescription, words.clone())))
+        }
+        Modifier::Editable(value) => {
+            wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
+        }
     }
+}
+
+/// A box the size of what is inside it, with `then` setting what it adds.
+fn wrapped(node: &Node, rest: &[Modifier], constraints: Constraints, then: impl FnOnce(&mut Placed)) -> Placed {
+    let inner = chain(node, rest, constraints);
+    let (w, h) = (inner.bounds.width, inner.bounds.height);
+    let mut placed = Placed::around(inner, w, h);
+    then(&mut placed);
+    placed
 }
 
 /// `SizeNode` with `enforceIncoming`: the size asked for, held within what comes in; a side it does not size is left as
@@ -396,6 +580,14 @@ fn sized(
 fn content(node: &Node, constraints: Constraints) -> Placed {
     match &node.kind {
         Kind::Space => Placed::leaf(constraints.min_width, constraints.min_height),
+        Kind::Place { at } => {
+            let loose = Constraints::up_to(INFINITY, INFINITY);
+            let mut placed: Vec<Placed> = node.children.iter().map(|child| measure(child, loose)).collect();
+            for (child, (x, y)) in placed.iter_mut().zip(at) {
+                child.moved(*x, *y);
+            }
+            Placed { children: placed, ..Placed::leaf(constraints.min_width, constraints.min_height) }
+        }
         Kind::Text(words) => text(words, constraints),
         Kind::Stack { align } => stack(&node.children, *align, constraints),
         Kind::Row { space, across } => line(&node.children, *space, *across, constraints, true),
@@ -416,7 +608,7 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
     let size_h = constraints.constrain_height(paragraph.height().ceil() as i32);
-    Placed { paragraph: Some((paragraph, 0.0, 0.0)), ..Placed::leaf(size_w, size_h) }
+    Placed { paragraph: Some((paragraph, 0.0, 0.0)), text: Some(words.text.clone()), ..Placed::leaf(size_w, size_h) }
 }
 
 /// `Box`: each child measured with no least size, the box as big as its biggest child within the constraints, and
@@ -565,6 +757,39 @@ mod tests {
         measure(&row.with(Modifier::Width(100)), Constraints::up_to(100, 10)).named(&mut named);
         let widths: Vec<i32> = named.iter().map(|(_, r)| r.width).collect();
         assert_eq!(widths, [30, 60]);
+    }
+
+    #[test]
+    fn a_place_puts_each_child_where_it_is_told_and_a_clip_cuts_what_is_read() {
+        let cell = |name: &str| boxed(10, 10).with(Modifier::Describes(name.into()));
+        let node = Node::place(vec![(0, 0), (15, 5), (40, 40)], vec![cell("a"), cell("b"), cell("c")])
+            .with(Modifier::Width(20))
+            .with(Modifier::Height(20))
+            .outside(vec![Modifier::Clip]);
+        let placed = measure(&node, Constraints::up_to(100, 100));
+        assert_eq!((placed.bounds.width, placed.bounds.height), (20, 20));
+        let read: Vec<(String, Rect)> = placed.readings().into_iter().map(|r| (r.value, r.bounds)).collect();
+        assert_eq!(
+            read,
+            [
+                ("a".to_string(), Rect { x: 0, y: 0, width: 10, height: 10 }),
+                ("b".to_string(), Rect { x: 15, y: 5, width: 5, height: 10 }),
+                // Wholly outside the clip: the empty rectangle at the origin, as Compose's semantics say it.
+                ("c".to_string(), Rect::default()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_silent_box_reads_nothing_inside_and_one_that_says_reads_its_own_words() {
+        let inner = boxed(4, 4).with(Modifier::Describes("inside".into()));
+        let silent = Node::stack((Bias::START, Bias::START), vec![inner]).with(Modifier::Silent);
+        assert!(measure(&silent, Constraints::up_to(10, 10)).readings().is_empty());
+        let inner = boxed(4, 4).with(Modifier::Describes("inside".into()));
+        let says = Node::stack((Bias::START, Bias::START), vec![inner]).with(Modifier::Says("whole".into()));
+        let read = measure(&says, Constraints::up_to(10, 10)).readings();
+        assert_eq!(read.len(), 1);
+        assert_eq!((read[0].property, read[0].value.as_str()), (Property::ContentDescription, "whole"));
     }
 
     #[test]
