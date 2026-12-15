@@ -125,6 +125,9 @@ draws, the preference's default). They are the references for the builder's grou
 every named element of each to its bounds, and `tests/pixels.rs` and `cargo xtask builder-page` hold each to R3's raster
 bound, round every card too, where a group's outline and name tab are drawn.
 
+`dark` is the plain builder in Dark (`--theme=ink`), shot the same way into an empty folder, with `--name=dark` and its
+semantics tree; its named elements stand where the plain shot's do.
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in

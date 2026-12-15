@@ -9,6 +9,7 @@ mod common;
 
 use neue_core::model::card::CardId;
 use neue_kit::layout::{Constraints, measure};
+use neue_kit::tokens::Look;
 use neue_pages::builder::{self, BuilderState};
 use neue_pages::faces::Faces;
 use neue_pages::scene::Shot;
@@ -17,7 +18,11 @@ use neue_specimen::picture::Picture;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
 fn drawn(state: &BuilderState, faces: &Faces) -> Picture {
-    let kit = common::kit();
+    drawn_in(Look::Light, state, faces)
+}
+
+fn drawn_in(look: Look, state: &BuilderState, faces: &Faces) -> Picture {
+    let kit = common::kit_in(look);
     let (width, height) = (common::WIDTH, common::HEIGHT);
     let mut placed = measure(&builder::page(&kit, state, faces, width, height), Constraints::fixed(width, height));
     let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
@@ -133,7 +138,7 @@ fn every_page_element_and_outline_is_within_the_bound() {
     let mut failed = Vec::new();
     for shot in Shot::ALL {
         let (state, faces) = common::shot(shot);
-        let (studio, ours) = (studio(shot), drawn(&state, &faces));
+        let (studio, ours) = (studio(shot), drawn_in(shot.look(), &state, &faces));
         for b in not_yet(shot) {
             let raster = page::compare_within(&studio, &ours, within(b)).expect("compared");
             if raster.differ == 0 {
@@ -247,4 +252,27 @@ fn the_builder_page_command_leaves_out_what_this_test_does() {
     for shot in Shot::ALL {
         assert!(source.contains(&format!("\"{}\"", shot.name())), "the command does not compare {}", shot.name());
     }
+}
+
+#[test]
+fn in_dark_a_switch_drawn_in_its_other_state_is_noticed() {
+    // Foil drawn on, its word in medium ink where the studio's is quiet: the page's share hides one word, its own bound
+    // does not.
+    let (mut state, faces) = common::shot(Shot::Dark);
+    let studio = studio(Shot::Dark);
+    let foil = common::reference(Shot::Dark.name())
+        .into_iter()
+        .find(|(p, v, _)| p == "Text" && v == "Foil")
+        .map(|(_, _, b)| b)
+        .expect("the Foil switch");
+    let right = page::compare_within(&studio, &drawn_in(Look::Dark, &state, &faces), within(foil)).expect("compared");
+    assert!(right.element_within_bound(), "Foil as the studio draws it: {right:?}");
+    state.prefs.foil = true;
+    let ours = drawn_in(Look::Dark, &state, &faces);
+    let raster = page::compare_within(&studio, &ours, within(foil)).expect("compared");
+    assert!(!raster.element_within_bound(), "Foil drawn on went unnoticed: {raster:?}");
+    assert!(
+        page_of(Shot::Dark, &studio, &ours).within_bound(),
+        "the whole page notices it too, which it should not need to"
+    );
 }

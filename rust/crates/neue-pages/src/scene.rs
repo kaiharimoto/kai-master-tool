@@ -8,6 +8,7 @@ use neue_core::remote::card_dto;
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 
 use neue_kit::kit::Kit;
+use neue_kit::tokens::Look;
 
 use crate::builder::{self, Arrangement, BuilderState};
 use crate::faces::Faces;
@@ -24,11 +25,13 @@ pub enum Shot {
     GroupsFitted,
     /// Separate (`--arrange=separate`).
     GroupsSeparate,
+    /// The plain builder in Dark (`--theme=ink`).
+    Dark,
 }
 
 impl Shot {
     /// Every shot, in the order they are drawn.
-    pub const ALL: [Shot; 4] = [Shot::Plain, Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate];
+    pub const ALL: [Shot; 5] = [Shot::Plain, Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate, Shot::Dark];
 
     /// Its picture's name.
     pub fn name(self) -> &'static str {
@@ -37,7 +40,13 @@ impl Shot {
             Shot::GroupsAsIs => "groups-as-is",
             Shot::GroupsFitted => "groups-fitted",
             Shot::GroupsSeparate => "groups-separate",
+            Shot::Dark => "dark",
         }
+    }
+
+    /// The look it is drawn in.
+    pub fn look(self) -> Look {
+        if self == Shot::Dark { Look::Dark } else { Look::Light }
     }
 
     /// The builder as the studio shoots it in a window `width` × `height` pixels: opened on the scene and settled as it
@@ -51,7 +60,7 @@ impl Shot {
     /// The builder set as the shot's flags set it.
     pub fn set(self, state: &mut BuilderState) {
         let arrangement = match self {
-            Shot::Plain => return,
+            Shot::Plain | Shot::Dark => return,
             Shot::GroupsAsIs => Arrangement::AsIs,
             Shot::GroupsFitted => Arrangement::Fitted,
             Shot::GroupsSeparate => Arrangement::Separate,

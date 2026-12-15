@@ -15,7 +15,7 @@ use crate::args::{Args, Takes};
 use crate::repository;
 
 /// The shots, by name (`neue_pages::scene::Shot`).
-const PICTURES: [&str; 4] = ["plain", "groups-as-is", "groups-fitted", "groups-separate"];
+const PICTURES: [&str; 5] = ["plain", "groups-as-is", "groups-fitted", "groups-separate", "dark"];
 
 /// What is not yet within its bound, by shot and the element's bounds: still compared, and left out of the page and of the
 /// elements held to their own bound. The same list as `neue-pages/tests/pixels.rs`'s `NOT_YET`, which says why each is

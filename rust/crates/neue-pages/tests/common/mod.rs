@@ -36,19 +36,29 @@ pub fn scene() -> (BuilderState, Faces) {
 }
 
 pub fn kit() -> Kit {
-    Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0)
+    kit_in(Look::Light)
+}
+
+/// The kit in `look`, at the studio's density.
+pub fn kit_in(look: Look) -> Kit {
+    Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(look, false), 1.0)
 }
 
 /// The builder as the studio shoots it for `shot`: settled as it opens, then set.
 pub fn shot(shot: Shot) -> (BuilderState, Faces) {
     let (mut state, faces) = scene();
-    shot.settle(&kit(), &mut state, &faces, WIDTH, HEIGHT);
+    shot.settle(&kit_in(shot.look()), &mut state, &faces, WIDTH, HEIGHT);
     (state, faces)
 }
 
 /// The page laid out.
 pub fn laid_out(state: &BuilderState, faces: &Faces) -> Placed {
-    let kit = kit();
+    laid_out_in(Look::Light, state, faces)
+}
+
+/// The page laid out in `look`.
+pub fn laid_out_in(look: Look, state: &BuilderState, faces: &Faces) -> Placed {
+    let kit = kit_in(look);
     measure(&builder::page(&kit, state, faces, WIDTH, HEIGHT), Constraints::fixed(WIDTH, HEIGHT))
 }
 

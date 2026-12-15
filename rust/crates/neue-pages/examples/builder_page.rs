@@ -9,7 +9,7 @@ use std::process::ExitCode;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, measure};
-use neue_kit::tokens::{Look, tokens};
+use neue_kit::tokens::tokens;
 use neue_pages::scene::Shot;
 use neue_pages::{builder, scene};
 use skia_safe::{AlphaType, ColorType, EncodedImageFormat, ImageInfo, surfaces};
@@ -37,7 +37,7 @@ fn draw(out: &Path) -> Result<(), String> {
         let (mut state, faces) = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-15", |passcode| {
             fs::read(dir.join(format!("art/{passcode}.png"))).ok()
         })?;
-        let kit = Kit::new(Fonts::new()?, *tokens().colors(Look::Light, false), 1.0);
+        let kit = Kit::new(Fonts::new()?, *tokens().colors(shot.look(), false), 1.0);
         let (width, height) = (1920, 1080);
         shot.settle(&kit, &mut state, &faces, width, height);
         let mut placed =

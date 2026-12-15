@@ -94,7 +94,7 @@ fn every_card_and_word_stands_where_the_studio_put_it() {
     let mut report = Vec::new();
     for shot in Shot::ALL {
         let (state, faces) = common::shot(shot);
-        let ours = common::ours(&common::laid_out(&state, &faces));
+        let ours = common::ours(&common::laid_out_in(shot.look(), &state, &faces));
         let theirs = common::reference(shot.name());
         let waiting = Waiting::of(shot.name());
         let wrong = differences(&theirs, &ours, &waiting);
