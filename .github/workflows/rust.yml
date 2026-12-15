@@ -7,6 +7,8 @@ name: Rust rewrite
 #   rust      On Linux, Windows and both Macs: the workspace's own tests, then the port against that fresh copy
 #             (cargo xtask parity), the dependency gate, the physics prototype against the engine trace, and the
 #             specimen's reference with its controls.
+#   exchange  Kotlin reads the database each Rust job wrote, with the app's own driver; each Rust job has already read
+#             the one Kotlin wrote (fixtures/exchange/store.json, docs/rust/R2.md).
 #   mutants   Every wrong port a lane lists, built and held to failing that lane.
 #   specimen  What Kotlin draws at this commit: the studio shoots the type specimen again, and it has to be the
 #             committed one pixel for pixel; the tokens file has to be what Kotlin's theme answers.
@@ -111,6 +113,16 @@ jobs:
           test -s "$NEUE_PERF_TRACE/kotlin.txt"
           grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
 
+      # A database as the app writes one, the exchange fixture's made-up cards and decks, for every Rust job to read.
+      - name: Write Kotlin's database for Rust to read
+        working-directory: app
+        env:
+          NEUE_EXCHANGE_OUT: ${{ runner.temp }}/reference/exchange
+        run: |
+          ./gradlew :core:jvmTest -Pmastertool.android=false \
+            --tests 'com.kaiharimoto.mastertool.core.data.RustExchangeTest' --rerun --stacktrace
+          test -s "$NEUE_EXCHANGE_OUT/kotlin-wrote.db"
+
       # Only what Kotlin computed from values written in its tests: no profile, no deck of anyone's, no artwork.
       - name: Upload the reference
         uses: actions/upload-artifact@v4
@@ -184,6 +196,22 @@ jobs:
         if: matrix.name == 'linux'
         run: cargo run --quiet --locked --release --package xtask -- parity --fresh "$RUNNER_TEMP/reference/parity"
 
+      # The database Kotlin wrote, read on this system without a byte of it written, as the fixture says; and one
+      # written here for the exchange job's Kotlin to read.
+      - name: Read the database Kotlin wrote
+        run: cargo xtask exchange --read "$RUNNER_TEMP/reference/exchange"
+
+      - name: Write a database for Kotlin to read
+        run: cargo xtask exchange --write "$RUNNER_TEMP/exchange/${{ matrix.name }}"
+
+      - name: Upload the database Rust wrote
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-wrote-${{ matrix.name }}
+          path: ${{ runner.temp }}/exchange/${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Licences, no network, no toolkit yet, names of its own
         run: cargo xtask deps
 
@@ -196,6 +224,39 @@ jobs:
       # made wrong on purpose is answered as expected. The pictures themselves are drawn on Linux (the specimen job).
       - name: The specimen's reference and its controls
         run: cargo xtask specimen --controls
+
+  exchange:
+    name: Kotlin reads what Rust wrote
+    needs: rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Download what each Rust job wrote
+        uses: actions/download-artifact@v4
+        with:
+          pattern: rust-wrote-*
+          path: ${{ runner.temp }}/rust-wrote
+
+      # One file from each system, every one opened with the app's own driver: already at the schema's version, whole,
+      # read as the fixture says, and not a byte of it changed by the reading.
+      - name: Kotlin reads every database Rust wrote
+        working-directory: app
+        env:
+          NEUE_EXCHANGE_IN: ${{ runner.temp }}/rust-wrote
+        run: |
+          test "$(find "$NEUE_EXCHANGE_IN" -name rust-wrote.db | wc -l)" -eq 4
+          ./gradlew :core:jvmTest -Pmastertool.android=false \
+            --tests 'com.kaiharimoto.mastertool.core.data.RustExchangeTest' --rerun --stacktrace
+          test "$(wc -l < "$NEUE_EXCHANGE_IN/read-by-kotlin.txt")" -eq 4
 
   mutants:
     name: Wrong ports are caught

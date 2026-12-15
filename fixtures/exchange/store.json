@@ -1,0 +1,401 @@
+{
+  "about": "What each language writes into a database for the other to read (docs/rust/R2.md): made-up cards and decks only. The writer saves the pool at pool.now, then each deck save, rename and delete in order at its time; the reader reads the pool and the library and has to find expect.",
+  "pool": {
+    "now": 7000,
+    "cards": [
+      {
+        "id": 70,
+        "name": "Made-up Dragon",
+        "type": "Fusion Monster",
+        "frameType": "fusion",
+        "description": "Words, and more.",
+        "race": "Dragon",
+        "attribute": "WIND",
+        "atk": 2500,
+        "def": 2100,
+        "level": 7,
+        "linkValue": 3,
+        "linkMarkers": [
+          "Top",
+          "Bottom-Left"
+        ],
+        "pendulumScale": 5,
+        "archetype": "Made-up",
+        "imageUrl": "u1",
+        "imageUrlSmall": "u2",
+        "tcgBanStatus": "LIMITED",
+        "ocgBanStatus": "SEMI_LIMITED",
+        "alternateIds": [
+          71,
+          72
+        ],
+        "konamiId": 4001,
+        "tcgDate": "2002-03-08",
+        "ocgDate": "1999-02-04",
+        "formats": [
+          "TCG",
+          "OCG"
+        ],
+        "genesysPoints": 9
+      },
+      {
+        "id": -3,
+        "name": "",
+        "type": "Spell Card",
+        "frameType": "spell",
+        "description": "",
+        "race": null,
+        "attribute": "UNKNOWN",
+        "atk": null,
+        "def": null,
+        "level": null,
+        "linkValue": null,
+        "linkMarkers": [],
+        "pendulumScale": null,
+        "archetype": null,
+        "imageUrl": null,
+        "imageUrlSmall": null,
+        "tcgBanStatus": "UNLIMITED",
+        "ocgBanStatus": "UNLIMITED",
+        "alternateIds": [],
+        "konamiId": null,
+        "tcgDate": null,
+        "ocgDate": null,
+        "formats": [],
+        "genesysPoints": null
+      },
+      {
+        "id": 2147483647,
+        "name": "Made-up \u00e9t\u00e9 \ud83d\udc09",
+        "type": "Trap Card",
+        "frameType": "trap",
+        "description": "Line\nline\ttab \"quoted\" back\\slash",
+        "race": null,
+        "attribute": "UNKNOWN",
+        "atk": 0,
+        "def": null,
+        "level": null,
+        "linkValue": null,
+        "linkMarkers": [
+          "Top"
+        ],
+        "pendulumScale": null,
+        "archetype": null,
+        "imageUrl": null,
+        "imageUrlSmall": null,
+        "tcgBanStatus": "UNLIMITED",
+        "ocgBanStatus": "UNLIMITED",
+        "alternateIds": [
+          -1,
+          0
+        ],
+        "konamiId": null,
+        "tcgDate": null,
+        "ocgDate": null,
+        "formats": [
+          "TCG"
+        ],
+        "genesysPoints": null
+      },
+      {
+        "id": 5,
+        "name": "Made-up Five",
+        "type": "Effect Monster",
+        "frameType": "effect",
+        "description": "Five.",
+        "race": null,
+        "attribute": "DARK",
+        "atk": -1,
+        "def": null,
+        "level": 4,
+        "linkValue": null,
+        "linkMarkers": [],
+        "pendulumScale": null,
+        "archetype": null,
+        "imageUrl": null,
+        "imageUrlSmall": null,
+        "tcgBanStatus": "UNLIMITED",
+        "ocgBanStatus": "UNLIMITED",
+        "alternateIds": [],
+        "konamiId": null,
+        "tcgDate": null,
+        "ocgDate": null,
+        "formats": [],
+        "genesysPoints": null
+      }
+    ]
+  },
+  "decks": {
+    "saves": [
+      {
+        "id": "deck-a",
+        "name": "Made-up Alpha",
+        "main": [
+          70,
+          70,
+          5
+        ],
+        "extra": [],
+        "side": [
+          -3
+        ],
+        "notes": "first",
+        "extended": null,
+        "now": 100
+      },
+      {
+        "id": "deck-b",
+        "name": "Made-up B\u00e9ta \u2728",
+        "main": [],
+        "extra": [
+          70
+        ],
+        "side": [],
+        "notes": "line\nline",
+        "extended": {
+          "groups": {
+            "g1": {
+              "name": "Starters",
+              "cards": [
+                70,
+                5
+              ]
+            }
+          },
+          "notes": "unicode \u00e9 \ud83d\udc09 and \"quotes\"",
+          "list": [
+            1,
+            -2,
+            0
+          ],
+          "nested": {
+            "empty": {},
+            "none": null,
+            "yes": true,
+            "no": false,
+            "array": []
+          }
+        },
+        "now": 200
+      },
+      {
+        "id": "deck-a",
+        "name": "Made-up Alpha",
+        "main": [
+          5,
+          70
+        ],
+        "extra": [],
+        "side": [],
+        "notes": "second",
+        "extended": {
+          "siding": []
+        },
+        "now": 300
+      },
+      {
+        "id": "deck-c",
+        "name": "Made-up Gone",
+        "main": [
+          1
+        ],
+        "extra": [],
+        "side": [],
+        "notes": "",
+        "extended": {},
+        "now": 400
+      }
+    ],
+    "renames": [
+      {
+        "id": "deck-b",
+        "name": "Made-up Beta renamed",
+        "now": 500
+      }
+    ],
+    "deletes": [
+      "deck-c"
+    ]
+  },
+  "expect": {
+    "userVersion": 4,
+    "cards": [
+      {
+        "id": -3,
+        "name": "",
+        "type": "Spell Card",
+        "frameType": "spell",
+        "description": "",
+        "race": null,
+        "attribute": "UNKNOWN",
+        "atk": null,
+        "def": null,
+        "level": null,
+        "linkValue": null,
+        "linkMarkers": [],
+        "pendulumScale": null,
+        "archetype": null,
+        "imageUrl": null,
+        "imageUrlSmall": null,
+        "tcgBanStatus": "UNLIMITED",
+        "ocgBanStatus": "UNLIMITED",
+        "alternateIds": [],
+        "konamiId": null,
+        "tcgDate": null,
+        "ocgDate": null,
+        "formats": [],
+        "genesysPoints": null
+      },
+      {
+        "id": 5,
+        "name": "Made-up Five",
+        "type": "Effect Monster",
+        "frameType": "effect",
+        "description": "Five.",
+        "race": null,
+        "attribute": "DARK",
+        "atk": -1,
+        "def": null,
+        "level": 4,
+        "linkValue": null,
+        "linkMarkers": [],
+        "pendulumScale": null,
+        "archetype": null,
+        "imageUrl": null,
+        "imageUrlSmall": null,
+        "tcgBanStatus": "UNLIMITED",
+        "ocgBanStatus": "UNLIMITED",
+        "alternateIds": [],
+        "konamiId": null,
+        "tcgDate": null,
+        "ocgDate": null,
+        "formats": [],
+        "genesysPoints": null
+      },
+      {
+        "id": 70,
+        "name": "Made-up Dragon",
+        "type": "Fusion Monster",
+        "frameType": "fusion",
+        "description": "Words, and more.",
+        "race": "Dragon",
+        "attribute": "WIND",
+        "atk": 2500,
+        "def": 2100,
+        "level": 7,
+        "linkValue": 3,
+        "linkMarkers": [
+          "Top",
+          "Bottom-Left"
+        ],
+        "pendulumScale": 5,
+        "archetype": "Made-up",
+        "imageUrl": "u1",
+        "imageUrlSmall": "u2",
+        "tcgBanStatus": "LIMITED",
+        "ocgBanStatus": "SEMI_LIMITED",
+        "alternateIds": [
+          71,
+          72
+        ],
+        "konamiId": 4001,
+        "tcgDate": "2002-03-08",
+        "ocgDate": "1999-02-04",
+        "formats": [
+          "TCG",
+          "OCG"
+        ],
+        "genesysPoints": 9
+      },
+      {
+        "id": 2147483647,
+        "name": "Made-up \u00e9t\u00e9 \ud83d\udc09",
+        "type": "Trap Card",
+        "frameType": "trap",
+        "description": "Line\nline\ttab \"quoted\" back\\slash",
+        "race": null,
+        "attribute": "UNKNOWN",
+        "atk": 0,
+        "def": null,
+        "level": null,
+        "linkValue": null,
+        "linkMarkers": [
+          "Top"
+        ],
+        "pendulumScale": null,
+        "archetype": null,
+        "imageUrl": null,
+        "imageUrlSmall": null,
+        "tcgBanStatus": "UNLIMITED",
+        "ocgBanStatus": "UNLIMITED",
+        "alternateIds": [
+          -1,
+          0
+        ],
+        "konamiId": null,
+        "tcgDate": null,
+        "ocgDate": null,
+        "formats": [
+          "TCG"
+        ],
+        "genesysPoints": null
+      }
+    ],
+    "count": 4,
+    "saved": 7000,
+    "decks": [
+      {
+        "id": "deck-b",
+        "name": "Made-up Beta renamed",
+        "main": [],
+        "extra": [
+          70
+        ],
+        "side": [],
+        "notes": "line\nline",
+        "extended": {
+          "groups": {
+            "g1": {
+              "name": "Starters",
+              "cards": [
+                70,
+                5
+              ]
+            }
+          },
+          "notes": "unicode \u00e9 \ud83d\udc09 and \"quotes\"",
+          "list": [
+            1,
+            -2,
+            0
+          ],
+          "nested": {
+            "empty": {},
+            "none": null,
+            "yes": true,
+            "no": false,
+            "array": []
+          }
+        },
+        "created": 200,
+        "updated": 500
+      },
+      {
+        "id": "deck-a",
+        "name": "Made-up Alpha",
+        "main": [
+          5,
+          70
+        ],
+        "extra": [],
+        "side": [],
+        "notes": "second",
+        "extended": {
+          "siding": []
+        },
+        "created": 100,
+        "updated": 300
+      }
+    ]
+  }
+}

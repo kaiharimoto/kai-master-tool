@@ -313,7 +313,7 @@ internal object ParityLanes {
     private fun kotlinNumbers(): ParityLane {
         val texts = numerals + decimals
         return ParityLane(
-            "kotlin-numbers", "kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull; java.lang.Double.toString, Float.toString",
+            "kotlin-numbers", "kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull, toFloatOrNull; java.lang.Double.toString, Float.toString",
             buildList {
                 texts.forEachIndexed { i, text ->
                     add(ParityCase(
@@ -323,6 +323,8 @@ internal object ParityLanes {
                             // As text: a ULong past a Long is no number every JSON reader keeps.
                             put("toULongOrNull", text.toULongOrNull()?.let { JsonPrimitive(it.toString()) } ?: JsonNull)
                             put("toDoubleOrNull", text.toDoubleOrNull()?.let { ParityJson.double(it) } ?: JsonNull)
+                            // A float as its raw bits: kotlinx reads every 32-bit property through it.
+                            put("toFloatOrNull", text.toFloatOrNull()?.let { JsonPrimitive(java.lang.Integer.toHexString(it.toRawBits()).padStart(8, '0')) } ?: JsonNull)
                         },
                     ))
                 }

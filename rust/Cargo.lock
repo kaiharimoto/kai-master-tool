@@ -503,10 +503,13 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "neue-core",
  "neue-lanes",
  "neue-parity",
  "neue-profile",
  "neue-specimen",
+ "neue-store",
+ "rusqlite",
  "serde_json",
  "tempfile",
 ]

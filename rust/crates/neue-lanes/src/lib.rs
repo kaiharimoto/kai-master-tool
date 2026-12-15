@@ -61,7 +61,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlinx-typed", at_least: 147, answer: typed::kotlinx_typed },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
-    LaneRunner { name: "store-rows", at_least: 42, answer: store::store_rows },
+    LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "text-matching", at_least: 111, answer: runners::text_matching },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },

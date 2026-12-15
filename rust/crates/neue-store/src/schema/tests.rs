@@ -92,12 +92,7 @@ fn every_shipped_version_migrates_to_the_new_schema() {
     for start in 1..VERSION {
         let mut connection = version_1();
         // Version 2 and 3 are version 1 brought up so far, as devices that installed those builds have it.
-        let skip = usize::try_from(start - 1).expect("whole");
-        for statements in MIGRATIONS.iter().take(skip) {
-            for statement in *statements {
-                connection.execute(statement, []).expect("an older migration");
-            }
-        }
+        migrate(&connection, 1, start).expect("an older migration");
         connection.pragma_update(None, "user_version", start).expect("stamped");
         bring_up(&mut connection).expect("brought up");
         assert_eq!(version(&connection).expect("read"), VERSION, "from {start}");
@@ -155,4 +150,79 @@ fn the_preview_opens_its_own_file_behind_the_wall() {
     drop(connection);
     let again = crate::open(&root).expect("opened again");
     assert_eq!(objects(&again), objects(&fresh()));
+}
+
+#[test]
+fn a_file_at_version_0_holding_tables_is_not_made_over() {
+    let mut connection = version_1();
+    connection.pragma_update(None, "user_version", 0).expect("stamped 0");
+    let before = objects(&connection);
+    assert!(matches!(bring_up(&mut connection), Err(OpenError::Sqlite(_))));
+    assert_eq!(objects(&connection), before, "nothing made over it");
+    assert_eq!(version(&connection).expect("read"), 0);
+}
+
+/// A database file in a scratch folder, at version 1 with one deck, as an older Kotlin build left it.
+fn version_1_file(dir: &std::path::Path) -> std::path::PathBuf {
+    let path = dir.join("kotlin-made.db");
+    let file = Connection::open(&path).expect("a file");
+    for statement in VERSION_1 {
+        file.execute(statement, []).expect("version 1's schema");
+    }
+    file.execute(
+        "INSERT INTO deckEntity(id, name, main, createdAtEpochMs, updatedAtEpochMs) VALUES ('d1', 'Kept', '1,2', 10, 20)",
+        [],
+    )
+    .expect("a deck");
+    file.pragma_update(None, "user_version", 1).expect("stamped 1");
+    path
+}
+
+#[test]
+fn a_file_written_elsewhere_is_read_and_never_written() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = version_1_file(dir.path());
+    let bytes = std::fs::read(&path).expect("the file");
+    let copy = crate::read_copy(&path).expect("read");
+    assert_eq!(version(&copy).expect("read"), VERSION, "the copy is migrated");
+    assert_eq!(objects(&copy), objects(&fresh()));
+    assert_eq!(column(&copy, "SELECT name FROM deckEntity"), ["Kept"]);
+    copy.execute("INSERT INTO preferenceEntity(prefKey, prefValue) VALUES ('k', 'v')", []).expect("the copy changes");
+    drop(copy);
+    assert_eq!(std::fs::read(&path).expect("the file"), bytes, "not a byte of the file changed");
+    let names: Vec<String> = std::fs::read_dir(dir.path())
+        .expect("the folder")
+        .map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["kotlin-made.db"], "no journal or other file left beside it");
+}
+
+#[test]
+fn a_newer_file_is_refused_before_it_is_read() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = version_1_file(dir.path());
+    Connection::open(&path).expect("the file").pragma_update(None, "user_version", 5).expect("stamped 5");
+    let bytes = std::fs::read(&path).expect("the file");
+    assert!(matches!(crate::read_copy(&path), Err(OpenError::Newer { version: 5 })));
+    assert_eq!(std::fs::read(&path).expect("the file"), bytes);
+}
+
+#[test]
+fn a_missing_file_is_not_made() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let path = dir.path().join("none.db");
+    assert!(matches!(crate::read_copy(&path), Err(OpenError::Sqlite(_))));
+    assert!(!path.exists(), "read-only never makes the file");
+}
+
+#[test]
+fn a_file_with_a_journal_beside_it_is_not_read() {
+    for journal in ["-journal", "-wal"] {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let path = version_1_file(dir.path());
+        let beside = dir.path().join(format!("kotlin-made.db{journal}"));
+        std::fs::write(&beside, b"a write cut off").expect("a journal");
+        assert!(matches!(crate::read_copy(&path), Err(OpenError::Unsettled { .. })), "{journal}");
+        assert_eq!(std::fs::read(&beside).expect("the journal"), b"a write cut off", "left as it was");
+    }
 }

@@ -9,8 +9,11 @@
 //! The preview's file is reached only through [`neue_profile::DataRoot`], and is never named as the Kotlin app's
 //! (`kai_master_tool.db`), which the wall would take for the Kotlin app's data.
 
+use std::path::Path;
+
 use neue_profile::{DataRoot, Refusal};
-use rusqlite::Connection;
+use rusqlite::backup::Backup;
+use rusqlite::{Connection, OpenFlags};
 
 pub mod cards;
 pub mod decks;
@@ -31,6 +34,12 @@ pub enum OpenError {
         /// Its version.
         version: i64,
     },
+    /// A journal lies beside a file written elsewhere: a write was cut off, or the app that wrote it is still open.
+    /// Only that app may settle it.
+    Unsettled {
+        /// The journal's name.
+        journal: String,
+    },
 }
 
 impl std::fmt::Display for OpenError {
@@ -38,6 +47,11 @@ impl std::fmt::Display for OpenError {
         match self {
             Self::Wall(refusal) => write!(f, "{refusal}"),
             Self::Sqlite(error) => write!(f, "the database cannot be used: {error}"),
+            Self::Unsettled { journal } => write!(
+                f,
+                "{journal} lies beside the database: the app that wrote it is open, or was stopped in a write; open \
+                 that app once and close it, then try again"
+            ),
             Self::Newer { version } => write!(
                 f,
                 "the database is version {version}, written by a newer app than this one, which reads up to {}",
@@ -65,4 +79,36 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let mut connection = Connection::open(path)?;
     schema::bring_up(&mut connection)?;
     Ok(connection)
+}
+
+/// Reads a database written elsewhere, the Kotlin app's or a copy of it, without writing a byte of it: the file is
+/// opened read-only, copied whole into memory, and the copy brought up to [`schema::VERSION`]. The file keeps its
+/// version and its bytes; only the copy is migrated.
+///
+/// This is the door for a Kotlin-made database (and, in R2's check, a copy of kai's data folder), which the wall
+/// refuses as a place to keep the preview's own file.
+///
+/// # Errors
+///
+/// A journal lies beside the file, SQLite cannot open or read it, or it is newer than this app.
+pub fn read_copy(path: &Path) -> Result<Connection, OpenError> {
+    // A rollback journal or a write-ahead log beside the file holds writes the file alone does not show, and a
+    // read-only open can neither settle them nor read them safely.
+    for suffix in ["-journal", "-wal"] {
+        let mut beside = path.as_os_str().to_owned();
+        beside.push(suffix);
+        if Path::new(&beside).exists() {
+            return Err(OpenError::Unsettled { journal: Path::new(&beside).display().to_string() });
+        }
+    }
+    let file = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    let found = schema::version(&file)?;
+    if found > schema::VERSION {
+        return Err(OpenError::Newer { version: found });
+    }
+    let mut copy = Connection::open_in_memory()?;
+    Backup::new(&file, &mut copy)?.run_to_completion(256, std::time::Duration::ZERO, None)?;
+    drop(file);
+    schema::bring_up(&mut copy)?;
+    Ok(copy)
 }

@@ -11,7 +11,8 @@ use crate::OpenError;
 /// `MasterToolDatabase.Schema.version`: one more than the number of migration files.
 pub const VERSION: i64 = 4;
 
-/// The statements that make the schema new, as `Card.sq`, `Deck.sq` and `Preference.sq` declare it.
+/// The statements that make the schema new, as `Card.sq`, `Deck.sq` and `Preference.sq` declare it, comments and
+/// all: SQLite keeps each table's text as it was given, and a database made here reads as one the app made.
 pub const CREATE: &[&str] = &[
     "CREATE TABLE cardEntity (
     id              INTEGER NOT NULL PRIMARY KEY,
@@ -33,6 +34,7 @@ pub const CREATE: &[&str] = &[
     tcgBanStatus    TEXT    NOT NULL DEFAULT 'UNLIMITED',
     ocgBanStatus    TEXT    NOT NULL DEFAULT 'UNLIMITED',
     alternateIds    TEXT    NOT NULL DEFAULT '',
+    -- Phase B (1.1.0, migrations/3.sqm): release data. Appended, never reordered: a migrated table has them last.
     konamiId        INTEGER,
     tcgDate         TEXT,
     ocgDate         TEXT,
@@ -53,6 +55,8 @@ pub const CREATE: &[&str] = &[
     extra             TEXT    NOT NULL DEFAULT '',
     side              TEXT    NOT NULL DEFAULT '',
     notes             TEXT    NOT NULL DEFAULT '',
+    -- Verbatim `#ydkx-extended` payload, preserved so desktop-authored siding
+    -- patterns survive an edit made on the tablet.
     extendedJson      TEXT,
     createdAtEpochMs  INTEGER NOT NULL,
     updatedAtEpochMs  INTEGER NOT NULL
@@ -92,7 +96,39 @@ pub fn version(connection: &Connection) -> rusqlite::Result<i64> {
     connection.query_row("PRAGMA user_version", [], |row| row.get(0))
 }
 
+/// `Schema.create`: the current schema made in an empty database. The version is not stamped.
+///
+/// # Errors
+///
+/// SQLite fails, as it does when a table is already there.
+pub fn create(connection: &Connection) -> rusqlite::Result<()> {
+    for statement in CREATE {
+        connection.execute(statement, [])?;
+    }
+    Ok(())
+}
+
+/// `Schema.migrate(driver, from, to)`: each migration from version `from` up to `to`, in order. The version is not
+/// stamped, and a step outside the shipped migrations is no step.
+///
+/// # Errors
+///
+/// SQLite fails.
+pub fn migrate(connection: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
+    for (step, statements) in (1..).zip(MIGRATIONS) {
+        if step >= from && step < to {
+            for statement in *statements {
+                connection.execute(statement, [])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Makes a new database whole, or migrates an older one, in one transaction, and stamps it [`VERSION`].
+///
+/// A database at version 0 that already holds tables is not made over: creating its first table fails, and the
+/// transaction leaves it as it was.
 ///
 /// # Errors
 ///
@@ -107,16 +143,9 @@ pub fn bring_up(connection: &mut Connection) -> Result<(), OpenError> {
     }
     let transaction = connection.transaction()?;
     if found == 0 {
-        for statement in CREATE {
-            transaction.execute(statement, [])?;
-        }
+        create(&transaction)?;
     } else {
-        let from = usize::try_from(found - 1).map_err(|_| OpenError::Newer { version: found })?;
-        for statements in MIGRATIONS.iter().skip(from) {
-            for statement in *statements {
-                transaction.execute(statement, [])?;
-            }
-        }
+        migrate(&transaction, found, VERSION)?;
     }
     transaction.pragma_update(None, "user_version", VERSION)?;
     transaction.commit()?;

@@ -245,3 +245,20 @@ decisions are at the top of each section, each with its date (UTC).
   format through the C library itself, built from source on every system so that each has one version. It is MIT
   licensed and opens no socket, so `cargo xtask deps` allows it. A pure-Rust SQLite was not chosen: none is yet the
   library itself. The preview's file is `neue-rs-store.db`, never the Kotlin app's name, which the data wall refuses.
+- **A database newer than the port is refused, where Kotlin's driver opens it** (R2, 2026-12-15). `JdbcSqliteDriver`
+  given the schema migrates an older file and leaves a newer one as it is, then reads it with this build's queries. The
+  preview refuses a file above version 4 before reading a row (`OpenError::Newer`), and never writes one down: a newer
+  app's file read with an older schema is how data is lost without a word. A file at version 0 that already holds tables
+  is refused too, as SQLDelight's create fails on it, and the transaction leaves it as it was. Both of the driver's
+  behaviours are asserted against the real driver in `RustExchangeTest`.
+- **A database the Kotlin app wrote is read through a copy in memory** (R2, 2026-12-15). `neue_store::read_copy` opens
+  the file read-only, copies it whole into memory with SQLite's backup, and migrates only the copy; the file keeps its
+  version and every byte, and no journal is left beside it. A file with a rollback journal or a write-ahead log beside it
+  is refused (`OpenError::Unsettled`): it holds writes the file alone does not show, which only the app that wrote it
+  may settle. This is the door for the exchange's file and, in R2's check,
+  a copy of kai's data folder, both of which the wall refuses as a place for the preview's own file. The preview's own
+  file is still reached only through `DataRoot`.
+- **A table's text in the database is the app's to the character** (R2, 2026-12-15). SQLite keeps each `CREATE TABLE` as
+  it was given, comments included, and `Card.sq` and `Deck.sq` carry comments inside two tables. The port's schema keeps
+  them, so a database the preview makes reads in `sqlite_master` as one the app made; the `store-rows` lane found the
+  difference the first time it compared the two.

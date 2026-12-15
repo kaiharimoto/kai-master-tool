@@ -60,6 +60,8 @@ const REGIONS: &str = "crates/neue-core/src/cards/region_check.rs";
 const YUGIPEDIA: &str = "crates/neue-core/src/ai/rules/yugipedia.rs";
 const MAPPER: &str = "crates/neue-core/src/data/card_mapper.rs";
 const STORE_DECKS: &str = "crates/neue-store/src/decks.rs";
+const STORE_CARDS: &str = "crates/neue-store/src/cards.rs";
+const SCHEMA: &str = "crates/neue-store/src/schema.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
@@ -639,16 +641,37 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlin-numbers",
         file: KOTLIN,
-        from: "    let text = text.trim_matches(|c: char| c <= ' ');",
-        to: "    let text = text.trim_matches(' ');",
+        from: "-> Option<f64> {\n    let text = text.trim_matches(|c: char| c <= ' ');",
+        to: "-> Option<f64> {\n    let text = text.trim_matches(' ');",
         what: "only spaces trimmed round a decimal, not the controls",
     },
     Mutant {
         lane: "kotlin-numbers",
         file: KOTLIN,
-        from: "body.strip_suffix(['f', 'F', 'd', 'D'])",
-        to: "body.strip_suffix(['f', 'F'])",
+        from: "-> Option<f32> {\n    let text = text.trim_matches(|c: char| c <= ' ');",
+        to: "-> Option<f32> {\n    let text = text.trim_matches(' ');",
+        what: "only spaces trimmed round a float, not the controls",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "f64::INFINITY,\n        _ => {\n            let body = body.strip_suffix(['f', 'F', 'd', 'D'])",
+        to: "f64::INFINITY,\n        _ => {\n            let body = body.strip_suffix(['f', 'F'])",
         what: "a decimal with a d suffix refused",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "f32::INFINITY,\n        _ => {\n            let body = body.strip_suffix(['f', 'F', 'd', 'D'])",
+        to: "f32::INFINITY,\n        _ => {\n            let body = body.strip_suffix(['f', 'F'])",
+        what: "a float with a d suffix refused",
+    },
+    Mutant {
+        lane: "kotlin-numbers",
+        file: KOTLIN,
+        from: "        \"NaN\" => return Some(f32::NAN),",
+        to: "        \"NaN\" => f32::NAN,",
+        what: "a NaN read with its sign",
     },
     Mutant {
         lane: "kotlin-numbers",
@@ -2235,6 +2258,55 @@ pub const MUTANTS: &[Mutant] = &[
         from: "match json::parse_strict(&raw?).ok()? {",
         to: "match json::parse(&raw?).ok()? {",
         what: "a payload read leniently",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: SCHEMA,
+        from: "    -- Phase B (1.1.0, migrations/3.sqm): release data. Appended, never reordered: a migrated table has them last.\n",
+        to: "",
+        what: "a new table's text without the comment the app's has",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: SCHEMA,
+        from: "\"CREATE INDEX cardEntity_name ON cardEntity(name)\",",
+        to: "\"CREATE INDEX cardEntity_name ON cardEntity(name, id)\",",
+        what: "an index on another column",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: SCHEMA,
+        from: "\"ALTER TABLE cardEntity ADD COLUMN formats TEXT NOT NULL DEFAULT ''\",",
+        to: "\"ALTER TABLE cardEntity ADD COLUMN formats TEXT DEFAULT ''\",",
+        what: "a migrated column that may be null",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: SCHEMA,
+        from: "if step >= from && step < to {",
+        to: "if step >= from && step <= to {",
+        what: "a migration run past the version asked for",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: STORE_CARDS,
+        from: "                r.tcg_date,\n                r.ocg_date,",
+        to: "                r.ocg_date,\n                r.tcg_date,",
+        what: "two columns of the pool written in each other's place",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: STORE_CARDS,
+        from: "transaction.execute(\"DELETE FROM cardEntity\", [])?;",
+        to: "",
+        what: "the old pool kept under the new one",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: STORE_CARDS,
+        from: "\"SELECT count(*) FROM cardEntity\"",
+        to: "\"SELECT count(*) FROM cardEntity WHERE id > 0\"",
+        what: "a card with a negative passcode not counted",
     },
 ];
 

@@ -427,7 +427,8 @@ pub fn to_double_or_null(text: &str) -> Option<f64> {
         _ => (false, text),
     };
     let value = match body {
-        "NaN" => f64::NAN,
+        // Java's NaN has no sign: "-NaN" reads as the one NaN, its sign bit clear.
+        "NaN" => return Some(f64::NAN),
         "Infinity" => f64::INFINITY,
         _ => {
             let body = body.strip_suffix(['f', 'F', 'd', 'D']).unwrap_or(body);
@@ -454,7 +455,8 @@ pub fn to_float_or_null(text: &str) -> Option<f32> {
         _ => (false, text),
     };
     let value = match body {
-        "NaN" => f32::NAN,
+        // Java's NaN has no sign: "-NaN" reads as the one NaN, its sign bit clear.
+        "NaN" => return Some(f32::NAN),
         "Infinity" => f32::INFINITY,
         _ => {
             let body = body.strip_suffix(['f', 'F', 'd', 'D']).unwrap_or(body);

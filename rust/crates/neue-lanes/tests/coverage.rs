@@ -1,8 +1,8 @@
 //! Every public function and constant of the port is asked by a lane.
 //!
 //! A ported function no lane asks is held to Kotlin by nothing, and nothing would say so: the lanes run what they
-//! have and pass. This test reads `neue-core`'s source for what it offers and the runners (`src/runners.rs` and
-//! `src/typed.rs`) for what the lanes call, as text.
+//! have and pass. This test reads `neue-core`'s and `neue-store`'s source for what they offer and the runners
+//! (`src/runners.rs`, `src/typed.rs` and `src/store.rs`) for what the lanes call, as text.
 //!
 //! It finds the function added with no lane. It does not find a runner that names a function and throws its answer
 //! away: the wrong ports in `src/mutants.rs` are for that. Types, fields and what a trait gives (the words of an
@@ -19,6 +19,10 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("cards/region_check.rs", "region_check"),
     ("cards/banlists.rs", "banlists"),
     ("data/card_mapper.rs", "card_mapper"),
+    ("store/cards.rs", "cards"),
+    ("store/decks.rs", "decks"),
+    ("store/schema.rs", "schema"),
+    ("store/lib.rs", "neue_store"),
     ("deck/deck_groups.rs", "DeckGroups"),
     ("deck/deck_groups_codec.rs", "deck_groups_codec"),
     ("deck/deck_lens.rs", "Lens"),
@@ -71,12 +75,21 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("kotlinx.rs", "serial_name", "kotlinx_enum! declares it on each enum and writes every value through it"),
     ("json.rs", "parse_stream_quoted", "kotlinx::decode reads every document that is not lenient through it"),
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
-    ("kotlin.rs", "to_float_or_null", "kotlinx reads every 32-bit float through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
+    ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
+    ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
+    ("store/schema.rs", "CREATE", "create makes the schema through it"),
+    ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
+    ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
-        "data/card_mapper.rs",
-        "to_row",
-        "neue-store's cards::replace_all writes every card's row through it, held by its round trip until Kotlin reads a database Rust wrote",
+        "store/lib.rs",
+        "open",
+        "the preview's door to its own file: file_path behind the wall, then bring_up; held by the store's own tests until the app opens it (R3)",
+    ),
+    (
+        "store/lib.rs",
+        "read_copy",
+        "cargo xtask exchange reads every database Kotlin wrote through it, held to the fixture",
     ),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
@@ -384,16 +397,21 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let mut port = Vec::new();
     sources(&root, &root, &mut port);
     assert!(port.iter().any(|(file, _)| file == "kotlin.rs"), "the port's source was read: {}", root.display());
+    // The store is held to the same law: what it offers is asked by a lane, its files named below `store/`.
     let store_root = here.join("../neue-store/src");
     let mut store = Vec::new();
     sources(&store_root, &store_root, &mut store);
+    port.extend(store.into_iter().map(|(file, text)| (format!("store/{file}"), text)));
     // Every file of runners: `runners.rs`, `typed.rs`, whose made-up types the port's macros declare, and `store.rs`.
     let runners = ["src/runners.rs", "src/typed.rs", "src/store.rs"]
         .iter()
         .map(|file| fs::read_to_string(here.join(file)).expect("the runners"))
         .collect::<Vec<_>>()
         .join("\n");
-    let wrong = unasked(&port, &store, &runners, NAMED_AS, THROUGH);
+    // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other.
+    let exchange = here.join("../xtask/src/exchange.rs");
+    let users = [("xtask/exchange.rs".to_string(), fs::read_to_string(&exchange).expect("the exchange"))];
+    let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
 
     // And the scan saw the port: a scan that read nothing would agree with everything.

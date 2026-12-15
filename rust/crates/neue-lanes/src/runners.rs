@@ -198,7 +198,8 @@ pub fn kotlin_int_parse(input: &Value) -> Value {
     })
 }
 
-/// `kotlin-numbers`: `toLongOrNull`, `toULongOrNull`, `toDoubleOrNull`, and `Double.toString` on the JVM.
+/// `kotlin-numbers`: `toLongOrNull`, `toULongOrNull`, `toDoubleOrNull`, `toFloatOrNull`, and `Double.toString` and
+/// `Float.toString` on the JVM.
 pub fn kotlin_numbers(input: &Value) -> Value {
     match text(input, "op") {
         "parse" => {
@@ -207,6 +208,7 @@ pub fn kotlin_numbers(input: &Value) -> Value {
                 "toLongOrNull": kotlin::to_long_or_null(text),
                 "toULongOrNull": kotlin::to_ulong_or_null(text).map(|n| n.to_string()),
                 "toDoubleOrNull": kotlin::to_double_or_null(text).map(double_bits),
+                "toFloatOrNull": kotlin::to_float_or_null(text).map(|value| format!("{:08x}", value.to_bits())),
             })
         }
         "toString" => {
