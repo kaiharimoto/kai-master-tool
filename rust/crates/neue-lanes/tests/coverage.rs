@@ -35,6 +35,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("sync/sha256.rs", "hashing"),
     ("update/app_version.rs", "AppVersion"),
     ("model/card.rs", "CardId"),
+    ("model/deck.rs", "Deck"),
     ("model/deck.rs", "DeckSection"),
     ("remote/card_dto.rs", "card_dto"),
     ("search/text_matching.rs", "text_matching"),
@@ -95,11 +96,9 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("deck/genesys_rules.rs", "barred_words", "check and DeckRules::validate word a barred monster through it"),
     ("deck/deck_rules.rs", "ban_source", "DeckRules::copy_limit and status_of read the list in force through it"),
     ("deck/deck_rules.rs", "status_word", "DeckRules::standing words a status through it"),
-    ("model/deck.rs", "ENTRIES", "deck_validator::validate walks the sections through it"),
     ("model/deck.rs", "display_name", "deck_validator::validate names a section through it"),
     ("model/deck.rs", "min_size", "deck_validator::validate checks a section's size through it"),
     ("model/deck.rs", "max_size", "deck_validator::validate checks a section's size through it"),
-    ("model/deck.rs", "section", "deck_validator::validate and DeckRules::validate read a section through it"),
     ("model/card.rs", "ban_status", "deck_validator::copy_limit reads the pool's status through it"),
     ("model/card.rs", "max_copies", "deck_validator::copy_limit turns a status into copies through it"),
     ("json.rs", "put", "parse builds every object through it, a key given twice included"),
@@ -294,13 +293,14 @@ fn unasked(
     let mut out = Vec::new();
     for (file, code) in &files {
         let offers = offered(code);
-        let path = named_as.iter().find(|(named, _)| named == file).map(|(_, path)| *path);
-        if path.is_none() && !offers.is_empty() {
+        // A file may be named by more than one word: each type it holds by its own.
+        let paths: Vec<&str> = named_as.iter().filter(|(named, _)| named == file).map(|(_, path)| *path).collect();
+        if paths.is_empty() && !offers.is_empty() {
             out.push(format!("{file} offers functions, and NAMED_AS does not say how the runners name them"));
         }
         for item in &offers {
             let name = item.name.as_str();
-            let by_path = path.is_some_and(|path| (0..runners.len()).any(|i| is(&runners, i, &[path, ":", ":", name])));
+            let by_path = paths.iter().any(|path| (0..runners.len()).any(|i| is(&runners, i, &[path, ":", ":", name])));
             let as_method = item.method && (0..runners.len()).any(|i| is(&runners, i, &[".", name, "("]));
             let reached = through.iter().any(|(f, n, _)| f == file && *n == name);
             match (by_path || as_method, reached) {
