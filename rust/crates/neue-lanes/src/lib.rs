@@ -43,14 +43,14 @@ pub struct LaneRunner {
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
+    LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "banlist-plan", at_least: 77, answer: runners::banlist_plan },
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
-    LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
-    LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
+    LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },

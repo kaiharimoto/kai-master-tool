@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.input.CursorCaption
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.input.CursorTarget
 import com.kaiharimoto.mastertool.core.input.DeskAction
+import com.kaiharimoto.mastertool.core.input.DeskMenu
 import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskMenuItem
 import com.kaiharimoto.mastertool.core.input.DeskWords
@@ -674,23 +675,26 @@ internal object ParityCursor {
     // ---------------------------------------------------------------------------------------------------------
 
     private fun deskMenuBar(): ParityLane {
-        val shown = DeskMenuBar.aiShown
-        fun menus(ai: Boolean): JsonArray {
+        // The menus as the app shows them with Ai on or off: `aiShown` set for the read and put back as it was found, so
+        // the lane never depends on what another test left in it.
+        fun menusWith(ai: Boolean): List<DeskMenu> {
+            val shown = DeskMenuBar.aiShown
             DeskMenuBar.aiShown = ai
             try {
-                return buildJsonArray {
-                    DeskMenuBar.menus.forEach { m ->
-                        add(buildJsonObject {
-                            put("title", m.title)
-                            put("items", buildJsonArray { m.items.forEach { add(buildJsonObject { put("action", it.action.name); put("label", it.label); put("ruleAfter", it.ruleAfter) }) } })
-                        })
-                    }
-                }
+                return DeskMenuBar.menus
             } finally {
                 DeskMenuBar.aiShown = shown
             }
         }
-        val items = DeskMenuBar.menus.flatMap { it.items }
+        fun menus(ai: Boolean): JsonArray = buildJsonArray {
+            menusWith(ai).forEach { m ->
+                add(buildJsonObject {
+                    put("title", m.title)
+                    put("items", buildJsonArray { m.items.forEach { add(buildJsonObject { put("action", it.action.name); put("label", it.label); put("ruleAfter", it.ruleAfter) }) } })
+                })
+            }
+        }
+        val items = menusWith(true).flatMap { it.items }
         val pages = listOf(0, ParityInput.bit("onBuilder"), ParityInput.bit("onPresent"), ParityInput.bit("onDuel"), ParityInput.bit("onWorld"),
             ParityInput.bit("onShootout"), ParityInput.bit("onMapper"))
         val with = listOf(0, ParityInput.bit("searchFocused"), ParityInput.bit("presenting"), ParityInput.bit("replaying"), ParityInput.bit("choosing"),
