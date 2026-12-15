@@ -21,6 +21,7 @@ repository = "https://github.com/kaiharimoto/kai-master-tool"
 neue-core = { path = "crates/neue-core" }
 neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
+neue-net = { path = "crates/neue-net" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
 neue-specimen = { path = "crates/neue-specimen" }

@@ -314,3 +314,9 @@ decisions are at the top of each section, each with its date (UTC).
   with X11 alone: the Kotlin app's AWT window is X11 and runs under XWayland on a Wayland desktop, and with Wayland
   winit would draw its own title bars with a second drawing library (`tiny-skia`), which the dependency gate refuses.
   Native Wayland can come later, with title bars drawn by the kit.
+- **The preview fetches its own card pool, through one client that can reach YGOPRODeck and nothing else** (R3,
+  2026-12-15). The builder cannot be judged without cards, and until kai's copy check is recorded the preview reads none
+  of kai's data, so it asks YGOPRODeck itself, as the Kotlin app does, into its own folder. `neue-net` is the only crate
+  that may use the HTTP client (ureq on rustls, the system's own roots), and the dependency gate keeps it there; its two
+  hosts are a list in code, checked before anything is sent. Mozilla's bundled roots were left out (a data licence, and
+  a machine's own roots are the ones a person trusts); ring was tried first and dropped, since rustls now deprecates it.

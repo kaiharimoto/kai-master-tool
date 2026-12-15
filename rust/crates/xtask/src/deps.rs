@@ -6,9 +6,11 @@
 //! - **Licences.** The repository is MIT and public. Every package's licence expression must be met by licences on
 //!   [`ALLOWED`]; a package with no expression, or one this cannot read, fails. A licence is added to the list on
 //!   purpose, with its duties read first (attribution in the app, a notice in the installers).
-//! - **No network before its stage.** The preview must not be able to write to a person's cloud before it reads
-//!   all of their data (`docs/perf/RUST-PLAN.md` §1). Until the stage that builds sync, no package that speaks a
-//!   network protocol may be in the graph at all ([`NETWORK`]): what is not linked cannot be called.
+//! - **One way out before its stage.** The preview must not be able to write to a person's cloud before it reads
+//!   all of their data (`docs/perf/RUST-PLAN.md` §1). Until the stage that builds sync, the one network client is
+//!   `neue-net`'s, which asks YGOPRODeck for the card pool and its pictures and nothing else (`docs/rust/R3.md`): its
+//!   packages ([`CLIENT`]) may be used only by it and reached only by it and the app ([`NETWORKED`]), and every other
+//!   package that speaks a network protocol is refused anywhere ([`NETWORK`]): what is not linked cannot be called.
 //! - **One toolkit, and only where it draws.** The toolkit chosen is Skia direct (skia-safe, winit, AccessKit;
 //!   `docs/rust/R0.md`). Its packages ([`CHOSEN`]) may be in the graph only under the crates that draw ([`DRAWING`]),
 //!   so the parity lanes, the wrong ports, the store and the core build without it; every other toolkit, and the
@@ -40,7 +42,8 @@ const ALLOWED: [&str; 11] = [
     "0BSD",
 ];
 
-/// Packages that open sockets or speak a network protocol. None may be in the graph before the sync stage.
+/// Packages that open sockets or speak a network protocol. Before the sync stage, none may be in the graph but the one
+/// client ([`CLIENT`]).
 const NETWORK: [&str; 34] = [
     "async-std",
     "attohttpc",
@@ -77,6 +80,16 @@ const NETWORK: [&str; 34] = [
     "ureq",
     "yup-oauth2",
 ];
+
+/// The preview's one network client (`neue-net`): HTTPS GET requests through rustls. On [`NETWORK`], and allowed only
+/// as [`NETWORKED`] says.
+const CLIENT: [&str; 2] = ["rustls", "ureq"];
+
+/// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and the app, through `neue-net`.
+const NETWORKED: [&str; 2] = ["neue-app", "neue-net"];
+
+/// The one crate that may use [`CLIENT`] itself: every request goes through its host list.
+const CLIENT_USER: [&str; 1] = ["neue-net"];
 
 /// The chosen toolkit's packages (`docs/rust/R0.md`, `docs/rust/R3.md`): allowed only under [`DRAWING`].
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
@@ -126,7 +139,7 @@ const TOOLKITS: [&str; 35] = [
 
 /// Why a package may not be in the graph by its name alone, when it may not.
 fn refused(name: &str) -> Option<&'static str> {
-    if NETWORK.contains(&name) {
+    if NETWORK.contains(&name) && !CLIENT.contains(&name) {
         Some("a network package, before the stage that builds sync")
     } else if TOOLKITS.contains(&name) {
         Some("a UI toolkit or a part of one, other than the one chosen")
@@ -201,12 +214,42 @@ struct Graph {
     built: usize,
 }
 
-/// Each workspace crate that is not one that draws, and reaches a package of the chosen toolkit through its
-/// dependencies of any kind: a line for each, naming the package.
-fn toolkit_outside_drawing(metadata: &Value, packages: &[Value], members: &[&str]) -> Result<Vec<String>, String> {
+/// A rule of where some packages may be in the graph: which workspace crates may reach them through their dependencies
+/// of any kind, and which may name them as dependencies of their own.
+struct Placement {
+    /// The packages placed.
+    packages: &'static [&'static str],
+    /// The crates whose graphs may hold them.
+    reach: &'static [&'static str],
+    /// The crates that may depend on them directly.
+    direct: &'static [&'static str],
+    /// What they are, said in each line.
+    what: &'static str,
+}
+
+/// Where the chosen toolkit and the one network client may be.
+const PLACEMENTS: [Placement; 2] = [
+    Placement {
+        packages: &CHOSEN,
+        reach: &DRAWING,
+        direct: &DRAWING,
+        what: "the toolkit, which only the crates that draw may",
+    },
+    Placement {
+        packages: &CLIENT,
+        reach: &NETWORKED,
+        direct: &CLIENT_USER,
+        what: "the network client, which only neue-net may use and only it and the app may reach",
+    },
+];
+
+/// Each workspace crate that reaches a placed package where its [`Placement`] does not allow it: a line for each, naming
+/// the package.
+fn misplaced(metadata: &Value, packages: &[Value], members: &[&str]) -> Result<Vec<String>, String> {
     let name_of: BTreeMap<&str, &str> =
         packages.iter().filter_map(|package| Some((package["id"].as_str()?, package["name"].as_str()?))).collect();
-    if !name_of.values().any(|name| CHOSEN.contains(name)) {
+    let placed = |name: &str| PLACEMENTS.iter().any(|placement| placement.packages.contains(&name));
+    if !name_of.values().any(|name| placed(name)) {
         return Ok(Vec::new());
     }
     let nodes = metadata["resolve"]["nodes"].as_array().ok_or("cargo metadata has no resolved graph to read")?;
@@ -221,9 +264,13 @@ fn toolkit_outside_drawing(metadata: &Value, packages: &[Value], members: &[&str
     let mut wrong = Vec::new();
     for member in members {
         let name = name_of.get(member).copied().unwrap_or("(no name)");
-        if DRAWING.contains(&name) {
-            continue;
-        }
+        let direct: Vec<&str> = edges
+            .get(member)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|id| name_of.get(id).copied())
+            .collect();
         let mut seen: Vec<&str> = vec![member];
         let mut next = 0;
         while next < seen.len() {
@@ -234,10 +281,15 @@ fn toolkit_outside_drawing(metadata: &Value, packages: &[Value], members: &[&str
             }
             next += 1;
         }
-        let reached: Vec<&str> =
-            seen.iter().filter_map(|id| name_of.get(id).copied()).filter(|n| CHOSEN.contains(n)).collect();
-        for package in reached {
-            wrong.push(format!("{name}: reaches {package}, the toolkit, which only the crates that draw may"));
+        let reached: Vec<&str> = seen.iter().filter_map(|id| name_of.get(id).copied()).collect();
+        for placement in &PLACEMENTS {
+            for package in placement.packages {
+                if !placement.reach.contains(&name) && reached.contains(package) {
+                    wrong.push(format!("{name}: reaches {package}, {}", placement.what));
+                } else if !placement.direct.contains(&name) && direct.contains(package) {
+                    wrong.push(format!("{name}: uses {package} itself, {}", placement.what));
+                }
+            }
         }
     }
     Ok(wrong)
@@ -298,7 +350,7 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
     if built == 0 {
         return Err("cargo metadata names nothing this workspace builds".to_string());
     }
-    wrong.extend(toolkit_outside_drawing(metadata, packages, &members)?);
+    wrong.extend(misplaced(metadata, packages, &members)?);
     if wrong.is_empty() {
         Ok(Graph { packages: packages.len(), by_licence, built })
     } else {
@@ -349,7 +401,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {count:>4}  {licence}");
     }
     println!(
-        "every licence is allowed, no network package is in the graph, the toolkit only under the crates that draw and no other, and none of {built} names built here is the Kotlin app's"
+        "every licence is allowed, no network package but the one client, the client and the toolkit only where they may be and no other toolkit, and none of {built} names built here is the Kotlin app's"
     );
     Ok(())
 }
@@ -466,6 +518,42 @@ mod tests {
     }
 
     #[test]
+    fn the_network_client_is_used_only_by_neue_net_and_reached_only_by_it_and_the_app() {
+        let package = |id: &str, name: &str| {
+            serde_json::json!({ "id": id, "name": name, "version": "0.0.0", "license": "MIT",
+                "targets": [{ "name": name.replace('-', "_") }] })
+        };
+        let ureq = serde_json::json!({ "id": "registry:ureq", "name": "ureq", "version": "3.6.0",
+            "license": "MIT OR Apache-2.0", "targets": [] });
+        let with = |app_uses_ureq: bool, core_uses_net: bool| {
+            let mut whole = graph(&[package("net", "neue-net"), package("app", "neue-app"), ureq.clone()]);
+            whole["workspace_members"] = serde_json::json!(["core", "net", "app"]);
+            let app = if app_uses_ureq { vec!["net", "registry:ureq"] } else { vec!["net"] };
+            let core = if core_uses_net { vec!["serde", "net"] } else { vec!["serde"] };
+            whole["resolve"] = serde_json::json!({ "nodes": [
+                { "id": "core", "dependencies": core },
+                { "id": "net", "dependencies": ["core", "registry:ureq"] },
+                { "id": "app", "dependencies": app },
+                { "id": "serde", "dependencies": [] },
+                { "id": "registry:ureq", "dependencies": [] },
+            ] });
+            whole
+        };
+        judge(&with(false, false)).expect("neue-net uses it, and the app reaches it through neue-net");
+        let why = judge(&with(true, false)).expect_err("the app may not use it itself");
+        assert!(why.contains("neue-app: uses ureq itself, the network client"), "{why}");
+        let why = judge(&with(false, true)).expect_err("the core may not reach it");
+        assert!(why.contains("neue-core: reaches ureq, the network client"), "{why}");
+        // Every other network package is refused anywhere, the network crate included.
+        let tokio = serde_json::json!({ "id": "registry:tokio", "name": "tokio", "version": "1.0.0", "license": "MIT",
+            "targets": [] });
+        let mut whole = with(false, false);
+        whole["packages"].as_array_mut().unwrap().push(tokio);
+        let why = judge(&whole).expect_err("tokio is not the client");
+        assert!(why.contains("tokio 1.0.0: a network package, before the stage that builds sync"), "{why}");
+    }
+
+    #[test]
     fn the_lists_are_sorted_and_single() {
         assert!(NETWORK.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a duplicate or a typo shows in review");
         assert!(TOOLKITS.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a duplicate or a typo shows in review");
@@ -474,6 +562,8 @@ mod tests {
             CHOSEN.iter().all(|name| !TOOLKITS.contains(name) && !NETWORK.contains(name)),
             "the chosen is not refused"
         );
+        assert!(CLIENT.iter().all(|name| NETWORK.contains(name)), "the client is a network package, allowed by place");
+        assert!(CLIENT_USER.iter().all(|name| NETWORKED.contains(name)), "what uses the client reaches it");
     }
 
     /// `cargo metadata`'s answer for a graph, as far as the rules read it.
