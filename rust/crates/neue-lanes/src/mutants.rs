@@ -2423,8 +2423,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "stored-docs",
         file: DOCUMENTS,
         from: "pub fn classic_ui(stored: Option<&str>) -> Read<UiPreferences> {\n    read_or(stored, &PREFERENCES,",
-        to: "pub fn classic_ui(stored: Option<&str>) -> Read<UiPreferences> {\n    read_or(stored, &RECORD,",
-        what: "the classic settings read without their defaults' settings",
+        to: "pub fn classic_ui(stored: Option<&str>) -> Read<UiPreferences> {\n    read_or(stored, &Config::DEFAULT,",
+        what: "the classic settings refused for a key they do not know",
     },
     Mutant {
         lane: "stored-schema",
