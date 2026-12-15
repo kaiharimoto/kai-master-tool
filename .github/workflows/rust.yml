@@ -278,6 +278,14 @@ jobs:
           cargo run --quiet --locked --release --package neue-kit --example kit_page -- --out "$RUNNER_TEMP/kit-page"
           cargo xtask kit-page --candidate "$RUNNER_TEMP/kit-page"
 
+      # The builder page (docs/rust/R3.md): every named element where the studio's semantics tree puts it is
+      # neue-pages' own test; here its pixels against the studio's picture of the made-up scene, within the bound.
+      - name: The builder page, held to the studio's
+        if: matrix.name == 'linux'
+        run: |
+          cargo run --quiet --locked --release --package neue-pages --example builder_page -- "$RUNNER_TEMP/builder-page"
+          cargo xtask builder-page --candidate "$RUNNER_TEMP/builder-page"
+
       # Windows and the Mac: Compose draws their text with normal hinting and the system's own font engine, so the
       # reference (Linux's) is not theirs. The kit draws there too, and how near it comes is reported, not yet held.
       - name: The kit's specimen on this system, reported
