@@ -718,6 +718,21 @@ word on why, never deleted.
   let the studio read `--foil` again.
 - **Size** S. **Release** None: the harness and the studio ship nothing.
 
+### 89. Search's effect kinds and filters answer a few questions wrongly, in Kotlin and the Rust port alike
+
+- **Seen** on 2026-12-15, porting the builder's search to Rust (lanes `effect-kinds`, `card-filter`,
+  `card-likeness`, which hold the port to these answers on purpose):
+  - "Cannot be Special Summoned" counts as Special Summon (`EffectKinds.kt:40`, `:69`), so a search for cards that
+    Special Summon lists cards that never can.
+  - "Legal only" with no day chosen reads the day as 9999-12-31 (`CardFilter.kt:127`), so it admits cards not yet
+    released.
+  - The races filter checks no category (`CardFilter.kt:103`): a Spell whose race is "Normal" passes a monster race.
+  - An archetype of two words never matches a card's text (`CardLikeness.kt:128`, `:134` keep only three-word runs),
+    so "Cards like this" misses the text tier for most archetypes.
+- **Change**. Fix each in Kotlin with a test, move the lanes' fixtures in the same commit and the Rust port with them
+  (the lanes fail until both agree).
+- **Size** S each. **Release** Both tracks: search runs on the desktop and the tablet.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
