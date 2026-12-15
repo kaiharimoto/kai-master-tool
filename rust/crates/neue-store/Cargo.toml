@@ -1,0 +1,20 @@
+[package]
+name = "neue-store"
+description = "The Rust preview's database and documents: SQLite schema 4 as the Kotlin app keeps it, behind the data wall."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+neue-core = { workspace = true }
+neue-profile = { workspace = true }
+rusqlite = { workspace = true }
+
+[dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

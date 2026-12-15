@@ -240,3 +240,8 @@ decisions are at the top of each section, each with its date (UTC).
   different bytes for one deck, so no port can match both byte for byte. The lane checks the split, the parts and the
   shedding with a zlib that stores, and reads codes the JDK's zlib wrote; the port compresses with `miniz_oxide` at
   level 9, and a test reads back what it wrote.
+- **The Rust store's SQLite is `rusqlite` with its bundled SQLite** (R2, 2026-12-15). The Kotlin app's database is a
+  plain SQLite file (`SQLDelight` over the system's or `sqlite-jdbc`'s SQLite), so the port reads and writes the same
+  format through the C library itself, built from source on every system so that each has one version. It is MIT
+  licensed and opens no socket, so `cargo xtask deps` allows it. A pure-Rust SQLite was not chosen: none is yet the
+  library itself. The preview's file is `neue-rs-store.db`, never the Kotlin app's name, which the data wall refuses.

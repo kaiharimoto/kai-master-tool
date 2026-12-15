@@ -23,6 +23,7 @@ neue-lanes = { path = "crates/neue-lanes" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
 neue-specimen = { path = "crates/neue-specimen" }
+neue-store = { path = "crates/neue-store" }
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
 miniz_oxide = "0.8"
 # Reads the specimen's pictures (crates/neue-specimen). Pure Rust, no system library.
@@ -31,6 +32,8 @@ serde = { version = "1", features = ["derive"] }
 # float_roundtrip: a decimal in a fixture parses to the nearest double, always. The default parser is "best effort".
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.11"
+# SQLite for the database the Kotlin app keeps (neue-store), built from its own source so every system has one version.
+rusqlite = { version = "0.37", features = ["bundled"] }
 tempfile = "3"
 
 [workspace.lints.rust]
