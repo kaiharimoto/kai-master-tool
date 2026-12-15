@@ -21,6 +21,7 @@ use serde_json::Value;
 
 mod cursor;
 mod deck;
+mod duel;
 mod input;
 mod layout;
 pub mod mutants;
@@ -68,6 +69,10 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
+    LaneRunner { name: "duel-codec", at_least: 2853, answer: duel::duel_codec },
+    LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
+    LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
+    LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
     LaneRunner { name: "desk-menu-bar", at_least: 52, answer: cursor::desk_menu_bar },
     LaneRunner { name: "desk-mouse", at_least: 71, answer: input::desk_mouse },

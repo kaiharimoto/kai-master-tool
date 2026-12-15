@@ -13,6 +13,7 @@
 //! wrong port hangs on is held by its count alone.
 
 mod deck;
+mod duel;
 mod input;
 mod layout;
 mod pool;
@@ -21,7 +22,7 @@ mod search;
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
 pub const SETS: &[&[Mutant]] =
-    &[MUTANTS, input::MUTANTS, layout::MUTANTS, pool::MUTANTS, search::MUTANTS, deck::MUTANTS];
+    &[MUTANTS, input::MUTANTS, layout::MUTANTS, pool::MUTANTS, search::MUTANTS, deck::MUTANTS, duel::MUTANTS];
 
 /// Every wrong port, set after set.
 pub fn all() -> impl Iterator<Item = &'static Mutant> {

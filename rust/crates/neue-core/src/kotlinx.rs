@@ -369,6 +369,33 @@ impl<T: Typed> Typed for Vec<T> {
     }
 }
 
+/// A value shared by every copy of what holds it, as a Kotlin object is: written and compared as the value itself.
+impl<T: Typed> Typed for std::rc::Rc<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        T::read(element, config).map(std::rc::Rc::new)
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        (**self).write(config)
+    }
+
+    fn coercible(element: &Element, config: &Config) -> bool {
+        T::coercible(element, config)
+    }
+
+    fn absent() -> Option<Self> {
+        T::absent().map(std::rc::Rc::new)
+    }
+
+    fn is_null(&self) -> bool {
+        (**self).is_null()
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        (**self).same(other)
+    }
+}
+
 /// A `Set`: a list kept in the order first read, each value once.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Set<T>(pub Vec<T>);

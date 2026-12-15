@@ -15,6 +15,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+pub mod random;
 mod tables;
 
 /// The digit zero of every run of decimal digits (Unicode `Nd`) in the Basic Multilingual Plane. Each run is ten

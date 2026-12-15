@@ -1,0 +1,194 @@
+//! `core/duel/CardMap.kt`: a table's cards by uid, in the order a `LinkedHashMap` keeps them.
+//!
+//! Kotlin holds a table's cards two ways: the plain map a table was read, dealt or rebuilt as (`cards - uid`, `cards +
+//! (uid to card)`), and the `CardMap` `DuelRules` keeps once it has changed a card, whose uids and their places are
+//! shared by every table made from it while no card joins or leaves. The answers are the same either way; what
+//! differs is how a table's place index is built (`DuelState.placeOf`), so [`Cards`] says which it is ([`Cards::kept`])
+//! and shares its places ([`Cards::same_positions`]) exactly where Kotlin's `CardMap` does.
+//!
+//! `IntTable`, the index a plain map's table builds, answers as a full walk of the table does, so it is that walk
+//! here (`DuelState::walked`), not a type of its own.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::json::Element;
+use crate::kotlinx::{self, Config, Failure, Typed};
+
+use super::state::CardInst;
+
+/// Each uid's position among the cards: never changed once built, so the maps made from one share it.
+#[derive(Debug)]
+struct Slots {
+    at: HashMap<i32, usize>,
+}
+
+impl Slots {
+    fn of(uids: &[i32]) -> Rc<Self> {
+        let mut at = HashMap::with_capacity(uids.len());
+        for (p, &u) in uids.iter().enumerate() {
+            at.insert(u, p);
+        }
+        Rc::new(Self { at })
+    }
+}
+
+/// `DuelState.cards`: the cards by uid, in their order.
+#[derive(Debug, Clone)]
+pub struct Cards {
+    uids: Rc<Vec<i32>>,
+    held: Vec<Rc<CardInst>>,
+    slots: Rc<Slots>,
+    /// A `CardMap`, made by `DuelRules`; false for the plain map a table was read, dealt or rebuilt as.
+    kept: bool,
+}
+
+impl Default for Cards {
+    fn default() -> Self {
+        Self::plain(Vec::new())
+    }
+}
+
+impl Cards {
+    /// A plain map of `entries` by their keys, a key given twice keeping its first place and its last card
+    /// (`LinkedHashMap.put`).
+    pub(crate) fn plain(entries: Vec<(i32, CardInst)>) -> Self {
+        let mut uids: Vec<i32> = Vec::with_capacity(entries.len());
+        let mut held: Vec<Rc<CardInst>> = Vec::with_capacity(entries.len());
+        for (key, card) in entries {
+            if let Some(p) = uids.iter().position(|&u| u == key) {
+                held[p] = Rc::new(card);
+            } else {
+                uids.push(key);
+                held.push(Rc::new(card));
+            }
+        }
+        Self::built(uids, held, false)
+    }
+
+    fn built(uids: Vec<i32>, held: Vec<Rc<CardInst>>, kept: bool) -> Self {
+        let slots = Slots::of(&uids);
+        Self { uids: Rc::new(uids), held, slots, kept }
+    }
+
+    /// Whether this is a `CardMap`, kept by `DuelRules`.
+    pub(crate) fn kept(&self) -> bool {
+        self.kept
+    }
+
+    /// The card `uid`, or none when the table holds none.
+    pub fn get(&self, uid: i32) -> Option<&Rc<CardInst>> {
+        self.position(uid).map(|p| &self.held[p])
+    }
+
+    /// Whether the table holds the card `uid`.
+    pub fn contains(&self, uid: i32) -> bool {
+        self.slots.at.contains_key(&uid)
+    }
+
+    /// Where `uid` stands among the cards.
+    pub(crate) fn position(&self, uid: i32) -> Option<usize> {
+        self.slots.at.get(&uid).copied()
+    }
+
+    /// The card at a position.
+    pub(crate) fn card_at(&self, position: usize) -> &Rc<CardInst> {
+        &self.held[position]
+    }
+
+    /// How many cards.
+    pub fn len(&self) -> usize {
+        self.uids.len()
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.uids.is_empty()
+    }
+
+    /// The uids, in order.
+    pub fn uids(&self) -> &[i32] {
+        &self.uids
+    }
+
+    /// The cards, in order.
+    pub fn values(&self) -> impl Iterator<Item = &Rc<CardInst>> {
+        self.held.iter()
+    }
+
+    /// `samePositions`: both `CardMap`s whose uids stand in the same places, shared.
+    pub(crate) fn same_positions(&self, other: &Self) -> bool {
+        self.kept && other.kept && Rc::ptr_eq(&self.slots, &other.slots)
+    }
+
+    /// `CardMap.of(cards).with(uid, card)`: in its place when held, else last; a `CardMap` either way. A plain map made
+    /// a `CardMap` takes places of its own.
+    pub(crate) fn with(&self, uid: i32, card: CardInst) -> Self {
+        let base = if self.kept { self.clone() } else { Self::built(self.uids.to_vec(), self.held.clone(), true) };
+        if let Some(p) = base.position(uid) {
+            let mut held = base.held.clone();
+            held[p] = Rc::new(card);
+            Self { uids: base.uids, held, slots: base.slots, kept: true }
+        } else {
+            let mut uids = base.uids.to_vec();
+            uids.push(uid);
+            let mut held = base.held;
+            held.push(Rc::new(card));
+            Self::built(uids, held, true)
+        }
+    }
+
+    /// `cards - uid`: a plain map without it.
+    pub(crate) fn without(&self, uid: i32) -> Self {
+        let mut uids = Vec::with_capacity(self.uids.len());
+        let mut held = Vec::with_capacity(self.held.len());
+        for (u, card) in self.uids.iter().zip(&self.held) {
+            if *u != uid {
+                uids.push(*u);
+                held.push(card.clone());
+            }
+        }
+        Self::built(uids, held, false)
+    }
+
+    /// `cards + (uid to card)`: a plain map with it, in its place when held, else last.
+    pub(crate) fn plus(&self, uid: i32, card: CardInst) -> Self {
+        let mut uids = self.uids.to_vec();
+        let mut held = self.held.clone();
+        if let Some(p) = self.position(uid) {
+            held[p] = Rc::new(card);
+        } else {
+            uids.push(uid);
+            held.push(Rc::new(card));
+        }
+        Self::built(uids, held, false)
+    }
+}
+
+/// `Map<Int, CardInst>` as kotlinx reads and writes it: a key given twice keeps its first place and its last card.
+impl Typed for Cards {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        let map = kotlinx::Map::<i32, CardInst>::read(element, config)?;
+        let mut uids = Vec::with_capacity(map.0.len());
+        let mut held = Vec::with_capacity(map.0.len());
+        for (uid, card) in map.0 {
+            uids.push(uid);
+            held.push(Rc::new(card));
+        }
+        Ok(Self::built(uids, held, false))
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        let mut object = crate::json::Object::default();
+        for (uid, card) in self.uids.iter().zip(&self.held) {
+            object.push(uid.to_string(), card.write(config)?);
+        }
+        Ok(Element::Object(object))
+    }
+
+    /// A map's equality: the same uids, each with an equal card, in whatever order.
+    fn same(&self, other: &Self) -> bool {
+        self.len() == other.len()
+            && self.uids.iter().zip(&self.held).all(|(u, card)| other.get(*u).is_some_and(|theirs| card.same(theirs)))
+    }
+}
