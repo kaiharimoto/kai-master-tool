@@ -332,9 +332,10 @@ jobs:
   mutants:
     name: Wrong ports are caught (${{ matrix.shard }} of 8)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Eight shares side by side, each every eighth wrong port, so the list can grow without one job outrunning its time
-    # (four took up to 23 of their 30 minutes at about 380 wrong ports; R3's lanes bring it past 550).
+    # (four took up to 23 of their 30 minutes at about 380 wrong ports; at about 640 the slowest of eight took 30 and
+    # was cut off two seconds after its last line, all 80 of its wrong ports caught, so the limit is 45).
     strategy:
       fail-fast: false
       matrix:
