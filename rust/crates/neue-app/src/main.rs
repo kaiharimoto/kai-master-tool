@@ -1,7 +1,9 @@
-//! Neue (Rust preview) (`docs/rust/R3.md`): the app's window. For now it shows the kit's own page at the window's size
-//! and scale; the builder takes its place as R3 goes on. Everything that can be tested without a screen lives in the
-//! kit, so this file only opens the window, draws frames into it and passes its events on.
+//! Neue (Rust preview) (`docs/rust/R3.md`): the app's window, showing the builder page at the window's size and scale,
+//! from the preview's own pool and deck, or from a made-up scene with `--scene <folder>`. Everything that can be tested
+//! without a screen lives in the kit and the pages, so this file only opens the window, draws frames into it and
+//! passes its events on.
 
+mod builder;
 mod pool;
 
 use std::num::NonZeroU32;
@@ -9,9 +11,10 @@ use std::rc::Rc;
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::kit_page::page;
 use neue_kit::layout::{Constraints, measure};
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::builder::{BuilderState, page};
+use neue_pages::faces::Faces;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -32,6 +35,11 @@ struct App {
     shown: Option<Shown>,
     /// The pool's last words, said in the title until the builder has a place for them.
     pool: String,
+    /// Where the builder's cards come from.
+    source: builder::Source,
+    /// The builder's state and its cards' pictures.
+    state: BuilderState,
+    faces: Faces,
 }
 
 impl App {
@@ -45,7 +53,9 @@ impl App {
         }
         let density = shown.window.scale_factor() as f32;
         let kit = Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), density);
-        let mut placed = measure(&page(&kit), Constraints::fixed(size.width as i32, size.height as i32));
+        let (width, height) = (size.width as i32, size.height as i32);
+        let mut placed =
+            measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
         let info =
             ImageInfo::new((size.width as i32, size.height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
         let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
@@ -69,7 +79,9 @@ impl ApplicationHandler<pool::PoolEvent> for App {
         if self.shown.is_some() {
             return;
         }
-        let attributes = Window::default_attributes().with_title(self.title());
+        let attributes = Window::default_attributes()
+            .with_title(self.title())
+            .with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0));
         let Ok(window) = event_loop.create_window(attributes) else {
             event_loop.exit();
             return;
@@ -100,10 +112,19 @@ impl ApplicationHandler<pool::PoolEvent> for App {
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: pool::PoolEvent) {
+        let done = matches!(event, pool::PoolEvent::Done(_));
         let (pool::PoolEvent::Step(words) | pool::PoolEvent::Done(words)) = event;
         self.pool = words;
+        // The pool brought up to date is the builder's, unless it shows a scene.
+        if done
+            && matches!(self.source, builder::Source::Own)
+            && let Err(why) = builder::reload_pool(&mut self.state)
+        {
+            eprintln!("{TITLE}: the card pool: {why}");
+        }
         if let Some(shown) = &self.shown {
             shown.window.set_title(&self.title());
+            shown.window.request_redraw();
         }
     }
 }
@@ -123,19 +144,31 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
+    let source = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => builder::Source::Own,
+        [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
+        _ => {
+            eprintln!("usage: neue-preview [--scene <folder>]");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let (state, faces) = match builder::load(&source) {
+        Ok(loaded) => loaded,
+        Err(why) => {
+            eprintln!("{TITLE}: the builder could not be read: {why}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
     let Ok(event_loop) = EventLoop::<pool::PoolEvent>::with_user_event().build() else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
     let proxy: EventLoopProxy<pool::PoolEvent> = event_loop.create_proxy();
-    pool::start(move |event| {
-        if let pool::PoolEvent::Done(words) = &event {
-            eprintln!("{TITLE}: the card pool: {words}");
-        }
-        // The window may have closed; then there is no one to tell.
-        let _ = proxy.send_event(event);
-    });
-    let mut app = App { fonts, shown: None, pool: String::new() };
+    // A scene is drawn from its own files: the network is not asked.
+    if matches!(source, builder::Source::Own) {
+        start_pool(proxy);
+    }
+    let mut app = App { fonts, shown: None, pool: String::new(), source, state, faces };
     match event_loop.run_app(&mut app) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(why) => {
@@ -143,4 +176,15 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The pool brought up to date on a thread of its own, each step told to the window.
+fn start_pool(proxy: EventLoopProxy<pool::PoolEvent>) {
+    pool::start(move |event| {
+        if let pool::PoolEvent::Done(words) = &event {
+            eprintln!("{TITLE}: the card pool: {words}");
+        }
+        // The window may have closed; then there is no one to tell.
+        let _ = proxy.send_event(event);
+    });
 }

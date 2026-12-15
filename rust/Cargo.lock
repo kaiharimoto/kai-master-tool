@@ -874,6 +874,7 @@ dependencies = [
  "neue-core",
  "neue-kit",
  "neue-net",
+ "neue-pages",
  "neue-profile",
  "neue-store",
  "skia-safe",
