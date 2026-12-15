@@ -149,7 +149,7 @@ fn refused(name: &str) -> Option<&'static str> {
 }
 
 /// Whether a package or a program of this workspace is named for the Kotlin app.
-fn reserved(name: &str) -> bool {
+pub(crate) fn reserved(name: &str) -> bool {
     neue_profile::production_name(name).is_some() || neue_profile::production_name(&name.replace('_', "-")).is_some()
 }
 

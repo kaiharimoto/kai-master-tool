@@ -33,6 +33,7 @@ mod deps;
 mod exchange;
 mod kit_page;
 mod mutants;
+mod packaging;
 mod parity;
 mod specimen;
 mod stored;

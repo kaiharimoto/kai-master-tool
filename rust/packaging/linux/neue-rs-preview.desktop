@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Neue (Rust preview)
+Comment=The Rust rewrite of Neue Master Tool, as a preview
+Exec=/opt/neue-rs-preview/neue-preview
+Terminal=false
+Categories=Game;Utility;

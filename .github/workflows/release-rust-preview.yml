@@ -1,0 +1,147 @@
+# Neue (Rust preview): its installers, and with `publish` a pre-release tagged neue-rs-v<version>.
+#
+# Its own track (docs/perf/RUST-PLAN.md §1): never /releases/latest, never the APK's versionCode, never Neue's
+# windows.upgradeUuid; its identities are rust/packaging/'s and held apart from the Kotlin app's by xtask's tests.
+# Without `publish` it builds and packages on every system and keeps the files as artifacts: a dry run. A push to a
+# claude/** branch that changes the packaging runs that dry run too, as version 0.0.0, since a workflow can be
+# dispatched only once it is on the default branch.
+name: Release the Rust preview
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['rust/packaging/**', '.github/workflows/release-rust-preview.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The preview's version, such as 0.3.0 (the tag is neue-rs-v<version>)"
+        required: true
+      publish:
+        description: "Publish the pre-release (otherwise the installers are built and kept as artifacts)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-rust-preview
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: The version is new and rises
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: A version of three numbers, above every neue-rs-v tag, never used before
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "not a version: $VERSION"; exit 1; }
+          git fetch --tags --quiet
+          if git rev-parse -q --verify "refs/tags/neue-rs-v$VERSION" >/dev/null; then echo "neue-rs-v$VERSION exists"; exit 1; fi
+          newest=$(git tag -l 'neue-rs-v*' | sed 's/^neue-rs-v//' | sort -V | tail -1)
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
+            echo "$VERSION is not above $newest"; exit 1
+          fi
+
+  build:
+    name: Installer (${{ matrix.name }})
+    needs: check
+    # After the version's check when dispatched; on a push (a dry run) there is no check to wait for.
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04 }
+          # WiX v3 is on the 2022 image.
+          - { name: windows, os: windows-2022 }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: Skia's Linux link libraries
+        if: matrix.name == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+
+      - name: Build the preview
+        run: cargo build --locked --release --package neue-app
+
+      - name: Package (.deb)
+        if: matrix.name == 'linux'
+        run: |
+          root="$RUNNER_TEMP/deb"
+          mkdir -p "$root/DEBIAN" "$root/opt/neue-rs-preview" "$root/usr/share/applications"
+          sed "s/@VERSION@/$VERSION/" packaging/linux/control > "$root/DEBIAN/control"
+          cp target/release/neue-preview "$root/opt/neue-rs-preview/"
+          cp packaging/linux/neue-rs-preview.desktop "$root/usr/share/applications/"
+          mkdir -p "$RUNNER_TEMP/out"
+          dpkg-deb --build --root-owner-group "$root" "$RUNNER_TEMP/out/neue-rs-preview-$VERSION-amd64.deb"
+
+      - name: Package (.msi)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\out"; New-Item -ItemType Directory -Force $out | Out-Null
+          & "$env:WIX\bin\candle.exe" -nologo -dVersion="$env:VERSION" -dExe="target\release\neue-preview.exe" -out "$env:RUNNER_TEMP\preview.wixobj" packaging\windows\neue-preview.wxs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:WIX\bin\light.exe" -nologo -out "$out\neue-rs-preview-$env:VERSION.msi" "$env:RUNNER_TEMP\preview.wixobj"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Package (.dmg)
+        if: startsWith(matrix.name, 'macos')
+        run: |
+          app="$RUNNER_TEMP/dmg/Neue Rust Preview.app"
+          mkdir -p "$app/Contents/MacOS"
+          sed "s/@VERSION@/$VERSION/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
+          cp target/release/neue-preview "$app/Contents/MacOS/"
+          mkdir -p "$RUNNER_TEMP/out"
+          arch=${{ matrix.name == 'macos-arm64' && 'arm64' || 'x64' }}
+          hdiutil create -volname "Neue (Rust preview)" -srcfolder "$RUNNER_TEMP/dmg" -ov -format UDZO "$RUNNER_TEMP/out/neue-rs-preview-$VERSION-$arch.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.name }}
+          path: ${{ runner.temp }}/out/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish neue-rs-v${{ inputs.version }} (pre-release)
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Four installers, then a pre-release that is never the latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          ls out
+          test "$(ls out | wc -l)" -eq 4
+          gh release create "neue-rs-v$VERSION" out/* \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Neue (Rust preview) $VERSION" --prerelease --latest=false \
+            --notes "Neue (Rust preview) $VERSION: the Rust rewrite as a preview beside Neue. It keeps its own data and never reads or writes Neue's. See docs/rust/ for what each stage holds."

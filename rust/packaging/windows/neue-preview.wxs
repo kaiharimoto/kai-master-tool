@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Neue (Rust preview) for Windows (WiX v3). Its UpgradeCode is its own and permanent (packaging/README.md). -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Neue (Rust preview)" Language="1033" Version="$(var.Version)" Manufacturer="kai"
+           UpgradeCode="8E048CB1-6437-4F7F-86E2-2FEEE39438D1">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" />
+    <MajorUpgrade DowngradeErrorMessage="A newer Neue (Rust preview) is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="Programs" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="Neue Rust Preview" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+    </Directory>
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="App" Guid="*">
+        <File Id="Exe" Source="$(var.Exe)" Name="neue-preview.exe" KeyPath="no" />
+        <RegistryValue Root="HKCU" Key="Software\NeueRsPreview" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemovePrograms" Directory="Programs" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="Shortcut" Guid="*">
+        <Shortcut Id="StartMenu" Name="Neue (Rust preview)" Target="[INSTALLFOLDER]neue-preview.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\NeueRsPreview" Name="shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Main" Title="Neue (Rust preview)" Level="1">
+      <ComponentRef Id="App" />
+      <ComponentRef Id="Shortcut" />
+    </Feature>
+  </Product>
+</Wix>
