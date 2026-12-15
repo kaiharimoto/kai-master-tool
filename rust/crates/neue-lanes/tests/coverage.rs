@@ -61,6 +61,11 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ydk/deck_exports.rs", "deck_exports"),
     ("ydk/deck_qr.rs", "deck_qr"),
     ("ydk/ydk_codec.rs", "ydk_codec"),
+    ("input/mod.rs", "DeskAction"),
+    ("input/desk_shortcuts.rs", "desk_shortcuts"),
+    ("input/desk_shortcuts.rs", "DeskAction"),
+    ("input/desk_mouse.rs", "desk_mouse"),
+    ("input/desk_touch.rs", "desk_touch"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.

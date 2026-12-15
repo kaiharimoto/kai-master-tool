@@ -19,6 +19,7 @@ use std::path::Path;
 use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane, verify};
 use serde_json::Value;
 
+mod input;
 pub mod mutants;
 mod runners;
 mod store;
@@ -52,6 +53,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
+    LaneRunner { name: "desk-mouse", at_least: 71, answer: input::desk_mouse },
+    LaneRunner { name: "desk-shortcuts", at_least: 1086, answer: input::desk_shortcuts },
+    LaneRunner { name: "desk-touch", at_least: 309, answer: input::desk_touch },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
     LaneRunner { name: "kotlin-chars", at_least: 8, answer: runners::kotlin_chars },

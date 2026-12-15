@@ -29,6 +29,7 @@ pub mod cards;
 pub mod data;
 pub mod deck;
 pub mod hand;
+pub mod input;
 pub mod json;
 pub mod kotlin;
 pub mod kotlinx;

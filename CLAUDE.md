@@ -61,7 +61,11 @@ Kotlin Multiplatform + Compose Multiplatform. `app/README.md` has the modules.
 3. **Every gesture ships with its idioms**: Neue's keyboard is data in
    `core/input/DeskShortcuts.kt`, its mouse in `core/input/DeskMouse.kt`, and a
    finger's in `core/input/DeskTouch.kt`, held to the mouse's by a test. The palette and the help
-   dialog render the tables, so they can never drift.
+   dialog render the tables, so they can never drift. **The Rust rewrite holds all three to Kotlin's**
+   (`docs/rust/R3.md`, lanes `desk-shortcuts`, `desk-mouse`, `desk-touch`): a change to a table, an action or a
+   context moves `fixtures/parity/desk-*.json`, and `:core`'s tests fail until they are written again
+   (`NEUE_PARITY_WRITE=1 ./gradlew :core:jvmTest --tests '*ParityFixturesTest'`) and the Rust port in
+   `rust/crates/neue-core/src/input/` changed to match, in the same commit.
 4. **Write down what could be better.** `docs/IMPROVEMENTS.md` is Claude's running list (kai, 2026-12): whenever you notice
    something the app could do better (building, reading a log, watching a run through Claude at your desk), add an entry
    there in its shape. Move an entry to Done when its release ships. kai picks what gets built.
