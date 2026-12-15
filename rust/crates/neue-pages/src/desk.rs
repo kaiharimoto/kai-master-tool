@@ -23,6 +23,7 @@ use neue_kit::layout::Placed;
 
 use crate::builder::{Arrangement, BuilderState, Frame, Selection, TARGET};
 use crate::carry::{Carry, Targets};
+use crate::cursor::{self, Caption};
 
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +143,8 @@ pub struct Desk {
     last_click: Option<(Target, i64)>,
     /// The card opened large by a hold (`NeueState.viewing`).
     pub viewing: Option<CardId>,
+    /// The cursor's caption, while the pointer is over something that says one.
+    pub caption: Option<Caption>,
 }
 
 impl Desk {
@@ -153,6 +156,33 @@ impl Desk {
     /// Where the pointer is, if it is over the window.
     pub fn pointer(&self) -> Option<(f32, f32)> {
         self.pointer
+    }
+
+    /// Whether a button is held over a card, for the triangle drawn hollow.
+    pub fn holding(&self) -> bool {
+        self.press.is_some()
+    }
+
+    /// The caption as the pointer, where it is now over the page as drawn, should show it (`NeueCursor.refresh`): none
+    /// while a card is carried or the pointer is out of the window. Whether it changed.
+    fn refresh_caption(&mut self, state: &BuilderState, view: &View<'_>) -> bool {
+        let next = match self.pointer.filter(|_| state.carry.is_none()) {
+            None => None,
+            Some(at) => {
+                let found = under_named(view, at);
+                let target = found.as_ref().and_then(|(t, name, rect)| {
+                    t.card(state).map(|card| (name.clone(), cursor::card_target(&card.name, *rect)))
+                });
+                let (hook, target) = match &target {
+                    Some((name, t)) => (name.as_str(), Some(t)),
+                    None => ("", None),
+                };
+                cursor::caption(self.caption.as_ref(), (hook, target), at, view.frame.density)
+            }
+        };
+        let changed = next != self.caption;
+        self.caption = next;
+        changed
     }
 
     /// Whether a card is being pressed or carried: the window keeps time for a hold while it is.
@@ -169,7 +199,9 @@ impl Desk {
             Input::Released(x, y, button) => self.released(state, view, (x, y), button, time),
             Input::Left => {
                 self.pointer = None;
-                Outcome { redraw: state.hovered.take().is_some(), ..Outcome::default() }
+                let caption = self.caption.take().is_some();
+                let pointed = state.pointed.take().is_some();
+                Outcome { redraw: state.hovered.take().is_some() || caption || pointed, ..Outcome::default() }
             }
             // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
             Input::Key(key, ctrl, shift, alt) => {
@@ -192,9 +224,11 @@ impl Desk {
             return false;
         }
         let hovered = self.pointer.and_then(|at| under(view, at)).and_then(|t| t.card(state)).map(|c| c.id);
-        let changed = hovered != state.hovered;
+        let pointed = self.pointer.and_then(|at| under_named(view, at)).map(|(_, name, _)| name);
+        let changed = hovered != state.hovered || pointed != state.pointed;
         state.hovered = hovered;
-        changed
+        state.pointed = pointed;
+        self.refresh_caption(state, view) || changed
     }
 
     fn moved(&mut self, state: &mut BuilderState, view: &View<'_>, at: (f32, f32), time: i64) -> Outcome {
@@ -237,10 +271,15 @@ impl Desk {
             }
             return Outcome { handled: true, ..outcome };
         }
-        // Hover: the card under the pointer is read in the side column.
+        // Hover: the card under the pointer is read in the side column, and the cursor says what a press does.
         let hovered = under(view, at).and_then(|t| t.card(state)).map(|c| c.id);
-        if hovered != state.hovered {
+        let pointed = under_named(view, at).map(|(_, name, _)| name);
+        if hovered != state.hovered || pointed != state.pointed {
             state.hovered = hovered;
+            state.pointed = pointed;
+            outcome.redraw = true;
+        }
+        if self.refresh_caption(state, view) {
             outcome.redraw = true;
         }
         outcome
@@ -432,15 +471,20 @@ impl Desk {
     }
 }
 
-/// The card painted on top at `at`, and where it is drawn.
-fn under_with_box(view: &View<'_>, at: (f32, f32)) -> Option<(Target, [f32; 4])> {
+/// The card painted on top at `at`, its name on the page and where it is drawn.
+fn under_named(view: &View<'_>, at: (f32, f32)) -> Option<(Target, String, [f32; 4])> {
     let (name, rect) = view
         .page
         .targets(TARGET)
         .into_iter()
         .rev()
         .find(|(_, r)| at.0 >= r[0] && at.1 >= r[1] && at.0 < r[2] && at.1 < r[3])?;
-    Some((Target::parse(&name)?, rect))
+    Some((Target::parse(&name)?, name, rect))
+}
+
+/// The card painted on top at `at`, and where it is drawn.
+fn under_with_box(view: &View<'_>, at: (f32, f32)) -> Option<(Target, [f32; 4])> {
+    under_named(view, at).map(|(t, _, rect)| (t, rect))
 }
 
 fn under(view: &View<'_>, at: (f32, f32)) -> Option<Target> {

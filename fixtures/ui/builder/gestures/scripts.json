@@ -45,5 +45,10 @@
     "about": "The pool searched for \"ca\": the names that hold it first, then the cards whose words do.",
     "query": "ca",
     "gestures": "rest@1500;leave@0.8850,0.6500;rest@1000"
+  },
+  {
+    "name": "cursor",
+    "about": "The pointer left resting on a pool card: the card read in the side column, the triangle where the pointer is and the card's caption beside it.",
+    "gestures": "move@0.0740,0.2722;rest@3000"
   }
 ]

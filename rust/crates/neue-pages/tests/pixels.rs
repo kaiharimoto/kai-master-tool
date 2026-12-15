@@ -11,6 +11,7 @@ use neue_core::model::card::CardId;
 use neue_kit::layout::{Constraints, measure};
 use neue_kit::tokens::Look;
 use neue_pages::builder::{self, BuilderState};
+use neue_pages::cursor;
 use neue_pages::faces::Faces;
 use neue_pages::scene::Shot;
 use neue_specimen::page;
@@ -29,6 +30,26 @@ fn drawn_in(look: Look, state: &BuilderState, faces: &Faces) -> Picture {
     let mut surface = surfaces::raster(&info, None, None).expect("a surface");
     neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
     placed.paint(surface.canvas());
+    let pixels = surface.peek_pixels().expect("its pixels");
+    Picture::new(width as u32, height as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
+}
+
+/// The page as the studio draws it with the pointer over it: the caption, and the triangle, which the studio cannot show
+/// as its own pointer.
+fn drawn_with_cursor(state: &BuilderState, faces: &Faces, desk: &neue_pages::desk::Desk) -> Picture {
+    let kit = common::kit_in(Look::Light);
+    let (width, height) = (common::WIDTH, common::HEIGHT);
+    let mut placed = measure(&builder::page(&kit, state, faces, width, height), Constraints::fixed(width, height));
+    let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
+    let mut surface = surfaces::raster(&info, None, None).expect("a surface");
+    neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+    placed.paint(surface.canvas());
+    if let Some(caption) = &desk.caption {
+        cursor::draw_caption(surface.canvas(), &kit, caption, (width, height));
+    }
+    if let Some(at) = desk.pointer() {
+        cursor::draw_triangle(surface.canvas(), &kit, at, desk.holding());
+    }
     let pixels = surface.peek_pixels().expect("its pixels");
     Picture::new(width as u32, height as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
 }
@@ -391,7 +412,7 @@ fn every_gesture_script_ends_within_the_bound() {
     for script in common::gestures::scripts() {
         let (driver, _) = common::gestures::played(&script);
         let studio = Picture::decode(&common::gesture_picture(&script.name)).expect("the studio's PNG");
-        let ours = drawn_in(Look::Light, &driver.state, &driver.faces);
+        let ours = drawn_with_cursor(&driver.state, &driver.faces, &driver.desk);
         // `NEUE_GESTURES_OUT=<folder>`: each last page written there too, to be laid beside the studio's.
         if let Ok(out) = std::env::var("NEUE_GESTURES_OUT") {
             let png = ours.encode().expect("a PNG");
@@ -433,4 +454,31 @@ fn every_gesture_script_ends_within_the_bound() {
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", script.name)));
     }
     assert!(failed.is_empty(), "outside their bound:\n  {}", failed.join("\n  "));
+}
+
+#[test]
+fn the_cursor_drawn_wrong_is_noticed() {
+    // The cursor script's last page: the pointer resting on the first pool card, its triangle and its caption.
+    let script = common::gestures::scripts().into_iter().find(|s| s.name == "cursor").expect("the cursor script");
+    let (mut driver, _) = common::gestures::played(&script);
+    let studio = Picture::decode(&common::gesture_picture("cursor")).expect("the studio's PNG");
+    let at = driver.desk.pointer().expect("the pointer in the window");
+    let (x, y) = (at.0 as i32, at.1 as i32);
+    let triangle = [x - 2, y - 2, x + 12, y + 18];
+    let caption = [x + 12, y + 16, x + 60, y + 36];
+    let right = drawn_with_cursor(&driver.state, &driver.faces, &driver.desk);
+    for b in [triangle, caption] {
+        let raster = page::compare_within(&studio, &right, within(b)).expect("compared");
+        assert!(raster.element_within_bound(), "{b:?} as the studio draws it: {raster:?}");
+    }
+    // Another caption: a press that adds, not one that selects.
+    driver.desk.caption.as_mut().expect("a caption").words = "Add".to_string();
+    let words = drawn_with_cursor(&driver.state, &driver.faces, &driver.desk);
+    let raster = page::compare_within(&studio, &words, within(caption)).expect("compared");
+    assert!(!raster.element_within_bound(), "the wrong caption went unnoticed: {raster:?}");
+    // No triangle, as a window that shows the system's own would draw the page.
+    driver.desk.caption.as_mut().expect("a caption").words = "Select".to_string();
+    let none = drawn(&driver.state, &driver.faces);
+    let raster = page::compare_within(&studio, &none, within(triangle)).expect("compared");
+    assert!(!raster.element_within_bound(), "a missing triangle went unnoticed: {raster:?}");
 }

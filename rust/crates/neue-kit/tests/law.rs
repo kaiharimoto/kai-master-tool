@@ -61,6 +61,12 @@ const NAMED: &[(&str, &[&str])] = &[
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
+    // where the platform cannot show it as its own pointer.
+    ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),
+    // The window's pointer (`CursorImages`): the triangle's pixels handed to the system by `CustomCursor::from_rgba`,
+    // whose name holds the law's word for a colour literal; no colour is made here.
+    ("../neue-app/src/pointer.rs", &["no colour but the tokens"]),
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

@@ -141,7 +141,9 @@ optional search typed first (`query`) and its steps (`gestures`), which the stud
 fractions of the page; `drag@x,y>x,y`, pressed, moved in 16 steps a frame apart and let go; `key@ctrl+shift+z` through
 the window's key handler; `move@x,y`; `leave@x,y`, the pointer moved there and out of the window; and `rest@ms`, frames
 drawn for that long by the wall's clock, so a note has gone and Auto save has written the deck before the picture.
-Every script ends with the pointer out of the window, so nothing is hovered and no pointer is drawn.
+Every script but `cursor` ends with the pointer out of the window, so nothing is hovered and no pointer is drawn;
+`cursor` leaves it resting on a pool card, for the triangle the studio draws there, the card's caption beside it and
+the card read in the side column.
 
 Beside each script the studio leaves `<name>.log`, the whole deck by passcode after every step with the selection, the
 history, the search, the lens, the arrangement and whether the pool and the side column are out; `<name>.png`, the page

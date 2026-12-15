@@ -4,7 +4,7 @@
 use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextHeightBehavior, TextStyle};
-use skia_safe::{Color, FontHinting, FontStyle};
+use skia_safe::{Color, FontHinting, FontStyle, Paint, PaintStyle};
 
 use crate::fonts::Fonts;
 use crate::tokens::TypeRole;
@@ -137,9 +137,36 @@ impl Words {
     }
 }
 
+/// `words` in a type role, each glyph's outline stroked `width` pixels wide in `colour` rather than filled
+/// (`drawText(…, drawStyle = Stroke(width))`), laid out as wide as they ask, as [`words`] lays them out.
+pub fn outlined(
+    fonts: &Fonts,
+    role: &TypeRole,
+    colour: Color,
+    density: f32,
+    raster: Raster,
+    (words, width): (&str, f32),
+) -> Paragraph {
+    let mut text = style(role, colour, density, raster);
+    let mut paint = Paint::default();
+    paint.set_color(colour);
+    paint.set_anti_alias(true);
+    paint.set_style(PaintStyle::Stroke);
+    paint.set_stroke_width(width);
+    text.set_foreground_paint(&paint);
+    let mut paragraph = build_with(fonts, &text, words);
+    paragraph.layout(f32::INFINITY);
+    paragraph.layout(paragraph.max_intrinsic_width().ceil());
+    paragraph
+}
+
 fn build(fonts: &Fonts, role: &TypeRole, colour: Color, density: f32, raster: Raster, words: &str) -> Paragraph {
+    build_with(fonts, &style(role, colour, density, raster), words)
+}
+
+fn build_with(fonts: &Fonts, text: &TextStyle, words: &str) -> Paragraph {
     let mut paragraph_style = ParagraphStyle::new();
-    paragraph_style.set_text_style(&style(role, colour, density, raster));
+    paragraph_style.set_text_style(text);
     // Nothing is trimmed above the first line's ascent or below the last line's descent.
     paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
     // No synthetic weight or slant: a face is drawn as its file has it.

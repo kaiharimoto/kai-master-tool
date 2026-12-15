@@ -12,6 +12,7 @@
 //! - [`desk`]: the builder's hands, a pointer's gestures and the keys, made into what Kotlin makes of them
 //!   (`CardPointer.kt`, `CardActions.kt`, `NeueKeys.kt`).
 //! - [`carry`]: a card carried by the pointer and let go (`NeueDrag.kt`).
+//! - [`cursor`]: the triangle cursor and its caption, drawn over the page (`NeueCursor.kt`'s `CursorLayer`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
@@ -20,6 +21,7 @@
 
 pub mod builder;
 pub mod carry;
+pub mod cursor;
 pub mod decode;
 pub mod desk;
 pub mod edits;

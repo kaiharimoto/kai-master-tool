@@ -6,6 +6,7 @@
 
 mod builder;
 mod keys;
+mod pointer;
 mod pool;
 
 use std::num::NonZeroU32;
@@ -17,6 +18,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{BuilderState, Frame, page};
+use neue_pages::cursor;
 use neue_pages::desk::{Button, Desk, Input, Outcome, View};
 use neue_pages::faces::Faces;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
@@ -113,6 +115,10 @@ impl App {
         let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
         neue_kit::grounds::page(canvas.canvas(), laid.kit.colors.paper);
         laid.placed.paint(canvas.canvas());
+        // The cursor's caption over everything; the triangle is the system's own pointer.
+        if let Some(caption) = &self.desk.caption {
+            cursor::draw_caption(canvas.canvas(), &laid.kit, caption, (width as i32, height as i32));
+        }
         let Ok(mut buffer) = shown.surface.buffer_mut() else { return };
         if let Some(pixels) = canvas.peek_pixels()
             && let Some(bytes) = pixels.bytes()
@@ -180,6 +186,18 @@ impl App {
         }
     }
 
+    /// The triangle, at the window's scale, as the system's own pointer over the window (`CursorImages`): the page
+    /// draws only its caption, so a pointer crossing a still page asks for no frame. Where the system cannot take one,
+    /// its own arrow stays.
+    fn wear_triangle(&self, event_loop: &ActiveEventLoop) {
+        let Some(shown) = &self.shown else { return };
+        let kit =
+            Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), shown.window.scale_factor() as f32);
+        if let Some(image) = cursor::triangle_image(&kit) {
+            pointer::wear(&shown.window, event_loop, image);
+        }
+    }
+
     /// The pointer's place now, for a button that went down or up.
     fn pointer(&self) -> Option<(f32, f32)> {
         self.desk.pointer()
@@ -208,6 +226,7 @@ impl ApplicationHandler<pool::PoolEvent> for App {
             return;
         };
         self.shown = Some(Shown { window, surface });
+        self.wear_triangle(event_loop);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -218,6 +237,9 @@ impl ApplicationHandler<pool::PoolEvent> for App {
                 event_loop.exit();
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
+                    self.wear_triangle(event_loop);
+                }
                 self.laid = None;
                 if let Some(shown) = &self.shown {
                     shown.window.request_redraw();

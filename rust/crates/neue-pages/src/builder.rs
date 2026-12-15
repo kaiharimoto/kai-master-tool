@@ -173,6 +173,8 @@ pub struct BuilderState {
     pub selection: Option<Selection>,
     /// The card under the pointer (`NeueState.hovered`), which the side column reads first.
     pub hovered: Option<CardId>,
+    /// The cell under the pointer, by its name on the page ([`TARGET`]): ringed (`NeueCard`'s own hover).
+    pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
     /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
@@ -203,6 +205,7 @@ impl BuilderState {
             history: History::default(),
             selection: None,
             hovered: None,
+            pointed: None,
             search_focused: false,
             pool_cursor: 0,
             carry: None,
@@ -875,14 +878,19 @@ fn pool_grid(
                 matches!(state.selection, Some(Selection::InPool(id, _)) if id == card.id) || cursor == Some(i);
             // A pool card in the air is dimmed where it was picked up from.
             let held = state.carry.as_ref().is_some_and(|c| c.from.is_none() && c.card == card.id);
-            let shown =
-                Shown { copies: state.copies_in_deck(card), dimmed: state.remaining(card) == 0 || held, selected };
+            let name = format!("{TARGET}pool:{i}");
+            let shown = Shown {
+                copies: state.copies_in_deck(card),
+                dimmed: state.remaining(card) == 0 || held,
+                selected,
+                hovered: state.pointed.as_deref() == Some(name.as_str()),
+            };
             if selected {
                 raised = Some(cells.len());
             }
             let width = widths[col];
             let face = faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown);
-            cells.push(faces::targeted(face, format!("{TARGET}pool:{i}")));
+            cells.push(faces::targeted(face, name));
             at.push((x, y));
             x += width;
         }
@@ -1030,9 +1038,10 @@ fn section_pane(
         if selected {
             raised = Some(cells.len());
         }
-        let shown = Shown { selected, ..Shown::default() };
+        let name = format!("{TARGET}{word}:{p}");
+        let shown = Shown { selected, hovered: state.pointed.as_deref() == Some(name.as_str()), ..Shown::default() };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
-        cells.push(faces::targeted(face, format!("{TARGET}{word}:{p}")));
+        cells.push(faces::targeted(face, name));
         at.push((x, y));
     }
     // The selected card over its neighbours (`zIndex` 2), so its frame is seen whole.

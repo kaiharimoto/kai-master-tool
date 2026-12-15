@@ -126,6 +126,8 @@ pub struct Shown {
     pub dimmed: bool,
     /// Whether it is the card selected in the deck: raised over its neighbours and framed outside its edge.
     pub selected: bool,
+    /// Whether the pointer is over it: ringed in ink inside its edge, unless it is selected.
+    pub hovered: bool,
 }
 
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
@@ -154,6 +156,10 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
     if shown.copies > 0 {
         marks.push(copies(kit, shown.copies));
     }
+    // Rings are drawn last and inside the card, so they never change its size: over everything on it.
+    if shown.hovered && !shown.selected {
+        marks.push(Node::space().with(Modifier::FillMaxSize).with(Modifier::Draw(ring(kit))));
+    }
     let mut chain = vec![Modifier::Width(width), Modifier::Height(height), Modifier::Describes(card.name.clone())];
     if shown.selected {
         // The card's layer, raised about its middle: the picture is read where it is drawn, and the frame drawn with it.
@@ -174,6 +180,23 @@ pub fn targeted(mut face: Node, name: String) -> Node {
     let at = face.modifiers.iter().position(|m| matches!(m, Modifier::Scale(_))).map_or(0, |i| i + 1);
     face.modifiers.insert(at, Modifier::Named(name));
     face
+}
+
+/// The hover's ring: one line of ink a dp wide just inside the card's edge.
+fn ring(kit: &Kit) -> Painter {
+    let (ink, w) = (kit.colors.ink, kit.density);
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        paint.set_anti_alias(true);
+        paint.set_style(PaintStyle::Stroke);
+        paint.set_stroke_width(w);
+        let r = skia_rect(bounds);
+        canvas.draw_rect(
+            skia_safe::Rect::new(r.left + w / 2.0, r.top + w / 2.0, r.right - w / 2.0, r.bottom - w / 2.0),
+            &paint,
+        );
+    }))
 }
 
 /// The selection's mark (`drawWithContent`, NEUE-UI §12): one line of ink outside the card's edge, all the way round.
