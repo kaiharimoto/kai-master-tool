@@ -20,18 +20,42 @@ use crate::repository;
 /// The shots, by name (`neue_pages::scene::Shot`).
 const PICTURES: [&str; 6] = ["plain", "groups-as-is", "groups-fitted", "groups-separate", "dark", "selected"];
 
-/// What is not yet within its bound, by shot and the element's bounds: still compared, and left out of the page and of the
-/// elements held to their own bound. The same list as `neue-pages/tests/pixels.rs`'s `NOT_YET`, which says why each is
-/// here and holds the two lists to each other.
+/// What is not yet within its own bound, by shot and the element's bounds: still compared, and left out of the page and
+/// of the elements held to their own bound; and what is within its own bound but left out of the page. The same lists
+/// as `neue-pages/tests/pixels.rs`'s `NOT_YET` and `NOT_IN_PAGE`, which say why each is here and hold the lists to each
+/// other.
 const NOT_YET: &[(&str, [u32; 4])] = &[
     ("groups-as-is", [1560, 134, 1649, 154]),
     ("groups-fitted", [1560, 134, 1649, 154]),
     ("groups-separate", [1560, 134, 1649, 154]),
+];
+const NOT_IN_PAGE: &[(&str, [u32; 4])] = &[
     ("groups-separate", [142, 396, 212, 498]),
     ("groups-separate", [282, 600, 352, 702]),
     ("groups-separate", [212, 804, 282, 906]),
     ("groups-separate", [72, 906, 142, 1008]),
 ];
+
+fn listed(list: &[(&str, [u32; 4])], name: &str) -> Vec<[u32; 4]> {
+    list.iter().filter(|(s, _)| *s == name).map(|(_, b)| *b).collect()
+}
+
+/// The page less `left_out`.
+fn page_less(studio: &Picture, ours: &Picture, left_out: &[[u32; 4]]) -> Result<page::PageRaster, String> {
+    let mut raster = page::compare(studio, ours)?;
+    for b in left_out {
+        let left = page::compare_within(studio, ours, *b)?;
+        raster.ink -= left.ink;
+        raster.differ -= left.differ;
+        raster.over64 -= left.over64;
+        raster.sum -= left.sum;
+    }
+    Ok(raster)
+}
+
+/// The square of a group's colour beside its name in the Groups panel, which no node of the tree names.
+const SQUARE: u32 = 16;
+const SQUARE_GAP: u32 = 8;
 
 /// A group's outline round a piece and the name tab over it, in pixels (`FRAME`, `nameTab`).
 const FRAME: u32 = 5;
@@ -69,6 +93,14 @@ fn elements(file: &Path, page: (u32, u32)) -> Result<Vec<(String, [u32; 4])>, St
         out.insert((words.to_string(), [l, t, r, b]));
         let card =
             node["props"]["ContentDescription"].as_str().is_some_and(|w| w.starts_with("[Made-up")) && r - l >= 40;
+        let group = node["props"]["EditableText"].as_str().is_some_and(|w| w.starts_with("Made-up")) && l >= 1500;
+        if group {
+            let (right, middle) = (l - SQUARE_GAP, u32::midpoint(t, b));
+            out.insert((
+                format!("the square of {words}"),
+                [right - SQUARE, middle - SQUARE / 2, right, middle + SQUARE / 2],
+            ));
+        }
         if card {
             let held = |[l, t, r, b]: [u32; 4]| [l.min(page.0), t.min(page.1), r.min(page.0), b.min(page.1)];
             let strips = [
@@ -99,15 +131,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut outside: Vec<String> = Vec::new();
     for name in PICTURES {
         let (studio, ours) = (read(&shots, name)?, read(Path::new(folder), name)?);
-        let waiting: Vec<[u32; 4]> = NOT_YET.iter().filter(|(s, _)| *s == name).map(|(_, b)| *b).collect();
-        // The page less what is not yet within its bound.
-        let mut raster = page::compare(&studio, &ours)?;
+        let waiting = listed(NOT_YET, name);
+        let mut left_out = waiting.clone();
+        left_out.extend(listed(NOT_IN_PAGE, name));
+        // The page less what is not yet within its bound, and less what is left out of it.
+        let raster = page_less(&studio, &ours, &left_out)?;
         for b in &waiting {
-            let left = page::compare_within(&studio, &ours, *b)?;
-            raster.ink -= left.ink;
-            raster.differ -= left.differ;
-            raster.over64 -= left.over64;
-            raster.sum -= left.sum;
+            if page::compare_within(&studio, &ours, *b)?.element_within_bound() {
+                outside.push(format!("{name}: {b:?} is listed as not yet within its bound and is now"));
+            }
+        }
+        if !listed(NOT_IN_PAGE, name).is_empty() && page_less(&studio, &ours, &waiting)?.within_bound() {
+            outside.push(format!("{name}: the page is within its bound with what is left out of it"));
         }
         println!(
             "builder-page: {name}: of {} ink pixels {:.2}% differ, {:.2}% by more than 64 levels, mean {:.2}, largest {}",

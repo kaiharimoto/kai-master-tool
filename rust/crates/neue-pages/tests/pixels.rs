@@ -43,38 +43,45 @@ fn within(r: [i32; 4]) -> [u32; 4] {
     [r[0].clamp(0, w), r[1].clamp(0, h), r[2].clamp(0, w), r[3].clamp(0, h)].map(|v| v as u32)
 }
 
-/// What is not yet within its bound, by shot and the element's bounds, and why: each is still compared, and left out of
-/// its shot's page and of the elements held to their own bound. The list may only shrink. `cargo xtask builder-page`
-/// keeps the same list (`NOT_YET`), held to this one by `the_builder_page_command_leaves_out_what_this_test_does`.
+/// What is not yet within its own bound, by shot and the element's bounds, and why: still compared, and left out of its
+/// shot's page and of the elements held to their own bound. An entry within its bound now fails until it is taken off.
+/// `cargo xtask builder-page` keeps the same lists, held to these by
+/// `the_builder_page_command_leaves_out_what_this_test_does`.
 ///
-/// - "New question": Skia here measures its words exactly 88 pixels wide and Compose's a hair over, so the studio centres
-///   them in a box of 89, half a pixel to the right (`tests/bounds.rs`).
-/// - The pool's dimmed faces, every copy in the deck: drawn at `alpha(0.35f)`, they come out about 1.3 levels lighter
-///   than the studio's on nearly every pixel, as if its layer were laid down at 0.354 (fitted over the four faces drawn
-///   undimmed here); why is not known. Separate shows four of them among the page's least ink, which takes the page's
-///   share of differing pixels past 12 %.
+/// "New question": Skia here measures its words exactly 88 pixels wide and Compose's a hair over, so the studio centres
+/// them in a box of 89, half a pixel to the right (`tests/bounds.rs`).
 pub const NOT_YET: &[(&str, [i32; 4])] = &[
     ("groups-as-is", [1560, 134, 1649, 154]),
     ("groups-fitted", [1560, 134, 1649, 154]),
     ("groups-separate", [1560, 134, 1649, 154]),
+];
+
+/// What is within its own bound, and held to it, but left out of its shot's page, by shot and bounds. An entry the page
+/// is within its bound with, counted, fails until it is taken off.
+///
+/// The pool's dimmed faces, every copy in the deck: drawn at `alpha(0.35f)`, they come out about 1.3 levels lighter than
+/// the studio's on nearly every pixel (at most 6), as if its layer were laid down at 0.354 (fitted over the four faces
+/// drawn undimmed here); why is not known. Separate shows four of them among the page's least ink, which takes its share
+/// of differing pixels to 12.19 % against the bound's 12 %.
+pub const NOT_IN_PAGE: &[(&str, [i32; 4])] = &[
     ("groups-separate", [142, 396, 212, 498]),
     ("groups-separate", [282, 600, 352, 702]),
     ("groups-separate", [212, 804, 282, 906]),
     ("groups-separate", [72, 906, 142, 1008]),
 ];
 
-/// The most entries [`NOT_YET`] may hold: lowered as the list shrinks, never raised.
+/// The most entries [`NOT_YET`] and [`NOT_IN_PAGE`] may hold together: lowered as they shrink, never raised.
 const NOT_YET_MOST: usize = 7;
 
-fn not_yet(shot: Shot) -> Vec<[i32; 4]> {
-    NOT_YET.iter().filter(|(s, _)| *s == shot.name()).map(|(_, b)| *b).collect()
+fn listed(list: &[(&str, [i32; 4])], shot: Shot) -> Vec<[i32; 4]> {
+    list.iter().filter(|(s, _)| *s == shot.name()).map(|(_, b)| *b).collect()
 }
 
-/// `shot`'s whole page less what is not yet within its bound.
-fn page_of(shot: Shot, studio: &Picture, ours: &Picture) -> page::PageRaster {
+/// `shot`'s whole page less `left_out`.
+fn page_less(studio: &Picture, ours: &Picture, left_out: &[[i32; 4]]) -> page::PageRaster {
     let mut whole = page::compare(studio, ours).expect("compared");
-    for b in not_yet(shot) {
-        let left = page::compare_within(studio, ours, within(b)).expect("compared");
+    for b in left_out {
+        let left = page::compare_within(studio, ours, within(*b)).expect("compared");
         whole.ink -= left.ink;
         whole.differ -= left.differ;
         whole.over64 -= left.over64;
@@ -83,12 +90,24 @@ fn page_of(shot: Shot, studio: &Picture, ours: &Picture) -> page::PageRaster {
     whole
 }
 
+/// `shot`'s whole page less what is listed for it.
+fn page_of(shot: Shot, studio: &Picture, ours: &Picture) -> page::PageRaster {
+    let mut left_out = listed(NOT_YET, shot);
+    left_out.extend(listed(NOT_IN_PAGE, shot));
+    page_less(studio, ours, &left_out)
+}
+
 /// A group's outline round a piece (`FRAME`) and the name tab over it (`nameTab`), in pixels.
 const FRAME: i32 = 5;
 const TAB: i32 = 20;
 
-/// Every region a shot is judged in, named: each element of the studio's semantics tree, and round each card the four
-/// strips its piece's outline and its group's tab are drawn in (the tab's above the card, its frame's below and beside).
+/// The square of a group's colour beside its name in the Groups panel, which no node of the tree names.
+const SQUARE: i32 = 16;
+const SQUARE_GAP: i32 = 8;
+
+/// Every region a shot is judged in, named: each element of the studio's semantics tree; round each card the four strips
+/// its piece's outline and its group's tab are drawn in (the tab's above the card, its frame's below and beside); and
+/// before each group's name in the side column, its colour's square.
 fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
     let mut out = Vec::new();
     for (property, value, exact) in common::reference(shot.name()) {
@@ -97,7 +116,13 @@ fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
             continue;
         }
         let card = property == "ContentDescription" && value.starts_with("Made-up") && b[2] - b[0] >= 40;
+        let group = property == "EditableText" && value.starts_with("Made-up") && b[0] >= 1500;
         out.push((format!("{property} {value:?} {b:?}"), b));
+        if group {
+            let (right, middle) = (b[0] - SQUARE_GAP, i32::midpoint(b[1], b[3]));
+            let square = [right - SQUARE, middle - SQUARE / 2, right, middle + SQUARE / 2];
+            out.push((format!("the square of {value:?} {square:?}"), square));
+        }
         if card {
             let [l, t, r, bottom] = b;
             out.push((format!("left of {value:?} {b:?}"), [l - FRAME, t - FRAME, l, bottom + FRAME]));
@@ -113,7 +138,7 @@ fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
 fn outside(shot: Shot, studio: &Picture, ours: &Picture) -> (Vec<String>, Option<(String, page::PageRaster)>) {
     let mut out = Vec::new();
     let mut worst: Option<(String, page::PageRaster)> = None;
-    let waiting = not_yet(shot);
+    let waiting = listed(NOT_YET, shot);
     for (name, bounds) in regions(shot) {
         if waiting.contains(&bounds) {
             continue;
@@ -135,16 +160,23 @@ fn outside(shot: Shot, studio: &Picture, ours: &Picture) -> (Vec<String>, Option
 
 #[test]
 fn every_page_element_and_outline_is_within_the_bound() {
-    assert!(NOT_YET.len() <= NOT_YET_MOST, "the list of what is not yet within its bound grew: {}", NOT_YET.len());
+    let listed_now = NOT_YET.len() + NOT_IN_PAGE.len();
+    assert!(listed_now <= NOT_YET_MOST, "the list of what is not yet within its bound grew: {listed_now}");
     let mut failed = Vec::new();
     for shot in Shot::ALL {
         let (state, faces) = common::shot(shot);
         let (studio, ours) = (studio(shot), drawn_in(shot.look(), &state, &faces));
-        for b in not_yet(shot) {
+        for b in listed(NOT_YET, shot) {
             let raster = page::compare_within(&studio, &ours, within(b)).expect("compared");
-            if raster.differ == 0 {
-                failed.push(format!("{}: {b:?} is listed as not yet within its bound and is drawn now", shot.name()));
+            if raster.element_within_bound() {
+                failed.push(format!("{}: {b:?} is listed as not yet within its bound and is now", shot.name()));
             }
+        }
+        if !listed(NOT_IN_PAGE, shot).is_empty() && page_less(&studio, &ours, &listed(NOT_YET, shot)).within_bound() {
+            failed.push(format!(
+                "{}: the page is within its bound with what is left out of it: take it off",
+                shot.name()
+            ));
         }
         let whole = page_of(shot, &studio, &ours);
         println!(
@@ -240,16 +272,20 @@ fn a_card_in_another_group_s_piece_is_noticed_in_every_arrangement() {
 
 #[test]
 fn the_builder_page_command_leaves_out_what_this_test_does() {
-    // `cargo xtask builder-page` keeps its own copy of the list, since the gate builds without Skia: each entry here is
-    // there word for word, and it holds no other, and it compares every shot.
+    // `cargo xtask builder-page` keeps its own copy of the lists, since the gate builds without Skia: each entry here is
+    // there word for word under the same name, it holds no other, and it compares every shot.
     let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../xtask/src/builder_page.rs");
     let source = std::fs::read_to_string(file).expect("the command's source");
-    let theirs = source.lines().filter(|l| l.starts_with("    (\"") && l.ends_with("]),")).count();
-    for (shot, b) in NOT_YET {
-        let entry = format!("    (\"{shot}\", [{}, {}, {}, {}]),", b[0], b[1], b[2], b[3]);
-        assert!(source.contains(&entry), "the command does not leave out {entry}");
+    for (name, list) in [("NOT_YET", NOT_YET), ("NOT_IN_PAGE", NOT_IN_PAGE)] {
+        let start = source.find(&format!("const {name}: ")).unwrap_or_else(|| panic!("the command has no {name}"));
+        let block = &source[start..start + source[start..].find("];").expect("the list's end")];
+        let theirs = block.lines().filter(|l| l.starts_with("    (\"") && l.ends_with("]),")).count();
+        for (shot, b) in list {
+            let entry = format!("    (\"{shot}\", [{}, {}, {}, {}]),", b[0], b[1], b[2], b[3]);
+            assert!(block.contains(&entry), "the command's {name} does not hold {entry}");
+        }
+        assert_eq!(theirs, list.len(), "the command's {name} holds {theirs}, this test's {}", list.len());
     }
-    assert_eq!(theirs, NOT_YET.len(), "the command leaves out {theirs} regions, this test {}", NOT_YET.len());
     for shot in Shot::ALL {
         assert!(source.contains(&format!("\"{}\"", shot.name())), "the command does not compare {}", shot.name());
     }
