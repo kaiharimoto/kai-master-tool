@@ -86,7 +86,8 @@ internal object ParityLanes {
     fun all(): List<ParityLane> =
         listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
             ParityStored.lanes() +
-            ParityInput.lanes()
+            ParityInput.lanes() +
+            ParityCursor.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.

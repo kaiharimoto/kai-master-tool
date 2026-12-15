@@ -13,33 +13,33 @@ use neue_core::input::key_chord::KeyChord;
 use neue_parity::sha256_hex;
 use serde_json::{Value, json};
 
-fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
+pub(crate) fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
     input.get(key).unwrap_or_else(|| panic!("the input has no {key:?}: {input}"))
 }
 
-fn text<'a>(input: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     field(input, key).as_str().unwrap_or_else(|| panic!("{key:?} is not text: {input}"))
 }
 
-fn flag(input: &Value, key: &str) -> bool {
+pub(crate) fn flag(input: &Value, key: &str) -> bool {
     field(input, key).as_bool().unwrap_or_else(|| panic!("{key:?} is not true or false: {input}"))
 }
 
-fn long(input: &Value, key: &str) -> i64 {
+pub(crate) fn long(input: &Value, key: &str) -> i64 {
     field(input, key).as_i64().unwrap_or_else(|| panic!("{key:?} is not a Long: {input}"))
 }
 
-fn count(input: &Value, key: &str) -> u32 {
+pub(crate) fn count(input: &Value, key: &str) -> u32 {
     u32::try_from(long(input, key)).unwrap_or_else(|_| panic!("{key:?} is not a count: {input}"))
 }
 
-fn counts(input: &Value, key: &str) -> Vec<u32> {
+pub(crate) fn counts(input: &Value, key: &str) -> Vec<u32> {
     let items = field(input, key).as_array().unwrap_or_else(|| panic!("{key:?} is not a list: {input}"));
     items.iter().map(|item| item.as_u64().and_then(|n| u32::try_from(n).ok()).expect("a count")).collect()
 }
 
 /// A `Float` given as its bits.
-fn float(input: &Value, key: &str) -> f32 {
+pub(crate) fn float(input: &Value, key: &str) -> f32 {
     f32::from_bits(u32::from_str_radix(text(input, key), 16).unwrap_or_else(|_| panic!("{key:?} is not hex: {input}")))
 }
 
@@ -49,11 +49,11 @@ fn float_bits(value: f32) -> String {
 }
 
 /// The value of an enum whose Kotlin name is `name`.
-fn named<T: Copy>(entries: &[T], name_of: fn(T) -> &'static str, name: &str) -> T {
+pub(crate) fn named<T: Copy>(entries: &[T], name_of: fn(T) -> &'static str, name: &str) -> T {
     entries.iter().copied().find(|e| name_of(*e) == name).unwrap_or_else(|| panic!("no value is named {name:?}"))
 }
 
-fn name_or_null<T>(value: Option<T>, name_of: fn(T) -> &'static str) -> Value {
+pub(crate) fn name_or_null<T>(value: Option<T>, name_of: fn(T) -> &'static str) -> Value {
     value.map_or(Value::Null, |v| Value::from(name_of(v)))
 }
 
@@ -121,7 +121,7 @@ fn context_json(c: &DeskContext) -> Value {
 }
 
 /// A context by its number: every flag given.
-fn from_bits(bits: u32) -> DeskContext {
+pub(crate) fn from_bits(bits: u32) -> DeskContext {
     let mut c = DeskContext::default();
     for (i, flag) in FLAGS.iter().enumerate() {
         set(&mut c, flag, (bits >> i) & 1 == 1);
@@ -142,7 +142,7 @@ fn chord_of(v: &Value) -> KeyChord<'_> {
     KeyChord { key: text(v, "key"), ctrl: flag(v, "ctrl"), shift: flag(v, "shift"), alt: flag(v, "alt") }
 }
 
-fn chord_json(c: &KeyChord<'_>) -> Value {
+pub(crate) fn chord_json(c: &KeyChord<'_>) -> Value {
     json!({ "key": c.key, "ctrl": c.ctrl, "shift": c.shift, "alt": c.alt })
 }
 

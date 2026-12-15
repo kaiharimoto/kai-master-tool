@@ -19,6 +19,7 @@ use std::path::Path;
 use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane, verify};
 use serde_json::Value;
 
+mod cursor;
 mod input;
 pub mod mutants;
 mod runners;
@@ -46,18 +47,23 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
+    LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
+    LaneRunner { name: "desk-menu-bar", at_least: 52, answer: cursor::desk_menu_bar },
     LaneRunner { name: "desk-mouse", at_least: 71, answer: input::desk_mouse },
     LaneRunner { name: "desk-shortcuts", at_least: 1086, answer: input::desk_shortcuts },
     LaneRunner { name: "desk-touch", at_least: 309, answer: input::desk_touch },
+    LaneRunner { name: "desk-words", at_least: 3, answer: cursor::desk_words },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
+    LaneRunner { name: "keyboard-let-go", at_least: 28, answer: cursor::keyboard_let_go },
     LaneRunner { name: "kotlin-chars", at_least: 8, answer: runners::kotlin_chars },
     LaneRunner { name: "legality", at_least: 197, answer: runners::legality },
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
@@ -70,7 +76,11 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
+    LaneRunner { name: "tap-burst", at_least: 50, answer: cursor::tap_burst },
     LaneRunner { name: "text-matching", at_least: 111, answer: runners::text_matching },
+    LaneRunner { name: "touch-metrics", at_least: 1, answer: cursor::touch_metrics },
+    LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
+    LaneRunner { name: "two-finger", at_least: 147, answer: cursor::two_finger },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },
     LaneRunner { name: "ydke", at_least: 44, answer: runners::ydke },

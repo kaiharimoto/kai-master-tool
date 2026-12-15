@@ -66,6 +66,18 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/desk_shortcuts.rs", "DeskAction"),
     ("input/desk_mouse.rs", "desk_mouse"),
     ("input/desk_touch.rs", "desk_touch"),
+    ("input/cursor_target.rs", "CursorTarget"),
+    ("input/triangle_cursor.rs", "triangle_cursor"),
+    ("input/tap_burst.rs", "tap_burst"),
+    ("input/tap_burst.rs", "TapBurst"),
+    ("input/carry_offset.rs", "carry_offset"),
+    ("input/back_chain.rs", "back_chain"),
+    ("input/two_finger.rs", "two_finger"),
+    ("input/touch_metrics.rs", "touch_metrics"),
+    ("input/keyboard_let_go.rs", "KeyboardLetGo"),
+    ("input/desk_words.rs", "desk_words"),
+    ("input/desk_menu_bar.rs", "desk_menu_bar"),
+    ("input/desk_menu_bar.rs", "ActionEcho"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -280,6 +292,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("kotlin.rs", "is_whitespace_char", "trim, trim_start, trim_end and is_blank decide by it"),
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),
     ("ydk/base45.rs", "ALPHABET", "encode and decode read it as SYMBOLS, and a wrong port of it is listed"),
+    ("input/cursor_target.rs", "of", "triangle_cursor::caption makes every caption of words alone through it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
