@@ -29,12 +29,16 @@ import com.kaiharimoto.neue.onKey
  *   `DeskKeys` names it.
  * - `move@x,y`: the pointer moved there, nothing pressed.
  * - `leave@x,y`: the pointer moved there and out of the window, so nothing is under it and no pointer is drawn.
+ * - `wheel@x,y,dy` and `shift-wheel@x,y,dy`: the pointer moved there and the wheel turned `dy` notches, down for a positive
+ *   one, as a window hands Compose a wheel (`ComposeSceneMediator.onMouseWheelEvent`: across with Shift held), then 30
+ *   frames. A script with a wheel logs the deck's size and the groups' gap after every step too.
  * - `rest@ms`: frames drawn for that long by the wall's clock, so what the app times by it (a toast, Auto save) is done.
  */
 internal object GestureStudio {
 
     suspend fun run(spec: String, scene: ImageComposeScene, clock: FrameClock, h: NeueHolders, width: Int, height: Int) {
         fun at(where: String): Offset = where.split(",").map { it.trim().toFloat() }.let { (fx, fy) -> Offset(fx * width, fy * height) }
+        val wheeled = "wheel@" in spec
         spec.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { i, step ->
             val (kind, where) = step.split("@", limit = 2)
             when (kind) {
@@ -53,6 +57,10 @@ internal object GestureStudio {
                     scene.sendPointerEvent(PointerEventType.Exit, at(where))
                     clock.run(30)
                 }
+                "wheel", "shift-wheel" -> {
+                    val (fx, fy, dy) = where.split(",").map { it.trim().toFloat() }
+                    wheel(scene, clock, Offset(fx * width, fy * height), dy, shift = kind == "shift-wheel")
+                }
                 "rest" -> {
                     val until = System.currentTimeMillis() + where.toLong()
                     while (System.currentTimeMillis() < until) clock.run(1)
@@ -60,7 +68,7 @@ internal object GestureStudio {
                 }
                 else -> press(scene, clock, kind, at(where))
             }
-            println("[neue-studio] gesture $i $step: ${state(h)}")
+            println("[neue-studio] gesture $i $step: ${state(h)}${if (wheeled) sizes(h) else ""}")
         }
     }
 
@@ -76,6 +84,25 @@ internal object GestureStudio {
         return "main=[${section(DeckSection.MAIN)}] extra=[${section(DeckSection.EXTRA)}] side=[${section(DeckSection.SIDE)}] " +
             "selection=$selection undo=${b.canUndo} redo=${b.canRedo} query=\"${b.query}\" lens=${b.lens.name.lowercase()} " +
             "arrangement=${h.neue.prefs.arrangement.name.lowercase()} pool=${h.neue.prefs.poolVisible} inspector=${h.neue.prefs.inspectorVisible}"
+    }
+
+    /** The deck's size on the wheel and the groups' gap, as stored: what a wheel over the deck changes. */
+    private fun sizes(h: NeueHolders): String = " zoom=${h.neue.prefs.deckZoom} gap=${h.neue.prefs.groupGap}"
+
+    /**
+     * The wheel turned [dy] notches at [at], as a window's wheel reaches Compose: its rotation down the page, or across it
+     * with Shift held. The studio's event carries no AWT event, so Compose reads it as one line a notch (`getScrollAmount`).
+     */
+    private suspend fun wheel(scene: ImageComposeScene, clock: FrameClock, at: Offset, dy: Float, shift: Boolean) {
+        scene.sendPointerEvent(PointerEventType.Move, at)
+        clock.run(4)
+        scene.sendPointerEvent(
+            PointerEventType.Scroll,
+            at,
+            scrollDelta = if (shift) Offset(dy, 0f) else Offset(0f, dy),
+            keyboardModifiers = PointerKeyboardModifiers(isShiftPressed = shift),
+        )
+        clock.run(30)
     }
 
     private suspend fun press(scene: ImageComposeScene, clock: FrameClock, kind: String, at: Offset) {

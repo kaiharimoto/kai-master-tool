@@ -139,14 +139,18 @@ The builder's gestures and keys as Kotlin answers them, played on the made-up sc
 optional search typed first (`query`) and its steps (`gestures`), which the studio plays through the app's own handlers
 (`--gestures=`, `app/studio/.../GestureStudio.kt`): `left`, `right`, `shift-right`, `left-hold`, `right-hold` at
 fractions of the page; `drag@x,y>x,y`, pressed, moved in 16 steps a frame apart and let go; `key@ctrl+shift+z` through
-the window's key handler; `move@x,y`; `leave@x,y`, the pointer moved there and out of the window; and `rest@ms`, frames
-drawn for that long by the wall's clock, so a note has gone and Auto save has written the deck before the picture.
+the window's key handler; `move@x,y`; `leave@x,y`, the pointer moved there and out of the window; `wheel@x,y,dy` and
+`shift-wheel@x,y,dy`, the pointer moved there and the wheel turned `dy` notches, down for a positive one, as a window
+hands Compose a wheel (across the page with Shift held, one line a notch for an event with no AWT event behind it); and
+`rest@ms`, frames drawn for that long by the wall's clock, so a note has gone and Auto save has written the deck before
+the picture.
 Every script but `cursor` ends with the pointer out of the window, so nothing is hovered and no pointer is drawn;
 `cursor` leaves it resting on a pool card, for the triangle the studio draws there, the card's caption beside it and
 the card read in the side column.
 
 Beside each script the studio leaves `<name>.log`, the whole deck by passcode after every step with the selection, the
-history, the search, the lens, the arrangement and whether the pool and the side column are out; `<name>.png`, the page
+history, the search, the lens, the arrangement and whether the pool and the side column are out, and in a script that
+turns the wheel the deck's size and the groups' gap as stored (`zoom=`, `gap=`); `<name>.png`, the page
 at the end; and `<name>.semantics.jsonl`, its semantics tree, read as `shots/` reads one.
 `neue-pages/tests/gestures.rs` plays every script through the Rust builder and requires the same log after every step
 and every named element of the last page at the same bounds, and `tests/pixels.rs` its pixels within R3's bound.

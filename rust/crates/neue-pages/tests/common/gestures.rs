@@ -8,7 +8,7 @@ use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::Look;
 use neue_pages::builder::{self, Arrangement, BuilderState, Frame, Selection};
-use neue_pages::desk::{Button, Desk, Input, View};
+use neue_pages::desk::{Button, Desk, Input, View, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
 
 /// One studio frame (`FrameClock`'s 16,666,667 ns), in nanoseconds.
@@ -53,8 +53,9 @@ pub fn kotlin_log(name: &str) -> Vec<(String, Logged)> {
         .collect()
 }
 
-/// What the Rust builder leaves after a step, in the studio's words (`GestureStudio.state`).
-pub fn rust_log(state: &BuilderState) -> Logged {
+/// What the Rust builder leaves after a step, in the studio's words (`GestureStudio.state`), with the deck's size and the
+/// groups' gap after it in a script that turns the wheel (`GestureStudio.sizes`).
+pub fn rust_log(state: &BuilderState, wheeled: bool) -> Logged {
     let section =
         |ids: &[neue_core::model::card::CardId]| ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>().join(",");
     let selection = match state.selection {
@@ -67,9 +68,18 @@ pub fn rust_log(state: &BuilderState) -> Logged {
         Arrangement::Fitted => "fitted",
         Arrangement::Separate => "separate",
     };
+    let sizes = if wheeled {
+        format!(
+            " zoom={} gap={}",
+            neue_core::kotlin::float_to_string(state.prefs.deck_zoom),
+            neue_core::kotlin::float_to_string(state.prefs.group_gap)
+        )
+    } else {
+        String::new()
+    };
     Logged(format!(
         "main=[{}] extra=[{}] side=[{}] selection={selection} undo={} redo={} query=\"{}\" lens={} arrangement={arrangement} \
-         pool={} inspector={}",
+         pool={} inspector={}{sizes}",
         section(&state.deck.main),
         section(&state.deck.extra),
         section(&state.deck.side),
@@ -88,6 +98,8 @@ pub struct Driver {
     pub state: BuilderState,
     pub faces: Faces,
     pub desk: Desk,
+    /// How the wheel's notches become pixels, and how many lines a notch says: the studio's, Linux and one line.
+    pub wheel: (WheelSystem, f32),
     nanos: i64,
 }
 
@@ -100,7 +112,7 @@ impl Driver {
         if let Some(query) = &script.query {
             state.query.clone_from(query);
         }
-        Driver { kit, state, faces, desk: Desk::new(), nanos: 0 }
+        Driver { kit, state, faces, desk: Desk::new(), wheel: (WheelSystem::Linux, 1.0), nanos: 0 }
     }
 
     pub fn laid_out(&self) -> (Placed, Frame) {
@@ -169,6 +181,21 @@ impl Driver {
                 self.input(Input::Left);
                 self.frames(30);
             }
+            "wheel" | "shift-wheel" => {
+                let (at, notches) = where_.rsplit_once(',').expect("x,y,dy");
+                let (x, y) = Self::at(at);
+                self.input(Input::Moved(x, y));
+                self.frames(4);
+                // The studio's event, as Compose on Linux reads one with no AWT event behind it: a line a notch.
+                let wheel = Wheel {
+                    notches: trim(notches).parse().expect("notches"),
+                    shift: kind == "shift-wheel",
+                    system: self.wheel.0,
+                    lines: self.wheel.1,
+                };
+                self.input(Input::Wheel(wheel));
+                self.frames(30);
+            }
             "rest" => {
                 let ms: i64 = where_.parse().expect("milliseconds");
                 self.frames(ms * 1_000_000 / FRAME_NANOS + 10);
@@ -216,9 +243,10 @@ pub fn played(script: &Script) -> (Driver, Vec<(String, Logged)>) {
 /// A script played on `driver` to its end, and how each step left the builder.
 pub fn play(mut driver: Driver, script: &Script) -> (Driver, Vec<(String, Logged)>) {
     let mut log = Vec::new();
+    let wheeled = script.gestures.contains("wheel@");
     for step in script.gestures.split(';').map(trim).filter(|s| !s.is_empty()) {
         driver.step(step);
-        log.push((step.to_string(), rust_log(&driver.state)));
+        log.push((step.to_string(), rust_log(&driver.state, wheeled)));
     }
     (driver, log)
 }

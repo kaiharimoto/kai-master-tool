@@ -14,6 +14,7 @@ use neue_core::json::Object;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
 use neue_core::layout::deck_labels;
+use neue_core::layout::deck_zoom;
 use neue_core::layout::group_bands::BandLayout;
 use neue_core::layout::group_pieces::{self, PieceLayout};
 use neue_core::layout::pane_budget::{self, Choices, Holds};
@@ -179,6 +180,8 @@ pub struct BuilderState {
     pub search_focused: bool,
     /// The keyboard's place in the pool's results (`NeueState.poolCursor`).
     pub pool_cursor: usize,
+    /// How far down the pool's results are scrolled (`rememberLazyGridState`).
+    pub pool_scroll: PoolScroll,
     /// A card being carried, from the pool or the deck.
     pub carry: Option<Carry>,
     /// The last thing the builder said in a passing note (`DeckBuilderState.toast`): why an edit was refused, or what
@@ -208,6 +211,7 @@ impl BuilderState {
             pointed: None,
             search_focused: false,
             pool_cursor: 0,
+            pool_scroll: PoolScroll::default(),
             carry: None,
             toast: None,
         }
@@ -581,6 +585,12 @@ impl Frame {
     fn round_trip(&self, px: f32) -> i32 {
         kotlin_round(px / self.density * self.density)
     }
+
+    /// The size the pool's cells are about: the deck's card at the size that fills its column (`deckCardWidth`), 0
+    /// before the deck is fitted.
+    pub fn pool_card(&self) -> i32 {
+        self.full.fit.sections.first().map_or(0, |s| self.round_trip(s.card_width))
+    }
 }
 
 /// The whole page for a window `width` × `height` pixels at the kit's density.
@@ -690,7 +700,7 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let mut row = Vec::new();
     if budget.pool > 0 {
         // The pool's cells are the deck's card at the size that fills its column (`deckCardWidth`).
-        let card = frame.full.fit.sections.first().map_or(0, |s| frame.round_trip(s.card_width));
+        let card = frame.pool_card();
         row.push(
             pool(kit, state, faces, card, px(budget.pool), frame.height)
                 .with(Modifier::FillMaxHeight)
@@ -698,7 +708,7 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
         );
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
     }
-    row.push(deck(kit, state, faces, frame).with(Modifier::FillMaxHeight).weighted(1.0, true));
+    row.push(deck(kit, state, faces, frame).with(Modifier::FillMaxHeight).named(DECK_WHEEL).weighted(1.0, true));
     if budget.column > 0 {
         row.push(Node::space().with(Modifier::Width(px(pane_budget::PANE_GAP))));
         let column = match budget.holds {
@@ -840,7 +850,8 @@ pub(crate) fn flow(gap: i32, width: i32, children: Vec<Node>) -> Node {
 }
 
 /// The pool's cards (`LazyVerticalGrid` with `DeckSized`): as many columns as cards of the deck's size fill, rounded
-/// to the nearest, each cell at a card's ratio, and only the rows that reach into its height composed.
+/// to the nearest, each cell at a card's ratio, scrolled as far as [`BuilderState::pool_scroll`] says, and only the
+/// lines that reach into its height composed.
 fn pool_grid(
     kit: &Kit,
     state: &BuilderState,
@@ -851,31 +862,17 @@ fn pool_grid(
     viewport: i32,
 ) -> Node {
     let px = |dp: f32| kit.px(dp);
-    let (start, top, end) = (px(16.0), px(12.0), px(4.0));
-    let available = width - start - end;
-    let want = if deck_card > 0 { deck_card } else { px(POOL_TARGET) }.max(1);
-    let count = if state.prefs.pool_columns > 0 {
-        state.prefs.pool_columns
-    } else {
-        ((available as f32 / want as f32).round_ties_even() as i32).clamp(2, 12)
-    };
-    let cell = available / count;
-    let extra = available % count;
-    let widths: Vec<i32> = (0..count).map(|i| if i < extra { cell + 1 } else { cell }).collect();
+    let grid = PoolGrid::of(results.len(), state.prefs.pool_columns, kit.density, deck_card, width, viewport);
+    let count = grid.columns();
     let mut at = Vec::new();
     let mut cells = Vec::new();
     // The keyboard's place in the results, while the search has the keys, is drawn as the selection.
     let cursor = state.search_focused.then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
     let mut raised = None;
-    for (row, chunk) in results.chunks(count as usize).enumerate() {
-        let height = aspect_height(widths[0]);
-        let y = top + row as i32 * height;
-        if y >= viewport {
-            break;
-        }
-        let mut x = start;
-        for (col, card) in chunk.iter().enumerate() {
-            let i = row * count as usize + col;
+    for (line, y) in grid.shown(grid.pixels(&state.pool_scroll)) {
+        let mut x = grid.start;
+        for (col, card) in results.iter().enumerate().skip(line * count).take(count).map(|(i, c)| (i % count, c)) {
+            let i = line * count + col;
             let selected =
                 matches!(state.selection, Some(Selection::InPool(id, _)) if id == card.id) || cursor == Some(i);
             // A pool card in the air is dimmed where it was picked up from.
@@ -890,7 +887,7 @@ fn pool_grid(
             if selected {
                 raised = Some(cells.len());
             }
-            let width = widths[col];
+            let width = grid.widths[col];
             let face = faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown);
             cells.push(faces::targeted(face, name));
             at.push((x, y));
@@ -904,13 +901,130 @@ fn pool_grid(
         let place = at.remove(i);
         at.push(place);
     }
-    // The grid clips as a lazy grid does, only top and bottom: a selected card's frame is seen whole at its side.
+    // The grid clips as a lazy grid does, only top and bottom: a selected card's frame is seen whole at its side. What
+    // the wheel scrolls is the grid inside its end padding (`Modifier.padding(end = 12.dp)` before the grid's own).
     Node::place(at, cells).outside(vec![
         Modifier::FillMaxSize,
         Modifier::Padding(0, 0, px(12.0), 0),
+        Modifier::Named(POOL_WHEEL.into()),
         Modifier::ScrollClip(px(SCROLL_REACH)),
         Modifier::FillMaxSize,
     ])
+}
+
+/// How far down the pool's results are scrolled, as `LazyGridState` keeps it: the first item of the first line laid out
+/// (a line in the padding over the first is laid out too), how many pixels of the list are above that line's top, and
+/// the fraction of a pixel a scroll asked for and the grid did not move yet (`scrollToBeConsumed`). By the item, not the
+/// pixel, so a pool whose rows change width stays on the same cards, as Compose's does.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PoolScroll {
+    /// The first item of the first line laid out (`firstVisibleItemIndex`).
+    pub first: usize,
+    /// How far the list is scrolled past that line's top, in pixels (`firstVisibleItemScrollOffset`).
+    pub offset: i32,
+    /// A scroll's fraction of a pixel, kept for the next.
+    pub rest: f32,
+}
+
+/// The pool's grid (`LazyVerticalGrid` with `DeckSized` and its content padding), `width` × `viewport` pixels inside
+/// its end padding: each column's width, a line's height, the padding round the cells and how many cells there are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PoolGrid {
+    /// Each column's width, the wider first.
+    pub widths: Vec<i32>,
+    /// A line's height: its widest cell's at a card's ratio.
+    pub line: i32,
+    /// Paper before the first column, over the first line and under the last (`contentPadding`).
+    pub start: i32,
+    /// Over the first line.
+    pub top: i32,
+    /// Under the last line.
+    pub bottom: i32,
+    /// The grid's height, what it shows of its lines.
+    pub viewport: i32,
+    /// How many cells it holds.
+    pub count: usize,
+}
+
+impl PoolGrid {
+    /// The grid for `count` results at `density`, its cells about `deck_card` pixels wide (0 for not yet known),
+    /// `width` × `viewport` pixels, `columns` of them when the preferences ask for a number (0 for the deck's size).
+    pub fn of(count: usize, columns: i32, density: f32, deck_card: i32, width: i32, viewport: i32) -> Self {
+        let px = |dp: f32| kotlin_round(dp * density);
+        let (start, top, end, bottom) = (px(16.0), px(12.0), px(4.0), px(16.0));
+        let available = width - start - end;
+        let want = if deck_card > 0 { deck_card } else { px(POOL_TARGET) }.max(1);
+        let count_of = if columns > 0 {
+            columns
+        } else {
+            ((available as f32 / want as f32).round_ties_even() as i32).clamp(2, 12)
+        };
+        let cell = available / count_of;
+        let extra = available % count_of;
+        let widths: Vec<i32> = (0..count_of).map(|i| if i < extra { cell + 1 } else { cell }).collect();
+        PoolGrid { line: aspect_height(widths[0]), widths, start, top, bottom, viewport, count }
+    }
+
+    /// How many cells a line holds.
+    pub fn columns(&self) -> usize {
+        self.widths.len()
+    }
+
+    /// How many lines the cells fill.
+    pub fn lines(&self) -> usize {
+        self.count.div_ceil(self.columns())
+    }
+
+    /// The most it scrolls: its last line's bottom and the padding under it at the viewport's bottom.
+    pub fn most(&self) -> i32 {
+        let content = self.top + self.lines() as i32 * self.line + self.bottom;
+        (content - self.viewport).max(0)
+    }
+
+    /// How many pixels of the list are above the viewport's top for `scroll`, held within what the grid can scroll (the
+    /// measure's scroll back when the lines no longer reach the bottom).
+    pub fn pixels(&self, scroll: &PoolScroll) -> i32 {
+        let line = (scroll.first / self.columns().max(1)) as i32;
+        (line * self.line + scroll.offset).clamp(0, self.most())
+    }
+
+    /// The scroll `pixels` down, as the measure leaves it: its first line the first whose bottom is below the grid's top
+    /// (a line in the padding over the first is laid out), never past the last.
+    pub fn position(&self, pixels: i32, rest: f32) -> PoolScroll {
+        let line = if pixels > self.top && self.line > 0 { (pixels - self.top) / self.line } else { 0 };
+        let line = line.min(self.lines().saturating_sub(1) as i32).max(0);
+        PoolScroll { first: line as usize * self.columns(), offset: pixels - line * self.line, rest }
+    }
+
+    /// The lines laid out at `pixels` down, and where each stands from the grid's top: every line with any of it below
+    /// the grid's top and its top above the grid's bottom.
+    pub fn shown(&self, pixels: i32) -> Vec<(usize, i32)> {
+        (0..self.lines())
+            .map(|line| (line, self.top + line as i32 * self.line - pixels))
+            .filter(|(_, y)| y + self.line > 0)
+            .take_while(|(_, y)| *y < self.viewport)
+            .collect()
+    }
+
+    /// The scroll after the wheel asks for `pixels` more down the list (negative for up), as `LazyGridState.onScroll`
+    /// takes it: whole pixels moved, the fraction kept for the next, and nothing kept at an end.
+    pub fn scrolled(&self, scroll: &PoolScroll, pixels: f32) -> PoolScroll {
+        let now = self.pixels(scroll);
+        let wanted = scroll.rest + pixels;
+        if wanted.abs() <= 0.5 {
+            return PoolScroll { rest: wanted, ..self.position(now, 0.0) };
+        }
+        let step = kotlin_round(wanted);
+        let next = (now + step).clamp(0, self.most());
+        let rest = if next - now == step { wanted - step as f32 } else { 0.0 };
+        self.position(next, rest)
+    }
+
+    /// The scroll with `item`'s line at the grid's top (`scrollToItem`), as far as the grid can scroll.
+    pub fn to_item(&self, item: usize) -> PoolScroll {
+        let line = (item / self.columns().max(1)) as i32;
+        self.position((line * self.line).clamp(0, self.most()), 0.0)
+    }
 }
 
 /// `Modifier.aspectRatio(CARD_RATIO)`: the height that goes with `width`.
@@ -918,21 +1032,37 @@ fn aspect_height(width: i32) -> i32 {
     kotlin_round(width as f32 / CARD_RATIO)
 }
 
-/// The deck (`DeckColumn`, `DeckBody`): its row over it, then each section on show, fitted to the column.
+/// The deck (`DeckColumn`, `DeckBody`): its row over it, then each section on show, fitted to the column, and a deck
+/// the wheel has made smaller standing down the room it leaves (`standing(DeckZoom.centring(zoom))`).
 fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let fit = &frame.fit.fit;
     let row = lens_row(kit, state, frame.deck_width, frame.inset);
     let content_width = frame.round_trip(fit.content_width);
     let mut panes_of = Vec::new();
+    let mut tall = 0;
     for (section, section_fit) in frame.pieces.sections.iter().zip(&fit.sections) {
         let grid_height = frame.round_trip(section_fit.grid_height);
+        tall += kit.px(pad_top(section.section)) + grid_height + kit.px(air());
         panes_of.push(section_pane(kit, state, faces, frame, section, section_fit, (content_width, grid_height)));
     }
-    let sections = Node::column(0, Bias::START, panes_of).outside(vec![
-        Modifier::Padding(0, kit.px(LENS_ROW as f32), 0, kit.px(BOTTOM_SAFE as f32)),
-        Modifier::FillMaxSize,
-    ]);
+    let (above, below) = (kit.px(LENS_ROW as f32), kit.px(BOTTOM_SAFE as f32));
+    let down = standing(deck_zoom::centring(state.prefs.deck_zoom), frame.height - above - below, tall);
+    let sections = Node::column(0, Bias::START, panes_of)
+        .outside(vec![Modifier::Padding(0, above + down, 0, below), Modifier::FillMaxSize]);
     Node::stack((Bias::START, Bias::START), vec![row, sections]).with(Modifier::FillMaxSize)
+}
+
+/// `standing(fraction)`: where the first of a column's children, `tall` pixels of them together, starts down `room`
+/// pixels: at the top, in the middle as `Arrangement.Center` rounds it, or that fraction of the room they leave. A deck
+/// taller than its room scrolls in Kotlin and so stands at the top.
+fn standing(fraction: f32, room: i32, tall: i32) -> i32 {
+    if fraction == 0.0 {
+        0
+    } else if (fraction - 0.5).abs() < f32::EPSILON {
+        kotlin_round((room - tall).max(0) as f32 / 2.0)
+    } else {
+        kotlin_round((room - tall).max(0) as f32 * fraction)
+    }
 }
 
 /// The deck's row (`LensRow`): Groups and its set, Foil, Extra and Side, the counts in the room left, and the
@@ -1090,6 +1220,16 @@ pub const PANE: &str = "pane:";
 /// The pool's whole pane (`pool`): a deck card let go over it leaves the deck.
 pub const POOL: &str = "pool";
 
+/// What the wheel turns, by the names of their boxes: the pool's grid, which it scrolls (`wheel:pool`), and the deck,
+/// which it sizes (`wheel:deck`, `DeckBody`).
+pub const WHEEL: &str = "wheel:";
+
+/// The pool's grid inside its end padding: the wheel scrolls it.
+pub const POOL_WHEEL: &str = "wheel:pool";
+
+/// The deck's column, its row included: the wheel sizes the deck, and with Shift and the groups out sets their gap.
+pub const DECK_WHEEL: &str = "wheel:deck";
+
 /// A section's word in the names of its boxes.
 pub fn section_word(section: DeckSection) -> &'static str {
     match section {
@@ -1189,6 +1329,44 @@ mod tests {
         assert!(prefs.extra_visible && prefs.side_visible && prefs.auto_save && prefs.foil && prefs.search_effects);
         assert!(prefs.pool_visible && prefs.inspector_visible && !prefs.pool_to_side);
         assert_eq!((prefs.deck_zoom, prefs.pool_columns), (1.0, 0));
+    }
+
+    #[test]
+    fn the_pool_scrolls_as_a_lazy_grid_measures_it() {
+        // Sixty cards in two columns of 140, lines 204 high, 12 over and 16 under, in a grid 900 high.
+        let grid = PoolGrid::of(60, 0, 1.0, 112, 300, 900);
+        assert_eq!((grid.columns(), grid.line, grid.lines()), (2, 204, 30));
+        assert_eq!(grid.most(), 12 + 30 * 204 + 16 - 900);
+        // A line whose bottom is in the padding over the first is still laid out; one whose bottom is at the top is not.
+        assert_eq!(grid.position(420, 0.0), PoolScroll { first: 4, offset: 12, rest: 0.0 });
+        assert_eq!(grid.position(419, 0.0), PoolScroll { first: 2, offset: 215, rest: 0.0 });
+        assert_eq!(grid.shown(420).first(), Some(&(2, 0)));
+        assert_eq!(grid.shown(420).last(), Some(&(6, 816)));
+        // Whole pixels move, the fraction waits for the next turn, and nothing is kept at an end.
+        let once = grid.scrolled(&PoolScroll::default(), 30.4);
+        assert_eq!((grid.pixels(&once), once.rest), (30, 30.4 - 30.0));
+        let twice = grid.scrolled(&once, 30.4);
+        assert_eq!(grid.pixels(&twice), 61);
+        assert_eq!(grid.scrolled(&PoolScroll::default(), -45.0), PoolScroll::default());
+        assert_eq!(grid.pixels(&grid.scrolled(&PoolScroll::default(), 9_000.0)), grid.most());
+        // By the item: the same first card on rows a card narrower, held back from the end once they are shorter.
+        let narrower = PoolGrid::of(60, 0, 1.0, 94, 300, 900);
+        assert_eq!(narrower.columns(), 3);
+        assert_eq!(narrower.pixels(&PoolScroll { first: 4, offset: 12, rest: 0.0 }), 137 + 12);
+        assert_eq!(narrower.pixels(&PoolScroll { first: 50, offset: 148, rest: 0.0 }), narrower.most());
+        // `scrollToItem`: the item's line at the top, as far as the grid scrolls.
+        assert_eq!(grid.pixels(&grid.to_item(10)), 5 * 204);
+        assert_eq!(grid.pixels(&grid.to_item(59)), grid.most());
+    }
+
+    #[test]
+    fn a_deck_the_wheel_made_smaller_stands_down_the_room_it_leaves() {
+        assert_eq!(standing(0.0, 900, 600), 0);
+        assert_eq!(standing(0.5, 900, 601), 150);
+        assert_eq!(standing(0.25, 900, 600), 75);
+        // Taller than its room, it stands at the top.
+        assert_eq!(standing(0.5, 600, 900), 0);
+        assert_eq!(standing(0.25, 600, 900), 0);
     }
 
     #[test]

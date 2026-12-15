@@ -382,7 +382,8 @@ fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
 
 /// What a gesture script's last page does not yet draw within its bound, by script and bounds, left out of its page
 /// and of the regions held to their own bound: "New question", as in the groups shots ([`NOT_YET`]).
-const GESTURES_NOT_YET: &[(&str, [i32; 4])] = &[("groups-keys", [1560, 134, 1649, 154])];
+const GESTURES_NOT_YET: &[(&str, [i32; 4])] =
+    &[("groups-keys", [1560, 134, 1649, 154]), ("groups-gap", [1560, 134, 1649, 154])];
 
 /// The strips round a card a gesture script's last page draws outside their bound, by script and the strip's bounds:
 /// still in their page, which is within its bound, and left out of the regions held to their own. None now: the seven
@@ -391,7 +392,7 @@ const GESTURES_NOT_YET: &[(&str, [i32; 4])] = &[("groups-keys", [1560, 134, 1649
 const GESTURES_STRIPS: &[(&str, [i32; 4])] = &[];
 
 /// The most entries [`GESTURES_NOT_YET`] and [`GESTURES_STRIPS`] may hold together: lowered as they shrink.
-const GESTURES_MOST: usize = 1;
+const GESTURES_MOST: usize = 2;
 
 #[test]
 fn every_gesture_script_ends_within_the_bound() {

@@ -50,5 +50,30 @@
     "name": "cursor",
     "about": "The pointer left resting on a pool card: the card read in the side column, the triangle where the pointer is and the card's caption beside it.",
     "gestures": "move@0.0740,0.2722;rest@3000"
+  },
+  {
+    "name": "pool-wheel",
+    "about": "The wheel over the pool: across with Shift, which a list down the page ignores, then down three times and a card only reachable after scrolling right-clicked in, which makes the deck's cards and so the pool's narrower, three to a row on the same cards; up two notches and another right-clicked in.",
+    "gestures": "shift-wheel@0.1100,0.6000,5;wheel@0.1100,0.6000,5;wheel@0.1100,0.6000,5;wheel@0.1100,0.6000,4;right@0.0740,0.8500;wheel@0.1100,0.6000,-2;right@0.1100,0.7900;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "pool-end",
+    "about": "The wheel turned far past the pool's end, which stops with its padding under the last row, and the last card clicked where it stands there.",
+    "gestures": "wheel@0.1100,0.6000,200;left@0.1469,0.9000;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "pool-keys",
+    "about": "A pool card clicked, then the down arrow five times and the right arrow: the selection walks off the rows in view, which scroll to put its row at the top.",
+    "gestures": "left@0.0740,0.2722;key@down;key@down;key@down;key@down;key@down;key@right;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "deck-zoom",
+    "about": "The wheel over the deck: smaller by six notches and back one, a card clicked where the smaller deck stands, back up to the full size, and one notch smaller again with Shift, which sizes the deck while the groups are away.",
+    "gestures": "wheel@0.5000,0.4000,3;wheel@0.5000,0.4000,3;wheel@0.5000,0.4000,-1;left@0.3000,0.2500;wheel@0.5000,0.4000,-3;wheel@0.5000,0.4000,-1;wheel@0.5000,0.4000,-1;shift-wheel@0.5000,0.4000,1;leave@0.8850,0.6500;rest@5000"
+  },
+  {
+    "name": "groups-gap",
+    "about": "K brings the groups out, Shift and the wheel narrow the gap between them and widen it again, a card is clicked and let go with Esc, and the wheel makes the deck a notch smaller.",
+    "gestures": "key@k;shift-wheel@0.5000,0.4000,2;shift-wheel@0.5000,0.4000,-5;left@0.4300,0.2000;key@escape;wheel@0.5000,0.4000,1;leave@0.8850,0.6500;rest@7000"
   }
 ]

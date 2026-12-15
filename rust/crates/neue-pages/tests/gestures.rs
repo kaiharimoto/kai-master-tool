@@ -31,8 +31,12 @@ fn every_step_leaves_kotlin_s_deck() {
 type NotYet = (&'static str, &'static str, &'static str, [i32; 4], [i32; 4]);
 
 /// What a script's last page says that the Rust page says elsewhere: the list `tests/bounds.rs` keeps for the shots
-/// ("New question", a hair wider in Compose's Skia), for the same reason. May only shrink.
-const NOT_YET: &[NotYet] = &[("groups-keys", "Text", "New question", [1560, 134, 1649, 154], [1560, 134, 1648, 154])];
+/// ("New question", a hair wider in Compose's Skia), for the same reason, on every script that ends with the groups out.
+/// May only shrink.
+const NOT_YET: &[NotYet] = &[
+    ("groups-keys", "Text", "New question", [1560, 134, 1649, 154], [1560, 134, 1648, 154]),
+    ("groups-gap", "Text", "New question", [1560, 134, 1649, 154], [1560, 134, 1648, 154]),
+];
 
 /// Every way `ours` is not `theirs`, less what is listed for `name`.
 fn differences(name: &str, theirs: &BTreeSet<common::Read>, ours: &[common::Read]) -> Vec<String> {
@@ -99,6 +103,20 @@ fn a_gesture_read_as_another_or_a_drop_a_card_off_is_noticed() {
     assert!(differs(&changed("deck-reorder", |s| s.replace(">0.3833,0.7509", ">0.3445,0.7509"))));
     // Redo read as undo.
     assert!(differs(&changed("undo-redo", |s| s.replace("ctrl+shift+z", "ctrl+z"))));
+    // The wheel turned the other way over the pool: it stays at the top, and another card is right-clicked in.
+    assert!(differs(&changed("pool-wheel", |s| s.replace("0.6000,5", "0.6000,-5"))));
+    // Shift dropped over the pool: a list down the page scrolls a turn it should have taken as across.
+    assert!(differs(&changed("pool-wheel", |s| s.replace("shift-wheel@", "wheel@"))));
+    // The wheel turned the other way over the deck: larger, where it is already as large as it goes.
+    assert!(differs(&changed("deck-zoom", |s| s.replacen("0.4000,3", "0.4000,-3", 1))));
+    // Shift dropped with the groups out: the deck sized and the gap left as it was.
+    assert!(differs(&changed("groups-gap", |s| s.replace("shift-wheel@", "wheel@"))));
+    // A notch read as X11's three lines rather than the studio's one: the pool scrolls three times as far.
+    let script = scripts().into_iter().find(|s| s.name == "pool-wheel").expect("the script");
+    let mut driver = Driver::new(&script);
+    driver.wheel.1 = 3.0;
+    let (_, ours) = play(driver, &script);
+    assert!(kotlin_log("pool-wheel").iter().zip(&ours).any(|((_, kotlin), (_, rust))| kotlin != rust));
 }
 
 #[test]

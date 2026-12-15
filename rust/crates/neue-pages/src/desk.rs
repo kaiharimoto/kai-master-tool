@@ -11,17 +11,21 @@
 //!   through the builder's edits ([`crate::edits`]); a drag is [`Carry`].
 //! - **What a key does** is the ported shortcut table's ([`desk_shortcuts::resolve`]) in the builder's context, then the
 //!   window's `run(action)` for the actions the builder answers; a key nothing binds types into a focused search.
+//! - **What the wheel does** is the pool's lazy grid's and `DeckBody`'s: over the pool it scrolls the results as Compose's
+//!   desktop scrolls a list ([`Wheel`]), over the deck it sizes the deck a notch at a time (`DeckZoom.wheel`), and with
+//!   Shift and the groups out it sets the gap between them (`DeckColumn.kt`'s `onPointer(Scroll)`).
 
 use neue_core::input::back_chain::{self, BackFlags, Unwind};
 use neue_core::input::desk_mouse::{self, MouseAction, MouseGesture, MouseTarget};
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
+use neue_core::layout::deck_zoom;
 use neue_core::layout::grid_step::{self, StepDirection};
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Placed;
 
-use crate::builder::{Arrangement, BuilderState, Frame, Selection, TARGET};
+use crate::builder::{Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL};
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
 
@@ -50,9 +54,57 @@ pub enum Input<'a> {
     Key(&'a str, bool, bool, bool),
     /// Words typed, for a field that has the keys.
     Typed(&'a str),
+    /// The wheel turned, where the pointer is.
+    Wheel(Wheel),
     /// Time passed, for a press held still.
     Tick,
 }
+
+/// Whose scroll configuration turns a wheel's notches into pixels of a list (Compose's desktop `ScrollConfig`,
+/// `DesktopScrollable.desktop.kt` in foundation-desktop 1.11.1, chosen by `DesktopPlatform.Current`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WheelSystem {
+    /// `LinuxGnomeConfig`: a notch is the square root of the list's height.
+    Linux,
+    /// `WindowsWinUIConfig`: a notch is a twentieth of the list's height.
+    Windows,
+    /// `MacOSCocoaConfig`: a notch is 10 dp.
+    Mac,
+}
+
+/// A turn of the wheel as a window hands it to Compose (`ComposeSceneMediator.onMouseWheelEvent`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Wheel {
+    /// Notches turned, positive down the page (AWT's `preciseWheelRotation`).
+    pub notches: f32,
+    /// Shift held: the turn goes across the page, which a list that scrolls down takes as nothing.
+    pub shift: bool,
+    /// Whose scroll configuration.
+    pub system: WheelSystem,
+    /// Lines a notch (AWT's `MouseWheelEvent.getScrollAmount`): 3 from X11, the system's setting on Windows, and 1 for an
+    /// event with no AWT event behind it, as the studio's are (`DesktopScrollable_desktopKt.getScrollAmount`).
+    pub lines: f32,
+}
+
+impl Wheel {
+    /// The pixels down a list `height` pixels tall at `density` the turn scrolls it, negative up: the scroll config's
+    /// step for the system, times the lines a notch (`calculateMouseWheelScroll`).
+    pub fn pixels(&self, height: i32, density: f32) -> f32 {
+        let step = match self.system {
+            WheelSystem::Linux => f64::from(height as f32).sqrt() as f32,
+            WheelSystem::Windows => height as f32 / 20.0,
+            WheelSystem::Mac => 10.0 * density,
+        };
+        self.notches * step * self.lines
+    }
+}
+
+/// `NeuePreferences.MIN_GAP` and `MAX_GAP`: the groups' gap is held between them when it is set (`sanitised`).
+const GAP_LEAST: f32 = 0.4;
+const GAP_MOST: f32 = 3.0;
+
+/// How much of the groups' gap a notch of Shift and the wheel takes off (`DeckColumn.kt`: `groupGap - step * 0.15f`).
+const GAP_NOTCH: f32 = 0.15;
 
 /// The page as it is drawn, for a dispatch to find what the pointer is over.
 pub struct View<'a> {
@@ -207,7 +259,8 @@ impl Desk {
             Input::Key(key, ctrl, shift, alt) => {
                 self.key(state, view, KeyChord { key, ctrl, shift: shift && key != "equals", alt })
             }
-            Input::Typed(words) => typed(state, words),
+            Input::Typed(words) => typed(state, view, words),
+            Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => self.tick(state, time),
         };
         if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
@@ -220,6 +273,11 @@ impl Desk {
     /// After the page is laid out again: the card under a pointer that did not move, as Compose's synthetic move
     /// tells the cards after a layout.
     pub fn settle(&mut self, state: &mut BuilderState, view: &View<'_>) -> bool {
+        // The pool's scroll as the grid's measure leaves it: on the first line laid out now, its rows' width as they are.
+        if let Some(grid) = pool_grid(state, view) {
+            let pixels = grid.pixels(&state.pool_scroll);
+            state.pool_scroll = grid.position(pixels, state.pool_scroll.rest);
+        }
         if self.press.as_ref().is_some_and(|p| p.waiting) || state.carry.is_some() {
             return false;
         }
@@ -364,6 +422,39 @@ impl Desk {
         Outcome { redraw: true, handled: true, ..Outcome::default() }
     }
 
+    /// The wheel where the pointer is: the pool's grid scrolls, the deck is sized, or with Shift and the groups out the
+    /// gap between them is set.
+    fn wheel(&mut self, state: &mut BuilderState, view: &View<'_>, wheel: Wheel) -> Outcome {
+        let Some((x, y)) = self.pointer else { return Outcome::default() };
+        let Some(over) = view.page.hit(WHEEL, x, y) else { return Outcome::default() };
+        if over == POOL_WHEEL {
+            // A list down the page takes the turn's part down the page: across, with Shift, there is none.
+            let Some(grid) = pool_grid(state, view).filter(|_| !wheel.shift) else { return Outcome::default() };
+            let pixels = wheel.pixels(grid.viewport, view.frame.density);
+            // `isLowScrollingDelta`: less than half a pixel does nothing.
+            if pixels.is_nan() || pixels.abs() < 0.5 {
+                return Outcome::default();
+            }
+            let before = grid.pixels(&state.pool_scroll);
+            state.pool_scroll = grid.scrolled(&state.pool_scroll, pixels);
+            let moved = grid.pixels(&state.pool_scroll) != before;
+            return Outcome { redraw: moved, handled: true, ..Outcome::default() };
+        }
+        // The deck: never while a card is carried (`drag.held != null`).
+        if over != DECK_WHEEL || state.carry.is_some() || wheel.notches == 0.0 {
+            return Outcome::default();
+        }
+        let step = wheel.notches;
+        if wheel.shift && state.groups_on {
+            let gap = state.prefs.group_gap - step * GAP_NOTCH;
+            state.prefs.group_gap = if gap.is_finite() { gap.clamp(GAP_LEAST, GAP_MOST) } else { 1.0 };
+        } else {
+            let from = state.prefs.deck_zoom;
+            state.prefs.deck_zoom = deck_zoom::wheel(from, step);
+        }
+        Outcome { redraw: true, handled: true, ..Outcome::default() }
+    }
+
     fn tick(&mut self, state: &mut BuilderState, time: i64) -> Outcome {
         match &self.press {
             Some(p) if p.waiting && time - p.time >= desk_mouse::HOLD_MS => self.hold(state, time),
@@ -394,7 +485,7 @@ impl Desk {
             if state.search_focused && chord.key == "backspace" && !chord.ctrl && !chord.alt {
                 let mut query = state.query.clone();
                 query.pop();
-                return set_query(state, query);
+                return set_query(state, view, query);
             }
             return Outcome::default();
         };
@@ -606,23 +697,56 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
         }
         Some(Selection::InPool(_, row)) => {
             let results: Vec<CardId> = state.results().0.iter().map(|c| c.id).collect();
-            let columns = pool_columns(view).max(1);
+            let columns = pool_columns(state, view).max(1);
             if let Some(next) = grid_step::step(row as i32, results.len() as i32, columns, direction) {
                 let next = next as usize;
                 state.selection = Some(Selection::InPool(results[next], next));
                 state.pool_cursor = next;
+                reveal(state, view, next);
             }
         }
         None => {
             let count = state.results().0.len();
+            let before = state.pool_cursor;
             match direction {
                 StepDirection::Up => state.pool_cursor = state.pool_cursor.saturating_sub(1),
                 StepDirection::Down => state.pool_cursor = (state.pool_cursor + 1).min(count.saturating_sub(1)),
                 StepDirection::Left | StepDirection::Right => {}
             }
+            if state.pool_cursor != before {
+                reveal(state, view, state.pool_cursor);
+            }
         }
     }
     state.hovered = None;
+}
+
+/// The pool's grid as it is drawn now, for the wheel and the scroll: from the box the wheel scrolls and the deck's card.
+fn pool_grid(state: &BuilderState, view: &View<'_>) -> Option<PoolGrid> {
+    let (_, r) = view.page.targets(POOL_WHEEL).into_iter().find(|(name, _)| name == POOL_WHEEL)?;
+    let (width, height) = ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
+    let frame = view.frame;
+    let count = state.results().0.len();
+    Some(PoolGrid::of(count, state.prefs.pool_columns, frame.density, frame.pool_card(), width, height))
+}
+
+/// The pool's results laid out on the page as drawn: the first and the last (`visibleItemsInfo`).
+fn shown_results(view: &View<'_>) -> Option<(usize, usize)> {
+    let prefix = format!("{TARGET}pool:");
+    let shown: Vec<usize> =
+        view.page.targets(&prefix).iter().filter_map(|(name, _)| name.strip_prefix(&prefix)?.parse().ok()).collect();
+    Some((*shown.iter().min()?, *shown.iter().max()?))
+}
+
+/// A result the keys moved to off the lines laid out, scrolled to the grid's top (`PoolPane.kt`'s two `scrollToItem`
+/// effects, for the selected row and the keyboard's cursor).
+fn reveal(state: &mut BuilderState, view: &View<'_>, item: usize) {
+    let Some((first, last)) = shown_results(view) else { return };
+    if (item < first || item > last)
+        && let Some(grid) = pool_grid(state, view)
+    {
+        state.pool_scroll = grid.to_item(item);
+    }
 }
 
 /// `columnsOf`: a decklist's row, ten for the Main Deck and fifteen for the others.
@@ -630,25 +754,46 @@ fn columns_of(section: DeckSection) -> i32 {
     if section == DeckSection::Main { 10 } else { 15 }
 }
 
-/// How many cards a row of the pool holds as drawn (`NeueState.poolColumns`).
-fn pool_columns(view: &View<'_>) -> i32 {
-    let cells = view.page.targets(&format!("{TARGET}pool:"));
-    let Some((_, first)) = cells.first() else { return 0 };
-    cells.iter().filter(|(_, r)| (r[1] - first[1]).abs() < 0.5).count() as i32
+/// How many cards a row of the pool holds as laid out (`NeueState.poolColumns`, the widest column of the visible items
+/// and one): read off the grid, since a raised card is drawn off its row.
+fn pool_columns(state: &BuilderState, view: &View<'_>) -> i32 {
+    let count = state.results().0.len();
+    pool_grid(state, view).map_or(0, |grid| grid.columns().min(count) as i32)
 }
 
 /// Words typed into the search, when it has the keys (`PoolSearchLine`'s `onQuery`).
-fn typed(state: &mut BuilderState, words: &str) -> Outcome {
+fn typed(state: &mut BuilderState, view: &View<'_>, words: &str) -> Outcome {
     if !state.search_focused || words.chars().any(char::is_control) {
         return Outcome::default();
     }
     let mut query = state.query.clone();
     query.push_str(words);
-    set_query(state, query)
+    set_query(state, view, query)
 }
 
-fn set_query(state: &mut BuilderState, query: String) -> Outcome {
+/// A new search: the keyboard's cursor back on the first result, and the results at their top unless the first is
+/// already laid out (`LaunchedEffect(cursor, state.results)`'s `scrollToItem`).
+fn set_query(state: &mut BuilderState, view: &View<'_>, query: String) -> Outcome {
     state.query = query;
     state.pool_cursor = 0;
+    if shown_results(view).is_some_and(|(first, _)| first > 0) {
+        state.pool_scroll = crate::builder::PoolScroll::default();
+    }
     Outcome { redraw: true, handled: true, ..Outcome::default() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Wheel, WheelSystem};
+
+    #[test]
+    fn a_notch_is_what_compose_s_desktop_scrolls_a_list_by() {
+        let wheel = |system, notches, lines| Wheel { notches, shift: false, system, lines };
+        // Linux: the square root of the list's height, a line a notch for the studio's events, three for X11's.
+        assert!((wheel(WheelSystem::Linux, 1.0, 1.0).pixels(900, 1.0) - 30.0).abs() < 1e-6);
+        assert!((wheel(WheelSystem::Linux, -2.0, 3.0).pixels(900, 1.0) + 180.0).abs() < 1e-6);
+        // Windows: a twentieth of it; the Mac: 10 dp.
+        assert!((wheel(WheelSystem::Windows, 1.0, 3.0).pixels(900, 1.0) - 135.0).abs() < 1e-6);
+        assert!((wheel(WheelSystem::Mac, 1.0, 1.0).pixels(900, 2.0) - 20.0).abs() < 1e-6);
+    }
 }
