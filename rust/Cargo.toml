@@ -1,8 +1,8 @@
 # The Rust rewrite of Neue Master Tool (docs/perf/RUST-PLAN.md). Stage R0: the workspace, the parity lane and the wall
 # round the Kotlin app's data. The Kotlin tree under app/ is the reference and the shipping app.
 #
-# The UI trials live in trials/, outside this workspace, each with its own lockfile: no crate here may depend on a UI
-# toolkit until one is chosen (docs/rust/R0.md), and `cargo xtask deps` holds that.
+# The UI trials live in trials/, outside this workspace, each with its own lockfile. The toolkit chosen is Skia direct
+# (docs/rust/R0.md); only the crates that draw may depend on it, and `cargo xtask deps` holds that.
 
 [workspace]
 resolver = "3"
@@ -19,6 +19,7 @@ repository = "https://github.com/kaiharimoto/kai-master-tool"
 
 [workspace.dependencies]
 neue-core = { path = "crates/neue-core" }
+neue-kit = { path = "crates/neue-kit" }
 neue-lanes = { path = "crates/neue-lanes" }
 neue-parity = { path = "crates/neue-parity" }
 neue-profile = { path = "crates/neue-profile" }
@@ -36,6 +37,8 @@ sha2 = "0.11"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 tempfile = "3"
+# The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
+skia-safe = { version = "=0.93.1", features = ["textlayout"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

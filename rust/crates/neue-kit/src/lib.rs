@@ -1,0 +1,13 @@
+//! Neue UI's kit drawn with Skia (`docs/rust/R3.md`): the looks' tokens, the type, and in time every component, as
+//! the Kotlin kit in `app/table` draws them. The Kotlin app is the reference: what its studio draws is what this draws,
+//! held by `cargo xtask specimen`, and the law Neue UI keeps (`docs/neue-ui/NEUE-UI.md` §13) is held by this crate's
+//! tests before any screen is drawn.
+//!
+//! - [`tokens`]: the looks' colours, the type roles, the grid and the motion, read from `fixtures/ui/tokens.json`,
+//!   which Kotlin writes from its own theme.
+//! - [`fonts`]: Instrument Sans, the one family, carried inside the program and nothing else.
+//! - [`text`]: words laid out and drawn as Compose draws them, with Compose's own raster settings.
+
+pub mod fonts;
+pub mod text;
+pub mod tokens;

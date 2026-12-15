@@ -234,7 +234,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Licences, no network, no toolkit yet, names of its own
+      - name: Licences, no network, the toolkit only where it draws, names of its own
         run: cargo xtask deps
 
       # RUST-PLAN.md's baseline, on this system: the physics prototype replays Kotlin's trace, the counts are held,
@@ -246,6 +246,29 @@ jobs:
       # made wrong on purpose is answered as expected. The pictures themselves are drawn on Linux (the specimen job).
       - name: The specimen's reference and its controls
         run: cargo xtask specimen --controls
+
+      # The kit draws R0's specimen with its own fonts and text (docs/rust/R3.md). On Linux, whose text the reference
+      # is, it must draw the trial's committed pictures byte for byte, which also shows this runner's FreeType is the
+      # one the bound was measured on, and be within the bound.
+      - name: The kit's specimen, held to the reference
+        if: matrix.name == 'linux'
+        run: |
+          cargo xtask specimen --brief "$RUNNER_TEMP/brief"
+          cargo run --quiet --locked --release --package neue-kit --example specimen -- --brief "$RUNNER_TEMP/brief" --out "$RUNNER_TEMP/kit"
+          (cd ../fixtures/ui/bound/compose-settings && sha256sum *.png) > "$RUNNER_TEMP/trial.sha"
+          (cd "$RUNNER_TEMP/kit" && sha256sum *.png) > "$RUNNER_TEMP/kit.sha"
+          diff "$RUNNER_TEMP/trial.sha" "$RUNNER_TEMP/kit.sha"
+          cargo xtask specimen --candidate "$RUNNER_TEMP/kit" --require bounded
+
+      # Windows and the Mac: Compose draws their text with normal hinting and the system's own font engine, so the
+      # reference (Linux's) is not theirs. The kit draws there too, and how near it comes is reported, not yet held.
+      - name: The kit's specimen on this system, reported
+        if: matrix.name != 'linux'
+        continue-on-error: true
+        run: |
+          cargo xtask specimen --brief "$RUNNER_TEMP/brief"
+          cargo run --quiet --locked --release --package neue-kit --example specimen -- --brief "$RUNNER_TEMP/brief" --out "$RUNNER_TEMP/kit"
+          cargo xtask specimen --candidate "$RUNNER_TEMP/kit" --require bounded
 
   exchange:
     name: Kotlin reads what Rust wrote

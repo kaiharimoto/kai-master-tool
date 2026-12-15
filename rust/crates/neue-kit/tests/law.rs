@@ -1,0 +1,165 @@
+//! Neue UI's law (`docs/neue-ui/NEUE-UI.md` §13), held on the kit's own sources before it draws any chrome, as
+//! `NeueUiLawTest` holds the Kotlin kit: no boxes or lines, no fills but the grounds, one family, two weights, three
+//! sizes, no colour but the tokens, no radius, shadow, blur or gradient, no capitals for emphasis, no spring, no raw
+//! thread; and every look's ink and quiet readable over its paper. A file that draws content, not chrome, is named
+//! here with the laws its drawing needs, and a named allowance it no longer needs fails.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use neue_kit::tokens::{Look, tokens};
+use skia_safe::Color;
+
+/// What a law refuses, and the words that break it.
+struct Law {
+    name: &'static str,
+    refuses: &'static [&'static str],
+}
+
+const LAWS: &[Law] = &[
+    Law {
+        name: "no boxes or lines",
+        refuses: &[
+            "draw_rect(",
+            "draw_irect(",
+            "draw_line(",
+            "draw_path(",
+            "draw_rrect(",
+            "draw_drrect(",
+            "draw_round_rect(",
+            "draw_circle(",
+            "draw_arc(",
+            "draw_oval(",
+            "draw_points(",
+        ],
+    },
+    Law { name: "no fills but the grounds", refuses: &["draw_paint(", ".clear("] },
+    Law { name: "no radius", refuses: &["RRect", "round_rect", "corner_path_effect"] },
+    Law { name: "no shadow or blur", refuses: &["image_filters", "MaskFilter", "drop_shadow", "blur("] },
+    Law { name: "no gradient", refuses: &["gradient", "Shader::"] },
+    Law { name: "no colour but the tokens", refuses: &["Color::", "Color4f", "from_argb", "from_rgb"] },
+    Law { name: "one family", refuses: &["set_font_families(", "include_bytes!(", "FontMgr::"] },
+    Law { name: "two weights", refuses: &["Weight::"] },
+    Law { name: "three sizes", refuses: &["set_font_size("] },
+    Law { name: "no capitals for emphasis", refuses: &["to_uppercase", "to_ascii_uppercase"] },
+    Law { name: "no spring", refuses: &["spring"] },
+    Law { name: "no raw thread", refuses: &["thread::spawn", "Builder::new().spawn"] },
+];
+
+/// The files that may break a law, each with the laws its drawing needs and why: the tokens are where colour is
+/// read, the fonts where the family is carried, the text where the role's family, weight and size are set.
+const NAMED: &[(&str, &[&str])] = &[
+    ("src/tokens.rs", &["no colour but the tokens"]),
+    ("src/fonts.rs", &["one family"]),
+    ("src/text.rs", &["one family", "two weights", "three sizes"]),
+];
+
+fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).expect("a source folder") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            sources(&path, out);
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+}
+
+/// A file's shipped code: everything before its tests, with comments taken out, so a law's word in a sentence about
+/// it does not count.
+fn shipped(text: &str) -> String {
+    let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+    code.lines().map(|line| line.split("//").next().unwrap_or_default()).collect::<Vec<_>>().join("\n")
+}
+
+#[test]
+fn the_kit_keeps_neue_ui_s_law() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("src"), &mut files);
+    files.sort();
+    assert!(files.len() >= 4, "the kit's sources were not found: {files:?}");
+    let mut broken = Vec::new();
+    let mut used: Vec<(&str, &str)> = Vec::new();
+    for file in &files {
+        let relative = file.strip_prefix(&root).expect("inside the crate").to_string_lossy().replace('\\', "/");
+        let code = shipped(&fs::read_to_string(file).expect("a source"));
+        let allowed = NAMED.iter().find(|(name, _)| *name == relative).map_or(&[][..], |(_, laws)| *laws);
+        for law in LAWS {
+            let found: Vec<&str> = law.refuses.iter().copied().filter(|word| code.contains(word)).collect();
+            if found.is_empty() {
+                continue;
+            }
+            if allowed.contains(&law.name) {
+                used.push((NAMED.iter().find(|(n, _)| *n == relative).expect("named").0, law.name));
+            } else {
+                broken.push(format!("{relative}: {} ({})", law.name, found.join(", ")));
+            }
+        }
+    }
+    assert!(broken.is_empty(), "Neue UI's law is broken:\n  {}", broken.join("\n  "));
+    // An allowance no longer needed is taken out, so the list says only what is true.
+    for (file, laws) in NAMED {
+        for law in *laws {
+            assert!(
+                used.contains(&(file, law)),
+                "{file} is allowed to break \"{law}\" and no longer does: take it out"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_law_is_noticed_where_it_is_broken() {
+    let wrong = "fn f(canvas: &Canvas) { canvas.draw_rect(r, &p); let c = Color::from_argb(1, 2, 3, 4); }";
+    let code = shipped(wrong);
+    let broken: Vec<&str> =
+        LAWS.iter().filter(|law| law.refuses.iter().any(|word| code.contains(word))).map(|law| law.name).collect();
+    assert_eq!(broken, ["no boxes or lines", "no colour but the tokens"]);
+    assert!(!shipped("// draw_rect( in a comment").contains("draw_rect("));
+    assert!(!shipped("fn f() {}\n#[cfg(test)]\nmod tests { fn t() { draw_rect(); } }").contains("draw_rect("));
+}
+
+#[test]
+fn the_type_is_one_family_two_weights_three_sizes() {
+    let roles = &tokens().types;
+    for role in [&roles.label, &roles.text, &roles.text_medium, &roles.title] {
+        assert!(role.weight == 400 || role.weight == 500, "{role:?}");
+        assert!([12.0, 14.0, 20.0].iter().any(|size| (role.size - size).abs() < f32::EPSILON), "{role:?}");
+        assert!(role.font.starts_with("guide_instrumentsans_"), "{role:?}");
+    }
+}
+
+/// A colour's relative luminance, as WCAG 2 has it.
+fn luminance(colour: Color) -> f64 {
+    let linear = |channel: u8| {
+        let c = f64::from(channel) / 255.0;
+        if c <= 0.039_28 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * linear(colour.r()) + 0.7152 * linear(colour.g()) + 0.0722 * linear(colour.b())
+}
+
+/// `top` laid over `ground` with its alpha, as the page shows it.
+fn over(top: Color, ground: Color) -> Color {
+    let a = f64::from(top.a()) / 255.0;
+    let mix = |t: u8, g: u8| (f64::from(t) * a + f64::from(g) * (1.0 - a)).round() as u8;
+    Color::from_rgb(mix(top.r(), ground.r()), mix(top.g(), ground.g()), mix(top.b(), ground.b()))
+}
+
+fn contrast(a: Color, b: Color) -> f64 {
+    let (x, y) = (luminance(a), luminance(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+#[test]
+fn every_look_s_words_are_readable_over_its_paper() {
+    for look in Look::ALL {
+        for high in [false, true] {
+            let c = tokens().colors(look, high);
+            let ink = contrast(over(c.ink, c.paper), c.paper);
+            let quiet = contrast(over(c.quiet, c.paper), c.paper);
+            assert!(ink >= 7.0, "{}: ink {ink:.2} : 1", look.key(high));
+            assert!(quiet >= 4.5, "{}: quiet {quiet:.2} : 1", look.key(high));
+        }
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "neue-kit"
+description = "Neue UI's kit drawn with Skia: the looks' tokens, the type, and the components, as the Kotlin kit draws them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+# The toolkit (docs/rust/R0.md): Skia at exactly this version, the one whose prebuilt archive exists for these
+# features, with SkParagraph (`textlayout`) for the text Compose draws with.
+skia-safe = { workspace = true }
+
+[dev-dependencies]
+sha2 = { workspace = true }
+
+[lints]
+workspace = true

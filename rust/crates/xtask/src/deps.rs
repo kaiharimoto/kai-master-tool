@@ -8,9 +8,10 @@
 //! - **No network before its stage.** The preview must not be able to write to a person's cloud before it reads
 //!   all of their data (`docs/perf/RUST-PLAN.md` §1). Until the stage that builds sync, no package that speaks a
 //!   network protocol may be in the graph at all ([`NETWORK`]): what is not linked cannot be called.
-//! - **No UI toolkit before one is chosen.** Which toolkit draws the rewrite is kai's decision, made on the trials'
-//!   evidence (`docs/rust/R0.md`, `rust/trials/`). Until it is made no toolkit, and none of the windowing, drawing
-//!   and text packages one is built on, may be in the graph ([`TOOLKITS`]): the trials live outside the workspace.
+//! - **One toolkit, and only where it draws.** The toolkit chosen is Skia direct (skia-safe, winit, AccessKit;
+//!   `docs/rust/R0.md`). Its packages ([`CHOSEN`]) may be in the graph only under the crates that draw ([`DRAWING`]),
+//!   so the parity lanes, the wrong ports, the store and the core build without it; every other toolkit, and the
+//!   windowing, drawing and text packages one is built on, is refused anywhere ([`TOOLKITS`]).
 //! - **Names of its own.** Kotlin's updater, its keeper and its scripts find the shipping app by its program's name
 //!   and end it by that name. Nothing this workspace builds may carry one of the Kotlin app's names
 //!   (`neue_profile::production_name`), so nothing the preview installs can be taken for it.
@@ -76,9 +77,15 @@ const NETWORK: [&str; 34] = [
     "yup-oauth2",
 ];
 
-/// UI toolkits, and the windowing, drawing and text packages they are built on. None may be in the graph before kai
-/// has chosen one: a toolkit that is not named here still brings one of the packages under it that is.
-const TOOLKITS: [&str; 38] = [
+/// The chosen toolkit's packages (`docs/rust/R0.md`, `docs/rust/R3.md`): allowed only under [`DRAWING`].
+const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
+
+/// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
+const DRAWING: [&str; 2] = ["neue-app", "neue-kit"];
+
+/// UI toolkits other than the chosen one, and the windowing, drawing and text packages they are built on: refused
+/// anywhere, so a second toolkit cannot come in under the first. A toolkit not named here still brings one of these.
+const TOOLKITS: [&str; 35] = [
     "cosmic-text",
     "dioxus",
     "druid",
@@ -101,8 +108,6 @@ const TOOLKITS: [&str; 38] = [
     "masonry",
     "parley",
     "relm4",
-    "skia-bindings",
-    "skia-safe",
     "skrifa",
     "slint",
     "slint-build",
@@ -114,7 +119,6 @@ const TOOLKITS: [&str; 38] = [
     "vello_common",
     "vello_cpu",
     "wgpu",
-    "winit",
     "wry",
     "xilem",
 ];
@@ -124,7 +128,7 @@ fn refused(name: &str) -> Option<&'static str> {
     if NETWORK.contains(&name) {
         Some("a network package, before the stage that builds sync")
     } else if TOOLKITS.contains(&name) {
-        Some("a UI toolkit or a part of one, before one is chosen")
+        Some("a UI toolkit or a part of one, other than the one chosen")
     } else {
         None
     }
@@ -196,6 +200,48 @@ struct Graph {
     built: usize,
 }
 
+/// Each workspace crate that is not one that draws, and reaches a package of the chosen toolkit through its
+/// dependencies of any kind: a line for each, naming the package.
+fn toolkit_outside_drawing(metadata: &Value, packages: &[Value], members: &[&str]) -> Result<Vec<String>, String> {
+    let name_of: BTreeMap<&str, &str> =
+        packages.iter().filter_map(|package| Some((package["id"].as_str()?, package["name"].as_str()?))).collect();
+    if !name_of.values().any(|name| CHOSEN.contains(name)) {
+        return Ok(Vec::new());
+    }
+    let nodes = metadata["resolve"]["nodes"].as_array().ok_or("cargo metadata has no resolved graph to read")?;
+    let edges: BTreeMap<&str, Vec<&str>> = nodes
+        .iter()
+        .filter_map(|node| {
+            let id = node["id"].as_str()?;
+            let to = node["dependencies"].as_array()?.iter().filter_map(Value::as_str).collect();
+            Some((id, to))
+        })
+        .collect();
+    let mut wrong = Vec::new();
+    for member in members {
+        let name = name_of.get(member).copied().unwrap_or("(no name)");
+        if DRAWING.contains(&name) {
+            continue;
+        }
+        let mut seen: Vec<&str> = vec![member];
+        let mut next = 0;
+        while next < seen.len() {
+            for to in edges.get(seen[next]).map(Vec::as_slice).unwrap_or_default() {
+                if !seen.contains(to) {
+                    seen.push(to);
+                }
+            }
+            next += 1;
+        }
+        let reached: Vec<&str> =
+            seen.iter().filter_map(|id| name_of.get(id).copied()).filter(|n| CHOSEN.contains(n)).collect();
+        for package in reached {
+            wrong.push(format!("{name}: reaches {package}, the toolkit, which only the crates that draw may"));
+        }
+    }
+    Ok(wrong)
+}
+
 /// Reads `cargo metadata`'s answer by the four rules. Everything wrong is listed, not the first thing.
 fn judge(metadata: &Value) -> Result<Graph, String> {
     let packages = metadata["packages"].as_array().ok_or("cargo metadata names no packages")?;
@@ -251,6 +297,7 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
     if built == 0 {
         return Err("cargo metadata names nothing this workspace builds".to_string());
     }
+    wrong.extend(toolkit_outside_drawing(metadata, packages, &members)?);
     if wrong.is_empty() {
         Ok(Graph { packages: packages.len(), by_licence, built })
     } else {
@@ -277,7 +324,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {count:>4}  {licence}");
     }
     println!(
-        "every licence is allowed, no network package and no UI toolkit is in the graph, and none of {} names built here is the Kotlin app's",
+        "every licence is allowed, no network package is in the graph, the toolkit only under the crates that draw and no other, and none of {} names built here is the Kotlin app's",
         graph.built
     );
     Ok(())
@@ -366,10 +413,43 @@ mod tests {
     }
 
     #[test]
+    fn the_toolkit_is_only_under_the_crates_that_draw() {
+        let skia = serde_json::json!({ "id": "registry:skia-safe", "name": "skia-safe", "version": "0.93.1",
+            "license": "MIT", "targets": [] });
+        let kit = serde_json::json!({ "id": "kit", "name": "neue-kit", "version": "0.0.0", "license": "MIT",
+            "targets": [{ "name": "neue_kit" }] });
+        let with = |core_uses_skia: bool| {
+            let mut whole = graph(&[skia.clone(), kit.clone()]);
+            whole["workspace_members"] = serde_json::json!(["core", "kit"]);
+            let core_deps = if core_uses_skia { vec!["serde", "registry:skia-safe"] } else { vec!["serde"] };
+            whole["resolve"] = serde_json::json!({ "nodes": [
+                { "id": "core", "dependencies": core_deps },
+                { "id": "kit", "dependencies": ["core", "registry:skia-safe"] },
+                { "id": "serde", "dependencies": [] },
+                { "id": "registry:skia-safe", "dependencies": [] },
+            ] });
+            whole
+        };
+        judge(&with(false)).expect("the kit may use it, and the core reaches the kit's only by being used");
+        let why = judge(&with(true)).expect_err("the core may not");
+        assert!(
+            why.contains("neue-core: reaches skia-safe, the toolkit, which only the crates that draw may"),
+            "{why}"
+        );
+        let mut unread = with(false);
+        unread.as_object_mut().unwrap().remove("resolve");
+        assert!(judge(&unread).unwrap_err().contains("no resolved graph"));
+    }
+
+    #[test]
     fn the_lists_are_sorted_and_single() {
         assert!(NETWORK.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a duplicate or a typo shows in review");
         assert!(TOOLKITS.windows(2).all(|pair| pair[0] < pair[1]), "sorted, so a duplicate or a typo shows in review");
         assert!(NETWORK.iter().all(|name| !TOOLKITS.contains(name)), "a package is refused for one reason");
+        assert!(
+            CHOSEN.iter().all(|name| !TOOLKITS.contains(name) && !NETWORK.contains(name)),
+            "the chosen is not refused"
+        );
     }
 
     /// `cargo metadata`'s answer for a graph, as far as the rules read it.
@@ -398,7 +478,10 @@ mod tests {
         // Each is a dependency, not a member: the rules read the whole graph.
         let wrong = [
             (dependency("tokio", "MIT"), "tokio 1.0.0: a network package, before the stage that builds sync"),
-            (dependency("winit", "Apache-2.0"), "winit 1.0.0: a UI toolkit or a part of one, before one is chosen"),
+            (
+                dependency("vello", "Apache-2.0"),
+                "vello 1.0.0: a UI toolkit or a part of one, other than the one chosen",
+            ),
             (
                 dependency("slint", "GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0"),
                 "slint 1.0.0: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 is not met by the allowed licences",
