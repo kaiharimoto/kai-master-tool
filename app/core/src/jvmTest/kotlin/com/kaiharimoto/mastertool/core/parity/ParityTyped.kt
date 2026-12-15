@@ -61,6 +61,10 @@ sealed class ParityShape {
     data class Square(val side: Int, val on: Boolean = false) : ParityShape()
 }
 
+/** A default computed from the property before it, as `NeuePreferences.phoneOverview`'s is. */
+@Serializable
+data class ParityComputed(val size: String = "STANDARD", val overview: Boolean = size == "STANDARD")
+
 @Serializable
 data class ParityDrawing(val shapes: List<ParityShape> = emptyList(), val main: ParityShape? = null, val title: String = "")
 
@@ -164,6 +168,10 @@ internal object ParityTyped {
         ParityDrawing(main = ParityShape.Square(1)),
     )
 
+    private val computedTexts = listOf("{}", """{"size":"SMALL"}""", """{"size":"SMALL","overview":true}""", """{"overview":false}""", """{"overview":true,"size":"SMALL"}""")
+
+    private val computedValues = listOf(ParityComputed(), ParityComputed("SMALL"), ParityComputed("SMALL", true), ParityComputed(overview = false))
+
     fun lane(): ParityLane = ParityLane(
         "kotlinx-typed",
         "kotlinx.serialization.json.Json { ignoreUnknownKeys, encodeDefaults, explicitNulls, isLenient, coerceInputValues, prettyPrint, " +
@@ -193,6 +201,22 @@ internal object ParityTyped {
                 add(ParityCase(
                     "write sample ${i + 1}", buildJsonObject { put("op", "writeSample"); put("which", i) },
                     buildJsonObject { configs.forEach { (name, json) -> put(name, written { json.encodeToString(ParitySample.serializer(), value) }) } },
+                ))
+            }
+            computedTexts.forEachIndexed { i, text ->
+                add(ParityCase(
+                    "read computed ${i + 1}", buildJsonObject { put("op", "readComputed"); put("text", text) },
+                    buildJsonObject {
+                        configs.forEach { (name, json) ->
+                            put(name, outcome { report.encodeToString(ParityComputed.serializer(), json.decodeFromString(ParityComputed.serializer(), text)) })
+                        }
+                    },
+                ))
+            }
+            computedValues.forEachIndexed { i, value ->
+                add(ParityCase(
+                    "write computed ${i + 1}", buildJsonObject { put("op", "writeComputed"); put("which", i) },
+                    buildJsonObject { configs.forEach { (name, json) -> put(name, written { json.encodeToString(ParityComputed.serializer(), value) }) } },
                 ))
             }
             shapes.forEachIndexed { i, value ->

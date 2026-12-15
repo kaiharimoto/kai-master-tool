@@ -501,7 +501,9 @@ macro_rules! kotlinx_enum {
 /// }
 /// ```
 ///
-/// A property with no default is required; a nullable one with none is required while `explicitNulls` is on.
+/// A property with no default is required; a nullable one with none is required while `explicitNulls` is on. A
+/// default may name the properties declared before it, as a Kotlin default may (`phone_card_size.as_str() ==
+/// "STANDARD"`).
 #[macro_export]
 macro_rules! kotlinx_class {
     (
@@ -541,21 +543,23 @@ macro_rules! kotlinx_class {
                         _ => $crate::kotlinx::unknown(key, config)?,
                     }
                 }
-                Ok(Self {
-                    $(
-                        $field: match $field {
-                            Some(value) => value,
-                            None => $crate::kotlinx_class!(@missing $key, $ty, config $(, $default)?)?,
-                        },
-                    )*
-                })
+                // Settled in their order, as Kotlin evaluates defaults: a default may read the properties before it.
+                $(
+                    let $field: $ty = match $field {
+                        Some(value) => value,
+                        None => $crate::kotlinx_class!(@missing $key, $ty, config $(, $default)?)?,
+                    };
+                )*
+                Ok(Self { $( $field ),* })
             }
 
             fn write(&self, config: &$crate::kotlinx::Config) -> Result<$crate::json::Element, $crate::kotlinx::Failure> {
                 let mut object = $crate::json::Object::default();
+                // Every property by its name, so a default that reads another property is computed as Kotlin does.
+                let Self { $( $field ),* } = self;
                 $(
                     {
-                        let value = &self.$field;
+                        let value = $field;
                         let left_out = !config.encode_defaults
                             && !$crate::kotlinx_class!(@always $($always)?)
                             && $crate::kotlinx_class!(@is_default value, $ty $(, $default)?);

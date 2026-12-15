@@ -132,6 +132,15 @@ impl Typed for Shape {
 }
 
 kotlinx_class! {
+    /// `ParityComputed`: a default computed from the property before it.
+    #[derive(Debug, Clone)]
+    pub struct Computed {
+        "size" => pub size: String = "STANDARD".to_string(),
+        "overview" => pub overview: bool = size.as_str() == "STANDARD",
+    }
+}
+
+kotlinx_class! {
     /// `ParityDrawing`.
     #[derive(Debug, Clone)]
     pub struct Drawing {
@@ -227,6 +236,16 @@ fn drawings() -> Vec<Drawing> {
     ]
 }
 
+fn computed() -> Vec<Computed> {
+    let size = |s: &str| s.to_string();
+    vec![
+        Computed { size: size("STANDARD"), overview: true },
+        Computed { size: size("SMALL"), overview: false },
+        Computed { size: size("SMALL"), overview: true },
+        Computed { size: size("STANDARD"), overview: false },
+    ]
+}
+
 /// `kotlinx-typed`: documents read and values written under each setting.
 pub fn kotlinx_typed(input: &Value) -> Value {
     let op = input.get("op").and_then(Value::as_str).expect("an op");
@@ -239,6 +258,8 @@ pub fn kotlinx_typed(input: &Value) -> Value {
             "readDrawing" => outcome(kotlinx::decode::<Drawing>(text(), &config)),
             "writeSample" => written(&samples()[which()], &config),
             "writeDrawing" => written(&drawings()[which()], &config),
+            "readComputed" => outcome(kotlinx::decode::<Computed>(text(), &config)),
+            "writeComputed" => written(&computed()[which()], &config),
             other => panic!("no op {other:?}"),
         };
         out.insert(name.to_string(), answer);

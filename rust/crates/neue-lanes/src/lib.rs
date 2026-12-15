@@ -57,7 +57,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-numbers", at_least: 659, answer: runners::kotlin_numbers },
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
-    LaneRunner { name: "kotlinx-typed", at_least: 138, answer: typed::kotlinx_typed },
+    LaneRunner { name: "kotlinx-typed", at_least: 147, answer: typed::kotlinx_typed },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "text-matching", at_least: 111, answer: runners::text_matching },
