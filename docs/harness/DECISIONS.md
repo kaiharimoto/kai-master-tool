@@ -320,3 +320,11 @@ decisions are at the top of each section, each with its date (UTC).
   that may use the HTTP client (ureq on rustls, the system's own roots), and the dependency gate keeps it there; its two
   hosts are a list in code, checked before anything is sent. Mozilla's bundled roots were left out (a data licence, and
   a machine's own roots are the ones a person trusts); ring was tried first and dropped, since rustls now deprecates it.
+- **The builder is judged on a made-up scene, with the foil off and pictures in coarse blocks** (R3, 2026-12-15). Real
+  cards would make the reference move with YGOPRODeck's pool every day and put card art in a public repository, so the
+  studio draws sixty made-up cards and a deck of them from `fixtures/ui/builder/` (`--scene=`), and two runs give the
+  same bytes. With the foil off a face is only a resampled picture, so its pictures are blocks of 16 pixels: fine lines
+  would measure how Coil and Skia resample rather than where and how a card is drawn. The scene turns the foil off by
+  itself, not through a `--foil` flag, because `tools/configs/kai.json` waits on the studio reading one and its budgets
+  were set against shots with the foil on (IMPROVEMENTS 88).
+
