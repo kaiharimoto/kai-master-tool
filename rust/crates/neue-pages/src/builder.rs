@@ -10,6 +10,7 @@ use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator::{self, IssueSeverity};
+use neue_core::json::Object;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
 use neue_core::layout::deck_labels;
@@ -164,6 +165,8 @@ pub struct BuilderState {
     pub dirty: bool,
     /// The deck's id in the library, once it has been saved.
     pub deck_id: Option<String>,
+    /// The deck's `.ydkx` payload as it was read, every key the builder does not own kept as it came.
+    pub extended: Option<Object>,
     /// What undo and redo take back and put back (`DeckBuilderState`'s two stacks).
     pub history: History,
     /// The card picked out, which the side column reads while no other is pointed at.
@@ -196,6 +199,7 @@ impl BuilderState {
             today: today.to_string(),
             dirty: false,
             deck_id: None,
+            extended: None,
             history: History::default(),
             selection: None,
             hovered: None,

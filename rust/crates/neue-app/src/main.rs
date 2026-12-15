@@ -1,33 +1,52 @@
 //! Neue (Rust preview) (`docs/rust/R3.md`): the app's window, showing the builder page at the window's size and scale,
 //! from the preview's own pool and deck, or from a made-up scene with `--scene <folder>`. Everything that can be tested
-//! without a screen lives in the kit and the pages, so this file only opens the window, draws frames into it and
-//! passes its events on.
+//! without a screen lives in the kit and the pages, so this file only opens the window, passes its pointer and keys to
+//! the builder's hands ([`neue_pages::desk`], the same dispatch the tests play scripts through), draws a frame when
+//! something changed, and saves the deck as Kotlin's Auto save does.
 
 mod builder;
+mod keys;
 mod pool;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, measure};
+use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::builder::{BuilderState, page};
+use neue_pages::builder::{BuilderState, Frame, page};
+use neue_pages::desk::{Button, Desk, Input, Outcome, View};
 use neue_pages::faces::Faces;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+use winit::event::{ElementState, MouseButton, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
 
+/// Auto save (kai, 1.0.18): a changed deck is saved this long after the last change.
+const AUTO_SAVE: Duration = Duration::from_millis(1_500);
+
+/// How often a held press is looked at, for a hold.
+const HOLD_TICK: Duration = Duration::from_millis(50);
+
 /// The window and what draws into it, once the system has given one.
 struct Shown {
     window: Rc<Window>,
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+}
+
+/// The page as last laid out, for drawing and for finding what the pointer is over.
+struct Laid {
+    placed: Placed,
+    frame: Frame,
+    kit: Kit,
+    size: (u32, u32),
 }
 
 struct App {
@@ -40,27 +59,60 @@ struct App {
     /// The builder's state and its cards' pictures.
     state: BuilderState,
     faces: Faces,
+    /// Where the deck is saved: the preview's own library; none for a scene.
+    store: Option<builder::Store>,
+    /// The builder's hands.
+    desk: Desk,
+    /// The page as last laid out; none once something changed.
+    laid: Option<Laid>,
+    /// When a changed deck is next saved.
+    save_at: Option<Instant>,
+    /// The modifiers held now.
+    modifiers: ModifiersState,
+    /// When the app started: the hands' clock.
+    started: Instant,
+    /// Whether every input is said on the terminal.
+    trace: bool,
 }
 
 impl App {
-    /// One frame: the page laid out at the window's size in pixels and its scale, drawn on the CPU, then handed over.
-    fn draw(&mut self) {
-        let Some(shown) = &mut self.shown else { return };
+    /// The page laid out at the window's size in pixels and its scale, unless it is laid out already.
+    fn lay_out(&mut self) -> Option<&Laid> {
+        let shown = self.shown.as_ref()?;
         let size = shown.window.inner_size();
-        let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
-        if shown.surface.resize(width, height).is_err() {
+        if size.width == 0 || size.height == 0 {
+            return None;
+        }
+        if self.laid.as_ref().is_some_and(|laid| laid.size != (size.width, size.height)) {
+            self.laid = None;
+        }
+        if self.laid.is_none() {
+            let density = shown.window.scale_factor() as f32;
+            let kit = Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), density);
+            let (width, height) = (size.width as i32, size.height as i32);
+            let placed =
+                measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
+            let frame = Frame::of(&self.state, width, height, density);
+            self.laid = Some(Laid { placed, frame, kit, size: (size.width, size.height) });
+        }
+        self.laid.as_ref()
+    }
+
+    /// One frame: the page as laid out, drawn on the CPU, then handed over.
+    fn draw(&mut self) {
+        if self.lay_out().is_none() {
             return;
         }
-        let density = shown.window.scale_factor() as f32;
-        let kit = Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), density);
-        let (width, height) = (size.width as i32, size.height as i32);
-        let mut placed =
-            measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
-        let info =
-            ImageInfo::new((size.width as i32, size.height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
+        let (Some(shown), Some(laid)) = (&mut self.shown, &mut self.laid) else { return };
+        let (width, height) = laid.size;
+        let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else { return };
+        if shown.surface.resize(w, h).is_err() {
+            return;
+        }
+        let info = ImageInfo::new((width as i32, height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
         let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
-        neue_kit::grounds::page(canvas.canvas(), kit.colors.paper);
-        placed.paint(canvas.canvas());
+        neue_kit::grounds::page(canvas.canvas(), laid.kit.colors.paper);
+        laid.placed.paint(canvas.canvas());
         let Ok(mut buffer) = shown.surface.buffer_mut() else { return };
         if let Some(pixels) = canvas.peek_pixels()
             && let Some(bytes) = pixels.bytes()
@@ -71,6 +123,66 @@ impl App {
             }
         }
         let _ = buffer.present();
+    }
+
+    /// One input to the builder's hands, against the page as it is drawn; then the page laid out again and drawn if it
+    /// changed, and the deck's save put off until the edits stop.
+    fn dispatch(&mut self, input: Input<'_>) -> Outcome {
+        let time = i64::try_from(self.started.elapsed().as_millis()).unwrap_or(i64::MAX);
+        if self.lay_out().is_none() {
+            return Outcome::default();
+        }
+        let Some(laid) = &self.laid else { return Outcome::default() };
+        let outcome =
+            self.desk.dispatch(&mut self.state, &View { page: &laid.placed, frame: &laid.frame }, input, time);
+        // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal.
+        if self.trace && !matches!(input, Input::Moved(..) | Input::Tick) {
+            eprintln!("{TITLE}: {input:?} -> {outcome:?}");
+        }
+        if outcome.redraw {
+            self.laid = None;
+            // The card under a pointer that did not move, once the page is laid out again.
+            if self.lay_out().is_some()
+                && let Some(laid) = &self.laid
+                && self.desk.settle(&mut self.state, &View { page: &laid.placed, frame: &laid.frame })
+            {
+                self.laid = None;
+            }
+            if let Some(shown) = &self.shown {
+                shown.window.request_redraw();
+            }
+        }
+        if outcome.edited && self.store.is_some() && self.state.prefs.auto_save {
+            self.save_at = Some(Instant::now() + AUTO_SAVE);
+        }
+        if outcome.save {
+            self.save();
+        }
+        outcome
+    }
+
+    /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that
+    /// was never saved, or starting afresh would put an empty one in the library.
+    fn save(&mut self) {
+        self.save_at = None;
+        let Some(store) = &self.store else { return };
+        if !self.state.dirty || (self.state.deck_id.is_none() && self.state.deck.total_cards() == 0) {
+            return;
+        }
+        match store.save(&mut self.state) {
+            Ok(()) => {
+                self.laid = None;
+                if let Some(shown) = &self.shown {
+                    shown.window.request_redraw();
+                }
+            }
+            Err(why) => eprintln!("{TITLE}: the deck was not saved: {why}"),
+        }
+    }
+
+    /// The pointer's place now, for a button that went down or up.
+    fn pointer(&self) -> Option<(f32, f32)> {
+        self.desk.pointer()
     }
 }
 
@@ -100,14 +212,70 @@ impl ApplicationHandler<pool::PoolEvent> for App {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                // What Auto save still owes is written before the window goes.
+                self.save();
+                event_loop.exit();
+            }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                self.laid = None;
                 if let Some(shown) = &self.shown {
                     shown.window.request_redraw();
                 }
             }
             WindowEvent::RedrawRequested => self.draw(),
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.dispatch(Input::Moved(position.x as f32, position.y as f32));
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.dispatch(Input::Left);
+            }
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    MouseButton::Left => Button::Primary,
+                    MouseButton::Right => Button::Secondary,
+                    _ => return,
+                };
+                let Some((x, y)) = self.pointer() else { return };
+                let shift = self.modifiers.shift_key();
+                self.dispatch(match state {
+                    ElementState::Pressed => Input::Pressed(x, y, button, shift),
+                    ElementState::Released => Input::Released(x, y, button),
+                });
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } if event.state == ElementState::Pressed => {
+                if self.trace {
+                    eprintln!("{TITLE}: key {:?} text {:?}", event.physical_key, event.text);
+                }
+                let m = self.modifiers;
+                // Control and Command are folded together, as the shortcut table is written.
+                let ctrl = m.control_key() || m.super_key();
+                let handled = keys::name(event.physical_key)
+                    .is_some_and(|name| self.dispatch(Input::Key(name, ctrl, m.shift_key(), m.alt_key())).handled);
+                if !handled
+                    && !ctrl
+                    && let Some(text) = &event.text
+                {
+                    self.dispatch(Input::Typed(text));
+                }
+            }
             _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.desk.pressing() {
+            self.dispatch(Input::Tick);
+        }
+        if self.save_at.is_some_and(|at| Instant::now() >= at) {
+            self.save();
+        }
+        // Asleep until something happens, but for a press held for a hold or a save that is owed.
+        let tick = self.desk.pressing().then(|| Instant::now() + HOLD_TICK);
+        match tick.into_iter().chain(self.save_at).min() {
+            Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
+            None => event_loop.set_control_flow(ControlFlow::Wait),
         }
     }
 
@@ -122,6 +290,7 @@ impl ApplicationHandler<pool::PoolEvent> for App {
         {
             eprintln!("{TITLE}: the card pool: {why}");
         }
+        self.laid = None;
         if let Some(shown) = &self.shown {
             shown.window.set_title(&self.title());
             shown.window.request_redraw();
@@ -152,7 +321,7 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let (state, faces) = match builder::load(&source) {
+    let (state, faces, store) = match builder::load(&source) {
         Ok(loaded) => loaded,
         Err(why) => {
             eprintln!("{TITLE}: the builder could not be read: {why}");
@@ -168,7 +337,21 @@ fn main() -> std::process::ExitCode {
     if matches!(source, builder::Source::Own) {
         start_pool(proxy);
     }
-    let mut app = App { fonts, shown: None, pool: String::new(), source, state, faces };
+    let mut app = App {
+        fonts,
+        shown: None,
+        pool: String::new(),
+        source,
+        state,
+        faces,
+        store,
+        desk: Desk::new(),
+        laid: None,
+        save_at: None,
+        modifiers: ModifiersState::empty(),
+        started: Instant::now(),
+        trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
+    };
     match event_loop.run_app(&mut app) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(why) => {

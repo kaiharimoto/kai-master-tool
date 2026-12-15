@@ -26,5 +26,10 @@ skia-safe = { workspace = true }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
 
+[dev-dependencies]
+# The deck's save is tried in a scratch data folder of the preview's own, behind the same wall.
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

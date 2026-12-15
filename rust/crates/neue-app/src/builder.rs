@@ -1,13 +1,17 @@
 //! What the window's builder is drawn from: a made-up scene the studio also draws (`--scene <folder>`, the folder
 //! `fixtures/ui/builder/` holds), or else the preview's own card pool and the deck it saved last, from its own folder
-//! (`docs/rust/R3.md`, "The card pool"). The preview fetches no card pictures yet, so its own pool's faces are their
-//! faint ground alone.
+//! (`docs/rust/R3.md`, "The card pool"), where its edits are saved as Kotlin's Auto save saves them. A scene is never
+//! written. The preview fetches no card pictures yet, so its own pool's faces are their faint ground alone.
 
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
+
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
@@ -22,14 +26,66 @@ pub enum Source {
     Own,
 }
 
-/// The builder from `source`, or why a scene could not be read. The preview's own folder that cannot be used leaves an
-/// empty builder, and says why.
-pub fn load(source: &Source) -> Result<(BuilderState, Faces), String> {
+/// The preview's own library, where the builder's deck is saved.
+pub struct Store {
+    connection: neue_store::Database,
+}
+
+/// `DeckBuilderState`'s first name, a deck saved with no name of its own.
+const UNTITLED: &str = "Untitled Deck";
+
+impl Store {
+    /// The deck saved whole (`DeckBuilderState.save`): under its id, or a new one on its first save, its name or
+    /// Untitled Deck, its groups written into its payload beside every key the builder does not own, and its notes kept.
+    pub fn save(&self, state: &mut BuilderState) -> Result<(), String> {
+        let id = state.deck_id.clone().unwrap_or_else(new_id);
+        let name = if kotlin::is_blank(&state.name) { UNTITLED } else { state.name.as_str() };
+        let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
+        let notes = neue_store::decks::by_id(&self.connection, &id).map_err(|why| why.to_string())?;
+        let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
+        neue_store::decks::save(&self.connection, &id, name, &state.deck, extended.as_ref(), &notes, now())
+            .map_err(|why| format!("{why:?}"))?;
+        state.deck_id = Some(id);
+        state.extended = extended;
+        state.dirty = false;
+        Ok(())
+    }
+}
+
+/// `UUID.randomUUID()`'s shape, from the system's own randomness (`RandomState`'s keys) and the clock.
+fn new_id() -> String {
+    let mut bits = [0u8; 16];
+    for (i, half) in bits.chunks_mut(8).enumerate() {
+        let mut hasher = RandomState::new().build_hasher();
+        hasher.write_i64(now());
+        hasher.write_usize(i);
+        half.copy_from_slice(&hasher.finish().to_le_bytes());
+    }
+    bits[6] = (bits[6] & 0x0f) | 0x40;
+    bits[8] = (bits[8] & 0x3f) | 0x80;
+    let hex: String = bits.iter().fold(String::new(), |mut out, b| {
+        out.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
+        out.push(char::from_digit(u32::from(b & 0x0f), 16).unwrap_or('0'));
+        out
+    });
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
+/// Now, in epoch milliseconds.
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The builder from `source`, and where its edits are saved (the preview's own library; a scene is never written), or
+/// why a scene could not be read. The preview's own folder that cannot be used leaves an empty builder that is not
+/// saved, and says why.
+pub fn load(source: &Source) -> Result<(BuilderState, Faces, Option<Store>), String> {
     match source {
-        Source::Scene(folder) => from_scene(Path::new(folder)),
+        Source::Scene(folder) => from_scene(Path::new(folder)).map(|(state, faces)| (state, faces, None)),
         Source::Own => Ok(from_own().unwrap_or_else(|why| {
             eprintln!("Neue (Rust preview): the builder starts empty: {why}");
-            (BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), &today()), Faces::new())
+            let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
+            (state, Faces::new(), None)
         })),
     }
 }
@@ -43,25 +99,26 @@ fn from_scene(folder: &Path) -> Result<(BuilderState, Faces), String> {
 }
 
 /// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
-fn from_own() -> Result<(BuilderState, Faces), String> {
+fn from_own() -> Result<(BuilderState, Faces, Option<Store>), String> {
     let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?;
     let connection = neue_store::open(&root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
     let classic = neue_store::prefs::classic_ui(&connection).map_err(|why| why.to_string())?.value;
-    let (deck, name, groups) = match decks.into_iter().next() {
-        Some(stored) => {
-            let groups = deck_groups_codec::read(stored.extended.as_ref());
-            (stored.entry.deck, stored.entry.name, groups)
-        }
-        None => (Deck::default(), String::new(), StoredGroups::default()),
+    let (deck, name, extended, id) = match decks.into_iter().next() {
+        Some(stored) => (stored.entry.deck, stored.entry.name, stored.extended, Some(stored.entry.id)),
+        None => (Deck::default(), UNTITLED.to_string(), None, None),
     };
+    let groups = deck_groups_codec::read(extended.as_ref());
     let mut state = BuilderState::new(cards, deck, &name, groups, &today());
+    state.groups_on = state.groups.lens == neue_core::deck::deck_lens::Lens::Roles;
+    state.deck_id = id;
+    state.extended = extended;
     state.prefs = Preferences::of(&stored, classic.search_effects);
     // The format played is the classic row's (`UiPreferences`), as the Kotlin app still reads it.
     state.format = classic.format;
-    Ok((state, Faces::new()))
+    Ok((state, Faces::new(), Some(Store { connection })))
 }
 
 /// Today by the system's clock, `yyyy-MM-dd`, in UTC: what the deck's legality is read on.
@@ -87,7 +144,7 @@ fn civil(days: i64) -> (i64, i64, i64) {
 
 /// The preview's own pool again, after the pool's thread has brought it up to date.
 pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
-    let (fresh, _) = from_own()?;
+    let (fresh, ..) = from_own()?;
     state.cards = fresh.cards;
     Ok(())
 }
@@ -102,5 +159,53 @@ mod tests {
         assert_eq!(civil(11_016), (2000, 2, 29));
         assert_eq!(civil(20_802), (2026, 12, 15));
         assert_eq!(civil(-1), (1969, 12, 31));
+    }
+}
+
+#[cfg(test)]
+mod id_tests {
+    use super::new_id;
+
+    #[test]
+    fn a_new_id_has_a_random_uuid_s_shape() {
+        let id = new_id();
+        let parts: Vec<&str> = id.split('-').collect();
+        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        assert!(parts[2].starts_with('4'), "{id}");
+        assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()), "{id}");
+        assert_ne!(new_id(), id);
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::{Store, UNTITLED};
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::card::CardId;
+    use neue_core::model::deck::Deck;
+    use neue_pages::builder::BuilderState;
+    use neue_profile::DataRoot;
+
+    #[test]
+    fn a_saved_deck_is_the_one_the_library_opens_next() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let store = Store { connection: neue_store::open(&root).expect("the database") };
+        let deck = Deck { main: vec![CardId(1), CardId(2)], extra: Vec::new(), side: Vec::new() };
+        let mut state = BuilderState::new(Vec::new(), deck, "", StoredGroups::default(), "2026-12-15");
+        state.dirty = true;
+        store.save(&mut state).expect("saved");
+        let id = state.deck_id.clone().expect("an id on its first save");
+        assert!(!state.dirty);
+        // Saved again under the same id, the edit in place of what was there.
+        state.deck.main.push(CardId(3));
+        store.save(&mut state).expect("saved again");
+        let library = neue_store::decks::all(&store.connection).expect("the library");
+        assert_eq!(library.len(), 1);
+        let saved = &library[0].entry;
+        assert_eq!((saved.id.as_str(), saved.name.as_str()), (id.as_str(), UNTITLED));
+        assert_eq!(saved.deck.main, [CardId(1), CardId(2), CardId(3)]);
+        // A plain deck gains no payload.
+        assert!(library[0].extended.is_none());
     }
 }

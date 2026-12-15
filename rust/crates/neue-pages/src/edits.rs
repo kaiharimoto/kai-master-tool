@@ -4,10 +4,11 @@
 //! them, so undo puts each back. A refused edit says why in the builder's words and changes nothing.
 
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
-use neue_core::deck::deck_groups_codec::StoredGroups;
+use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator;
+use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
 
@@ -16,13 +17,15 @@ use crate::builder::BuilderState;
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
 
-/// Who the deck is: its name and its id in the library (`DeckIdentity`; the `.ydkx` payload is kept by the groups).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Who the deck is (`DeckIdentity`): its name, its id in the library and its `.ydkx` payload.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Identity {
     /// The deck's name.
     pub name: String,
     /// Its id, once saved.
     pub id: Option<String>,
+    /// Its payload.
+    pub extended: Option<Object>,
 }
 
 /// One step of the history (`HistoryEntry`): the deck as it was, and who it was and its groups only when the step
@@ -59,8 +62,9 @@ impl History {
 }
 
 impl BuilderState {
-    /// The groups as the history keeps them: with the lens they are read through, Roles while they are out.
-    fn stored_groups(&self) -> StoredGroups {
+    /// The groups as the history keeps them and a save writes them: with the lens they are read through, Roles while
+    /// they are out (`currentStoredGroups`).
+    pub fn stored_groups(&self) -> StoredGroups {
         let mut groups = self.groups.clone();
         groups.lens = if self.groups_on {
             Lens::Roles
@@ -78,7 +82,7 @@ impl BuilderState {
     }
 
     fn identity(&self) -> Identity {
-        Identity { name: self.name.clone(), id: self.deck_id.clone() }
+        Identity { name: self.name.clone(), id: self.deck_id.clone(), extended: self.extended.clone() }
     }
 
     /// `pushUndo`: the deck as it was before an edit, with who it was and its groups when the edit changes them. A new
@@ -92,14 +96,17 @@ impl BuilderState {
         self.dirty = true;
     }
 
-    /// `adopt`: a deck read from a file put in place of this one, as one step that undo takes back whole.
-    pub fn adopt(&mut self, deck: Deck, name: &str, groups: StoredGroups) {
+    /// `adopt`: a deck read from a file, with its `.ydkx` payload and the groups in it, put in place of this one, as
+    /// one step that undo takes back whole.
+    pub fn adopt(&mut self, deck: Deck, name: &str, extended: Option<Object>) {
+        let groups = deck_groups_codec::read(extended.as_ref());
         let previous = std::mem::take(&mut self.deck);
         let (identity, stored) = (self.identity(), self.stored_groups());
         self.push_undo(previous, Some(identity), Some(stored));
         self.deck = deck;
         self.name = name.to_string();
         self.deck_id = None;
+        self.extended = extended;
         self.apply_groups(groups);
         self.toast = Some(format!("Imported {} cards.", self.deck.total_cards()));
     }
@@ -254,6 +261,7 @@ impl BuilderState {
         if let Some(identity) = entry.identity {
             self.name = identity.name;
             self.deck_id = identity.id;
+            self.extended = identity.extended;
         }
         if let Some(groups) = entry.groups {
             self.apply_groups(groups);
@@ -292,7 +300,7 @@ mod tests {
     fn an_import_undone_brings_back_who_the_deck_was() {
         let mut s = state();
         s.deck_id = Some("d-1".into());
-        s.adopt(Deck::default(), "other", StoredGroups::default());
+        s.adopt(Deck::default(), "other", None);
         assert_eq!((s.name.as_str(), s.deck_id.as_deref()), ("other", None));
         s.undo();
         assert_eq!((s.name.as_str(), s.deck_id.as_deref(), s.deck.main.len()), ("deck", Some("d-1"), 2));

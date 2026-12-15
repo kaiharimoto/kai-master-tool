@@ -2,7 +2,7 @@
 //! pool as YGOPRODeck answers `cardinfo.php`, each card read by R1's decoder, and the deck through R1's `.ydk` codec. The
 //! files are read by whoever calls; nothing here touches the disk.
 
-use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::Card;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::card_dto;
@@ -121,10 +121,9 @@ pub fn builder(
             faces.add(card.id.0, &bytes)?;
         }
     }
-    let groups = deck_groups_codec::read(document.extended.as_ref());
     // The builder opens on no deck, and the import is a step undo can take back.
     let mut state = BuilderState::new(cards, Deck::default(), UNTITLED, StoredGroups::default(), today);
-    state.adopt(document.deck, &name_of(file), groups);
+    state.adopt(document.deck, &name_of(file), document.extended);
     // Auto save has written it, and its note has gone, by the time the studio shoots.
     state.dirty = false;
     state.toast = None;

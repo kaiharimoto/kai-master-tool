@@ -879,6 +879,7 @@ dependencies = [
  "neue-store",
  "skia-safe",
  "softbuffer",
+ "tempfile",
  "winit",
 ]
 

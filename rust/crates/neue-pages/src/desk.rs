@@ -171,7 +171,10 @@ impl Desk {
                 self.pointer = None;
                 Outcome { redraw: state.hovered.take().is_some(), ..Outcome::default() }
             }
-            Input::Key(key, ctrl, shift, alt) => self.key(state, view, KeyChord { key, ctrl, shift, alt }),
+            // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
+            Input::Key(key, ctrl, shift, alt) => {
+                self.key(state, view, KeyChord { key, ctrl, shift: shift && key != "equals", alt })
+            }
             Input::Typed(words) => typed(state, words),
             Input::Tick => self.tick(state, time),
         };

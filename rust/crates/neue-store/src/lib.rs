@@ -73,6 +73,9 @@ impl From<rusqlite::Error> for OpenError {
     }
 }
 
+/// The database [`open`] gives, for a caller to keep between its reads and writes.
+pub type Database = Connection;
+
 /// Opens the preview's database in `root`, made or brought up to [`schema::VERSION`].
 ///
 /// # Errors
