@@ -8,7 +8,7 @@ Read [the staged handoff](docs/perf/RUST-PLAN.md) before starting the Rust work.
 The Kotlin tree remains the reference for compatibility and the shipping app.
 Use a separate profile and synthetic fixtures for early development.
 R0 is recorded in `docs/rust/R0.md`: the workspace in `rust/`, Kotlin's answers in `fixtures/`, and how a piece of
-Kotlin is ported (a lane, its runner and its wrong ports, in one commit).
+Kotlin is ported (a lane, its runner and its wrong ports, in one commit). R1 (the model and formats) is `docs/rust/R1.md`.
 
 ## Quick Start
 

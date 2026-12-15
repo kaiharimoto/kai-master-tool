@@ -226,3 +226,17 @@ decisions are at the top of each section, each with its date (UTC).
   foil, and puts the app where the Kotlin code already is: its own kit over a Skia canvas. The skia trial's layout matched
   Kotlin's exactly; its antialiasing did not, which is R3's to measure against the reference's own settings. Slint and the
   Linebender stack have neither a perspective transform nor a shader hook, so their trials were not resumed.
+- **The banlist cache's file waits for R2** (decided 2026-12-15). `BanlistDoc` and `RegionDoc` are stored documents,
+  read and written through kotlinx with `coerceInputValues` and `encodeDefaults`; R2 builds that typed reading once for
+  every stored shape (`NeuePreferences`, `AiPrefs`, `OldDataTest`), and the two codecs are ported there. R1 ports
+  everything else of the banlists: the parser, the lists and their history, the words, the refresh's arithmetic and
+  Yugipedia's addresses and answers. Both are caches the app can fetch again, so nothing kai keeps waits on it.
+- **Character rules come from Kotlin's own answers** (2026-12-15). The JVM's letter, case and mark tables (JDK 21,
+  Unicode 15.0) are written into the port by `cargo xtask tables` from the `kotlin-chars` lane, never taken from Rust's
+  newer Unicode. One rule is approximated: where a capital sigma ends a word, which the JDK finds with its word break
+  iterator. The port reads a word as letters, digits and marks joined by a few marks of punctuation, and agrees with the
+  JDK on every case the lane asks; it only orders the names in a banlist's changes today.
+- **A deck's QR code is held as "any build reads any build's code"** (2026-12-14). The JDK's and Android's zlib write
+  different bytes for one deck, so no port can match both byte for byte. The lane checks the split, the parts and the
+  shedding with a zlib that stores, and reads codes the JDK's zlib wrote; the port compresses with `miniz_oxide` at
+  level 9, and a test reads back what it wrote.
