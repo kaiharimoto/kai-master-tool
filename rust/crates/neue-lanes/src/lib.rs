@@ -21,6 +21,7 @@ use serde_json::Value;
 
 mod cursor;
 mod input;
+mod layout;
 pub mod mutants;
 mod pool;
 mod runners;
@@ -56,8 +57,10 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
+    LaneRunner { name: "deck-reorder", at_least: 37, answer: layout::deck_reorder },
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
@@ -68,6 +71,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "desk-words", at_least: 3, answer: cursor::desk_words },
     LaneRunner { name: "effect-kinds", at_least: 145, answer: search::effect_kinds },
     LaneRunner { name: "effect-matching", at_least: 85, answer: search::effect_matching },
+    LaneRunner { name: "grid", at_least: 112, answer: layout::grid },
+    LaneRunner { name: "group-bands", at_least: 71, answer: layout::group_bands },
+    LaneRunner { name: "group-pieces", at_least: 40, answer: layout::group_pieces },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
     LaneRunner { name: "keyboard-let-go", at_least: 28, answer: cursor::keyboard_let_go },
@@ -78,6 +84,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 147, answer: typed::kotlinx_typed },
+    LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },

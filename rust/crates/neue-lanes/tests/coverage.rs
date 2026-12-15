@@ -93,6 +93,32 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/desk_words.rs", "desk_words"),
     ("input/desk_menu_bar.rs", "desk_menu_bar"),
     ("input/desk_menu_bar.rs", "ActionEcho"),
+    ("layout/mod.rs", "Thrown"),
+    ("layout/deck_box.rs", "deck_box"),
+    ("layout/deck_fit.rs", "deck_fit"),
+    ("layout/deck_fit.rs", "SectionFitRequest"),
+    ("layout/deck_labels.rs", "deck_labels"),
+    ("layout/deck_list.rs", "deck_list"),
+    ("layout/deck_list.rs", "Kind"),
+    ("layout/deck_reorder.rs", "deck_reorder"),
+    ("layout/deck_reorder.rs", "Session"),
+    ("layout/deck_zoom.rs", "deck_zoom"),
+    ("layout/edge_reveal.rs", "edge_reveal"),
+    ("layout/edge_reveal.rs", "Revealed"),
+    ("layout/form_factor.rs", "form_factor"),
+    ("layout/form_factor.rs", "FormFactor"),
+    ("layout/form_factor.rs", "ScreenOrientation"),
+    ("layout/grid_drop_resolver.rs", "grid_drop_resolver"),
+    ("layout/grid_fit.rs", "grid_fit"),
+    ("layout/grid_region.rs", "grid_region"),
+    ("layout/grid_step.rs", "grid_step"),
+    ("layout/group_bands.rs", "group_bands"),
+    ("layout/group_bands.rs", "GroupArrangement"),
+    ("layout/group_bands.rs", "BandInput"),
+    ("layout/group_pieces.rs", "group_pieces"),
+    ("layout/group_rows.rs", "group_rows"),
+    ("layout/group_rows.rs", "RowInput"),
+    ("layout/pane_budget.rs", "pane_budget"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -319,6 +345,10 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("update/app_version.rs", "unknown", "parse answers it for a blank tag, and the lane asks blank tags"),
     ("ydk/base45.rs", "ALPHABET", "encode and decode read it as SYMBOLS, and a wrong port of it is listed"),
     ("input/cursor_target.rs", "of", "triangle_cursor::caption makes every caption of words alone through it"),
+    ("layout/grid_drop_resolver.rs", "center_x", "insertion_index finds the gap in a row by it"),
+    ("layout/grid_drop_resolver.rs", "center_y", "insertion_index and anchor find every row by it"),
+    ("layout/group_bands.rs", "shape", "layout weighs every block against the memory's shape for its group through it"),
+    ("layout/group_pieces.rs", "new", "of and empty make their layouts through it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character

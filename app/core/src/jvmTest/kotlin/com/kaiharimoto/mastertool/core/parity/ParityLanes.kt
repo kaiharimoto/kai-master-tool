@@ -89,7 +89,8 @@ internal object ParityLanes {
             ParityInput.lanes() +
             ParityPool.lanes() +
             ParitySearch.lanes() +
-            ParityCursor.lanes()
+            ParityCursor.lanes() +
+            ParityLayout.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
