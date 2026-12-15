@@ -333,4 +333,9 @@ decisions are at the top of each section, each with its date (UTC).
   controls and the dependency gate, and each worker has run its own lanes' wrong ports. Running all of them again on one
   machine beside two workers took about ten minutes a lane, three hours for a merge, while CI's eight shards run every
   wrong port at the pushed commit and nothing reaches `main` until they pass.
+- **The builder page carries its pictures' decode widths beside the state it is drawn from** (R3, 2026-12-15). In
+  Compose a card's box decodes its picture at the widest it has been drawn and never narrower, so what a page shows
+  depends on what it showed before. The page is a function of the builder's state and of `Faces`, which keeps that width
+  per box, as Compose keeps it per box; nothing else is remembered between frames. A test that compares with the studio
+  settles the plain page first, as the studio does.
 
