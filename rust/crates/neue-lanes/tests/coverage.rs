@@ -407,7 +407,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/battle.rs", "atk", "outcome reads an attacker's and a target's ATK through it"),
     ("duel/battle.rs", "def", "outcome reads a target's DEF through it"),
     ("duel/battle.rs", "outcome", "DuelBattle::pending and owed weigh the standing attack through it"),
-    ("duel/card_map.rs", "contains", "rules::apply asks whether a card is on the table through it"),
     ("duel/card_map.rs", "values", "place_of walks every card's materials through it"),
     ("duel/folds.rs", "EVERY", "sync and state_at keep a table every EVERY entries"),
     ("duel/fork.rs", "UNKNOWN", "DuelFork::table writes every card the seat could not see as it"),
