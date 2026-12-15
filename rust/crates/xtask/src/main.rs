@@ -1,7 +1,7 @@
 //! The Rust workspace's own commands, run as `cargo xtask <command>` from `rust/`.
 //!
 //! - `parity [--fresh <folder>]`: the port against Kotlin's answers, then the comparison against changed ones.
-//! - `trace-gate --trace <folder>`: the duel physics prototype against Kotlin's engine trace, with the counts held.
+//! - `trace-gate --trace <folder>`: the duel's physics in neue-core against Kotlin's engine trace, the counts held.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
 //! - `mutants [--lane <name>] [--shard <i>/<n>]`: every wrong port a lane lists, built and held to failing that lane;
