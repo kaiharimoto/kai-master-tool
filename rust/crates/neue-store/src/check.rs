@@ -358,6 +358,50 @@ fn backups_in(folder: &Path) -> Result<Vec<std::path::PathBuf>, CheckError> {
     Ok(found)
 }
 
+/// What a run of the check on `folder` says, a line at a time: `Ok` when it passed, `Err` when it did not run or did not
+/// pass. `cargo xtask copy-check` and the preview's own `--copy-check` both print these lines, so the two never say
+/// different things.
+///
+/// # Errors
+///
+/// The check did not run, something was lost, or reading moved a stored value no one has traced yet.
+pub fn verdict(folder: &Path) -> Result<Vec<String>, Vec<String>> {
+    let report = check_copy(folder).map_err(|e| {
+        vec![match e {
+            CheckError::KotlinsOwn => format!(
+                "copy-check: {} is the Kotlin app's own data folder, or inside or round it: copy it somewhere else and \
+                 check the copy",
+                folder.display()
+            ),
+            CheckError::Open(why) => format!("copy-check: the check did not run: {why}"),
+            other => format!("copy-check: the check did not run: {other:?}"),
+        }]
+    })?;
+    let mut said: Vec<String> = report.lines.iter().map(|line| format!("copy-check: {line}")).collect();
+    said.extend(report.unread.iter().map(|line| format!("copy-check: not read as data yet: {line}")));
+    if !report.lost.is_empty() {
+        said.push(format!("copy-check: lost\n  {}", report.lost.join("\n  ")));
+        return Err(said);
+    }
+    if !report.moved.is_empty() {
+        said.push(format!(
+            "copy-check: nothing lost, but reading moved {} stored values; the run passes only once each is traced to a \
+             sanitised() or coercion the stored-docs lane holds (docs/rust/R2.md):\n  {}",
+            report.moved.len(),
+            report.moved.join("\n  ")
+        ));
+        return Err(said);
+    }
+    said.push("copy-check: nothing lost of the database and the backups".to_string());
+    if !report.unread.is_empty() {
+        said.push(format!(
+            "copy-check: {} folders above are carried as files and not yet read as data, so this run says nothing of them",
+            report.unread.len()
+        ));
+    }
+    Ok(said)
+}
+
 /// The check, on the copy of a data folder at `folder`.
 ///
 /// # Errors

@@ -18,41 +18,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let [folder] = args else {
         return Err("usage: cargo xtask copy-check <a copy of a data folder>".to_string());
     };
-    let report = check::check_copy(Path::new(folder)).map_err(|e| match e {
-        check::CheckError::KotlinsOwn => format!(
-            "{folder} is the Kotlin app's own data folder, or inside or round it: copy it somewhere else and check the copy"
-        ),
-        check::CheckError::Open(why) => format!("the check did not run: {why}"),
-        other => format!("the check did not run: {other:?}"),
-    })?;
-    for line in &report.lines {
-        println!("copy-check: {line}");
-    }
-    for line in &report.unread {
-        println!("copy-check: not read as data yet: {line}");
-    }
-    if !report.lost.is_empty() {
-        return Err(format!("copy-check: lost\n  {}", report.lost.join("\n  ")));
-    }
-    if !report.moved.is_empty() {
-        return Err(format!(
-            "copy-check: nothing lost, but reading moved {} stored values; the run passes only once each is traced to a \
-             sanitised() or coercion the stored-docs lane holds (docs/rust/R2.md):\n  {}",
-            report.moved.len(),
-            report.moved.join("\n  ")
-        ));
-    }
-    if report.passed() {
-        println!("copy-check: nothing lost of the database and the backups");
-        if !report.unread.is_empty() {
-            println!(
-                "copy-check: {} folders above are carried as files and not yet read as data, so this run says nothing of them",
-                report.unread.len()
-            );
+    match check::verdict(Path::new(folder)) {
+        Ok(said) => {
+            for line in said {
+                println!("{line}");
+            }
+            Ok(())
         }
-        Ok(())
-    } else {
-        Err(format!("copy-check: lost\n  {}", report.lost.join("\n  ")))
+        Err(said) => Err(said.join("\n")),
     }
 }
 

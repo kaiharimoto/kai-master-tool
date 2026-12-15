@@ -14,3 +14,16 @@ the Kotlin app's (`app/neue/build.gradle.kts`).
 | Releases | `neue-rs-v*`, pre-release | `neue-v*` and `v*` |
 
 The upgrade id is permanent: a version installed under it is upgraded only by another under it.
+
+## The copy check
+
+The installed program checks a copy of a data folder (`docs/rust/R2.md`, `docs/rust/R3.md`): copy the Kotlin app's
+data folder somewhere else first, then run the program with `--copy-check` and the copy's path. It reads the copy and
+writes only scratch folders of its own; it refuses the Kotlin app's own folder.
+
+| | The program |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Programs\Neue Rust Preview\neue-preview.exe` |
+| macOS | `/Applications/Neue Rust Preview.app/Contents/MacOS/neue-preview` |
+| Linux | `/opt/neue-rs-preview/neue-preview` |
+

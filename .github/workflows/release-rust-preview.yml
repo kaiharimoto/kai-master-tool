@@ -86,6 +86,19 @@ jobs:
       - name: Build the preview
         run: cargo build --locked --release --package neue-app
 
+      # The program the installer carries runs §3's copy check (docs/rust/R2.md), so kai can check a copy of their data
+      # from the installed preview: here on a copy of made-up decks and the backup the Kotlin app made.
+      - name: The built preview runs the copy check
+        run: |
+          cargo xtask exchange --write "$RUNNER_TEMP/exchange"
+          copy="$RUNNER_TEMP/copy"
+          mkdir -p "$copy/backups"
+          cp "$RUNNER_TEMP/exchange/rust-wrote.db" "$copy/kai_master_tool.db"
+          cp ../fixtures/backups/*.nmtbackup "$copy/backups/"
+          exe=target/release/neue-preview
+          if [ "${{ matrix.name }}" = windows ]; then exe="$exe.exe"; fi
+          "$exe" --copy-check "$copy"
+
       - name: Package (.deb)
         if: matrix.name == 'linux'
         run: |

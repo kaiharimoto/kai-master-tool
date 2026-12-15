@@ -328,6 +328,14 @@ impl App {
 }
 
 fn main() -> std::process::ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
+    // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
+    if let [flag, folder] = args.as_slice()
+        && flag == "--copy-check"
+    {
+        return copy_check(folder);
+    }
     let fonts = match Fonts::new() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -335,11 +343,11 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let source = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+    let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
         _ => {
-            eprintln!("usage: neue-preview [--scene <folder>]");
+            eprintln!("usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder>]");
             return std::process::ExitCode::FAILURE;
         }
     };
@@ -378,6 +386,24 @@ fn main() -> std::process::ExitCode {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("{TITLE}: {why}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+/// The copy check on `folder`, its lines printed, passing or not.
+fn copy_check(folder: &str) -> std::process::ExitCode {
+    match neue_store::check::verdict(std::path::Path::new(folder)) {
+        Ok(said) => {
+            for line in said {
+                println!("{line}");
+            }
+            std::process::ExitCode::SUCCESS
+        }
+        Err(said) => {
+            for line in said {
+                eprintln!("{line}");
+            }
             std::process::ExitCode::FAILURE
         }
     }

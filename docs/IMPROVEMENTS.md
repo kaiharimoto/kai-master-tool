@@ -764,6 +764,20 @@ word on why, never deleted.
   (`CardIdentity`), each with a test; move the lanes' fixtures and the Rust port in the same commit.
 - **Size** S each. **Release** Both tracks.
 
+### 92. A selected deck card can point at two cards, found porting the builder's hands to Rust
+
+- **Seen** on 2026-12-15, playing the builder's gestures through the studio for the Rust port, which copies this on
+  purpose (`fixtures/ui/builder/gestures/`):
+  - `Selection.InDeck` keeps both the card and its index (`NeueState.kt:96`). The deck raises the card at the index
+    (`DeckColumn.kt:1316`) while the side column reads the card (`NeueState.kt:554`), so after a drag reorder moves
+    the selected card they can show two different cards.
+  - Dropping a deck card on the pool takes it out (`NeueDrag.kt:244`) and leaves the selection as it was, so it can
+    point past the end or at the card that slid into its place. A right-click removal clears it only when the selected
+    index is at or after the removed one (`CardActions.kt:118-119`).
+- **Change**. Move or clear the selection with the card on every edit, in one place, with a test for each path; move
+  the gesture fixtures and the Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
