@@ -13,7 +13,11 @@ name = "neue-preview"
 path = "src/main.rs"
 
 [dependencies]
+neue-core = { workspace = true }
 neue-kit = { workspace = true }
+neue-net = { workspace = true }
+neue-profile = { workspace = true }
+neue-store = { workspace = true }
 skia-safe = { workspace = true }
 # The window (docs/rust/R0.md): winit for the window and its input, softbuffer to put the kit's frames on it.
 # On Linux, X11 only: the Kotlin app's window is X11 too (AWT), and runs under XWayland on a Wayland desktop. Without

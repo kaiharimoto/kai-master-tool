@@ -2,6 +2,8 @@
 //! and scale; the builder takes its place as R3 goes on. Everything that can be tested without a screen lives in the
 //! kit, so this file only opens the window, draws frames into it and passes its events on.
 
+mod pool;
+
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
@@ -13,7 +15,7 @@ use neue_kit::tokens::{Look, tokens};
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, EventLoop};
+use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
 /// The window's title: the preview's own name, never the Kotlin app's.
@@ -28,6 +30,8 @@ struct Shown {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
+    /// The pool's last words, said in the title until the builder has a place for them.
+    pool: String,
 }
 
 impl App {
@@ -60,12 +64,12 @@ impl App {
     }
 }
 
-impl ApplicationHandler for App {
+impl ApplicationHandler<pool::PoolEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_some() {
             return;
         }
-        let attributes = Window::default_attributes().with_title(TITLE);
+        let attributes = Window::default_attributes().with_title(self.title());
         let Ok(window) = event_loop.create_window(attributes) else {
             event_loop.exit();
             return;
@@ -94,6 +98,21 @@ impl ApplicationHandler for App {
             _ => {}
         }
     }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: pool::PoolEvent) {
+        let (pool::PoolEvent::Step(words) | pool::PoolEvent::Done(words)) = event;
+        self.pool = words;
+        if let Some(shown) = &self.shown {
+            shown.window.set_title(&self.title());
+        }
+    }
+}
+
+impl App {
+    /// The window's title, with the pool's words beside the name while there are any.
+    fn title(&self) -> String {
+        if self.pool.is_empty() { TITLE.to_string() } else { format!("{TITLE} \u{b7} {}", self.pool) }
+    }
 }
 
 fn main() -> std::process::ExitCode {
@@ -104,11 +123,19 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let Ok(event_loop) = EventLoop::new() else {
+    let Ok(event_loop) = EventLoop::<pool::PoolEvent>::with_user_event().build() else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
-    let mut app = App { fonts, shown: None };
+    let proxy: EventLoopProxy<pool::PoolEvent> = event_loop.create_proxy();
+    pool::start(move |event| {
+        if let pool::PoolEvent::Done(words) = &event {
+            eprintln!("{TITLE}: the card pool: {words}");
+        }
+        // The window may have closed; then there is no one to tell.
+        let _ = proxy.send_event(event);
+    });
+    let mut app = App { fonts, shown: None, pool: String::new() };
     match event_loop.run_app(&mut app) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(why) => {

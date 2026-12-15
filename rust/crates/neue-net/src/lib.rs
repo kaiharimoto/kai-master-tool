@@ -3,9 +3,11 @@
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 
+use std::io::Read;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use neue_core::data::pool_sync::PoolVersion;
 use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
 use ureq::Agent;
@@ -71,26 +73,41 @@ fn agent() -> &'static Agent {
     })
 }
 
+/// The most an answer may be: the pool is about thirty megabytes, so this is room to grow, not a limit it meets.
+const MOST: u64 = 200 * 1024 * 1024;
+
+/// What is read from the network at a time (`YgoProDeckApi.CHUNK`).
+const CHUNK: usize = 64 * 1024;
+
 /// The bytes at `url`, if it is allowed.
 pub fn get(url: &str) -> Result<Vec<u8>, NetError> {
+    get_reporting(url, &mut |_| {})
+}
+
+/// The bytes at `url`, if it is allowed, with how many have arrived told after each piece read.
+pub fn get_reporting(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<u8>, NetError> {
     if !allowed(url) {
         return Err(NetError::Refused(url.to_string()));
     }
-    let mut response = agent().get(url).call().map_err(|e| NetError::Failed(e.to_string()))?;
-    response
-        .body_mut()
-        .with_config()
-        .limit(200 * 1024 * 1024)
-        .read_to_vec()
-        .map_err(|e| NetError::Failed(e.to_string()))
+    let response = agent().get(url).call().map_err(|e| NetError::Failed(e.to_string()))?;
+    let mut reader = response.into_body().into_with_config().limit(MOST).reader();
+    let mut bytes = Vec::new();
+    let mut chunk = vec![0; CHUNK];
+    loop {
+        let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(e.to_string()))?;
+        if n == 0 {
+            return Ok(bytes);
+        }
+        bytes.extend_from_slice(&chunk[..n]);
+        on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
+    }
 }
 
-/// Every card of the pool, as the Kotlin app reads them: the answer's `data` array, a card at a time. An answer with no
-/// cards is an error, so an empty response never replaces a working pool.
-pub fn card_pool() -> Result<(Vec<Card>, u64), NetError> {
-    let bytes = get(&format!("{BASE_URL}/cardinfo.php?{POOL_QUERY}"))?;
-    let cards = cards_of(&bytes)?;
-    Ok((cards, bytes.len() as u64))
+/// Every card of the pool, as the Kotlin app reads them: the answer's `data` array, a card at a time, with how many
+/// bytes have arrived told as they do. An answer with no cards is an error, so an empty response never replaces a
+/// working pool, and one cut short does not read.
+pub fn card_pool(on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<Card>, NetError> {
+    cards_of(&get_reporting(&format!("{BASE_URL}/cardinfo.php?{POOL_QUERY}"), on_bytes)?)
 }
 
 /// The cards in an answer of `cardinfo.php`.
@@ -107,15 +124,24 @@ pub fn cards_of(bytes: &[u8]) -> Result<Vec<Card>, NetError> {
     Ok(cards)
 }
 
-/// The pool's version (`checkDBVer.php`'s first row's `database_version`).
-pub fn pool_version() -> Result<String, NetError> {
-    let bytes = get(&format!("{BASE_URL}/checkDBVer.php"))?;
-    let rows: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| NetError::Unreadable(e.to_string()))?;
-    rows[0]["database_version"]
-        .as_str()
-        .filter(|v| !neue_core::kotlin::trim(v).is_empty())
-        .map(str::to_string)
-        .ok_or_else(|| NetError::Unreadable("the version request named no version".into()))
+/// `checkVersion`: the version the database is at and when it last changed, `checkDBVer.php`'s first row.
+pub fn pool_version() -> Result<PoolVersion, NetError> {
+    version_of(&get(&format!("{BASE_URL}/checkDBVer.php"))?)
+}
+
+/// The version in an answer of `checkDBVer.php`: a list of one, whose `database_version` must name one.
+pub fn version_of(bytes: &[u8]) -> Result<PoolVersion, NetError> {
+    let rows: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| NetError::Unreadable(e.to_string()))?;
+    let row = rows
+        .as_array()
+        .and_then(|rows| rows.first())
+        .ok_or_else(|| NetError::Unreadable("the version request came back empty".into()))?;
+    let text = |key: &str| row[key].as_str().unwrap_or_default().to_string();
+    let database = text("database_version");
+    if neue_core::kotlin::is_blank(&database) {
+        return Err(NetError::Unreadable("the version request named no version".into()));
+    }
+    Ok(PoolVersion { database, updated: text("last_update") })
 }
 
 #[cfg(test)]
@@ -137,6 +163,18 @@ mod tests {
         ] {
             assert!(!allowed(refused), "{refused}");
             assert!(matches!(get(refused), Err(NetError::Refused(_))), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_version_is_read_off_its_first_row() {
+        let version = version_of(br#"[{"database_version":"147.20","last_update":"2026-09-28 00:05:08"}]"#);
+        assert_eq!(
+            version.expect("read"),
+            PoolVersion { database: "147.20".into(), updated: "2026-09-28 00:05:08".into() }
+        );
+        for wrong in [&b"[]"[..], b"{}", br#"[{"database_version":" "}]"#, br#"[{"last_update":"x"}]"#, b"not json"] {
+            assert!(matches!(version_of(wrong), Err(NetError::Unreadable(_))), "{}", String::from_utf8_lossy(wrong));
         }
     }
 

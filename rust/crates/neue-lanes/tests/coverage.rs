@@ -26,6 +26,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/prefs.rs", "prefs"),
     ("store/backup.rs", "backup"),
     ("store/check.rs", "check"),
+    ("store/pool.rs", "pool"),
     ("backup/mod.rs", "backup"),
     ("backup/paths.rs", "paths"),
     ("stored/documents.rs", "documents"),
@@ -66,6 +67,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/desk_shortcuts.rs", "DeskAction"),
     ("input/desk_mouse.rs", "desk_mouse"),
     ("input/desk_touch.rs", "desk_touch"),
+    ("data/pool_sync.rs", "pool_sync"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -89,6 +91,17 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
+    ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
+    (
+        "store/pool.rs",
+        "sync",
+        "CardRepository.sync asks the network, so no lane can call Kotlin's: neue-store's tests run its steps against a made-up source, and what it decides by is PoolFreshness and PoolProgress, which pool-sync holds",
+    ),
+    (
+        "store/pool.rs",
+        "check",
+        "CardRepository.check asks the network, so no lane can call Kotlin's: neue-store's tests run every answer against a made-up source, and it decides by PoolFreshness.isCurrent, which pool-sync holds",
+    ),
     (
         "kotlinx.rs",
         "constant",

@@ -21,6 +21,7 @@ use serde_json::Value;
 
 mod input;
 pub mod mutants;
+mod pool;
 mod runners;
 mod store;
 mod stored;
@@ -65,6 +66,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 147, answer: typed::kotlinx_typed },
+    LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },

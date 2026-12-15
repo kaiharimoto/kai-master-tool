@@ -871,7 +871,11 @@ dependencies = [
 name = "neue-app"
 version = "0.0.0"
 dependencies = [
+ "neue-core",
  "neue-kit",
+ "neue-net",
+ "neue-profile",
+ "neue-store",
  "skia-safe",
  "softbuffer",
  "winit",

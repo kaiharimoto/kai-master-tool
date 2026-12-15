@@ -64,6 +64,24 @@ pub fn status(connection: &Connection) -> rusqlite::Result<(i64, Option<i64>)> {
 ///
 /// SQLite fails; nothing is changed then.
 pub fn replace_all(connection: &mut Connection, cards: &[Card], now: i64) -> rusqlite::Result<()> {
+    replace_all_reporting(connection, cards, now, &mut |_| {})
+}
+
+/// Cards written between two reports of the saving's progress (`CardRepository.SAVE_STEP`).
+const SAVE_STEP: usize = 500;
+
+/// [`replace_all`], telling how many cards are written as it goes: before every five hundredth, and all of them once
+/// the pool is kept, as `CardRepository.replaceAll` tells it.
+///
+/// # Errors
+///
+/// SQLite fails; nothing is changed then.
+pub fn replace_all_reporting(
+    connection: &mut Connection,
+    cards: &[Card],
+    now: i64,
+    on_saved: &mut dyn FnMut(usize),
+) -> rusqlite::Result<()> {
     let transaction = connection.transaction()?;
     transaction.execute("DELETE FROM cardEntity", [])?;
     {
@@ -74,7 +92,10 @@ pub fn replace_all(connection: &mut Connection, cards: &[Card], now: i64) -> rus
                 tcgBanStatus, ocgBanStatus, alternateIds, konamiId, tcgDate, ocgDate, formats, genesysPoints
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )?;
-        for card in cards {
+        for (i, card) in cards.iter().enumerate() {
+            if i % SAVE_STEP == 0 {
+                on_saved(i);
+            }
             let r = card_mapper::to_row(card);
             insert.execute(params![
                 r.id,
@@ -109,7 +130,9 @@ pub fn replace_all(connection: &mut Connection, cards: &[Card], now: i64) -> rus
         "INSERT OR REPLACE INTO cardSyncState(id, lastSyncEpochMs, cardCount) VALUES (1, ?, ?)",
         params![now, count],
     )?;
-    transaction.commit()
+    transaction.commit()?;
+    on_saved(cards.len());
+    Ok(())
 }
 
 #[cfg(test)]
