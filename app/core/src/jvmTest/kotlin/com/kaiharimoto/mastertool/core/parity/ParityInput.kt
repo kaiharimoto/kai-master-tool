@@ -73,9 +73,9 @@ internal object ParityInput {
 
     private fun contextJson(c: DeskContext): JsonObject = buildJsonObject { FLAGS.zip(values(c)).forEach { (flag, on) -> put(flag, on) } }
 
-    private fun fromBits(bits: Int): DeskContext = FLAGS.foldIndexed(DeskContext()) { i, c, flag -> set(c, flag, (bits shr i) and 1 == 1) }
+    internal fun fromBits(bits: Int): DeskContext = FLAGS.foldIndexed(DeskContext()) { i, c, flag -> set(c, flag, (bits shr i) and 1 == 1) }
 
-    private fun bit(vararg flags: String): Int = flags.fold(0) { bits, flag -> bits or (1 shl FLAGS.indexOf(flag).also { require(it >= 0) { flag } }) }
+    internal fun bit(vararg flags: String): Int = flags.fold(0) { bits, flag -> bits or (1 shl FLAGS.indexOf(flag).also { require(it >= 0) { flag } }) }
 
     private fun named(flags: Map<String, Boolean>): DeskContext = flags.entries.fold(DeskContext()) { c, (flag, on) -> set(c, flag, on) }
 
