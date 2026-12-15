@@ -874,6 +874,7 @@ dependencies = [
  "neue-core",
  "neue-kit",
  "neue-net",
+ "neue-pages",
  "neue-profile",
  "neue-store",
  "skia-safe",
@@ -920,6 +921,17 @@ dependencies = [
  "rustls",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "neue-pages"
+version = "0.0.0"
+dependencies = [
+ "neue-core",
+ "neue-kit",
+ "neue-specimen",
+ "serde_json",
+ "skia-safe",
 ]
 
 [[package]]

@@ -106,6 +106,24 @@ imports its deck with `--scene=`, so a shot of the builder draws nothing from YG
 tools/shoot.sh --page=builder --scene="$PWD/fixtures/ui/builder" --data=<an empty folder> --ai-off=true
 ```
 
+`shots/` holds the studio's pictures of that scene, the references the Rust builder (`rust/crates/neue-pages`) is held
+to, each beside the Compose semantics tree the studio wrote with it (`--semantics=`): one JSON object a line, every
+node's `bounds` (left, top, right, bottom, in pixels of the 1920 × 1080 page, clipped to what is on screen) and its
+properties by name (`Text`, `ContentDescription`, a card face's name, `Role`, ...). `plain` is the builder in Light with
+the groups off. Two shots into empty folders give the same picture byte for byte and the same nodes, bounds and
+properties; a node's `id`, its order, and the names Java gives an action's lambda differ between runs, so the file is
+read by its bounds and properties, never compared as bytes:
+
+```
+tools/shoot.sh --page=builder --scene="$PWD/fixtures/ui/builder" --data=<an empty folder> --ai-off=true \
+  --out="$PWD/fixtures/ui/builder/shots" --name=plain --semantics="$PWD/fixtures/ui/builder/shots/plain.semantics.jsonl"
+```
+
+`groups-fitted`, `groups-as-is` and `groups-separate` are the same scene with the groups out in each arrangement
+(`--groups=true --arrange=fitted|as_is|separate`, each into an empty folder; `fitted` is also what `--groups=true` alone
+draws, the preference's default). They are the references for the builder's groups, which the Rust page does not draw
+yet: no test reads them so far.
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in

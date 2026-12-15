@@ -55,6 +55,9 @@ const NAMED: &[(&str, &[&str])] = &[
     // The one fill: the paper's colour behind what stands over the page (`Grounds.kt`'s `holdOver`), a filled box.
     ("src/grounds.rs", &["no boxes or lines", "no fills but the grounds"]),
     ("src/text.rs", &["one family", "two weights", "three sizes"]),
+    // A card's face (`NeueCard.kt`, content): the faint ink behind its picture and the copy count's paper block and ink
+    // edge.
+    ("../neue-pages/src/faces.rs", &["no boxes or lines"]),
 ];
 
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -77,10 +80,12 @@ fn shipped(text: &str) -> String {
 
 #[test]
 fn the_kit_keeps_neue_ui_s_law() {
-    // The kit's sources and the app's: the app draws nothing of its own, only what the kit draws.
+    // The kit's sources, the pages' and the app's: the pages draw what the kit draws, and content only in the files
+    // named for it; the app draws nothing of its own.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
+    sources(&root.join("../neue-pages/src"), &mut files);
     sources(&root.join("../neue-app/src"), &mut files);
     files.sort();
     assert!(files.len() >= 4, "the kit's sources were not found: {files:?}");

@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 neue-core = { workspace = true }
 neue-kit = { workspace = true }
+neue-pages = { workspace = true }
 neue-net = { workspace = true }
 neue-profile = { workspace = true }
 neue-store = { workspace = true }
