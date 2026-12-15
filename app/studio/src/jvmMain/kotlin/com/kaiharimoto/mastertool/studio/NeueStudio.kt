@@ -1677,10 +1677,7 @@ fun neueMain(args: Array<String>) {
                 File(out, "$name.measure.json").writeText(json + "\n")
                 println("[neue-studio] $name measured: $json")
             }
-            val png = clock.frame().encodeToData(EncodedImageFormat.PNG) ?: error("Skia declined to encode $name")
-            val file = File(out, "$name.png")
-            file.writeBytes(png.bytes)
-            println("[neue-studio] ${file.name}  ${png.size / 1024} KiB  ${width}x$height @${density}x")
+            SemanticsDump.saveShot(clock.frame(), scene, File(out, "$name.png"), "${width}x$height @${density}x", map["semantics"])
             MaterialGroundState.lastPath?.let { println("[neue-studio] material ground: the $it path") }
             // --carry-measure=true: F1's guard (tools/budgets.json's carryMost), the most composables one move of a carried card
             // runs. After the picture, so the carry's undo never reaches it; added to the measure the rest wrote.
