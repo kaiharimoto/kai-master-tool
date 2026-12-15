@@ -48,6 +48,12 @@ jobs:
           if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$VERSION" | sort -V | tail -1)" != "$VERSION" ]; then
             echo "$VERSION is not above $newest"; exit 1
           fi
+      # A published preview says what it holds and what it does not yet, in its own words.
+      - name: A published version has its notes
+        if: inputs.publish
+        env:
+          VERSION: ${{ inputs.version }}
+        run: test -s "rust/packaging/notes/$VERSION.md" || { echo "rust/packaging/notes/$VERSION.md is missing"; exit 1; }
 
   build:
     name: Installer (${{ matrix.name }})
@@ -182,6 +188,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: rust/packaging/notes
       - uses: actions/download-artifact@v4
         with:
           path: out
@@ -196,4 +205,4 @@ jobs:
           gh release create "neue-rs-v$VERSION" out/* \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Neue (Rust preview) $VERSION" --prerelease --latest=false \
-            --notes "Neue (Rust preview) $VERSION: the Rust rewrite as a preview beside Neue. It keeps its own data and never reads or writes Neue's. See docs/rust/ for what each stage holds."
+            --notes-file "rust/packaging/notes/$VERSION.md"

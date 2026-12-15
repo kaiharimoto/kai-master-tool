@@ -27,3 +27,8 @@ writes only scratch folders of its own; it refuses the Kotlin app's own folder.
 | macOS | `/Applications/Neue Rust Preview.app/Contents/MacOS/neue-preview` |
 | Linux | `/opt/neue-rs-preview/neue-preview` |
 
+
+## Release notes
+
+A published preview's notes are `notes/<version>.md`: what it holds, what it does not yet, and how to check a copy of
+the data with it. The workflow refuses to publish a version without them.
