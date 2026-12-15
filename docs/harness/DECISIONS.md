@@ -339,3 +339,16 @@ decisions are at the top of each section, each with its date (UTC).
   per box, as Compose keeps it per box; nothing else is remembered between frames. A test that compares with the studio
   settles the plain page first, as the studio does.
 
+- **R3's preview waited until it was usable on its own pool, not only on the made-up scene** (R3, 2026-12-15). Every
+  test drew the scene, but the installed preview opens on the real pool, and there it showed one grey column with no
+  pictures that the wheel could not move. A version number is spent once published, so 0.3.0 waited for the pictures
+  (fetched for what is drawn, kept in the preview's own folder) and the wheel, and the installers' workflow learnt to
+  start each built program and install the `.deb` on a clean Ubuntu, which found three X libraries Depends had not named.
+- **Where a worker found Kotlin otherwise than the brief said, Kotlin wins** (R3, 2026-12-15). Control and Command are
+  one modifier on every system (`DeskKeys.kt:96`), and closing the desktop window does not save a deck changed in Auto
+  save's last 1.5 s (`Main.kt:428-434`). The port does as Kotlin does, and the second is on kai's list (IMPROVEMENTS 93)
+  rather than fixed in one app alone.
+- **A CI job that never got a runner is asked for again; a job that ran and failed is not** (R3, 2026-12-15). GitHub
+  cancelled the Apple-silicon Rust job three times with "not acquired by Runner of type hosted" and a notice of macOS
+  arm64 capacity, no step run. That says nothing about the code, so it is re-run until a runner takes it; the rule
+  against re-running for a green result is about jobs that ran.
