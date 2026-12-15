@@ -1,0 +1,606 @@
+//! R3's wrong ports of the builder's layout: the deck's fitting, its pieces, bands and rows, reordering, the zoom, the
+//! decklist picture, the grid, the window's bars and the panes.
+
+use super::Mutant;
+
+const NUMBERS: &str = "crates/neue-core/src/layout/mod.rs";
+const FIT_DECK: &str = "crates/neue-core/src/layout/deck_fit.rs";
+const LABELS: &str = "crates/neue-core/src/layout/deck_labels.rs";
+const BOX: &str = "crates/neue-core/src/layout/deck_box.rs";
+const LIST: &str = "crates/neue-core/src/layout/deck_list.rs";
+const REORDER: &str = "crates/neue-core/src/layout/deck_reorder.rs";
+const ZOOM: &str = "crates/neue-core/src/layout/deck_zoom.rs";
+const EDGE: &str = "crates/neue-core/src/layout/edge_reveal.rs";
+const STEP: &str = "crates/neue-core/src/layout/grid_step.rs";
+const FIT: &str = "crates/neue-core/src/layout/grid_fit.rs";
+const REGION: &str = "crates/neue-core/src/layout/grid_region.rs";
+const DROP: &str = "crates/neue-core/src/layout/grid_drop_resolver.rs";
+const BANDS: &str = "crates/neue-core/src/layout/group_bands.rs";
+const PIECES: &str = "crates/neue-core/src/layout/group_pieces.rs";
+const ROWS: &str = "crates/neue-core/src/layout/group_rows.rs";
+const PANES: &str = "crates/neue-core/src/layout/pane_budget.rs";
+const FORM: &str = "crates/neue-core/src/layout/form_factor.rs";
+
+/// The layout's wrong ports, lane by lane.
+pub const MUTANTS: &[Mutant] = &[
+    // deck-fit: the deck's column, its labels and its box.
+    Mutant {
+        lane: "deck-fit",
+        file: FIT_DECK,
+        from: "pane_gap * float(i32::try_from(requests.len()).unwrap_or(i32::MAX) - 1)",
+        to: "pane_gap * float(i32::try_from(requests.len()).unwrap_or(i32::MAX))",
+        what: "a gap between panes counted once too often",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: FIT_DECK,
+        from: "let across = f64::from(request.spacing * float(columns - 1) + request.extra_width);",
+        to: "let across = f64::from(request.spacing) * f64::from(columns - 1) + f64::from(request.extra_width);",
+        what: "the gutters across a row worked out in Double where Kotlin has Float",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: FIT_DECK,
+        from: "let content_width = coerce(solved, min(floor, available_width), available_width);",
+        to: "let content_width = coerce(solved, 0.0, available_width);",
+        what: "no floor under the width, so a short pane draws lint",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: FIT_DECK,
+        from: "let chrome = requests.iter().fold(0.0_f64, |sum, r| sum + f64::from(r.chrome_height));",
+        to: "let chrome: f64 = requests.iter().map(|r| f64::from(r.chrome_height)).sum();",
+        what: "the chrome summed by Rust's sum, from -0.0, where Kotlin's sumOf starts from 0.0",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: FIT_DECK,
+        from: "float_to_int(width_dp / PHONE_CARD_MIN_DP).clamp(4, 10)",
+        to: "float_to_int((width_dp / PHONE_CARD_MIN_DP).round()).clamp(4, 10)",
+        what: "a phone's columns rounded where Kotlin's toInt cuts",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: NUMBERS,
+        from: "if rest > half || (rest == half && whole & 1 == 1) { whole + 1 } else { whole }",
+        to: "if rest >= half { whole + 1 } else { whole }",
+        what: "a double narrowed to a float with a tie rounded up, not to the even float",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: LABELS,
+        from: "if a >= b - 0.01 {",
+        to: "if a > b {",
+        what: "a tie between the gutter and the rows given to the rows",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: LABELS,
+        from: "if labelled.get(i).copied().unwrap_or(false) {",
+        to: "if labelled.get(i).copied().unwrap_or(true) {",
+        what: "a section with no flag given a label",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: BOX,
+        from: "BAND_GAP\n            + float(i32::try_from(named_bands.len()).unwrap_or(i32::MAX)) * NAME_LINE,",
+        to: "BAND_GAP,",
+        what: "the name line over each band left out of the box",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: BOX,
+        from: "let shown = usize::from(extra) + usize::from(side);",
+        to: "let shown = usize::from(extra) * 2;",
+        what: "the side deck drawn whenever the extra deck is",
+    },
+    // deck-fit: the decklist picture.
+    Mutant {
+        lane: "deck-fit",
+        file: LIST,
+        from: "let k = (id.unwrap_or_else(|| (i.wrapping_add(1)).wrapping_neg()), key);",
+        to: "let k = (id.unwrap_or(i32::MIN), key);",
+        what: "every card the pool does not know merged into one",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: LIST,
+        from: "let t = kotlin::lowercase(card_type);",
+        to: "let t = card_type.to_string();",
+        what: "a type read as it is written, not in lower case",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: LIST,
+        from: "    if t.contains(\"spell\") {\n        Kind::Spells\n    } else if t.contains(\"trap\") {\n        Kind::Traps",
+        to: "    if t.contains(\"trap\") {\n        Kind::Traps\n    } else if t.contains(\"spell\") {\n        Kind::Spells",
+        what: "a trap asked before a spell",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: LIST,
+        from: "if h <= best_height + 1e-3 {",
+        to: "if h < best_height {",
+        what: "a tie between two splits given to the right",
+    },
+    // deck-reorder: a drag through the deck.
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "x >= b.left + dx && x <= b.right - dx",
+        to: "x > b.left + dx && x <= b.right - dx",
+        what: "a pointer exactly on a box's shrunk left edge missing it",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "y > last.bottom || (y >= last.top && x > last.right)",
+        to: "y > last.bottom || (y > last.top && x > last.right)",
+        what: "beside the last card at its top edge not past the end",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "compare(kept.top, b.top).then(compare(kept.left, b.left)).is_lt()",
+        to: "compare(kept.top, b.top).then(compare(kept.left, b.left)).is_le()",
+        what: "the last of two boxes read alike taken as the end, where maxWithOrNull keeps the first",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "    let mut rest = order.to_vec();\n    if let Some(at) = rest.iter().position(|it| *it == held) {\n        rest.remove(at);\n    }",
+        to: "    let mut rest = order.to_vec();\n    rest.retain(|it| *it != held);",
+        what: "every copy of the held position taken out, where Kotlin's minus takes the first",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "let at = index_of(&rest, target) + i32::from(from < to);",
+        to: "let at = index_of(&rest, target) + i32::from(from > to);",
+        what: "a set put on the wrong side of the one it takes the place of",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "        self.last = -1;\n",
+        to: "",
+        what: "the last target kept when the pointer leaves, so coming back to it lands nowhere",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "let anchor = if after { copies.last() } else { copies.first() };",
+        to: "let anchor = if after { copies.first() } else { copies.last() };",
+        what: "the bar drawn by the wrong end of a copy set",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "Some(id) if slot >= 0 && group_of(target) == group_of(self.source) => {",
+        to: "Some(id) if slot >= 0 => {",
+        what: "a card dropped into another group",
+    },
+    Mutant {
+        lane: "deck-reorder",
+        file: REORDER,
+        from: "let grouped = groups.is_some() && sets.is_some();",
+        to: "let grouped = groups.is_some();",
+        what: "groups with no Fitted order taken as sets",
+    },
+    // deck-fit: the wheel and the glide.
+    Mutant {
+        lane: "deck-fit",
+        file: ZOOM,
+        from: "if notches < 0.0 && next >= SNAP_FULL { 1.0 } else { next }",
+        to: "if next >= SNAP_FULL { 1.0 } else { next }",
+        what: "a notch down snapped up to the full size",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: ZOOM,
+        from: "let notches = coerce(delta, -MAX_NOTCHES, MAX_NOTCHES);",
+        to: "let notches = delta;",
+        what: "a flung wheel not held to three notches",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: ZOOM,
+        from: "let next = coerce(from * exp(-notches * PER_NOTCH), MIN, 1.0);",
+        to: "let next = coerce(from * (-notches * PER_NOTCH).exp(), MIN, 1.0);",
+        what: "the notch's exponential taken in Float, where Kotlin takes it in Double and narrows",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: ZOOM,
+        from: "if dt_ms < 0.0 { 0.0 } else { dt_ms }",
+        to: "dt_ms",
+        what: "a negative time step gliding backwards",
+    },
+    Mutant {
+        lane: "deck-fit",
+        file: ZOOM,
+        from: "coerce((1.0 - zoom) / (1.0 - SNAP_FULL), 0.0, 1.0) * 0.5",
+        to: "coerce((1.0 - zoom) / SNAP_FULL, 0.0, 1.0) * 0.5",
+        what: "the centring's ramp over the whole share rather than its last three hundredths",
+    },
+    // group-bands: Fitted's bands and the keeper of their solutions.
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "        .chain(ungrouped)\n",
+        to: "        .chain(std::iter::empty())\n",
+        what: "the cards in no group left out of the bands",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "let placed: HashMap<i32, usize> = set_order.iter().enumerate().map(|(i, id)| (*id, i)).collect();",
+        to: "let placed: HashMap<i32, usize> = set_order.iter().enumerate().rev().map(|(i, id)| (*id, i)).collect();",
+        what: "a card named twice in the Fitted order kept at its first place, where associate keeps the last",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "cost += float((b.width - glance).max(0)) * 4.0;",
+        to: "cost += float(b.width - glance) * 4.0;",
+        what: "a block narrower than a glance paid for being narrow",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "const LEAF_LIMIT: i32 = 5000;",
+        to: "const LEAF_LIMIT: i32 = 50_000;",
+        what: "the block search let run past Kotlin's 5,000 finished blocks, which decides a large group's block",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "(n == 2 && r + 1 < MAX_ROWS && !self.taken.contains(cell_key(r + 1, c))).then_some(Spot::Standing),",
+        to: "(n == 2 && r < MAX_ROWS && !self.taken.contains(cell_key(r + 1, c))).then_some(Spot::Standing),",
+        what: "a two-of standing up out of a four-row block",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "            if !self.fixed_order {\n",
+        to: "            if true {\n",
+        what: "a set the person placed in the Fitted order jumped over to fill a line",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "self.grow(tall, pos + 1, used + b.width, stacks, first + float((tall - height) * b.width) * 2.5, weigh);",
+        to: "self.grow(tall, pos + 1, used + b.width, stacks, first + float(tall - height) * 2.5, weigh);",
+        what: "the paper under a short block counted once, not across its width",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "let cost = cost + if next == k { float(short * h) * 1.2 } else { float(short * h) * 3.0 };",
+        to: "let cost = cost + if next == k { float(short * h) * 3.0 } else { float(short * h) * 1.2 };",
+        what: "the last band's short end charged as a middle band's",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "        if input.memory.is_some_and(|memory| memory.columns != w) {\n            total += KEEP_WIDTH;\n        }\n",
+        to: "",
+        what: "the remembered width held by nothing",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "+ SHORT * max(0.0, ln(floor / scale))",
+        to: "+ SHORT * ln(floor / scale)",
+        what: "cards larger than nine tenths of the plain deck's rewarded, not just smaller ones charged",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "let wide_floor = if input.other_rows > 0 { float(PLAIN_COLUMNS) * plain * AS_IS_SHARE } else { 0.0 };",
+        to: "let wide_floor = float(PLAIN_COLUMNS) * plain * AS_IS_SHARE;",
+        what: "the deck held to the plain deck's width with no extra or side deck under it",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "        kept.by_width.clear();\n",
+        to: "",
+        what: "a kept solution reused for another deck",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "memory: input.memory.cloned(),",
+        to: "memory: None,",
+        what: "the keeper's solutions not worked out again when the memory moves",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "Some(entry) => entry.1 = shape,",
+        to: "Some(_) => shapes.push((key, shape)),",
+        what: "a key met twice remembered twice, where a map keeps one",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "reading.sort_by_key(|&b| (self.blocks[b].band, self.blocks[b].stack, self.blocks[b].above));",
+        to: "reading.sort_by_key(|&b| (self.blocks[b].band, self.blocks[b].above, self.blocks[b].stack));",
+        what: "the Fitted order read down a band before across it",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: BANDS,
+        from: "shift_y: self.block.iter().map(|b| block(b).band.wrapping_add(block(b).above)).collect(),",
+        to: "shift_y: self.block.iter().map(|b| block(b).band).collect(),",
+        what: "a block under another in its stack not a gap lower",
+    },
+    // group-pieces: the deck broken into pieces.
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "let moved = start.wrapping_sub(run.0 - self.first).wrapping_abs();",
+        to: "let moved = start.wrapping_sub(run.0).wrapping_abs();",
+        what: "a straggler's move measured from its place in the deck, not its column in the row",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "            parent[high] = high;\n",
+        to: "",
+        what: "a join that closes a U kept",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "self.at(p / self.columns, self.col[at_index(p)] + 1)",
+        to: "self.at(p / self.columns, p % self.columns + 1)",
+        what: "the card to the right read off the index, not where a straggler stands",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "if score > best_score + 1e-4 || (score > best_score - 1e-4 && size > best_size) {",
+        to: "if score > best_score + 1e-4 {",
+        what: "a name's tie not given to the larger piece",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "let score = min(float(run), need);",
+        to: "let score = float(run);",
+        what: "a stretch the name already fits not counted as long as any",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "other(self.at(r.wrapping_sub(1), c))?,",
+        to: "other(self.at(r.wrapping_add(1), c))?,",
+        what: "the top side read from the card below",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "(done == count).then_some(depth)",
+        to: "Some(depth)",
+        what: "an order of pieces that loops taken, so the join that closes a U is kept",
+    },
+    Mutant {
+        lane: "group-pieces",
+        file: PIECES,
+        from: "let as_read: i32 = runs.iter().map(|run| score(run, run.0 - first)).sum();",
+        to: "let as_read: i32 = runs.iter().map(|run| score(run, 0)).sum();",
+        what: "the last row as read scored with every run at its start",
+    },
+    // group-bands: Separate's rows.
+    Mutant {
+        lane: "group-bands",
+        file: ROWS,
+        from: "if by_card.then(by_ten).is_lt() { Some(w) } else { Some(kept) }",
+        to: "if by_card.is_lt() { Some(w) } else { Some(kept) }",
+        what: "a tie for the largest card not given to the width nearer ten",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: ROWS,
+        from: "let gaps = float(i32::try_from(groups.len()).unwrap_or(i32::MAX) - 1) * gap_y;",
+        to: "let gaps = float(i32::try_from(groups.len()).unwrap_or(i32::MAX)) * gap_y;",
+        what: "a gap under the last group too",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: ROWS,
+        from: "width: size(&group.positions).min(width),",
+        to: "width,",
+        what: "a group shorter than a row given the row's width",
+    },
+    Mutant {
+        lane: "group-bands",
+        file: ROWS,
+        from: "    if b == 0 { Err(Thrown::Arithmetic) } else { Ok(a.wrapping_div(b)) }",
+        to: "    Ok(a.checked_div(b).unwrap_or_default())",
+        what: "a width of none laid out where Kotlin throws",
+    },
+    // panes: the page shared out, and what it runs on.
+    Mutant {
+        lane: "panes",
+        file: PANES,
+        from: "if deck(pool, column) < DECK_FLOOR && pool == POOL {",
+        to: "if deck(pool, column) < DECK_FLOOR {",
+        what: "a pool the person hid brought back narrow",
+    },
+    Mutant {
+        lane: "panes",
+        file: PANES,
+        from: ".wrapping_sub(PANE_GAP * (i32::from(pool > 0) + i32::from(column > 0)))",
+        to: ".wrapping_sub(PANE_GAP * 2)",
+        what: "a gap kept beside a pane that is not there",
+    },
+    Mutant {
+        lane: "panes",
+        file: PANES,
+        from: "column = GROUPS_ALONE;",
+        to: "column = COLUMN;",
+        what: "the column not narrowed when the card part goes",
+    },
+    Mutant {
+        lane: "panes",
+        file: PANES,
+        from: "if choices.touch { TOUCH_ROW } else { ROW }",
+        to: "if choices.touch { ROW } else { TOUCH_ROW }",
+        what: "a finger's row over the deck on the desk",
+    },
+    Mutant {
+        lane: "panes",
+        file: PANES,
+        from: "at_least(room - RULE - PHONE_DECK_MIN, 0.0)",
+        to: "at_least(room - PHONE_DECK_MIN, 0.0)",
+        what: "the rule between a phone's pool and deck not kept",
+    },
+    Mutant {
+        lane: "panes",
+        file: NUMBERS,
+        from: "pub(crate) fn min(a: f32, b: f32) -> f32 {\n    if a.is_nan() {",
+        to: "pub(crate) fn min(a: f32, b: f32) -> f32 {\n    if a.is_nan() && b.is_nan() {",
+        what: "a NaN dropped by min, as f32::min drops it and Math.min does not",
+    },
+    Mutant {
+        lane: "panes",
+        file: FORM,
+        from: "if form == FormFactor::Phone { ScreenOrientation::Portrait } else { ScreenOrientation::Landscape }",
+        to: "if form == FormFactor::Tablet { ScreenOrientation::Landscape } else { ScreenOrientation::Portrait }",
+        what: "the desk given a phone's upright default",
+    },
+    // panes: when the window's bars come out and fold.
+    Mutant {
+        lane: "panes",
+        file: EDGE,
+        from: "x <= bars.rail_width + SLACK",
+        to: "x <= bars.rail_width",
+        what: "the rail folded the moment the pointer leaves it, with no slack",
+    },
+    Mutant {
+        lane: "panes",
+        file: EDGE,
+        from: "y >= bars.height - bars.bottom_height - SLACK",
+        to: "y > bars.height - bars.bottom_height - SLACK",
+        what: "the footer folded with the pointer exactly at its slack's edge",
+    },
+    Mutant {
+        lane: "panes",
+        file: EDGE,
+        from: "if hold_top && current.top {",
+        to: "if hold_top {",
+        what: "a held top bar brought out by the hold alone",
+    },
+    Mutant {
+        lane: "panes",
+        file: EDGE,
+        from: "Revealed { top: immersive && current.top, bottom: immersive && current.bottom, ..current }",
+        to: "current",
+        what: "the top bars kept out of immersive mode while the pointer is outside the window",
+    },
+    Mutant {
+        lane: "panes",
+        file: EDGE,
+        from: "} else if x <= strips.left_strip {",
+        to: "} else if x < strips.left_strip {",
+        what: "a tap exactly on the left strip's edge missing it",
+    },
+    // grid: the arrow keys' steps.
+    Mutant {
+        lane: "grid",
+        file: STEP,
+        from: "} else if index / columns < (count - 1) / columns {",
+        to: "} else if index / columns <= (count - 1) / columns {",
+        what: "down from the last row landing on the last card",
+    },
+    Mutant {
+        lane: "grid",
+        file: STEP,
+        from: "let below = index.wrapping_add(columns);",
+        to: "let below = index.saturating_add(columns);",
+        what: "a step down past an Int held at the largest, where Kotlin's wraps",
+    },
+    // grid: how many columns fit.
+    Mutant {
+        lane: "grid",
+        file: FIT,
+        from: "let rows = double_to_int((f64::from(count) / f64::from(columns)).ceil());",
+        to: "let rows = count / columns;",
+        what: "a short last row not counted as a row",
+    },
+    Mutant {
+        lane: "grid",
+        file: FIT,
+        from: "let floor = columns.0.max(1);",
+        to: "let floor = columns.0;",
+        what: "no columns allowed as the least",
+    },
+    Mutant {
+        lane: "grid",
+        file: FIT,
+        from: "let card_width = (available_width - spacing * float(columns - 1)) / float(columns);",
+        to: "let card_width = (available_width - spacing * float(columns)) / float(columns);",
+        what: "a gap counted after the last card as well",
+    },
+    // grid: a group's outline.
+    Mutant {
+        lane: "grid",
+        file: REGION,
+        from: "1.. => 0,\n            0 => 1,\n            _ => 2,",
+        to: "1.. => 2,\n            0 => 1,\n            _ => 0,",
+        what: "the turn at a corner touch taken anticlockwise, chaining two cells into one crossed ring",
+    },
+    Mutant {
+        lane: "grid",
+        file: REGION,
+        from: "min_by_key(|(point, (arrived, _))| (self.bucket(**point), *arrived))",
+        to: "min_by_key(|(_, (arrived, _))| *arrived)",
+        what: "the rings traced from the first point made, not the one Kotlin's HashMap iterates first",
+    },
+    Mutant {
+        lane: "grid",
+        file: REGION,
+        from: "if self.size * 4 > self.capacity * 3 {",
+        to: "if self.size > self.capacity {",
+        what: "the HashMap's table grown at full instead of at three quarters",
+    },
+    Mutant {
+        lane: "grid",
+        file: REGION,
+        from: "if path.len() >= 4 {",
+        to: "if path.len() > 4 {",
+        what: "a lone cell's ring dropped",
+    },
+    // grid: where a dragged card drops.
+    Mutant {
+        lane: "grid",
+        file: DROP,
+        from: "if compare(there, here).is_gt() {",
+        to: "if compare(there, here).is_ge() {",
+        what: "the last of two rows equally near taken",
+    },
+    Mutant {
+        lane: "grid",
+        file: DROP,
+        from: "if cursor_x > boundary.center_x() + hysteresis { raw } else { previous }",
+        to: "if cursor_x > boundary.center_x() { raw } else { previous }",
+        what: "no hysteresis stepping right",
+    },
+    Mutant {
+        lane: "grid",
+        file: DROP,
+        from: "} else if index >= len {",
+        to: "} else if index > len {",
+        what: "the marker for the end of the section drawn on nothing",
+    },
+    Mutant {
+        lane: "grid",
+        file: DROP,
+        from: "sorted.sort_by(|a, b| compare(a.center_y(), b.center_y()));",
+        to: "sorted.sort_by(|a, b| compare(a.top, b.top));",
+        what: "rows found by their tops rather than their centres",
+    },
+];
