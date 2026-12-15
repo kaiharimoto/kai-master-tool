@@ -12,6 +12,8 @@
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
+pub mod cards;
+pub mod decks;
 pub mod schema;
 
 /// The database's name inside the preview's data folder.

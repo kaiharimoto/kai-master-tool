@@ -537,6 +537,45 @@ pub fn decode_int(element: &Element) -> Result<i32, DecodingError> {
     i32::try_from(decode_long(element)?).map_err(|_| DecodingError { at: 0, what: "past an Int" })
 }
 
+/// `JsonElement.toString()`: compact, keys in their order, a number or a word as it was read (`1.50` stays `1.50`,
+/// an unquoted word stays unquoted), a string quoted as the encoder quotes it.
+#[must_use]
+pub fn to_text(element: &Element) -> String {
+    let mut out = String::new();
+    put_text(&mut out, element);
+    out
+}
+
+fn put_text(out: &mut String, element: &Element) {
+    match element {
+        Element::Null => out.push_str("null"),
+        Element::Primitive { content, is_string: true } => quote(out, content),
+        Element::Primitive { content, is_string: false } => out.push_str(content),
+        Element::Array(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                put_text(out, item);
+            }
+            out.push(']');
+        }
+        Element::Object(object) => {
+            out.push('{');
+            for (i, (key, value)) in object.entries.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                quote(out, key);
+                out.push(':');
+                put_text(out, value);
+            }
+            out.push('}');
+        }
+    }
+}
+
 /// `encodeToString(JsonElement.serializer(), element)`: compact, keys in their order.
 pub fn write(element: &Element) -> Result<String, EncodingError> {
     let mut out = String::new();

@@ -107,3 +107,20 @@ impl DeckSection {
         }
     }
 }
+
+/// `DeckEntry`: a saved deck, its name and notes, and when it was made and last changed (epoch milliseconds).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeckEntry {
+    /// Its id: a UUID on a device.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// The cards.
+    pub deck: Deck,
+    /// When it was first saved.
+    pub created_at: i64,
+    /// When it was last saved or renamed.
+    pub updated_at: i64,
+    /// The person's notes.
+    pub notes: String,
+}

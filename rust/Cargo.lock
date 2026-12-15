@@ -250,6 +250,8 @@ version = "0.0.0"
 dependencies = [
  "neue-core",
  "neue-parity",
+ "neue-store",
+ "rusqlite",
  "serde_json",
  "tempfile",
 ]

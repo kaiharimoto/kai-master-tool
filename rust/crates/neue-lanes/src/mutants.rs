@@ -58,6 +58,8 @@ const KOTLINX: &str = "crates/neue-core/src/kotlinx.rs";
 const BAN_STORE: &str = "crates/neue-core/src/cards/banlist_store.rs";
 const REGIONS: &str = "crates/neue-core/src/cards/region_check.rs";
 const YUGIPEDIA: &str = "crates/neue-core/src/ai/rules/yugipedia.rs";
+const MAPPER: &str = "crates/neue-core/src/data/card_mapper.rs";
+const STORE_DECKS: &str = "crates/neue-store/src/decks.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
@@ -2191,6 +2193,48 @@ pub const MUTANTS: &[Mutant] = &[
         from: "    text.split(delimiter)",
         to: "    text.split_terminator(delimiter)",
         what: "a last empty part dropped, as split_terminator drops it",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: MAPPER,
+        from: "i32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])",
+        to: "i32::try_from(value).unwrap_or(i32::MAX)",
+        what: "a number past 32 bits held at the largest, not cut to its low bits",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: MAPPER,
+        from: ".map(kotlin::trim).filter(|part| !part.is_empty())",
+        to: ".filter(|part| !part.is_empty())",
+        what: "a list's parts kept with their spaces",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: MAPPER,
+        from: "tcg_ban_status: BanStatus::value_of(&row.tcg_ban_status).unwrap_or(BanStatus::Unlimited),",
+        to: "tcg_ban_status: BanStatus::value_of(&row.tcg_ban_status.to_uppercase()).unwrap_or(BanStatus::Unlimited),",
+        what: "a status read in any case",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: STORE_DECKS,
+        from: "ORDER BY updatedAtEpochMs DESC",
+        to: "ORDER BY updatedAtEpochMs ASC",
+        what: "the library listed the first saved first",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: STORE_DECKS,
+        from: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ?\"",
+        to: "\"SELECT createdAtEpochMs FROM deckEntity WHERE id = ? AND 0\"",
+        what: "a deck saved again takes the time of this save as its first",
+    },
+    Mutant {
+        lane: "store-rows",
+        file: STORE_DECKS,
+        from: "match json::parse_strict(&raw?).ok()? {",
+        to: "match json::parse(&raw?).ok()? {",
+        what: "a payload read leniently",
     },
 ];
 

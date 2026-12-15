@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-parity = { workspace = true }
+neue-store = { workspace = true }
+rusqlite = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

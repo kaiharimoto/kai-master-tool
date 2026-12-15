@@ -18,6 +18,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("cards/banlist_words.rs", "banlist_words"),
     ("cards/region_check.rs", "region_check"),
     ("cards/banlists.rs", "banlists"),
+    ("data/card_mapper.rs", "card_mapper"),
     ("deck/deck_groups.rs", "DeckGroups"),
     ("deck/deck_groups_codec.rs", "deck_groups_codec"),
     ("deck/deck_lens.rs", "Lens"),
@@ -71,6 +72,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "parse_stream_quoted", "kotlinx::decode reads every document that is not lenient through it"),
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("kotlin.rs", "to_float_or_null", "kotlinx reads every 32-bit float through it"),
+    ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
+    (
+        "data/card_mapper.rs",
+        "to_row",
+        "neue-store's cards::replace_all writes every card's row through it, held by its round trip until Kotlin reads a database Rust wrote",
+    ),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
     ("kotlin.rs", "equals_ignore_case", "Card's attribute, frame and kind are matched through it"),
@@ -89,7 +96,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "int_or_null", "deck_groups_codec::read reads every colour, order and hand through it"),
     ("model/card_identity.rs", "copies_of_card", "copies_of counts a card the pool knows through it"),
     ("deck/legality.rs", "word", "release and problem name the region through it"),
-    ("json.rs", "parse_strict", "web_codec::read reads the header through it"),
     ("kotlin.rs", "lines", "web_codec::read splits the file through it"),
     ("web/web_codec.rs", "MAGIC", "is_web reads it and write writes it"),
     ("siding/deck_siding.rs", "KEY", "deck_siding's read, write and remap find the siding under it"),
@@ -295,6 +301,7 @@ fn offered(tokens: &[String]) -> Vec<Offered> {
 /// `port` is each file's path under the port's `src` and its text.
 fn unasked(
     port: &[(String, String)],
+    users: &[(String, String)],
     runners: &str,
     named_as: &[(&str, &str)],
     through: &[(&str, &str, &str)],
@@ -302,7 +309,16 @@ fn unasked(
     let runners = shipped(&tokens(runners));
     let files: Vec<(&str, Vec<String>)> =
         port.iter().map(|(file, text)| (file.as_str(), shipped(&tokens(text)))).collect();
-    let uses = |name: &str| files.iter().map(|(_, code)| code.iter().filter(|t| *t == name).count()).sum::<usize>();
+    // The port's own code, and the crates built on it (the store), use a name; only the port offers one.
+    let others: Vec<Vec<String>> = users.iter().map(|(_, text)| shipped(&tokens(text))).collect();
+    let count_of = |name: &str| {
+        files
+            .iter()
+            .map(|(_, code)| code)
+            .chain(others.iter())
+            .map(|code| code.iter().filter(|t| *t == name).count())
+            .sum::<usize>()
+    };
     let mut out = Vec::new();
     for (file, code) in &files {
         let offers = offered(code);
@@ -318,7 +334,7 @@ fn unasked(
             let reached = through.iter().any(|(f, n, _)| f == file && *n == name);
             match (by_path || as_method, reached) {
                 // Asked by a runner, or reached through one that is and used by the port.
-                (true, false) | (false, true) if !reached || uses(name) >= 2 => {}
+                (true, false) | (false, true) if !reached || count_of(name) >= 2 => {}
                 (true, true) => out.push(format!("{file}: a runner names {name}, so its entry in THROUGH is needless")),
                 (false, false) => out.push(format!(
                     "{file}: no lane asks {name}. It gets a lane with its runner, or an entry in THROUGH that says \
@@ -368,13 +384,16 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let mut port = Vec::new();
     sources(&root, &root, &mut port);
     assert!(port.iter().any(|(file, _)| file == "kotlin.rs"), "the port's source was read: {}", root.display());
-    // Every file of runners: `runners.rs`, and `typed.rs`, whose made-up types the port's macros declare.
-    let runners = ["src/runners.rs", "src/typed.rs"]
+    let store_root = here.join("../neue-store/src");
+    let mut store = Vec::new();
+    sources(&store_root, &store_root, &mut store);
+    // Every file of runners: `runners.rs`, `typed.rs`, whose made-up types the port's macros declare, and `store.rs`.
+    let runners = ["src/runners.rs", "src/typed.rs", "src/store.rs"]
         .iter()
         .map(|file| fs::read_to_string(here.join(file)).expect("the runners"))
         .collect::<Vec<_>>()
         .join("\n");
-    let wrong = unasked(&port, &runners, NAMED_AS, THROUGH);
+    let wrong = unasked(&port, &store, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
 
     // And the scan saw the port: a scan that read nothing would agree with everything.
@@ -445,7 +464,7 @@ fn a_function_is_asked_by_its_path_or_as_a_method_and_not_by_a_word_that_looks_l
     let port = [("thing.rs".to_string(), PORT.to_string())];
     let named = [("thing.rs", "thing")];
     let all = RUNNERS;
-    assert_eq!(unasked(&port, all, &named, &[]), Vec::<String>::new());
+    assert_eq!(unasked(&port, &[], all, &named, &[]), Vec::<String>::new());
 
     // Each of these reads like a use of `free` and is not one.
     for not_a_use in [
@@ -456,12 +475,12 @@ fn a_function_is_asked_by_its_path_or_as_a_method_and_not_by_a_word_that_looks_l
         "#[cfg(test)] mod tests { fn t() { thing::free(\"\"); } }",
     ] {
         let runners = all.replace("thing::free(\"\")", not_a_use);
-        let wrong = unasked(&port, &runners, &named, &[]);
+        let wrong = unasked(&port, &[], &runners, &named, &[]);
         assert_eq!(wrong.len(), 1, "{not_a_use}: {wrong:?}");
         assert!(wrong[0].starts_with("thing.rs: no lane asks free."), "{not_a_use}: {wrong:?}");
     }
     // A method is asked on a value, and a path's function is not.
-    let wrong = unasked(&port, &all.replace("thing::made().held()", "thing::made(); x.made()"), &named, &[]);
+    let wrong = unasked(&port, &[], &all.replace("thing::made().held()", "thing::made(); x.made()"), &named, &[]);
     assert_eq!(wrong.len(), 1, "{wrong:?}");
     assert!(wrong[0].starts_with("thing.rs: no lane asks held."), "{wrong:?}");
 }
@@ -471,8 +490,9 @@ fn the_two_tables_are_held_to_the_port() {
     let port = [("thing.rs".to_string(), PORT.to_string())];
     let named = [("thing.rs", "thing")];
     let all = RUNNERS;
-    let said =
-        |runners: &str, named: &[(&str, &str)], through: &[(&str, &str, &str)]| unasked(&port, runners, named, through);
+    let said = |runners: &str, named: &[(&str, &str)], through: &[(&str, &str, &str)]| {
+        unasked(&port, &[], runners, named, through)
+    };
 
     // A file no table places.
     let wrong = said(all, &[], &[]);

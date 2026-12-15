@@ -64,6 +64,12 @@ impl Attribute {
         }
     }
 
+    /// `Attribute.valueOf`: the value of exactly that name, as a stored row names it; none for any other text.
+    #[must_use]
+    pub fn value_of(name: &str) -> Option<Self> {
+        Self::ENTRIES.into_iter().find(|a| a.name() == name)
+    }
+
     /// `Attribute.fromApi`: the name trimmed the JVM's way, matched ignoring case Java's way, else unknown.
     #[must_use]
     pub fn from_api(raw: Option<&str>) -> Self {
@@ -114,6 +120,12 @@ pub enum BanStatus {
 }
 
 impl BanStatus {
+    /// `BanStatus.valueOf`: the value of exactly that name, as a stored row names it; none for any other text.
+    #[must_use]
+    pub fn value_of(name: &str) -> Option<Self> {
+        [Self::Forbidden, Self::Limited, Self::SemiLimited, Self::Unlimited].into_iter().find(|s| s.name() == name)
+    }
+
     /// Its Kotlin name.
     #[must_use]
     pub fn name(self) -> &'static str {
