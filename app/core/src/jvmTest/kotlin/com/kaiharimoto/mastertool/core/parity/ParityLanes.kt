@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.web.HtmlText
 import com.kaiharimoto.mastertool.core.hand.HandConstraint
 import com.kaiharimoto.mastertool.core.hand.HandOdds
 import com.kaiharimoto.mastertool.core.hand.HandQuery
@@ -19,6 +20,7 @@ import com.kaiharimoto.mastertool.core.siding.SidingMarks
 import com.kaiharimoto.mastertool.core.siding.SidingMath
 import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.deck.BanSource
+import com.kaiharimoto.mastertool.core.search.TextMatching
 import com.kaiharimoto.mastertool.core.deck.DeckRules
 import com.kaiharimoto.mastertool.core.deck.DeckValidation
 import com.kaiharimoto.mastertool.core.deck.GenesysRules
@@ -66,7 +68,7 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
-    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules())
+    fun all(): List<ParityLane> = listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText())
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -77,6 +79,27 @@ internal object ParityLanes {
         var start = -1
         for (code in 0..0x10000) {
             val holds = code <= 0xffff && test(code.toChar())
+            if (holds && start < 0) start = code
+            if (!holds && start >= 0) {
+                add(buildJsonArray { add(start); add(code - 1) })
+                start = -1
+            }
+        }
+    }
+
+    /** Every UTF-16 unit [map] changes, as pairs `[unit, what it maps to]`. */
+    private fun changes(map: (Char) -> Char): JsonArray = buildJsonArray {
+        for (code in 0..0xffff) {
+            val mapped = map(code.toChar()).code
+            if (mapped != code) add(buildJsonArray { add(code); add(mapped) })
+        }
+    }
+
+    /** Every code point [test] holds for, as inclusive ranges. */
+    private fun codePointRanges(test: (Int) -> Boolean): JsonArray = buildJsonArray {
+        var start = -1
+        for (code in 0..0x110000) {
+            val holds = code <= 0x10ffff && test(code)
             if (holds && start < 0) start = code
             if (!holds && start >= 0) {
                 add(buildJsonArray { add(start); add(code - 1) })
@@ -103,10 +126,23 @@ internal object ParityLanes {
     }
 
     private fun kotlinChars() = ParityLane(
-        "kotlin-chars", "kotlin.text.Char: isWhitespace, isDigit, digitToIntOrNull; java.lang.Character.digit",
+        "kotlin-chars",
+        "kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; " +
+            "java.lang.Character.digit, getType",
         listOf(
             ParityCase("isWhitespace", buildJsonObject { put("predicate", "isWhitespace") }, buildJsonObject { put("ranges", ranges { it.isWhitespace() }) }),
             ParityCase("isDigit", buildJsonObject { put("predicate", "isDigit") }, buildJsonObject { put("ranges", ranges { it.isDigit() }) }),
+            ParityCase(
+                "isLetterOrDigit", buildJsonObject { put("predicate", "isLetterOrDigit") },
+                buildJsonObject { put("ranges", ranges { it.isLetterOrDigit() }) },
+            ),
+            ParityCase("lowercaseChar", buildJsonObject { put("mapping", "lowercaseChar") }, buildJsonObject { put("changes", changes { it.lowercaseChar() }) }),
+            ParityCase("uppercaseChar", buildJsonObject { put("mapping", "uppercaseChar") }, buildJsonObject { put("changes", changes { it.uppercaseChar() }) }),
+            // The marks a regex's word boundary looks through (java.util.regex.Pattern's Bound), over every code point.
+            ParityCase(
+                "NON_SPACING_MARK", buildJsonObject { put("codePoints", "NON_SPACING_MARK") },
+                buildJsonObject { put("ranges", codePointRanges { Character.getType(it) == Character.NON_SPACING_MARK.toInt() }) },
+            ),
             ParityCase(
                 "digitToIntOrNull", buildJsonObject { put("value", "digitToIntOrNull") },
                 buildJsonObject { put("runs", digitRuns { it.digitToIntOrNull() }) },
@@ -1331,6 +1367,54 @@ internal object ParityLanes {
                 add(ParityCase("a question mark", buildJsonObject { put("text", "?") }, buildJsonObject { put("hex", Sha256.hex("?")) },
                     note = "half a pair hashes to " + Sha256.hex("\ud800") + " and U+FFFD to " + Sha256.hex("\ufffd")))
             },
+        )
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // TextMatching (core/search/TextMatching.kt): names as the pool and the banlists match them.
+    // ---------------------------------------------------------------------------------------------------------
+
+    /** Card names and the letters that are not what they look like: titlecase, Kelvin, Cherokee, a Unicode 16 letter. */
+    private val cardNames = listOf(
+        "Ash Blossom & Joyous Spring", "Nibiru, the Primal Being", "Ip Masquerena", "D/D/D Wave King", "  Leading and trailing  ",
+        "\u00c9lan Vital", "\uff21\uff22\uff23 \uff11\uff12\uff13", "\u0130stanbul", "K\u212aelvin", "\u01c5ungla", "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3",
+        "\u216b twelve \u217b", "\u2460 \u2461 \u00b2", "\u01f0 \u00df \ufb01", "\u0345", "\u13a0 Cherokee \uab70", "\u1c90 Mtavruli", "\ua7cb ramshorn",
+        "\u65e5\u672c\u8a9e\u306e\u540d\u524d", "\ud55c\uad6d\uc5b4", "a\ud83d\ude00b", "\ud801\udc00 Deseret", "x__y--z", "tab\there", "1st", "!!!",
+        "a!!!b", "\u00aa\u00ba", "\u02b0", "\u3005", "\u0660\u0661", "\u00b5", "\u1e9e", "\u2c2f", "\u0130\u0131", "\u0587", "\u1f88", "Dark Magician (card)",
+    )
+
+    private fun textMatching() = ParityLane(
+        "text-matching", "com.kaiharimoto.mastertool.core.search.TextMatching: normalize, tokenize",
+        (texts + cardNames).distinct().mapIndexed { i, text ->
+            ParityCase(
+                "text ${i + 1}", buildJsonObject { put("text", text) },
+                buildJsonObject {
+                    put("normalized", TextMatching.normalize(text))
+                    put("tokens", buildJsonArray { TextMatching.tokenize(text).forEach { add(it) } })
+                },
+            )
+        },
+    )
+
+    // ---------------------------------------------------------------------------------------------------------
+    // HtmlText.decode (core/ai/web/HtmlText.kt): the character references in a wiki page's names and dates.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private fun htmlText(): ParityLane {
+        val refs = listOf(
+            "", "plain text", "&amp;", "a &amp; b", "&AMP;", "&Amp;", "&nbsp;x", "&#65;", "&#x41;", "&#X41;", "&#x+41;", "&#+65;", "&#-65;",
+            "&#0;", "&#x0;", "&#x10FFFF;", "&#x110000;", "&#xD800;", "&#xDFFF;", "&#xFFFF;", "&#65536;", "&#x1F600;", "&#X1f600;", "&#128512;",
+            "&#\u0666\u0665;", "&#x\uff21;", "&#x\uff41;", "&#x\uff27;", "&#\uff11;", "&unknown;", "&amp", "&;", "&#;", "&#x;", "&&amp;",
+            "&amp;&lt;&gt;&quot;&apos;", "&abcdefghijk;", "&abcdefghijkl;", "&\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00;",
+            "&\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00;amp;",
+            "&mdash;&ndash;&hellip;&rsquo;&lsquo;&rdquo;&ldquo;&copy;&reg;&trade;&bull;&middot;&times;&laquo;&raquo;", "a&shy;b&zwj;c&zwnj;d",
+            "&#2147483647;", "&#2147483648;", "&#99999999999;", "&#x7fffffff;", "&#x80000000;", "&#0065;", "&# 65;", "&#65 ;", "&#9;",
+            "&#x2028;", "&amp;amp;", "AT&T; and &T", "&lt;b&gt;bold&lt;/b&gt;", "&LT;", "&NbSp;", "&#x00041;", "&\u212a;", "&amp;\u00e9&amp;",
+            "&#0000000065;", "&#00000000065;", "&#\u0660\u0660\u0660\u0660\u0660\u0666\u0665;", "&#x0000000041;", "&#xg;", "&#12a;", "&#x-41;", "&#--65;", "&#-;", "&#+;", "& amp;", "&a\u0000;", "&apos;&APOS;&Apos;", "&\u0130;", "x&",
+        )
+        return ParityLane(
+            "html-text", "com.kaiharimoto.mastertool.core.ai.web.HtmlText: decode",
+            refs.mapIndexed { i, s -> ParityCase("references ${i + 1}", buildJsonObject { put("text", s) }, buildJsonObject { put("decoded", HtmlText.decode(s)) }) },
         )
     }
 }

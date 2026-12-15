@@ -15,6 +15,8 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+mod tables;
+
 /// The digit zero of every run of decimal digits (Unicode `Nd`) in the Basic Multilingual Plane. Each run is ten
 /// units long, zero to nine in order. A decimal digit beyond U+FFFF is two UTF-16 units, neither of them a digit,
 /// so the JVM's `Char` functions never see one.
@@ -64,6 +66,39 @@ pub fn digit(unit: u16) -> Option<u32> {
 #[must_use]
 pub fn is_digit(unit: u16) -> bool {
     digit(unit).is_some()
+}
+
+/// `Char.isLetterOrDigit()`: a letter or a decimal digit of any script, as JDK 21 knows them. Not
+/// `char::is_alphanumeric`, whose Unicode is newer and which also counts numerals that are not digits (`Ⅻ`).
+#[must_use]
+pub fn is_letter_or_digit(unit: u16) -> bool {
+    let after = tables::LETTER_OR_DIGIT.partition_point(|(first, _)| *first <= unit);
+    after.checked_sub(1).and_then(|i| tables::LETTER_OR_DIGIT.get(i)).is_some_and(|(_, last)| unit <= *last)
+}
+
+/// What `table` maps `unit` to: itself when it is not there.
+fn mapped(table: &[(u16, u16)], unit: u16) -> u16 {
+    table.binary_search_by_key(&unit, |(from, _)| *from).ok().and_then(|i| table.get(i)).map_or(unit, |(_, to)| *to)
+}
+
+/// `Char.lowercaseChar()`: `Character.toLowerCase(char)`, the simple one-unit mapping. A unit whose full lower case is
+/// longer keeps a one-unit answer (`İ` is `i`); half of a pair keeps itself.
+#[must_use]
+pub fn lowercase_char(unit: u16) -> u16 {
+    mapped(&tables::LOWER, unit)
+}
+
+/// `Char.uppercaseChar()`: `Character.toUpperCase(char)`, the simple one-unit mapping (`ß` stays itself).
+#[must_use]
+pub fn uppercase_char(unit: u16) -> u16 {
+    mapped(&tables::UPPER, unit)
+}
+
+/// `Character.getType(codePoint) == Character.NON_SPACING_MARK`: what a regex's word boundary looks through.
+#[must_use]
+pub fn is_non_spacing_mark(code_point: u32) -> bool {
+    let after = tables::NON_SPACING_MARK.partition_point(|(first, _)| *first <= code_point);
+    after.checked_sub(1).and_then(|i| tables::NON_SPACING_MARK.get(i)).is_some_and(|(_, last)| code_point <= *last)
 }
 
 /// `String.length`: UTF-16 units. An emoji is two.
@@ -130,6 +165,23 @@ impl std::error::Error for NumberFormatError {}
 /// An optional `+` or `-`, then one or more decimal digits of any script ([`digit`]); no spaces, no separators.
 /// Out of an `Int`'s range is an error, as it is an exception in Kotlin, and so is a sign alone.
 pub fn to_int(text: &str) -> Result<i32, NumberFormatError> {
+    to_int_radix(text, 10)
+}
+
+/// `Character.digit(char, radix)`: a decimal digit of any script, or a Latin letter (ASCII or full-width) past nine,
+/// worth less than `radix`.
+fn digit_in(unit: u16, radix: u32) -> Option<u32> {
+    let letter = |first: u16, last: u16| (first..=last).contains(&unit).then(|| u32::from(unit - first) + 10);
+    let value = digit(unit)
+        .or_else(|| letter(0x0041, 0x005a))
+        .or_else(|| letter(0x0061, 0x007a))
+        .or_else(|| letter(0xff21, 0xff3a))
+        .or_else(|| letter(0xff41, 0xff5a))?;
+    (value < radix).then_some(value)
+}
+
+/// `String.toInt(radix)`: [`to_int`] in another base, each digit read by `Character.digit`.
+fn to_int_radix(text: &str, radix: u32) -> Result<i32, NumberFormatError> {
     let mut units = text.encode_utf16().peekable();
     let first = *units.peek().ok_or(NumberFormatError)?;
     let mut negative = false;
@@ -149,13 +201,18 @@ pub fn to_int(text: &str) -> Result<i32, NumberFormatError> {
     let limit = if negative { i64::from(i32::MIN) } else { -i64::from(i32::MAX) };
     let mut result: i64 = 0;
     for unit in units {
-        let value = digit(unit).ok_or(NumberFormatError)?;
-        result = result * 10 - i64::from(value);
+        let value = digit_in(unit, radix).ok_or(NumberFormatError)?;
+        result = result * i64::from(radix) - i64::from(value);
         if result < limit {
             return Err(NumberFormatError);
         }
     }
     i32::try_from(if negative { result } else { -result }).map_err(|_| NumberFormatError)
+}
+
+/// `String.toIntOrNull(radix)`: [`to_int_radix`], with `None` where it is an error.
+pub(crate) fn to_int_or_null_radix(text: &str, radix: u32) -> Option<i32> {
+    to_int_radix(text, radix).ok()
 }
 
 /// `String.toIntOrNull()`: [`to_int`], with `None` where it is an error.
@@ -164,34 +221,13 @@ pub fn to_int_or_null(text: &str) -> Option<i32> {
     to_int(text).ok()
 }
 
-/// `Character.toUpperCase(char)` and `toLowerCase(char)`: the simple, one-unit mappings. A unit whose full mapping is
-/// several characters keeps itself (`ß` stays `ß`), except U+0130, whose simple lower case is `i`; half of a pair
-/// keeps itself.
-fn simple_case(unit: u16, upper: bool) -> u16 {
-    if !upper && unit == 0x0130 {
-        return u16::from(b'i');
-    }
-    let Some(c) = char::from_u32(u32::from(unit)) else { return unit };
-    let mut mapped = String::new();
-    if upper {
-        mapped.extend(c.to_uppercase());
-    } else {
-        mapped.extend(c.to_lowercase());
-    }
-    let mut units = mapped.encode_utf16();
-    match (units.next(), units.next()) {
-        (Some(one), None) => one,
-        _ => unit,
-    }
-}
-
 /// `Char.equals(other, ignoreCase = true)`: the same unit, or the same in upper case, or the same lowered from upper.
 fn unit_equals_ignore_case(a: u16, b: u16) -> bool {
     if a == b {
         return true;
     }
-    let (a, b) = (simple_case(a, true), simple_case(b, true));
-    a == b || simple_case(a, false) == simple_case(b, false)
+    let (a, b) = (uppercase_char(a), uppercase_char(b));
+    a == b || lowercase_char(a) == lowercase_char(b)
 }
 
 /// `String.equals(other, ignoreCase = true)`: unit by unit, Java's way. `dıvıne` is `DIVINE`; `straße` is not `STRASSE`.

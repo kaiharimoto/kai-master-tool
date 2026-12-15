@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use neue_core::ai::web::html_text;
 use neue_core::deck::ban_source::BanSource;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
@@ -19,6 +20,7 @@ use neue_core::model::card::{BanStatus, Card, CardId, Format};
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
 use neue_core::remote::card_dto::{self, DecodeError};
+use neue_core::search::text_matching;
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan, Turn};
 use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
@@ -73,6 +75,7 @@ pub fn kotlin_chars(input: &Value) -> Value {
         let holds: fn(u16) -> bool = match predicate {
             "isWhitespace" => kotlin::is_whitespace,
             "isDigit" => kotlin::is_digit,
+            "isLetterOrDigit" => kotlin::is_letter_or_digit,
             other => panic!("no predicate {other:?}"),
         };
         // Every unit for which it holds, as inclusive ranges.
@@ -90,6 +93,32 @@ pub fn kotlin_chars(input: &Value) -> Value {
         }
         if let Some(first) = start {
             ranges.push(json!([first, u16::MAX]));
+        }
+        return json!({ "ranges": ranges });
+    }
+    if let Some(mapping) = input.get("mapping").and_then(Value::as_str) {
+        let map: fn(u16) -> u16 = match mapping {
+            "lowercaseChar" => kotlin::lowercase_char,
+            "uppercaseChar" => kotlin::uppercase_char,
+            other => panic!("no mapping {other:?}"),
+        };
+        let changes: Vec<Value> =
+            (0..=u16::MAX).filter(|unit| map(*unit) != *unit).map(|unit| json!([unit, map(unit)])).collect();
+        return json!({ "changes": changes });
+    }
+    if input.get("codePoints").is_some() {
+        assert_eq!(text(input, "codePoints"), "NON_SPACING_MARK", "no code point test {input}");
+        let mut ranges = Vec::new();
+        let mut start: Option<u32> = None;
+        for code in 0..=0x11_0000_u32 {
+            match (code <= 0x10_ffff && kotlin::is_non_spacing_mark(code), start) {
+                (true, None) => start = Some(code),
+                (false, Some(first)) => {
+                    ranges.push(json!([first, code - 1]));
+                    start = None;
+                }
+                _ => {}
+            }
         }
         return json!({ "ranges": ranges });
     }
@@ -840,4 +869,15 @@ pub fn sha256(input: &Value) -> Value {
         hashing::hex_text(text(input, "text"))
     };
     json!({ "hex": hex })
+}
+
+/// `text-matching`: a name as the pool and the banlists match it, and its words.
+pub fn text_matching(input: &Value) -> Value {
+    let text = text(input, "text");
+    json!({ "normalized": text_matching::normalize(text), "tokens": text_matching::tokenize(text) })
+}
+
+/// `html-text`: the character references in a page's text decoded.
+pub fn html_text(input: &Value) -> Value {
+    json!({ "decoded": html_text::decode(text(input, "text")) })
 }

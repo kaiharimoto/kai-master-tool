@@ -23,12 +23,14 @@
 
 #![deny(clippy::as_conversions)]
 
+pub mod ai;
 pub mod deck;
 pub mod hand;
 pub mod json;
 pub mod kotlin;
 pub mod model;
 pub mod remote;
+pub mod search;
 pub mod siding;
 pub mod sync;
 pub mod update;

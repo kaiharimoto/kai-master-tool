@@ -7,6 +7,7 @@
 //! - `mutants [--lane <name>]`: every wrong port a lane lists, built and held to failing that lane.
 //! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>] [--rank <report>...]`: Kotlin's picture of
 //!   the type and the looks, the controls that prove its comparison, a render held to it, and renders in order.
+//! - `tables [--check]`: the JVM's character tables written into the port from Kotlin's answers, or checked.
 //!
 //! Each prints what it counted and exits with 1 when anything is wrong, so CI's steps are these and nothing else:
 //! what a person runs at their desk is what the build runs. An argument a command does not take is one of the
@@ -21,6 +22,7 @@ mod deps;
 mod mutants;
 mod parity;
 mod specimen;
+mod tables;
 mod trace;
 
 /// The repository's root: this crate is `rust/crates/xtask`.
@@ -49,6 +51,7 @@ const USAGE: &str = "cargo xtask parity [--fresh <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo xtask deps
 cargo xtask mutants [--lane <name>]
+cargo xtask tables [--check]
 cargo xtask specimen [--controls] [--brief <folder>] [--fresh <folder>] [--candidate <folder> --require <equal|eighth|quarter|beyond> [--report <file>] [--differences <folder>]] [--rank <report>...]";
 
 fn main() -> ExitCode {
@@ -59,6 +62,7 @@ fn main() -> ExitCode {
         Some("deps") => deps::run(&args[1..]),
         Some("mutants") => mutants::run(&args[1..]),
         Some("specimen") => specimen::run(&args[1..]),
+        Some("tables") => tables::run(&args[1..]),
         _ => Err(format!("usage:\n{USAGE}")),
     };
     match result {

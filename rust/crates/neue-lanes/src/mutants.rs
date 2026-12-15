@@ -47,6 +47,9 @@ const QR: &str = "crates/neue-core/src/ydk/deck_qr.rs";
 const VALIDATOR: &str = "crates/neue-core/src/deck/deck_validator.rs";
 const RULES: &str = "crates/neue-core/src/deck/deck_rules.rs";
 const GENESYS: &str = "crates/neue-core/src/deck/genesys_rules.rs";
+const TABLES: &str = "crates/neue-core/src/kotlin/tables.rs";
+const MATCHING: &str = "crates/neue-core/src/search/text_matching.rs";
+const HTML: &str = "crates/neue-core/src/ai/web/html_text.rs";
 
 /// Every wrong port.
 pub const MUTANTS: &[Mutant] = &[
@@ -430,10 +433,10 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "cards",
-        file: KOTLIN,
-        from: concat!("    if !upper && unit == 0x0130 {\n", "        return u16::from(b'i');\n", "    }"),
-        to: concat!("    if !upper && unit == 0x0130 {\n", "        return unit;\n", "    }"),
-        what: "a dotted capital I lowered to two characters, as Rust's full mapping does",
+        file: TABLES,
+        from: "(0x0130, 0x0069)",
+        to: "(0x0130, 0x0130)",
+        what: "a dotted capital I kept as it is, as Rust's full mapping does not give one unit",
     },
     Mutant {
         lane: "cards",
@@ -780,6 +783,127 @@ pub const MUTANTS: &[Mutant] = &[
         to: "(value <= 8).then_some(value)",
         what: "nine is not a digit",
     },
+    Mutant {
+        lane: "kotlin-chars",
+        file: KOTLIN,
+        from: "pub fn is_letter_or_digit(unit: u16) -> bool {\n",
+        to: "pub fn is_letter_or_digit(unit: u16) -> bool {\n    if let Some(c) = char::from_u32(u32::from(unit)) { return c.is_alphanumeric(); }\n",
+        what: "letters and digits by Rust's Unicode, numerals counted",
+    },
+    Mutant {
+        lane: "kotlin-chars",
+        file: KOTLIN,
+        from: ".is_some_and(|(_, last)| unit <= *last)",
+        to: ".is_some_and(|(_, last)| unit < *last)",
+        what: "the last unit of each run of letters left out",
+    },
+    Mutant {
+        lane: "kotlin-chars",
+        file: KOTLIN,
+        from: "mapped(&tables::LOWER, unit)",
+        to: "char::from_u32(u32::from(unit)).and_then(|c| c.to_lowercase().next()).and_then(|c| u16::try_from(u32::from(c)).ok()).unwrap_or(unit)",
+        what: "lower case by Rust's newer Unicode",
+    },
+    Mutant {
+        lane: "kotlin-chars",
+        file: KOTLIN,
+        from: "mapped(&tables::UPPER, unit)",
+        to: "char::from_u32(u32::from(unit)).and_then(|c| c.to_uppercase().next()).and_then(|c| u16::try_from(u32::from(c)).ok()).unwrap_or(unit)",
+        what: "upper case by Rust's newer Unicode, the first letter of a longer one",
+    },
+    Mutant {
+        lane: "kotlin-chars",
+        file: TABLES,
+        from: "(0x0041, 0x0061)",
+        to: "(0x0041, 0x0041)",
+        what: "A lowered to itself",
+    },
+    Mutant {
+        lane: "kotlin-chars",
+        file: KOTLIN,
+        from: ".is_some_and(|(_, last)| code_point <= *last)",
+        to: ".is_some_and(|(_, last)| code_point < *last)",
+        what: "the last mark of each run of marks left out",
+    },
+    // Names as the pool matches them.
+    Mutant {
+        lane: "text-matching",
+        file: MATCHING,
+        from: "let lowered = kotlin::lowercase_char(unit);",
+        to: "let lowered = unit;",
+        what: "names matched in their own case",
+    },
+    Mutant {
+        lane: "text-matching",
+        file: MATCHING,
+        from: "_ if !last_was_space => {",
+        to: "_ => {",
+        what: "a space for every mark, not one for a run",
+    },
+    Mutant {
+        lane: "text-matching",
+        file: MATCHING,
+        from: "if out.ends_with(' ') {\n        out.pop();\n    }",
+        to: "",
+        what: "the space after the last word kept",
+    },
+    Mutant {
+        lane: "text-matching",
+        file: MATCHING,
+        from: ".filter(|word| !word.is_empty())",
+        to: ".filter(|_| true)",
+        what: "an empty name one empty word",
+    },
+    // Character references.
+    Mutant {
+        lane: "html-text",
+        file: HTML,
+        from: "if 1 + kotlin::length(reference) > REACH {",
+        to: "if 1 + reference.len() > REACH {",
+        what: "the reach counted in bytes, not units",
+    },
+    Mutant {
+        lane: "html-text",
+        file: HTML,
+        from: "if 1 + kotlin::length(reference) > REACH {",
+        to: "if 1 + kotlin::length(reference) >= REACH {",
+        what: "a reference at the full reach refused",
+    },
+    Mutant {
+        lane: "html-text",
+        file: HTML,
+        from: "named(reference).or_else(|| named(&reference.to_ascii_lowercase()))",
+        to: "named(reference)",
+        what: "a name in capitals left as written",
+    },
+    Mutant {
+        lane: "html-text",
+        file: HTML,
+        from: ".filter(|code| *code > 0)",
+        to: ".filter(|code| *code >= 0)",
+        what: "the reference to U+0000 decoded",
+    },
+    Mutant {
+        lane: "html-text",
+        file: HTML,
+        from: "reference.strip_prefix('x').or_else(|| reference.strip_prefix('X'))",
+        to: "reference.strip_prefix('x')",
+        what: "a hexadecimal reference with a capital X read as decimal",
+    },
+    Mutant {
+        lane: "html-text",
+        file: KOTLIN,
+        from: "        .or_else(|| letter(0xff21, 0xff3a))\n",
+        to: "",
+        what: "a full-width hexadecimal digit refused",
+    },
+    Mutant {
+        lane: "html-text",
+        file: KOTLIN,
+        from: "result = result * i64::from(radix) - i64::from(value);",
+        to: "result = result * 10 - i64::from(value);",
+        what: "every base read as ten",
+    },
     // Kotlin's strings.
     Mutant {
         lane: "kotlin-strings",
@@ -834,8 +958,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlin-int-parse",
         file: KOTLIN,
-        from: "let value = digit(unit).ok_or(NumberFormatError)?;",
-        to: "let value = char::from_u32(u32::from(unit)).and_then(|c| c.to_digit(10)).ok_or(NumberFormatError)?;",
+        from: "let value = digit(unit)\n        .or_else(",
+        to: "let value = char::from_u32(u32::from(unit)).and_then(|c| c.to_digit(10))\n        .or_else(",
         what: "ASCII digits only",
     },
     Mutant {
@@ -1098,8 +1222,8 @@ pub const MUTANTS: &[Mutant] = &[
             "    let limit = if negative { i64::from(i32::MIN) } else { -i64::from(i32::MAX) };\n",
             "    let mut result: i64 = 0;\n",
             "    for unit in units {\n",
-            "        let value = digit(unit).ok_or(NumberFormatError)?;\n",
-            "        result = result * 10 - i64::from(value);\n",
+            "        let value = digit_in(unit, radix).ok_or(NumberFormatError)?;\n",
+            "        result = result * i64::from(radix) - i64::from(value);\n",
             "        if result < limit {\n",
             "            return Err(NumberFormatError);\n",
             "        }\n",
@@ -1109,8 +1233,8 @@ pub const MUTANTS: &[Mutant] = &[
         to: concat!(
             "    let mut result: i64 = 0;\n",
             "    for unit in units {\n",
-            "        let value = digit(unit).ok_or(NumberFormatError)?;\n",
-            "        result = result.wrapping_mul(10).wrapping_sub(i64::from(value));\n",
+            "        let value = digit_in(unit, radix).ok_or(NumberFormatError)?;\n",
+            "        result = result.wrapping_mul(i64::from(radix)).wrapping_sub(i64::from(value));\n",
             "    }\n",
             "    i32::try_from(if negative { result } else { result.wrapping_neg() })",
         ),
