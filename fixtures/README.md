@@ -119,6 +119,11 @@ tools/shoot.sh --page=builder --scene="$PWD/fixtures/ui/builder" --data=<an empt
   --out="$PWD/fixtures/ui/builder/shots" --name=plain --semantics="$PWD/fixtures/ui/builder/shots/plain.semantics.jsonl"
 ```
 
+`groups-fitted`, `groups-as-is` and `groups-separate` are the same scene with the groups out in each arrangement
+(`--groups=true --arrange=fitted|as_is|separate`, each into an empty folder; `fitted` is also what `--groups=true` alone
+draws, the preference's default). They are the references for the builder's groups, which the Rust page does not draw
+yet: no test reads them so far.
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in
