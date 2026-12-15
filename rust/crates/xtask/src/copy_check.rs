@@ -22,6 +22,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         check::CheckError::KotlinsOwn => format!(
             "{folder} is the Kotlin app's own data folder, or inside or round it: copy it somewhere else and check the copy"
         ),
+        check::CheckError::Open(why) => format!("the check did not run: {why}"),
         other => format!("the check did not run: {other:?}"),
     })?;
     for line in &report.lines {

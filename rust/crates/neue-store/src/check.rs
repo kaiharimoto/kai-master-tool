@@ -119,7 +119,59 @@ fn leaves(text: &str) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-/// What of `before` is not in `after` as it was, a line each, by count and name: what the check calls lost.
+/// A settings row as the app reads it, written as the app would write it back: none for a row the preview does not
+/// type, which it keeps as it is.
+fn as_read(key: &str, text: &str) -> Option<String> {
+    match key {
+        documents::NEUE_UI => documents::neue_ui_text(&documents::neue_ui(Some(text)).value).ok(),
+        documents::WEBS => documents::webs_text(&documents::webs(Some(text)).value).ok(),
+        documents::PREP => documents::prep_text(&documents::prep(Some(text)).value).ok(),
+        documents::POOL => documents::pool_record(Some(text)).and_then(|r| documents::pool_record_text(&r).ok()),
+        _ => None,
+    }
+}
+
+/// The places where `a` and `b` differ, by name: a leaf only in one, or with another value.
+fn places(a: &[(String, String)], b: &[(String, String)]) -> Vec<String> {
+    let mut changed: Vec<String> = a
+        .iter()
+        .filter(|leaf| !b.contains(leaf))
+        .chain(b.iter().filter(|leaf| !a.contains(leaf)))
+        .map(|(place, _)| place.clone())
+        .collect();
+    changed.sort_unstable();
+    changed.dedup();
+    changed
+}
+
+/// What reading a settings row as the app does changes of its stored text, a line for each row it changes: values
+/// `sanitised()` or a coercion moves, and defaults a newer build writes that an older one did not. The Kotlin app does
+/// the same to the row on its own next save, so none of it is lost; it is said by name so a person can look.
+#[must_use]
+pub fn read_moves(before: &Snapshot) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (key, text) in &before.prefs {
+        if prefs::kept_as_it_is(key, text).is_some() {
+            continue;
+        }
+        let Some(read) = as_read(key, text) else { continue };
+        let (Some(stored), Some(read)) = (leaves(text), leaves(&read)) else { continue };
+        let added = read.iter().filter(|(place, _)| !stored.iter().any(|(p, _)| p == place)).count();
+        let moved: Vec<&str> =
+            stored.iter().filter(|leaf| !read.contains(leaf)).map(|(place, _)| place.as_str()).collect();
+        if added > 0 || !moved.is_empty() {
+            lines.push(format!(
+                "settings {key}: as the app reads it, {added} defaults added{}",
+                if moved.is_empty() { String::new() } else { format!(", {} moved: {}", moved.len(), moved.join(", ")) }
+            ));
+        }
+    }
+    lines
+}
+
+/// What of `before` is not in `after` as it was, a line each, by count and name: what the check calls lost. A
+/// settings row the preview types is compared as the app reads it, so a default an older build never wrote is not a
+/// loss ([`read_moves`] says it); any other row is compared leaf by leaf.
 #[must_use]
 pub fn compare(before: &Snapshot, after: &Snapshot) -> Vec<String> {
     let mut lost = Vec::new();
@@ -162,25 +214,32 @@ pub fn compare(before: &Snapshot, after: &Snapshot) -> Vec<String> {
         match after.prefs.iter().find(|(k, _)| k == key) {
             None => lost.push(format!("settings {key}: not back")),
             Some((_, back)) if back == text => {}
-            Some((_, back)) => match (leaves(text), leaves(back)) {
-                (Some(a), Some(b)) => {
-                    let mut changed: Vec<&str> = a
-                        .iter()
-                        .filter(|leaf| !b.contains(leaf))
-                        .map(|(place, _)| place.as_str())
-                        .chain(b.iter().filter(|leaf| !a.contains(leaf)).map(|(place, _)| place.as_str()))
-                        .collect();
-                    changed.sort_unstable();
-                    changed.dedup();
-                    if !changed.is_empty() {
-                        lost.push(format!(
-                            "settings {key}: {} not as they were: {}",
-                            changed.len(),
-                            changed.join(", ")
-                        ));
-                    }
+            Some((_, back)) => match (as_read(key, text), as_read(key, back)) {
+                (Some(read), Some(read_back)) if read == read_back => {}
+                (Some(read), Some(read_back)) => {
+                    let changed = match (leaves(&read), leaves(&read_back)) {
+                        (Some(a), Some(b)) => places(&a, &b),
+                        _ => vec![String::from("its text")],
+                    };
+                    lost.push(format!(
+                        "settings {key}: as the app reads it, {} not as they were: {}",
+                        changed.len(),
+                        changed.join(", ")
+                    ));
                 }
-                _ => lost.push(format!("settings {key}: its text differs")),
+                _ => match (leaves(text), leaves(back)) {
+                    (Some(a), Some(b)) => {
+                        let changed = places(&a, &b);
+                        if !changed.is_empty() {
+                            lost.push(format!(
+                                "settings {key}: {} not as they were: {}",
+                                changed.len(),
+                                changed.join(", ")
+                            ));
+                        }
+                    }
+                    _ => lost.push(format!("settings {key}: its text differs")),
+                },
             },
         }
     }
@@ -197,7 +256,10 @@ fn write_back(connection: &mut Connection, before: &Snapshot) -> Result<Vec<Stri
             lines.push("a deck's payload holds a number that is not finite".to_string());
         }
     }
-    cards::replace_all(connection, &before.cards, before.saved.unwrap_or(0))?;
+    // A pool never saved stays unsaved: an empty one with a time would read as a pool saved empty.
+    if before.saved.is_some() || !before.cards.is_empty() {
+        cards::replace_all(connection, &before.cards, before.saved.unwrap_or(0))?;
+    }
     for (key, text) in &before.prefs {
         if let Some(why) = prefs::kept_as_it_is(key, text) {
             // What the preview never writes over, the copy holds as it was.
@@ -314,6 +376,7 @@ pub fn check_copy(folder: &Path) -> Result<Report, CheckError> {
     let mut copy = crate::open(scratch.root())?;
     report.lines.extend(write_back(&mut copy, &before)?);
     let after = Snapshot::of(&copy)?;
+    report.lines.extend(read_moves(&before));
     report.lost.extend(compare(&before, &after));
     report.lines.push(format!("written into a store of the preview's own and read back: {} lost", report.lost.len()));
 
@@ -391,8 +454,43 @@ mod tests {
         assert_eq!(compare(&before, &renamed), ["deck 1 of 2: its name differs"]);
         let mut moved = before.clone();
         moved.prefs[0].1 = String::from(r#"{"scale":1.5}"#);
-        assert_eq!(compare(&before, &moved), ["settings neue.ui: 1 not as they were: scale"]);
+        assert_eq!(compare(&before, &moved), ["settings neue.ui: as the app reads it, 1 not as they were: scale"]);
         assert!(!lost.iter().chain(compare(&before, &renamed).iter()).any(|l| l.contains("One") || l.contains("Two")));
+    }
+
+    /// A row an older release wrote holds fewer fields than this build writes back: the defaults it adds are said, and
+    /// nothing is lost; a value the app reads differently is. A pool never saved stays unsaved.
+    #[test]
+    fn a_row_an_older_build_wrote_comes_back_with_its_defaults_and_nothing_lost() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let connection = crate::open(&root).expect("a store");
+        let old = r#"{"present":{"style":"SPOTLIGHT","creator":"made-up","open":"p1"}}"#;
+        prefs::upsert(&connection, "neue.ui", old).expect("a row");
+        prefs::upsert(&connection, "neue.prep", "{}").expect("a row");
+        let before = Snapshot::of(&connection).expect("read");
+        let back_dir = tempfile::tempdir().expect("a temporary folder");
+        let back_root = DataRoot::open_at(&back_dir.path().join("data")).expect("a data folder");
+        let mut back = crate::open(&back_root).expect("a store");
+        let said = write_back(&mut back, &before).expect("written");
+        let after = Snapshot::of(&back).expect("read");
+        assert!(compare(&before, &after).is_empty(), "{:?} {said:?}", compare(&before, &after));
+        let moves = read_moves(&before);
+        assert!(
+            moves
+                .iter()
+                .any(|l| l.starts_with("settings neue.ui: as the app reads it,") && l.contains("defaults added")),
+            "{moves:?}"
+        );
+        assert!(!moves.iter().any(|l| l.contains("made-up")), "names only, never a value");
+
+        let mut changed = after.clone();
+        let row = changed.prefs.iter_mut().find(|(k, _)| k == "neue.ui").expect("the row");
+        row.1 = row.1.replace("\"made-up\"", "\"another\"");
+        assert_eq!(
+            compare(&before, &changed),
+            ["settings neue.ui: as the app reads it, 1 not as they were: present.creator"]
+        );
     }
 
     #[test]
