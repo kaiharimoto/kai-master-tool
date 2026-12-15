@@ -145,7 +145,7 @@ fn civil(days: i64) -> (i64, i64, i64) {
 /// The preview's own pool again, after the pool's thread has brought it up to date.
 pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
     let (fresh, ..) = from_own()?;
-    state.cards = fresh.cards;
+    state.renew_pool(fresh.cards);
     Ok(())
 }
 

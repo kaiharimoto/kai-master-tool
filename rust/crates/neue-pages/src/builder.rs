@@ -6,6 +6,8 @@
 //! panes' widths come from `PaneBudget`, the deck's card size from `DeckLabels` and `DeckFitter`, and the pool's order
 //! from `CardIndex`: ported, held to Kotlin by their lanes, and never written here.
 
+use std::cell::RefCell;
+
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_rules::DeckRules;
@@ -187,6 +189,19 @@ pub struct BuilderState {
     /// The last thing the builder said in a passing note (`DeckBuilderState.toast`): why an edit was refused, or what
     /// was done.
     pub toast: Option<String>,
+    /// The last search and what it found, kept until the search or the pool changes, as Kotlin keeps its `results`
+    /// (`DeckBuilderState.runSearch`): a search of the whole pool is tens of milliseconds, and a page asks for the
+    /// results many times an input.
+    found: RefCell<Option<Found>>,
+}
+
+/// A search kept: what was asked of which pool, the cards it found by passcode, and how many matched.
+struct Found {
+    query: String,
+    scope: SearchScope,
+    pool: (usize, usize),
+    ids: Vec<CardId>,
+    matched: usize,
 }
 
 impl BuilderState {
@@ -214,7 +229,14 @@ impl BuilderState {
             pool_scroll: PoolScroll::default(),
             carry: None,
             toast: None,
+            found: RefCell::new(None),
         }
+    }
+
+    /// The pool replaced by `cards`, a pool brought up to date: the search kept of the old one let go.
+    pub fn renew_pool(&mut self, cards: CardIndex) {
+        self.cards = cards;
+        *self.found.get_mut() = None;
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.
@@ -231,7 +253,17 @@ impl BuilderState {
     /// matched.
     pub fn results(&self) -> (Vec<&Card>, usize) {
         let scope = if self.prefs.search_effects { SearchScope::All } else { SearchScope::Names };
+        // The pool by where its cards are and how many: a pool read again is another.
+        let pool = (self.cards.cards().as_ptr().addr(), self.cards.size());
+        if let Some(found) = self.found.borrow().as_ref()
+            && (found.query.as_str(), found.scope, found.pool) == (self.query.as_str(), scope, pool)
+        {
+            return (found.ids.iter().filter_map(|id| self.cards.by_id(*id)).collect(), found.matched);
+        }
         let outcome = self.cards.search(&self.query, &CardFilter::default(), scope, RESULT_LIMIT, || false);
+        let ids = outcome.cards.iter().map(|card| card.id).collect();
+        *self.found.borrow_mut() =
+            Some(Found { query: self.query.clone(), scope, pool, ids, matched: outcome.match_count });
         (outcome.cards, outcome.match_count)
     }
 
@@ -1357,6 +1389,27 @@ mod tests {
         // `scrollToItem`: the item's line at the top, as far as the grid scrolls.
         assert_eq!(grid.pixels(&grid.to_item(10)), 5 * 204);
         assert_eq!(grid.pixels(&grid.to_item(59)), grid.most());
+    }
+
+    #[test]
+    fn a_search_is_kept_until_the_search_or_the_pool_changes() {
+        let card = |id: i32, name: &str| Card { id: CardId(id), name: name.into(), ..Card::default() };
+        let mut state = BuilderState::new(
+            vec![card(1, "Made-up Abacus"), card(2, "Made-up Anchor")],
+            Deck::default(),
+            "deck",
+            StoredGroups::default(),
+            "2026-12-15",
+        );
+        let names = |state: &BuilderState| state.results().0.iter().map(|c| c.id.0).collect::<Vec<_>>();
+        assert_eq!(names(&state), [1, 2]);
+        state.query = "anchor".into();
+        assert_eq!(names(&state), [2], "a new search is searched");
+        assert_eq!(names(&state), [2]);
+        state.renew_pool(CardIndex::build(vec![card(3, "Made-up Anchorage")]));
+        assert_eq!(names(&state), [3], "a renewed pool is searched");
+        state.prefs.search_effects = false;
+        assert_eq!(names(&state), [3]);
     }
 
     #[test]
