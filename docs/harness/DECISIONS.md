@@ -327,4 +327,10 @@ decisions are at the top of each section, each with its date (UTC).
   would measure how Coil and Skia resample rather than where and how a card is drawn. The scene turns the foil off by
   itself, not through a `--foil` flag, because `tools/configs/kai.json` waits on the studio reading one and its budgets
   were set against shots with the foil on (IMPROVEMENTS 88).
+- **Before a worker's branch is pushed, the reviewer runs everything but the whole list of wrong ports; CI's shards
+  run that at the pushed commit** (R3, 2026-12-15). Merged in a worktree of its own, a branch is held to Kotlin's
+  fixtures written again (only the manifest may move), Kotlin's compare, formatting, lint, every test, parity with its
+  controls and the dependency gate, and each worker has run its own lanes' wrong ports. Running all of them again on one
+  machine beside two workers took about ten minutes a lane, three hours for a merge, while CI's eight shards run every
+  wrong port at the pushed commit and nothing reaches `main` until they pass.
 
