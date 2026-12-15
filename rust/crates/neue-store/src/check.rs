@@ -32,13 +32,17 @@ pub struct Report {
     /// The copy's files the check did not read as data, a line for each top folder with how many files it holds: what
     /// a pass says nothing about.
     pub unread: Vec<String>,
+    /// The places of a settings row whose stored value the app's own reading changes, as `<row>: <place>`. Not a
+    /// loss when a `sanitised()` or a coercion the `stored-docs` lane holds explains it, but the check cannot tell
+    /// that from a reader that drops or misreads a value, so a person traces each before a run counts as passing.
+    pub moved: Vec<String>,
 }
 
 impl Report {
-    /// Whether nothing was lost.
+    /// Whether nothing was lost and reading moved nothing; a run with moved places passes only once they are traced.
     #[must_use]
     pub fn passed(&self) -> bool {
-        self.lost.is_empty()
+        self.lost.is_empty() && self.moved.is_empty()
     }
 }
 
@@ -144,11 +148,13 @@ fn places(a: &[(String, String)], b: &[(String, String)]) -> Vec<String> {
     changed
 }
 
-/// What reading a settings row as the app does changes of its stored text, a line for each row it changes: values
-/// `sanitised()` or a coercion moves, and defaults a newer build writes that an older one did not. The Kotlin app does
-/// the same to the row on its own next save, so none of it is lost; it is said by name so a person can look.
-fn read_moves(before: &Snapshot) -> Vec<String> {
+/// What reading a settings row as the app does changes of its stored text: a line for each row, and the places whose
+/// value moved. Defaults a newer build writes that an older one did not are only counted. A moved value is what
+/// `sanitised()` or a coercion does, which the Kotlin app does to the row on its own next save, or a reader that drops
+/// or misreads it; only a person can tell which, so each is named.
+fn read_moves(before: &Snapshot) -> (Vec<String>, Vec<String>) {
     let mut lines = Vec::new();
+    let mut places = Vec::new();
     for (key, text) in &before.prefs {
         if prefs::kept_as_it_is(key, text).is_some() {
             continue;
@@ -164,8 +170,9 @@ fn read_moves(before: &Snapshot) -> Vec<String> {
                 if moved.is_empty() { String::new() } else { format!(", {} moved: {}", moved.len(), moved.join(", ")) }
             ));
         }
+        places.extend(moved.iter().map(|place| format!("{key}: {place}")));
     }
-    lines
+    (lines, places)
 }
 
 /// What of `before` is not in `after` as it was, a line each, by count and name: what the check calls lost. A
@@ -375,7 +382,9 @@ pub fn check_copy(folder: &Path) -> Result<Report, CheckError> {
     let mut copy = crate::open(scratch.root())?;
     report.lines.extend(write_back(&mut copy, &before)?);
     let after = Snapshot::of(&copy)?;
-    report.lines.extend(read_moves(&before));
+    let (said, moved) = read_moves(&before);
+    report.lines.extend(said);
+    report.moved = moved;
     report.lost.extend(compare(&before, &after));
     report.lines.push(format!("written into a store of the preview's own and read back: {} lost", report.lost.len()));
 
@@ -474,14 +483,14 @@ mod tests {
         let said = write_back(&mut back, &before).expect("written");
         let after = Snapshot::of(&back).expect("read");
         assert!(compare(&before, &after).is_empty(), "{:?} {said:?}", compare(&before, &after));
-        let moves = read_moves(&before);
+        let (said, moved) = read_moves(&before);
         assert!(
-            moves
-                .iter()
+            said.iter()
                 .any(|l| l.starts_with("settings neue.ui: as the app reads it,") && l.contains("defaults added")),
-            "{moves:?}"
+            "{said:?}"
         );
-        assert!(!moves.iter().any(|l| l.contains("made-up")), "names only, never a value");
+        assert!(moved.is_empty(), "only defaults were added: {moved:?}");
+        assert!(!said.iter().any(|l| l.contains("made-up")), "names only, never a value");
 
         let mut changed = after.clone();
         let row = changed.prefs.iter_mut().find(|(k, _)| k == "neue.ui").expect("the row");
@@ -490,6 +499,23 @@ mod tests {
             compare(&before, &changed),
             ["settings neue.ui: as the app reads it, 1 not as they were: present.creator"]
         );
+    }
+
+    /// A value the app's reading changes is named apart from what was added, and the run does not pass until a person
+    /// has traced it: the check cannot tell `sanitised()` from a reader that loses the value.
+    #[test]
+    fn a_value_reading_moves_is_named_and_holds_the_run_back() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let connection = crate::open(&root).expect("a store");
+        prefs::upsert(&connection, "neue.ui", r#"{"poolWidth":5000.0,"foil":"made-up"}"#).expect("a row");
+        let before = Snapshot::of(&connection).expect("read");
+        let (lines, moved) = read_moves(&before);
+        assert_eq!(moved, ["neue.ui: poolWidth"], "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains("1 moved: poolWidth")), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.contains("5000") || l.contains("made-up")), "names only, never a value");
+        let report = Report { moved, ..Report::default() };
+        assert!(!report.passed(), "a moved value holds the run back until it is traced");
     }
 
     #[test]

@@ -31,6 +31,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for line in &report.unread {
         println!("copy-check: not read as data yet: {line}");
     }
+    if !report.lost.is_empty() {
+        return Err(format!("copy-check: lost\n  {}", report.lost.join("\n  ")));
+    }
+    if !report.moved.is_empty() {
+        return Err(format!(
+            "copy-check: nothing lost, but reading moved {} stored values; the run passes only once each is traced to a \
+             sanitised() or coercion the stored-docs lane holds (docs/rust/R2.md):\n  {}",
+            report.moved.len(),
+            report.moved.join("\n  ")
+        ));
+    }
     if report.passed() {
         println!("copy-check: nothing lost of the database and the backups");
         if !report.unread.is_empty() {
