@@ -181,6 +181,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-editor",
         file: VALIDATOR,
+        from: "        DeckSection::Main => !card.is_extra_deck(),",
+        to: "        DeckSection::Main => true,",
+        what: "the Main Deck accepting an Extra Deck card",
+    },
+    Mutant {
+        lane: "deck-editor",
+        file: EDITOR,
+        from: "    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n    let removed = remove(deck, card.id, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };",
+        to: "    let removed = remove(deck, card.id, from);\n    let DeckEdit::Applied(removed) = removed else { return removed };\n    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }",
+        what: "a move that looks for the card before it checks the destination",
+    },
+    Mutant {
+        lane: "deck-editor",
+        file: EDITOR,
+        from: "    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i) == Some(&card.id)) else {\n        return not_present();\n    };\n    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }",
+        to: "    if !section_accepts(card, to) {\n        return rejected(RejectionReason::WrongSection, card);\n    }\n    if deck.section(to).len() >= to.max_size() {\n        return rejected(RejectionReason::SectionFull, card);\n    }\n    let Some(index) = index_in(from_index, source.len()).filter(|i| source.get(*i) == Some(&card.id)) else {\n        return not_present();\n    };",
+        what: "a move to a slot that checks the destination before the card",
+    },
+    Mutant {
+        lane: "deck-editor",
+        file: VALIDATOR,
         from: "        DeckSection::Side => true,",
         to: "        DeckSection::Side => !card.is_extra_deck(),",
         what: "the Side Deck refusing Extra Deck cards",
