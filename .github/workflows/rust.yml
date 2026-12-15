@@ -322,14 +322,15 @@ jobs:
           test "$(wc -l < "$NEUE_EXCHANGE_IN/read-by-kotlin.txt")" -eq 4
 
   mutants:
-    name: Wrong ports are caught (${{ matrix.shard }} of 4)
+    name: Wrong ports are caught (${{ matrix.shard }} of 8)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Four shares side by side, each every fourth wrong port, so the list can grow without one job outrunning its time.
+    # Eight shares side by side, each every eighth wrong port, so the list can grow without one job outrunning its time
+    # (four took up to 23 of their 30 minutes at about 380 wrong ports; R3's lanes bring it past 550).
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     defaults:
       run:
         shell: bash
@@ -345,7 +346,7 @@ jobs:
 
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
-        run: cargo xtask mutants --shard ${{ matrix.shard }}/4
+        run: cargo xtask mutants --shard ${{ matrix.shard }}/8
 
   specimen:
     name: Studio specimen

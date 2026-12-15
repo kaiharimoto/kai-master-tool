@@ -733,6 +733,20 @@ word on why, never deleted.
   (the lanes fail until both agree).
 - **Size** S each. **Release** Both tracks: search runs on the desktop and the tablet.
 
+### 90. Edge cases in the cursor and the deck's layout, found porting them to Rust
+
+- **Seen** on 2026-12-15, porting the cursor and the deck's layout to Rust (lanes `triangle-cursor`, `group-bands`,
+  which hold the port to these answers on purpose):
+  - A tip shows over a text field being typed in (`TriangleCursor.kt:159-160`): the comment says it never does, but
+    the code leaves out only NO and NATIVE.
+  - `GroupRows.layout` divides by a width of 0 (`GroupRows.kt:43`), and `GroupBands.pack` never ends for a width of 0
+    or less (`GroupBands.kt:303`). Nothing found reaches either today; a window made very narrow is where to look.
+  - A busy percentage of NaN throws from `roundToInt` (`TriangleCursor.kt:137`), and infinities print as
+    2147483647%.
+- **Change**. Decide the tip's rule (the comment or the code) and guard the two divisions by a width, each with a
+  test; move the lanes' fixtures and the Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
