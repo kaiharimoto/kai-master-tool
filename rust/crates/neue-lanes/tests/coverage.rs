@@ -66,6 +66,19 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/desk_shortcuts.rs", "DeskAction"),
     ("input/desk_mouse.rs", "desk_mouse"),
     ("input/desk_touch.rs", "desk_touch"),
+    ("search/mod.rs", "SearchScope"),
+    ("search/mod.rs", "EffectKind"),
+    ("search/mod.rs", "MonsterFrame"),
+    ("search/mod.rs", "MonsterAbility"),
+    ("search/mod.rs", "CardSort"),
+    ("search/search_query.rs", "SearchQuery"),
+    ("search/effect_matching.rs", "effect_matching"),
+    ("search/effect_kinds.rs", "effect_kinds"),
+    ("search/card_filter.rs", "card_filter"),
+    ("search/card_filter.rs", "CardFilter"),
+    ("search/card_index.rs", "CardIndex"),
+    ("search/card_index.rs", "SearchOutcome"),
+    ("search/card_likeness.rs", "card_likeness"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.

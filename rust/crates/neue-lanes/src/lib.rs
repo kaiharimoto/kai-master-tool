@@ -22,6 +22,7 @@ use serde_json::Value;
 mod input;
 pub mod mutants;
 mod runners;
+mod search;
 mod store;
 mod stored;
 mod typed;
@@ -46,7 +47,10 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-filter", at_least: 146, answer: search::card_filter },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
+    LaneRunner { name: "card-index", at_least: 84, answer: search::card_index },
+    LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
@@ -56,6 +60,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "desk-mouse", at_least: 71, answer: input::desk_mouse },
     LaneRunner { name: "desk-shortcuts", at_least: 1086, answer: input::desk_shortcuts },
     LaneRunner { name: "desk-touch", at_least: 309, answer: input::desk_touch },
+    LaneRunner { name: "effect-kinds", at_least: 145, answer: search::effect_kinds },
+    LaneRunner { name: "effect-matching", at_least: 85, answer: search::effect_matching },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
     LaneRunner { name: "kotlin-chars", at_least: 8, answer: runners::kotlin_chars },
@@ -65,12 +71,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 147, answer: typed::kotlinx_typed },
+    LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
-    LaneRunner { name: "text-matching", at_least: 111, answer: runners::text_matching },
+    LaneRunner { name: "text-matching", at_least: 194, answer: runners::text_matching },
     LaneRunner { name: "webs", at_least: 53, answer: runners::webs },
     LaneRunner { name: "ydk", at_least: 83, answer: runners::ydk },
     LaneRunner { name: "ydke", at_least: 44, answer: runners::ydke },
