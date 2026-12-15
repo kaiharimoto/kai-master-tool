@@ -79,6 +79,20 @@ other cut, another face, one token a step off), so that the comparison can be sh
 - **Read by Rust.** `rust/crates/neue-specimen` reads the folder and compares a render with it, and
   `cargo xtask specimen` (from `rust/`) is the gate.
 
+### `ui/kit/`
+
+The kit's own specimen page (`tools/shoot.sh --kit=specimen`, `KitStudio.kt`): every component of Neue UI's kit on one
+1920 × 1080 page, drawn by the app's theme and kit in the headless studio, in Light (`kit-light.png`) and Dark
+(`kit-dark.png`), with made-up words where the studio's page names a real card (`--kit-words=made-up`).
+`bounds.json` is where every element of the page was laid out, in pixels of the page, by a stable name
+(`--kit-bounds=`); it is the same in both looks. The Rust kit draws the same page and is held to it: every element
+where Kotlin's is, and the pixels within the raster bound (`docs/rust/R3.md`). Drawn on Linux, as the specimen is:
+
+```bash
+tools/shoot.sh --kit=specimen --kit-words=made-up --kit-bounds="$PWD/fixtures/ui/kit/bounds.json" --out="$PWD/fixtures/ui/kit" --name=kit-light
+tools/shoot.sh --kit=specimen --theme=ink --kit-words=made-up --out="$PWD/fixtures/ui/kit" --name=kit-dark
+```
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in

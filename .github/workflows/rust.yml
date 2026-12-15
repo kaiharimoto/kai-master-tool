@@ -145,7 +145,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux, os: ubuntu-latest, uname: x86_64 }
+          # Pinned: the kit's pictures depend on the system's FreeType, 2.13.2 on 24.04 (docs/rust/R3.md).
+          - { name: linux, os: ubuntu-24.04, uname: x86_64 }
           - { name: windows, os: windows-latest, uname: x86_64 }
           # Never macos-latest: release-neue.yml records why these two labels are pinned.
           - { name: macos-arm64, os: macos-15, uname: arm64 }
@@ -171,6 +172,15 @@ jobs:
           test -n "$channel"
           rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --no-self-update
           cargo --version && rustc --version
+
+      # Skia's prebuilt archive links the system's FreeType and fontconfig on Linux (docs/rust/R3.md), whose
+      # development files the runner does not carry. Ubuntu 24.04's FreeType is 2.13.2, the one the bound was measured on.
+      - name: FreeType and fontconfig for Skia
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev
+          dpkg -s libfreetype6 | grep '^Version'
 
       # Nothing built is cached between runs: a build is a few minutes, and the repository's cache room is what
       # build-app's Gradle caches live in.

@@ -7,7 +7,9 @@
 //!   which Kotlin writes from its own theme.
 //! - [`fonts`]: Instrument Sans, the one family, carried inside the program and nothing else.
 //! - [`text`]: words laid out and drawn as Compose draws them, with Compose's own raster settings.
+//! - [`layout`]: constraints, modifiers, Row, Column and Box, as Compose lays them out, in whole pixels.
 
 pub mod fonts;
+pub mod layout;
 pub mod text;
 pub mod tokens;
