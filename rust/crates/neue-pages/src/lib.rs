@@ -12,11 +12,13 @@
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
 //! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
+//! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
 pub mod builder;
 pub mod decode;
 pub mod faces;
 pub mod groups;
+pub mod inspector;
 pub mod markers;
 pub mod panel;
 pub mod scene;

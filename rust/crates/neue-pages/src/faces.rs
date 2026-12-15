@@ -21,6 +21,14 @@ use crate::decode;
 /// How strong a face is drawn whose copies are all in the deck (`alpha(if (dimmed) 0.35f else 1f)`).
 pub const DIMMED: f32 = 0.35;
 
+/// `SELECT_RAISE`: how much larger a selected card stands than its neighbours.
+pub const SELECT_RAISE: f32 = 0.05;
+
+/// The selection's mark: a line of ink this wide (`2.dp`), its middle this far outside the card's edge (`4.dp` and half
+/// the line).
+const SELECTED_LINE: f32 = 2.0;
+const SELECTED_OUT: f32 = 4.0;
+
 /// The room round a corner mark and either side of its words (`padding(3.dp)`).
 const MARK_INSET: f32 = 3.0;
 
@@ -32,6 +40,8 @@ pub enum Slot {
     Pool(i32),
     /// A deck cell: its section, its passcode and which copy, 0 for the first.
     Deck(DeckSection, i32, usize),
+    /// The side column's card, whichever it reads.
+    Inspector,
 }
 
 /// The card pictures, by passcode: each as its file decodes, each decode Coil would hand a box, kept once made, and how
@@ -114,6 +124,8 @@ pub struct Shown {
     pub copies: usize,
     /// Whether every copy it may have is in the deck.
     pub dimmed: bool,
+    /// Whether it is the card selected in the deck: raised over its neighbours and framed outside its edge.
+    pub selected: bool,
 }
 
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
@@ -143,11 +155,32 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
         marks.push(copies(kit, shown.copies));
     }
     let mut chain = vec![Modifier::Width(width), Modifier::Height(height), Modifier::Describes(card.name.clone())];
+    if shown.selected {
+        // The card's layer, raised about its middle: the picture is read where it is drawn, and the frame drawn with it.
+        chain.push(Modifier::Scale(1.0 + SELECT_RAISE));
+        chain.push(Modifier::Draw(frame(kit)));
+        chain.push(Modifier::Describes(card.name.clone()));
+    }
     if shown.dimmed {
         chain.push(Modifier::Alpha(DIMMED));
     }
     chain.extend([Modifier::Draw(draw), Modifier::Clip]);
     Node::stack((Bias::END, Bias::END), marks).outside(chain)
+}
+
+/// The selection's mark (`drawWithContent`, NEUE-UI §12): one line of ink outside the card's edge, all the way round.
+fn frame(kit: &Kit) -> Painter {
+    let ink = kit.colors.ink;
+    let (line, out) = (kit.density * SELECTED_LINE, kit.density * SELECTED_OUT + kit.density * SELECTED_LINE / 2.0);
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        paint.set_anti_alias(true);
+        paint.set_style(PaintStyle::Stroke);
+        paint.set_stroke_width(line);
+        let r = skia_rect(bounds);
+        canvas.draw_rect(skia_safe::Rect::new(r.left - out, r.top - out, r.right + out, r.bottom + out), &paint);
+    }))
 }
 
 /// The copy count, `×3`: Label ink in a paper block with an ink edge a pixel wide, 3 dp in from the corner and 3 dp

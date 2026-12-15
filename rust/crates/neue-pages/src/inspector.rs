@@ -1,0 +1,301 @@
+//! The side column's card part (`Inspector.kt`'s `CardPart`, `docs/neue-ui/LAYOUT.md` §3): the card under the pointer
+//! or the selected one, 140 wide at the column's edge with its copies and artwork beside it, its name, kind, standing and
+//! figures under it, then its text, and the folds after: what it is filed under (`CardTags`), the copies in the deck
+//! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
+
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::deck_validator;
+use neue_core::input::desk_words;
+use neue_core::kotlin;
+use neue_core::model::card::{Attribute, Card, CardCategory};
+use neue_core::model::card_identity;
+use neue_core::model::deck::DeckSection;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use crate::builder::{BuilderState, CARD_RATIO, flow};
+use crate::faces::{self, Faces, Shown, Slot};
+use crate::groups;
+
+/// `CARD_PART_CARD`: the card part's card, its words standing from 16 past it.
+const CARD: f32 = 140.0;
+
+/// `attributeWords`: an attribute as the inspector says it.
+fn attribute_words(a: Attribute) -> &'static str {
+    match a {
+        Attribute::Dark => "Dark",
+        Attribute::Light => "Light",
+        Attribute::Earth => "Earth",
+        Attribute::Water => "Water",
+        Attribute::Fire => "Fire",
+        Attribute::Wind => "Wind",
+        Attribute::Divine => "Divine",
+        Attribute::Unknown => "Unknown",
+    }
+}
+
+/// `Words.percent`: a whole percentage with its sign, `>99%` and `<1%` at the ends.
+fn percent(p: f64) -> String {
+    let bare = groups::pct_bare(p);
+    if bare == "--" { bare } else { format!("{bare}%") }
+}
+
+/// `DeckStatistics.openingHandOdds`: the chance of at least one of `copies` in a `hand`-card hand from `size` cards.
+fn opening_hand_odds(copies: usize, size: usize, hand: usize) -> f64 {
+    if copies == 0 || size == 0 || hand == 0 {
+        return 0.0;
+    }
+    if copies >= size || hand >= size {
+        return 1.0;
+    }
+    let mut none = 1.0_f64;
+    for i in 0..hand {
+        none *= (size - copies - i) as f64 / (size - i) as f64;
+        if none <= 0.0 {
+            return 1.0;
+        }
+    }
+    1.0 - none
+}
+
+/// Words in a role, at most `lines` of them.
+fn lines(kit: &Kit, text: &str, role: Role, quiet: bool, lines: usize) -> Node {
+    let colour = if quiet { kit.colors.quiet } else { kit.colors.ink };
+    kit.nu_text(text, role, colour, Some(lines), TextAlign::Left)
+}
+
+/// A label over its value (`Column { Label; Words }`).
+fn figure(kit: &Kit, label: &str, value: &str) -> Node {
+    Node::column(0, Bias::START, vec![kit.label(label, false), lines(kit, value, Role::Text, false, 1)])
+}
+
+/// `Fold`: a section of the part with its name over it and `−` while it is open, and what it holds under it.
+fn fold(kit: &Kit, title: &str, content: Node) -> Node {
+    let unit = tokens().grid.unit as f32;
+    let head =
+        Node::row(0, Bias::CENTER, vec![kit.label(title, false).weighted(1.0, true), kit.label("\u{2212}", true)])
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::Padding(0, kit.px(unit * 3.0), 0, 0))
+            .with(Modifier::Height(kit.px(tokens().grid.line as f32)));
+    let body = Node::stack((Bias::START, Bias::START), vec![content])
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Padding(0, 0, 0, kit.px(unit * 2.0)));
+    Node::column(0, Bias::START, vec![head, body]).with(Modifier::FillMaxWidth)
+}
+
+/// `Amount`: `−  3  +` for a count of copies, each glyph read by what it does.
+fn amount(kit: &Kit, count: usize, max: usize) -> Node {
+    let line = kit.px(tokens().grid.line as f32);
+    let value = kit.nu_text(&count.to_string(), Role::Text, kit.colors.ink, Some(1), TextAlign::Center);
+    Node::row(
+        0,
+        Bias::CENTER,
+        vec![
+            kit.glyph("\u{2212}", count == 0, false).with(Modifier::Describes("Remove one".into())),
+            value.with(Modifier::WidthIn(line, INFINITY)),
+            kit.glyph("+", count >= max, false).with(Modifier::Describes("Add one".into())),
+        ],
+    )
+}
+
+/// `Copies`: the copies in the deck against the card's limit, a stepper for each section it can go in, the chance of
+/// opening it, and the group it is in.
+fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
+    let unit = tokens().grid.unit as f32;
+    let home = card.required_section();
+    let limit = deck_validator::copy_limit(card, state.format, None);
+    let total = state.copies_in_deck(card);
+    let mut children = vec![Node::row(
+        0,
+        Bias::CENTER,
+        vec![
+            kit.label("Copies in the deck", false).weighted(1.0, true),
+            kit.nu_text(
+                &format!("{total} of {limit}"),
+                if total > limit { Role::TextMedium } else { Role::Text },
+                kit.colors.ink,
+                Some(1),
+                TextAlign::Left,
+            ),
+        ],
+    )];
+    let canonical = card_identity::canonical(card.id, |id| state.cards.by_id(id));
+    for section in [home, DeckSection::Side] {
+        let count = state
+            .deck
+            .section(section)
+            .iter()
+            .filter(|id| card_identity::canonical(**id, |id| state.cards.by_id(id)) == canonical)
+            .count();
+        let max = (count + limit).saturating_sub(total).max(count).min(3);
+        children.push(Node::row(
+            0,
+            Bias::CENTER,
+            vec![
+                kit.words(&format!("{} deck", section.display_name()), false, false).weighted(1.0, true),
+                amount(kit, count, max),
+            ],
+        ));
+    }
+    // Every printing of the card is a copy you can draw.
+    let printings = card.passcodes();
+    let in_main = state.deck.main.iter().filter(|id| printings.contains(id)).count();
+    let size = state.deck.main.len();
+    if home == DeckSection::Main && in_main > 0 && size > 0 {
+        children.push(kit.words(
+            &format!(
+                "Opening hand in {size} cards \u{b7} {} going first \u{b7} {} going second",
+                percent(opening_hand_odds(in_main, size, 5)),
+                percent(opening_hand_odds(in_main, size, 6)),
+            ),
+            false,
+            false,
+        ));
+    }
+    let groups = &state.groups.groups;
+    if !groups.groups.is_empty() {
+        let current = groups::group_of(groups, card.id)
+            .and_then(|id| groups.groups.iter().find(|g| g.id == id))
+            .map_or("No group".to_string(), |g| g.name.clone());
+        let menu = kit.choice_menu(&current).with(Modifier::Describes("group".into()));
+        children.push(Node::row(
+            kit.px(unit * 3.0),
+            Bias::CENTER,
+            vec![kit.label("Group", false).weighted(1.0, true), menu],
+        ));
+    }
+    Node::column(kit.px(unit * 3.0), Bias::START, children).with(Modifier::FillMaxWidth)
+}
+
+/// The side column's card part (`CardPart`), `width` pixels wide, the column's Hide at the end of its first line when it
+/// holds the card alone.
+pub fn card_part(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, hide: bool) -> Node {
+    let grid = tokens().grid;
+    let unit = grid.unit as f32;
+    let mut children = Vec::new();
+    if hide {
+        children.push(
+            Node::row(
+                0,
+                Bias::CENTER,
+                vec![Node::space().weighted(1.0, true), kit.action("Hide", ActionStyle::default())],
+            )
+            .with(Modifier::FillMaxWidth),
+        );
+    }
+    match state.inspected() {
+        None => {
+            children.push(kit.title("Nothing here.", false));
+            children.push(kit.words(desk_words::inspector_empty(false), false, true));
+        }
+        Some(card) => children.extend(read(kit, state, faces, card, width)),
+    }
+    Node::column(kit.px(unit * 2.0), Bias::START, children).with(Modifier::FillMaxSize).with(Modifier::Clip)
+}
+
+/// What the part says of `card`, in its order.
+fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32) -> Vec<Node> {
+    let unit = tokens().grid.unit as f32;
+    let width = kit.px(CARD);
+    // `aspectRatio(CARD_RATIO)`: the height that goes with the width, rounded.
+    let height = kotlin_round(width as f32 / CARD_RATIO);
+    let face = faces::face(kit, faces, Slot::Inspector, card, width, height, Shown::default());
+    let arts = card.passcodes().len();
+    let beside = Node::column(
+        kit.px(unit * 2.0),
+        Bias::START,
+        vec![
+            figure(
+                kit,
+                "Copies in the deck",
+                &format!("{} of {}", state.copies_in_deck(card), {
+                    deck_validator::copy_limit(card, state.format, None)
+                }),
+            ),
+            figure(kit, "Artwork", &format!("1 / {arts}")),
+        ],
+    )
+    .outside(vec![Modifier::Padding(kit.px(tokens().grid.gutter as f32), 0, 0, 0)]);
+    let mut kind: Vec<String> = Vec::new();
+    if let Some(race) = card.race.as_ref().filter(|r| !kotlin::is_blank(r)) {
+        kind.push(race.clone());
+    }
+    if card.attribute != Attribute::Unknown {
+        kind.push(attribute_words(card.attribute).to_string());
+    }
+    if let Some(level) = card.level {
+        kind.push(format!("{}{level}", if card.frame_type.contains("xyz") { "Rank " } else { "Level " }));
+    }
+    if let Some(link) = card.link_value {
+        kind.push(format!("Link {link}"));
+    }
+    if kind.is_empty() {
+        kind.push(card.type_name.clone());
+    }
+    let rules = DeckRules { format: state.format, ..DeckRules::default() };
+    let standing = rules.standing(card, &state.today);
+    let mut says = vec![
+        lines(kit, &card.name, Role::Text, false, 3),
+        lines(kit, &kind.join(" \u{b7} "), Role::Label, false, 2),
+        lines(kit, &standing.words, Role::Label, !standing.blocked, 2),
+    ];
+    if card.category() == CardCategory::Monster {
+        let figure = |v: Option<i32>| v.map_or("?".to_string(), |v| v.to_string());
+        let mut numbers = vec![format!("ATK {}", figure(card.atk))];
+        if card.link_value.is_none() {
+            numbers.push(format!("DEF {}", figure(card.def)));
+        }
+        says.push(lines(kit, &numbers.join("  "), Role::Text, false, 1));
+    }
+    let text = if kotlin::is_blank(&card.description) { "No card text." } else { &card.description };
+    // What it is filed under, each a question: its race, its attribute and its archetype.
+    let mut tags = Vec::new();
+    if let Some(race) = &card.race {
+        tags.push(kit.tag(race, false, None));
+    }
+    if card.category() == CardCategory::Monster {
+        tags.push(kit.tag(attribute_words(card.attribute), false, None));
+    }
+    if let Some(archetype) = &card.archetype {
+        tags.push(kit.tag(archetype, false, None));
+    }
+    let in_deck = Node::column(
+        kit.px(16.0),
+        Bias::START,
+        vec![
+            copies(kit, state, card),
+            // `CardWorth`: Cards like this, and its column of Shootout's numbers, empty with no results.
+            kit.action("Cards like this", ActionStyle::default()),
+            Node::space(),
+        ],
+    );
+    let art = Node::row(
+        kit.px(unit * 2.0),
+        Bias::CENTER,
+        vec![
+            kit.label("Artwork", false),
+            lines(kit, &if arts > 1 { format!("1 / {arts}") } else { "1".to_string() }, Role::Text, false, 1)
+                .weighted(1.0, true),
+            kit.action("Your own", ActionStyle { opens: true, ..ActionStyle::default() }),
+        ],
+    )
+    .with(Modifier::FillMaxWidth)
+    .with(Modifier::Height(kit.px(32.0)));
+    vec![
+        Node::row(0, Bias::START, vec![face, beside]),
+        Node::column(kit.px(unit), Bias::START, says),
+        kit.words(text, false, false),
+        Node::column(
+            0,
+            Bias::START,
+            vec![
+                fold(kit, "Details", Node::column(kit.px(12.0), Bias::START, vec![flow(kit.px(6.0), column, tags)])),
+                fold(kit, "In the deck", in_deck),
+                fold(kit, "Artwork", art),
+            ],
+        )
+        .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
+    ]
+}

@@ -3,6 +3,9 @@
 //! for each shot the whole page, every element the studio's semantics tree names and round every card the strips where a
 //! group's outline and name tab are drawn, each held to R3's raster bound (`docs/rust/R3.md`). Where every element
 //! stands is held exactly by `neue-pages`' own test.
+//!
+//! The shots: `plain`, the groups out As is, Fitted and Separate, `dark`, and `selected`, a card raised and read in the
+//! side column.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -15,7 +18,7 @@ use crate::args::{Args, Takes};
 use crate::repository;
 
 /// The shots, by name (`neue_pages::scene::Shot`).
-const PICTURES: [&str; 5] = ["plain", "groups-as-is", "groups-fitted", "groups-separate", "dark"];
+const PICTURES: [&str; 6] = ["plain", "groups-as-is", "groups-fitted", "groups-separate", "dark", "selected"];
 
 /// What is not yet within its bound, by shot and the element's bounds: still compared, and left out of the page and of the
 /// elements held to their own bound. The same list as `neue-pages/tests/pixels.rs`'s `NOT_YET`, which says why each is
@@ -54,14 +57,15 @@ fn elements(file: &Path, page: (u32, u32)) -> Result<Vec<(String, [u32; 4])>, St
         let [left, top, right, bottom] = bounds[..] else {
             return Err(format!("{}: bounds of {} numbers", file.display(), bounds.len()));
         };
-        if bounds.iter().any(|v| v.fract() != 0.0 || *v < 0.0) {
-            return Err(format!("{}: {bounds:?} is not whole pixels", file.display()));
+        if bounds.iter().any(|v| *v < 0.0) {
+            return Err(format!("{}: {bounds:?} is off the page", file.display()));
         }
         if right <= left || bottom <= top {
             continue;
         }
         let Some(words) = READ.iter().find_map(|p| node["props"][*p].as_str()) else { continue };
-        let [l, t, r, b] = [left as u32, top as u32, right as u32, bottom as u32];
+        // A box in a layer (the selected card) stands a fraction of a pixel off the grid: the whole pixels that cover it.
+        let [l, t, r, b] = [left.floor() as u32, top.floor() as u32, right.ceil() as u32, bottom.ceil() as u32];
         out.insert((words.to_string(), [l, t, r, b]));
         let card =
             node["props"]["ContentDescription"].as_str().is_some_and(|w| w.starts_with("[Made-up")) && r - l >= 40;

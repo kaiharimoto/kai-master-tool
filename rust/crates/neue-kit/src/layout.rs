@@ -191,6 +191,9 @@ pub enum Modifier {
     Describes(String),
     /// A text field's value, read as its `EditableText`.
     Editable(String),
+    /// `graphicsLayer(scaleX = s, scaleY = s)`: what is inside drawn this many times its size about the box's centre,
+    /// and read where it is drawn; laid out at its own size, so nothing round it moves.
+    Scale(f32),
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -216,14 +219,18 @@ impl Property {
 }
 
 /// One thing a screen reader is told: the property, its words, and the box it is told of, clipped to what is on show.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Reading {
     /// The property.
     pub property: Property,
     /// Its words.
     pub value: String,
-    /// The box's bounds within every clip round it; the empty rectangle at the origin when none of it is on show.
+    /// The box's bounds within every clip round it, in the whole pixels that cover it; the empty rectangle at the origin
+    /// when none of it is on show.
     pub bounds: Rect,
+    /// The same, left, top, right and bottom, where a layer's scale draws it a fraction of a pixel off the grid: as
+    /// Compose's `boundsInRoot` says it.
+    pub exact: [f32; 4],
 }
 
 /// What a node is.
@@ -367,8 +374,52 @@ pub struct Placed {
     pub silent: bool,
     /// What is read of the box itself.
     pub reads: Vec<(Property, String)>,
+    /// How many times its size what is inside is drawn, about its centre.
+    pub scale: Option<f32>,
     /// What is inside it.
     pub children: Vec<Placed>,
+}
+
+/// Where a box laid out at `x` stands on the page, by the layers' scales round it: `x · a + b` across, `y · c + d` down.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Drawn {
+    a: f32,
+    b: f32,
+    c: f32,
+    d: f32,
+}
+
+impl Drawn {
+    const AS_LAID: Drawn = Drawn { a: 1.0, b: 0.0, c: 1.0, d: 0.0 };
+
+    /// Inside a layer scaled `s` about the centre of `r`.
+    fn scaled(self, s: f32, r: Rect) -> Drawn {
+        let (cx, cy) = (r.x as f32 + r.width as f32 / 2.0, r.y as f32 + r.height as f32 / 2.0);
+        Drawn { a: self.a * s, b: self.a * cx * (1.0 - s) + self.b, c: self.c * s, d: self.c * cy * (1.0 - s) + self.d }
+    }
+
+    /// `r` where it is drawn: left, top, right and bottom.
+    fn rect(self, r: Rect) -> [f32; 4] {
+        [
+            r.x as f32 * self.a + self.b,
+            r.y as f32 * self.c + self.d,
+            (r.x + r.width) as f32 * self.a + self.b,
+            (r.y + r.height) as f32 * self.c + self.d,
+        ]
+    }
+}
+
+/// `r` within `clip`, or nothing on show at the origin.
+fn clipped(r: [f32; 4], clip: Option<[f32; 4]>) -> [f32; 4] {
+    let Some(c) = clip else { return r };
+    let (left, top, right, bottom) = (r[0].max(c[0]), r[1].max(c[1]), r[2].min(c[2]), r[3].min(c[3]));
+    if right <= left || bottom <= top { [0.0; 4] } else { [left, top, right, bottom] }
+}
+
+/// The whole pixels that cover `r`.
+fn covering(r: [f32; 4]) -> Rect {
+    let (left, top) = (r[0].floor() as i32, r[1].floor() as i32);
+    Rect { x: left, y: top, width: r[2].ceil() as i32 - left, height: r[3].ceil() as i32 - top }
 }
 
 impl Placed {
@@ -384,6 +435,7 @@ impl Placed {
             drawn: None,
             silent: false,
             reads: Vec::new(),
+            scale: None,
             children: Vec::new(),
         }
     }
@@ -394,17 +446,18 @@ impl Placed {
 
     /// Every named box's bounds, in the order the tree holds them, each within the clips round it.
     pub fn named(&self, out: &mut Vec<(String, Rect)>) {
-        self.named_within(None, out);
+        self.named_within(None, Drawn::AS_LAID, out);
     }
 
-    fn named_within(&self, clip: Option<Rect>, out: &mut Vec<(String, Rect)>) {
-        let shown = clip.map_or(self.bounds, |c| self.bounds.within(c));
+    fn named_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(String, Rect)>) {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let shown = clipped(drawn.rect(self.bounds), clip);
         if let Some(name) = &self.name {
-            out.push((name.clone(), shown));
+            out.push((name.clone(), covering(shown)));
         }
         let inner = if self.clip { Some(shown) } else { clip };
         for child in &self.children {
-            child.named_within(inner, out);
+            child.named_within(inner, drawn, out);
         }
     }
 
@@ -412,29 +465,40 @@ impl Placed {
     /// description and each field's value, with nothing from inside a silent box or one that says its own words.
     pub fn readings(&self) -> Vec<Reading> {
         let mut out = Vec::new();
-        self.read_within(None, &mut out);
+        self.read_within(None, Drawn::AS_LAID, &mut out);
         out
     }
 
-    fn read_within(&self, clip: Option<Rect>, out: &mut Vec<Reading>) {
-        let shown = clip.map_or(self.bounds, |c| self.bounds.within(c));
+    fn read_within(&self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<Reading>) {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let shown = clipped(drawn.rect(self.bounds), clip);
+        let bounds = covering(shown);
         for (property, value) in &self.reads {
-            out.push(Reading { property: *property, value: value.clone(), bounds: shown });
+            out.push(Reading { property: *property, value: value.clone(), bounds, exact: shown });
         }
         if self.silent {
             return;
         }
         if let Some(text) = &self.text {
-            out.push(Reading { property: Property::Text, value: text.clone(), bounds: shown });
+            out.push(Reading { property: Property::Text, value: text.clone(), bounds, exact: shown });
         }
         let inner = if self.clip { Some(shown) } else { clip };
         for child in &self.children {
-            child.read_within(inner, out);
+            child.read_within(inner, drawn, out);
         }
     }
 
     /// Draws every ground, every box's own drawing and every node's words, the outside first.
     pub fn paint(&mut self, canvas: &Canvas) {
+        let scaled = self.scale.map(|s| {
+            let saved = canvas.save();
+            let r = self.bounds;
+            let (cx, cy) = (r.x as f32 + r.width as f32 / 2.0, r.y as f32 + r.height as f32 / 2.0);
+            canvas.translate((cx, cy));
+            canvas.scale((s, s));
+            canvas.translate((-cx, -cy));
+            saved
+        });
         let layer = self.alpha.map(|alpha| {
             let r = self.bounds;
             let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
@@ -463,6 +527,9 @@ impl Placed {
             canvas.restore_to_count(saved);
         }
         if let Some(saved) = layer {
+            canvas.restore_to_count(saved);
+        }
+        if let Some(saved) = scaled {
             canvas.restore_to_count(saved);
         }
     }
@@ -539,6 +606,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Editable(value) => {
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
+        Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
     }
 }
 
@@ -803,5 +871,27 @@ mod tests {
         measure(&node, Constraints::up_to(100, 100)).named(&mut named);
         assert_eq!(named[0], ("outer".to_string(), Rect { x: 0, y: 0, width: 18, height: 18 }));
         assert_eq!(named[1], ("inner".to_string(), Rect { x: 4, y: 4, width: 10, height: 10 }));
+    }
+
+    #[test]
+    fn a_scaled_layer_is_read_where_it_is_drawn_and_laid_out_at_its_own_size() {
+        // A box 100 square at (10, 10), drawn 1.05 times its size about its middle: 2.5 out each way.
+        let inner = Node::space().outside(vec![Modifier::FillMaxSize, Modifier::Describes("drawn".into())]);
+        let layer = Node::stack((Bias::START, Bias::START), vec![inner]).outside(vec![
+            Modifier::Width(100),
+            Modifier::Height(100),
+            Modifier::Describes("laid".into()),
+            Modifier::Scale(1.05),
+        ]);
+        let node = Node::stack((Bias::START, Bias::START), vec![layer]).with(Modifier::Padding(10, 10, 0, 0));
+        let placed = measure(&node, Constraints::up_to(200, 200));
+        assert_eq!((placed.bounds.width, placed.bounds.height), (110, 110));
+        let read = placed.readings();
+        assert_eq!(read[0].bounds, Rect { x: 10, y: 10, width: 100, height: 100 });
+        let drawn = read[1].exact;
+        for (v, want) in drawn.iter().zip([7.5, 7.5, 112.5, 112.5]) {
+            assert!((v - want).abs() < 1e-3, "{drawn:?}");
+        }
+        assert_eq!(read[1].bounds, Rect { x: 7, y: 7, width: 106, height: 106 });
     }
 }

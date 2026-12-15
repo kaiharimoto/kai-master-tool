@@ -10,7 +10,6 @@ use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator::{self, IssueSeverity};
-use neue_core::input::desk_words;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
 use neue_core::layout::deck_labels;
@@ -33,7 +32,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
-use crate::panel;
+use crate::{inspector, panel};
 
 /// How the groups stand when they are out (`GroupArrangement`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +124,13 @@ impl Default for Preferences {
     }
 }
 
+/// The card the person has picked out (`Selection`): one copy in the deck, by its section and position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Selection {
+    /// A card of the deck (`Selection.InDeck`).
+    InDeck(DeckSection, usize),
+}
+
 /// Everything the builder page is drawn from: the pool, the deck and its groups, and what the person has chosen. No
 /// toolkit: a test or the window builds it, and [`page`] lays it out.
 #[allow(clippy::struct_excessive_bools)] // `DeckBuilderState`'s own flags, each read alone.
@@ -153,6 +159,8 @@ pub struct BuilderState {
     pub can_undo: bool,
     /// Something to redo.
     pub can_redo: bool,
+    /// The card picked out, which the side column reads while no other is pointed at.
+    pub selection: Option<Selection>,
 }
 
 impl BuilderState {
@@ -171,6 +179,15 @@ impl BuilderState {
             dirty: false,
             can_undo: false,
             can_redo: false,
+            selection: None,
+        }
+    }
+
+    /// The card the side column reads (`NeueState.inspected`): the one under the pointer, which a page drawn at rest has
+    /// none of, else the selected one.
+    pub fn inspected(&self) -> Option<&Card> {
+        match self.selection? {
+            Selection::InDeck(section, at) => self.deck.section(section).get(at).and_then(|id| self.cards.by_id(*id)),
         }
     }
 
@@ -656,12 +673,14 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
                     Node::stack((Bias::START, Bias::START), vec![panel::groups(kit, state, true)])
                         .with(Modifier::FillMaxWidth)
                         .with(Modifier::Height(kit.px(GROUPS_PART))),
-                    card_part(kit, false).outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true),
+                    inspector::card_part(kit, state, faces, px(budget.column), false)
+                        .outside(vec![Modifier::FillMaxWidth])
+                        .weighted(1.0, true),
                 ],
             )
             .with(Modifier::FillMaxSize),
             Holds::Groups => panel::groups(kit, state, true),
-            Holds::Card => card_part(kit, true),
+            Holds::Card => inspector::card_part(kit, state, faces, px(budget.column), true),
             Holds::Ai | Holds::None => Node::space(),
         };
         row.push(column.with(Modifier::FillMaxHeight).outside(vec![Modifier::Width(px(budget.column))]));
@@ -762,7 +781,7 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
 
 /// A `FlowRow` of `children`, `gap` apart either way, each line's items centred down it: as many to a line as fit
 /// `width`.
-fn flow(gap: i32, width: i32, children: Vec<Node>) -> Node {
+pub(crate) fn flow(gap: i32, width: i32, children: Vec<Node>) -> Node {
     let widths: Vec<i32> =
         children.iter().map(|c| measure(c, Constraints::up_to(INFINITY, INFINITY)).bounds.width).collect();
     let mut lines: Vec<Vec<Node>> = Vec::new();
@@ -816,7 +835,8 @@ fn pool_grid(
         }
         let mut x = start;
         for (col, card) in chunk.iter().enumerate() {
-            let shown = Shown { copies: state.copies_in_deck(card), dimmed: state.remaining(card) == 0 };
+            let shown =
+                Shown { copies: state.copies_in_deck(card), dimmed: state.remaining(card) == 0, ..Shown::default() };
             let width = widths[col];
             cells.push(faces::face(kit, faces, Slot::Pool(card.id.0), card, width, aspect_height(width), shown));
             at.push((x, y));
@@ -946,7 +966,8 @@ fn section_pane(
     let mut at = Vec::new();
     let mut cells = Vec::new();
     let mut copies: Vec<(CardId, usize)> = Vec::new();
-    for (id, (left, top)) in ids.iter().zip(&rest) {
+    let mut raised = None;
+    for (p, (id, (left, top))) in ids.iter().zip(&rest).enumerate() {
         // Which copy of its card the cell holds: with the passcode, its key in the section.
         let copy = if let Some(seen) = copies.iter_mut().find(|(c, _)| c == id) {
             seen.1 += 1;
@@ -962,8 +983,20 @@ fn section_pane(
         let bottom = (top + fit.card_height).round_ties_even() as i32;
         let Some(card) = state.cards.by_id(*id) else { continue };
         let slot = Slot::Deck(section.section, id.0, copy);
-        cells.push(faces::face(kit, faces, slot, card, right - x, bottom - y, Shown::default()));
+        let selected = state.selection == Some(Selection::InDeck(section.section, p));
+        if selected {
+            raised = Some(cells.len());
+        }
+        let shown = Shown { selected, ..Shown::default() };
+        cells.push(faces::face(kit, faces, slot, card, right - x, bottom - y, shown));
         at.push((x, y));
+    }
+    // The selected card over its neighbours (`zIndex` 2), so its frame is seen whole.
+    if let Some(i) = raised {
+        let cell = cells.remove(i);
+        cells.push(cell);
+        let place = at.remove(i);
+        at.push(place);
     }
     let mut grid = Node::place(at, cells).with(Modifier::Width(width)).with(Modifier::Height(height));
     if !section.keying.is_empty() && pieces.crack > 0.01 {
@@ -990,26 +1023,6 @@ fn section_pane(
 
 /// `GROUPS_PART`: how tall the side column's Groups part is, so the card part starts 360 down.
 const GROUPS_PART: f32 = 360.0;
-
-/// The side column's card part with no card read (`CardPart`): Hide at its end when the column holds the card alone, then
-/// what it is for, in words.
-fn card_part(kit: &Kit, hide: bool) -> Node {
-    let grid = tokens().grid;
-    let mut children = Vec::new();
-    if hide {
-        children.push(
-            Node::row(
-                0,
-                Bias::CENTER,
-                vec![Node::space().weighted(1.0, true), kit.action("Hide", ActionStyle::default())],
-            )
-            .with(Modifier::FillMaxWidth),
-        );
-    }
-    children.push(kit.title("Nothing here.", false));
-    children.push(kit.words(desk_words::inspector_empty(false), false, true));
-    Node::column(kit.px((grid.unit * 2) as f32), Bias::START, children).with(Modifier::FillMaxSize).with(Modifier::Clip)
-}
 
 #[cfg(test)]
 mod tests {

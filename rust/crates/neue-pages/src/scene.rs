@@ -4,13 +4,14 @@
 
 use neue_core::deck::deck_groups_codec;
 use neue_core::model::card::Card;
+use neue_core::model::deck::DeckSection;
 use neue_core::remote::card_dto;
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 
 use neue_kit::kit::Kit;
 use neue_kit::tokens::Look;
 
-use crate::builder::{self, Arrangement, BuilderState};
+use crate::builder::{self, Arrangement, BuilderState, Selection};
 use crate::faces::Faces;
 
 /// The studio's shots of the scene (`fixtures/ui/builder/shots/`), each the builder in one state, by the name of its
@@ -27,11 +28,14 @@ pub enum Shot {
     GroupsSeparate,
     /// The plain builder in Dark (`--theme=ink`).
     Dark,
+    /// The Main Deck's fourth card selected (`--select=main:3`): raised over its neighbours, and the side column reading it.
+    Selected,
 }
 
 impl Shot {
     /// Every shot, in the order they are drawn.
-    pub const ALL: [Shot; 5] = [Shot::Plain, Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate, Shot::Dark];
+    pub const ALL: [Shot; 6] =
+        [Shot::Plain, Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate, Shot::Dark, Shot::Selected];
 
     /// Its picture's name.
     pub fn name(self) -> &'static str {
@@ -41,6 +45,7 @@ impl Shot {
             Shot::GroupsFitted => "groups-fitted",
             Shot::GroupsSeparate => "groups-separate",
             Shot::Dark => "dark",
+            Shot::Selected => "selected",
         }
     }
 
@@ -61,6 +66,10 @@ impl Shot {
     pub fn set(self, state: &mut BuilderState) {
         let arrangement = match self {
             Shot::Plain | Shot::Dark => return,
+            Shot::Selected => {
+                state.selection = Some(Selection::InDeck(DeckSection::Main, 3));
+                return;
+            }
             Shot::GroupsAsIs => Arrangement::AsIs,
             Shot::GroupsFitted => Arrangement::Fitted,
             Shot::GroupsSeparate => Arrangement::Separate,

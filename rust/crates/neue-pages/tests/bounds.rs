@@ -30,7 +30,7 @@ const NOT_YET_DRAWN: &[NotYet] = &[
 const NOT_YET_MOST: usize = 3;
 
 fn read(property: &str, value: &str, bounds: [i32; 4]) -> Read {
-    (property.to_string(), value.to_string(), bounds)
+    (property.to_string(), value.to_string(), common::milli(bounds))
 }
 
 /// What is not drawn yet: the studio's readings the Rust page does not say, and what it says in their place.
@@ -62,21 +62,30 @@ fn differences(theirs: &BTreeSet<Read>, ours: &[Read], waiting: &Waiting) -> Vec
     let mut said = BTreeSet::new();
     for reading in ours {
         if !said.insert(reading.clone()) {
-            wrong.push(format!("{} {:?} at {:?}: ours twice", reading.0, reading.1, reading.2));
+            wrong.push(format!("{} {:?} at {}: ours twice", reading.0, reading.1, common::pixels(reading.2)));
         }
     }
     let expected: BTreeSet<Read> = theirs.difference(&waiting.theirs).cloned().collect();
     for reading in expected.difference(&said) {
-        let near: Vec<[i32; 4]> =
-            said.iter().filter(|(p, v, _)| *p == reading.0 && *v == reading.1).map(|(_, _, b)| *b).collect();
-        wrong.push(format!("{} {:?} at {:?}: ours at {near:?}", reading.0, reading.1, reading.2));
+        let near: Vec<String> = said
+            .iter()
+            .filter(|(p, v, _)| *p == reading.0 && *v == reading.1)
+            .map(|(_, _, b)| common::pixels(*b))
+            .collect();
+        wrong.push(format!(
+            "{} {:?} at {}: ours at [{}]",
+            reading.0,
+            reading.1,
+            common::pixels(reading.2),
+            near.join(", ")
+        ));
     }
     for reading in said.difference(&expected) {
         if waiting.instead.contains(reading) {
             continue;
         }
         let why = if waiting.theirs.contains(reading) { "drawn now: take it off the list" } else { "not the studio's" };
-        wrong.push(format!("{} {:?} at {:?}: {why}", reading.0, reading.1, reading.2));
+        wrong.push(format!("{} {:?} at {}: {why}", reading.0, reading.1, common::pixels(reading.2)));
     }
     for reading in waiting.theirs.difference(theirs) {
         wrong.push(format!("{reading:?} is listed as not drawn yet and is not the studio's"));
@@ -155,8 +164,11 @@ fn at_twice_the_density_the_deck_and_the_pool_stand_twice_as_far() {
     let cards: Vec<&Read> =
         ours.iter().filter(|(p, v, _)| p == "ContentDescription" && v.starts_with("Made-up")).collect();
     // The Main Deck from the deck's edge to the column's other edge, under the bar and the deck's row.
-    let main: Vec<[i32; 4]> =
-        cards.iter().map(|(_, _, b)| *b).filter(|b| b[1] >= 160 && b[1] < 1500 && b[0] >= 800).collect();
+    let main: Vec<[i32; 4]> = cards
+        .iter()
+        .map(|(_, _, b)| common::covering(*b))
+        .filter(|b| b[1] >= 160 && b[1] < 1500 && b[0] >= 800)
+        .collect();
     assert_eq!(main.iter().map(|b| b[0]).min(), Some(800), "{main:?}");
     assert_eq!(main.iter().map(|b| b[2]).max(), Some(3040), "{main:?}");
     // A card 2 × 163.254 high: its first row ends at 326.508, rounded to 327.

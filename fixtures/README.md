@@ -126,7 +126,11 @@ every named element of each to its bounds, and `tests/pixels.rs` and `cargo xtas
 bound, round every card too, where a group's outline and name tab are drawn.
 
 `dark` is the plain builder in Dark (`--theme=ink`), shot the same way into an empty folder, with `--name=dark` and its
-semantics tree; its named elements stand where the plain shot's do.
+semantics tree; its named elements stand where the plain shot's do. `selected` is the plain builder with the Main Deck's
+fourth card selected (`--select=main:3`): that card raised over its neighbours and framed, and the side column reading
+it. A box in the raised card's layer is read where it is drawn, a fraction of a pixel off the grid, so its bounds in the
+semantics tree are not whole pixels. Each was shot twice into empty folders, the same picture byte for byte and the same
+named bounds both times.
 
 ### `ui/bound/`
 

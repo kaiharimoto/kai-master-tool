@@ -91,7 +91,8 @@ const TAB: i32 = 20;
 /// strips its piece's outline and its group's tab are drawn in (the tab's above the card, its frame's below and beside).
 fn regions(shot: Shot) -> Vec<(String, [i32; 4])> {
     let mut out = Vec::new();
-    for (property, value, b) in common::reference(shot.name()) {
+    for (property, value, exact) in common::reference(shot.name()) {
+        let b = common::covering(exact);
         if b[2] <= b[0] || b[3] <= b[1] {
             continue;
         }
@@ -263,7 +264,7 @@ fn in_dark_a_switch_drawn_in_its_other_state_is_noticed() {
     let foil = common::reference(Shot::Dark.name())
         .into_iter()
         .find(|(p, v, _)| p == "Text" && v == "Foil")
-        .map(|(_, _, b)| b)
+        .map(|(_, _, b)| common::covering(b))
         .expect("the Foil switch");
     let right = page::compare_within(&studio, &drawn_in(Look::Dark, &state, &faces), within(foil)).expect("compared");
     assert!(right.element_within_bound(), "Foil as the studio draws it: {right:?}");
@@ -275,4 +276,35 @@ fn in_dark_a_switch_drawn_in_its_other_state_is_noticed() {
         page_of(Shot::Dark, &studio, &ours).within_bound(),
         "the whole page notices it too, which it should not need to"
     );
+}
+
+#[test]
+fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
+    // The fifth card selected for the fourth: another card raised and framed, and the side column reading it.
+    let (mut state, faces) = common::shot(Shot::Selected);
+    let studio = studio(Shot::Selected);
+    let theirs = common::reference(Shot::Selected.name());
+    let raised = theirs
+        .iter()
+        .find(|(p, v, b)| p == "ContentDescription" && v == "Made-up Compass" && b[0] % 1000 != 0)
+        .map(|(_, _, b)| common::covering(*b))
+        .expect("the raised card");
+    let named = theirs
+        .iter()
+        .find(|(p, v, b)| p == "Text" && v == "Made-up Compass" && b[0] >= 1_552_000)
+        .map(|(_, _, b)| common::covering(*b))
+        .expect("the side column's name");
+    let right = drawn(&state, &faces);
+    for b in [raised, named] {
+        let raster = page::compare_within(&studio, &right, within(b)).expect("compared");
+        assert!(raster.element_within_bound(), "{b:?} as the studio draws it: {raster:?}");
+    }
+    let Some(builder::Selection::InDeck(section, at)) = state.selection else { panic!("a card selected") };
+    assert_ne!(state.deck.main[at + 1], state.deck.main[at]);
+    state.selection = Some(builder::Selection::InDeck(section, at + 1));
+    let wrong = drawn(&state, &faces);
+    for b in [raised, named] {
+        let raster = page::compare_within(&studio, &wrong, within(b)).expect("compared");
+        assert!(!raster.element_within_bound(), "{b:?} with the wrong card selected went unnoticed: {raster:?}");
+    }
 }

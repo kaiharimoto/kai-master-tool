@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, Placed, Property, Rect, measure};
+use neue_kit::layout::{Constraints, Placed, Property, measure};
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{self, BuilderState};
 use neue_pages::faces::Faces;
@@ -68,16 +68,38 @@ pub fn laid_out_at(state: &BuilderState, faces: &Faces, width: i32, height: i32,
     measure(&builder::page(&kit, state, faces, width, height), Constraints::fixed(width, height))
 }
 
-/// One thing read of a box: its property's name, its words and its bounds, left, top, right and bottom.
-pub type Read = (String, String, [i32; 4]);
+/// One thing read of a box: its property's name, its words and its bounds, left, top, right and bottom, in thousandths of
+/// a pixel (a box in a layer, such as the selected card, stands a fraction of a pixel off the grid).
+pub type Read = (String, String, [i64; 4]);
 
-fn edges(r: Rect) -> [i32; 4] {
-    [r.x, r.y, r.x + r.width, r.y + r.height]
+/// Whole pixels as thousandths.
+pub fn milli(b: [i32; 4]) -> [i64; 4] {
+    b.map(|v| i64::from(v) * 1000)
+}
+
+/// Thousandths as the whole pixels that cover them.
+pub fn covering(b: [i64; 4]) -> [i32; 4] {
+    [b[0].div_euclid(1000), b[1].div_euclid(1000), -(-b[2]).div_euclid(1000), -(-b[3]).div_euclid(1000)]
+        .map(|v| v as i32)
+}
+
+/// Thousandths written as pixels.
+pub fn pixels(b: [i64; 4]) -> String {
+    let one = |v: i64| if v % 1000 == 0 { (v / 1000).to_string() } else { format!("{:.3}", v as f64 / 1000.0) };
+    format!("[{}, {}, {}, {}]", one(b[0]), one(b[1]), one(b[2]), one(b[3]))
+}
+
+fn thousandths(v: f64) -> i64 {
+    (v * 1000.0).round() as i64
 }
 
 /// What the Rust page says of itself, in the tree's order, each box as often as it is read.
 pub fn ours(placed: &Placed) -> Vec<Read> {
-    placed.readings().into_iter().map(|r| (r.property.name().to_string(), r.value, edges(r.bounds))).collect()
+    placed
+        .readings()
+        .into_iter()
+        .map(|r| (r.property.name().to_string(), r.value, r.exact.map(|v| thousandths(f64::from(v)))))
+        .collect()
 }
 
 /// What the studio's semantics tree says of the page (`shots/<name>.semantics.jsonl`): every node's `Text`,
@@ -90,8 +112,7 @@ pub fn reference(name: &str) -> BTreeSet<Read> {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");
         let bounds: Vec<f64> =
             node["bounds"].as_array().expect("bounds").iter().map(|v| v.as_f64().expect("a number")).collect();
-        assert!(bounds.iter().all(|v| v.fract() == 0.0), "the studio's bounds are whole pixels: {bounds:?}");
-        let bounds = [bounds[0] as i32, bounds[1] as i32, bounds[2] as i32, bounds[3] as i32];
+        let bounds = [bounds[0], bounds[1], bounds[2], bounds[3]].map(thousandths);
         for property in [Property::Text, Property::ContentDescription, Property::EditableText] {
             let Some(value) = node["props"][property.name()].as_str() else { continue };
             let value = match property {
