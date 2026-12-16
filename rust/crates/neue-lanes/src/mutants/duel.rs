@@ -299,15 +299,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-codec",
         file: SCRIPT,
-        from: "                Some(raw @ Element::Object(_)) => Object::read(raw, config)?,",
-        to: "                Some(_) if false => Object::default(),",
+        from: r#""?" => Filter::Unknown(kept(rest, config)?),"#,
+        to: r#""?" => Filter::Unknown(kotlinx::object(rest)?.clone()),"#,
         what: "a filter a newer build kept read as written, not as its raw object",
     },
     Mutant {
         lane: "duel-codec",
         file: SCRIPT,
-        from: r#"            kept.put("raw", element.clone());"#,
-        to: r#"            kept.put("value", element.clone());"#,
+        from: "                kept.put(super::fx_codec::RAW, other);",
+        to: r#"                kept.put("value", other);"#,
         what: "a filter that is no object kept under another key",
     },
     Mutant {

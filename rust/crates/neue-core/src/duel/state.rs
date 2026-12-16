@@ -777,6 +777,31 @@ impl DuelState {
         })
     }
 
+    /// `freeZones(seat, kind)`: the zones of `kind` on `seat`'s side with nothing in them, in order. The effects
+    /// engine's (R4.2).
+    ///
+    /// # Errors
+    ///
+    /// A seat the table does not have, where Kotlin throws.
+    pub fn free_zones(&self, seat: i32, kind: ZoneKind) -> Result<Vec<Zone>, Thrown> {
+        let zone = |index: usize| Zone { seat, kind, index: index_of(index) };
+        Ok(match kind {
+            ZoneKind::Emz => (0..self.emz.len()).filter(|i| self.emz[*i].is_none()).map(zone).collect(),
+            ZoneKind::Field => {
+                if self.seat(seat)?.field.is_none() {
+                    vec![zone(0)]
+                } else {
+                    Vec::new()
+                }
+            }
+            ZoneKind::Monster | ZoneKind::Spell => {
+                let side = self.seat(seat)?;
+                let zones = if kind == ZoneKind::Monster { &side.monsters } else { &side.spells };
+                (0..ZONES).filter(|i| zones.get(*i).copied().flatten().is_none()).map(zone).collect()
+            }
+        })
+    }
+
     /// `onField()`: every uid on the field, both seats: the EMZ, then each seat's monsters, Spells & Traps and Field.
     #[must_use]
     pub fn on_field(&self) -> Vec<i32> {

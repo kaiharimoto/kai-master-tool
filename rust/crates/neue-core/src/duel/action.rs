@@ -69,6 +69,11 @@ pub enum Place {
 }
 
 impl Place {
+    /// `Place.TOP`: a pile's top.
+    pub const TOP: i32 = 0;
+    /// `Place.BOTTOM`: a pile's bottom.
+    pub const BOTTOM: i32 = -1;
+
     /// A zone.
     #[must_use]
     pub const fn zone(seat: i32, kind: ZoneKind, index: i32) -> Self {

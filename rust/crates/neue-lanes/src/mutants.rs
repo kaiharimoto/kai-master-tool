@@ -14,6 +14,7 @@
 
 mod deck;
 mod duel;
+mod effects;
 mod input;
 mod layout;
 mod pool;
@@ -31,6 +32,7 @@ pub const SETS: &[&[Mutant]] = &[
     deck::MUTANTS,
     duel::MUTANTS,
     shootout::MUTANTS,
+    effects::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

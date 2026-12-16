@@ -54,7 +54,7 @@ fn whole(text: &str) -> bool {
 
 /// `ParityDuel.out` on what the port wrote: a number that is not whole as its text behind `#`, so the digits are the
 /// port's own and compared as text.
-fn out(e: &Element) -> Value {
+pub(crate) fn out(e: &Element) -> Value {
     match e {
         Element::Null => Value::Null,
         Element::Primitive { content, is_string: true } => Value::String(content.clone()),
@@ -70,12 +70,12 @@ fn out(e: &Element) -> Value {
 }
 
 /// JSON the port wrote, read back as kotlinx reads it and held as the fixtures hold it.
-fn value(text: &str) -> Value {
+pub(crate) fn value(text: &str) -> Value {
     out(&json::parse(text).unwrap_or_else(|e| panic!("the port wrote what is not JSON ({e}): {text}")))
 }
 
 /// A value of the port's, written as `DuelCodec` writes it.
-fn written<T: Typed>(v: &T) -> Value {
+pub(crate) fn written<T: Typed>(v: &T) -> Value {
     value(&text_of(v))
 }
 
@@ -137,7 +137,7 @@ pub(crate) fn diff(before: &Map<String, Value>, after: &Map<String, Value>) -> M
     out
 }
 
-fn object(v: Value) -> Map<String, Value> {
+pub(crate) fn object(v: Value) -> Map<String, Value> {
     match v {
         Value::Object(o) => o,
         other => panic!("not an object: {other}"),
@@ -145,7 +145,7 @@ fn object(v: Value) -> Map<String, Value> {
 }
 
 /// `ParityDuel.placeWord`.
-fn place_word(p: Option<Place>) -> String {
+pub(crate) fn place_word(p: Option<Place>) -> String {
     match p {
         None => "none".to_string(),
         Some(Place::Zone(z)) => format!("zone {} {} {}", z.seat, z.kind.serial_name(), z.index),
@@ -313,10 +313,9 @@ impl Pool {
                     let number =
                         |key: &str| c.get(key).and_then(Value::as_i64).map(|n| i32::try_from(n).expect("an Int"));
                     let info = DuelCardInfo {
-                        name: text(c, "name").to_string(),
-                        kind: kind(text(c, "kind")),
                         atk: number("atk"),
                         def: number("def"),
+                        ..DuelCardInfo::new(text(c, "name"), kind(text(c, "kind")))
                     };
                     (code.parse().expect("a passcode"), info)
                 })

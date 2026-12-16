@@ -284,7 +284,7 @@ impl Typed for bool {
 
 /// A key given twice in `element`, anywhere in it, kept once: its first place and its last value, as kotlinx's tree
 /// keeps a `JsonObject` it reads.
-fn as_tree(element: &Element) -> Element {
+pub(crate) fn as_tree(element: &Element) -> Element {
     match element {
         Element::Object(object) => {
             let mut out = Object::default();
