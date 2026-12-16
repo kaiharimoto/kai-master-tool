@@ -65,6 +65,7 @@ function openArtwork(data) {
         }
       });
     } else {
+      window.guideArtworkReady = () => parent.postMessage({type:"guide-artwork-ready"},"*");
       window.guidePreview = values => parent.postMessage({type:"guide-preview",finish:values},"*");
     }
     const doc = new DOMParser().parseFromString(html,"text/html");
@@ -101,6 +102,13 @@ function openArtwork(data) {
     delete files["index.html"];
     installViewport({html,files,finish,viewport:true});
   }
+  // The sandbox can mark its own frame ready once. No data or commands cross this boundary.
+  function artworkReady(event) {
+    if (event.source !== frame.contentWindow || event.data?.type !== "guide-artwork-ready") return;
+    frame.setAttribute("data-art-painted", "");
+    window.removeEventListener("message", artworkReady);
+  }
+  window.addEventListener("message", artworkReady);
   open(frame,{html:data.html,files:data.files,finish});
 
   function installViewport(content) {

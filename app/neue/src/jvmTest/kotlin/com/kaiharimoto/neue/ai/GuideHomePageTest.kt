@@ -61,6 +61,19 @@ class GuideHomePageTest {
         assertFalse("<script>alert(1)</script>" in page)
     }
 
+    @Test fun coverPulseIsAvailableBeforeTheComponentOpens() = runBlocking {
+        val css = ".illustration::before { animation:guide-cover-pulse 4s infinite }"
+        val page = GuideHomePage.render(book.copy(home = home.copy(css = css)), fonts, null)
+        val head = page.substringBefore("</head>")
+        assertTrue("@keyframes guide-cover-pulse" in head)
+        assertTrue(css in head.substringAfter("@scope (#landing)"))
+        assertTrue("window.guideArtworkReady" in page && "data-art-painted" in page)
+        assertFailsWith<IllegalArgumentException> {
+            GuideHomePage.render(book.copy(home = home.copy(css = "@keyframes arbitrary { to { opacity:0 } }")), fonts, null)
+        }
+        Unit
+    }
+
     @Test fun noArtCarriesNoTexturesAndImportsAreCheckedAgain() = runBlocking {
         val page = GuideHomePage.render(book.copy(home = home.copy(artwork = "none")), fonts, null)
         assertFalse("data:image/" in page)

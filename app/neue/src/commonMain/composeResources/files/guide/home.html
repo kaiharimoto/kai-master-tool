@@ -118,6 +118,11 @@ __CARD_CSS__
   .desktop-large #landing.no-art #cover-contents {grid-column:4/-1;grid-row:1/4;margin:0}
 }
 @media(max-width:799px) {#landing.no-art .tagline {grid-column:1/-1}}
+/* Opt-in animation for a cover placeholder painted before the artwork payload. */
+@keyframes guide-cover-pulse {
+  0%,100% { opacity:1 }
+  50% { opacity:calc(1 - .7 * clamp(0, var(--guide-pulse-strength,.37), 1)) }
+}
 @scope (#landing) {
 __HOME_CSS__
 }
