@@ -2698,7 +2698,8 @@ and extensive, which is good, and why we need Ai").
   Suggest and Update in the reader toolbar. On narrow screens, use More → Publish.
 - **More** holds Teaching notes, Writing style, Writing pass, cover design and export.
   Writing style belongs to one guide. The private optional `writingStyle` field syncs with the book.
-  Agents read `writing_style` from the guide outline and use `reader_guide` with `set_front` to change it.
+  The editor and writing prompts keep the complete style. Agents read it from the outline or follow
+  [the private style pages](guide/STYLE.md#editing-with-an-agent) when it needs more space. Use `reader_guide` with `set_front` to change it.
   For a copyedit, run Writing pass on one chapter, compare the passages and apply only the selected edits.
   This leaves the deck review status unchanged. A full writing session is available under Update.
 - `tools/shoot.sh --ai=reader|reader-lines|reader-lessons|reader-empty` photographs it;

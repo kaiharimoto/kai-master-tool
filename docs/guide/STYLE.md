@@ -24,9 +24,22 @@ To change the style on request, open the intended deck and call `reader_guide` (
 {"action":"set_front","writing_style":"Write from the pilot’s perspective. Refer to my opponent as they. Keep the tone friendly."}
 ```
 
-Omitting the field preserves it. An empty string restores the defaults. The limit is 2,000 characters. The private
-`writingStyle` field syncs with the book and stays out of shared exports, search and the card index. Saving a style
-leaves existing prose and chapter review dates alone. Use a prose pass to apply it to an existing chapter.
+Omitting the field preserves it. An empty string restores the defaults. Each guide keeps the complete preference,
+including text saved beyond the previous 2,000-character cutoff. The app includes the entire preference in its
+writing prompts. The model's context window still applies.
+
+When a tool response cannot fit the full preference, the outline or final prose page points to a separate read.
+With the intended deck open, call `reader_guide` through `desk_ai_tool` for Claude.
+
+```json
+{"action":"outline","for":"writing_style","from":0}
+```
+
+Concatenate the decoded `chunk` strings in order without separators. Pass each `next_from` back unchanged as
+`from` until it is absent. Read all pages before editing. These private examples guide phrasing only.
+
+The private `writingStyle` field syncs with the book and stays out of shared exports, search and the card index.
+Saving a style leaves existing prose and chapter review dates alone. Use a prose pass to apply it to an existing chapter.
 
 ### Reviewing one chapter
 

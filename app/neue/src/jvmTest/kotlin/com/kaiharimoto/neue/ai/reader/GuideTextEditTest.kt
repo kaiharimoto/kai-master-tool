@@ -64,9 +64,10 @@ class GuideTextEditTest {
         assertEquals("Pilot first.", book().writingStyle)
         assertEquals("Guide", book().title)
         assertFailsWith<IllegalStateException> { saveGuideText(this, "deck", original, style("Different voice")) }
-        assertFailsWith<IllegalArgumentException> {
-            saveGuideText(this, "deck", edit(at), style("x".repeat(GuideBook.WRITING_STYLE_MAX + 1)))
-        }
+        val longStyle = "Keep the opening personal.\n".repeat(700) + "End with the original line."
+        saveGuideText(this, "deck", edit(at), style(longStyle))
+        assertEquals(longStyle, book().writingStyle)
+        assertEquals(longStyle, edit(at).fields.single().value)
         saveGuideText(this, "deck", edit(at), style(""))
         assertEquals("", book().writingStyle)
         assertTrue("futureValue" in read(file)!!)

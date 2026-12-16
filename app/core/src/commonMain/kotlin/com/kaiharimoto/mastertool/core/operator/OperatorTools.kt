@@ -94,8 +94,8 @@ object OperatorTools {
                 "(id or title) for blocks with kinds and ids. Open the deck to edit via desk_ai_tool " +
                 "reader_guide (replace_block for one block, add_section or write_chapter with the last page’s base). " +
                 "Read names with outline for=names. Use set_front to patch card_aliases and archetypes. " +
-                "With the deck open use desk_ai_tool reader_guide action review_queue (optional chapter id, page via next_from). " +
-                "Inspect signals and excerpts only. Leave approval to the author. Apply private writing_style and change it only on request. " +
+                "Use reader_guide review_queue (optional chapter id, next_from) for signals and excerpts only. Only the author approves. " +
+                "Apply private writing_style. Read all outline for=writing_style chunks via next_from. Change it only on request. " +
                 "Start deck lists with one cells block, layout=fitted, overview=true. Check assigned builder group names before publishing. Key one-sentence captions by guide role name, Extra Deck or Side Deck. " +
                 "For the cover use read_home, then set_front " +
                 "with home. Set enabled to true and edit artwork (cover, custom, none), desktopSize, mobileSize, css, elements, " +

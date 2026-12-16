@@ -125,8 +125,6 @@ data class GuideBook(
     }
 
     companion object {
-        const val WRITING_STYLE_MAX = 2_000
-
         val json = Json {
             ignoreUnknownKeys = true
             isLenient = true

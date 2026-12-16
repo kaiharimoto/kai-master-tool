@@ -82,8 +82,6 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
         latest == null -> "This passage moved or was removed. Copy your draft before closing."
         conflicts.isNotEmpty() -> "This text changed elsewhere. Compare both versions before saving."
         missing != null -> "${missing.label} cannot be empty."
-        original.place.style && draft["writingStyle"].orEmpty().length > GuideBook.WRITING_STYLE_MAX ->
-            "Shorten the style to ${GuideBook.WRITING_STYLE_MAX} characters."
         else -> null
     }
     fun cancel() {
@@ -173,7 +171,7 @@ internal fun GuideTextEditor(h: NeueHolders, deckId: String, book: GuideBook?, o
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val style = original.place.style
-                            Label(if (style) "${field.label} · ${draft.getValue(field.key).length}/${GuideBook.WRITING_STYLE_MAX}" else field.label, maxLines = 3)
+                            Label(field.label, maxLines = 3)
                             BasicTextField(
                                 value = draft.getValue(field.key),
                                 onValueChange = update,
