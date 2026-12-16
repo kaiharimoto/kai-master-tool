@@ -76,7 +76,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
-    LaneRunner { name: "fx-codec", at_least: 258, answer: effects::fx_codec },
+    LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
     LaneRunner { name: "fx-filters", at_least: 18, answer: effects::fx_filters },
     LaneRunner { name: "fx-moves", at_least: 20, answer: effects::fx_moves },

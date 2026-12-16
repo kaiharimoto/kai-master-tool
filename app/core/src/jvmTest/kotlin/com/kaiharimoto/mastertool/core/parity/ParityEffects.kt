@@ -103,6 +103,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.random.Random
 import com.kaiharimoto.mastertool.core.model.Attribute as CardAttribute
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 
 /*
  * R4.2, the duel's effects engine (docs/perf/RUST-PLAN.md): the vocabulary read and written (`fx-codec`), the book and its
@@ -870,6 +872,32 @@ internal object ParityEffects {
             add(codecCase("defaults written out", """{"card":7,"vocab":1,"name":"N","text":"","alsoNamed":[],"effects":[{"id":"e1","label":"","kind":"QUICK","from":[],"cost":[],"targets":[],"does":[{"op":{"t":"draw","n":1,"rel":"YOU"},"link":"AND"}],"leaves":[],"sameTurn":false}],"unsupported":[],"notes":"","source":""}"""))
             add(codecCase("explicit nulls", """{"card":7,"name":"N","summon":null,"effects":[{"id":"e1","kind":"TRIGGER","trigger":null,"respond":null,"opt":null,"condition":null}]}"""))
             add(codecCase("a null for a default", """{"card":7,"name":"N","text":null}"""))
+            // Every word of the vocabulary's enums, as the codec writes them: one no script above happens to hold too.
+            add(ParityCase("every word", buildJsonObject { put("op", "words") }, buildJsonObject {
+                fun <E> words(name: String, s: KSerializer<E>, all: List<E>) = put(name, el(FxCodec.json.encodeToString(ListSerializer(s), all)))
+                words("Kind", Kind.serializer(), Kind.entries)
+                words("Where", Where.serializer(), Where.entries)
+                words("Rel", Rel.serializer(), Rel.entries)
+                words("Timing", Timing.serializer(), Timing.entries)
+                words("Event", Event.serializer(), Event.entries)
+                words("Cause", Cause.serializer(), Cause.entries)
+                words("ProcKind", ProcKind.serializer(), ProcKind.entries)
+                words("Includes", Includes.serializer(), Includes.entries)
+                words("Area", Area.serializer(), Area.entries)
+                words("CardType", CardType.serializer(), CardType.entries)
+                words("CardFrame", CardFrame.serializer(), CardFrame.entries)
+                words("Stat", Stat.serializer(), Stat.entries)
+                words("Join", Join.serializer(), Join.entries)
+                words("Dest", Dest.serializer(), Dest.entries)
+                words("Pos", Pos.serializer(), Pos.entries)
+                words("LevelRule", LevelRule.serializer(), LevelRule.entries)
+                words("NegWhat", NegWhat.serializer(), NegWhat.entries)
+                words("LinkRef", LinkRef.serializer(), LinkRef.entries)
+                words("DeclareKind", DeclareKind.serializer(), DeclareKind.entries)
+                words("Ban", Ban.serializer(), Ban.entries)
+                words("Cmp", Cmp.serializer(), Cmp.entries)
+                words("Attribute", CardAttribute.serializer(), CardAttribute.entries)
+            }))
             add(codecCase("a null step join", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","does":[{"op":{"t":"draw"},"link":null}]}]}"""))
             add(codecCase("places twice", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","from":["GY","HAND","GY"]}]}"""))
             add(codecCase("a place unknown", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","from":["SKY"]}]}"""))

@@ -15,6 +15,9 @@ const STATE: &str = "crates/neue-core/src/duel/effects/fx_state.rs";
 const FOLD: &str = "crates/neue-core/src/duel/effects/fx_fold.rs";
 const ENGINE: &str = "crates/neue-core/src/duel/effects/fx_engine.rs";
 const CHAIN: &str = "crates/neue-core/src/duel/effects/fx_chain.rs";
+const STEPS: &str = "crates/neue-core/src/duel/effects/fx_steps.rs";
+const SUMMONS: &str = "crates/neue-core/src/duel/effects/fx_summons.rs";
+const SCRIBE: &str = "crates/neue-core/src/duel/effects/fx_scribe.rs";
 
 /// The effects engine's wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -185,5 +188,40 @@ pub const MUTANTS: &[Mutant] = &[
         from: "[(tp, true), (1 - tp, true), (tp, false), (1 - tp, false)]",
         to: "[(tp, true), (tp, false), (1 - tp, true), (1 - tp, false)]",
         what: "the turn player's optional triggers before the other player's mandatory ones",
+    },
+    Mutant {
+        lane: "fx-moves",
+        file: SUMMONS,
+        from: ".filter(|z| fx_rules::at(s, z).is_none_or(|u| tributes.contains(&u)))",
+        to: ".filter(|z| fx_rules::at(s, z).is_none())",
+        what: "a Tribute's own zone not offered to the monster Summoned with it",
+    },
+    Mutant {
+        lane: "fx-moves",
+        file: STEPS,
+        from: "if !pick.top {",
+        to: "if pick.top {",
+        what: "a Deck searched not shuffled",
+    },
+    Mutant {
+        lane: "fx-moves",
+        file: STEPS,
+        from: r#"let how = if searched.contains(u) { "search" } else { "add" };"#,
+        to: r#"let how = "add";"#,
+        what: "a card searched from the Deck written as merely added",
+    },
+    Mutant {
+        lane: "fx-moves",
+        file: SCRIBE,
+        from: "DuelRandom::for_roll(self.t.seed, self.t.fx.rolls)",
+        to: "DuelRandom::for_roll(self.t.seed, 0)",
+        what: "every shuffle of a duel stamped with its first roll",
+    },
+    Mutant {
+        lane: "fx-moves",
+        file: SCRIBE,
+        from: "if let Some(only) = single(d) {",
+        to: "if let Some(only) = single(d).filter(|_| false) {",
+        what: "a decision with one legal answer put to the chooser, not told",
     },
 ];

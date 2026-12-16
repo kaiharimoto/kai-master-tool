@@ -10,9 +10,9 @@ use std::rc::Rc;
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{DuelAction, Place, Zone};
 use neue_core::duel::effects::card_script::{
-    Area, Ban, CardAttribute, CardScript, Cause, Cmp, Cond, DeclareKind, Declared, Effect, Event, Filter, FxTag,
-    FxVocab, Kind, LevelRule, Num, Opt, Pick, Pos, Proc, ProcKind, Rel, Restriction, Spot, Stat, SummonRule, Where,
-    opt,
+    Area, Ban, CardAttribute, CardFrame, CardScript, CardType, Cause, Cmp, Cond, DeclareKind, Declared, Dest, Effect,
+    Event, Filter, FxTag, FxVocab, Includes, Join, Kind, LevelRule, LinkRef, NegWhat, Num, Opt, Pick, Pos, Proc,
+    ProcKind, Rel, Restriction, Spot, Stat, SummonRule, Timing, Where, opt,
 };
 use neue_core::duel::effects::fx_codec::{FxCodec, FxRead};
 use neue_core::duel::effects::fx_engine::{
@@ -356,6 +356,21 @@ fn fx_codec_whole(input: &Value) -> Value {
                 FxRead::Script(s) => json!({ "hash": FxCodec::hash(&s) }),
                 _ => read_el(&source),
             }
+        }
+        "words" => {
+            fn words<T: Typed + Clone>(all: &[T]) -> Value {
+                value(&kotlinx::encode(&all.to_vec(), &FxCodec::JSON).expect("writes"))
+            }
+            json!({
+                "Kind": words(Kind::ENTRIES), "Where": words(Where::ENTRIES), "Rel": words(Rel::ENTRIES),
+                "Timing": words(Timing::ENTRIES), "Event": words(Event::ENTRIES), "Cause": words(Cause::ENTRIES),
+                "ProcKind": words(ProcKind::ENTRIES), "Includes": words(Includes::ENTRIES), "Area": words(Area::ENTRIES),
+                "CardType": words(CardType::ENTRIES), "CardFrame": words(CardFrame::ENTRIES), "Stat": words(Stat::ENTRIES),
+                "Join": words(Join::ENTRIES), "Dest": words(Dest::ENTRIES), "Pos": words(Pos::ENTRIES),
+                "LevelRule": words(LevelRule::ENTRIES), "NegWhat": words(NegWhat::ENTRIES), "LinkRef": words(LinkRef::ENTRIES),
+                "DeclareKind": words(DeclareKind::ENTRIES), "Ban": words(Ban::ENTRIES), "Cmp": words(Cmp::ENTRIES),
+                "Attribute": words(CardAttribute::ENTRIES),
+            })
         }
         "hashes" => {
             let t = text(input, "text");
