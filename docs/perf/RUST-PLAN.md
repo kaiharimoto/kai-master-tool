@@ -67,6 +67,17 @@ even from a different checkout. Give the preview a separate data root with cloud
 - **Guide assets.** Keep every referenced `guide-art/<assetId>.zip` and verify its SHA-256.
   `BackupCenter` currently saves `custom-art` separately and omits `guide-art`. A stock backup alone
   cannot reproduce the custom covers. Exercise both HTML layouts and `tools/harness/guide-viewport.cjs`.
+- **Guide cover pulse** (pull request 22, 2026-12-16).
+  - **One renderer.** The preview, the HTML export and publishing render a custom home through one renderer, so the
+    trusted `guide-cover-pulse` keyframes paint before the artwork arrives in all three. Keep them on one renderer.
+  - **The guide's own look.** The artwork and its styling stay the guide's own: its pack, and its home CSS, which
+    still may not define keyframes.
+  - **The ready signal.** Only the illustration's frame is given it. The page accepts it only from that frame, sets a
+    fixed marker, reads no data and stops listening after the first.
+  - **The sandboxes.** Keep both artwork frames at `allow-scripts` alone with no referrer, each under its own policy,
+    and the page's policy with no network.
+  - **What holds this.** `rust/crates/neue-pages/tests/guide_pins.rs` holds the Kotlin lines, and
+    `GuideHomePageTest.coverPulseReachesPreviewExportAndPublishing` holds the three paths.
 - **Review Center.** Follow [the review contract](../guide/REVIEW.md). Read and write private records through
   the `BookNotes` file codec. Keep only the optional public methodology in the shared edition. Preserve unknown
   entries, reopen stale decisions and test that an import never approves a passage.

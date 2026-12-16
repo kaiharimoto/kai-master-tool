@@ -359,3 +359,14 @@ decisions are at the top of each section, each with its date (UTC).
   skipped on every dry run, first by its own condition and then because the version check it follows is skipped on a
   push, so it now has a condition of its own and runs on a dry run too. Before 0.3.0 was dispatched again, the check
   was run by hand on that dry run's four installers.
+- **Pull request 22 joins the rewrite through the Kotlin reference, and its lines are pinned from Rust** (R4,
+  2026-12-16, on kai's word). kai asked for the guide's cover pulse to be kept across preview, HTML export and
+  publishing. The Rust app has no guide until a later stage, so the PR's commit was merged into the rewrite's branch as
+  it is, and three things now hold it there:
+  - a Kotlin test that renders the export, the preview and the page as publishing heads it, each with the trusted
+    keyframes before the design's CSS, the opaque frame and the one-time ready signal;
+  - `neue-pages/tests/guide_pins.rs`, which fails when a pinned line of `home.html`, `component.js`, `GuideComponent`,
+    `GuideHomePage` or `GuideHome`'s CSS rule changes, with those files on the Rust workflow's triggers;
+  - a contract in `RUST-PLAN.md` for the port to keep.
+  No Kotlin release has been made for it: `main` moves at R4's exit, kai says the published guide already uses it,
+  and whether to ship the app sooner is kai's call.

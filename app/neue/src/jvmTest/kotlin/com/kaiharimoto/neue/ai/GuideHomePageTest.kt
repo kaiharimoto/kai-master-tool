@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.report.book.*
+import com.kaiharimoto.mastertool.core.site.SiteHead
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -72,6 +73,28 @@ class GuideHomePageTest {
             GuideHomePage.render(book.copy(home = home.copy(css = "@keyframes arbitrary { to { opacity:0 } }")), fonts, null)
         }
         Unit
+    }
+
+    // Preview (openGuideHome), the HTML export (deliverBookHtml) and publishing (SitePublisher, through SiteHead) all
+    // render through GuideHomePage, so the pulse paints before the artwork and the frame alone may mark it ready in each.
+    @Test fun coverPulseReachesPreviewExportAndPublishing() = runBlocking {
+        val css = ".illustration::before { animation:guide-cover-pulse 4s infinite }"
+        val designed = book.copy(home = home.copy(css = css))
+        val export = GuideHomePage.render(designed, fonts, null)
+        val preview = GuideHomePage.render(designed, fonts, null, preview = true)
+        val published = SiteHead.into(export, "Guide", "A guide.", "https://example.invalid/")
+        for ((name, page) in listOf("export" to export, "preview" to preview, "published" to published)) {
+            val head = page.substringBefore("</head>")
+            val pulse = head.indexOf("@keyframes guide-cover-pulse")
+            assertTrue(pulse >= 0 && pulse < head.indexOf("@scope (#landing)"), "$name: the pulse is trusted and comes first")
+            assertTrue(css in head.substringAfter("@scope (#landing)"), "$name: the design's own CSS stays scoped")
+            assertTrue("default-src 'none'" in head, "$name: the page's policy")
+            assertTrue("""id="guide-component" sandbox="allow-scripts" referrerpolicy="no-referrer"""" in page, "$name: the frame")
+            assertFalse("allow-same-origin" in page, "$name: the frame stays opaque")
+            assertTrue("""window.guideArtworkReady = () => parent.postMessage({type:"guide-artwork-ready"},"*");""" in page, name)
+            assertTrue("""if (event.source !== frame.contentWindow || event.data?.type !== "guide-artwork-ready") return;""" in page, name)
+            assertTrue("""window.removeEventListener("message", artworkReady);""" in page, name)
+        }
     }
 
     @Test fun noArtCarriesNoTexturesAndImportsAreCheckedAgain() = runBlocking {

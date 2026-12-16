@@ -37,6 +37,12 @@ on:
       # The Kotlin lines rust/crates/neue-store/tests/backup_pins.rs holds a restore to.
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt'
+      # The guide's lines rust/crates/neue-pages/tests/guide_pins.rs holds the Rust guide to: the cover's pulse, its
+      # ready signal and the sandboxes round the artwork (pull request 22). GuideHome.kt is under app/core.
+      - 'app/neue/src/commonMain/composeResources/files/guide/home.html'
+      - 'app/neue/src/commonMain/composeResources/files/guide/component.js'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideComponent.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -63,6 +69,12 @@ on:
       # The Kotlin lines rust/crates/neue-store/tests/backup_pins.rs holds a restore to.
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/NeueSyncLocal.kt'
+      # The guide's lines rust/crates/neue-pages/tests/guide_pins.rs holds the Rust guide to: the cover's pulse, its
+      # ready signal and the sandboxes round the artwork (pull request 22). GuideHome.kt is under app/core.
+      - 'app/neue/src/commonMain/composeResources/files/guide/home.html'
+      - 'app/neue/src/commonMain/composeResources/files/guide/component.js'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideComponent.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
