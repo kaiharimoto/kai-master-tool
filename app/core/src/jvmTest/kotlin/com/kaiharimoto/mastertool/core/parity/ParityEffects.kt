@@ -1750,6 +1750,15 @@ internal object ParityEffects {
             tables.forEachIndexed { i, laid ->
                 (1L..2L).forEach { k -> add(movesCase(laid, 100L * (i + 1) + k, 22, cancelOneIn = if (k == 2L) 25 else 0)) }
             }
+            // One event, triggers on both sides: the other player's mandatory one goes on the chain before the turn
+            // player's optional one (the simultaneous triggers' order, FxChain.segoc).
+            val both = laid(
+                "both sides' triggers",
+                FxRef.Side(hand = listOf(FxRef.PURGE), field = listOf(slot(FxRef.EMBER, 0)), deck = listOf(FxRef.PAWN, FxRef.SCOUT)),
+                FxRef.Side(field = listOf(slot(FxRef.MANDATE, 0)), deck = theirDeck),
+                turn = 2, active = 0, phase = DuelPhase.MAIN1, seed = 51L,
+            )
+            (901L..902L).forEach { seed -> add(movesCase(both, seed, 10, cancelOneIn = 0)) }
         },
     )
 }

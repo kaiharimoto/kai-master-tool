@@ -79,7 +79,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "fx-codec", at_least: 258, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
     LaneRunner { name: "fx-filters", at_least: 18, answer: effects::fx_filters },
-    LaneRunner { name: "fx-moves", at_least: 18, answer: effects::fx_moves },
+    LaneRunner { name: "fx-moves", at_least: 20, answer: effects::fx_moves },
     LaneRunner { name: "fx-rules", at_least: 20, answer: effects::fx_rules },
     LaneRunner { name: "fx-state", at_least: 12, answer: effects::fx_state },
     LaneRunner { name: "decks", at_least: 6, answer: runners::decks },
