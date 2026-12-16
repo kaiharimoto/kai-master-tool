@@ -368,5 +368,9 @@ decisions are at the top of each section, each with its date (UTC).
   - `neue-pages/tests/guide_pins.rs`, which fails when a pinned line of `home.html`, `component.js`, `GuideComponent`,
     `GuideHomePage` or `GuideHome`'s CSS rule changes, with those files on the Rust workflow's triggers;
   - a contract in `RUST-PLAN.md` for the port to keep.
-  No Kotlin release has been made for it: `main` moves at R4's exit, kai says the published guide already uses it,
-  and whether to ship the app sooner is kai's call.
+  No Kotlin release has been made for it. kai: "It's not a rush", so it reaches `main` at R4's exit and ships with
+  the Kotlin app's next release from there.
+- **The Rust app is released once, when the rewrite is finished end to end** (kai, 2026-12-16: "you should release
+  rust only once everything is finished end to end"). The plan's previews at R5 and R7 are dropped, and R8's install
+  over Neue waits for the same finished app. `neue-rs-v0.3.0` (R3) stays the only preview. The preview's release
+  workflow stays as it is, and its dry runs still check the four installers on every change to it.

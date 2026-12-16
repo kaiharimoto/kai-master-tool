@@ -105,7 +105,9 @@ ONNX Runtime, Whisper and the browser Lounge guest. Verify each on its target pl
 ## 6. Sessions and releases
 
 - One build session at a time per stage, on `claude/rust-r<n>`, reporting once per stage; the lead reviews and merges.
-- Releases of the Rust preview only at R3 (the builder usable), R5 (on the tablet), R7 (every page), and R8 (the switch).
+- No Rust release until the rewrite is finished end to end (kai, 2026-12-16; this replaces releases at R3, R5, R7 and
+  R8). `neue-rs-v0.3.0`, at R3, was the only preview before it. The next Rust release is the finished app, for R8's
+  week on kai's PC and then the switch.
 - Kotlin releases go on as now, on their own checkpoints.
 
 ## 7. Decisions for the first session
