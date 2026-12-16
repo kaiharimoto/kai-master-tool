@@ -2,7 +2,9 @@
 //!
 //! The list is `neue_lanes::mutants::all()`. Each is one replacement in the ported code. The workspace is copied
 //! to `target/mutants/src` once; for each mutant the text is changed there, the copy is built, and its own
-//! `xtask parity` is run on the real fixtures. The mutant is caught when the lane it names reports a difference.
+//! `xtask parity --lane <its lane>` is run on the real fixtures. The mutant is caught when that lane reports a
+//! difference. Only its own lane decides, so only its own lane is run; the unchanged copy is held, before and after,
+//! to every lane the chosen mutants name. The negative controls hold the comparison, and `xtask parity` runs them.
 //!
 //! What fails this command:
 //!
@@ -49,8 +51,9 @@ struct Run {
     said: String,
 }
 
-/// Builds the copy and runs its parity command on the real fixtures. `Err` when it does not build.
-fn parity(copy: &Path, target: &Path, fixtures: &Path) -> Result<Run, String> {
+/// Builds the copy and runs its parity command on the real fixtures, for the lanes named (comma-separated). `Err` when
+/// it does not build.
+fn parity(copy: &Path, target: &Path, fixtures: &Path, lanes: &str) -> Result<Run, String> {
     let build = Command::new(env!("CARGO"))
         .args(["build", "--quiet", "--locked", "--package", "xtask"])
         .current_dir(copy)
@@ -62,7 +65,7 @@ fn parity(copy: &Path, target: &Path, fixtures: &Path) -> Result<Run, String> {
     }
     let program = target.join("debug").join(format!("xtask{}", std::env::consts::EXE_SUFFIX));
     let run = Command::new(&program)
-        .arg("parity")
+        .args(["parity", "--lane", lanes])
         .env(DIR_ENV, fixtures)
         .output()
         .map_err(|e| format!("{} did not start: {e}", program.display()))?;
@@ -130,12 +133,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     copy_sources(&rust, &copy, true)?;
 
-    let unchanged =
-        parity(&copy, &target, &fixtures).map_err(|e| format!("the unchanged copy does not build:\n{e}"))?;
-    if !unchanged.passed {
-        return Err(format!("the unchanged copy fails parity, so no mutant can be judged:\n{}", unchanged.said));
-    }
-
     let chosen: Vec<&Mutant> = mutants::all()
         .filter(|mutant| only.is_none_or(|lane| lane == mutant.lane))
         .enumerate()
@@ -145,10 +142,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if chosen.is_empty() {
         return Err("no mutant was chosen".to_string());
     }
+    let lanes: BTreeSet<&str> = chosen.iter().map(|mutant| mutant.lane).collect();
+    let named = lanes.iter().copied().collect::<Vec<_>>().join(",");
+
+    let unchanged =
+        parity(&copy, &target, &fixtures, &named).map_err(|e| format!("the unchanged copy does not build:\n{e}"))?;
+    if !unchanged.passed {
+        return Err(format!("the unchanged copy fails parity, so no mutant can be judged:\n{}", unchanged.said));
+    }
     let mut wrong = Vec::new();
     for mutant in &chosen {
         let (file, original) = apply(&copy, mutant).map_err(|e| format!("a stale mutant ({}): {e}", mutant.what))?;
-        let outcome = parity(&copy, &target, &fixtures);
+        let outcome = parity(&copy, &target, &fixtures, mutant.lane);
         fs::write(&file, original).map_err(|e| format!("cannot put {} back: {e}", mutant.file))?;
         match outcome {
             Err(errors) => wrong
@@ -163,13 +168,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 
     // The copy as it was must pass again: every change was put back, and nothing else moved.
-    let after =
-        parity(&copy, &target, &fixtures).map_err(|e| format!("the copy no longer builds once restored:\n{e}"))?;
+    let after = parity(&copy, &target, &fixtures, &named)
+        .map_err(|e| format!("the copy no longer builds once restored:\n{e}"))?;
     if !after.passed {
         return Err(format!("the restored copy fails parity:\n{}", after.said));
     }
 
-    let lanes: BTreeSet<&str> = chosen.iter().map(|mutant| mutant.lane).collect();
     println!(
         "mutants: {} of {} wrong ports caught by their lanes ({} of {} lanes){}",
         chosen.len() - wrong.len(),

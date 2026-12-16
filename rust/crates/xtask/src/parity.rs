@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use neue_lanes::{controls, run_all};
+use neue_lanes::{controls, run_all, run_lanes};
 use neue_parity::{committed_dir, compare_dirs, dir};
 
 use crate::args::{Args, Takes};
@@ -15,8 +15,26 @@ const HOW: &str = "cd app && NEUE_PARITY_OUT=<a new folder> ./gradlew -Pmasterto
 /// With `--fresh <folder>`, the folder is a fresh export from the Kotlin tree (`NEUE_PARITY_OUT`). It is first
 /// compared with the committed fixtures, so a Kotlin change that moved an answer without its fixtures fails here,
 /// and then the lanes are answered from it, so the port is held to what Kotlin answers at this commit.
+///
+/// With `--lane <name>[,<name>…]`, only those lanes are answered and the negative controls are not run: what a wrong
+/// port is judged by (`cargo xtask mutants`). The controls hold the comparison itself, which every other run checks.
 pub fn run(args: &[String]) -> Result<(), String> {
-    let args = Args::read("parity", args, &[("--fresh", Takes::One)])?;
+    let args = Args::read("parity", args, &[("--fresh", Takes::One), ("--lane", Takes::One)])?;
+    if let Some(names) = args.one("--lane") {
+        if args.one("--fresh").is_some() {
+            return Err("parity: --lane runs some lanes of the committed fixtures, not a fresh export".to_string());
+        }
+        let only: Vec<&str> = names.split(',').filter(|name| !name.is_empty()).collect();
+        if only.is_empty() {
+            return Err("parity: --lane needs at least one lane's name".to_string());
+        }
+        let folder = dir();
+        println!("fixtures: {}", folder.display());
+        let report = run_lanes(&folder, Some(&only))
+            .map_err(|e| format!("the fixtures in {} are not whole: {e}", folder.display()))?;
+        println!("{}", report.summary());
+        return if report.passed() { Ok(()) } else { Err(report.failures()) };
+    }
     let committed = committed_dir();
     let fresh: Option<PathBuf> = args.one("--fresh").map(|given| crate::fresh(given, &committed, HOW)).transpose()?;
     let folder = match &fresh {

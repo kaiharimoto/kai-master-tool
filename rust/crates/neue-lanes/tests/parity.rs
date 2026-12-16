@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use neue_lanes::{LANES, controls, run_all};
+use neue_lanes::{LANES, controls, run_all, run_lanes};
 use neue_parity::{dir, verify};
 
 #[test]
@@ -41,4 +41,17 @@ fn a_changed_answer_is_noticed_every_time() {
     println!("{}", report.summary());
     assert!(report.passed(), "{}\n{}", report.summary(), report.missed.join("\n"));
     assert_eq!(report.folders, LANES.len() * 3, "the first, the middle and the last case of every lane");
+}
+
+#[test]
+fn a_lane_named_answers_only_itself_and_an_unknown_one_is_refused() {
+    let manifest = verify(&dir()).expect("the fixtures are whole");
+    let (first, last) = (LANES[0].name, LANES[LANES.len() - 1].name);
+    let report = run_lanes(&dir(), Some(&[first, last])).expect("the fixtures are whole");
+    let ran: Vec<&str> = report.outcomes.iter().map(|o| o.lane.as_str()).collect();
+    assert_eq!(ran, [first, last], "only the lanes named ran, in LANES' order");
+    assert_eq!(report.compared(), manifest.lanes[first].cases + manifest.lanes[last].cases);
+    assert!(report.passed(), "{}", report.failures());
+    let unknown = run_lanes(&dir(), Some(&["no-such-lane"])).expect("the fixtures are whole");
+    assert!(!unknown.passed(), "a lane that does not exist is never passed");
 }

@@ -186,15 +186,31 @@ impl Report {
 ///
 /// When the folder is not whole: see [`neue_parity::verify`].
 pub fn run_all(dir: &Path) -> Result<Report, FixtureError> {
+    run_lanes(dir, None)
+}
+
+/// Answers every case of the named lanes only, or of every lane with `None`, and compares with Kotlin's answers. A
+/// wrong port is judged by its own lane alone (`cargo xtask mutants`); a lane named that has no runner is a problem.
+///
+/// # Errors
+///
+/// When the folder is not whole: see [`neue_parity::verify`].
+pub fn run_lanes(dir: &Path, only: Option<&[&str]>) -> Result<Report, FixtureError> {
     let manifest = verify(dir)?;
     let mut problems = Vec::new();
+    let wanted = |name: &str| only.is_none_or(|names| names.contains(&name));
     for name in manifest.lanes.keys() {
-        if !LANES.iter().any(|lane| lane.name == name) {
+        if wanted(name) && !LANES.iter().any(|lane| lane.name == name) {
             problems.push(format!("lane {name}: Kotlin answers it and no Rust runner does (crates/neue-lanes)"));
         }
     }
+    for name in only.unwrap_or_default() {
+        if !LANES.iter().any(|lane| lane.name == *name) {
+            problems.push(format!("lane {name}: there is no such lane"));
+        }
+    }
     let mut outcomes = Vec::new();
-    for lane in LANES {
+    for lane in LANES.iter().filter(|lane| wanted(lane.name)) {
         let Some(entry) = manifest.lanes.get(lane.name) else {
             problems.push(format!("lane {}: it has a Rust runner and the fixtures do not hold it", lane.name));
             continue;
