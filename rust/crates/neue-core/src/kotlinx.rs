@@ -415,8 +415,9 @@ impl<T: Typed + PartialEq> Typed for Set<T> {
         self.0.write(config)
     }
 
+    /// `AbstractSet.equals`: as many values, each in the other, in whatever order.
     fn same(&self, other: &Self) -> bool {
-        self.0.same(&other.0)
+        self.0.len() == other.0.len() && self.0.iter().all(|a| other.0.iter().any(|b| a.same(b)))
     }
 }
 
@@ -485,8 +486,12 @@ impl<K: Key, V: Typed> Typed for Map<K, V> {
         Ok(Element::Object(object))
     }
 
+    /// `AbstractMap.equals`: as many entries, each key in the other with an equal value, in whatever order. A table's
+    /// `seen` gains its keys in the order its cards were seen, so two orders of attacks reach equal tables whose maps
+    /// differ only in order: Kotlin's `HashMap` of tables finds one from the other, and so must the port's.
     fn same(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|((ka, va), (kb, vb))| ka == kb && va.same(vb))
+        self.0.len() == other.0.len()
+            && self.0.iter().all(|(k, v)| other.0.iter().find(|(kb, _)| kb == k).is_some_and(|(_, vb)| v.same(vb)))
     }
 }
 
@@ -719,4 +724,23 @@ pub fn with_discriminator(kind: &str, written: Element, config: &Config) -> Resu
         object.put(key, value.clone());
     }
     Ok(Element::Object(object))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Kotlin's `Map.equals` and `Set.equals` (`AbstractMap`, `AbstractSet`) read no order: a table whose `seen` gained
+    /// its keys in another order is an equal table, and the battle plan's map of tables finds one from the other.
+    #[test]
+    fn maps_and_sets_are_the_same_in_any_order() {
+        let a = Map(vec![(1, Set(vec![0, 1])), (2, Set(vec![1]))]);
+        let b = Map(vec![(2, Set(vec![1])), (1, Set(vec![1, 0]))]);
+        assert!(a.same(&b) && b.same(&a));
+        assert!(!a.same(&Map(vec![(1, Set(vec![0, 1])), (3, Set(vec![1]))])));
+        assert!(!a.same(&Map(vec![(1, Set(vec![0])), (2, Set(vec![1]))])));
+        assert!(!a.same(&Map(vec![(1, Set(vec![0, 1]))])));
+        assert!(!Set(vec![1, 2]).same(&Set(vec![1, 3])));
+        assert!(!Set(vec![1, 2]).same(&Set(vec![2])));
+    }
 }
