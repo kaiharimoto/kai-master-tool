@@ -1303,6 +1303,26 @@ internal object ParityEffects {
         }
     }
 
+    /**
+     * A chain link the table put on itself: its own move, with no seat, so the engine folds no link for it and reads
+     * the link's spell speed as its own default. Spells and Traps of spell speed 1, 2 and 3 on both sides are asked
+     * whether they may answer it (`fx-rules`' `activate`).
+     */
+    private val handMade: List<Pair<String, Table>> by lazy {
+        val (g0, t0) = FxRef.game(
+            FxRef.Side(
+                hand = listOf(FxRef.FLASH, FxRef.CALL), field = listOf(slot(FxRef.PAWN, 0), set(FxRef.SNARE, 0)),
+                gy = listOf(FxRef.SCOUT), deck = listOf(FxRef.PAWN, FxRef.SCOUT),
+            ),
+            FxRef.Side(hand = listOf(FxRef.WARD), field = listOf(slot(FxRef.EMBER, 0), set(FxRef.SNARE, 1), set(FxRef.DENIAL, 2)), gy = listOf(FxRef.SCOUT), deck = theirDeck),
+            seed = 61L,
+        )
+        val pawn = FxRef.uids(t0, FxRef.PAWN, 0).first { g0.state.placeOf(it) is Place.Zone }
+        val c = g0.act(listOf(DuelAction.ChainAdd(0, pawn)), null)
+        check(c.ok) { "the table's own chain link was refused: ${c.problem}" }
+        listOf("a chain link the table put on by hand" to Table(c.game.copy(floor = c.game.cursor), t0, emptyList()))
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // fx-filters
     // ---------------------------------------------------------------------------------------------------------
@@ -1470,7 +1490,7 @@ internal object ParityEffects {
         "fx-rules",
         "FxRules (every rule and its words); FxProcs.options, open, linkSets, synchroSets, xyzSets, fusionSets, ritualSets, at, position, actions, events; FxSteps.able, ableTargets, positions, lockWords; FxChain.refusal, next; FxEngine.refusal, next, stillLegal; Chooser.legal, FIRST",
         buildList {
-            snapshots.forEach { (name, table) ->
+            (snapshots + handMade).forEach { (name, table) ->
                 val t = table.t.current()
                 val s = t.state
                 val uids = s.cards.keys.sorted()
