@@ -943,12 +943,12 @@ internal object ParityDuelSearch {
     private const val CHECKS = 320
 
     /** One cue as it was played: who, what for, where the table stood, and each answer the door gave. */
-    private class Cue(val seat: Int, val kind: String, val start: JsonObject) {
+    internal class Cue(val seat: Int, val kind: String, val start: JsonObject) {
         val replies = ArrayList<JsonObject>()
         val calls = ArrayList<String>()
     }
 
-    private class Played(val name: String, val players: List<String>, val seed: Int, val game: DuelGame, val cues: List<Cue>, val result: LadderGame) {
+    internal class Played(val name: String, val players: List<String>, val seed: Int, val game: DuelGame, val cues: List<Cue>, val result: LadderGame) {
         /** The game at a point: the final log up to its cursor, the window the table held there. */
         fun at(point: JsonObject): DuelGame {
             val cursor = (point.getValue("cursor") as JsonPrimitive).content.toInt()
@@ -1021,11 +1021,14 @@ internal object ParityDuelSearch {
     private fun decisionText(d: Regret.Decision): String = "decide " + (d.choice?.let { weighedEl(it) } ?: "none") +
         " all ${d.all.size} lines ${d.lines.keys.joinToString(",")} moves ${d.moves} complete ${d.complete}"
 
-    /** A player of the ladder's, as `LadderRoster.make` makes it, its effort cut by a count of its checks. */
-    private fun playerOf(id: String, notes: () -> Cue?): DoorPlayer {
-        var checks = 0
-        val cancelled = { ++checks > CHECKS }
-        val decided = { d: Regret.Decision, _: Seen -> checks = 0; notes()?.calls?.add(decisionText(d)); Unit }
+    /**
+     * A player of the ladder's, as `LadderRoster.make` makes it, its effort cut by a count of [checks] a decision; with none,
+     * never cancelled, as the ladder plays it (`LadderRun.play`). Each decision is noted, which changes nothing it does.
+     */
+    private fun playerOf(id: String, checks: Int?, notes: () -> Cue?): DoorPlayer {
+        var made = 0
+        val cancelled: () -> Boolean = if (checks == null) ({ false }) else ({ ++made > checks })
+        val decided = { d: Regret.Decision, _: Seen -> made = 0; notes()?.calls?.add(decisionText(d)); Unit }
         return when (id) {
             LadderPlayers.GREEDY -> GreedyPlayer()
             LadderPlayers.BLANK_FAST -> SearchPlayer({ Prior.Blank }, SearchPlayer.Strength.FAST, cancelled, SearchVersions.V0, decided)
@@ -1047,16 +1050,21 @@ internal object ParityDuelSearch {
 
     private val games: List<Played> by lazy { matches.map(::play) }
 
-    private fun play(m: LadderMatch): Played = runBlocking {
+    /**
+     * [m] played as `LadderRun.play` plays it, to [turns], each search's decision cut after [checks] (none: the ladder's
+     * own effort), every cue and door call recorded. The lane's games are two turns cut short; `LadderTraceTest` plays the
+     * ladder's ten at full Fast strength for `cargo xtask ladder-gate`.
+     */
+    internal fun play(m: LadderMatch, turns: Int = TURNS, checks: Int? = CHECKS): Played = runBlocking {
         val seats = LadderRun.seats(m)
         val header = MatchTable.header("ladder-${m.seed.n}-${m.players.joinToString("-")}", m.seed.seed, seats, 0L)
-        val rules = MatchRules(turnCap = TURNS, paceMs = 0, cueMillis = 24L * 60 * 60 * 1000)
+        val rules = MatchRules(turnCap = turns, paceMs = 0, cueMillis = 24L * 60 * 60 * 1000)
         val table = MatchTable(DuelGame.start(header), Bench.kit.catalog, rules)
         val cues = ArrayList<Cue>()
         val snaps = ArrayList<DuelGame>()
         var current: Cue? = null
         val players = m.players.map { id ->
-            val inner = playerOf(id) { current }
+            val inner = playerOf(id, checks) { current }
             object : DoorPlayer {
                 override val engine: String = inner.engine
                 override suspend fun cue(door: SeatDoor): CueResult {
