@@ -6,16 +6,17 @@
 //! Kotlin's record, and what it asks of the door is its answer.
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::effects::card_script::{DeclareKind, Event};
+use neue_core::duel::effects::card_script::{Ban, DeclareKind, Event, LevelChange, Negation, ProcKind};
 use neue_core::duel::effects::fx_engine::{self, CANCEL, Cards, Chooser, Decision, FxMove, FxPlay, FxSource};
 use neue_core::duel::effects::fx_fold;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_rules;
-use neue_core::duel::effects::fx_state::{FxEvent, FxTable, Pending};
+use neue_core::duel::effects::fx_state::{Deed, FxEvent, FxLink, FxState, FxTable, OptUse, Pending};
 use neue_core::duel::effects::goldfish::end_board;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::effects::goldfish::table_key::{Key, Options, TableKey};
@@ -33,12 +34,12 @@ use neue_core::duel::search::regret::{self, Weighed};
 use neue_core::duel::search::search_player::{self, SearchPlayer, Strength};
 use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
-use neue_core::duel::search::seen::Seen;
+use neue_core::duel::search::seen::{self, Seen};
 use neue_core::duel::search::turn_line;
 use neue_core::duel::search::turn_search::{Root, Settings, TurnOption, TurnSearch, TurnStep};
 use neue_core::duel::search::turn_value::{Parts, TurnValue, ValueWeights};
 use neue_core::duel::search::worlds::{self, Prior, Strategy, World};
-use neue_core::duel::state::{DuelState, ResponseWindow};
+use neue_core::duel::state::{DuelState, ResponseWindow, SeatState, UNTIL_TURN};
 use neue_core::duel::verbs::DuelCatalog;
 use neue_core::duel::view::DuelSight;
 use neue_core::kotlinx;
@@ -685,8 +686,99 @@ pub fn search_worlds(input: &Value) -> Value {
     packed(search_worlds_whole(input))
 }
 
+/// The exporter's engine state made by hand, every field the cut reads holding each of `uids`.
+fn cut_fx(s: &DuelState, uids: &[i32]) -> FxState {
+    let code = |u: i32| s.card(u).map_or(0, |c| c.code);
+    let mut fx = FxState::new();
+    fx.uses = uids
+        .iter()
+        .map(|u| OptUse {
+            seat: 0,
+            card: code(*u),
+            effect: "e1".to_string(),
+            key: format!("k{u}"),
+            uid: *u,
+            life: 1,
+            turn: 4,
+            duel: false,
+            link: None,
+            refunds: false,
+        })
+        .collect();
+    fx.summoned = uids.iter().map(|u| (*u, ProcKind::Normal)).collect();
+    fx.sent = uids.iter().copied().collect();
+    fx.set_cards = uids.iter().copied().collect();
+    fx.deeds =
+        uids.iter().map(|u| Deed { seat: 0, uid: *u, ban: Ban::NormalSummon, extra: false, link: None }).collect();
+    fx.links = vec![FxLink {
+        link: 1,
+        seat: 0,
+        uid: uids[0],
+        card: code(uids[0]),
+        effect: "e1".to_string(),
+        speed: 1,
+        bound: vec![("t".to_string(), uids.to_vec()), ("self".to_string(), vec![uids[1]])],
+        effect_negated: false,
+        script: String::new(),
+        verified: false,
+        lives: BTreeMap::new(),
+        declared: Vec::new(),
+        life: 0,
+    }];
+    fx.pending = uids
+        .iter()
+        .map(|u| Pending {
+            uid: *u,
+            card: code(*u),
+            effect: "e1".to_string(),
+            seat: 0,
+            mandatory: false,
+            event: FxEvent::of(Event::SentToGy, *u, 0),
+            last: true,
+        })
+        .collect();
+    fx.levels = uids
+        .iter()
+        .map(|u| LevelChange { uid: *u, life: 1, to: Some(4), by: None, until: UNTIL_TURN.to_string() })
+        .collect();
+    fx.negated = uids.iter().map(|u| Negation { uid: *u, life: 1, until: UNTIL_TURN.to_string() }).collect();
+    fx.proper = uids.iter().copied().collect();
+    fx.lives = uids.iter().map(|u| (*u, 2)).collect();
+    fx
+}
+
+/// How a game ends, on the exporter's table changed by hand: each way solo or not, who conceded, each seat's LP.
+fn ends(input: &Value) -> Value {
+    let g = game_of(text(input, "record"));
+    let made: Vec<String> = list(input, "ways")
+        .iter()
+        .map(|w| {
+            let w = ints_of(w);
+            let mut s = (*g.state).clone();
+            s.solo = w[0] == 1;
+            s.conceded = (w[1] >= 0).then_some(w[1]);
+            let mut seats: Vec<Rc<SeatState>> = (*s.seats).clone();
+            for (i, x) in seats.iter_mut().enumerate() {
+                Rc::make_mut(x).lp = if i == 0 { w[2] } else { w[3] };
+            }
+            s.seats = Rc::new(seats);
+            let e = ladder_of::ending(&s)
+                .map_or_else(|| "on".to_string(), |(who, how)| format!("{}:{how}", opt_word(who, "-")));
+            let (who, how) = ladder_of::limit(&s);
+            format!("{e} / {}:{how}", opt_word(who, "-"))
+        })
+        .collect();
+    json!({ "ends": made })
+}
+
 fn search_worlds_whole(input: &Value) -> Value {
     let op = text(input, "op");
+    if op == "cut" {
+        let g = game_of(text(input, "record"));
+        let fx = cut_fx(&g.state, &ints_of(field(input, "uids")));
+        let viewer = field(input, "viewer").as_i64().map(|v| i32::try_from(v).expect("a seat"));
+        return json!({ "fx": fx_text(&seen::cut(&fx, &g.state, viewer)) });
+    }
     if op == "choose" {
         let ways: Vec<Weighed> = list(input, "ways")
             .iter()
@@ -1111,6 +1203,9 @@ pub fn search_ladder(input: &Value) -> Value {
 }
 
 fn search_ladder_whole(input: &Value) -> Value {
+    if input.get("op").and_then(Value::as_str) == Some("ends") {
+        return ends(input);
+    }
     let kit = kit();
     let full = game_of(text(input, "record"));
     let log = Log { header: full.header.clone(), floor: usize::try_from(int(input, "floor")).expect("a floor"), full };

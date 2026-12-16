@@ -10,20 +10,28 @@ import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.ResponseWindow
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
+import com.kaiharimoto.mastertool.core.duel.effects.Ban
 import com.kaiharimoto.mastertool.core.duel.effects.Chooser
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
+import com.kaiharimoto.mastertool.core.duel.effects.Deed
 import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.effects.Event
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxEvent
 import com.kaiharimoto.mastertool.core.duel.effects.FxFold
+import com.kaiharimoto.mastertool.core.duel.effects.FxLink
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlay
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.effects.FxRules
 import com.kaiharimoto.mastertool.core.duel.effects.FxSource
+import com.kaiharimoto.mastertool.core.duel.effects.FxState
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
+import com.kaiharimoto.mastertool.core.duel.effects.LevelChange
+import com.kaiharimoto.mastertool.core.duel.effects.Negation
+import com.kaiharimoto.mastertool.core.duel.effects.OptUse
 import com.kaiharimoto.mastertool.core.duel.effects.Pending
+import com.kaiharimoto.mastertool.core.duel.effects.ProcKind
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.Interruptions
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.Options
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.TableKey
@@ -32,6 +40,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.MapMoves
 import com.kaiharimoto.mastertool.core.duel.match.AiMatch
 import com.kaiharimoto.mastertool.core.duel.match.CueResult
 import com.kaiharimoto.mastertool.core.duel.match.DoorPlayer
+import com.kaiharimoto.mastertool.core.duel.match.MatchReferee
 import com.kaiharimoto.mastertool.core.duel.match.MatchRules
 import com.kaiharimoto.mastertool.core.duel.match.MatchTable
 import com.kaiharimoto.mastertool.core.duel.match.SeatDoor
@@ -763,6 +772,29 @@ internal object ParityDuelSearch {
                     ))
                 }
             }
+            // What a view's cut keeps of the engine's state, field by field, on a state made by hand: a card in each seat's
+            // hand, a Set card, a card in a Deck and a uid no card has, seen by each seat and by no one.
+            val base = layouts.first { it.name == "their turn" }
+            val s = base.game.state
+            val uids = cutUids(s)
+            val fx = cutFx(s, uids)
+            for (viewer in listOf(0, 1, null)) {
+                val cut = Seen.cut(fx, s, viewer)
+                if (viewer != null) {
+                    val kept = listOf(
+                        cut.uses.size to fx.uses.size, cut.summoned.size to fx.summoned.size, cut.sent.size to fx.sent.size,
+                        cut.setCards.size to fx.setCards.size, cut.deeds.size to fx.deeds.size, cut.pending.size to fx.pending.size,
+                        cut.levels.size to fx.levels.size, cut.negated.size to fx.negated.size, cut.proper.size to fx.proper.size,
+                        cut.lives.size to fx.lives.size, cut.links.sumOf { l -> l.bound.values.sumOf { it.size } } to fx.links.sumOf { l -> l.bound.values.sumOf { it.size } },
+                    )
+                    require(kept.all { (k, w) -> k in 1 until w }) { "the cut, seen by $viewer: every field loses a card and keeps one: $kept" }
+                }
+                add(ParityCase(
+                    "the cut, seen by ${viewer ?: "no one"}",
+                    buildJsonObject { put("op", "cut"); put("record", base.input().getValue("record")); put("uids", ints(uids)); put("viewer", opt(viewer)) },
+                    buildJsonObject { put("fx", fxText(cut)) },
+                ))
+            }
             // Choosing among ways weighed here: the half of the worlds, ties, and the canonical key.
             val r = SplitMix(71)
             repeat(16) { i ->
@@ -793,6 +825,30 @@ internal object ParityDuelSearch {
             }
         },
     )
+
+    /** The cut's cards on [s]: seat 0's first in hand, seat 1's, the Set card, seat 0's first in the Deck, and a uid no card has. */
+    private fun cutUids(s: DuelState): List<Int> = listOf(
+        s.seats[0].hand.first(), s.seats[1].hand.first(), s.cards.values.first { it.code == FxRef.SNARE }.uid, s.seats[0].deck.first(),
+        s.cards.keys.max() + 1000,
+    )
+
+    /** The engine's state made by hand, every field the cut reads holding each of [uids]: the runner makes the same. */
+    private fun cutFx(s: DuelState, uids: List<Int>): FxState {
+        fun code(u: Int) = s.cards[u]?.code ?: 0
+        return FxState(
+            uses = uids.map { OptUse(0, code(it), "e1", "k$it", it, 1, 4) },
+            summoned = uids.associateWith { ProcKind.NORMAL },
+            sent = uids.toSet(),
+            setCards = uids.toSet(),
+            deeds = uids.map { Deed(0, it, Ban.NORMAL_SUMMON) },
+            links = listOf(FxLink(1, 0, uids[0], code(uids[0]), "e1", 1, bound = mapOf("t" to uids, "self" to listOf(uids[1])))),
+            pending = uids.map { Pending(it, code(it), "e1", 0, false, FxEvent(Event.SENT_TO_GY, it, 0)) },
+            levels = uids.map { LevelChange(it, 1, to = 4) },
+            negated = uids.map { Negation(it, 1) },
+            proper = uids.toSet(),
+            lives = uids.associateWith { 2 },
+        )
+    }
 
     private fun rootEl(r: Root): JsonObject = buildJsonObject {
         when (r) {
@@ -1028,7 +1084,7 @@ internal object ParityDuelSearch {
 
     private fun ladder(): ParityLane = ParityLane(
         "search-ladder",
-        "core/duel/search/SearchPlayer.kt, ladder/GreedyPlayer.kt, Carry.kt, Regret.kt; their doors as the ladder's match table answered them",
+        "core/duel/search/SearchPlayer.kt, ladder/GreedyPlayer.kt, Carry.kt, Regret.kt; their doors as the ladder's match table answered them; how a game ends, core/duel/record/DuelResults.kt and match/MatchReferee.kt",
         games.map { g ->
             ParityCase(
                 g.name,
@@ -1048,8 +1104,36 @@ internal object ParityDuelSearch {
                     put("result", "${g.result.winner ?: "-"}:${g.result.how}:${g.result.turns}")
                 },
             )
-        },
+        } + ends(),
     )
+
+    /**
+     * How a game ends, as the result above reads it, on one table changed by hand: life points, a concession, both down, the
+     * turn limit level and either way, and a solo table. Each way: solo (1) or not, the seat that conceded (-1 none), each LP.
+     */
+    private fun ends(): ParityCase {
+        val base = layouts.first { it.name == "their turn" }
+        val s = base.game.state
+        val ways = listOf(
+            listOf(0, -1, 8000, 8000), listOf(0, -1, 8000, 3000), listOf(0, -1, 2000, 3000), listOf(0, -1, 0, 3000),
+            listOf(0, -1, 500, -100), listOf(0, -1, 0, 0), listOf(0, 0, 8000, 8000), listOf(0, 1, 0, 8000), listOf(1, -1, 0, 8000),
+        )
+        return ParityCase(
+            "how a game ends",
+            buildJsonObject {
+                put("op", "ends"); put("record", base.input().getValue("record"))
+                put("ways", buildJsonArray { ways.forEach { add(ints(it)) } })
+            },
+            buildJsonObject {
+                put("ends", strs(ways.map { (solo, conceded, a, b) ->
+                    val t = s.copy(solo = solo == 1, conceded = conceded.takeIf { it >= 0 }, seats = s.seats.mapIndexed { i, x -> x.copy(lp = if (i == 0) a else b) })
+                    val e = DuelResults.ending(t)
+                    val l = MatchReferee.limit(t)
+                    (e?.let { "${it.first ?: "-"}:${it.second}" } ?: "on") + " / ${l.first ?: "-"}:${l.second}"
+                }))
+            },
+        )
+    }
 
     // ---- search-ratings -------------------------------------------------------------------------------------------
 

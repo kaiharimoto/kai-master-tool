@@ -359,6 +359,62 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "the deeds of cards the seat cannot see kept",
     },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.uses.retain(|x| sees(x.uid));\n",
+        to: "",
+        what: "the once-per-turn uses of cards the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.summoned.retain(|u, _| sees(*u));\n",
+        to: "",
+        what: "the summons of cards the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.sent.retain(|u| sees(*u));\n",
+        to: "",
+        what: "the cards sent this turn that the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.pending.retain(|x| sees(x.uid));\n",
+        to: "",
+        what: "the waiting triggers of cards the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.levels.retain(|x| sees(x.uid));\n",
+        to: "",
+        what: "the Level changes of cards the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.negated.retain(|x| sees(x.uid));\n",
+        to: "",
+        what: "the negations of cards the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "    out.proper.retain(|u| sees(*u));\n",
+        to: "",
+        what: "the proper summons of cards the seat cannot see kept",
+    },
+    Mutant {
+        lane: "search-worlds",
+        file: SEEN,
+        from: "            us.retain(|u| sees(*u));\n",
+        to: "",
+        what: "a chain link's bound cards the seat cannot see kept",
+    },
     // ---- search-versions: the search's versions and their tuning ---------------------------------------------------
     Mutant {
         lane: "search-versions",
@@ -388,7 +444,7 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "the versions' files in the order given, not by number",
     },
-    // ---- search-ladder: the players' games, move for move ----------------------------------------------------------
+    // ---- search-ladder: the players' games, move for move, and how a game ends -------------------------------------
     Mutant {
         lane: "search-ladder",
         file: SEARCH_PLAYER,
@@ -444,6 +500,41 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        Some(0)\n    } else {\n        Some(1)\n    };",
         to: "        Some(1)\n    } else {\n        Some(0)\n    };",
         what: "the seat behind on life points winning at the limit",
+    },
+    Mutant {
+        lane: "search-ladder",
+        file: SEARCH_PLAYER,
+        from: "            Self::Fast => 5_000,",
+        to: "            Self::Fast => 4_000,",
+        what: "Fast's moves cut to four thousand",
+    },
+    Mutant {
+        lane: "search-ladder",
+        file: SEARCH_PLAYER,
+        from: "            Self::Fast => 8,",
+        to: "            Self::Fast => 7,",
+        what: "Fast dealing seven worlds",
+    },
+    Mutant {
+        lane: "search-ladder",
+        file: LADDER,
+        from: "        1 => Some((Some(1 - down[0]), \"lp\".to_string())),",
+        to: "        1 => Some((Some(down[0]), \"lp\".to_string())),",
+        what: "the seat down on life points winning",
+    },
+    Mutant {
+        lane: "search-ladder",
+        file: LADDER,
+        from: "        return Some((Some(1 - c), \"concede\".to_string()));",
+        to: "        return Some((Some(c), \"concede\".to_string()));",
+        what: "the conceding seat winning",
+    },
+    Mutant {
+        lane: "search-ladder",
+        file: LADDER,
+        from: "        _ => Some((None, \"draw\".to_string())),",
+        to: "        _ => None,",
+        what: "both seats down read as a duel going on",
     },
     // ---- search-ratings: the ladder's seeds, ratings and verdicts --------------------------------------------------
     Mutant {

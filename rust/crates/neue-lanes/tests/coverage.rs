@@ -731,7 +731,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/search_version.rs", "UP", "search_version::apply moves a weight up by it"),
     ("duel/search/search_version.rs", "DOWN", "search_version::apply moves a weight down by it"),
     ("duel/search/search_version.rs", "HOLD_STEP", "search_version::apply moves the hold by it"),
-    ("duel/search/seen.rs", "cut", "Seen::of cuts the engine's state through it"),
     ("duel/search/seen.rs", "fingerprint", "Seen::of seeds the worlds through it"),
     ("duel/search/turn_line.rs", "move_text", "turn_line::play says a move it could not make again through it"),
     ("duel/search/turn_search.rs", "DEFAULT_BUDGET", "a search's default budget is it"),
