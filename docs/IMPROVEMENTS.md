@@ -701,7 +701,8 @@ word on why, never deleted.
   the same app code passes on the next commit (ee0d4ae9, 8d800dcc). Five of the nine finished walks on the Rust branch
   failed, on commits that changed nothing under `app/`, the three whose logs were read with this message; the tablet
   walk passed each time. Not entry 63 (the two-finger undo), a second fault in the same walk. Again on 2026-12-15 in run
-  49668967883 on `cec5f6cd`, which changed nothing the APK runs (the duel's Rust port), with the tablet walk passing.
+  49668967883 on `cec5f6cd`, which changed nothing the APK runs (the duel's Rust port), with the tablet walk passing,
+  and on 2026-12-16 in run 49721215716 on `cdb023d0`, which changed only the guide's page files.
 - **Change**. Read the viewer's own state when the check fails (which card it shows, and whether "English text"
   reopened the gallery) and log it, then fix what that shows, either the walk's timing or the viewer.
 - **Size** S to M. **Release** None if it is the walk; both tracks if it is the viewer.

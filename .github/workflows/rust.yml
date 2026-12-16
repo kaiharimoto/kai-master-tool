@@ -164,7 +164,9 @@ jobs:
           - { name: macos-arm64, os: macos-15, uname: arm64 }
           - { name: macos-x64, os: macos-15-intel, uname: x86_64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The Intel Mac runs these steps about three times slower than the other three: with R4's lanes its
+    # tests and parity took 23 and more than 15 minutes and were cut off at 45.
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -344,16 +346,17 @@ jobs:
           test "$(wc -l < "$NEUE_EXCHANGE_IN/read-by-kotlin.txt")" -eq 4
 
   mutants:
-    name: Wrong ports are caught (${{ matrix.shard }} of 16)
+    name: Wrong ports are caught (${{ matrix.shard }} of 20)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # Sixteen shares side by side, each every sixteenth wrong port, so the list can grow without one job outrunning its
-    # time (four took up to 23 of their 30 minutes at about 380 wrong ports; at about 640 the slowest of eight took 30,
-    # so the limit is 45; at about 730 the slowest of twelve took 33, and Shootout's fit added 111).
+    timeout-minutes: 60
+    # Twenty shares side by side, each every twentieth wrong port, so the list can grow without one job outrunning its
+    # time (four took up to 23 of their 30 minutes at about 380 wrong ports; at about 640 the slowest of eight took 30;
+    # at about 730 the slowest of twelve took 33; at about 840 the slowest of sixteen took 35). R4.2 added 36 of the
+    # effects engine's, each several minutes, so there are twenty shares and the limit is 60.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     defaults:
       run:
         shell: bash
@@ -369,7 +372,7 @@ jobs:
 
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
-        run: cargo xtask mutants --shard ${{ matrix.shard }}/16
+        run: cargo xtask mutants --shard ${{ matrix.shard }}/20
 
   specimen:
     name: Studio specimen
