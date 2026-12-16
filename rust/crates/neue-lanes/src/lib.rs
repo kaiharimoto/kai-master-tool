@@ -87,7 +87,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
     LaneRunner { name: "search-ratings", at_least: 38, answer: duel_search::search_ratings },
-    LaneRunner { name: "search-turn", at_least: 54, answer: duel_search::search_turn },
+    LaneRunner { name: "search-turn", at_least: 58, answer: duel_search::search_turn },
     LaneRunner { name: "search-value", at_least: 88, answer: duel_search::search_value },
     LaneRunner { name: "search-versions", at_least: 19, answer: duel_search::search_versions },
     LaneRunner { name: "search-worlds", at_least: 148, answer: duel_search::search_worlds },

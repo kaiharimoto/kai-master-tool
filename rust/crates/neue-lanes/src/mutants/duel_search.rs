@@ -22,6 +22,7 @@ const CARRY: &str = "crates/neue-core/src/duel/search/carry.rs";
 const NOTATION: &str = "crates/neue-core/src/duel/text/notation.rs";
 const LADDER: &str = "crates/neue-core/src/duel/search/ladder/ladder.rs";
 const LADDER_RATINGS: &str = "crates/neue-core/src/duel/search/ladder/ladder_ratings.rs";
+const KOTLINX: &str = "crates/neue-core/src/kotlinx.rs";
 
 /// The duel search's wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -252,6 +253,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: ".find(|m| *m == FxMove::Pass || *m == FxMove::Resolve)\n",
         to: ".find(|m| *m == FxMove::Pass)\n",
         what: "the other seat never resolving what it would let go",
+    },
+    Mutant {
+        lane: "search-turn",
+        file: KOTLINX,
+        from: "            && self.0.iter().all(|(k, v)| other.0.iter().find(|(kb, _)| kb == k).is_some_and(|(_, vb)| v.same(vb)))",
+        to: "            && self.0.iter().zip(&other.0).all(|((ka, va), (kb, vb))| ka == kb && va.same(vb))",
+        what: "a map's entries compared in order, so a table whose seen gained its keys in another order is another table",
     },
     // ---- search-worlds: what a seat sees, the worlds dealt from it, and the choice across them ---------------------
     Mutant {

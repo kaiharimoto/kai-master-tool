@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCheckpoints
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.ResponseWindow
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
@@ -573,6 +574,51 @@ internal object ParityDuelSearch {
 
     private fun optionEl(o: TurnOption): String = root(o.root) + "=" + hex(o.value) + "|" + o.steps.joinToString(" ") { step(it) }
 
+    /** [laid] searched for [seat] by [ask], and its line played on the table as the duel would play it. */
+    private fun searchCase(laid: Laid, seat: Int, ask: Ask): ParityCase {
+        val t = laid.t.current()
+        val search = ask.search()
+        val r = search.search(t, seat)
+        val line = TurnLine.play(laid.game, tableOf(laid.game), seat, r.steps)
+        return ParityCase(
+            "${laid.name}: search ${ask.budget}",
+            buildJsonObject { put("op", "search"); put("record", laid.input().getValue("record")); put("seat", seat); put("ask", ask.el()) },
+            buildJsonObject {
+                put("steps", strs(r.steps.map { step(it) }))
+                put("value", hex(r.value))
+                put("parts", r.parts?.let { JsonPrimitive(parts(it)) } ?: JsonNull)
+                put("end", r.end?.let { JsonPrimitive(keyText(TableKey(it, false).key())) } ?: JsonNull)
+                put("complete", r.complete); put("moves", r.moves); put("positions", r.positions)
+                put("played", Sha256.hex(DuelCodec.encode(line.game.record())))
+                put("problem", line.problem?.let { JsonPrimitive(it) } ?: JsonNull)
+                put("same", line.problem == null && r.end != null && TableKey(line.table, false).key() == TableKey(r.end!!, false).key())
+            },
+        )
+    }
+
+    /**
+     * A Main Phase from which two orders of attack reach one table whose `seen` holds its keys in two orders: each seat's
+     * stronger monster beats the other's weaker, the first attack destroys its target and the second its attacker, so the
+     * cards reach the Graveyard, and `seen`, in the order the attacks were made. The Battle Phase's plan keeps its tables in
+     * a `HashMap` (`BattlePlan.best`, `TurnSearch.fought`), which finds the second as the first by `Map.equals`, so it is
+     * planned once and the moves spent say so. The ladder at Fast strength found the port planning it twice (R4.3).
+     */
+    private val orders: Laid by lazy {
+        val r = FxRef
+        val laid = laid(
+            "attack orders", FxRef.Side(field = listOf(slot(r.KNIGHT, 0), slot(r.SPRITE, 1)), deck = List(5) { r.PAWN }),
+            FxRef.Side(field = listOf(slot(r.SPRITE, 0), slot(r.PAWN, 1)), deck = List(5) { r.PAWN }), 3, 0, DuelPhase.MAIN1,
+        )
+        val s = laid.game.state.copy(phase = DuelPhase.BATTLE)
+        val (strong, weak) = s.seats[0].monsters.filterNotNull()
+        val (low, high) = s.seats[1].monsters.filterNotNull()
+        fun at(t: DuelState, a: Int, target: Int) = DuelRules.applyAll(t, BattlePlan.step(t, 0, a, target, kit.catalog)!!.actions, 0).first!!
+        val first = at(at(s, strong, low), weak, high)
+        val second = at(at(s, weak, high), strong, low)
+        require(first == second && first.seen.keys.toList() != second.seen.keys.toList()) { "attack orders: one table, its seen in two orders" }
+        laid
+    }
+
     private fun turn(): ParityLane = ParityLane(
         "search-turn",
         "core/duel/search/TurnSearch.kt, TurnLine.kt, PlayAround.kt, Deciders.kt; core/duel/mapper/MapSearch.kt (MovePrior.NONE)",
@@ -594,23 +640,7 @@ internal object ParityDuelSearch {
                     // A small layout is searched whole and by each soft ask; a big table by one soft ask, in turn.
                     if (big && i != 1 + n % 3) continue
                     if (!big && i == 3 && n % 2 == 1) continue
-                    val search = ask.search()
-                    val r = search.search(t, seat)
-                    val line = TurnLine.play(laid.game, tableOf(laid.game), seat, r.steps)
-                    add(ParityCase(
-                        "${laid.name}: search ${ask.budget}",
-                        buildJsonObject { put("op", "search"); put("record", laid.input().getValue("record")); put("seat", seat); put("ask", ask.el()) },
-                        buildJsonObject {
-                            put("steps", strs(r.steps.map { step(it) }))
-                            put("value", hex(r.value))
-                            put("parts", r.parts?.let { JsonPrimitive(parts(it)) } ?: JsonNull)
-                            put("end", r.end?.let { JsonPrimitive(keyText(TableKey(it, false).key())) } ?: JsonNull)
-                            put("complete", r.complete); put("moves", r.moves); put("positions", r.positions)
-                            put("played", Sha256.hex(DuelCodec.encode(line.game.record())))
-                            put("problem", line.problem?.let { JsonPrimitive(it) } ?: JsonNull)
-                            put("same", line.problem == null && r.end != null && TableKey(line.table, false).key() == TableKey(r.end!!, false).key())
-                        },
-                    ))
+                    add(searchCase(laid, seat, ask))
                     if (i == 1 || i == 2) {
                         for (decider in listOf((n + i) % 2)) {
                             val o = ask.search()
@@ -627,6 +657,8 @@ internal object ParityDuelSearch {
                     }
                 }
             }
+            // Two orders of attack to one table, its `seen` in two orders: planned once, by every ask.
+            for (ask in asks) add(searchCase(orders, 0, ask))
             // The play-around set: its lead and where its line plays the key and the bait.
             for (p in PlayAround.all) {
                 val search = TurnSearch(kit, TurnValue.V0, 300, answers = true, soft = true, hold = Worlds.HOLD_BACK)
