@@ -396,9 +396,18 @@ impl<T: Typed> Typed for std::rc::Rc<T> {
     }
 }
 
-/// A `Set`: a list kept in the order first read, each value once.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+/// A `Set`: a list kept in the order first read, each value once. Equal to another as Kotlin's sets are, in any
+/// order (`AbstractSet.equals`): the order is only what it is written in.
+#[derive(Debug, Clone, Default)]
 pub struct Set<T>(pub Vec<T>);
+
+impl<T: PartialEq> PartialEq for Set<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len() && self.0.iter().all(|a| other.0.contains(a))
+    }
+}
+
+impl<T: Eq> Eq for Set<T> {}
 
 impl<T: Typed + PartialEq> Typed for Set<T> {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
@@ -455,8 +464,19 @@ impl Key for i32 {
 }
 
 /// A `Map`: its entries in the order first read, a key given twice keeping its first place and its last value.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Equal to another as Kotlin's maps are, in any order (`AbstractMap.equals`): the order is only what it is written in.
+/// Neither is hashed: nothing in the port keys a table of them, so there is no `AbstractMap.hashCode` to copy.
+#[derive(Debug, Clone)]
 pub struct Map<K, V>(pub Vec<(K, V)>);
+
+impl<K: PartialEq, V: PartialEq> PartialEq for Map<K, V> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len()
+            && self.0.iter().all(|(k, v)| other.0.iter().find(|(kb, _)| kb == k).is_some_and(|(_, vb)| vb == v))
+    }
+}
+
+impl<K: Eq, V: Eq> Eq for Map<K, V> {}
 
 impl<K, V> Default for Map<K, V> {
     fn default() -> Self {
@@ -742,5 +762,12 @@ mod tests {
         assert!(!a.same(&Map(vec![(1, Set(vec![0, 1]))])));
         assert!(!Set(vec![1, 2]).same(&Set(vec![1, 3])));
         assert!(!Set(vec![1, 2]).same(&Set(vec![2])));
+
+        // And so is `==`, which every class's derived equality reads (`DuelEntry`, a card's script, the settings).
+        assert_eq!(a, b);
+        assert_ne!(a, Map(vec![(1, Set(vec![0, 1])), (3, Set(vec![1]))]));
+        assert_ne!(a, Map(vec![(1, Set(vec![0])), (2, Set(vec![1]))]));
+        assert_ne!(Set(vec![1, 2]), Set(vec![1, 3]));
+        assert_eq!(Set(vec![2, 1]), Set(vec![1, 2]));
     }
 }
