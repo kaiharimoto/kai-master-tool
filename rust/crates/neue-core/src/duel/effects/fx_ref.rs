@@ -177,6 +177,7 @@ fn trap(id: i32, name: &str, sub: &str) -> Card {
 
 /// `cards`: the reference cards, as the pool would hold them.
 #[must_use]
+#[allow(clippy::too_many_lines)] // Kotlin's table of made-up cards, one card a few lines, as `FxRef.cards` lists them.
 pub fn cards() -> Vec<Card> {
     use Attribute::{Dark, Earth, Fire, Light, Water, Wind};
     vec![

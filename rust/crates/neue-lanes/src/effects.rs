@@ -886,6 +886,7 @@ fn pend(uid: i32) -> Pending {
 
 /// `fx-rules`: every rule and its words on each table, the procedures' sets, what could happen; and the choosers'
 /// legal answers.
+#[allow(clippy::too_many_lines)] // The exporter's one case a table, every rule asked in the order it writes them.
 fn fx_rules_whole(input: &Value) -> Value {
     match input.get("op").and_then(Value::as_str) {
         Some("rules") => rules_case(input),

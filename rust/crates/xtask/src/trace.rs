@@ -12,6 +12,15 @@
 //! - on every table, each card's place as the index carried from the table before answers it is the place a walk
 //!   of the table finds (Kotlin's `madeFrom`; the canonical text never asks where a card is).
 //!
+//! It also holds the port's effects engine (`neue_core::duel::effects`, R4.2) to the moves the walks made. Each line
+//! says how Kotlin's engine came to its move: the walk's seed (its first move), the seat, the move, where it stood
+//! among the seat's moves and the walk's answers to the decisions it asked. On each move's starting table, the
+//! port's engine names the seat, lists the seat's moves, and plays Kotlin's with Kotlin's answers: the seat must be
+//! Kotlin's, the move among the port's at Kotlin's place in a list as long, and the actions Kotlin's, every answer
+//! asked for. The tables are `FxRef.full(seed)`'s and the port's own after it: the engine's state carried move to
+//! move, the table the physics replay reaches. Every move that is not so is counted, and one fails the gate; a copy
+//! of the trace with one move's actions changed where the physics never looks must be refused by this check alone.
+//!
 //! `canon`, `structural` and the hash are the test's own, not the app's, so they are here and not in the port.
 //! `tools/perf/duel-physics`, the prototype this gate first held, is left as `docs/perf/LANGUAGE.md` measured it.
 
@@ -20,13 +29,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
+use neue_core::duel::effects::fx_ref;
+use neue_core::duel::effects::fx_state::{FxState, FxTable};
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::rules::{self, Outcome};
 use neue_core::duel::state::{DuelState, PileKind};
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
-use neue_core::kotlinx::Typed;
+use neue_core::kotlinx::{self, Typed};
 
 use crate::args::{Args, Takes};
 
@@ -42,12 +55,71 @@ fn numbers(line: &str) -> Vec<u64> {
         .collect()
 }
 
-/// One engine move: the table it started from (a walk's first move only), its actions and Kotlin's two keys after it.
+/// One engine move: the table it started from (a walk's first move only), its actions and Kotlin's two keys after it,
+/// and how the engine came to it.
 struct Step {
     start: Option<DuelState>,
     actions: Vec<DuelAction>,
     canon: u64,
     structural: u64,
+    how: Option<How>,
+}
+
+/// How Kotlin's engine came to a move: the walk's seed (its first move only), the seat, the move, where it stood among
+/// the seat's `count` moves, and the walk's answers to the decisions it asked, in order.
+struct How {
+    seed: Option<i64>,
+    seat: i32,
+    play: FxMove,
+    pick: usize,
+    count: usize,
+    answers: Vec<Vec<i32>>,
+}
+
+/// `ParityEffects.moveEl`, read back.
+fn fx_move(e: &Element) -> Option<FxMove> {
+    let Element::Object(e) = e else { return None };
+    let text = |k: &str| e.get(k).and_then(Element::content);
+    let int = |k: &str| e.get(k).and_then(Element::int_or_null);
+    Some(match text("t")? {
+        "activate" => FxMove::Activate { uid: int("uid")?, effect: text("effect")?.to_string() },
+        "normal" => FxMove::NormalSummon { uid: int("uid")?, set: text("set")? == "true" },
+        "proc" => FxMove::Procedure { uid: int("uid")?, proc: int("proc")? },
+        "phase" => FxMove::Phase(*DuelPhase::ENTRIES.iter().find(|p| p.serial_name() == text("to").unwrap_or(""))?),
+        "pass" => FxMove::Pass,
+        "resolve" => FxMove::Resolve,
+        _ => return None,
+    })
+}
+
+fn how(object: &neue_core::json::Object, bad: &dyn Fn(&str) -> String) -> Result<Option<How>, String> {
+    let Some(play) = object.get("move") else { return Ok(None) };
+    let int = |k: &str| object.get(k).and_then(Element::int_or_null).ok_or_else(|| bad(&format!("no {k}")));
+    let count = |k: &str| int(k).and_then(|n| usize::try_from(n).map_err(|_| bad(&format!("{k} below 0"))));
+    let answers = match object.get("answers") {
+        Some(Element::Array(items)) => items
+            .iter()
+            .map(|a| match a {
+                Element::Array(xs) => {
+                    xs.iter().map(|x| x.int_or_null().ok_or_else(|| bad("an answer not a number"))).collect()
+                }
+                _ => Err(bad("an answer not a list")),
+            })
+            .collect::<Result<Vec<Vec<i32>>, String>>()?,
+        _ => return Err(bad("no answers")),
+    };
+    let seed = match object.get("seed") {
+        None => None,
+        Some(e) => Some(e.content().and_then(|t| t.parse().ok()).ok_or_else(|| bad("a seed not a number"))?),
+    };
+    Ok(Some(How {
+        seed,
+        seat: int("seat")?,
+        play: fx_move(play).ok_or_else(|| bad("a move the engine does not make"))?,
+        pick: count("pick")?,
+        count: count("count")?,
+        answers,
+    }))
 }
 
 fn step(line: &str, at: usize) -> Result<Step, String> {
@@ -67,7 +139,8 @@ fn step(line: &str, at: usize) -> Result<Step, String> {
             .and_then(|t| t.parse().ok())
             .ok_or_else(|| bad(&format!("no {name}")))
     };
-    Ok(Step { start, actions, canon: key("canon")?, structural: key("structural")? })
+    let how = how(&object, &bad)?;
+    Ok(Step { start, actions, canon: key("canon")?, structural: key("structural")?, how })
 }
 
 fn ordinal<T: PartialEq>(entries: &[T], value: &T) -> i32 {
@@ -220,17 +293,115 @@ struct Replayed {
     first: Vec<String>,
     /// Tables whose place index answered a card's place otherwise than a walk of the table does.
     misplaced: u64,
+    /// Moves the port's engine was held to.
+    engine_checked: u64,
+    /// Moves the port's engine did not come to as Kotlin's did.
+    engine_wrong: u64,
+    engine_first: Vec<String>,
 }
 
-/// Replays every move of the trace through the port's rules and counts the tables that differ from Kotlin's.
-fn replay(trace: &Path) -> Result<Replayed, String> {
+/// Answers a move's decisions with the walk's own answers, in order, and cancels when they run out.
+struct Answers {
+    answers: Vec<Vec<i32>>,
+    asked: usize,
+}
+
+impl Chooser for Answers {
+    fn choose(&mut self, _d: &Decision) -> Vec<i32> {
+        let a = self.answers.get(self.asked).cloned().unwrap_or_else(|| fx_engine::CANCEL.to_vec());
+        self.asked += 1;
+        a
+    }
+}
+
+/// The port's engine on one move's starting table: why it did not come to Kotlin's move, if it did not, and the engine
+/// state after the move (the table's own when the port's play did not end as Kotlin's).
+fn engine_move(t: &FxTable, how: &How, actions: &[DuelAction]) -> (Option<String>, Rc<FxState>) {
+    let mut why = Vec::new();
+    let seat = fx_engine::next(t);
+    if seat != how.seat {
+        why.push(format!("the engine names seat {seat} to move, Kotlin's seat {}", how.seat));
+    }
+    let moves = fx_engine::moves(t, how.seat);
+    match moves.iter().position(|m| *m == how.play) {
+        None => why.push(format!("{:?} is not among the port's {} moves", how.play, moves.len())),
+        Some(at) if at != how.pick || moves.len() != how.count => why.push(format!(
+            "{:?} is move {at} of the port's {}, and {} of Kotlin's {}",
+            how.play,
+            moves.len(),
+            how.pick,
+            how.count
+        )),
+        Some(_) => {}
+    }
+    let mut chooser = Answers { answers: how.answers.clone(), asked: 0 };
+    let fx = match fx_engine::play(t, how.seat, &how.play, &mut chooser) {
+        FxPlay::Done(done) => {
+            if done.actions != actions {
+                why.push(format!("{:?} made {:?}, and Kotlin's {:?}", how.play, done.actions, actions));
+            }
+            Rc::new(done.fx)
+        }
+        FxPlay::Refused(r) => {
+            why.push(format!("{:?} was refused: {r}", how.play));
+            t.fx.clone()
+        }
+        FxPlay::Cancelled => {
+            why.push(format!("{:?} was cancelled", how.play));
+            t.fx.clone()
+        }
+    };
+    if chooser.asked != how.answers.len() {
+        why.push(format!(
+            "{:?} asked {} decisions, and Kotlin's walk answered {}",
+            how.play,
+            chooser.asked,
+            how.answers.len()
+        ));
+    }
+    ((!why.is_empty()).then(|| why.join("; ")), fx)
+}
+
+/// Replays every move of the trace through the port's rules and counts the tables that differ from Kotlin's; with
+/// `engine`, holds the port's engine to every move too.
+fn replay(trace: &Path, engine: bool) -> Result<Replayed, String> {
     let text = fs::read_to_string(trace).map_err(|e| format!("cannot read {}: {e}", trace.display()))?;
-    let mut out = Replayed { moves: 0, actions: 0, differing: 0, first: Vec::new(), misplaced: 0 };
+    let mut out = Replayed {
+        moves: 0,
+        actions: 0,
+        differing: 0,
+        first: Vec::new(),
+        misplaced: 0,
+        engine_checked: 0,
+        engine_wrong: 0,
+        engine_first: Vec::new(),
+    };
     let mut state: Option<Rc<DuelState>> = None;
+    let mut fx_table: Option<FxTable> = None;
     for (at, line) in text.lines().enumerate() {
         let step = step(line, at)?;
-        let mut table = match step.start {
-            Some(start) => Rc::new(start),
+        if engine {
+            let how = step
+                .how
+                .as_ref()
+                .ok_or_else(|| format!("move {at}: the trace does not say how the engine came to it"))?;
+            if let Some(seed) = how.seed {
+                let (_, t) = fx_ref::full(seed);
+                let start =
+                    step.start.as_ref().ok_or_else(|| format!("move {at}: a walk's first move with no table"))?;
+                let text_of =
+                    |s: &DuelState| kotlinx::encode(s, &DuelCodec::JSON).map_err(|e| format!("move {at}: {e}"));
+                if text_of(&t.state)? != text_of(start)? {
+                    out.engine_wrong += 1;
+                    if out.engine_first.len() < 3 {
+                        out.engine_first.push(format!("move {at}: FxRef.full({seed}) is not the walk's first table"));
+                    }
+                }
+                fx_table = Some(t);
+            }
+        }
+        let mut table = match &step.start {
+            Some(start) => Rc::new(start.clone()),
             None => state.clone().ok_or_else(|| format!("move {at}: no table to start from"))?,
         };
         for a in &step.actions {
@@ -254,9 +425,53 @@ fn replay(trace: &Path) -> Result<Replayed, String> {
         if uids.iter().any(|u| table.place_of(*u) != copy.place_of(*u)) {
             out.misplaced += 1;
         }
+        if engine {
+            let how = step.how.as_ref().expect("read above");
+            let t = fx_table.take().ok_or_else(|| format!("move {at}: no walk's seed before it"))?;
+            let (why, fx) = engine_move(&t, how, &step.actions);
+            out.engine_checked += 1;
+            if let Some(why) = why {
+                out.engine_wrong += 1;
+                if out.engine_first.len() < 3 {
+                    out.engine_first.push(format!("move {at}: {why}"));
+                }
+            }
+            // The next move starts from the table the physics reached and the engine state the port's play left.
+            fx_table = Some(FxTable { state: table.clone(), fx, ..t });
+        }
         state = Some(table);
     }
     Ok(out)
+}
+
+/// A copy of the walk that holds the trace's middle move, up to that move, with the first `how` its actions write
+/// changed. The physics never reads a move's `how`, so only the engine check can refuse it.
+fn changed_actions(trace: &Path, target: &Path) -> Result<usize, String> {
+    const KEY: &str = "\"how\":\"";
+    // Where a line's actions begin and end: after its table, before its keys.
+    let actions = |line: &str| -> Option<(usize, usize)> {
+        let from = line.find(",\"actions\":")?;
+        Some((from, from + line[from..].find(",\"canon\":")?))
+    };
+    let text = fs::read_to_string(trace).map_err(|e| format!("cannot read {}: {e}", trace.display()))?;
+    let lines: Vec<&str> = text.lines().collect();
+    let at = (lines.len() / 2..lines.len())
+        .find(|i| actions(lines[*i]).is_some_and(|(a, b)| lines[*i][a..b].contains(KEY)))
+        .ok_or("no move after the middle writes a how")?;
+    let seeded = |line: &str| actions(line).is_some_and(|(_, b)| line[b..].contains(",\"seed\":"));
+    let first = (0..=at).rev().find(|i| seeded(lines[*i])).ok_or("the middle move's walk has no seed")?;
+    let line = lines[at];
+    let (from, _) = actions(line).ok_or("no actions")?;
+    let start = from + line[from..].find(KEY).ok_or("no how")? + KEY.len();
+    let end = start + line[start..].find('"').ok_or("the how is not closed")?;
+    let changed = format!("{}changed{}", &line[..start], &line[end..]);
+    let mut out = String::new();
+    for (i, original) in lines.iter().enumerate().take(at + 1).skip(first) {
+        out.push_str(if i == at { &changed } else { original });
+        out.push('\n');
+    }
+    fs::write(target, out).map_err(|e| format!("cannot write {}: {e}", target.display()))?;
+    Ok(at)
 }
 
 /// A copy of the trace with the hash of its middle move changed.
@@ -305,7 +520,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let lines =
         fs::read_to_string(&trace).map_err(|e| format!("cannot read {}: {e}", trace.display()))?.lines().count() as u64;
 
-    let replayed = replay(&trace)?;
+    let replayed = replay(&trace, true)?;
     let (moves, actions, differing) = (replayed.moves, replayed.actions, replayed.differing);
     println!("Kotlin:    moves {kotlin_moves}, actions {kotlin_actions}, trace lines {lines}");
     println!(
@@ -315,10 +530,26 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for line in &replayed.first {
         println!("  {line}");
     }
+    println!(
+        "engine:    moves held to Kotlin's {}, not come to as Kotlin's: {}",
+        replayed.engine_checked, replayed.engine_wrong
+    );
+    for line in &replayed.engine_first {
+        println!("  {line}");
+    }
 
     let mut wrong = Vec::new();
     if differing != 0 {
         wrong.push(format!("{differing} tables differ from Kotlin's"));
+    }
+    if replayed.engine_wrong != 0 {
+        wrong.push(format!(
+            "the port's engine did not come to {} of Kotlin's moves as Kotlin did",
+            replayed.engine_wrong
+        ));
+    }
+    if replayed.engine_checked != moves {
+        wrong.push(format!("the port's engine was held to {} of {moves} moves", replayed.engine_checked));
     }
     if replayed.misplaced != 0 {
         wrong.push(format!("{} tables' place index answered otherwise than a walk of the table", replayed.misplaced));
@@ -344,12 +575,25 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
     let changed = scratch.path().join("trace-changed.jsonl");
     let at = changed_copy(&trace, &changed)?;
-    let noticed = replay(&changed)?.differing;
+    let noticed = replay(&changed, false)?.differing;
     if noticed == 0 {
         return Err(format!("neue-core passed a trace whose move {at} had its hash changed"));
     }
     println!("negative control: the hash of move {at} changed, and the replay refused the trace ({noticed} differing)");
-    println!("engine trace gate: {moves} moves, {actions} actions, 0 differing");
+    // The second: one move's actions changed where the physics never looks, and the engine check must say so.
+    let altered = scratch.path().join("trace-actions.jsonl");
+    let at = changed_actions(&trace, &altered)?;
+    let control = replay(&altered, true)?;
+    if control.engine_wrong == 0 {
+        return Err(format!("the port's engine passed a trace whose move {at} had its actions changed"));
+    }
+    println!(
+        "negative control: a how in move {at}'s actions changed, and the engine check refused it ({} not as Kotlin's, {} tables differing)",
+        control.engine_wrong, control.differing
+    );
+    println!(
+        "engine trace gate: {moves} moves, {actions} actions, 0 differing; the port's engine came to all {moves} as Kotlin's"
+    );
     Ok(())
 }
 

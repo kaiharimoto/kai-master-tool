@@ -6,11 +6,13 @@ import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
+import com.kaiharimoto.mastertool.core.duel.effects.Chooser
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlay
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.effects.FxWalker
+import com.kaiharimoto.mastertool.core.parity.ParityEffects
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
 import java.lang.management.ManagementFactory
@@ -24,26 +26,49 @@ import kotlin.test.assertEquals
  * (`DuelRules`) in another language replays the same actions from the same tables and must reach the same [canon] after
  * every move; both are then timed on the same work.
  *
+ * Each move also says how the engine came to it, so a port of the engine (R4.2) is held to it too: the walk's seed (its
+ * first move), the seat, the move as `ParityEffects.moveEl` writes it, where it stood among the seat's moves (`pick` of
+ * `count`), and the walk's answers to each decision the move asked, in order.
+ *
  * Measuring only: it runs when `NEUE_PERF_TRACE` names the folder to write to (`trace.jsonl`, `kotlin.txt`).
  */
 class EngineTraceTest {
     /** One engine move: the table before it (the walk's first only, else null: it is the last move's result) and its actions. */
-    private class Step(val start: DuelState?, val actions: List<DuelAction>, val canon: Long, val structural: Long)
+    private class Step(
+        val start: DuelState?,
+        val actions: List<DuelAction>,
+        val canon: Long,
+        val structural: Long,
+        val seed: Long?,
+        val seat: Int,
+        val move: String,
+        val pick: Int,
+        val count: Int,
+        val answers: List<List<Int>>,
+    )
 
     private fun walks(seeds: LongRange, steps: Int): List<Step> {
         val out = ArrayList<Step>()
         for (seed in seeds) {
             val r = Random(seed)
             var t: FxTable = FxWalker.start(seed).second
-            val choose = FxWalker.chooser(r, cancelOneIn = 0)
+            val walker = FxWalker.chooser(r, cancelOneIn = 0)
+            // The walker's answers, noted as it gives them.
+            val answers = ArrayList<List<Int>>()
+            val choose = Chooser { d -> walker.choose(d).also { answers += it } }
             var first = true
             repeat(steps) {
                 val seat = FxEngine.next(t)
                 val moves = FxEngine.moves(t, seat)
                 if (moves.isEmpty()) return@repeat
-                val p = FxEngine.play(t, seat, moves[r.nextInt(moves.size)], choose)
+                answers.clear()
+                val pick = r.nextInt(moves.size)
+                val p = FxEngine.play(t, seat, moves[pick], choose)
                 if (p is FxPlay.Done && p.actions.isNotEmpty()) {
-                    out += Step(if (first) t.state else null, p.actions, hash(canon(p.state)), structural(p.state))
+                    out += Step(
+                        if (first) t.state else null, p.actions, hash(canon(p.state)), structural(p.state),
+                        if (first) seed else null, seat, ParityEffects.moveEl(moves[pick]).toString(), pick, moves.size, answers.toList(),
+                    )
                     first = false
                     t = FxTable(p.state, p.fx, t.book, t.facts, t.seed)
                 }
@@ -58,14 +83,19 @@ class EngineTraceTest {
         dir.mkdirs()
         val steps = walks(1L..400L, 60)
         val json = DuelCodec.json
-        // The trace, one move a line: {"start": table or null, "actions": [...], "canon": hash}.
+        // The trace, one move a line: {"start": table or null, "actions": [...], "canon": hash, "structural": hash}, then how
+        // the engine came to the move: {"seed": the walk's (its first move only), "seat", "move", "pick", "count", "answers"}.
         dir.resolve("trace.jsonl").bufferedWriter().use { w ->
             steps.forEach { s ->
                 w.write("{\"start\":")
                 w.write(s.start?.let { json.encodeToString(DuelState.serializer(), it) } ?: "null")
                 w.write(",\"actions\":")
                 w.write(json.encodeToString(ListSerializer(DuelAction.serializer()), s.actions))
-                w.write(",\"canon\":\"${java.lang.Long.toUnsignedString(s.canon)}\",\"structural\":\"${java.lang.Long.toUnsignedString(s.structural)}\"}\n")
+                w.write(",\"canon\":\"${java.lang.Long.toUnsignedString(s.canon)}\",\"structural\":\"${java.lang.Long.toUnsignedString(s.structural)}\"")
+                if (s.seed != null) w.write(",\"seed\":${s.seed}")
+                w.write(",\"seat\":${s.seat},\"move\":${s.move},\"pick\":${s.pick},\"count\":${s.count},\"answers\":")
+                w.write(s.answers.joinToString(",", "[", "]") { a -> a.joinToString(",", "[", "]") })
+                w.write("}\n")
             }
         }
         // What kinds of action the physics is asked to make, so the port covers every one.
