@@ -81,6 +81,47 @@ impl DuelCardInfo {
         }
     }
 
+    /// `DuelCardInfo.of(card)`: what the pool says of a card (R4.3, the search's catalogue). Its hand cost, read off
+    /// the card's text, is the page's and is not here.
+    #[must_use]
+    pub fn of(card: &crate::model::card::Card) -> Self {
+        use crate::kotlin;
+        use crate::model::card::Attribute;
+        let frame = kotlin::lowercase(&card.frame_type);
+        let kind = if frame.contains("token") {
+            CardKind::Token
+        } else if card.is_extra_deck() {
+            CardKind::ExtraMonster
+        } else if frame == "spell" && card.race.as_deref().is_some_and(|r| kotlin::equals_ignore_case(r, "Field")) {
+            CardKind::FieldSpell
+        } else if frame == "spell" {
+            CardKind::Spell
+        } else if frame == "trap" {
+            CardKind::Trap
+        } else {
+            CardKind::Monster
+        };
+        let monster = matches!(kind, CardKind::Monster | CardKind::ExtraMonster | CardKind::Token);
+        let spellish = matches!(kind, CardKind::Spell | CardKind::Trap | CardKind::FieldSpell);
+        let race = card.race.clone().filter(|r| !kotlin::is_blank(r));
+        Self {
+            name: card.name.clone(),
+            kind,
+            pendulum: frame.contains("pendulum"),
+            link: frame.contains("link"),
+            sub: if spellish { race.clone() } else { None },
+            atk: card.atk,
+            def: card.def,
+            level: card.level.filter(|_| monster && card.link_value.is_none() && !frame.contains("link")),
+            xyz: frame.contains("xyz"),
+            link_rating: card.link_value.filter(|_| monster),
+            attribute: (monster && card.attribute != Attribute::Unknown).then(|| card.attribute.name().to_string()),
+            race: if monster { race } else { None },
+            type_line: Some(card.type_name.clone()).filter(|t| !kotlin::is_blank(t)),
+            scale: card.pendulum_scale.filter(|_| frame.contains("pendulum")),
+        }
+    }
+
     /// `leavesOnResolve`: a Normal, Quick-Play or Ritual Spell, a Normal or Counter Trap, which goes to the GY once its
     /// chain is over.
     #[must_use]
@@ -119,6 +160,20 @@ pub fn name_of(catalog: &dyn DuelCatalog, card: &CardInst) -> String {
     } else {
         format!("#{}", card.code)
     }
+}
+
+/// `DuelVerbs.canAttack(s, seat, uid)`: in the Battle Phase, the turn player's (anyone's on a one-player table)
+/// face-up Attack Position monster in a Monster Zone or an Extra Monster Zone it controls (R4.3, the battle's plan).
+#[must_use]
+pub fn can_attack(s: &DuelState, seat: i32, uid: i32) -> bool {
+    let Some(c) = s.card(uid) else { return false };
+    let at = s.place_of(uid);
+    s.phase == crate::board::board_card::DuelPhase::Battle
+        && (s.solo || s.active == seat)
+        && matches!(at, Some(Place::Zone(z)) if z.kind == ZoneKind::Monster || z.kind == ZoneKind::Emz)
+        && c.controller == seat
+        && c.face_up()
+        && !c.defense()
 }
 
 /// `DuelVerbs.kindOf(card, catalog)`: a token is a token; anything the catalogue does not know, a monster.

@@ -23,4 +23,5 @@ pub mod fx_state;
 pub mod fx_steps;
 pub mod fx_summons;
 pub mod fx_walk;
+pub mod goldfish;
 pub mod script_book;

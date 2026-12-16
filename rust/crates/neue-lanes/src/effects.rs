@@ -224,7 +224,7 @@ fn pairs(bound: &[(String, Vec<i32>)]) -> Value {
 }
 
 /// `ParityEffects.fxEl`.
-fn fx_el(fx: &FxState) -> Map<String, Value> {
+pub(crate) fn fx_el(fx: &FxState) -> Map<String, Value> {
     let sorted = |m: &std::collections::BTreeMap<i32, i32>| {
         Value::Object(m.iter().map(|(k, v)| (k.to_string(), json!(v))).collect())
     };
@@ -307,7 +307,7 @@ fn decision_el(d: &Decision) -> Value {
     }
 }
 
-fn move_el(m: &FxMove) -> Value {
+pub(crate) fn move_el(m: &FxMove) -> Value {
     match m {
         FxMove::Activate { uid, effect } => json!({ "t": "activate", "uid": uid, "effect": effect }),
         FxMove::NormalSummon { uid, set } => json!({ "t": "normal", "uid": uid, "set": set }),
