@@ -34,6 +34,32 @@ Use **Home elements** for text and a quoted class attribute. For example, `<p cl
 
 Other hooks include `#cover-title`, `.deck`, `.tagline`, `#tag-value`, `#tag-text` and `#cover-contents`. The main page accepts static elements only. Keep styles and scripts for the illustration inside its component.
 
+### Cover placeholder
+
+An illustration can show a placeholder while the HTML page receives the artwork. Draw it with
+`.illustration::before` in the home CSS so it can paint before the sandbox starts. For example,
+this small circle stays still with reduced motion and otherwise pulses until the artwork is ready.
+
+```css
+.illustration { position:relative }
+.illustration::before {
+  content:""; position:absolute; inset:0; margin:auto; width:32px; height:32px;
+  pointer-events:none; border-radius:50%; background:#ccc;
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .illustration:has(> #guide-component)::before {
+    --guide-pulse-strength:.37;
+    animation:guide-cover-pulse 4.5s cubic-bezier(.3642,0,.6358,1) infinite;
+  }
+}
+.illustration:has(> #guide-component[data-art-painted])::before { display:none }
+```
+
+Call `window.guideArtworkReady?.()` inside the component when the selected image has decoded
+or a canvas has drawn its first frame. Only the artwork frame can set this marker. If the component
+fades in over the placeholder, pause its animation instead of hiding it immediately. The built-in
+pulse reduces opacity by up to 70% at strength 1. Custom CSS still cannot define keyframes.
+
 ## Artwork and code
 
 Choose **Custom art**. Import a PNG, WebP, JPEG, HTML file or ZIP. You can also paste a complete HTML fragment with CSS and JavaScript in the component field. Inline code takes precedence over the ZIP's index.html. For example, with a pack that contains portrait.png, this makes a self-contained interactive cover.
