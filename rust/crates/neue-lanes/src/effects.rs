@@ -82,7 +82,7 @@ const MOST_PACKED: usize = 64;
 
 fn nodes(v: &Value) -> usize {
     match v {
-        Value::Object(m) => 1 + m.values().map(nodes).sum::<usize>(),
+        Value::Object(m) => 1 + m.iter().map(|(_, v)| nodes(v)).sum::<usize>(),
         Value::Array(a) => 1 + a.iter().map(nodes).sum::<usize>(),
         _ => 1,
     }
