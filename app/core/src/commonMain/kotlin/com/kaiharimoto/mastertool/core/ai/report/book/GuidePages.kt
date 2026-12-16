@@ -60,12 +60,23 @@ object GuidePages {
 
     /**
      * `read_chapter`'s page: the chapter's head and the blocks from [from] as JSON, grouped by their sections, with the page's
-     * place; the last page carries `base`, the stamp a whole rewrite must name.
+     * place; the last page carries `base`, the stamp a whole rewrite must name. Only that page needs [reserve]
+     * for the prose brief. A large brief must not shrink every preceding page.
      */
     fun json(c: GuideBook.Chapter, from: Int = 0, reserve: Int = 0): Page {
         val all = units(c)
         val start = from.coerceIn(0, all.size)
-        val page = take(all, start, PAGE - 600 - reserve) { it.json.toString().length + 2 }
+        // Count escaped headings as well as blocks. A reference chapter can have a section per card.
+        // The remaining allowances cover the object keys, punctuation, page numbers and stamp.
+        val header = 200 + listOf(c.id, c.title, c.part, c.summary).sumOf { JsonPrimitive(it).toString().length }
+        val seen = mutableSetOf<String>()
+        val page = take(all, start, PAGE - header) { unit ->
+            val s = unit.section
+            val heading = if (seen.add(s.id.ifBlank { s.title })) {
+                32 + JsonPrimitive(s.id).toString().length + JsonPrimitive(s.title).toString().length
+            } else 0
+            unit.json.toString().length + 1 + heading
+        }
         val end = start + page.size
         val last = end >= all.size
         val body = buildJsonObject {
@@ -82,10 +93,16 @@ object GuidePages {
                     })
                 }
             })
-            put("page", "blocks ${start + 1}–$end of ${all.size}")
+            put("page", if (page.isEmpty()) "end of ${all.size} blocks" else "blocks ${start + 1}–$end of ${all.size}")
             if (last) put("base", stamp(c)) else put("next_from", end)
         }
-        return Page(body.toString(), start, if (last) null else end, all.size)
+        val text = body.toString()
+        if (last && reserve > 0 && page.isNotEmpty() && text.length + reserve > PAGE) {
+            // Keep a nearly full last block intact. Return the base with the brief on one final read.
+            val more = JsonObject(body - "base" + ("next_from" to JsonPrimitive(end)))
+            return Page(more.toString(), start, end, all.size)
+        }
+        return Page(text, start, if (last) null else end, all.size)
     }
 
     /** The same page in words, for a person or for Claude: each block's kind and id, then every string it holds. */
@@ -118,7 +135,7 @@ object GuidePages {
     fun outline(book: GuideBook): String = buildString {
         append("# ${book.title}\n")
         appendLine(tagline(book))
-        appendLine(BookStyle.preference(book))
+        val styleAt = length
         appendLine(home(book))
         appendLine(names(book))
         book.chapters.forEachIndexed { i, c ->
@@ -128,6 +145,7 @@ object GuidePages {
             append(if (c.written) "${c.sections.size} sections, ${us.size} blocks, $chars characters" else "planned")
             append('\n')
         }
+        insert(styleAt, BookStyle.toolPreference(book, PAGE - length - 1) + "\n")
     }.trim()
 
     internal fun home(book: GuideBook): String = "Guide home " +
@@ -150,18 +168,28 @@ object GuidePages {
 
     internal fun homeJson(home: GuideHome, from: Int): String = pageJson(GuideHome.write(home), from)
 
+    /** Style chunks are plain text inside JSON. Mark every page even when its tool call has been compacted away. */
+    internal fun styleJson(book: GuideBook, from: Int): String = pageJson(book.writingStyle, from, privateStyle = true)
+
     /** Return small objects as plain JSON. Large ones carry UTF-16 offsets and slices of the same JSON.
      * Account for the second layer of quoting and never split a supplementary character across results. */
-    private fun pageJson(text: String, from: Int): String {
-        if (text.length <= PAGE) return text
+    private fun pageJson(text: String, from: Int, privateStyle: Boolean = false): String {
+        if (!privateStyle && text.length <= PAGE) return text
         fun boundary(at: Int): Int = if (at in 1 until text.length && text[at].isLowSurrogate() && text[at - 1].isHighSurrogate()) at - 1 else at
         val start = boundary(from.coerceIn(0, text.length))
-        val end = boundary(minOf(text.length, start + (PAGE - 200) / 2))
-        return buildJsonObject {
-            put("from", start)
-            put("chunk", text.substring(start, end))
-            if (end < text.length) put("next_from", end)
-        }.toString()
+        var end = boundary(start + minOf(text.length - start, PAGE - 200))
+        while (true) {
+            val json = buildJsonObject {
+                if (privateStyle) put("private_writing_style", true)
+                put("from", start)
+                put("chunk", text.substring(start, end))
+                if (end < text.length) put("next_from", end)
+            }.toString()
+            // Quoting and escaping markup can expand the raw style by up to six times.
+            val page = if (privateStyle) json.replace("<", "\\u003c").replace(">", "\\u003e") else json
+            if (page.length <= PAGE) return page
+            end = boundary(start + (end - start) / 2)
+        }
     }
 
     internal fun tagline(book: GuideBook): String = "Key tagline (key_tagline): " + buildJsonObject {

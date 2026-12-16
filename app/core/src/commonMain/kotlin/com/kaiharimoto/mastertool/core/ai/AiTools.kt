@@ -4,7 +4,6 @@ import com.kaiharimoto.mastertool.core.ai.code.CodeTools
 import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.mastertool.core.ai.predict.Prediction
 import com.kaiharimoto.mastertool.core.ai.proposals.Expect
-import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.KeyTagline
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
@@ -1036,8 +1035,8 @@ object AiTools {
             }
             any("chapter", "Send the whole chapter object for write_chapter. New deck lists use one cells block with layout=fitted and overview=true, which shows assigned builder groups. Key captions by exact guide role name, Extra Deck or Side Deck. For revise_prose read to the end and rewrite only the words.")
             string("id", "Chapter id or title for read_chapter, replace_block, add_section, remove_chapter or one chapter of review_queue (omit for all). plan_upgrade: one chapter's title (none: the six textbook chapters)")
-            integer("from", "read_chapter, read_home, review_queue or outline for names: continue at the previous page's next_from.", min = 0)
-            string("for", "outline with \"names\" reads card_aliases and archetypes as JSON. Join chunks via next_from. read_chapter with \"prose\" gives the style on the last page.")
+            integer("from", "Continue a chapter, home, review, names or writing style read at the previous page's next_from.", min = 0)
+            string("for", "outline with \"names\" reads card_aliases and archetypes. Use \"writing_style\" for the full private style. Join chunks via next_from. read_chapter with \"prose\" gives style guidance on the last page.")
             string("base", "write_chapter, revise_prose or add_section over a written chapter: the base its read's last page gave")
             string("block", "replace_block: the block's id")
             any("with", "replace_block: the new block, as an object with its \"type\"")
@@ -1046,7 +1045,7 @@ object AiTools {
             string("title", "set_front: the book's title, usually the deck's name")
             string("subtitle", "set_front: who played it and where, when it is a list from somewhere")
             string("big_idea", "set_front: the one sentence to remember, under twenty words")
-            string("writing_style", "set_front: private voice and perspective for this guide, up to ${GuideBook.WRITING_STYLE_MAX} characters. Change only on request. Omit to keep, empty string to clear.")
+            string("writing_style", "set_front: private voice and perspective for this guide. Change only on request. Omit to keep, empty string to clear.")
             string("reader_theme", "set_front: native guide appearance. Use light, dark or an empty string to follow the app. Omit to keep.")
             any("card_aliases", "set_front patches {short form: printed card name or registered archetype}. Use only unambiguous forms. Omit to keep, null per key to remove.")
             any("archetypes", "set_front patches {archetype: brief description drawn only from this guide}. Omit to keep, null per key to remove.")

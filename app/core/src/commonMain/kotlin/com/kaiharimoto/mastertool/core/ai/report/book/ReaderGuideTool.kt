@@ -151,8 +151,11 @@ object ReaderGuideTool {
             }
         }
         return when (action) {
-            "outline" -> BookWriter.Result(book, if (ToolArgs.string(input, "for") == "names")
-                GuidePages.namesJson(book, ToolArgs.int(input, "from") ?: 0) else w.outline(book, ctx))
+            "outline" -> BookWriter.Result(book, when (ToolArgs.string(input, "for")) {
+                "names" -> GuidePages.namesJson(book, ToolArgs.int(input, "from") ?: 0)
+                "writing_style" -> GuidePages.styleJson(book, ToolArgs.int(input, "from") ?: 0)
+                else -> w.outline(book, ctx)
+            })
             "read_home" -> BookWriter.Result(book, GuidePages.homeJson(book.home, ToolArgs.int(input, "from") ?: 0))
             "set_outline" -> w.setOutline(book, ToolArgs.objects(input, "chapters"))
             "set_front" -> w.setFront(book, input, ctx)
