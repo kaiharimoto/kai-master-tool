@@ -161,6 +161,28 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/view.rs", "DuelView"),
     ("duel/view.rs", "DuelSight"),
     ("kotlin/random.rs", "Random"),
+    // R4, Shootout's fit.
+    ("shootout/math/logistic.rs", "Logistic"),
+    ("shootout/math/logistic.rs", "Normal"),
+    ("shootout/math/matrix.rs", "Matrix"),
+    ("shootout/math/matrix.rs", "Cholesky"),
+    ("shootout/model/decks.rs", "Decks"),
+    ("shootout/model/decks.rs", "Pool"),
+    ("shootout/model/fitter.rs", "Fitter"),
+    ("shootout/model/hand.rs", "Hand"),
+    ("shootout/model/hand.rs", "DeckList"),
+    ("shootout/model/hand_rates.rs", "HandRates"),
+    ("shootout/model/hand_value.rs", "HandValue"),
+    ("shootout/model/likelihood.rs", "Likelihood"),
+    ("shootout/model/model_spec.rs", "CardPair"),
+    ("shootout/model/model_spec.rs", "SpecParts"),
+    ("shootout/model/model_spec.rs", "ModelSpec"),
+    ("shootout/model/posterior.rs", "Posterior"),
+    ("shootout/model/prior.rs", "Prior"),
+    ("shootout/model/ratings.rs", "Estimate"),
+    ("shootout/model/reporter.rs", "Reporter"),
+    ("shootout/model/trial.rs", "Stratum"),
+    ("shootout/model/trial.rs", "Answer"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -445,6 +467,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
     ("duel/verbs.rs", "kind_of", "DuelTally::of counts a Summon by kind through it"),
     ("kotlin/random.rs", "new", "DuelRandom::for_entry and DuelFork::table make every Random through it"),
+    // R4, Shootout's fit: each reached by its lanes through what they ask.
+    ("shootout/model/decks.rs", "new", "Decks::alone and Decks::matchup make every pool's decks through it"),
+    (
+        "shootout/model/hand.rs",
+        "draw",
+        "Pool::deal deals every hand through DeckList::draw, and draw_int answers Hand::draw as Kotlin's Int",
+    ),
+    ("shootout/model/reporter.rs", "contrasts_in", "contrasts reads each stratum's numbers through it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character

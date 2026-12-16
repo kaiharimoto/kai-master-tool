@@ -28,6 +28,7 @@ pub mod mutants;
 mod pool;
 mod runners;
 mod search;
+mod shootout;
 mod store;
 mod stored;
 mod typed;
@@ -98,6 +99,10 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
+    LaneRunner { name: "shootout-fit", at_least: 263, answer: shootout::shootout_fit },
+    LaneRunner { name: "shootout-hands", at_least: 143, answer: shootout::shootout_hands },
+    LaneRunner { name: "shootout-math", at_least: 127, answer: shootout::shootout_math },
+    LaneRunner { name: "shootout-report", at_least: 81, answer: shootout::shootout_report },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
