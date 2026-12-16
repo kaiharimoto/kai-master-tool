@@ -258,6 +258,126 @@ pub fn double_bits(value: f64) -> Value {
     serde_json::json!({ "bits": format!("{bits:016x}") })
 }
 
+/// A tolerance a runner declares for one field (`docs/rust/R4.md`, "What 'the same' means in R4"): a double that
+/// passed through `exp`, `ln`, `pow` or the like, which the JVM's `Math` and each platform's maths library may round
+/// differently in the last place, so that no port can match Kotlin bit for bit on every system.
+///
+/// Kotlin writes such a double as `{"near": "<16 hex digits>"}`, where it writes `{"bits": …}` for one held exactly,
+/// and the runner answers it with [`near`], which carries the tolerance the runner declares beside its own bits.
+/// [`diff`] compares the two by value only when both sides have exactly those shapes; anything else is compared as
+/// ever, bit for bit and key for key. Whatever is decided from such a value (an order, a count, a call) is not
+/// written `near` and stays exact.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Within {
+    /// The largest difference allowed, as a share of the larger of the two values.
+    pub relative: f64,
+    /// The largest difference allowed whatever the values' size, for values near zero.
+    pub absolute: f64,
+}
+
+impl Within {
+    /// Whether Kotlin's `kotlin` and the port's `rust` are the same within this tolerance: a NaN only to a NaN, an
+    /// infinity only to itself, and two finite values when they differ by no more than [`Within::absolute`] or no more
+    /// than [`Within::relative`] of the larger. A tolerance that is negative or not finite holds nothing.
+    pub fn holds(&self, kotlin: f64, rust: f64) -> bool {
+        if !self.sound() {
+            return false;
+        }
+        if kotlin.is_nan() || rust.is_nan() {
+            return kotlin.is_nan() && rust.is_nan();
+        }
+        if kotlin.is_infinite() || rust.is_infinite() {
+            return kotlin.to_bits() == rust.to_bits();
+        }
+        let gap = (kotlin - rust).abs();
+        gap <= self.absolute || gap <= self.relative * kotlin.abs().max(rust.abs())
+    }
+
+    fn sound(&self) -> bool {
+        self.relative.is_finite() && self.absolute.is_finite() && self.relative >= 0.0 && self.absolute >= 0.0
+    }
+}
+
+/// A double the runner answers within a tolerance it declares ([`Within`]):
+/// `{"near": "<16 hex digits>", "relative": …, "absolute": …}`. NaN is written as the one canonical NaN, as
+/// [`double_bits`] writes it.
+pub fn near(value: f64, within: Within) -> Value {
+    let bits = if value.is_nan() { 0x7ff8_0000_0000_0000 } else { value.to_bits() };
+    serde_json::json!({ "near": format!("{bits:016x}"), "relative": within.relative, "absolute": within.absolute })
+}
+
+/// The double of 16 lowercase hex digits.
+fn hex_double(text: &str) -> Option<f64> {
+    if text.len() != 16 || !text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+        return None;
+    }
+    u64::from_str_radix(text, 16).ok().map(f64::from_bits)
+}
+
+/// Kotlin's side of a field held within a tolerance: an object with the one key `near` and a double's 16 hex digits.
+pub fn near_of(value: &Value) -> Option<f64> {
+    match value {
+        Value::Object(map) if map.len() == 1 => map.get("near")?.as_str().and_then(hex_double),
+        _ => None,
+    }
+}
+
+/// The port's side of a field held within a tolerance ([`near`]): its double and the tolerance it declares.
+fn near_answer(value: &Value) -> Option<(f64, Within)> {
+    let Value::Object(map) = value else { return None };
+    if map.len() != 3 {
+        return None;
+    }
+    let rust = map.get("near")?.as_str().and_then(hex_double)?;
+    let relative = map.get("relative")?.as_f64()?;
+    let absolute = map.get("absolute")?.as_f64()?;
+    let within = Within { relative, absolute };
+    within.sound().then_some((rust, within))
+}
+
+/// One field compared within a tolerance, with Kotlin's double, the port's and the tolerance: what [`drift`] lists.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Drift {
+    /// Where, as [`diff`] writes paths.
+    pub path: String,
+    /// What Kotlin answered.
+    pub kotlin: f64,
+    /// What the port answered.
+    pub rust: f64,
+    /// The tolerance the runner declared.
+    pub within: Within,
+}
+
+/// Every field of `expected` held within a tolerance that `actual` answers in its own shape, with both values: how
+/// far the port drifts from Kotlin where it is allowed to. Places where the two differ in shape are left out; [`diff`]
+/// reports those.
+pub fn drift(expected: &Value, actual: &Value) -> Vec<Drift> {
+    fn gather(path: &str, expected: &Value, actual: &Value, out: &mut Vec<Drift>) {
+        if let (Some(kotlin), Some((rust, within))) = (near_of(expected), near_answer(actual)) {
+            out.push(Drift { path: path.to_string(), kotlin, rust, within });
+            return;
+        }
+        match (expected, actual) {
+            (Value::Array(a), Value::Array(b)) => {
+                for (i, (x, y)) in a.iter().zip(b).enumerate() {
+                    gather(&format!("{path}[{i}]"), x, y, out);
+                }
+            }
+            (Value::Object(a), Value::Object(b)) => {
+                for (key, x) in a {
+                    if let Some(y) = b.get(key) {
+                        gather(&format!("{path}.{key}"), x, y, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    gather("$", expected, actual, &mut out);
+    out
+}
+
 fn read(path: &Path) -> Result<Vec<u8>, FixtureError> {
     fs::read(path).map_err(|e| FixtureError::Io { path: path.to_path_buf(), error: e.to_string() })
 }
@@ -492,6 +612,8 @@ impl fmt::Display for Difference {
 ///   number is never equal to a decimal (`1` and `1.0` differ): Kotlin writes an `Int` and a `Double` differently,
 ///   so the difference is a type error in a port. Lanes that hold doubles record their bits as text.
 /// - Strings are equal code point for code point.
+/// - A field Kotlin wrote `near` is equal to the port's [`near`] answer within the tolerance that answer declares
+///   ([`Within`]), and to nothing else of another shape.
 pub fn diff(expected: &Value, actual: &Value) -> Vec<Difference> {
     let mut out = Vec::new();
     walk("$", expected, actual, &mut out);
@@ -507,6 +629,12 @@ fn walk(path: &str, expected: &Value, actual: &Value, out: &mut Vec<Difference>)
     let differ = |out: &mut Vec<Difference>| {
         out.push(Difference { path: path.to_string(), expected: brief(expected), actual: brief(actual) });
     };
+    if let (Some(kotlin), Some((rust, within))) = (near_of(expected), near_answer(actual)) {
+        if !within.holds(kotlin, rust) {
+            differ(out);
+        }
+        return;
+    }
     match (expected, actual) {
         (Value::Null, Value::Null) => {}
         (Value::Bool(a), Value::Bool(b)) if a == b => {}
@@ -735,6 +863,50 @@ mod tests {
         assert!(other_nan.is_nan());
         assert_eq!(double_bits(other_nan), double_bits(f64::NAN), "every NaN is the one NaN");
         assert_eq!(double_bits(f64::NAN), json!({"bits": "7ff8000000000000"}));
+    }
+
+    #[test]
+    fn a_near_field_is_held_within_the_tolerance_its_runner_declares() {
+        let within = Within { relative: 1e-9, absolute: 1e-12 };
+        let kotlin = |x: f64| json!({ "near": format!("{:016x}", x.to_bits()) });
+        let same = |a: f64, b: f64| diff(&kotlin(a), &near(b, within)).is_empty();
+        assert!(same(1.0, 1.0));
+        assert!(same(1.0, 1.0 + 1e-10), "a tenth of the relative tolerance");
+        assert!(!same(1.0, 1.0 + 1e-8), "ten times the relative tolerance");
+        assert!(same(1e6, 1e6 + 1e-4), "relative to the larger value");
+        assert!(!same(1e6, 1e6 + 1e-2));
+        assert!(same(0.0, 5e-13), "the absolute floor near zero");
+        assert!(!same(0.0, 5e-12));
+        assert!(same(0.0, -0.0), "the two zeroes are within any tolerance");
+        assert!(same(f64::NAN, f64::from_bits(0xfff8_0000_0000_0001)), "a NaN is a NaN");
+        assert!(!same(f64::NAN, 0.0) && !same(0.0, f64::NAN));
+        assert!(same(f64::INFINITY, f64::INFINITY));
+        assert!(
+            !same(f64::INFINITY, f64::NEG_INFINITY) && !same(f64::INFINITY, f64::MAX) && !same(f64::MAX, -f64::MAX)
+        );
+        // Only the two shapes meet by value: Kotlin's exact bits, a runner's answer without its tolerance, a tolerance
+        // that is not one and a key more are compared as ever.
+        assert!(!diff(&double_bits(1.0), &near(1.0, within)).is_empty());
+        assert!(!diff(&kotlin(1.0), &double_bits(1.0)).is_empty());
+        assert!(diff(&kotlin(1.0), &json!({ "near": "3ff0000000000000" })).is_empty(), "bit for bit without one");
+        assert!(!diff(&kotlin(1.0), &json!({ "near": "3ff0000000000001" })).is_empty());
+        for broken in [-1e-9, f64::NAN, f64::INFINITY] {
+            let answer = near(1.0, Within { relative: broken, absolute: 1e-12 });
+            assert!(!diff(&kotlin(1.0), &answer).is_empty(), "{broken}");
+        }
+        let mut more = near(1.0, within);
+        more["also"] = json!(1);
+        assert!(!diff(&kotlin(1.0), &more).is_empty());
+        assert!(!diff(&json!({ "near": "3FF0000000000000" }), &near(1.0, within)).is_empty(), "lowercase hex only");
+        // Inside a list and an object, and where it differs, at its own path.
+        let expected = json!({ "theta": [kotlin(1.0), kotlin(2.0)], "n": 3 });
+        let actual = json!({ "theta": [near(1.0 + 1e-12, within), near(2.1, within)], "n": 3 });
+        let paths: Vec<String> = diff(&expected, &actual).into_iter().map(|d| d.path).collect();
+        assert_eq!(paths, ["$.theta[1]"]);
+        let drifts = drift(&expected, &actual);
+        assert_eq!(drifts.len(), 2);
+        assert_eq!(drifts[0].path, "$.theta[0]");
+        assert_eq!((drifts[1].kotlin, drifts[1].rust, drifts[1].within), (2.0, 2.1, within));
     }
 
     #[test]

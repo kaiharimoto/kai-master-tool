@@ -11,8 +11,24 @@ use serde_json::{Map, Number, Value};
 
 use crate::{FixtureError, Lane, MANIFEST, Manifest, load_lane, read_manifest, sha256_hex};
 
-/// A value [`crate::diff`] tells apart from `value`, of the same kind where there is one.
+/// How far a control moves a field Kotlin wrote `near`: a millionth of itself and a billionth more, a thousand times
+/// the tolerance R4 starts from (relative 1e-9, absolute 1e-12). A runner that declares a tolerance wider than this
+/// lets the move through, and the controls say so.
+pub const NEAR_MOVE: (f64, f64) = (1e-6, 1e-9);
+
+/// A field Kotlin wrote `near` ([`crate::Within`]), moved by [`NEAR_MOVE`]: a NaN or an infinity becomes 0.
+fn near_moved(x: f64) -> Value {
+    let moved = if x.is_finite() { x + (x.abs() * NEAR_MOVE.0 + NEAR_MOVE.1) } else { 0.0 };
+    serde_json::json!({ "near": format!("{:016x}", moved.to_bits()) })
+}
+
+/// A value [`crate::diff`] tells apart from `value`, of the same kind where there is one. A field Kotlin wrote
+/// `near` is moved by value, beyond any tolerance a runner should declare ([`NEAR_MOVE`]), so the comparison by value
+/// is what notices it.
 pub fn mutated(value: &Value) -> Value {
+    if let Some(x) = crate::near_of(value) {
+        return near_moved(x);
+    }
     match value {
         Value::Null => Value::Bool(false),
         Value::Bool(b) => Value::Bool(!b),
@@ -93,6 +109,8 @@ fn places(value: &Value, here: &mut Vec<Step>, scalars: &mut Vec<Vec<Step>>, hol
                 here.pop();
             }
         }
+        // A field held within a tolerance is one value, changed by value.
+        Value::Object(_) if crate::near_of(value).is_some() => scalars.push(copy(here)),
         Value::Object(map) => {
             holders.push(copy(here));
             for (key, item) in map {
@@ -110,7 +128,7 @@ fn places(value: &Value, here: &mut Vec<Step>, scalars: &mut Vec<Vec<Step>>, hol
 /// last item gone.
 ///
 /// A comparison that is sound finds all of them. The lanes' negative control runs it over every one of Kotlin's
-/// answers.
+/// answers. A field Kotlin wrote `near` counts as one scalar, moved by value ([`mutated`]).
 pub fn each_value_changed(value: &Value) -> Vec<(String, Value)> {
     let (mut scalars, mut holders) = (Vec::new(), Vec::new());
     places(value, &mut Vec::new(), &mut scalars, &mut holders);
@@ -285,6 +303,30 @@ mod tests {
             assert!(!diff(other, &value).is_empty(), "{path}: and it differs the other way round");
         }
         assert_eq!(each_value_changed(&json!(7)).len(), 1);
+    }
+
+    #[test]
+    fn a_near_field_is_moved_by_value_beyond_the_tolerance() {
+        let within = crate::Within { relative: 1e-9, absolute: 1e-12 };
+        let kotlin = |x: f64| json!({ "near": format!("{:016x}", x.to_bits()) });
+        for x in [0.0, -0.0, 1.0, -3.5, 1e-300, 1e300, f64::MIN_POSITIVE, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let moved = mutated(&kotlin(x));
+            let y = crate::near_of(&moved).expect("still near");
+            assert!(!diff(&moved, &crate::near(x, within)).is_empty(), "{x} moved to {y} is noticed");
+            assert!(diff(&kotlin(x), &crate::near(x, within)).is_empty(), "{x} itself is not");
+        }
+        // One scalar, changed by value; the object round it is still a holder.
+        let value = json!({ "theta": [kotlin(1.0)], "n": 2 });
+        let paths: Vec<String> = each_value_changed(&value).into_iter().map(|(path, _)| path).collect();
+        assert!(paths.contains(&"$.theta[0]".to_string()), "{paths:?}");
+        assert!(!paths.iter().any(|p| p.starts_with("$.theta[0].") || p.starts_with("$.theta[0] (")), "{paths:?}");
+        let answer = json!({ "theta": [crate::near(1.0, within)], "n": 2 });
+        for (path, changed) in each_value_changed(&value) {
+            assert!(!diff(&changed, &answer).is_empty(), "{path}");
+        }
+        // A runner that declares more than the move lets it through: the controls notice the tolerance.
+        let wide = crate::Within { relative: 1e-5, absolute: 1e-12 };
+        assert!(diff(&mutated(&kotlin(1.0)), &crate::near(1.0, wide)).is_empty());
     }
 
     #[test]
