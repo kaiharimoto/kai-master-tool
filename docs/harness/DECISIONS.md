@@ -374,3 +374,8 @@ decisions are at the top of each section, each with its date (UTC).
   rust only once everything is finished end to end"). The plan's previews at R5 and R7 are dropped, and R8's install
   over Neue waits for the same finished app. `neue-rs-v0.3.0` (R3) stays the only preview. The preview's release
   workflow stays as it is, and its dry runs still check the four installers on every change to it.
+- **A CI job failed by GitHub's own service is asked for again, like one that never got a runner** (R4, 2026-12-16).
+  On `4d15d07f` the Intel Mac Rust job passed every check of ours, all 82 lanes included, and then failed at "Upload
+  the database Rust wrote": the artifact service timed out five times. The steps after it, and the job that has Kotlin
+  read what Rust wrote, did not run. That says nothing about the code, so the failed jobs were run again. A job in
+  which a step of ours failed is still never run again for a green result.
