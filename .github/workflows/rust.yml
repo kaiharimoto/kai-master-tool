@@ -260,9 +260,10 @@ jobs:
         run: cargo xtask deps
 
       # RUST-PLAN.md's baseline, on this system: the port's duel rules (the prototype's place until R4.1) replay
-      # Kotlin's trace, every card's place is held to a walk of the table, the counts are held, and a trace with one
-      # hash changed must be refused.
-      - name: The duel's rules against Kotlin's engine trace
+      # Kotlin's trace, every card's place is held to a walk of the table, and the port's effects engine (R4.2) makes
+      # each of Kotlin's moves at the same place in a list as long, with the same actions. The counts are held, and a
+      # trace with one hash changed, or one move's actions changed, must be refused.
+      - name: The duel's rules and effects engine against Kotlin's engine trace
         run: cargo xtask trace-gate --trace "$RUNNER_TEMP/reference/trace"
 
       # The committed pictures read whole on this system, their tokens and fonts are the tree's, and every candidate

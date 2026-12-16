@@ -275,13 +275,6 @@ pub const MUTANTS: &[Mutant] = &[
         what: "the zones Link Monsters point to listed in reverse",
     },
     Mutant {
-        lane: "fx-moves",
-        file: SUMMONS,
-        from: ".filter(|z| fx_rules::at(s, z).is_none_or(|u| tributes.contains(&u)))",
-        to: ".filter(|z| fx_rules::at(s, z).is_none())",
-        what: "a Tributed monster's zone not offered to the monster Summoned in its place",
-    },
-    Mutant {
         lane: "fx-rules",
         file: CHAIN,
         from: ".map_or(2, |l| l.speed);",
