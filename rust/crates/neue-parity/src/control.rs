@@ -324,9 +324,10 @@ mod tests {
         for (path, changed) in each_value_changed(&value) {
             assert!(!diff(&changed, &answer).is_empty(), "{path}");
         }
-        // A runner that declares more than the move lets it through: the controls notice the tolerance.
+        // A runner that declares more than the ceiling holds nothing, so even its own value is a difference.
         let wide = crate::Within { relative: 1e-5, absolute: 1e-12 };
-        assert!(diff(&mutated(&kotlin(1.0)), &crate::near(1.0, wide)).is_empty());
+        assert!(!diff(&kotlin(1.0), &crate::near(1.0, wide)).is_empty());
+        assert!(!diff(&mutated(&kotlin(1.0)), &crate::near(1.0, wide)).is_empty());
     }
 
     #[test]

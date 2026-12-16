@@ -278,7 +278,8 @@ pub struct Within {
 impl Within {
     /// Whether Kotlin's `kotlin` and the port's `rust` are the same within this tolerance: a NaN only to a NaN, an
     /// infinity only to itself, and two finite values when they differ by no more than [`Within::absolute`] or no more
-    /// than [`Within::relative`] of the larger. A tolerance that is negative or not finite holds nothing.
+    /// than [`Within::relative`] of the larger. A tolerance that is negative, not finite or wider than
+    /// [`Within::CEILING`] holds nothing.
     pub fn holds(&self, kotlin: f64, rust: f64) -> bool {
         if !self.sound() {
             return false;
@@ -293,8 +294,15 @@ impl Within {
         gap <= self.absolute || gap <= self.relative * kotlin.abs().max(rust.abs())
     }
 
+    /// The widest tolerance any runner may declare: R4's starting one (relative 1e-9, absolute 1e-12). It is a ceiling
+    /// in code, so that a tolerance is never widened to make a case pass without this line changing in review.
+    pub const CEILING: Within = Within { relative: 1e-9, absolute: 1e-12 };
+
     fn sound(&self) -> bool {
-        self.relative.is_finite() && self.absolute.is_finite() && self.relative >= 0.0 && self.absolute >= 0.0
+        self.relative.is_finite()
+            && self.absolute.is_finite()
+            && (0.0..=Self::CEILING.relative).contains(&self.relative)
+            && (0.0..=Self::CEILING.absolute).contains(&self.absolute)
     }
 }
 
