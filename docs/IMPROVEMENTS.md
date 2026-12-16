@@ -811,6 +811,18 @@ word on why, never deleted.
   itself or holds it, and a card whose owner is no seat. Move the fixtures and the Rust port in the same commit.
 - **Size** S. **Release** Both tracks.
 
+### 95. The search's worlds forget that the other seat Set a card this turn, found porting the search to Rust
+
+- **Seen** on 2026-12-16, porting the search to Rust (R4.3), which copies this on purpose: `Seen.cut` keeps only the
+  cards the viewer can see in every part of the engine's state, `setCards` included (`Seen.kt:95-103`). A card the
+  other seat Set face-down this turn is not seen, so it leaves `setCards`, and a world built from the cut may let its
+  owner activate it at once, as if it had been Set on an earlier turn. That a card was Set this turn is public: both
+  players watched it happen. Whether a search's world has ever made that play was not checked.
+- **Change**. Keep "Set this turn" for a hidden card under the card the world puts in its place, so a world cannot
+  activate a card the turn it was Set, with a test of a world built across a Set; move the Rust port and its lane in
+  the same commit.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
