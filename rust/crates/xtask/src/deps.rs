@@ -14,7 +14,9 @@
 //! - **One toolkit, and only where it draws.** The toolkit chosen is Skia direct (skia-safe, winit, AccessKit;
 //!   `docs/rust/R0.md`). Its packages ([`CHOSEN`]) may be in the graph only under the crates that draw ([`DRAWING`]),
 //!   so the parity lanes, the wrong ports, the store and the core build without it; every other toolkit, and the
-//!   windowing, drawing and text packages one is built on, is refused anywhere ([`TOOLKITS`]).
+//!   windowing, drawing and text packages one is built on, is refused anywhere ([`TOOLKITS`]). Android's own packages
+//!   ([`ANDROID`]: `GameActivity`'s glue, the NDK's bindings, EGL's contexts; `docs/rust/R5.md`) may be used only by the
+//!   Android app.
 //! - **Names of its own.** Kotlin's updater, its keeper and its scripts find the shipping app by its program's name
 //!   and end it by that name. Nothing this workspace builds may carry one of the Kotlin app's names
 //!   (`neue_profile::production_name`), so nothing the preview installs can be taken for it.
@@ -95,7 +97,18 @@ const CLIENT_USER: [&str; 1] = ["neue-net"];
 const CHOSEN: [&str; 3] = ["skia-bindings", "skia-safe", "winit"];
 
 /// The workspace's crates that draw, and the only ones whose graphs may hold the [`CHOSEN`] toolkit.
-const DRAWING: [&str; 3] = ["neue-app", "neue-kit", "neue-pages"];
+const DRAWING: [&str; 5] = ["neue-android", "neue-app", "neue-host", "neue-kit", "neue-pages"];
+
+/// The Android app's own packages (`docs/rust/R5.md`): `GameActivity`'s glue, the NDK's bindings and EGL's contexts.
+/// Allowed only as [`ANDROID_REACH`] and [`ANDROID_USER`] say.
+const ANDROID: [&str; 3] = ["android-activity", "glutin", "ndk"];
+
+/// The crates whose graphs may hold [`ANDROID`]: the Android app, and the desktop's window, which reaches `GameActivity`'s
+/// glue and the NDK's bindings through winit and softbuffer as the Android triples resolve it and is never built there.
+const ANDROID_REACH: [&str; 2] = ["neue-android", "neue-app"];
+
+/// The one crate that may use [`ANDROID`] itself.
+const ANDROID_USER: [&str; 1] = ["neue-android"];
 
 /// UI toolkits other than the chosen one, and the windowing, drawing and text packages they are built on: refused
 /// anywhere, so a second toolkit cannot come in under the first. A toolkit not named here still brings one of these.
@@ -227,8 +240,8 @@ struct Placement {
     what: &'static str,
 }
 
-/// Where the chosen toolkit and the one network client may be.
-const PLACEMENTS: [Placement; 2] = [
+/// Where the chosen toolkit, the one network client and Android's own packages may be.
+const PLACEMENTS: [Placement; 3] = [
     Placement {
         packages: &CHOSEN,
         reach: &DRAWING,
@@ -240,6 +253,12 @@ const PLACEMENTS: [Placement; 2] = [
         reach: &NETWORKED,
         direct: &CLIENT_USER,
         what: "the network client, which only neue-net may use and only it and the app may reach",
+    },
+    Placement {
+        packages: &ANDROID,
+        reach: &ANDROID_REACH,
+        direct: &ANDROID_USER,
+        what: "Android's own packages, which only neue-android may use",
     },
 ];
 
@@ -359,9 +378,16 @@ fn judge(metadata: &Value) -> Result<Graph, String> {
 }
 
 /// The systems the preview is built for: the graph is judged as each builds it, so a package only another target pulls
-/// in (winit's browser support brings an async runtime for WebAssembly) is not counted against a desktop.
-const TARGETS: [&str; 4] =
-    ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"];
+/// in (winit's browser support brings an async runtime for WebAssembly) is not counted against a desktop. Android's two
+/// (`docs/rust/R5.md`): a device, and an emulator on an x86-64 machine.
+const TARGETS: [&str; 6] = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+];
 
 pub fn run(args: &[String]) -> Result<(), String> {
     Args::read("deps", args, &[])?;
@@ -401,7 +427,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         println!("  {count:>4}  {licence}");
     }
     println!(
-        "every licence is allowed, no network package but the one client, the client and the toolkit only where they may be and no other toolkit, and none of {built} names built here is the Kotlin app's"
+        "every licence is allowed, no network package but the one client, the client, the toolkit and Android's packages only where they may be and no other toolkit, and none of {built} names built here is the Kotlin app's"
     );
     Ok(())
 }
@@ -564,6 +590,48 @@ mod tests {
         );
         assert!(CLIENT.iter().all(|name| NETWORK.contains(name)), "the client is a network package, allowed by place");
         assert!(CLIENT_USER.iter().all(|name| NETWORKED.contains(name)), "what uses the client reaches it");
+        assert!(
+            ANDROID_USER.iter().all(|name| ANDROID_REACH.contains(name)),
+            "what uses Android's packages reaches them"
+        );
+        assert!(ANDROID.iter().all(|name| refused(name).is_none()), "Android's packages are allowed by place");
+        assert!(ANDROID_USER.iter().all(|name| DRAWING.contains(name)), "the Android app draws");
+    }
+
+    #[test]
+    fn android_s_packages_are_used_only_by_the_android_app() {
+        let package = |id: &str, name: &str| {
+            serde_json::json!({ "id": id, "name": name, "version": "0.0.0", "license": "MIT",
+                "targets": [{ "name": name.replace('-', "_") }] })
+        };
+        let activity = serde_json::json!({ "id": "registry:android-activity", "name": "android-activity",
+            "version": "0.6.1", "license": "MIT OR Apache-2.0", "targets": [] });
+        let winit = serde_json::json!({ "id": "registry:winit", "name": "winit", "version": "0.30.13",
+            "license": "Apache-2.0", "targets": [] });
+        let with = |host_uses_activity: bool| {
+            let mut whole = graph(&[
+                package("android", "neue-android"),
+                package("app", "neue-app"),
+                package("host", "neue-host"),
+                activity.clone(),
+                winit.clone(),
+            ]);
+            whole["workspace_members"] = serde_json::json!(["core", "android", "app", "host"]);
+            let host = if host_uses_activity { vec!["core", "registry:android-activity"] } else { vec!["core"] };
+            whole["resolve"] = serde_json::json!({ "nodes": [
+                { "id": "core", "dependencies": ["serde"] },
+                { "id": "android", "dependencies": ["host", "registry:android-activity"] },
+                { "id": "app", "dependencies": ["host", "registry:winit"] },
+                { "id": "host", "dependencies": host },
+                { "id": "serde", "dependencies": [] },
+                { "id": "registry:winit", "dependencies": ["registry:android-activity"] },
+                { "id": "registry:android-activity", "dependencies": [] },
+            ] });
+            whole
+        };
+        judge(&with(false)).expect("the Android app uses it, and the desktop's window reaches it only through winit");
+        let why = judge(&with(true)).expect_err("the host may not");
+        assert!(why.contains("neue-host: reaches android-activity, Android's own packages"), "{why}");
     }
 
     /// `cargo metadata`'s answer for a graph, as far as the rules read it.

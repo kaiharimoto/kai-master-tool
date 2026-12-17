@@ -1,7 +1,8 @@
 //! What the window's builder is drawn from: a made-up scene the studio also draws (`--scene <folder>`, the folder
 //! `fixtures/ui/builder/` holds), or else the preview's own card pool and the deck it saved last, from its own folder
 //! (`docs/rust/R3.md`, "The card pool"), where its edits are saved as Kotlin's Auto save saves them. A scene is never
-//! written. A scene's faces are its own pictures; the preview's own pool's are fetched as they are drawn (`pictures`).
+//! written. A scene's faces are its own pictures; the preview's own pool's are asked for as they are drawn, by whatever
+//! the window hands the host ([`crate::Pictures`]).
 
 use std::fs;
 use std::path::Path;
@@ -76,17 +77,45 @@ fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
-/// The builder from `source`, and where its edits are saved (the preview's own library; a scene is never written), or
-/// why a scene could not be read. The preview's own folder that cannot be used leaves an empty builder that is not
-/// saved, and says why.
-pub fn load(source: &Source) -> Result<(BuilderState, Faces, Option<Store>), String> {
+/// The builder as it opens: its state, its cards' pictures, where its edits are saved (the preview's own library; a
+/// scene is never written), and what to say about how it opened, when there is something.
+pub struct Loaded {
+    /// The builder's state.
+    pub state: BuilderState,
+    /// The pictures it has from the start.
+    pub faces: Faces,
+    /// Where its edits are saved.
+    pub store: Option<Store>,
+    /// Why it starts empty, when the preview's own folder could not be used.
+    pub said: Option<String>,
+}
+
+/// The builder from `source`, or why a scene could not be read. The preview's own folder that cannot be used leaves an
+/// empty builder that is not saved, and says why.
+pub fn load(source: &Source) -> Result<Loaded, String> {
     match source {
-        Source::Scene(folder) => from_scene(Path::new(folder)).map(|(state, faces)| (state, faces, None)),
-        Source::Own => Ok(from_own().unwrap_or_else(|why| {
-            eprintln!("Neue (Rust preview): the builder starts empty: {why}");
+        Source::Scene(folder) => {
+            from_scene(Path::new(folder)).map(|(state, faces)| Loaded { state, faces, store: None, said: None })
+        }
+        Source::Own => Ok(own(DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}")))),
+    }
+}
+
+/// The builder from the preview's own folder `root`, opened by the window (Android hands its own internal folder, which
+/// `neue_profile` checks): its pool, its settings and the deck it saved last; or an empty builder that is not saved, and
+/// why, when the folder or its database cannot be used.
+pub fn own(root: Result<DataRoot, String>) -> Loaded {
+    match root.and_then(|root| from_root(&root)) {
+        Ok((state, faces, store)) => Loaded { state, faces, store, said: None },
+        Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
-            (state, Faces::new(), None)
-        })),
+            Loaded {
+                state,
+                faces: Faces::new(),
+                store: None,
+                said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")),
+            }
+        }
     }
 }
 
@@ -100,8 +129,12 @@ fn from_scene(folder: &Path) -> Result<(BuilderState, Faces), String> {
 
 /// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
 fn from_own() -> Result<(BuilderState, Faces, Option<Store>), String> {
-    let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?;
-    let connection = neue_store::open(&root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
+    from_root(&DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?)
+}
+
+/// The pool, settings and last deck kept in `root`.
+fn from_root(root: &DataRoot) -> Result<(BuilderState, Faces, Option<Store>), String> {
+    let connection = neue_store::open(root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;

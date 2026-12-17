@@ -1,0 +1,26 @@
+[package]
+name = "neue-host"
+description = "The builder hosted for any window: its state, its hands, its saving and its drawing, with no window of its own."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+neue-core = { workspace = true }
+neue-kit = { workspace = true }
+neue-pages = { workspace = true }
+neue-profile = { workspace = true }
+neue-store = { workspace = true }
+# The toolkit (docs/rust/R0.md): the page is painted on whatever canvas the window gives, raster or GPU.
+skia-safe = { workspace = true }
+
+[dev-dependencies]
+# The deck's save is tried in a scratch data folder of the preview's own, behind the same wall.
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

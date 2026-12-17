@@ -1,0 +1,60 @@
+[package]
+name = "neue-android"
+description = "Neue (Rust preview) on Android: the builder on GameActivity, drawn by Skia on OpenGL ES (docs/rust/R5.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+# The cdylib is what GameActivity loads (android.app.lib_name = "neue_android"); the rlib lets the host's tests and
+# examples reach what in it holds no platform.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+neue-core = { workspace = true }
+neue-host = { workspace = true }
+neue-kit = { workspace = true }
+neue-pages = { workspace = true }
+neue-profile = { workspace = true }
+neue-store = { workspace = true }
+skia-safe = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Skia's GL backend on Android only: its prebuilt archive's key is then `gl-jpegd-jpege-pdf-textlayout`, which exists
+# for aarch64-linux-android and x86_64-linux-android at 0.93.1 (the trial, docs/rust/R5.md).
+skia-safe = { workspace = true, features = ["gl"] }
+# GameActivity's glue, at the version the trial walked: its input connection (GameTextInput) carries the soft
+# keyboard's text, selection and composing region, which winit 0.30 drops, and it hands the app every motion event's
+# tool and buttons, Start and Stop, and the insets.
+android-activity = { version = "=0.6.1", features = ["game-activity"] }
+# GLES through EGL, the only API glutin offers on Android.
+glutin = { version = "=0.32.3", default-features = false, features = ["egl"] }
+raw-window-handle = "0.6"
+
+[dev-dependencies]
+neue-profile = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true }
+
+# The workspace's lints but one: unsafe code is denied here, not forbidden, because an Android app has doors only FFI
+# opens (`android_main` and the JNI functions GameActivity's Java side calls are named for the linker, and EGL's
+# surfaces are made through it). Each is allowed where it stands, in `platform.rs` alone, with its reason.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+format_push_string = "allow"

@@ -1,10 +1,10 @@
 //! Neue (Rust preview) (`docs/rust/R3.md`): the app's window, showing the builder page at the window's size and scale,
 //! from the preview's own pool and deck, or from a made-up scene with `--scene <folder>`. Everything that can be tested
-//! without a screen lives in the kit and the pages, so this file only opens the window, passes its pointer, wheel and
-//! keys to the builder's hands ([`neue_pages::desk`], the same dispatch the tests play scripts through), draws a frame
-//! when something changed, asks for the pictures of the cards it draws, and saves the deck as Kotlin's Auto save does.
+//! without a screen lives in the kit, the pages and the host ([`neue_host`], which Android's activity hosts too), so this
+//! file only opens the window, passes its pointer, wheel and keys to the builder's hands ([`neue_pages::desk`], the same
+//! dispatch the tests play scripts through), draws a frame when something changed, and fetches the pictures of the
+//! cards it draws.
 
-mod builder;
 mod keys;
 mod pictures;
 mod pointer;
@@ -12,17 +12,14 @@ mod pool;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
-use neue_core::model::card::CardId;
+use neue_host::Host;
+use neue_host::builder;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::builder::{BuilderState, Frame, page};
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Desk, Input, Outcome, View, Wheel, WheelSystem};
-use neue_pages::faces::Faces;
+use neue_pages::desk::{Button, Input, Outcome, Wheel, WheelSystem};
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -32,12 +29,6 @@ use winit::window::{Window, WindowId};
 
 /// The window's title: the preview's own name, never the Kotlin app's.
 const TITLE: &str = "Neue (Rust preview)";
-
-/// Auto save (kai, 1.0.18): a changed deck is saved this long after the last change.
-const AUTO_SAVE: Duration = Duration::from_millis(1_500);
-
-/// How often a held press is looked at, for a hold.
-const HOLD_TICK: Duration = Duration::from_millis(50);
 
 /// Whose scroll configuration Compose's desktop would use here, and the lines a notch AWT's wheel event says: X11's is
 /// 3 (`sun.awt.X11.XWindow`, read from the JDK's class), Windows' the system's setting, whose default is 3 (not read
@@ -64,14 +55,6 @@ struct Shown {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
 }
 
-/// The page as last laid out, for drawing and for finding what the pointer is over.
-struct Laid {
-    placed: Placed,
-    frame: Frame,
-    kit: Kit,
-    size: (u32, u32),
-}
-
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
@@ -79,87 +62,38 @@ struct App {
     pool: String,
     /// Where the builder's cards come from.
     source: builder::Source,
-    /// The builder's state and its cards' pictures.
-    state: BuilderState,
-    faces: Faces,
-    /// Where the deck is saved: the preview's own library; none for a scene.
-    store: Option<builder::Store>,
-    /// Where the cards' pictures come from: YGOPRODeck, for the preview's own pool; none for a scene.
-    pictures: Option<pictures::Pictures>,
-    /// The builder's hands.
-    desk: Desk,
-    /// The page as last laid out; none once something changed.
-    laid: Option<Laid>,
-    /// When a changed deck is next saved.
-    save_at: Option<Instant>,
+    /// The builder, hosted.
+    host: Host,
     /// The modifiers held now.
     modifiers: ModifiersState,
-    /// When the app started: the hands' clock.
-    started: Instant,
     /// Whether every input is said on the terminal.
     trace: bool,
 }
 
 impl App {
-    /// The page laid out at the window's size in pixels and its scale, unless it is laid out already.
-    fn lay_out(&mut self) -> Option<&Laid> {
-        let shown = self.shown.as_ref()?;
+    /// The host told the window's size and scale now, as the page is laid out against them.
+    fn measure(&mut self) -> bool {
+        let Some(shown) = &self.shown else { return false };
         let size = shown.window.inner_size();
-        if size.width == 0 || size.height == 0 {
-            return None;
-        }
-        if self.laid.as_ref().is_some_and(|laid| laid.size != (size.width, size.height)) {
-            self.laid = None;
-        }
-        if self.laid.is_none() {
-            let density = shown.window.scale_factor() as f32;
-            let kit = Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), density);
-            let (width, height) = (size.width as i32, size.height as i32);
-            let mut placed =
-                measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
-            // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
-            if self.ask_pictures() {
-                placed =
-                    measure(&page(&kit, &self.state, &self.faces, width, height), Constraints::fixed(width, height));
-                self.faces.settle();
-            }
-            let frame = Frame::of(&self.state, width, height, density);
-            self.laid = Some(Laid { placed, frame, kit, size: (size.width, size.height) });
-        }
-        self.laid.as_ref()
+        self.host.set_window(size.width, size.height, shown.window.scale_factor() as f32);
+        true
     }
 
-    /// The pictures of the cards just drawn that are not here, asked for in the order they were drawn, in place of
-    /// what was asked before; whether a card drawn has no address to ask, and so failed now.
-    fn ask_pictures(&mut self) -> bool {
-        let drawn = self.faces.settle();
-        let Some(pictures) = &self.pictures else { return false };
-        let mut wanted = Vec::new();
-        let mut failed = false;
-        for passcode in drawn {
-            if self.faces.has(passcode) || self.faces.failed(passcode) {
-                continue;
-            }
-            // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
-            let card = self.state.cards.by_id(CardId(passcode));
-            match card.and_then(|c| c.image_url_small.as_ref().or(c.image_url.as_ref())) {
-                Some(url) if neue_net::allowed(url) => wanted.push((passcode, url.clone())),
-                _ => {
-                    self.faces.fail(passcode);
-                    failed = true;
-                }
-            }
+    /// A frame asked for when something drawn changed.
+    fn ask_frame(&mut self) {
+        if self.host.take_redraw()
+            && let Some(shown) = &self.shown
+        {
+            shown.window.request_redraw();
         }
-        pictures.want(wanted);
-        failed
     }
 
     /// One frame: the page as laid out, drawn on the CPU, then handed over.
     fn draw(&mut self) {
-        if self.lay_out().is_none() {
+        if !self.measure() || self.host.lay_out().is_none() {
             return;
         }
-        let (Some(shown), Some(laid)) = (&mut self.shown, &mut self.laid) else { return };
+        let (Some(shown), Some(laid)) = (&mut self.shown, self.host.laid()) else { return };
         let (width, height) = laid.size;
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else { return };
         if shown.surface.resize(w, h).is_err() {
@@ -167,12 +101,7 @@ impl App {
         }
         let info = ImageInfo::new((width as i32, height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
         let Some(mut canvas) = surfaces::raster(&info, None, None) else { return };
-        neue_kit::grounds::page(canvas.canvas(), laid.kit.colors.paper);
-        laid.placed.paint(canvas.canvas());
-        // The cursor's caption over everything; the triangle is the system's own pointer.
-        if let Some(caption) = &self.desk.caption {
-            cursor::draw_caption(canvas.canvas(), &laid.kit, caption, (width as i32, height as i32));
-        }
+        self.host.paint(canvas.canvas());
         let Ok(mut buffer) = shown.surface.buffer_mut() else { return };
         if let Some(pixels) = canvas.peek_pixels()
             && let Some(bytes) = pixels.bytes()
@@ -185,59 +114,18 @@ impl App {
         let _ = buffer.present();
     }
 
-    /// One input to the builder's hands, against the page as it is drawn; then the page laid out again and drawn if it
-    /// changed, and the deck's save put off until the edits stop.
+    /// One input to the builder's hands, against the page as it is drawn; then a frame asked for if it changed.
     fn dispatch(&mut self, input: Input<'_>) -> Outcome {
-        let time = i64::try_from(self.started.elapsed().as_millis()).unwrap_or(i64::MAX);
-        if self.lay_out().is_none() {
+        if !self.measure() {
             return Outcome::default();
         }
-        let Some(laid) = &self.laid else { return Outcome::default() };
-        let outcome =
-            self.desk.dispatch(&mut self.state, &View { page: &laid.placed, frame: &laid.frame }, input, time);
+        let outcome = self.host.dispatch(input);
         // `NEUE_PREVIEW_TRACE=1`: every input but a move, and what it did, said on the terminal.
         if self.trace && !matches!(input, Input::Moved(..) | Input::Tick) {
             eprintln!("{TITLE}: {input:?} -> {outcome:?}");
         }
-        if outcome.redraw {
-            self.laid = None;
-            // The card under a pointer that did not move, once the page is laid out again.
-            if self.lay_out().is_some()
-                && let Some(laid) = &self.laid
-                && self.desk.settle(&mut self.state, &View { page: &laid.placed, frame: &laid.frame })
-            {
-                self.laid = None;
-            }
-            if let Some(shown) = &self.shown {
-                shown.window.request_redraw();
-            }
-        }
-        if outcome.edited && self.store.is_some() && self.state.prefs.auto_save {
-            self.save_at = Some(Instant::now() + AUTO_SAVE);
-        }
-        if outcome.save {
-            self.save();
-        }
+        self.ask_frame();
         outcome
-    }
-
-    /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that
-    /// was never saved, or starting afresh would put an empty one in the library.
-    fn save(&mut self) {
-        self.save_at = None;
-        let Some(store) = &self.store else { return };
-        if !self.state.dirty || (self.state.deck_id.is_none() && self.state.deck.total_cards() == 0) {
-            return;
-        }
-        match store.save(&mut self.state) {
-            Ok(()) => {
-                self.laid = None;
-                if let Some(shown) = &self.shown {
-                    shown.window.request_redraw();
-                }
-            }
-            Err(why) => eprintln!("{TITLE}: the deck was not saved: {why}"),
-        }
     }
 
     /// The triangle, at the window's scale, as the system's own pointer over the window (`CursorImages`): the page
@@ -254,7 +142,7 @@ impl App {
 
     /// The pointer's place now, for a button that went down or up.
     fn pointer(&self) -> Option<(f32, f32)> {
-        self.desk.pointer()
+        self.host.desk.pointer()
     }
 }
 
@@ -296,10 +184,8 @@ impl ApplicationHandler<AppEvent> for App {
                 if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
                     self.wear_triangle(event_loop);
                 }
-                self.laid = None;
-                if let Some(shown) = &self.shown {
-                    shown.window.request_redraw();
-                }
+                self.host.invalidate();
+                self.ask_frame();
             }
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
@@ -360,15 +246,10 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.desk.pressing() {
-            self.dispatch(Input::Tick);
-        }
-        if self.save_at.is_some_and(|at| Instant::now() >= at) {
-            self.save();
-        }
         // Asleep until something happens, but for a press held for a hold or a save that is owed.
-        let tick = self.desk.pressing().then(|| Instant::now() + HOLD_TICK);
-        match tick.into_iter().chain(self.save_at).min() {
+        let next = if self.measure() { self.host.tick() } else { None };
+        self.ask_frame();
+        match next {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
         }
@@ -380,13 +261,10 @@ impl ApplicationHandler<AppEvent> for App {
             AppEvent::Picture(picture) => {
                 // A picture landed, or failed: the page is laid out again with it, and drawn.
                 match picture {
-                    pictures::PictureEvent::Arrived(passcode, image) => self.faces.put(passcode, image),
-                    pictures::PictureEvent::Failed(passcode) => self.faces.fail(passcode),
+                    pictures::PictureEvent::Arrived(passcode, image) => self.host.picture(passcode, Some(image)),
+                    pictures::PictureEvent::Failed(passcode) => self.host.picture(passcode, None),
                 }
-                self.laid = None;
-                if let Some(shown) = &self.shown {
-                    shown.window.request_redraw();
-                }
+                self.ask_frame();
                 return;
             }
         };
@@ -396,15 +274,15 @@ impl ApplicationHandler<AppEvent> for App {
         // The pool brought up to date is the builder's, unless it shows a scene.
         if done
             && matches!(self.source, builder::Source::Own)
-            && let Err(why) = builder::reload_pool(&mut self.state)
+            && let Err(why) = builder::reload_pool(&mut self.host.state)
         {
             eprintln!("{TITLE}: the card pool: {why}");
         }
-        self.laid = None;
+        self.host.invalidate();
         if let Some(shown) = &self.shown {
             shown.window.set_title(&self.title());
-            shown.window.request_redraw();
         }
+        self.ask_frame();
     }
 }
 
@@ -439,13 +317,16 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let (state, faces, store) = match builder::load(&source) {
+    let loaded = match builder::load(&source) {
         Ok(loaded) => loaded,
         Err(why) => {
             eprintln!("{TITLE}: the builder could not be read: {why}");
             return std::process::ExitCode::FAILURE;
         }
     };
+    if let Some(said) = &loaded.said {
+        eprintln!("{said}");
+    }
     let Ok(event_loop) = EventLoop::<AppEvent>::with_user_event().build() else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
@@ -455,28 +336,24 @@ fn main() -> std::process::ExitCode {
     let own = matches!(source, builder::Source::Own);
     let pictures = own.then(|| {
         let proxy = proxy.clone();
-        pictures::Pictures::start(move |event| {
+        let pictures = pictures::Pictures::start(move |event| {
             // The window may have closed; then there is no one to tell.
             let _ = proxy.send_event(AppEvent::Picture(event));
-        })
+        });
+        Box::new(pictures) as Box<dyn neue_host::Pictures>
     });
     if own {
         start_pool(proxy);
     }
+    let say = Box::new(|words: &str| eprintln!("{TITLE}: {words}"));
+    let host = Host::new(fonts.clone(), loaded, pictures, say);
     let mut app = App {
         fonts,
         shown: None,
         pool: String::new(),
         source,
-        state,
-        faces,
-        store,
-        pictures,
-        desk: Desk::new(),
-        laid: None,
-        save_at: None,
+        host,
         modifiers: ModifiersState::empty(),
-        started: Instant::now(),
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
     };
     match event_loop.run_app(&mut app) {

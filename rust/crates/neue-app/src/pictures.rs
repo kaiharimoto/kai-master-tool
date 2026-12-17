@@ -18,6 +18,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_host::kept::kept_as;
 use neue_pages::faces;
 use neue_profile::DataRoot;
 use skia_safe::Image;
@@ -27,10 +28,6 @@ pub const WORKERS: usize = 4;
 
 /// The least time between two requests' starts, across every worker (`ArtLibrary.MIN_INTERVAL_MS`).
 pub const PACE: Duration = Duration::from_millis(90);
-
-/// Where the pictures are kept in the preview's folder: under the folder and file name of their address
-/// (`pictures/cards_small/<passcode>.jpg`).
-pub const FOLDER: &str = "pictures";
 
 /// What the pictures' threads tell the window.
 pub enum PictureEvent {
@@ -88,10 +85,17 @@ impl Pictures {
         }
         Pictures { shared }
     }
+}
+
+impl neue_host::Pictures for Pictures {
+    /// Only what the preview's one way out may ask: YGOPRODeck's pictures, over HTTPS.
+    fn may_ask(&self, url: &str) -> bool {
+        neue_net::allowed(url)
+    }
 
     /// The cards on screen without a picture, by passcode and address, in the order they are drawn: what waits to be
     /// fetched from now on, in place of what waited before. A card being fetched is not asked for twice.
-    pub fn want(&self, cards: Vec<(i32, String)>) {
+    fn want(&mut self, cards: Vec<(i32, String)>) {
         let mut queue = lock(&self.shared.queue);
         let busy = queue.busy.clone();
         queue.waiting = cards.into_iter().filter(|(passcode, _)| !busy.contains(passcode)).collect();
@@ -151,42 +155,4 @@ fn pace(shared: &Shared) {
         }
     }
     *last = Some(Instant::now());
-}
-
-/// Where the picture at `url` is kept in the preview's folder, and the folder it is in: [`FOLDER`], then its address's
-/// last folder and file (`pictures/cards_small/<passcode>.jpg`), each a plain name; none for an address that has no such
-/// names, which is fetched and not kept.
-fn kept_as(url: &str) -> Option<(String, String)> {
-    let path = url.split(['?', '#']).next()?;
-    let mut parts = path.rsplit('/');
-    let (file, folder) = (parts.next()?, parts.next()?);
-    let plain = |name: &str| {
-        !name.is_empty()
-            && !name.starts_with('.')
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-    };
-    if !plain(file) || !plain(folder) {
-        return None;
-    }
-    Some((format!("{FOLDER}/{folder}"), format!("{FOLDER}/{folder}/{file}")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::kept_as;
-
-    #[test]
-    fn a_picture_is_kept_under_its_address_s_last_folder_and_file() {
-        assert_eq!(
-            kept_as("https://images.ygoprodeck.com/images/cards_small/900000001.jpg"),
-            Some(("pictures/cards_small".into(), "pictures/cards_small/900000001.jpg".into()))
-        );
-        assert_eq!(
-            kept_as("https://images.ygoprodeck.com/images/cards/900000001.jpg?x=1"),
-            Some(("pictures/cards".into(), "pictures/cards/900000001.jpg".into()))
-        );
-        for odd in ["https://images.ygoprodeck.com/", "https://images.ygoprodeck.com/images/../x.jpg", "x", ""] {
-            assert_eq!(kept_as(odd), None, "{odd}");
-        }
-    }
 }
