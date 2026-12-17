@@ -46,7 +46,7 @@ impl Default for ValueWeights {
 }
 
 /// `TurnValue.Parts`: the seat's board, theirs, and the life points.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[allow(missing_docs)]
 pub struct Parts {
     pub mine: BoardTraits,

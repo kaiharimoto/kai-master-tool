@@ -1,7 +1,12 @@
-//! `core/duel/mapper/BoardRead.kt`'s `BoardTraits`: a seat's board counted, what a turn's end is valued by. The
-//! stress tests' `through` map and the network's value heads are R4.4's, so only the counts are here.
+//! `core/duel/mapper/BoardRead.kt`: an end board read two ways, what it is ([`BoardCards`], keyed by [`key`]) and what
+//! it measures ([`BoardTraits`]). Nothing here is an opinion: every trait is counted off the table and the scripts.
 //!
-//! Parity lane: `search-value`.
+//! `through` is a Kotlin `Map`, only ever looked up or read in key order, so it is a sorted map here: its insertion
+//! order could be seen only in the library's file, which is not ported.
+//!
+//! Parity lanes: `search-value`, `mapper-run`.
+
+use std::collections::BTreeMap;
 
 use crate::duel::action::Place;
 use crate::duel::effects::card_script::{Effect, Event, FxTag, Kind, Op, Opt, Pick, Where};
@@ -12,8 +17,137 @@ use crate::duel::effects::fx_walk;
 use crate::duel::effects::goldfish::end_board;
 use crate::duel::state::ZoneKind;
 
+/// `BoardCards`: what an end board holds, by card identity (canonical passcodes, sorted).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BoardCards {
+    /// `monsters`: face-up monsters, the Extra Monster Zone the seat holds counted in.
+    pub monsters: Vec<i32>,
+    /// `setMonsters`: face-down monsters.
+    pub set_monsters: Vec<i32>,
+    /// `spells`: face-up Spells and Traps, and the Field Spell.
+    pub spells: Vec<i32>,
+    /// `set`: Set Spells and Traps.
+    pub set: Vec<i32>,
+    /// `hand`.
+    pub hand: Vec<i32>,
+    /// `gy`.
+    pub gy: Vec<i32>,
+    /// `banished`.
+    pub banished: Vec<i32>,
+    /// `under`: materials attached, by host, "host:material+material".
+    pub under: Vec<String>,
+    /// `lp`: life points left.
+    pub lp: i32,
+    /// `tokens`: the tokens on the field by name.
+    pub tokens: Vec<String>,
+}
+
+impl BoardCards {
+    /// `BoardCards.of(t, seat, fodder)`: seat `seat`'s board on `t`, `fodder` left out of the hand, the GY and the
+    /// banished cards.
+    ///
+    /// # Panics
+    ///
+    /// A seat the table does not have, where Kotlin throws.
+    #[must_use]
+    pub fn of(t: &FxTable, seat: i32, fodder: &[i32]) -> Self {
+        let s = &t.state;
+        let side = s.seat(seat).expect("a seat of the table");
+        let code = |uid: i32| t.code(uid).unwrap_or(0);
+        let mut mons: Vec<i32> = side.monsters.iter().flatten().copied().collect();
+        mons.extend(s.emz.iter().flatten().copied().filter(|u| s.card(*u).is_some_and(|c| c.controller == seat)));
+        let sorted = |mut v: Vec<i32>| {
+            v.sort_unstable();
+            v
+        };
+        let up: Vec<i32> = mons.iter().copied().filter(|u| s.card(*u).is_some_and(|c| c.face_up())).collect();
+        let down: Vec<i32> = mons.iter().copied().filter(|u| s.card(*u).is_some_and(|c| !c.face_up())).collect();
+        let mut st: Vec<i32> = side.spells.iter().flatten().copied().collect();
+        st.extend(side.field);
+        let mut under: Vec<String> = mons
+            .iter()
+            .filter_map(|h| {
+                let m = s.card(*h).map(|c| c.under.clone()).unwrap_or_default();
+                if m.is_empty() {
+                    return None;
+                }
+                let mats: Vec<String> =
+                    sorted(m.iter().map(|u| code(*u)).collect()).iter().map(i32::to_string).collect();
+                Some(format!("{}:{}", code(*h), mats.join("+")))
+            })
+            .collect();
+        under.sort_by(|a, b| crate::kotlin::compare(a, b));
+        let mut tokens: Vec<String> = mons
+            .iter()
+            .filter_map(|u| {
+                s.card(*u).filter(|c| c.token).map(|c| c.name.clone().unwrap_or_else(|| "Token".to_string()))
+            })
+            .collect();
+        tokens.sort_by(|a, b| crate::kotlin::compare(a, b));
+        let kept = |pile: &[i32]| sorted(pile.iter().copied().filter(|u| !fodder.contains(u)).map(code).collect());
+        Self {
+            monsters: sorted(up.iter().map(|u| code(*u)).collect()),
+            set_monsters: sorted(down.iter().map(|u| code(*u)).collect()),
+            spells: sorted(st.iter().copied().filter(|u| s.card(*u).is_some_and(|c| c.face_up())).map(code).collect()),
+            set: sorted(st.iter().copied().filter(|u| s.card(*u).is_some_and(|c| !c.face_up())).map(code).collect()),
+            hand: kept(&side.hand),
+            gy: kept(&side.gy),
+            banished: kept(&side.banished),
+            under,
+            lp: side.lp,
+            tokens,
+        }
+    }
+}
+
+/// `BoardKey.VERSION`: the version of [`text`] and of the counting it reads.
+pub const VERSION: i32 = 1;
+
+/// `BoardKey.text(c, t)`: a board's cards and counted interruptions as one canonical text.
+#[must_use]
+pub fn text(c: &BoardCards, t: &BoardTraits) -> String {
+    let join = |v: &[i32]| v.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+    format!(
+        "M{}|D{}|S{}|Z{}|H{}|G{}|B{}|U{}|L{}|K{}|T{},{},{},{}",
+        join(&c.monsters),
+        join(&c.set_monsters),
+        join(&c.spells),
+        join(&c.set),
+        join(&c.hand),
+        join(&c.gy),
+        join(&c.banished),
+        c.under.join(","),
+        c.lp,
+        c.tokens.join(","),
+        t.interruptions,
+        t.negates,
+        t.removal,
+        t.hand_interruptions,
+    )
+}
+
+/// `BoardKey.of(c, t)`: FNV-1a over [`text`]'s UTF-16 units, 64 bits, in hex.
+#[must_use]
+pub fn key(c: &BoardCards, t: &BoardTraits) -> String {
+    let mut h: i64 = -0x340d_631b_7bdd_dcdb;
+    for unit in text(c, t).encode_utf16() {
+        h = (h ^ i64::from(unit)).wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("{:016x}", h.cast_unsigned())
+}
+
+/// `BoardTraits.HEADS`: the value heads every board has, in the network's order.
+pub const HEADS: [&str; 9] =
+    ["interruptions", "negates", "removal", "bodies", "set", "hand", "gy", "banished", "handInterruptions"];
+
+/// `BoardTraits.MORE_IS_BETTER`: the traits where more is plainly better.
+pub const MORE_IS_BETTER: [&str; 4] = ["interruptions", "negates", "removal", "handInterruptions"];
+
+/// `BoardTraits.THROUGH`: a stress key's head is this and the key.
+pub const THROUGH: &str = "through:";
+
 /// `BoardTraits`: a seat's board counted.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct BoardTraits {
     /// `interruptions`: answers the board holds on the other player's turn, one per once-per-turn group.
     pub interruptions: i32,
@@ -33,6 +167,43 @@ pub struct BoardTraits {
     pub banished: i32,
     /// `handInterruptions`: effects in the hand that could answer on the other player's turn.
     pub hand_interruptions: i32,
+    /// `through`: what the board's best line plays through, by an interruption set's key; absent is not tested.
+    pub through: BTreeMap<String, i32>,
+}
+
+impl BoardTraits {
+    /// `get(head)`: the trait named `head` ([`HEADS`], or [`THROUGH`] and a key), none when it was not measured.
+    #[must_use]
+    pub fn get(&self, head: &str) -> Option<f64> {
+        Some(f64::from(match head {
+            "interruptions" => self.interruptions,
+            "negates" => self.negates,
+            "removal" => self.removal,
+            "bodies" => self.bodies,
+            "set" => self.set,
+            "hand" => self.hand,
+            "gy" => self.gy,
+            "banished" => self.banished,
+            "handInterruptions" => self.hand_interruptions,
+            _ => return head.strip_prefix(THROUGH).and_then(|k| self.through.get(k)).map(|n| f64::from(*n)),
+        }))
+    }
+
+    /// `heads()`: every head this board has a value for, [`HEADS`] then its stress keys sorted.
+    #[must_use]
+    pub fn heads(&self) -> Vec<String> {
+        let mut out: Vec<String> = HEADS.iter().map(ToString::to_string).collect();
+        let mut keys: Vec<&String> = self.through.keys().collect();
+        keys.sort_by(|a, b| crate::kotlin::compare(a, b));
+        out.extend(keys.into_iter().map(|k| format!("{THROUGH}{k}")));
+        out
+    }
+
+    /// `copy(through = emptyMap())`.
+    #[must_use]
+    pub fn untested(&self) -> Self {
+        Self { through: BTreeMap::new(), ..self.clone() }
+    }
 }
 
 fn count(n: usize) -> i32 {
@@ -81,6 +252,7 @@ pub fn of(t: &FxTable, seat: i32, fodder: &[i32]) -> BoardTraits {
         gy: count(side.gy.iter().filter(|u| !fodder.contains(u)).count()),
         banished: count(side.banished.iter().filter(|u| !fodder.contains(u)).count()),
         hand_interruptions: hand_traps(t, seat),
+        through: BTreeMap::new(),
     }
 }
 

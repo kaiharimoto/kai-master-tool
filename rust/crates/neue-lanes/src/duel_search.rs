@@ -426,6 +426,7 @@ fn search_value_whole(input: &Value) -> Value {
                 gy: m[6],
                 banished: m[7],
                 hand_interruptions: m[8],
+                ..BoardTraits::default()
             },
             their_bodies: th[0],
             their_interruptions: th[1],

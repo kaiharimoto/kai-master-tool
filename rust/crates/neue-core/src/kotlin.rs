@@ -15,6 +15,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+pub mod java_hash_map;
 pub mod random;
 mod tables;
 

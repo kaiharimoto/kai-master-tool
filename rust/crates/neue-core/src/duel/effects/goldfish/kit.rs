@@ -13,8 +13,9 @@ use std::rc::Rc;
 use crate::duel::state::CardInst;
 use crate::duel::verbs::{DuelCardInfo, DuelCatalog};
 use crate::model::card::Card;
+use crate::sync::sha256;
 
-use super::super::card_script::CardScript;
+use super::super::card_script::{CardScript, FxVocab};
 use super::super::fx_codec::FxCodec;
 use super::super::fx_facts::FxFacts;
 use super::super::fx_state::FxTable;
@@ -31,6 +32,9 @@ impl DuelCatalog for PoolCatalog {
         self.by_id.get(&code).map(DuelCardInfo::of)
     }
 }
+
+/// `GoldfishKit.BLANK`: a card that is nothing, no facts, no script, picked by no effect, outside every passcode range.
+pub const BLANK: i32 = 999_999_999;
 
 /// `GoldfishKit`: the book, the facts, the catalogue, and each trusted script's hash.
 #[derive(Debug, Clone)]
@@ -99,6 +103,29 @@ impl GoldfishKit {
             return false;
         }
         self.inert(c.code)
+    }
+
+    /// `name(code)`: a card's name, the pool's, then its facts'; `#code` for a card neither knows.
+    #[must_use]
+    pub fn name(&self, code: i32) -> String {
+        if code == BLANK {
+            return "a blank card".to_string();
+        }
+        if let Some(c) = self.catalog.by_id.get(&code) {
+            return c.name.clone();
+        }
+        self.facts.get(code).map_or_else(|| format!("#{code}"), |f| f.name.clone())
+    }
+
+    /// `trust.library(cards)`: the trusted scripts' print over `cards`, what moving makes a run or a library stale.
+    #[must_use]
+    pub fn library(&self, cards: &[i32]) -> String {
+        let mut codes: Vec<i32> = cards.iter().map(|c| self.canonical(*c)).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        let parts: Vec<String> = codes.iter().filter_map(|c| self.hash(*c).map(|h| format!("{c}:{h}"))).collect();
+        let hex = sha256::hex_text(&format!("engine {}|{}", FxVocab::ENGINE, parts.join(",")));
+        hex.chars().take(12).collect()
     }
 
     /// `trust.hash(code)`: the trusted script's hash (`FxCodec.hash`), none without one.

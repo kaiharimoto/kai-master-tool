@@ -20,6 +20,7 @@
 // two read side by side.
 #![allow(clippy::needless_range_loop, clippy::many_single_char_names)]
 
+pub mod bench;
 pub mod math;
 pub mod model;
 

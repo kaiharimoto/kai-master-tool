@@ -26,6 +26,7 @@ mod duel_search;
 mod effects;
 mod input;
 mod layout;
+mod mapper;
 pub mod mutants;
 mod pool;
 mod runners;
@@ -83,6 +84,10 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "fx-moves", at_least: 20, answer: effects::fx_moves },
     LaneRunner { name: "fx-rules", at_least: 21, answer: effects::fx_rules },
     LaneRunner { name: "fx-state", at_least: 12, answer: effects::fx_state },
+    LaneRunner { name: "mapper-compare", at_least: 69, answer: mapper::mapper_compare },
+    LaneRunner { name: "mapper-library", at_least: 42, answer: mapper::mapper_library },
+    LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
+    LaneRunner { name: "mapper-stress", at_least: 32, answer: mapper::mapper_stress },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },

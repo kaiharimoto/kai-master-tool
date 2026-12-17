@@ -1,9 +1,28 @@
-//! `core/duel/mapper`: only what the turn's search reads of the Mapper (R4.3). The moves its searches try from a table
-//! ([`map_moves`]), the order they are tried in ([`map_search`]'s `MovePrior`), and a board's traits
-//! ([`board_read`]). The Mapper's runs, its library and the stress search are R4.4.
+//! `core/duel/mapper`: Gameplay Mapper (R4.3, R4.4). The moves its searches try ([`map_moves`]) and the order they are
+//! tried in ([`map_search`]'s `MovePrior`); a board read two ways ([`board_read`]); a hand chosen to map
+//! ([`map_deal`]), every end board it reaches ([`map_search`]) and the lines kept ([`map_line`]); many maps
+//! ([`map_work`]) and many dealt hands ([`mapper`]); the board library ([`board_library`]) and what is chosen from it
+//! ([`board_query`]); the library as a grid of elites ([`elite_archive`]); the starter table ([`starter_table`]) and the
+//! exact odds of opening a starter ([`starter_odds`]); the stress tests ([`stress`]) and the words borrowed for them
+//! ([`mapper_words`]); and comparing two versions of a deck ([`compare`]). The trainer ([`train`]) holds only the
+//! interval the run's shares borrow.
 //!
-//! Parity lanes: `search-moves`, `search-value`.
+//! Parity lanes: `search-moves`, `search-value`, `mapper-run`, `mapper-library`, `mapper-stress`, `mapper-compare`.
 
+pub mod board_library;
+pub mod board_query;
 pub mod board_read;
+pub mod compare;
+pub mod elite_archive;
+pub mod map_deal;
+pub mod map_line;
 pub mod map_moves;
 pub mod map_search;
+pub mod map_work;
+#[allow(clippy::module_inception)]
+pub mod mapper;
+pub mod mapper_words;
+pub mod starter_odds;
+pub mod starter_table;
+pub mod stress;
+pub mod train;

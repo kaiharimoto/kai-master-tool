@@ -196,7 +196,7 @@ pub fn tuning_next(all: &[SearchVersion], at: i64) -> Option<SearchVersion> {
 }
 
 /// Kotlin's `Double.roundToInt()`: Java's `Math.round`, `floor(x + 1/2)` taken exactly, held to an `Int`.
-fn round_to_int(x: f64) -> i32 {
+pub(crate) fn round_to_int(x: f64) -> i32 {
     if x > f64::from(i32::MAX) {
         return i32::MAX;
     }
