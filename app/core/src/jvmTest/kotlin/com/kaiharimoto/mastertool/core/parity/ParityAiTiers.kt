@@ -105,18 +105,28 @@ internal object ParityAiTiers {
             },
         )
 
-        // Every tool of the catalogue, by its name and whether it deletes, and two that are in no list.
+        // Every tool of the catalogue, by its name and whether it deletes, and two that are in no list; what each is
+        // allowed as offered under four settings and connections.
+        val judges = listOf(
+            prefsGrid[0].second to connGrid[0].second, prefsGrid[1].second to connGrid[4].second,
+            prefsGrid[5].second to connGrid[0].second, prefsGrid[2].second to connGrid[3].second,
+        )
         val catalogue = AiTools.all + spec("made_up_tool") + spec("made_up_eraser", destructive = true)
         for (s in catalogue) {
             cases += ParityCase(
                 "tool ${s.name}${if (s.destructive) " (destructive)" else ""}",
-                buildJsonObject { put("op", "tool"); put("spec", specJson(s)) },
+                buildJsonObject {
+                    put("op", "tool")
+                    put("spec", specJson(s))
+                    put("judges", JsonArray(judges.map { (p, c) -> buildJsonObject { put("prefs", prefsText(p)); put("connection", connText(c)) } }))
+                },
                 buildJsonObject {
                     put("of", ToolTiers.of(s).name)
                     put("tiers", tierWords(ToolTiers.tiersOf(s)))
                     put("readsOnly", ToolTiers.readsOnly(s, null))
                     put("runsPython", ToolTiers.runsPython(s, null))
                     put("deletes", ToolTiers.deletes(s, null))
+                    put("policyFor", strs(judges.map { (p, c) -> ToolTiers.policyFor(s, null, p, c) }))
                 },
             )
         }

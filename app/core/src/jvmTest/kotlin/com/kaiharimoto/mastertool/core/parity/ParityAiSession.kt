@@ -456,7 +456,8 @@ internal object ParityAiSession {
                 put("transcriptShort", Compaction.transcript(history, 900))
             },
         )
-        for (keep in listOf(0, 2, 6, 13, 20)) for (max in listOf(0, 4, 30, 200, 600, 1300)) {
+        // Keeping 12 or 7 starts what is kept at a turn of long results.
+        for (keep in listOf(0, 2, 6, 7, 12, 13, 20)) for (max in listOf(0, 4, 30, 200, 600, 1300)) {
             cases += ParityCase(
                 "prune keeping $keep at $max",
                 buildJsonObject { put("op", "prune"); put("turns", historyText); put("keep", keep); put("max", max) },
@@ -474,7 +475,9 @@ internal object ParityAiSession {
                 buildJsonObject { put("at", Compaction.cutAt(history, keepTokens, from)?.let(::JsonPrimitive) ?: JsonNull) },
             )
         }
-        for (max in listOf(0, 50, 400, 1000, 60000)) {
+        // A piece's size is its lines' lengths and a break each: the first two, three and five turns' exactly, and one short.
+        val exactly = listOf(2, 3, 5).map { k -> Compaction.transcript(history.take(k), Int.MAX_VALUE).length + 1 }
+        for (max in listOf(0, 50, 400, 1000, 60000) + exactly + exactly.map { it - 1 }) {
             cases += ParityCase(
                 "chunks of $max",
                 buildJsonObject { put("op", "chunks"); put("turns", historyText); put("max", max) },

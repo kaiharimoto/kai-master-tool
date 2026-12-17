@@ -55,12 +55,12 @@ pub struct LaneRunner {
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-calc", at_least: 219, answer: ai::ai_calc },
-    LaneRunner { name: "ai-compaction", at_least: 111, answer: ai::ai_compaction },
+    LaneRunner { name: "ai-compaction", at_least: 129, answer: ai::ai_compaction },
     LaneRunner { name: "ai-loop", at_least: 72, answer: ai::ai_loop },
     LaneRunner { name: "ai-session", at_least: 553, answer: ai::ai_session },
     LaneRunner { name: "ai-tiers", at_least: 442, answer: ai::ai_tiers },
     LaneRunner { name: "ai-trace", at_least: 240, answer: ai::ai_trace },
-    LaneRunner { name: "ai-windows", at_least: 46, answer: ai::ai_windows },
+    LaneRunner { name: "ai-windows", at_least: 47, answer: ai::ai_windows },
     LaneRunner { name: "ai-wire", at_least: 151, answer: ai::ai_wire },
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
     LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },

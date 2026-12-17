@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.AgentEvent
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Compaction
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Queued
@@ -342,9 +343,13 @@ internal object ParityAiLoop {
             "over the budget twice",
             script(listOf(toolRound, round(end())), answers("c1" to answer("w".repeat(3000)), "c2" to answer("v".repeat(3000))), history = longHistory, budget = 400, pruneKeep = 0, pruneTo = 100),
         )
-        // A history whose estimate lies between the share of the window that prunes and the window itself.
-        val estimate = com.kaiharimoto.mastertool.core.ai.Compaction.estimate("Made-up instructions.", longHistory, listOf(tool))
-        case("between the prune share and the window", script(listOf(round(end())), history = longHistory, budget = (estimate / 0.9).toInt()))
+        // A history whose estimate lies between the share of the window that prunes and the window itself, with a result
+        // the pruning shortens.
+        val estimate = Compaction.estimate("Made-up instructions.", longHistory, listOf(tool))
+        case(
+            "between the prune share and the window",
+            script(listOf(round(end())), history = longHistory, budget = (estimate / 0.9).toInt(), pruneKeep = 0, pruneTo = 50),
+        )
         // The queue.
         case("queued while the tools ran", script(listOf(toolRound, round(end())), inbox = listOf(listOf("Made-up queued.", "And more."))))
         case("queued on the second round", script(listOf(toolRound, toolRound, round(end())), inbox = listOf(emptyList(), listOf("Later words."))))

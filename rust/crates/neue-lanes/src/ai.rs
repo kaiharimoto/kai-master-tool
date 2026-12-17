@@ -180,12 +180,22 @@ pub fn ai_tiers(input: &Value) -> Value {
         }),
         "tool" => {
             let spec = spec_of(field(input, "spec"));
+            let judged: Vec<String> = field(input, "judges")
+                .as_array()
+                .expect("judges")
+                .iter()
+                .map(|j| {
+                    let (p, c) = (prefs(field(j, "prefs")), connection(field(j, "connection")));
+                    tool_tiers::policy_for(&spec, None, &p, c.as_ref())
+                })
+                .collect();
             json!({
                 "of": tool_tiers::of(&spec).name(),
                 "tiers": tiers_json(&tool_tiers::tiers_of(&spec, None)),
                 "readsOnly": tool_tiers::reads_only(&spec, None),
                 "runsPython": tool_tiers::runs_python(&spec, None),
                 "deletes": tool_tiers::deletes(&spec, None),
+                "policyFor": judged,
             })
         }
         "grid" => {
@@ -1191,6 +1201,15 @@ pub fn ai_windows(input: &Value) -> Value {
                 .map(|m| context_windows::of(provider, m.as_str().expect("a model"), local))
                 .collect();
             json!({ "windows": windows })
+        }
+        "words" => {
+            let words: Vec<String> = field(input, "sizes")
+                .as_array()
+                .expect("sizes")
+                .iter()
+                .map(|n| context_windows::words(n.as_i64().expect("a size")))
+                .collect();
+            json!({ "words": words })
         }
         "breakdown" => {
             let s: AiSession = kotlinx::decode(text(input, "session"), &SESSION_JSON).expect("the conversation reads");

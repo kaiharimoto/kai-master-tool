@@ -869,12 +869,14 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if i > from || t.role != Role::User ||",
         what: "one turn too many pruned",
     },
+    // Judging the turn alone by its queued words is no mistake: a turn let in wrongly is rebuilt equal, since only a
+    // result whose own words are long is cut. Folding the queued words into the result it cuts is one.
     Mutant {
         lane: "ai-compaction",
         file: COMPACTION,
-        from: "|| !t.tool_results().iter().any(|r| kotlin::length(&r.content) > max)",
-        to: "|| !t.tool_results().iter().any(|r| kotlin::length(&r.sent()) > max)",
-        what: "a result judged long by its queued words",
+        from: "Part::ToolResult(r) if kotlin::length(&r.content) > max => {\n                            let mut shorter = r.clone();\n                            shorter.content = cut(&r.content, max);",
+        to: "Part::ToolResult(r) if kotlin::length(&r.sent()) > max => {\n                            let mut shorter = r.clone();\n                            shorter.content = cut(&r.sent(), max);",
+        what: "a result cut with its queued words folded in",
     },
     Mutant {
         lane: "ai-compaction",
@@ -893,8 +895,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-compaction",
         file: COMPACTION,
-        from: ".unwrap_or(last))",
-        to: ".unwrap_or(starts[0]))",
+        from: "let last = *starts.last()?;",
+        to: "let last = *starts.first()?;",
         what: "nothing fitting cut at the first message, not the last",
     },
     Mutant {

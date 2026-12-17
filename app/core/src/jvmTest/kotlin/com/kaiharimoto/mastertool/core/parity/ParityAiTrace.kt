@@ -306,6 +306,13 @@ internal object ParityAiTrace {
                 buildJsonObject { put("windows", JsonArray(models.map { JsonPrimitive(ContextWindows.of(provider, it, local)) })) },
             )
         }
+        // A window's size in words, as the panel's head says it.
+        val sizes = listOf(-1L, 0, 999, 1000, 1049, 1050, 1234, 9_999, 10_000, 99_949, 999_499, 999_500, 999_999, 1_000_000, 1_049_999, 1_050_000, 1_234_567, 12_000_000, 999_999_999_999)
+        cases += ParityCase(
+            "window sizes in words",
+            buildJsonObject { put("op", "words"); put("sizes", JsonArray(sizes.map(::JsonPrimitive))) },
+            buildJsonObject { put("words", JsonArray(sizes.map { JsonPrimitive(ContextWindows.words(it)) })) },
+        )
         // What fills the window.
         val system = "Made-up voice.\n## The rules of the game\nRules.\n## Memory\nNotes \u2026\n## Skills\nSkills.\n## This conversation\nMore."
         val memo = MemoryBudget.tagged("decks/d1.md", "  Made-up memory.\n ")
