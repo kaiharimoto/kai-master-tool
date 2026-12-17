@@ -78,6 +78,10 @@ From the crates' own source at the pinned versions (and the rust-skia README and
 - **NativeActivity and GameActivity** differ in android-activity, not winit: NativeActivity has no input method state
   (`text_input_state` is empty, `set_text_input_state` and `set_ime_editor_info` do nothing), only key events from
   keyboards that send them, "typically only basic ascii"; GameActivity has GameTextInput, with composition.
+- **GameActivity 4.4.0's own Java** (read from the AAR's bytecode): GameTextInput's `InputConnection` is the surface
+  view's key listener, and while the soft keyboard is active it turns key events into its own text and consumes them.
+  So typing on a hardware keyboard, or `adb shell input text`, reaches the app then only as input method state, which
+  winit drops. The glue's default key filter passes Back, so Back is the app's and does not finish the activity.
 - **AccessKit** has an Android adapter, `accesskit_android` 0.10.0 (6 December 2026). `accesskit_winit` 0.34.3 uses it
   behind its `accesskit_android` feature by reading GameActivity's `mSurfaceView`, so with winit it needs GameActivity.
 

@@ -187,6 +187,7 @@ shot 7-relaunched
 after_pid=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
 note "- process before ${before:-none}, after ${after_pid:-none}"
 after "$m" TrialStart | grep -q 'android_main' && note "- android_main ran again" || note "- android_main did not run again"
+after "$m" TrialKey | grep -E 'BrowserBack' | head -2 | sed 's/^/- the app was handed Back: /' | cut -c1-200 | tee -a "$summary"
 after "$m" TrialLife | grep -E 'event loop refused|resumed|suspended' | sed 's/^/- /' | cut -c1-200 | tee -a "$summary"
 if after "$m" TrialFrame | grep -q 'drawn'; then note "- a frame was drawn after the relaunch"; else note "- no frame was drawn after the relaunch"; fi
 adb logcat -d > "$out/logcat-after-relaunch.txt" 2>&1
