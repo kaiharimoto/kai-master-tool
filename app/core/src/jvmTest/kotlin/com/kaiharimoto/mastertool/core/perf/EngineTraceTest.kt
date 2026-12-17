@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxTable
 import com.kaiharimoto.mastertool.core.duel.effects.FxWalker
 import com.kaiharimoto.mastertool.core.parity.ParityEffects
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.lang.management.ManagementFactory
 import kotlin.random.Random
@@ -30,7 +31,12 @@ import kotlin.test.assertEquals
  * first move), the seat, the move as `ParityEffects.moveEl` writes it, where it stood among the seat's moves (`pick` of
  * `count`), and the walk's answers to each decision the move asked, in order.
  *
- * Measuring only: it runs when `NEUE_PERF_TRACE` names the folder to write to (`trace.jsonl`, `kotlin.txt`).
+ * After the full table's walks, which are as they were when the trace was first written, the same walks go over every other
+ * reference table the `fx-moves` lane lays ([ParityEffects.walkTables]), [TABLE_SEEDS] each. Such a walk's first move also
+ * carries its table's spec (`table`), as the lane's input holds it, since its seed no longer names its table.
+ *
+ * Measuring only: it runs when `NEUE_PERF_TRACE` names the folder to write to (`trace.jsonl`, `kotlin.txt`). The timings are of
+ * the full table's walks alone, so they stay comparable with those taken before the other tables were walked.
  */
 class EngineTraceTest {
     /** One engine move: the table before it (the walk's first only, else null: it is the last move's result) and its actions. */
@@ -45,13 +51,16 @@ class EngineTraceTest {
         val pick: Int,
         val count: Int,
         val answers: List<List<Int>>,
+        /** The walk's table's spec, on its first move, when it is not [FxRef.full]'s. */
+        val table: JsonObject?,
     )
 
-    private fun walks(seeds: LongRange, steps: Int): List<Step> {
+    /** Walks of at most [steps] moves from each of [seeds], on [table] when given, else on [FxRef.full] of the seed. */
+    private fun walks(seeds: LongRange, steps: Int, table: ParityEffects.Laid? = null): List<Step> {
         val out = ArrayList<Step>()
         for (seed in seeds) {
             val r = Random(seed)
-            var t: FxTable = FxWalker.start(seed).second
+            var t: FxTable = table?.make()?.second ?: FxWalker.start(seed).second
             val walker = FxWalker.chooser(r, cancelOneIn = 0)
             // The walker's answers, noted as it gives them.
             val answers = ArrayList<List<Int>>()
@@ -68,6 +77,7 @@ class EngineTraceTest {
                     out += Step(
                         if (first) t.state else null, p.actions, hash(canon(p.state)), structural(p.state),
                         if (first) seed else null, seat, ParityEffects.moveEl(moves[pick]).toString(), pick, moves.size, answers.toList(),
+                        if (first) table?.spec else null,
                     )
                     first = false
                     t = FxTable(p.state, p.fx, t.book, t.facts, t.seed)
@@ -81,10 +91,13 @@ class EngineTraceTest {
     fun physicsTrace() {
         val dir = System.getenv("NEUE_PERF_TRACE")?.let(::File) ?: return
         dir.mkdirs()
-        val steps = walks(1L..400L, 60)
+        val full = walks(1L..400L, 60)
+        val walked = ParityEffects.walkTables.map { it to walks(TABLE_SEEDS, 60, it) }
+        val steps = full + walked.flatMap { it.second }
         val json = DuelCodec.json
         // The trace, one move a line: {"start": table or null, "actions": [...], "canon": hash, "structural": hash}, then how
-        // the engine came to the move: {"seed": the walk's (its first move only), "seat", "move", "pick", "count", "answers"}.
+        // the engine came to the move: {"seed": the walk's (its first move only), "seat", "move", "pick", "count", "answers"},
+        // and on a walk's first move off the full table, {"table": its spec}.
         dir.resolve("trace.jsonl").bufferedWriter().use { w ->
             steps.forEach { s ->
                 w.write("{\"start\":")
@@ -93,6 +106,7 @@ class EngineTraceTest {
                 w.write(json.encodeToString(ListSerializer(DuelAction.serializer()), s.actions))
                 w.write(",\"canon\":\"${java.lang.Long.toUnsignedString(s.canon)}\",\"structural\":\"${java.lang.Long.toUnsignedString(s.structural)}\"")
                 if (s.seed != null) w.write(",\"seed\":${s.seed}")
+                if (s.table != null) w.write(",\"table\":${s.table}")
                 w.write(",\"seat\":${s.seat},\"move\":${s.move},\"pick\":${s.pick},\"count\":${s.count},\"answers\":")
                 w.write(s.answers.joinToString(",", "[", "]") { a -> a.joinToString(",", "[", "]") })
                 w.write("}\n")
@@ -110,14 +124,16 @@ class EngineTraceTest {
             tables += at
             state = at
         }
-        // Timed: the same replay again and again (warm), then the keys of every table.
+        // Timed on the full table's walks alone: the same replay again and again (warm), then the keys of every table.
         val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val id = Thread.currentThread().id
         val actions = steps.sumOf { it.actions.size }
+        val fullActions = full.sumOf { it.actions.size }
+        val fullTables = tables.subList(0, full.size)
         fun replay(): Long {
             var sum = 0L
             var st: DuelState? = null
-            for (s in steps) {
+            for (s in full) {
                 var at = s.start ?: st!!
                 for (a in s.actions) at = (DuelRules.apply(at, a, null) as Outcome.Ok).state
                 sum += at.turn
@@ -125,8 +141,8 @@ class EngineTraceTest {
             }
             return sum
         }
-        fun keys(): Long { var sum = 0L; for (t in tables) sum += hash(canon(t)); return sum }
-        fun structuralKeys(): Long { var sum = 0L; for (t in tables) sum += structural(t); return sum }
+        fun keys(): Long { var sum = 0L; for (t in fullTables) sum += hash(canon(t)); return sum }
+        fun structuralKeys(): Long { var sum = 0L; for (t in fullTables) sum += structural(t); return sum }
         // The structural key must tell apart exactly the tables the text does, on this trace.
         val byText = HashMap<Long, Long>()
         for (t in tables) {
@@ -138,7 +154,11 @@ class EngineTraceTest {
         check(byText.values.toSet().size == byText.size) { "the structural key joins tables the text keeps apart" }
         val lines = ArrayList<String>()
         lines += "moves ${steps.size}, actions $actions, kinds $kinds"
-        for ((label, op, unit) in listOf(Triple("physics", ::replay, actions), Triple("keys", ::keys, tables.size), Triple("keys (structural)", ::structuralKeys, tables.size))) {
+        lines += "full table: moves ${full.size}, actions $fullActions (FxRef.full, seeds 1 to 400; the timings below are of these alone)"
+        lines += "other tables, seeds ${TABLE_SEEDS.first} to ${TABLE_SEEDS.last} each: " + walked.joinToString("; ") { (laid, w) ->
+            "${laid.name} moves ${w.size}, actions ${w.sumOf { it.actions.size }}"
+        }
+        for ((label, op, unit) in listOf(Triple("physics", ::replay, fullActions), Triple("keys", ::keys, fullTables.size), Triple("keys (structural)", ::structuralKeys, fullTables.size))) {
             val w0 = System.nanoTime()
             while (System.nanoTime() - w0 < 20_000_000_000L) op()
             val rates = ArrayList<Double>()
@@ -158,11 +178,11 @@ class EngineTraceTest {
                 "${gcs.sumOf { it.collectionCount } - n0} collections taking ${gcs.sumOf { it.collectionTime } - gc0} ms over 20 passes"
         }
         // Each move's time, every move of 20 passes: the tail is where a collector's pause shows.
-        val each = DoubleArray(steps.size * 20)
+        val each = DoubleArray(full.size * 20)
         var k = 0
         repeat(20) {
             var st: DuelState? = null
-            for (s in steps) {
+            for (s in full) {
                 val t0 = System.nanoTime()
                 var at = s.start ?: st!!
                 for (a in s.actions) at = (DuelRules.apply(at, a, null) as Outcome.Ok).state
@@ -182,6 +202,9 @@ class EngineTraceTest {
     }
 
     companion object {
+        /** The walks on each reference table after the full one: as many as keep the trace gate's debug replay short. */
+        val TABLE_SEEDS: LongRange = 1L..100L
+
         /** The table as one text, every field the physics writes, in a fixed order: the same in any port. */
         fun canon(s: DuelState): String {
             val b = StringBuilder(4096)

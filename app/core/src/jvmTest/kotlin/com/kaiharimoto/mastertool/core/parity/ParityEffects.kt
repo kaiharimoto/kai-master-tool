@@ -420,7 +420,7 @@ internal object ParityEffects {
     private val theirDeck = listOf(FxRef.PAWN, FxRef.MANDATE, FxRef.ECHO, FxRef.PAWN, FxRef.WARD, FxRef.SCOUT, FxRef.EMBER)
 
     /** The reference tables the walks start from, each by its name: what FxRef builds, and laid out by `FxRef.game`. */
-    private class Laid(val name: String, val spec: JsonObject, val variants: List<CardScript>, val make: () -> Pair<DuelGame, FxTable>)
+    internal class Laid(val name: String, val spec: JsonObject, val variants: List<CardScript>, val make: () -> Pair<DuelGame, FxTable>)
 
     private fun sideEl(s: FxRef.Side): JsonObject = buildJsonObject {
         put("hand", ints(s.hand)); put("gy", ints(s.gy)); put("banished", ints(s.banished)); put("deck", ints(s.deck)); put("extra", ints(s.extra))
@@ -1798,15 +1798,26 @@ internal object ParityEffects {
             tables.forEachIndexed { i, laid ->
                 (1L..2L).forEach { k -> add(movesCase(laid, 100L * (i + 1) + k, 22, cancelOneIn = if (k == 2L) 25 else 0)) }
             }
-            // One event, triggers on both sides: the other player's mandatory one goes on the chain before the turn
-            // player's optional one (the simultaneous triggers' order, FxChain.segoc).
-            val both = laid(
-                "both sides' triggers",
-                FxRef.Side(hand = listOf(FxRef.PURGE), field = listOf(slot(FxRef.EMBER, 0)), deck = listOf(FxRef.PAWN, FxRef.SCOUT)),
-                FxRef.Side(field = listOf(slot(FxRef.MANDATE, 0)), deck = theirDeck),
-                turn = 2, active = 0, phase = DuelPhase.MAIN1, seed = 51L,
-            )
             (901L..902L).forEach { seed -> add(movesCase(both, seed, 10, cancelOneIn = 0)) }
         },
     )
+
+    /**
+     * One event, triggers on both sides: the other player's mandatory one goes on the chain before the turn player's optional
+     * one (the simultaneous triggers' order, FxChain.segoc).
+     */
+    private val both: Laid by lazy {
+        laid(
+            "both sides' triggers",
+            FxRef.Side(hand = listOf(FxRef.PURGE), field = listOf(slot(FxRef.EMBER, 0)), deck = listOf(FxRef.PAWN, FxRef.SCOUT)),
+            FxRef.Side(field = listOf(slot(FxRef.MANDATE, 0)), deck = theirDeck),
+            turn = 2, active = 0, phase = DuelPhase.MAIN1, seed = 51L,
+        )
+    }
+
+    /**
+     * Every reference table `fx-moves` walks but [FxRef.full]: the laid ones and the table where one event raises both seats'
+     * triggers, each with the spec its lane's input holds. `EngineTraceTest` walks them after the full table.
+     */
+    internal val walkTables: List<Laid> by lazy { tables + both }
 }

@@ -1148,8 +1148,10 @@ fn side_in(v: &Value) -> Side {
     }
 }
 
-/// `ParityEffects.Laid.make`: the reference table the spec names.
-fn laid(spec: &Value) -> (DuelGame, FxTable) {
+/// `ParityEffects.Laid.make`: the reference table the spec names, as `fx-moves`' input and the engine trace's walks off
+/// the full table hold it (`cargo xtask trace-gate`).
+#[must_use]
+pub fn laid(spec: &Value) -> (DuelGame, FxTable) {
     if let Some(seed) = spec.get("full") {
         return fx_ref::full(seed.as_i64().expect("a seed"));
     }

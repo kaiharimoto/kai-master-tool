@@ -21,6 +21,11 @@
 //! move, the table the physics replay reaches. Every move that is not so is counted, and one fails the gate; a copy
 //! of the trace with one move's actions changed where the physics never looks must be refused by this check alone.
 //!
+//! After `FxRef.full`'s walks the trace walks every other reference table the `fx-moves` lane lays (R4.5). Such a
+//! walk's first move carries its table's spec (`table`), and the port lays the table from it as the lane's runner does
+//! ([`neue_lanes::reference_table`]), the variant scripts of the two "variants" tables too. Every table must be walked:
+//! at least [`MIN_TABLES`] tables, each with at least [`MIN_TABLE_MOVES`] moves.
+//!
 //! `canon`, `structural` and the hash are the test's own, not the app's, so they are here and not in the port.
 //! `tools/perf/duel-physics`, the prototype this gate first held, is left as `docs/perf/LANGUAGE.md` measured it.
 
@@ -43,9 +48,15 @@ use neue_core::kotlinx::{self, Typed};
 
 use crate::args::{Args, Takes};
 
-/// The fewest engine moves a trace may hold. The reference run is 400 seeded walks: 11,959 moves, 28,638 actions.
-const MIN_MOVES: u64 = 10_000;
-const MIN_ACTIONS: u64 = 25_000;
+/// The fewest engine moves a trace may hold. The reference run is 400 seeded walks on the full table, 11,959 moves and
+/// 28,638 actions, and then 100 on each of the eight other tables: 23,449 moves and 54,971 actions in all.
+const MIN_MOVES: u64 = 20_000;
+const MIN_ACTIONS: u64 = 47_000;
+
+/// The fewest tables a trace walks, `FxRef.full` and the eight others `fx-moves` lays, and the fewest moves on each. The
+/// reference run's smallest is the table where one event raises both seats' triggers: 438 moves in its 100 walks.
+const MIN_TABLES: usize = 9;
+const MIN_TABLE_MOVES: u64 = 350;
 
 /// The whole numbers in a line, in order.
 fn numbers(line: &str) -> Vec<u64> {
@@ -69,6 +80,8 @@ struct Step {
 /// the seat's `count` moves, and the walk's answers to the decisions it asked, in order.
 struct How {
     seed: Option<i64>,
+    /// The walk's table's spec, on its first move, when it is not `FxRef.full(seed)`.
+    table: Option<serde_json::Value>,
     seat: i32,
     play: FxMove,
     pick: usize,
@@ -92,7 +105,7 @@ fn fx_move(e: &Element) -> Option<FxMove> {
     })
 }
 
-fn how(object: &neue_core::json::Object, bad: &dyn Fn(&str) -> String) -> Result<Option<How>, String> {
+fn how(object: &neue_core::json::Object, line: &str, bad: &dyn Fn(&str) -> String) -> Result<Option<How>, String> {
     let Some(play) = object.get("move") else { return Ok(None) };
     let int = |k: &str| object.get(k).and_then(Element::int_or_null).ok_or_else(|| bad(&format!("no {k}")));
     let count = |k: &str| int(k).and_then(|n| usize::try_from(n).map_err(|_| bad(&format!("{k} below 0"))));
@@ -112,8 +125,19 @@ fn how(object: &neue_core::json::Object, bad: &dyn Fn(&str) -> String) -> Result
         None => None,
         Some(e) => Some(e.content().and_then(|t| t.parse().ok()).ok_or_else(|| bad("a seed not a number"))?),
     };
+    // The spec is read as the lane's runner reads its input.
+    let table = match object.get("table") {
+        None => None,
+        Some(_) => Some(
+            serde_json::from_str::<serde_json::Value>(line)
+                .ok()
+                .and_then(|v| v.get("table").cloned())
+                .ok_or_else(|| bad("a table's spec not JSON"))?,
+        ),
+    };
     Ok(Some(How {
         seed,
+        table,
         seat: int("seat")?,
         play: fx_move(play).ok_or_else(|| bad("a move the engine does not make"))?,
         pick: count("pick")?,
@@ -139,7 +163,7 @@ fn step(line: &str, at: usize) -> Result<Step, String> {
             .and_then(|t| t.parse().ok())
             .ok_or_else(|| bad(&format!("no {name}")))
     };
-    let how = how(&object, &bad)?;
+    let how = how(&object, line, &bad)?;
     Ok(Step { start, actions, canon: key("canon")?, structural: key("structural")?, how })
 }
 
@@ -298,6 +322,8 @@ struct Replayed {
     /// Moves the port's engine did not come to as Kotlin's did.
     engine_wrong: u64,
     engine_first: Vec<String>,
+    /// Each table walked, by its spec (`full` for `FxRef.full`), with its walks and moves, in the order first walked.
+    tables: Vec<(String, u64, u64)>,
 }
 
 /// Answers a move's decisions with the walk's own answers, in order, and cancels when they run out.
@@ -375,9 +401,12 @@ fn replay(trace: &Path, engine: bool) -> Result<Replayed, String> {
         engine_checked: 0,
         engine_wrong: 0,
         engine_first: Vec::new(),
+        tables: Vec::new(),
     };
     let mut state: Option<Rc<DuelState>> = None;
     let mut fx_table: Option<FxTable> = None;
+    // The table the walk under way is on: its place in `out.tables`.
+    let mut current: Option<usize> = None;
     for (at, line) in text.lines().enumerate() {
         let step = step(line, at)?;
         if engine {
@@ -386,7 +415,10 @@ fn replay(trace: &Path, engine: bool) -> Result<Replayed, String> {
                 .as_ref()
                 .ok_or_else(|| format!("move {at}: the trace does not say how the engine came to it"))?;
             if let Some(seed) = how.seed {
-                let (_, t) = fx_ref::full(seed);
+                let (_, t) = match &how.table {
+                    Some(spec) => neue_lanes::reference_table(spec),
+                    None => fx_ref::full(seed),
+                };
                 let start =
                     step.start.as_ref().ok_or_else(|| format!("move {at}: a walk's first move with no table"))?;
                 let text_of =
@@ -394,8 +426,18 @@ fn replay(trace: &Path, engine: bool) -> Result<Replayed, String> {
                 if text_of(&t.state)? != text_of(start)? {
                     out.engine_wrong += 1;
                     if out.engine_first.len() < 3 {
-                        out.engine_first.push(format!("move {at}: FxRef.full({seed}) is not the walk's first table"));
+                        let which = if how.table.is_some() { "its table's spec" } else { "FxRef.full" };
+                        out.engine_first
+                            .push(format!("move {at}: {which} of seed {seed} is not the walk's first table"));
                     }
+                }
+                let name = how.table.as_ref().map_or_else(|| "full".to_string(), ToString::to_string);
+                current = Some(out.tables.iter().position(|(n, _, _)| *n == name).unwrap_or_else(|| {
+                    out.tables.push((name, 0, 0));
+                    out.tables.len() - 1
+                }));
+                if let Some(walked) = current.and_then(|i| out.tables.get_mut(i)) {
+                    walked.1 += 1;
                 }
                 fx_table = Some(t);
             }
@@ -430,6 +472,9 @@ fn replay(trace: &Path, engine: bool) -> Result<Replayed, String> {
             let t = fx_table.take().ok_or_else(|| format!("move {at}: no walk's seed before it"))?;
             let (why, fx) = engine_move(&t, how, &step.actions);
             out.engine_checked += 1;
+            if let Some(walked) = current.and_then(|i| out.tables.get_mut(i)) {
+                walked.2 += 1;
+            }
             if let Some(why) = why {
                 out.engine_wrong += 1;
                 if out.engine_first.len() < 3 {
@@ -494,6 +539,28 @@ fn changed_copy(trace: &Path, target: &Path) -> Result<usize, String> {
     Ok(at)
 }
 
+/// Each table the trace walks, said, and what is wrong with them: fewer tables than every reference table, or one
+/// walked too little.
+fn tables_walked(tables: &[(String, u64, u64)]) -> Option<String> {
+    for (i, (name, walks, moves)) in tables.iter().enumerate() {
+        let name = if name == "full" { "FxRef.full".to_string() } else { format!("table {i}") };
+        println!("  {name}: {walks} walks, {moves} moves");
+    }
+    let thin: Vec<String> = tables
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, _, moves))| *moves < MIN_TABLE_MOVES)
+        .map(|(i, (_, _, moves))| format!("table {i} has {moves}"))
+        .collect();
+    (tables.len() < MIN_TABLES || !thin.is_empty()).then(|| {
+        format!(
+            "the trace walks {} tables, and must walk at least {MIN_TABLES}, each with at least {MIN_TABLE_MOVES} moves{}",
+            tables.len(),
+            if thin.is_empty() { String::new() } else { format!(": {}", thin.join(", ")) }
+        )
+    })
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let args = Args::read(
         "trace-gate",
@@ -537,6 +604,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for line in &replayed.engine_first {
         println!("  {line}");
     }
+    let walked = tables_walked(&replayed.tables);
 
     let mut wrong = Vec::new();
     if differing != 0 {
@@ -562,6 +630,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if lines != kotlin_moves {
         wrong.push(format!("the trace holds {lines} lines for Kotlin's {kotlin_moves} moves"));
     }
+    wrong.extend(walked);
     if kotlin_moves < min_moves || kotlin_actions < min_actions {
         wrong.push(format!(
             "the trace is {kotlin_moves} moves and {kotlin_actions} actions, under the floor of {min_moves} and {min_actions}"
@@ -615,5 +684,22 @@ mod tests {
             canon(&s),
             "1|0|0|8000:;;;;;-1,-1,-1,-1,-1,;-1,-1,-1,-1,-1,;-1;8000:;;;;;-1,-1,-1,-1,-1,;-1,-1,-1,-1,-1,;-1;-1,-1,;||;"
         );
+    }
+
+    #[test]
+    fn a_walk_off_the_full_table_names_its_table() {
+        let line = |extra: &str| {
+            format!(
+                r#"{{"start":null,"actions":[],"canon":"1","structural":"2","seed":3{extra},"seat":0,"move":{{"t":"pass"}},"pick":0,"count":1,"answers":[[1,2]]}}"#
+            )
+        };
+        let full = step(&line(""), 0).expect("a move on the full table");
+        let how = full.how.expect("how it came to it");
+        assert_eq!((how.seed, how.table, how.answers), (Some(3), None, vec![vec![1, 2]]));
+
+        let spec = r#"{"you":{"hand":[1]},"turn":2,"seed":11,"book":["x"]}"#;
+        let laid = step(&line(&format!(r#","table":{spec}"#)), 0).expect("a move on another table");
+        let table = laid.how.expect("how it came to it").table.expect("its table");
+        assert_eq!(table, serde_json::from_str::<serde_json::Value>(spec).expect("JSON"));
     }
 }

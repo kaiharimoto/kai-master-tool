@@ -36,6 +36,8 @@ mod store;
 mod stored;
 mod typed;
 
+pub use effects::laid as reference_table;
+
 /// One lane's Rust side.
 pub struct LaneRunner {
     /// The lane's name, as the manifest has it.
