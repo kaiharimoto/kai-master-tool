@@ -762,7 +762,7 @@ pub(crate) fn pool_grid(state: &BuilderState, view: &View<'_>) -> Option<PoolGri
     let (width, height) = ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
     let frame = view.frame;
     let count = state.results().0.len();
-    Some(PoolGrid::of(count, state.prefs.pool_columns, frame.density, frame.pool_card(), width, height))
+    Some(PoolGrid::for_frame(frame, count, state.prefs.pool_columns, frame.pool_card(), width, height))
 }
 
 /// The pool's results laid out on the page as drawn: the first and the last (`visibleItemsInfo`).

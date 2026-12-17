@@ -3,7 +3,9 @@
 
 use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
-use skia_safe::textlayout::{Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextHeightBehavior, TextStyle};
+use skia_safe::textlayout::{
+    Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextDecoration, TextHeightBehavior, TextStyle,
+};
 use skia_safe::{Color, FontHinting, FontStyle, Paint, PaintStyle};
 
 use crate::fonts::Fonts;
@@ -117,6 +119,9 @@ pub struct Words {
     pub align: TextAlign,
     /// The most lines, or none for no limit; past it they end in an ellipsis, as `TextOverflow.Ellipsis`.
     pub max_lines: Option<usize>,
+    /// The part an input method is still composing, as byte offsets into the text: underlined, as Compose's text field
+    /// decorates its composition.
+    pub composing: Option<(usize, usize)>,
 }
 
 impl Words {
@@ -132,7 +137,27 @@ impl Words {
             paragraph_style.set_ellipsis("\u{2026}");
         }
         let mut builder = ParagraphBuilder::new(&paragraph_style, self.fonts.collection());
-        builder.add_text(&self.text);
+        let span = self.composing.filter(|(start, end)| {
+            start < end
+                && *end <= self.text.len()
+                && self.text.is_char_boundary(*start)
+                && self.text.is_char_boundary(*end)
+        });
+        match span {
+            Some((start, end)) => {
+                builder.add_text(&self.text[..start]);
+                let mut underlined = style(&self.role, self.colour, self.density, self.raster);
+                underlined.set_decoration_type(TextDecoration::UNDERLINE);
+                underlined.set_decoration_color(self.colour);
+                builder.push_style(&underlined);
+                builder.add_text(&self.text[start..end]);
+                builder.pop();
+                builder.add_text(&self.text[end..]);
+            }
+            None => {
+                builder.add_text(&self.text);
+            }
+        }
         builder.build()
     }
 }

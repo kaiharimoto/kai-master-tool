@@ -140,6 +140,7 @@ impl Kit {
             text: text.to_string(),
             align,
             max_lines,
+            composing: None,
         })
     }
 
@@ -154,6 +155,7 @@ impl Kit {
             text: text.to_string(),
             align: TextAlign::Left,
             max_lines: Some(1),
+            composing: None,
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
@@ -307,6 +309,17 @@ impl Kit {
         self.field_on(value, label, placeholder, FIELD_LINE)
     }
 
+    /// A field with no label whose value an input method is still composing in part (`composing`, byte offsets into
+    /// `value`): that part underlined, as Compose's text field decorates its composition. With nothing composing it is
+    /// [`Kit::field`] exactly.
+    pub fn field_composing(&self, value: &str, placeholder: &str, composing: Option<(usize, usize)>) -> Node {
+        let mut field = self.field_on(value, None, placeholder, FIELD_LINE);
+        if composing.is_some() {
+            set_composing(&mut field, value, composing);
+        }
+        field
+    }
+
     /// A dense field (`Field(dense = true)`): on a line, not a field's line.
     pub fn dense_field(&self, value: &str, placeholder: &str) -> Node {
         self.field_on(value, None, placeholder, LINE)
@@ -399,6 +412,19 @@ impl Kit {
     }
 }
 
+/// The words in `node` that say `value`, given the composing span: the field's own value text, wherever it is in it.
+fn set_composing(node: &mut Node, value: &str, composing: Option<(usize, usize)>) {
+    if let crate::layout::Kind::Text(words) = &mut node.kind
+        && words.text == value
+    {
+        words.composing = composing;
+        return;
+    }
+    for child in &mut node.children {
+        set_composing(child, value, composing);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -408,5 +434,31 @@ mod tests {
         assert_eq!(action_words("Import", true, false), "Import\u{2026}");
         assert_eq!(action_words("All decks", false, true), "All decks \u{2192}");
         assert_eq!(action_words("Open\u{2026}", true, false), "Open\u{2026}");
+    }
+
+    /// A field drawn on a raster `width` × `height` pixels, its pixels.
+    fn drawn(node: &Node) -> Vec<u8> {
+        let (width, height) = (240, 40);
+        let mut placed = crate::layout::measure(node, crate::layout::Constraints::fixed(width, height));
+        let mut surface = skia_safe::surfaces::raster_n32_premul((width, height)).expect("a surface");
+        placed.paint(surface.canvas());
+        let info = surface.image_info();
+        let mut pixels = vec![0u8; info.compute_min_byte_size()];
+        assert!(surface.read_pixels(&info, &mut pixels, info.min_row_bytes(), (0, 0)));
+        pixels
+    }
+
+    #[test]
+    fn a_composing_span_is_underlined_and_nothing_else_changes() {
+        let fonts = crate::fonts::Fonts::new().expect("the fonts");
+        let kit = Kit::new(fonts, *crate::tokens::tokens().colors(crate::tokens::Look::Light, false), 1.0);
+        let plain = drawn(&kit.field("neue", None, "Search"));
+        assert_eq!(drawn(&kit.field_composing("neue", "Search", None)), plain);
+        assert_ne!(drawn(&kit.field_composing("neue", "Search", Some((1, 4)))), plain);
+        // A span that is not on the text's boundaries is drawn as no span.
+        assert_eq!(
+            drawn(&kit.field_composing("ne\u{fc}", "Search", Some((3, 4)))),
+            drawn(&kit.field("ne\u{fc}", None, "Search"))
+        );
     }
 }

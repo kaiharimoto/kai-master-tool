@@ -242,6 +242,7 @@ fn label(
         text: name.to_string(),
         align: TextAlign::Left,
         max_lines: Some(1),
+        composing: None,
     };
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);

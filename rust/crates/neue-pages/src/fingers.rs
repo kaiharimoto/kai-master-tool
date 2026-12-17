@@ -30,9 +30,10 @@ use neue_core::layout::deck_zoom;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::DeckSection;
 
-use crate::builder::{BuilderState, DECK_WHEEL, PANE, POOL_WHEEL, section_word};
+use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, SEARCH, section_word};
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
+use crate::phone::PoolStop;
 
 /// Android's touch slop (`ViewConfiguration.getScaledTouchSlop`, `config_viewConfigurationTouchSlop`): 8 dp. Compose on
 /// Android reads the same.
@@ -164,6 +165,14 @@ struct Pinch {
     kind: TwoFingerKind,
 }
 
+/// A finger pressed on chrome a tap answers: the search field, or an upright phone's dock's stops.
+#[derive(Debug, Clone)]
+struct Chrome {
+    id: i32,
+    name: String,
+    at: (f32, f32),
+}
+
 /// Fingers tapped together (`WindowPointer`'s `MultiTap`): each finger's down and up times, and the most any travelled.
 #[derive(Debug, Clone, Default)]
 struct Multi {
@@ -179,6 +188,7 @@ pub(crate) struct Fingers {
     on: Vec<(i32, (f32, f32))>,
     press: Option<Press>,
     blank: Option<Blank>,
+    chrome: Option<Chrome>,
     pinch: Option<Pinch>,
     multi: Multi,
     surfaces: [Taps; 4],
@@ -195,6 +205,7 @@ impl Default for Fingers {
             on: Vec::new(),
             press: None,
             blank: None,
+            chrome: None,
             pinch: None,
             multi: Multi::default(),
             // The pool's taps repeat: each further tap adds again.
@@ -276,9 +287,10 @@ impl Fingers {
                 outcome
             }
             FingerPhase::Cancelled => {
-                self.on.clear();
+                self.on = Vec::new();
                 self.press = None;
                 self.blank = None;
+                self.chrome = None;
                 self.pinch = None;
                 self.multi = Multi::default();
                 for taps in &mut self.surfaces {
@@ -307,6 +319,7 @@ impl Fingers {
                 self.surfaces[Surface::of(press.target).index()].burst.reset();
             }
             self.blank = None;
+            self.chrome = None;
             state.carry = None;
             self.start_pinch(state, view);
             return handled();
@@ -314,8 +327,16 @@ impl Fingers {
         // A finger on the deck or the side column lets go of the search (`releasesTypingOnFinger`).
         let over_pool = named(view, crate::builder::POOL).is_some_and(|pool| inside(pool, at));
         let mut outcome = Outcome::default();
+        // The search field, and an upright phone's dock's stops: answered as the finger lifts where it went down.
+        let chrome = [SEARCH, DOCK].into_iter().find_map(|prefix| {
+            view.page.targets(prefix).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name)
+        });
+        if let Some(name) = chrome {
+            self.chrome = Some(Chrome { id: finger.id, name, at });
+            return Outcome { handled: true, ..outcome };
+        }
         if state.search_focused && !over_pool {
-            state.search_focused = false;
+            state.let_go_of_search();
             outcome = handled();
         }
         if let Some((target, rect)) = desk::under_with_box(view, at)
@@ -364,7 +385,7 @@ impl Fingers {
             if blank.section.is_none() {
                 if !blank.scrolling && distance(blank.at, at) > slop {
                     blank.scrolling = true;
-                    state.search_focused = false;
+                    state.let_go_of_search();
                 }
                 if blank.scrolling {
                     let dy = blank.last.1 - at.1;
@@ -391,7 +412,7 @@ impl Fingers {
                     // Along the pool: the finger is the scroll's, and the card lets it go.
                     self.surfaces[Surface::of(press.target).index()].burst.reset();
                     press.phase = Phase::Scrolling;
-                    state.search_focused = false;
+                    state.let_go_of_search();
                     press.last = at;
                     scroll(state, view, press.at.1 - at.1)
                 } else if travelled > pick_up {
@@ -465,6 +486,21 @@ impl Fingers {
             let targets = Targets::of(state, view.frame, view.page);
             carry.move_to(state, &targets, at);
             carry.drop(state);
+            return handled();
+        }
+        if let Some(chrome) = self.chrome.take_if(|c| c.id == finger.id) {
+            if fingers > 1 || distance(chrome.at, at) > SLOP_DP * view.frame.density {
+                return Outcome::default();
+            }
+            if chrome.name == SEARCH {
+                // The field takes the keys; the window shows the keyboard for it.
+                state.search_focused = true;
+                state.prefs.pool_visible = true;
+            } else if let Some(stop) = chrome.name.strip_prefix(DOCK) {
+                // A deliberate stop wins over the usual return from a search.
+                state.let_go_of_search();
+                state.prefs.dock = PoolStop::of(stop);
+            }
             return handled();
         }
         if let Some(blank) = self.blank.take_if(|b| b.id == finger.id) {

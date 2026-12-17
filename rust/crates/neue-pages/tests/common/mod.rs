@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 
 pub mod gestures;
+pub mod hands;
 
 use std::collections::BTreeSet;
 use std::fs;
