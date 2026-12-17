@@ -1,0 +1,5 @@
+# The Gradle project's output, never part of the tree; Cargo's is the workspace's rust/target.
+/apk/build/
+/apk/.gradle/
+/apk/.kotlin/
+/apk/local.properties

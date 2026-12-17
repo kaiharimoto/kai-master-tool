@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+# The Android preview's walk on a running emulator or device (docs/rust/R5.md): install, launch seeding the made-up
+# scene, check the builder drew, add a card from the pool by a double-tap, drag a card onto the deck, type in the search
+# and check the pool narrowed, go Home and come back, open a card and close it with Back, Back again to the system's
+# own back, and open the app afresh on the deck it saved. A picture at each step.
+#
+# Every step is judged by the app's own log lines (src/log.rs: fixed tags, each line numbered), read after a mark taken
+# before it, so a line from an earlier step never counts for a later one; where the app's controls and cards stand is
+# read from its NeueLayout lines, in pixels of the screen, never worked out here. Fails at the end when a step's line
+# did not come, when the app crashed or panicked, or when it is gone.
+#
+#   walk.sh <apk> <out-folder>
+#
+# Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the app's own lines, the input
+# method's state, the app's memory, and summary.md (also added to the run's summary on GitHub).
+set -u
+
+apk=${1:?apk}
+out=${2:?out folder}
+pkg=rs.neue.preview
+activity=$pkg/.NeueActivity
+tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic"
+mkdir -p "$out"
+summary="$out/summary.md"
+: > "$summary"
+failed=0
+
+note() { echo "$*" | tee -a "$summary"; }
+pass() { note "- ok: $*"; }
+fail() { note "- **failed: $***"; failed=1; }
+
+# The app's own lines, as `I/<tag>: #<n> +<ms>ms <words>`.
+lines() { adb logcat -d -v tag -s $tags 2>/dev/null | tr -d '\r'; }
+# The highest line number so far: the mark a step's lines must come after.
+mark() { lines | sed -n 's/^[A-Z]\/[A-Za-z]*: #\([0-9]*\) .*/\1/p' | sort -n | tail -1 | grep . || echo 0; }
+# Lines under <tag> numbered after <since>.
+after() {
+  lines | awk -v since="$1" -v tag="$2" '
+    index($0, "/" tag ":") == 2 && match($0, /#[0-9]+ /) { if (substr($0, RSTART + 1, RLENGTH - 2) + 0 > since) print }'
+}
+# Waits up to <seconds> for a line under <tag> after <since> matching the extended regex <pattern>.
+wait_for() {
+  local since=$1 tag=$2 pattern=$3 end=$((SECONDS + $4))
+  while [ "$SECONDS" -lt "$end" ]; do
+    after "$since" "$tag" | grep -E -q -- "$pattern" && return 0
+    sleep 1
+  done
+  return 1
+}
+# Expects a line, saying which step it proves.
+expect() {
+  local since=$1 tag=$2 pattern=$3 seconds=$4 what=$5
+  if wait_for "$since" "$tag" "$pattern" "$seconds"; then
+    pass "$what: $(after "$since" "$tag" | grep -E -- "$pattern" | head -1 | cut -c1-240)"
+  else
+    fail "$what (no $tag line matching /$pattern/ within ${seconds}s)"
+  fi
+}
+shot() { adb exec-out screencap -p > "$out/$1.png" 2>/dev/null || fail "screenshot $1"; }
+alive() { [ -n "$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')" ]; }
+
+# The page's last layout line, and the middle of the box <name> in it, in pixels of the screen: `x y`.
+layout() { lines | grep '/NeueLayout:' | tail -1; }
+centre() {
+  layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' |
+    awk -F, '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+}
+# The deck's cards in all, and the pool's results shown, from the last frame drawn.
+frame() { lines | grep '/NeueFrame:' | tail -1; }
+total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
+pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
+# Waits up to <seconds> for the deck's total to be <want>.
+wait_total() {
+  local want=$1 end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(total)" = "$want" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+model=$(adb shell getprop ro.product.model | tr -d '\r')
+size=$(adb shell wm size | tr -d '\r' | tail -1 | sed 's/.*: //')
+dpi=$(adb shell wm density | tr -d '\r' | tail -1 | sed 's/.*: //')
+note "## Neue (Rust preview) on $model, API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $size at $dpi dpi"
+note ""
+
+adb logcat -G 8M >/dev/null 2>&1
+adb logcat -b all -c
+# Show the soft keyboard even when the emulator reports a hardware keyboard.
+adb shell settings put secure show_ime_with_hard_keyboard 1
+if adb install -r -g "$apk" > "$out/install.txt" 2>&1; then pass "installed $(basename "$apk")"; else fail "install: $(tail -1 "$out/install.txt")"; fi
+
+# 1. Launch, seeding the made-up scene: the preview's own folder, the scene in its store, GL, and the first frame read
+# back from the GPU: the paper where the page's corner is, and not paper in the middle of the deck's first card.
+m=$(mark)
+adb shell am start -W -n "$activity" --ez neue.seed true > "$out/launch.txt" 2>&1
+note "- launch: $(grep -E 'TotalTime|WaitTime' "$out/launch.txt" | tr -d '\r' | tr '\n' ' ')"
+expect "$m" NeueStart "data folder /data/(user/[0-9]+|data)/$pkg/files/neue-rs-preview" 30 "the preview's own folder"
+expect "$m" NeueStart 'seeded the made-up scene: 60 cards, a deck of 70, 60 pictures' 30 "the scene seeded into the store"
+expect "$m" NeueStart 'builder: pool 60 cards; deck "deck" main 40 extra 15 side 15' 30 "the builder opened on the scene"
+expect "$m" NeueSurface 'GL made: ' 30 "GLES and Skia"
+expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "the first frame drawn on the GPU and read back"
+expect "$m" NeueLayout 'card:main:0=' 30 "the page laid out, its cards where the walk can touch them"
+form=$(layout | sed -n 's/.*: #[0-9]* +[0-9]*ms form \(.*\) page .*/\1/p')
+note "- form: $form"
+case "$model" in
+  *Tablet*) [ "$form" = "tablet" ] && pass "a tablet is laid out as one" || fail "a tablet laid out as $form" ;;
+  *) [ "$form" = "phone upright" ] && pass "a phone upright is laid out as one" || fail "a phone laid out as $form" ;;
+esac
+# The pictures kept by the seed arrive in the frames after the first.
+sleep 3
+shot 1-launched
+
+# 2. A tap on a pool card selects it and adds nothing.
+start=$(total)
+read -r x y <<< "$(centre card:pool:0)"
+m=$(mark)
+adb shell input tap "$x" "$y"
+expect "$m" NeueTouch "finger 0 Up .*: handled; deck $start -> $start;" 10 "a tap on the pool at $x,$y selects and adds nothing"
+expect "$m" NeueFrame 'selection Some\(InPool' 10 "the pool's card is selected"
+sleep 2
+shot 2-tapped
+
+# The pool's cards in view a finger can still add to the Main Deck (the app's own word, `addable=` on its layout line):
+# the Extra and Side Decks are full in the scene, and a card is held to three copies.
+addable() { layout | tr ' ' '\n' | sed -n 's/^addable=//p' | tr ',' ' '; }
+
+# 3. A card added from the pool by a finger: a double-tap, the second tap 120 ms after the first (`input` on API 31 and
+# up is `cmd input`, a call to the system, not a process of its own).
+row=$(addable | awk '{ print $1 }')
+if [ -z "$row" ]; then
+  fail "no pool card in view can be added (layout: $(layout | cut -c1-200))"
+else
+  read -r x y <<< "$(centre "card:pool:$row")"
+  before=$(total)
+  m=$(mark)
+  adb shell "input tap $x $y; sleep 0.12; input tap $x $y"
+  if wait_total "$((before + 1))" 8; then
+    pass "a double-tap on card:pool:$row at $x,$y added it: the deck holds $(total), was $before"
+  else
+    fail "a double-tap on card:pool:$row at $x,$y added nothing ($before cards): $(after "$m" NeueTouch | grep 'Up ' | cut -c1-200 | tr '\n' ' ')"
+  fi
+fi
+sleep 2
+shot 3-added
+
+# 4. A card dragged by a finger: held on a pool card, then drawn across and up onto the Main Deck's middle, where it is
+# let go. Held first, so a phone's pool, which scrolls up and down, gives the card to the finger (`NEUE.md` §1d).
+row=$(addable | awk '{ print $NF }')
+read -r fx fy <<< "$(centre "card:pool:${row:-0}")"
+read -r tx ty <<< "$(centre card:main:15)"
+before=$(total)
+m=$(mark)
+adb shell "input motionevent DOWN $fx $fy; sleep 0.7; \
+  input motionevent MOVE $(( fx + (tx - fx) / 4 )) $(( fy + (ty - fy) / 4 )); \
+  input motionevent MOVE $(( fx + (tx - fx) / 2 )) $(( fy + (ty - fy) / 2 )); \
+  input motionevent MOVE $(( fx + 3 * (tx - fx) / 4 )) $(( fy + 3 * (ty - fy) / 4 )); \
+  input motionevent MOVE $tx $ty; sleep 0.3; input motionevent UP $tx $ty"
+if wait_total "$((before + 1))" 8; then
+  pass "card:pool:${row:-0} held and dragged from $fx,$fy onto the deck at $tx,$ty: the deck holds $(total), was $before"
+else
+  fail "the drag from $fx,$fy to $tx,$ty left the deck at $(total), was $before: $(after "$m" NeueTouch | cut -c1-200 | tr '\n' ' ')"
+fi
+expect "$m" NeueTouch "finger 0 Up .*deck $before -> $((before + 1)); carrying false" 5 "let go where it is drawn"
+sleep 2
+shot 4-dragged
+
+# 5. Typing in the search: a tap on the field asks for the soft keyboard, and what is typed narrows the pool.
+read -r x y <<< "$(centre field:search)"
+shown_before=$(pool)
+m=$(mark)
+adb shell input tap "$x" "$y"
+expect "$m" NeueIme 'keyboard asked for' 10 "a tap on the search at $x,$y gives it the keys"
+shown=""
+for _ in $(seq 1 20); do
+  adb shell dumpsys input_method > "$out/input-method.txt" 2>&1
+  shown=$(grep -E -o 'mInputShown=true|mWindowVisible=true' "$out/input-method.txt" | sort -u | tr '\n' ' ')
+  [ -n "$shown" ] && break
+  sleep 1
+done
+if [ -n "$shown" ]; then pass "the soft keyboard is shown ($shown)"; else fail "the soft keyboard is not shown"; fi
+m=$(mark)
+adb shell input text lantern
+expect "$m" NeueFrame 'query "lantern" \(typing\)' 15 "typed into the search"
+sleep 1
+narrowed=$(pool)
+if [ -n "$narrowed" ] && [ "$narrowed" -lt "${shown_before:-0}" ] && [ "$narrowed" -gt 0 ]; then
+  pass "the pool narrowed from $shown_before to $narrowed"
+else
+  fail "the pool did not narrow: $shown_before before, ${narrowed:-none} after"
+fi
+states=$(after "$m" NeueIme | grep -c 'state: ')
+keys=$(after "$m" NeueKey | grep -c '')
+note "- typing arrived as $states input method states and $keys key events"
+shot 5-searched
+
+# 6. Home: the deck saved as the activity leaves the screen, the surface let go; back again on the kept contexts with
+# the deck and the search as they were.
+deck_now=$(total)
+m=$(mark)
+adb shell input keyevent KEYCODE_HOME
+expect "$m" NeueLife 'stopped' 15 "stopped at Home"
+expect "$m" NeueSurface 'surface 1 let go' 15 "the surface let go"
+if after "$m" NeueSave | grep -q 'deck saved'; then pass "the deck saved: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-200)"; else note "- no save at Home (auto save had saved it: $(after 0 NeueSave | grep 'deck saved' | tail -1 | cut -c1-160))"; fi
+sleep 3
+shot 6-home
+m=$(mark)
+adb shell am start -W -n "$activity" > "$out/return.txt" 2>&1
+expect "$m" NeueSurface 'surface 2 made: .*kept from before' 15 "a second surface on the kept contexts"
+expect "$m" NeueFrame "surface 2 frame 1 drawn: .*query \"lantern\"" 15 "the first frame after the return, the search kept"
+if [ "$(total)" = "$deck_now" ]; then pass "the deck kept: $deck_now cards"; else fail "the deck changed across Home: $deck_now, now $(total)"; fi
+if after "$m" NeueStart | grep -q 'android_main'; then fail "android_main ran again: the activity was made anew"; else pass "the same android_main carried on"; fi
+sleep 2
+shot 7-back-from-home
+
+# 7. Back: a card held opens large; Back closes it and the app stays; Back again is the system's own, which leaves the
+# app for home with the process kept.
+read -r x y <<< "$(centre card:main:2)"
+m=$(mark)
+adb shell input swipe "$x" "$y" "$x" "$y" 900
+expect "$m" NeueFrame 'viewing [0-9]+' 10 "a card held at $x,$y opens large"
+sleep 1
+m=$(mark)
+adb shell input keyevent KEYCODE_BACK
+expect "$m" NeueBack 'closed the card opened large' 10 "Back closed the card"
+expect "$m" NeueFrame 'viewing nothing' 10 "the card no longer open"
+sleep 2
+if after "$m" NeueLife | grep -q 'stopped'; then fail "the first Back left the app"; else pass "the app stayed for the first Back"; fi
+shot 8-back-closed
+m=$(mark)
+adb shell input keyevent KEYCODE_BACK
+expect "$m" NeueLife 'stopped' 10 "Back with nothing to close is the system's: the app left the screen"
+sleep 2
+if alive; then pass "the process kept"; else fail "the process is gone after Back"; fi
+if after "$m" NeueLife | grep -q 'destroyed'; then note "- the activity was destroyed by the system's back"; fi
+shot 9-back-home
+
+# 8. Opened afresh: the app's process ended and started again opens on the deck it saved, from its own store.
+final=$(total)
+adb shell am force-stop "$pkg"
+sleep 1
+m=$(mark)
+adb shell am start -W -n "$activity" > "$out/relaunch.txt" 2>&1
+expect "$m" NeueStart "builder: pool 60 cards; deck \"deck\" .*saved as made-up-scene" 30 "opened afresh on the deck it saved"
+sum=$(after "$m" NeueStart | sed -n 's/.*main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | head -1 | awk '{ print $1 + $2 + $3 }')
+if [ "$sum" = "$final" ]; then pass "the saved deck holds $sum cards, as left"; else fail "the saved deck holds ${sum:-none}, but $final were left"; fi
+expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "drawn again"
+sleep 2
+shot 10-reopened
+
+# The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.
+if alive; then pass "still running"; else fail "the app is gone"; fi
+lines > "$out/neue.txt"
+adb logcat -d > "$out/logcat.txt" 2>&1
+adb logcat -d -b crash > "$out/crash.txt" 2>&1
+adb shell dumpsys meminfo "$pkg" > "$out/meminfo.txt" 2>&1
+adb shell run-as "$pkg" ls -R files > "$out/files.txt" 2>&1
+if grep -q 'NeuePanic' "$out/neue.txt"; then fail "panicked: $(grep NeuePanic "$out/neue.txt" | head -1)"; else pass "no panic"; fi
+if [ -n "$(tr -d '[:space:]' < "$out/crash.txt")" ]; then fail "the crash buffer is not empty (crash.txt)"; else pass "the crash buffer is empty"; fi
+if grep -E -A3 'FATAL EXCEPTION|Fatal signal' "$out/logcat.txt" | grep -q "$pkg"; then fail "a fatal error names the app (logcat.txt)"; fi
+if grep -q 'neue-rs-preview.json' "$out/files.txt" && grep -q 'neue-rs-store.db' "$out/files.txt"; then
+  pass "the store is in the preview's own folder: $(tr '\n' ' ' < "$out/files.txt" | cut -c1-200)"
+else
+  fail "the preview's folder is not as written (files.txt)"
+fi
+note "- renderer: $(grep -h -o 'GL made: .*' "$out/neue.txt" | head -1)"
+note "- memory: $(grep -E 'TOTAL PSS|TOTAL:' "$out/meminfo.txt" | head -1 | tr -s ' ')"
+
+[ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+if [ "$failed" -ne 0 ]; then echo "The walk failed."; exit 1; fi
+echo "The walk passed."

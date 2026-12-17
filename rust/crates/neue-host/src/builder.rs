@@ -97,15 +97,18 @@ pub fn load(source: &Source) -> Result<Loaded, String> {
         Source::Scene(folder) => {
             from_scene(Path::new(folder)).map(|(state, faces)| Loaded { state, faces, store: None, said: None })
         }
-        Source::Own => Ok(own(DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}")))),
+        Source::Own => {
+            let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"));
+            Ok(own(root.as_ref()))
+        }
     }
 }
 
 /// The builder from the preview's own folder `root`, opened by the window (Android hands its own internal folder, which
 /// `neue_profile` checks): its pool, its settings and the deck it saved last; or an empty builder that is not saved, and
 /// why, when the folder or its database cannot be used.
-pub fn own(root: Result<DataRoot, String>) -> Loaded {
-    match root.and_then(|root| from_root(&root)) {
+pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
+    match root.map_err(String::clone).and_then(from_root) {
         Ok((state, faces, store)) => Loaded { state, faces, store, said: None },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());

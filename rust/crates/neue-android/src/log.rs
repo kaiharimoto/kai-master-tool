@@ -1,0 +1,55 @@
+//! Lines in the device's log under fixed tags, numbered, so the walk (`walk.sh`) can find each step and tell the order
+//! they came in. Each line is `#<sequence> +<ms since start> <words>`.
+
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+use crate::platform;
+
+/// The library loaded and `android_main` began, the data folder and the seed.
+pub const START: &str = "NeueStart";
+/// The activity's life: started, resumed, paused, stopped, destroyed, focus.
+pub const LIFE: &str = "NeueLife";
+/// A GPU surface made, resized or let go.
+pub const SURFACE: &str = "NeueSurface";
+/// A frame drawn, with the deck's counts, the pool and what is chosen; on a surface's first frame what was read back.
+pub const FRAME: &str = "NeueFrame";
+/// The page laid out anew: its form, its insets and where its cards and controls stand, in pixels of the screen.
+pub const LAYOUT: &str = "NeueLayout";
+/// A finger, a mouse or a pen, and what it did.
+pub const TOUCH: &str = "NeueTouch";
+/// A key of a hardware keyboard.
+pub const KEY: &str = "NeueKey";
+/// The soft keyboard asked for or put away, and the input method's states.
+pub const IME: &str = "NeueIme";
+/// Back, and what it closed.
+pub const BACK: &str = "NeueBack";
+/// The deck saved.
+pub const SAVE: &str = "NeueSave";
+/// A panic, said before the process ends.
+pub const PANIC: &str = "NeuePanic";
+
+static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+static BEGAN: OnceLock<Instant> = OnceLock::new();
+
+/// Starts the clock and says every panic under [`PANIC`] before the default handler runs. Once a process.
+pub fn start() {
+    static HOOKED: OnceLock<()> = OnceLock::new();
+    BEGAN.get_or_init(Instant::now);
+    HOOKED.get_or_init(|| {
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            say(PANIC, &info.to_string());
+            default(info);
+        }));
+    });
+}
+
+/// One line under `tag`.
+pub fn say(tag: &str, words: &str) {
+    let sequence = SEQUENCE.fetch_add(1, Ordering::SeqCst) + 1;
+    let ms = BEGAN.get_or_init(Instant::now).elapsed().as_millis();
+    let line = format!("#{sequence} +{ms}ms {words}").replace('\0', "\u{2400}");
+    platform::log(tag, &line);
+}

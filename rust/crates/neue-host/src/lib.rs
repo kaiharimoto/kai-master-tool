@@ -10,9 +10,11 @@
 //!
 //! - [`builder`]: where the builder is read from (a scene, or the preview's own folder) and where its deck is saved.
 //! - [`kept`]: where a card's picture is kept in the preview's own folder.
+//! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 
 pub mod builder;
 pub mod kept;
+pub mod seed;
 
 use std::time::{Duration, Instant};
 

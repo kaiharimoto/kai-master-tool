@@ -1,0 +1,729 @@
+//! The Android shell: `GameActivity` hands `android_main` its app; this opens the preview's own folder (seeding it with
+//! the made-up scene when the walk asks), hosts the builder ([`neue_host::Host`]), and runs the activity's events into
+//! it: fingers through `DeskTouch` ([`neue_pages::fingers`]), a mouse and a keyboard plugged into a tablet through the
+//! desk's tables, the soft keyboard's text through `GameTextInput`'s state, and Back through `BackChain`. It draws a frame
+//! with Skia on GLES when something drawn changed, and saves a changed deck as the activity leaves the screen, as
+//! Kotlin's `MainActivity.onStop` does.
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use android_activity::input::{
+    ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction, TextInputState,
+    TextSpan, ToolType,
+};
+use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
+use neue_core::input::back_chain::{self, BackFlags, Unwind};
+use neue_core::model::deck::DeckSection;
+use neue_host::kept::kept_as;
+use neue_host::{Host, Pictures, builder, seed};
+use neue_kit::fonts::Fonts;
+use neue_pages::builder::Form;
+use neue_pages::desk::{self, Input};
+use neue_pages::faces;
+use neue_pages::fingers::{Finger, FingerPhase};
+use neue_profile::DataRoot;
+use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
+
+/// A colour as the four bytes a pixel read back holds: red, green, blue and alpha.
+fn bytes(colour: Color) -> [u8; 4] {
+    [colour.r(), colour.g(), colour.b(), colour.a()]
+}
+
+use crate::gl::{Gl, Target};
+use crate::log::{self, BACK, FRAME, IME, KEY, LAYOUT, LIFE, SAVE, START, SURFACE, TOUCH, say};
+use crate::{keys, platform, text};
+
+/// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
+/// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
+const SEED: &str = "seed";
+
+/// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
+const IDLE: Duration = Duration::from_secs(1);
+
+/// The pictures of the preview's own pool on Android: no network yet (`docs/rust/R5.md`), so a card's picture is the
+/// one kept in the preview's folder, or none. What the host asks for is kept here and read between frames.
+struct KeptPictures {
+    wanted: Rc<RefCell<Vec<(i32, String)>>>,
+}
+
+impl Pictures for KeptPictures {
+    fn may_ask(&self, url: &str) -> bool {
+        kept_as(url).is_some()
+    }
+
+    fn want(&mut self, cards: Vec<(i32, String)>) {
+        *self.wanted.borrow_mut() = cards;
+    }
+}
+
+/// The insets the page keeps clear of: the system bars and the cutout, left, top, right and bottom, in pixels.
+fn insets() -> (i32, i32, i32, i32) {
+    let i = &platform::INSETS;
+    let get = |n: usize| i[n].load(Ordering::SeqCst).max(0);
+    (get(0), get(1), get(2), get(3))
+}
+
+/// Now, in epoch milliseconds.
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+#[allow(clippy::struct_excessive_bools)] // Four facts of the loop, each read alone.
+struct Shell {
+    app: AndroidApp,
+    host: Host,
+    /// The preview's own folder, for the pictures kept in it.
+    root: Option<Rc<DataRoot>>,
+    /// What the host last asked pictures for.
+    wanted: Rc<RefCell<Vec<(i32, String)>>>,
+    gl: Option<Gl>,
+    target: Option<Target>,
+    /// Surfaces made so far, and frames drawn on this one.
+    surfaces: u32,
+    frames: u32,
+    /// Pixels a dp.
+    density: f32,
+    /// Whether a frame is owed.
+    owed: bool,
+    /// The layout last said, so it is said again only when it changed.
+    said: String,
+    /// The search had the keys at the last look, and the soft keyboard was asked for.
+    typing: bool,
+    /// The soft keyboard as Java last said it.
+    keyboard: i32,
+    /// The mouse button held, while one is.
+    button: Option<desk::Button>,
+    /// The deck's save last seen: changed and not yet saved.
+    dirty: bool,
+    /// The activity is gone: the loop ends.
+    gone: bool,
+}
+
+/// The app's thread, from `android_main` to the activity's end.
+pub fn run(app: &AndroidApp) {
+    log::start();
+    platform::set_waker(app.create_waker());
+    say(START, &format!("android_main: GameActivity, Android API {}", AndroidApp::sdk_version()));
+    let files = app.internal_data_path();
+    // The preview's own folder, inside the app's own files: checked by the data wall's Android rules.
+    let root = match &files {
+        Some(files) => DataRoot::open_android(files).map_err(|why| why.to_string()),
+        None => Err("Android named no folder of the app's own".to_owned()),
+    };
+    match &root {
+        Ok(root) => say(START, &format!("data folder {}", root.describe())),
+        Err(why) => say(START, &format!("data folder refused: {why}")),
+    }
+    if let (Some(files), Ok(root)) = (&files, &root) {
+        seed_if_asked(files, root);
+    }
+    let fonts = match Fonts::new() {
+        Ok(fonts) => fonts,
+        Err(why) => {
+            say(START, &format!("the fonts did not load: {why}"));
+            return;
+        }
+    };
+    let loaded = builder::own(root.as_ref());
+    if let Some(said) = &loaded.said {
+        say(START, said);
+    }
+    let state = &loaded.state;
+    say(
+        START,
+        &format!(
+            "builder: pool {} cards; deck {:?} main {} extra {} side {}; saved as {}",
+            state.cards.size(),
+            state.name,
+            state.deck.main.len(),
+            state.deck.extra.len(),
+            state.deck.side.len(),
+            state.deck_id.as_deref().unwrap_or("nothing yet")
+        ),
+    );
+    if state.cards.size() == 0 {
+        say(START, "the pool is empty: this build fetches nothing; the walk seeds the made-up scene (neue.seed)");
+    }
+    let wanted = Rc::new(RefCell::new(Vec::new()));
+    let pictures = Box::new(KeptPictures { wanted: Rc::clone(&wanted) });
+    let host = Host::new(fonts, loaded, Some(pictures), Box::new(|words: &str| say(SAVE, words)));
+    let root = root.ok().map(Rc::new);
+    let mut shell = Shell {
+        app: app.clone(),
+        host,
+        root,
+        wanted,
+        gl: None,
+        target: None,
+        surfaces: 0,
+        frames: 0,
+        density: 1.0,
+        owed: false,
+        said: String::new(),
+        typing: false,
+        keyboard: -1,
+        button: None,
+        dirty: false,
+        gone: false,
+    };
+    while !shell.gone {
+        let timeout = shell.next_look();
+        app.poll_events(Some(timeout), |event| shell.event(event));
+        shell.after_events();
+    }
+    say(LIFE, "android_main ends");
+}
+
+/// The made-up scene put into the preview's own store, when the Java activity left it in the app's files.
+fn seed_if_asked(files: &std::path::Path, root: &DataRoot) {
+    let folder: PathBuf = files.join(SEED);
+    if !folder.is_dir() {
+        return;
+    }
+    match seed::seed(root, &folder, now()) {
+        Ok(seeded) => say(
+            START,
+            &format!(
+                "seeded the made-up scene: {} cards, a deck of {}, {} pictures",
+                seeded.cards, seeded.deck, seeded.pictures
+            ),
+        ),
+        Err(why) => say(START, &format!("the scene was not seeded: {why}")),
+    }
+    if let Err(why) = fs::remove_dir_all(&folder) {
+        say(START, &format!("the scene's folder stays: {why}"));
+    }
+}
+
+impl Shell {
+    /// How long the loop may sleep: until a hold or a save is owed, else a while.
+    fn next_look(&mut self) -> Duration {
+        let wake = self.host.tick();
+        if self.host.take_redraw() {
+            self.owed = true;
+        }
+        if self.owed && self.target.is_some() {
+            return Duration::ZERO;
+        }
+        wake.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+    }
+
+    fn event(&mut self, event: PollEvent<'_>) {
+        let PollEvent::Main(main) = event else { return };
+        match main {
+            MainEvent::InitWindow { .. } => self.begin(),
+            MainEvent::TerminateWindow { .. } => self.end(),
+            MainEvent::WindowResized { .. }
+            | MainEvent::ContentRectChanged { .. }
+            | MainEvent::ConfigChanged { .. } => {
+                self.resize();
+            }
+            MainEvent::InsetsChanged { .. } => {
+                say(SURFACE, &format!("insets now {:?}", insets()));
+                self.owed = true;
+            }
+            MainEvent::RedrawNeeded { .. } => self.owed = true,
+            MainEvent::InputAvailable => self.input(),
+            MainEvent::GainedFocus => say(LIFE, "focus gained"),
+            MainEvent::LostFocus => say(LIFE, "focus lost"),
+            MainEvent::Start => say(LIFE, "started"),
+            MainEvent::Resume { .. } => say(LIFE, "resumed"),
+            MainEvent::Pause => say(LIFE, "paused"),
+            MainEvent::Stop => {
+                // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
+                // killed in the background, and nothing warns.
+                self.save("the activity stopped");
+                say(LIFE, &format!("stopped; deck main {}", self.host.state.deck.main.len()));
+            }
+            MainEvent::Destroy => {
+                self.save("the activity is destroyed");
+                say(LIFE, "destroyed");
+                self.gone = true;
+            }
+            MainEvent::LowMemory => say(LIFE, "memory is low"),
+            _ => {}
+        }
+    }
+
+    /// A changed deck saved now, as Auto save would a moment later.
+    fn save(&mut self, why: &str) {
+        if self.host.state.dirty {
+            self.host.save();
+        }
+        self.saved(why);
+    }
+
+    /// Whether the deck went from changed to saved; said when it did.
+    fn saved(&mut self, why: &str) {
+        let dirty = self.host.state.dirty;
+        if self.dirty && !dirty {
+            let s = &self.host.state;
+            say(
+                SAVE,
+                &format!(
+                    "deck saved ({why}) as {}: main {} extra {} side {}",
+                    s.deck_id.as_deref().unwrap_or("?"),
+                    s.deck.main.len(),
+                    s.deck.extra.len(),
+                    s.deck.side.len()
+                ),
+            );
+        }
+        self.dirty = dirty;
+    }
+
+    /// A window: GL made once, a surface on it, and a frame owed.
+    fn begin(&mut self) {
+        let Some(window) = self.app.native_window() else {
+            say(SURFACE, "no native window to draw on");
+            return;
+        };
+        let made = match self.gl.as_mut() {
+            Some(gl) => gl.target(window).map(|target| (None, target)),
+            None => Gl::new(window).map(|(gl, target)| (Some(gl), target)),
+        };
+        match made {
+            Ok((gl, target)) => {
+                if let Some(gl) = gl {
+                    say(SURFACE, &format!("GL made: {}", gl.said));
+                    self.gl = Some(gl);
+                }
+                self.surfaces += 1;
+                self.frames = 0;
+                say(
+                    SURFACE,
+                    &format!(
+                        "surface {} made: {}x{}; GL and Skia contexts {}",
+                        self.surfaces,
+                        target.size.0,
+                        target.size.1,
+                        if self.surfaces == 1 { "new" } else { "kept from before" }
+                    ),
+                );
+                self.target = Some(target);
+                self.host.invalidate();
+                self.owed = true;
+            }
+            Err(why) => say(SURFACE, &format!("surface failed: {why}")),
+        }
+    }
+
+    /// The window going: its surface let go, the contexts kept.
+    fn end(&mut self) {
+        let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.take()) else { return };
+        if let Err(why) = gl.end(target) {
+            say(SURFACE, &why);
+        }
+        say(SURFACE, &format!("surface {} let go after {} frames", self.surfaces, self.frames));
+    }
+
+    fn resize(&mut self) {
+        if let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) {
+            match gl.resize(target) {
+                Ok(true) => say(SURFACE, &format!("resized to {}x{}", target.size.0, target.size.1)),
+                Ok(false) => {}
+                Err(why) => say(SURFACE, &format!("resize failed: {why}")),
+            }
+        }
+        self.host.invalidate();
+        self.owed = true;
+    }
+
+    /// The host told the page's room now: the window less the system bars, and the form that room is.
+    fn measure(&mut self) -> Option<(i32, i32)> {
+        let size = self.target.as_ref()?.size;
+        self.density = self.app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0);
+        let (left, top, right, bottom) = insets();
+        let (width, height) = ((size.0 - left - right).max(1), (size.1 - top - bottom).max(1));
+        // `FormFactor` from the window as Kotlin reads it, in dp: a touch screen.
+        let form = Form::of(size.0 as f32 / self.density, size.1 as f32 / self.density, true);
+        if form != self.host.state.form {
+            self.host.state.form = form;
+            self.host.invalidate();
+        }
+        self.host.set_window(width as u32, height as u32, self.density);
+        Some((left, top))
+    }
+
+    fn input(&mut self) {
+        let app = self.app.clone();
+        let Ok(mut events) = app.input_events_iter() else { return };
+        loop {
+            let read = events.next(|event| match event {
+                InputEvent::MotionEvent(motion) => self.motion(motion),
+                InputEvent::KeyEvent(key) => self.key(key),
+                InputEvent::TextEvent(state) => self.text(state),
+                InputEvent::TextAction(action) => {
+                    say(IME, &format!("the keyboard's own key: {action:?}; the search lets go"));
+                    self.host.state.let_go_of_search();
+                    self.host.invalidate();
+                    InputStatus::Handled
+                }
+                _ => InputStatus::Unhandled,
+            });
+            if !read {
+                break;
+            }
+        }
+    }
+
+    /// A motion event: a finger (or a pen) through `DeskTouch`, a mouse through the desk's own hands.
+    fn motion(&mut self, motion: &MotionEvent<'_>) -> InputStatus {
+        let Some((left, top)) = self.measure() else { return InputStatus::Unhandled };
+        let time = motion.event_time() / 1_000_000;
+        let action = motion.action();
+        let index = motion.pointer_index();
+        let mouse = motion.pointers().next().is_some_and(|p| p.tool_type() == ToolType::Mouse);
+        if mouse {
+            return self.mouse(motion, (left, top));
+        }
+        let mut fingers = Vec::new();
+        for pointer in motion.pointers() {
+            let at = (pointer.x() - left as f32, pointer.y() - top as f32);
+            let phase = match action {
+                MotionAction::Down | MotionAction::PointerDown if pointer.pointer_index() == index => FingerPhase::Down,
+                MotionAction::Up | MotionAction::PointerUp if pointer.pointer_index() == index => FingerPhase::Up,
+                MotionAction::Move => FingerPhase::Moved,
+                MotionAction::Cancel => FingerPhase::Cancelled,
+                _ => continue,
+            };
+            fingers.push(Finger { id: pointer.pointer_id(), phase, x: at.0, y: at.1, time });
+        }
+        for finger in fingers {
+            let before = self.host.state.deck.total_cards();
+            let outcome = self.host.dispatch(Input::Finger(finger));
+            if finger.phase != FingerPhase::Moved {
+                let s = &self.host.state;
+                say(
+                    TOUCH,
+                    &format!(
+                        "finger {} {:?} at {:.0},{:.0} (screen {:.0},{:.0}) t {}: {}; deck {} -> {}; carrying {}; viewing {}",
+                        finger.id,
+                        finger.phase,
+                        finger.x,
+                        finger.y,
+                        finger.x + left as f32,
+                        finger.y + top as f32,
+                        finger.time % 100_000,
+                        if outcome.handled { "handled" } else { "nothing" },
+                        before,
+                        s.deck.total_cards(),
+                        s.carry.is_some(),
+                        self.host.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
+                    ),
+                );
+            }
+            if finger.phase == FingerPhase::Cancelled {
+                break;
+            }
+        }
+        InputStatus::Handled
+    }
+
+    /// A mouse on a tablet keeps the desk's idioms (`NEUE.md` §1b): hover, the left and right buttons, as on the desk.
+    fn mouse(&mut self, motion: &MotionEvent<'_>, (left, top): (i32, i32)) -> InputStatus {
+        let Some(pointer) = motion.pointers().next() else { return InputStatus::Unhandled };
+        let (x, y) = (pointer.x() - left as f32, pointer.y() - top as f32);
+        let buttons = motion.button_state();
+        let input = match motion.action() {
+            MotionAction::HoverMove | MotionAction::Move => Input::Moved(x, y),
+            MotionAction::HoverExit => Input::Left,
+            MotionAction::Down | MotionAction::ButtonPress => {
+                let button = if buttons.secondary() { desk::Button::Secondary } else { desk::Button::Primary };
+                self.button = Some(button);
+                self.host.dispatch(Input::Moved(x, y));
+                Input::Pressed(x, y, button, motion.meta_state().shift_on())
+            }
+            MotionAction::Up | MotionAction::ButtonRelease => {
+                let Some(button) = self.button.take() else { return InputStatus::Handled };
+                Input::Released(x, y, button)
+            }
+            _ => return InputStatus::Unhandled,
+        };
+        let outcome = self.host.dispatch(input);
+        if !matches!(input, Input::Moved(..)) {
+            say(TOUCH, &format!("mouse {input:?}: {outcome:?}"));
+        }
+        InputStatus::Handled
+    }
+
+    /// A key: Back through the chain; another key of a hardware keyboard through the desk's shortcut table.
+    fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {
+        let code = u32::from(key.key_code()) as i32;
+        if code == keys::BACK {
+            if key.action() == KeyAction::Up {
+                self.back();
+            }
+            return InputStatus::Handled;
+        }
+        if key.action() != KeyAction::Down {
+            return InputStatus::Unhandled;
+        }
+        let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
+        if self.measure().is_none() {
+            return InputStatus::Unhandled;
+        }
+        let (ctrl, shift, alt) = keys::modifiers(key.meta_state().0);
+        let outcome = self.host.dispatch(Input::Key(name, ctrl, shift, alt));
+        say(KEY, &format!("{name} ctrl {ctrl} shift {shift} alt {alt}: {outcome:?}"));
+        if outcome.handled { InputStatus::Handled } else { InputStatus::Unhandled }
+    }
+
+    /// What Back unwinds (`BackChain.back`): never the focus or the selection. The Java activity hands Back over only
+    /// while something is to close.
+    fn back_flags(&self) -> BackFlags {
+        BackFlags { top: self.host.desk.viewing.is_some(), ..BackFlags::default() }
+    }
+
+    fn back(&mut self) {
+        match back_chain::back(&self.back_flags()) {
+            Some(Unwind::Top) => {
+                self.host.desk.viewing = None;
+                self.host.invalidate();
+                say(BACK, "closed the card opened large");
+            }
+            Some(step) => say(BACK, &format!("{step:?}: nothing of the builder's to close there")),
+            None => say(BACK, "nothing to close: the system's own back"),
+        }
+    }
+
+    /// The input method's state: the search's whole text, and what of it is still composing.
+    fn text(&mut self, state: &TextInputState) -> InputStatus {
+        let composing = state.compose_region.and_then(|span| text::byte_span(&state.text, (span.start, span.end)));
+        say(
+            IME,
+            &format!(
+                "state: text {:?} selection {}..{} composing {}",
+                state.text,
+                state.selection.start,
+                state.selection.end,
+                state.compose_region.map_or("none".to_owned(), |s| format!("{}..{}", s.start, s.end))
+            ),
+        );
+        if !self.host.state.search_focused || self.measure().is_none() {
+            return InputStatus::Handled;
+        }
+        self.host.dispatch(Input::Query(&state.text));
+        if self.host.state.composing != composing {
+            self.host.state.composing = composing;
+            self.host.invalidate();
+        }
+        InputStatus::Handled
+    }
+
+    /// After each batch of events: the soft keyboard asked for or put away with the search's keys, what Java said of
+    /// the keyboard, Back's say for Java, pictures read, and a frame when one is owed.
+    fn after_events(&mut self) {
+        let keyboard = platform::KEYBOARD.load(Ordering::SeqCst);
+        if keyboard != self.keyboard {
+            say(IME, &format!("the soft keyboard is {}", if keyboard == 1 { "shown" } else { "hidden" }));
+            // The keyboard put away lets go of the field (`releasesTypingOnFinger`).
+            if self.keyboard == 1 && keyboard == 0 && self.host.state.search_focused {
+                self.host.state.let_go_of_search();
+                self.host.invalidate();
+            }
+            self.keyboard = keyboard;
+        }
+        let focused = self.host.state.search_focused;
+        if focused != self.typing {
+            self.typing = focused;
+            if focused {
+                // The field's editor and its text, then the keyboard asked for outright: winit's way asks only
+                // implicitly, which Android may decline (the trial).
+                self.app.set_ime_editor_info(
+                    InputType::TYPE_CLASS_TEXT,
+                    TextInputAction::Search,
+                    ImeOptions::IME_FLAG_NO_FULLSCREEN,
+                );
+                let query = self.host.state.query.clone();
+                let end = text::units(&query);
+                self.app.set_text_input_state(TextInputState {
+                    text: query,
+                    selection: TextSpan { start: end, end },
+                    compose_region: None,
+                });
+                self.app.show_soft_input(false);
+                say(IME, "keyboard asked for: the search has the keys");
+            } else {
+                self.app.hide_soft_input(false);
+                say(IME, "keyboard put away: the search let go");
+            }
+        }
+        platform::WANTS_BACK.store(back_chain::back(&self.back_flags()).is_some(), Ordering::SeqCst);
+        self.saved("auto save");
+        if self.host.take_redraw() {
+            self.owed = true;
+        }
+        if self.owed && self.target.is_some() {
+            self.draw();
+        }
+    }
+
+    /// The pictures the host asked for, read from where they are kept: each is a picture, or the card shows its name.
+    fn read_pictures(&mut self) {
+        let wanted = std::mem::take(&mut *self.wanted.borrow_mut());
+        for (passcode, url) in wanted {
+            let image = self
+                .root
+                .as_ref()
+                .zip(kept_as(&url))
+                .and_then(|(root, (_, file))| root.read(&file).ok())
+                .and_then(|bytes| faces::decode(passcode, &bytes).ok());
+            self.host.picture(passcode, image);
+        }
+    }
+
+    /// One frame: the paper over the whole window, the page inside the system bars, then put on the screen.
+    fn draw(&mut self) {
+        self.owed = false;
+        let Some((left, top)) = self.measure() else { return };
+        if self.host.lay_out().is_none() {
+            return;
+        }
+        // The pictures of the cards just drawn, read now, and the page laid out again with them.
+        if !self.wanted.borrow().is_empty() {
+            self.read_pictures();
+            if self.host.lay_out().is_none() {
+                return;
+            }
+        }
+        self.say_layout(left, top);
+        let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
+        let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) else { return };
+        let canvas = target.skia.canvas();
+        neue_kit::grounds::page(canvas, paper);
+        canvas.save();
+        canvas.translate((left as f32, top as f32));
+        self.host.paint(canvas);
+        target.skia.canvas().restore();
+        gl.skia.flush_and_submit();
+        self.frames += 1;
+        let read = if self.frames == 1 { format!("; {}", self.readback(paper, (left, top))) } else { String::new() };
+        let Some(gl) = self.gl.as_mut() else { return };
+        let Some(target) = self.target.as_ref() else { return };
+        if let Err(why) = gl.present(target) {
+            say(FRAME, &why);
+        }
+        let s = &self.host.state;
+        let (shown, matched) = s.results();
+        say(
+            FRAME,
+            &format!(
+                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}{read}",
+                self.surfaces,
+                self.frames,
+                target.size.0,
+                target.size.1,
+                s.form.name(),
+                self.density,
+                insets(),
+                s.deck.main.len(),
+                s.deck.extra.len(),
+                s.deck.side.len(),
+                shown.len(),
+                matched,
+                s.query,
+                if s.search_focused { " (typing)" } else { "" },
+                s.selection,
+                self.host.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
+                self.host.laid().and_then(|l| l.frame.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
+            ),
+        );
+    }
+
+    /// The page's layout said when it changed: its form, and where its controls and some of its cards stand, in
+    /// pixels of the screen, for the walk to touch.
+    fn say_layout(&mut self, left: i32, top: i32) {
+        let Some(laid) = self.host.laid() else { return };
+        let page = &laid.placed;
+        let mut names: BTreeSet<String> = BTreeSet::new();
+        let mut parts = Vec::new();
+        let mut add = |prefix: &str, most: usize| {
+            for (name, r) in page.targets(prefix).into_iter().take(most) {
+                if names.insert(name.clone()) {
+                    parts.push(format!(
+                        "{name}={},{},{},{}",
+                        r[0] as i32 + left,
+                        r[1] as i32 + top,
+                        r[2] as i32 + left,
+                        r[3] as i32 + top
+                    ));
+                }
+            }
+        };
+        for (prefix, most) in [
+            ("field:", 2),
+            ("dock:", 3),
+            ("pool", 1),
+            ("wheel:", 2),
+            ("pane:", 3),
+            ("card:pool:", 12),
+            ("card:main:", 12),
+            ("card:extra:", 3),
+            ("card:side:", 3),
+        ] {
+            add(prefix, most);
+        }
+        // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
+        let state = &self.host.state;
+        let (results, _) = state.results();
+        let addable: Vec<String> = page
+            .targets("card:pool:")
+            .into_iter()
+            .filter_map(|(name, _)| name.strip_prefix("card:pool:")?.parse::<usize>().ok())
+            .filter(|row| {
+                results
+                    .get(*row)
+                    .is_some_and(|card| card.required_section() == DeckSection::Main && state.remaining(card) > 0)
+            })
+            .map(|row| row.to_string())
+            .collect();
+        let line = format!(
+            "form {} page {}x{} at {},{}: {} addable={}",
+            state.form.name(),
+            laid.size.0,
+            laid.size.1,
+            left,
+            top,
+            parts.join(" "),
+            addable.join(",")
+        );
+        if line != self.said {
+            say(LAYOUT, &line);
+            self.said = line;
+        }
+    }
+
+    /// Two pixels read back from the GPU: the paper at the page's corner, and the middle of the deck's first card,
+    /// which a builder that drew is not paper.
+    fn readback(&mut self, paper: Color, (left, top): (i32, i32)) -> String {
+        let card = self.host.laid().and_then(|laid| {
+            let r = laid.placed.targets("card:main:0").into_iter().next()?.1;
+            Some((f32::midpoint(r[0], r[2]) as i32 + left, f32::midpoint(r[1], r[3]) as i32 + top))
+        });
+        let Some(target) = self.target.as_mut() else { return String::new() };
+        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        let mut read = |(x, y): (i32, i32)| {
+            let mut pixel = [0u8; 4];
+            target.skia.read_pixels(&info, &mut pixel, 4, (x, y)).then_some(pixel)
+        };
+        let corner = read((left + 2, top + 2));
+        let middle = card.and_then(&mut read);
+        let paper = bytes(paper);
+        let hex = |c: Option<[u8; 4]>| c.map_or("unread".into(), |c| format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
+        let verdict = corner == Some(paper) && middle.is_some_and(|m| m != paper);
+        format!(
+            "readback {}: paper {} want {}, first card {}",
+            if verdict { "right" } else { "wrong" },
+            hex(corner),
+            hex(Some(paper)),
+            hex(middle)
+        )
+    }
+}

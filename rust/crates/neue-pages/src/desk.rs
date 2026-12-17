@@ -55,6 +55,9 @@ pub enum Input<'a> {
     Key(&'a str, bool, bool, bool),
     /// Words typed, for a field that has the keys.
     Typed(&'a str),
+    /// The search's whole text as an input method holds it now (Android's `GameTextInput`), for a field that has the
+    /// keys: what it says replaces what the search said.
+    Query(&'a str),
     /// The wheel turned, where the pointer is.
     Wheel(Wheel),
     /// Time passed, for a press held still.
@@ -271,6 +274,10 @@ impl Desk {
                 self.key(state, view, KeyChord { key, ctrl, shift: shift && key != "equals", alt })
             }
             Input::Typed(words) => typed(state, view, words),
+            Input::Query(words) if state.search_focused && words != state.query => {
+                set_query(state, view, words.to_string())
+            }
+            Input::Query(_) => Outcome::default(),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
             Input::Tick => {
                 let mut outcome = self.tick(state, time);

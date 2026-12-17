@@ -89,13 +89,15 @@ fn shipped(text: &str) -> String {
 
 #[test]
 fn the_kit_keeps_neue_ui_s_law() {
-    // The kit's sources, the pages' and the app's: the pages draw what the kit draws, and content only in the files
-    // named for it; the app draws nothing of its own.
+    // The kit's sources, the pages' and the windows': the pages draw what the kit draws, and content only in the files
+    // named for it; the host and the two windows (the desktop's and Android's) draw nothing of their own.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
     sources(&root.join("../neue-pages/src"), &mut files);
+    sources(&root.join("../neue-host/src"), &mut files);
     sources(&root.join("../neue-app/src"), &mut files);
+    sources(&root.join("../neue-android/src"), &mut files);
     files.sort();
     assert!(files.len() >= 4, "the kit's sources were not found: {files:?}");
     let mut broken = Vec::new();
