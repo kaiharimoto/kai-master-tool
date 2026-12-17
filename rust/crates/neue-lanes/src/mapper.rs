@@ -1154,6 +1154,23 @@ fn stress_run_case(input: &Value) -> Value {
         .take(boards)
         .map(|b| b.key.clone())
         .collect();
+    let graft = input.get("graft").is_some_and(|m| m.as_bool() == Some(true));
+    let mut library = table.library.clone();
+    if graft {
+        let other = table
+            .library
+            .boards
+            .iter()
+            .find(|b| b.traits.interruptions == 0 && !b.lines.is_empty())
+            .expect("a board")
+            .lines[0]
+            .clone();
+        for b in &mut library.boards {
+            if b.key == keys[0] {
+                b.lines.push(other.clone());
+            }
+        }
+    }
     let rows: &[Row] = match input.get("rows") {
         Some(n) => &table.rows[..usize::try_from(num(n)).expect("a count").min(table.rows.len())],
         None => &table.rows,
@@ -1169,7 +1186,7 @@ fn stress_run_case(input: &Value) -> Value {
     let (main, extra) = canonical_deck(&deck, &kit);
     let gd = GoldfishDeck::new(main, extra);
     let set = StressSet::new(set_cards);
-    let (lib, report) = stress_run::run(&table.library, rows, &gd, &set, &kit, &keys, int(input, "budget"), 3, &halt);
+    let (lib, report) = stress_run::run(&library, rows, &gd, &set, &kit, &keys, int(input, "budget"), 3, &halt);
     let hands: Vec<Value> = report
         .hands
         .iter()

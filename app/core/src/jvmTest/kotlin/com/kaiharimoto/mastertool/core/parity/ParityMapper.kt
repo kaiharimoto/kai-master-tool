@@ -46,6 +46,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.PairedMath
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.RatioSearch
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.Variants
 import com.kaiharimoto.mastertool.core.duel.search.TurnSolve
+import com.kaiharimoto.mastertool.core.duel.search.TurnStep
 import com.kaiharimoto.mastertool.core.world.HandCounter
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults
 import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
@@ -62,6 +63,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.MapPuzzles
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.PuzzleSolve
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.board.DuelPhase
+import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
@@ -823,20 +825,28 @@ internal object ParityMapper {
         )
     }
 
-    /** [multi]: only the boards with more than one line; [rows]: only the starter table's first rows' hands. */
-    private fun stressRunCase(name: String, deck: GoldfishDeck, withheld: Set<Int>, set: StressSet, starterBudget: Int, boards: Int, budget: Int, stop: Int? = null, pairs: Boolean = false, multi: Boolean = false, rows: Int? = null): ParityCase {
+    /**
+     * [multi]: only the boards with more than one line; [rows]: only the starter table's first rows' hands; [graft]: the
+     * first such board given, besides its own, the line of the first board with no interruption.
+     */
+    private fun stressRunCase(name: String, deck: GoldfishDeck, withheld: Set<Int>, set: StressSet, starterBudget: Int, boards: Int, budget: Int, stop: Int? = null, pairs: Boolean = false, multi: Boolean = false, rows: Int? = null, graft: Boolean = false): ParityCase {
         val kit = kitOf(withheld)
         val table = StarterTable.run(deck.main, deck.extra, kit, BoardLibrary(), first = true, seed = 3L, budget = starterBudget, pairs = pairs, at = 1L)
         val keys = table.library.boards.filter { !multi || it.lines.size > 1 }.map { it.key }.take(boards)
+        val library = if (!graft) table.library else {
+            val other = table.library.boards.first { it.traits.interruptions == 0 && it.lines.isNotEmpty() }.lines.first()
+            table.library.copy(boards = table.library.boards.map { if (it.key == keys.first()) it.copy(lines = it.lines + other) else it })
+        }
         var n = 0
         val gd = GoldfishDeck(deck.main.map(kit::canonical), deck.extra.map(kit::canonical))
-        val (lib, report) = StressRun.run(table.library, rows?.let { table.rows.take(it) } ?: table.rows, gd, set, kit, keys, budget, seed = 3L, stop = { stop != null && n++ >= stop })
+        val (lib, report) = StressRun.run(library, rows?.let { table.rows.take(it) } ?: table.rows, gd, set, kit, keys, budget, seed = 3L, stop = { stop != null && n++ >= stop })
         return ParityCase(
             name,
             buildJsonObject {
                 put("op", "run"); put("deck", deckEl(deck)); put("withheld", ints(withheld.sorted())); put("set", ints(set.cards))
                 put("starterBudget", starterBudget); put("boards", boards); put("budget", budget); stop?.let { put("stop", it) }; put("pairs", pairs)
                 if (multi) put("multi", true)
+                if (graft) put("graft", true)
                 rows?.let { put("rows", it) }
             },
             buildJsonObject {
@@ -974,6 +984,8 @@ internal object ParityMapper {
             add(throughCase("a call's lines through a ward", scouts, calls, MapDeal(listOf(r.CALL, r.SCOUT), true, 6L), listOf(r.WARD), 200, 600, 5))
             // A board two starters reach, one line answered whole and the other cut short: its result is not written.
             add(stressRunCase("a run with a line cut short", scouts, allBut(r.SCOUT, r.CALL, r.LAMP, r.FLASH, r.SNARE, r.VEIL, r.WARD, r.BEACON), StressSet(listOf(r.WARD)), 80, 2, 300, pairs = true, multi = true, rows = 2))
+            // That board settled, given a line of a board with no interruption as well: it keeps the most of its lines.
+            add(stressRunCase("a run with a line grafted on", scouts, allBut(r.SCOUT, r.CALL, r.LAMP, r.FLASH, r.SNARE, r.VEIL, r.WARD, r.BEACON), StressSet(listOf(r.WARD)), 80, 1, 600, pairs = true, multi = true, rows = 1, graft = true))
             add(stressRunCase("a run with pairs through a ward", scouts, allBut(r.SCOUT, r.CALL, r.SNARE, r.FLASH, r.WARD, r.BEACON), StressSet(listOf(r.WARD)), 40, 8, 400, pairs = true))
             add(throughCase("a scout's lines through a ward", scouts, small, MapDeal(listOf(r.SCOUT), true, 3L, listOf(r.BEACON)), listOf(r.WARD), 200, 400, 4))
             add(throughCase("the call's lines through a veil", scouts, small, MapDeal(listOf(r.CALL, r.LAMP), true, 5L), listOf(r.VEIL), 150, 300, 3))
@@ -1423,10 +1435,10 @@ internal object ParityMapper {
         )
     }
 
-    private fun turnStep(s: com.kaiharimoto.mastertool.core.duel.search.TurnStep): String = when (s) {
-        is com.kaiharimoto.mastertool.core.duel.search.TurnStep.Move -> "M${s.seat}:${mv(s.move)}:${answers(s.answers)}:${s.card ?: "-"}"
-        is com.kaiharimoto.mastertool.core.duel.search.TurnStep.Sets -> "S" + s.uids.joinToString(",")
-        is com.kaiharimoto.mastertool.core.duel.search.TurnStep.Attack -> "A${s.step.attack.attacker}>${s.step.attack.target ?: "d"}:${s.step.actions.size}"
+    private fun turnStep(s: TurnStep): String = when (s) {
+        is TurnStep.Move -> "M${s.seat}:${mv(s.move)}:${answers(s.answers)}:${s.card ?: "-"}"
+        is TurnStep.Sets -> "S" + s.uids.joinToString(",")
+        is TurnStep.Attack -> "A${s.step.attack.attacker}>${s.step.attack.target ?: "d"}:${s.step.actions.size}"
     }
 
     private fun puzzle(): ParityLane = ParityLane(
@@ -1452,7 +1464,7 @@ internal object ParityMapper {
             add(goalsCase("goals on their turn", second))
             // Their LP taken past zero: a won table's value held under a met goal's tie, and a lost one never meeting it.
             val won = position(FxRef.Side(field = listOf(slot(r.SCOUT, 0), slot(r.KNIGHT, 1, CardPosition.FACE_DOWN_DEF)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.MAIN1)
-            add(goalsCase("goals on a duel won", reread(won.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Lp(1, -9000)), 0).game)))
+            add(goalsCase("goals on a duel won", reread(won.act(listOf(DuelAction.Lp(1, -9000)), 0).game)))
             add(ParityCase("the goals by name", buildJsonObject { put("op", "names") }, buildJsonObject {
                 put("kinds", strs(BoardGoals.kinds.map { "${it.key}:${it.words}:${it.counted}" }))
                 put("of", buildJsonArray {
@@ -1465,7 +1477,7 @@ internal object ParityMapper {
             add(refusalCase("a puzzle of an attack", attack))
             add(refusalCase("a puzzle in the Battle Phase", position(FxRef.Side(field = listOf(slot(r.KNIGHT, 0)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.BATTLE)))
             add(refusalCase("a puzzle of a duel over", position(FxRef.Side(field = listOf(slot(r.KNIGHT, 0)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.MAIN1).let { g ->
-                reread(g.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Lp(1, -8000)), 0).game)
+                reread(g.act(listOf(DuelAction.Lp(1, -8000)), 0).game)
             }))
             add(refusalCase("a puzzle on their turn", second))
             add(solveCase("lethal is not there", attack, DuelBrief.SELF, BoardGoal.TheirLp(0), 400))

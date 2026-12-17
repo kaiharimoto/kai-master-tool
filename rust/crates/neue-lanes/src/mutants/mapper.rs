@@ -609,6 +609,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-stress",
         file: STRESS_RUN,
+        from: "                let best = outcomes.iter().map(|o| o.keeps).max().expect(\"an outcome\");",
+        to: "                let best = outcomes.iter().map(|o| o.keeps).min().expect(\"an outcome\");",
+        what: "a board keeping the worst of its lines",
+    },
+    Mutant {
+        lane: "mapper-stress",
+        file: STRESS_RUN,
         from: "            moves += i64::from(search.spent_moves() - before);",
         to: "            moves += i64::from(search.spent_moves());",
         what: "a deal's search counted whole for each of its lines, not what the line spent",

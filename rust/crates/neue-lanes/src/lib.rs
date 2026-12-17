@@ -88,7 +88,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-library", at_least: 42, answer: mapper::mapper_library },
     LaneRunner { name: "mapper-puzzle", at_least: 20, answer: mapper::mapper_puzzle },
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
-    LaneRunner { name: "mapper-stress", at_least: 32, answer: mapper::mapper_stress },
+    LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
