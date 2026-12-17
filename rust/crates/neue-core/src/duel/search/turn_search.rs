@@ -24,6 +24,7 @@ use crate::duel::effects::goldfish::table_key::{Key, Options, TableKey};
 use crate::duel::log::DuelEntry;
 use crate::duel::mapper::map_moves;
 use crate::duel::mapper::map_search::{self, MovePrior};
+use crate::duel::mapper::puzzle::board_goal::{self, BoardGoal};
 use crate::duel::rules::{self, Outcome};
 use crate::duel::state::DuelState;
 
@@ -173,6 +174,18 @@ pub struct Settings {
     pub hold: Option<f64>,
     /// `prior`: the order the turn player's moves are tried in.
     pub prior: Rc<dyn MovePrior>,
+    /// The goal a puzzle's `GoalValue` values a turn's end by, in place of `value` alone (R4.4).
+    pub goal: Option<Rc<BoardGoal>>,
+}
+
+impl Settings {
+    /// `value.of(t, seat, fodder)`: a `GoalValue`'s when a goal is set, the plain value's otherwise.
+    fn value_of(&self, t: &FxTable, seat: i32, fodder: &[i32]) -> f64 {
+        match &self.goal {
+            Some(g) => board_goal::goal_value(g, &self.value, t, seat, fodder),
+            None => self.value.of_table(t, seat, fodder),
+        }
+    }
 }
 
 impl Default for Settings {
@@ -186,6 +199,7 @@ impl Default for Settings {
             soft: false,
             hold: None,
             prior: map_search::none(),
+            goal: None,
         }
     }
 }
@@ -354,7 +368,7 @@ impl<'k> TurnSearch<'k> {
         let phase = t.state.phase;
         if open && phase == DuelPhase::End {
             return Ok(Some(Best {
-                value: self.set.value.of_table(t, self.seat, &self.fodder),
+                value: self.set.value_of(t, self.seat, &self.fodder),
                 steps: Vec::new(),
                 end: Some(t.clone()),
             }));
@@ -363,7 +377,7 @@ impl<'k> TurnSearch<'k> {
         if self.set.soft && open && self.spent >= self.limit {
             self.cut = true;
             return Ok(Some(Best {
-                value: self.set.value.of_table(t, self.seat, &self.fodder),
+                value: self.set.value_of(t, self.seat, &self.fodder),
                 steps: Vec::new(),
                 end: Some(t.clone()),
             }));

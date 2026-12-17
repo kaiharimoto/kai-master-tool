@@ -103,7 +103,7 @@ import kotlinx.serialization.json.put
  * A double held exactly is written as its bits in hex.
  */
 internal object ParityMapper {
-    fun lanes(): List<ParityLane> = listOf(run(), library(), stress(), compare()).map { l ->
+    fun lanes(): List<ParityLane> = listOf(run(), library(), stress(), compare(), puzzle(), view()).map { l ->
         ParityLane(l.name, l.kotlin, l.cases.map { c -> ParityCase(c.name, c.input, packed(c.expect), c.note) })
     }
 
@@ -1333,6 +1333,278 @@ internal object ParityMapper {
                 ?.let { add(it) }
             callsCase()?.let { add(it) }
             add(answersCase())
+        },
+    )
+
+    // ---- mapper-puzzle -----------------------------------------------------------------------------------------
+
+    private fun goalEl(g: BoardGoal): JsonObject = buildJsonObject {
+        when (g) {
+            is BoardGoal.TheirLp -> { put("kind", "their-lp"); put("n", g.atMost) }
+            is BoardGoal.YourLp -> { put("kind", "your-lp"); put("n", g.atLeast) }
+            BoardGoal.TheirFieldClear -> put("kind", "their-field-clear")
+            is BoardGoal.TheirMonsters -> { put("kind", "their-monsters"); put("n", g.atMost) }
+            is BoardGoal.TheirAnswers -> { put("kind", "their-answers"); put("n", g.atMost) }
+            is BoardGoal.Interruptions -> { put("kind", "interruptions"); put("n", g.atLeast) }
+            is BoardGoal.Negates -> { put("kind", "negates"); put("n", g.atLeast) }
+            is BoardGoal.Bodies -> { put("kind", "bodies"); put("n", g.atLeast) }
+            is BoardGoal.Control -> { put("kind", "control"); put("n", g.code) }
+            is BoardGoal.All -> { put("kind", "all"); put("all", buildJsonArray { g.all.forEach { add(goalEl(it)) } }) }
+        }
+    }
+
+    private val goals: List<BoardGoal> by lazy {
+        val r = FxRef
+        listOf(
+            BoardGoal.TheirLp(0), BoardGoal.TheirLp(5000), BoardGoal.YourLp(8000), BoardGoal.YourLp(9000), BoardGoal.TheirFieldClear,
+            BoardGoal.TheirMonsters(1), BoardGoal.TheirMonsters(0), BoardGoal.TheirAnswers(0), BoardGoal.TheirAnswers(2), BoardGoal.Interruptions(1),
+            BoardGoal.Negates(1), BoardGoal.Bodies(2), BoardGoal.Bodies(1), BoardGoal.Control(r.KNIGHT), BoardGoal.Control(r.SCOUT_ALT),
+            BoardGoal.All(listOf(BoardGoal.Bodies(1), BoardGoal.TheirLp(8000))), BoardGoal.All(emptyList()),
+        )
+    }
+
+    private fun goalsCase(name: String, g: DuelGame): ParityCase {
+        val kit = Bench.kit
+        val t = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed)
+        return ParityCase(
+            name,
+            buildJsonObject { put("op", "goals"); put("record", recordOf(g)); put("goals", buildJsonArray { goals.forEach { add(goalEl(it)) } }) },
+            buildJsonObject {
+                for (seat in 0..1) {
+                    put("seat $seat", strs(goals.map { goal -> "${goal.met(t, seat)}:${goal.read(t, seat)}:${hex(GoalValue(goal).of(t, seat))}:${hex(GoalValue(goal).of(t, seat, t.state.seats[0].hand.take(1).toSet()))}" }))
+                }
+                put("words", strs(goals.map { it.words(::nameOf) }))
+                put("met", strs(listOf(0.0, GoalValue.MET - GoalValue.TIE, GoalValue.MET - GoalValue.TIE - 1.0, TurnValue.WIN, GoalValue.MET).map { "${GoalValue.met(it)}" }))
+            },
+        )
+    }
+
+    private fun puzzleOf(g: DuelGame, knows: String, goal: BoardGoal, title: String): MapPuzzle? = MapPuzzles.of(g, knows, goal, "p-1", title, "The duel in play", 5L)
+
+    private fun refusalCase(name: String, g: DuelGame): ParityCase = ParityCase(
+        name,
+        buildJsonObject { put("op", "refusal"); put("record", recordOf(g)) },
+        buildJsonObject {
+            put("refusal", MapPuzzles.refusal(g) ?: "-")
+            val p = puzzleOf(g, DuelBrief.SELF, BoardGoal.TheirLp(0), "  ")
+            put("puzzle", p?.let { JsonPrimitive("${it.title}:${it.seat}:${it.record.entries.size}:${it.record.cursor}:${it.record.name}") } ?: JsonNull)
+            put("position", p?.let { JsonPrimitive(MapPuzzles.position(it)) } ?: JsonNull)
+            put("solveRefusal", p?.let { JsonPrimitive(PuzzleSolve.refusal(it) ?: "-") } ?: JsonNull)
+        },
+    )
+
+    private fun solveCase(name: String, g: DuelGame, knows: String, goal: BoardGoal, budget: Int): ParityCase {
+        val kit = Bench.kit
+        val p = puzzleOf(g, knows, goal, "A made-up puzzle")!!
+        val s = PuzzleSolve.solve(p, kit, budget)
+        val a = s?.let { PuzzleSolve.answer(it, kit, ::nameOf, 9L) }
+        val fork = PuzzleSolve.position(p)
+        return ParityCase(
+            name,
+            buildJsonObject { put("op", "solve"); put("record", recordOf(g)); put("knows", knows); put("goal", goalEl(goal)); put("budget", budget) },
+            buildJsonObject {
+                put("puzzle", "${p.title}:${p.seat}:${p.knows}:${p.record.entries.size}")
+                put("cards", ints(MapPuzzles.cards(p).sorted()))
+                put("position", MapPuzzles.position(p))
+                put("fork", fork?.let { JsonPrimitive(keyText(TableKey(FxTable(it.state, FxFold.fold(it.header, it.played, kit.book, kit.facts, it.state), kit.book, kit.facts, it.header.seed), false).key())) } ?: JsonNull)
+                put("verdict", s?.verdict?.name ?: "-")
+                put("value", s?.let { JsonPrimitive(hex(it.turn.result.value)) } ?: JsonNull)
+                put("steps", s?.let { strs(it.turn.result.steps.map(::turnStep)) } ?: JsonArray(emptyList()))
+                put("problem", s?.turn?.problem ?: "-")
+                put("game", s?.let { JsonPrimitive(it.turn.game.played.size.toString() + ":" + keyText(TableKey(FxTable(it.turn.game.state, FxFold.fold(it.turn.game.header, it.turn.game.played, kit.book, kit.facts, it.turn.game.state), kit.book, kit.facts, it.turn.game.header.seed), false).key())) } ?: JsonNull)
+                put("answer", a?.let { buildJsonObject { put("verdict", it.verdict); put("line", strs(it.line)); put("read", it.read); put("moves", it.moves); put("positions", it.positions); put("complete", it.complete); put("effects", it.effects) } } ?: JsonNull)
+                put("words", a?.let { JsonPrimitive(PuzzleSolve.words(it)) } ?: JsonNull)
+                put("stale", a?.let { JsonPrimitive(PuzzleSolve.stale(p, it, kit)) } ?: JsonNull)
+                put("staleOther", a?.let { JsonPrimitive(PuzzleSolve.stale(p, it, kitOf(setOf(FxRef.KNIGHT, FxRef.CALL)))) } ?: JsonNull)
+                put("assumes", PuzzleSolve.assumes(p))
+                put("goalWords", p.goal.words(::nameOf))
+                put("forkSeed", fork?.let { JsonPrimitive(it.header.seed) } ?: JsonNull)
+            },
+        )
+    }
+
+    private fun turnStep(s: com.kaiharimoto.mastertool.core.duel.search.TurnStep): String = when (s) {
+        is com.kaiharimoto.mastertool.core.duel.search.TurnStep.Move -> "M${s.seat}:${mv(s.move)}:${answers(s.answers)}:${s.card ?: "-"}"
+        is com.kaiharimoto.mastertool.core.duel.search.TurnStep.Sets -> "S" + s.uids.joinToString(",")
+        is com.kaiharimoto.mastertool.core.duel.search.TurnStep.Attack -> "A${s.step.attack.attacker}>${s.step.attack.target ?: "d"}:${s.step.actions.size}"
+    }
+
+    private fun puzzle(): ParityLane = ParityLane(
+        "mapper-puzzle",
+        "core/duel/mapper/puzzle/MapPuzzle.kt, BoardGoal.kt (with GoalValue, BoardGoals), PuzzleSolve.kt; core/duel/search/TurnSolve.kt, TurnLine.kt (words)",
+        buildList {
+            val r = FxRef
+            val pawns = List(5) { r.PAWN }
+            val attack = position(
+                FxRef.Side(hand = listOf(r.CALL, r.FLASH), field = listOf(slot(r.KNIGHT, 0), slot(r.PAWN, 1)), deck = listOf(r.SCOUT, r.LAMP, r.PAWN, r.PAWN)),
+                FxRef.Side(hand = listOf(r.WARD), field = listOf(slot(r.WARDEN, 0)), deck = pawns), 3, 0, DuelPhase.MAIN1,
+            )
+            val quiet = position(
+                FxRef.Side(hand = listOf(r.PAWN), deck = pawns),
+                FxRef.Side(field = listOf(slot(r.COLOSSUS, 0), slot(r.SNARE, 0, CardPosition.FACE_DOWN_DEF, ZoneKind.SPELL)), deck = pawns), 3, 0, DuelPhase.MAIN1,
+            )
+            val second = position(
+                FxRef.Side(hand = listOf(r.SCOUT, r.WARD), field = listOf(slot(r.LAMP, 2)), deck = listOf(r.SCOUT, r.PAWN, r.LAMP)),
+                FxRef.Side(hand = listOf(r.VEIL), field = listOf(slot(r.KNIGHT, 1), slot(r.PAWN, 3, CardPosition.FACE_DOWN_DEF)), deck = pawns), 4, 1, DuelPhase.MAIN2,
+            )
+            add(goalsCase("goals on an attack", attack))
+            add(goalsCase("goals on a quiet table", quiet))
+            add(goalsCase("goals on their turn", second))
+            // Their LP taken past zero: a won table's value held under a met goal's tie, and a lost one never meeting it.
+            val won = position(FxRef.Side(field = listOf(slot(r.SCOUT, 0), slot(r.KNIGHT, 1, CardPosition.FACE_DOWN_DEF)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.MAIN1)
+            add(goalsCase("goals on a duel won", reread(won.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Lp(1, -9000)), 0).game)))
+            add(ParityCase("the goals by name", buildJsonObject { put("op", "names") }, buildJsonObject {
+                put("kinds", strs(BoardGoals.kinds.map { "${it.key}:${it.words}:${it.counted}" }))
+                put("of", buildJsonArray {
+                    for ((k, n, c) in listOf(Triple("lethal", 1, null), Triple(" Clear ", 3, null), Triple("NO-ANSWERS", 0, null), Triple("interruptions", 0, null), Triple("negates", 12, null), Triple("bodies", 4, null), Triple("control", 1, r.SCOUT), Triple("control", 1, null), Triple("nothing", 1, null))) {
+                        add(BoardGoals.of(k, n, c)?.let { goalEl(it) } ?: JsonNull)
+                    }
+                })
+                put("safe", strs(listOf("p-1", "a b/c", "", "\u00dcn\u00efcode_ok", "....").map { MapPuzzles.safe(it) + "=" + MapPuzzles.path(it) }))
+            }))
+            add(refusalCase("a puzzle of an attack", attack))
+            add(refusalCase("a puzzle in the Battle Phase", position(FxRef.Side(field = listOf(slot(r.KNIGHT, 0)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.BATTLE)))
+            add(refusalCase("a puzzle of a duel over", position(FxRef.Side(field = listOf(slot(r.KNIGHT, 0)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.MAIN1).let { g ->
+                reread(g.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Lp(1, -8000)), 0).game)
+            }))
+            add(refusalCase("a puzzle on their turn", second))
+            add(solveCase("lethal is not there", attack, DuelBrief.SELF, BoardGoal.TheirLp(0), 400))
+            add(solveCase("leave them at 5000", attack, DuelBrief.SELF, BoardGoal.TheirLp(5000), 400))
+            add(solveCase("clear their field, seen whole", attack, DuelBrief.FULL, BoardGoal.TheirFieldClear, 400))
+            add(solveCase("bodies, cut short", attack, DuelBrief.SELF, BoardGoal.Bodies(4), 40))
+            add(solveCase("a quiet table, no solution", quiet, DuelBrief.SELF, BoardGoal.Bodies(2), 400))
+            add(solveCase("a quiet table, seen whole", quiet, DuelBrief.FULL, BoardGoal.All(listOf(BoardGoal.Bodies(1), BoardGoal.YourLp(8000))), 400))
+            add(solveCase("their turn, control a knight", second, DuelBrief.SELF, BoardGoal.Control(r.SCOUT), 300))
+            add(solveCase("a quiet table, a body by your own eyes", quiet, DuelBrief.SELF, BoardGoal.Bodies(1), 300))
+            val open = position(FxRef.Side(hand = listOf(r.LAMP), field = listOf(slot(r.KNIGHT, 0), slot(r.PAWN, 1)), deck = pawns), FxRef.Side(deck = pawns), 3, 0, DuelPhase.MAIN1)
+            add(solveCase("an open field, leave them at 5000", open, DuelBrief.SELF, BoardGoal.TheirLp(5000), 300))
+            add(solveCase("an open field, all of it", open, DuelBrief.FULL, BoardGoal.All(listOf(BoardGoal.TheirLp(5000), BoardGoal.Control(r.KNIGHT), BoardGoal.YourLp(1000))), 300))
+            add(puzzleConstantsCase())
+        },
+    )
+
+    /** The puzzles' constants, each as Kotlin declares it. */
+    private fun puzzleConstantsCase(): ParityCase = ParityCase(
+        "the puzzles' constants",
+        buildJsonObject { put("op", "constants") },
+        buildJsonObject {
+            put("ints", ints(listOf(MapPuzzle.VERSION, PuzzleSolve.BUDGET)))
+            put("texts", strs(listOf(MapPuzzles.FOLDER, PuzzleSolve.ASSUMES, PuzzleSolve.HIDDEN, TurnSolve.ASSUMES, TurnSolve.ASSUMES_SEEN)))
+            put("seats", ints(MapPuzzles.SEATS.toList()))
+        },
+    )
+
+    // ---- mapper-view -------------------------------------------------------------------------------------------
+
+    /** A made-up run over [lib]'s kinds of board: each part a few of them, some parts incomplete, one hand never mapped. */
+    private fun madeRun(r: SplitMix, lib: BoardLibrary): MapperRun {
+        val traits = lib.boards.map { it.traits.copy(through = emptyMap()) }.distinct()
+        val parts = List(1 + r.below(5)) {
+            RunPart(listOf(FxRef.SCOUT), emptyList(), 1 + r.below(4), List(r.below(3)) { r.below(traits.size.coerceAtLeast(1)) }.distinct().sorted().filter { it < traits.size }, r.below(4) != 0, r.below(90))
+        }
+        return MapperRun(deck = lib.deck, library = lib.library, hands = parts.sumOf { it.hands }, seed = 3L, traits = traits, parts = parts, dealt = parts.indices.toList() + (-1), moves = 1234L)
+    }
+
+    private fun runIn(run: MapperRun): JsonObject = buildJsonObject {
+        put("deck", run.deck); put("library", run.library); put("hands", run.hands); put("seed", run.seed); put("moves", run.moves); put("first", run.first); put("stopped", run.stopped)
+        put("traits", buildJsonArray { run.traits.forEach { add(traitsEl(it)) } })
+        put("parts", buildJsonArray { run.parts.forEach { p -> add(buildJsonObject { put("cards", ints(p.cards)); put("hands", p.hands); put("ends", ints(p.ends)); put("complete", p.complete); put("moves", p.moves) }) } })
+        put("dealt", ints(run.dealt)); put("added", strs(run.added))
+    }
+
+    private fun shareOf(e: BoardEntry): Double? = (e.key.hashCode() and 7).let { if (it == 0) null else (it - 1) / 6.0 * (if (e.key[0] < '8') 0.1 else 1.0) }
+
+    private fun viewCase(name: String, seed: Long): ParityCase {
+        val r = SplitMix(seed)
+        val lib = madeLibrary(r, 3 + r.below(9))
+        val run = madeRun(r, lib)
+        val asks = MapperView.ASKS + listOf(presets[2], presets[4], BoardPreset(id = "made-up", weights = linkedMapOf("hand" to -2.0, "interruptions" to 1.0)))
+        return ParityCase(
+            name,
+            buildJsonObject { put("op", "view"); put("library", libIn(lib)); put("run", runIn(run)); put("presets", buildJsonArray { asks.forEach { add(presetEl(it)) } }) },
+            buildJsonObject {
+                put("asks", buildJsonArray {
+                    asks.forEach { p ->
+                        val ranked = BoardQuery.rank(lib.boards, p)
+                        add(buildJsonObject {
+                            for (o in MapperView.Order.entries) {
+                                val ordered = MapperView.order(ranked, o, ::shareOf)
+                                put(o.name, strs(ordered.map { it.entry.key }))
+                                put("${o.name} sections", strs(MapperView.sections(ordered, o, p.weights, share = ::shareOf).map { s -> "${s.title}=${s.boards.size}" }))
+                                put("${o.name} coarse", strs(MapperView.sections(ordered, o, p.weights, coarse = true, share = ::shareOf).map { s -> "${s.title}=${s.boards.size}" }))
+                            }
+                            put("leads", strs(ranked.map { x -> MapperView.leads(x.entry.traits, p.weights).joinToString(";") { "${it.head}=${it.value}:${it.asked}" } + "|" + MapperView.rest(x.entry.traits, MapperView.leads(x.entry.traits, p.weights, 2), ::nameOf) }))
+                            put("versus", strs(ranked.map { x -> MapperView.versus(x.entry.traits, ranked.first().entry.traits, p.weights).joinToString(";") }))
+                            put("askOf", MapperView.askOf(p.weights)?.id ?: "-")
+                            put("share", run.share(p).let { "${it.hits}/${it.of}" })
+                            put("report", MapperReport.library(lib, run, p, 3, ::nameOf))
+                            put("query", MapperReport.query(p, ::nameOf))
+                        })
+                    }
+                })
+                put("boards", strs(lib.boards.map { MapperReport.board(it, if (it.run % 2 == 0) run else null, ::nameOf) }))
+                put("shortest", strs(lib.boards.map { e -> "${MapperView.shortest(e) ?: "-"}:${e.lines.map { MapperView.moves(it) }}" }))
+                put("pct", strs(lib.boards.map { shareOf(it)?.let { s -> MapperView.pct(s) + "|" + MapperView.often(s) } ?: MapperView.often(null) }))
+                put("lines", strs(lib.boards.flatMap { e -> e.lines.map { l -> MapperLines.draft(e, l, ::nameOf)?.let { d -> "${d.title}|${d.body}|${d.needs}|${d.steps!!.joinToString(";") { "${it.card}>${it.action}" }}|${d.endBoard}|${d.going}|${d.sources!!.joinToString(";") { "${it.ref}>${it.note}" }}|${d.confidence}" } ?: "-" } }))
+                put("refs", strs(lib.boards.map { MapperLines.ref(it.key, it.run % 2 == 0) }))
+                put("runWords", MapperReport.run(run))
+                // Every board a starter's end, in the library's order and the other way: the best of equals is the first.
+                val keys = lib.boards.map { it.key }
+                val rows = listOf(StarterTable.Row(listOf(FxRef.SCOUT), keys, odds = 0.25), StarterTable.Row(listOf(FxRef.LAMP), keys.reversed(), odds = 0.5))
+                put("starters", MapperReport.starters(StarterRun(rows = rows, first = lib.first), lib, null, ::nameOf))
+                put("manyStarters", MapperReport.board(lib.boards.first().copy(starters = List(8) { listOf(FxRef.SCOUT + it) }), null, ::nameOf))
+                // A twin of the first board with one more body: equal where the starters' best is chosen, said apart.
+                val first = lib.boards.first()
+                val tied = lib.copy(boards = lib.boards + first.copy(key = "twin", traits = first.traits.copy(bodies = first.traits.bodies + 1)))
+                put("tied", MapperReport.starters(StarterRun(rows = listOf(StarterTable.Row(listOf(FxRef.SCOUT), listOf(first.key, "twin"), odds = 0.25)), first = lib.first), tied, null, ::nameOf))
+            },
+        )
+    }
+
+    private fun momentCase(): ParityCase = ParityCase(
+        "moments, densities and orders",
+        buildJsonObject { put("op", "moment") },
+        buildJsonObject {
+            put("moments", strs((0 until 32).map { i -> MapperView.moment(i and 1 != 0, i and 2 != 0, i and 4 != 0, if (i and 8 != 0) 3 else 0, i and 16 != 0).name }))
+            put("densities", strs(MapperView.Density.entries.map { "${it.words}:${it.denser().name}:${it.looser().name}" }))
+            put("auto", strs(listOf(0, 39, 40, 41, 100).flatMap { n -> listOf(true, false).map { MapperView.autoDensity(n, it).name } }))
+            put("autoOverview", MapperView.AUTO_OVERVIEW)
+            put("orders", strs(MapperView.Order.entries.map { "${it.words}:${it.help}" }))
+            put("labels", strs(listOf("interruptions", "negates", "removal", "bodies", "set", "hand", "gy", "banished", "handInterruptions", "through:${FxRef.WARD}+${FxRef.VEIL}", "through:x", "other").flatMap { h -> listOf(0, 1, 2).map { n -> MapperView.unit(h, n, ::nameOf) + "|" + MapperView.label(h, n) } }))
+            put("pct", strs(listOf(0.0, 0.0004, 0.05, 0.0999, 0.1, 0.287, 1.0).map { MapperView.pct(it) + "|" + MapperView.often(it) }))
+            put("asks", strs(MapperView.ASKS.map { "${it.id}:${it.name}:${it.weights.entries.joinToString(",") { e -> "${e.key}=${hex(e.value)}" }}" }))
+            put("askOf", strs(listOf(mapOf("interruptions" to 1.0), mapOf("interruptions" to 1.0, "hand" to 1.0), mapOf("hand" to 1.0, "interruptions" to 1.0, "gy" to 0.0), mapOf("interruptions" to 2.0)).map { MapperView.askOf(it)?.id ?: "-" }))
+        },
+    )
+
+    private fun reportRunCase(): ParityCase {
+        val r = FxRef
+        val kit = kitOf(allBut(r.SCOUT, r.CALL, r.LAMP, r.FLASH))
+        val scouts = bench("scouts")
+        val (run, lib) = Mapper.runHere(MapperSetup(scouts, true, 4, 2L, 60, 60), kit, BoardLibrary())
+        val table = StarterTable.run(scouts.main, scouts.extra, kit, lib, first = true, seed = 3L, budget = 40, at = 1L)
+        val sr = StarterRun(rows = table.rows, first = true, stopped = true)
+        return ParityCase(
+            "the report on a run and its starters",
+            buildJsonObject { put("op", "report"); put("withheld", ints(allBut(r.SCOUT, r.CALL, r.LAMP, r.FLASH).sorted())) },
+            buildJsonObject {
+                put("run", MapperReport.run(run.copy(ms = 0L)))
+                put("library", MapperReport.library(table.library, run, BoardPreset.DEFAULT, 4, ::nameOf))
+                put("other", MapperReport.library(table.library, run.copy(deck = "elsewhere"), BoardPreset(filters = listOf(BoardFilter("bodies", 1.0, 3.0))), 2, ::nameOf))
+                put("empty", MapperReport.library(BoardLibrary(first = false), null, BoardPreset.DEFAULT, 4, ::nameOf))
+                put("starters", MapperReport.starters(sr, table.library, null, ::nameOf))
+                put("starter", MapperReport.starters(sr.copy(stopped = false, first = false), table.library, r.CALL, ::nameOf))
+            },
+        )
+    }
+
+    private fun view(): ParityLane = ParityLane(
+        "mapper-view",
+        "core/duel/mapper/MapperView.kt, MapperReport.kt, MapperLines.kt (ref, draft); core/duel/mapper/MapperWords.kt",
+        buildList {
+            add(momentCase())
+            for (i in 0 until 10) add(viewCase("the view $i", 1500L + i))
+            add(reportRunCase())
         },
     )
 }

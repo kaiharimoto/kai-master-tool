@@ -77,6 +77,19 @@ impl Default for BoardPreset {
     }
 }
 
+impl BoardPreset {
+    /// `BoardPreset.DEFAULT`: one for every counted interruption.
+    #[must_use]
+    pub fn default_preset() -> Self {
+        Self {
+            id: "default".to_string(),
+            name: "Interruptions".to_string(),
+            weights: vec![("interruptions".to_string(), 1.0)],
+            ..Self::default()
+        }
+    }
+}
+
 /// `BoardQuery.Ranked`: a board as the query ranked it.
 #[derive(Debug, Clone)]
 pub struct Ranked {

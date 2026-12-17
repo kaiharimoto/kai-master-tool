@@ -3,11 +3,13 @@
 //! ([`map_deal`]), every end board it reaches ([`map_search`]) and the lines kept ([`map_line`]); many maps
 //! ([`map_work`]) and many dealt hands ([`mapper`]); the board library ([`board_library`]) and what is chosen from it
 //! ([`board_query`]); the library as a grid of elites ([`elite_archive`]); the starter table ([`starter_table`]) and the
-//! exact odds of opening a starter ([`starter_odds`]); the stress tests ([`stress`]) and the words borrowed for them
-//! ([`mapper_words`]); and comparing two versions of a deck ([`compare`]). The trainer ([`train`]) holds only the
-//! interval the run's shares borrow.
+//! exact odds of opening a starter ([`starter_odds`]); the stress tests ([`stress`]); and the words borrowed for them
+//! ([`mapper_words`]); comparing two versions of a deck ([`compare`]); puzzles ([`puzzle`]); what the page shows
+//! ([`mapper_view`]), what Ai is told ([`mapper_report`]) and a board taught as a line ([`mapper_lines`]). The trainer
+//! ([`train`]) holds only the interval the run's shares borrow.
 //!
-//! Parity lanes: `search-moves`, `search-value`, `mapper-run`, `mapper-library`, `mapper-stress`, `mapper-compare`.
+//! Parity lanes: `search-moves`, `search-value`, `mapper-run`, `mapper-library`, `mapper-stress`, `mapper-compare`,
+//! `mapper-puzzle`, `mapper-view`.
 
 pub mod board_library;
 pub mod board_query;
@@ -21,7 +23,11 @@ pub mod map_search;
 pub mod map_work;
 #[allow(clippy::module_inception)]
 pub mod mapper;
+pub mod mapper_lines;
+pub mod mapper_report;
+pub mod mapper_view;
 pub mod mapper_words;
+pub mod puzzle;
 pub mod starter_odds;
 pub mod starter_table;
 pub mod stress;

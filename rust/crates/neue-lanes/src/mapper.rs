@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use neue_core::duel::ai::brief;
 use neue_core::duel::effects::fx_engine::FxMove;
 use neue_core::duel::effects::fx_fold;
 use neue_core::duel::effects::fx_ref;
@@ -33,13 +34,22 @@ use neue_core::duel::mapper::map_deal::MapDeal;
 use neue_core::duel::mapper::map_line::{MapLine, MapStep};
 use neue_core::duel::mapper::map_search::{self, MapSearch};
 use neue_core::duel::mapper::map_work::{MapEnd, MapPlan};
-use neue_core::duel::mapper::mapper::{self, MapperRun, MapperSetup};
+use neue_core::duel::mapper::mapper::{self, MapperRun, MapperSetup, RunPart};
+use neue_core::duel::mapper::mapper_lines;
+use neue_core::duel::mapper::mapper_report;
+use neue_core::duel::mapper::mapper_view::{self, Density, Moment, Order};
+use neue_core::duel::mapper::puzzle::board_goal::{self, BoardGoal};
+use neue_core::duel::mapper::puzzle::map_puzzle::{self, MapPuzzle};
+use neue_core::duel::mapper::puzzle::puzzle_solve;
 use neue_core::duel::mapper::starter_odds;
 use neue_core::duel::mapper::starter_table::{self, Row};
 use neue_core::duel::mapper::stress::stress_deal::StressDeal;
 use neue_core::duel::mapper::stress::stress_run;
 use neue_core::duel::mapper::stress::stress_search::{self, StressResult, StressSearch, StressStep};
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet, StressSuite};
+use neue_core::duel::search::ladder::bench;
+use neue_core::duel::search::turn_search::TurnStep;
+use neue_core::duel::search::turn_value::{self, TurnValue};
 use neue_core::shootout::bench::shootout_results;
 use neue_parity::{Within, near};
 use serde_json::{Value, json};
@@ -1597,4 +1607,498 @@ fn answers_case(input: &Value) -> Value {
             .collect::<Vec<_>>()
     };
     json!({ "run": each(&run), "stopped": each(&stopped), "asks": asks.iter().map(|a| ask_of(a).name).collect::<Vec<_>>() })
+}
+
+// ---- mapper-puzzle --------------------------------------------------------------------------------------------
+
+fn goal_of(v: &Value) -> BoardGoal {
+    let n = || int(v, "n");
+    match text(v, "kind") {
+        "their-lp" => BoardGoal::TheirLp(n()),
+        "your-lp" => BoardGoal::YourLp(n()),
+        "their-field-clear" => BoardGoal::TheirFieldClear,
+        "their-monsters" => BoardGoal::TheirMonsters(n()),
+        "their-answers" => BoardGoal::TheirAnswers(n()),
+        "interruptions" => BoardGoal::Interruptions(n()),
+        "negates" => BoardGoal::Negates(n()),
+        "bodies" => BoardGoal::Bodies(n()),
+        "control" => BoardGoal::Control(n()),
+        "all" => BoardGoal::All(field(v, "all").as_array().expect("goals").iter().map(goal_of).collect()),
+        k => panic!("no goal {k}"),
+    }
+}
+
+fn goal_el(g: &BoardGoal) -> Value {
+    match g {
+        BoardGoal::TheirLp(n) => json!({ "kind": "their-lp", "n": n }),
+        BoardGoal::YourLp(n) => json!({ "kind": "your-lp", "n": n }),
+        BoardGoal::TheirFieldClear => json!({ "kind": "their-field-clear" }),
+        BoardGoal::TheirMonsters(n) => json!({ "kind": "their-monsters", "n": n }),
+        BoardGoal::TheirAnswers(n) => json!({ "kind": "their-answers", "n": n }),
+        BoardGoal::Interruptions(n) => json!({ "kind": "interruptions", "n": n }),
+        BoardGoal::Negates(n) => json!({ "kind": "negates", "n": n }),
+        BoardGoal::Bodies(n) => json!({ "kind": "bodies", "n": n }),
+        BoardGoal::Control(n) => json!({ "kind": "control", "n": n }),
+        BoardGoal::All(all) => json!({ "kind": "all", "all": all.iter().map(goal_el).collect::<Vec<_>>() }),
+    }
+}
+
+fn turn_step(s: &TurnStep) -> String {
+    match s {
+        TurnStep::Move { seat, mv: m, answers: a, card } => {
+            format!("M{seat}:{}:{}:{}", mv(m), answers(a), card.map_or("-".to_string(), |c| c.to_string()))
+        }
+        TurnStep::Sets(uids) => format!("S{}", join(uids, ",")),
+        TurnStep::Attack(step) => format!(
+            "A{}>{}:{}",
+            step.attack.attacker,
+            step.attack.target.map_or("d".to_string(), |t| t.to_string()),
+            step.actions.len()
+        ),
+    }
+}
+
+/// `mapper-puzzle`: goals on tables, the goals by name, puzzles made and refused, and solves.
+pub fn mapper_puzzle(input: &Value) -> Value {
+    packed(match text(input, "op") {
+        "goals" => goals_case(input),
+        "names" => names_case(),
+        "refusal" => refusal_case(input),
+        "solve" => solve_case(input),
+        "constants" => puzzle_constants_case(),
+        op => panic!("no such op {op}"),
+    })
+}
+
+fn goals_case(input: &Value) -> Value {
+    let kit = bench::kit();
+    let g = game_of(text(input, "record"));
+    let t = fx_table(&g, &kit);
+    let goals: Vec<BoardGoal> = field(input, "goals").as_array().expect("goals").iter().map(goal_of).collect();
+    let base = TurnValue::default();
+    let first: Vec<i32> = t.state.seats[0].hand.iter().take(1).copied().collect();
+    let mut out = serde_json::Map::new();
+    for seat in 0..2 {
+        let rows: Vec<String> = goals
+            .iter()
+            .map(|goal| {
+                format!(
+                    "{}:{}:{}:{}",
+                    goal.met(&t, seat),
+                    goal.read(&t, seat),
+                    hex(board_goal::goal_value(goal, &base, &t, seat, &[])),
+                    hex(board_goal::goal_value(goal, &base, &t, seat, &first))
+                )
+            })
+            .collect();
+        out.insert(format!("seat {seat}"), json!(rows));
+    }
+    out.insert("words".to_string(), json!(goals.iter().map(|g| g.words(&name_of)).collect::<Vec<_>>()));
+    let lines = [
+        0.0,
+        board_goal::MET - board_goal::TIE,
+        board_goal::MET - board_goal::TIE - 1.0,
+        turn_value::WIN,
+        board_goal::MET,
+    ];
+    out.insert("met".to_string(), json!(lines.iter().map(|v| board_goal::met(*v).to_string()).collect::<Vec<_>>()));
+    Value::Object(out)
+}
+
+fn names_case() -> Value {
+    let scout = fx_ref::SCOUT;
+    let asks: [(&str, i32, Option<i32>); 9] = [
+        ("lethal", 1, None),
+        (" Clear ", 3, None),
+        ("NO-ANSWERS", 0, None),
+        ("interruptions", 0, None),
+        ("negates", 12, None),
+        ("bodies", 4, None),
+        ("control", 1, Some(scout)),
+        ("control", 1, None),
+        ("nothing", 1, None),
+    ];
+    let safe: Vec<String> = ["p-1", "a b/c", "", "\u{dc}n\u{ef}code_ok", "...."]
+        .iter()
+        .map(|x| format!("{}={}", map_puzzle::safe(x), map_puzzle::path(x)))
+        .collect();
+    json!({
+        "kinds": board_goal::KINDS.iter().map(|k| format!("{}:{}:{}", k.key, k.words, k.counted)).collect::<Vec<_>>(),
+        "of": asks.iter().map(|(k, n, c)| board_goal::of(k, *n, *c).as_ref().map_or(Value::Null, goal_el)).collect::<Vec<_>>(),
+        "safe": safe,
+    })
+}
+
+fn puzzle_of(g: &DuelGame, knows: &str, goal: BoardGoal, title: &str) -> Option<MapPuzzle> {
+    map_puzzle::of(g, knows, goal, "p-1", title, "The duel in play", 5)
+}
+
+fn refusal_case(input: &Value) -> Value {
+    let g = game_of(text(input, "record"));
+    let p = puzzle_of(&g, brief::SELF, BoardGoal::TheirLp(0), "  ");
+    json!({
+        "refusal": map_puzzle::refusal(&g).unwrap_or_else(|| "-".to_string()),
+        "puzzle": p.as_ref().map_or(Value::Null, |p| json!(format!("{}:{}:{}:{}:{}", p.title, p.seat, p.record.entries.len(), p.record.cursor, p.record.name))),
+        "position": p.as_ref().map_or(Value::Null, |p| json!(map_puzzle::position(p))),
+        "solveRefusal": p.as_ref().map_or(Value::Null, |p| json!(puzzle_solve::refusal(p).unwrap_or_else(|| "-".to_string()))),
+    })
+}
+
+fn solve_case(input: &Value) -> Value {
+    let kit = bench::kit();
+    let g = game_of(text(input, "record"));
+    let knows = text(input, "knows");
+    let p = puzzle_of(&g, knows, goal_of(field(input, "goal")), "A made-up puzzle").expect("a puzzle");
+    let s = puzzle_solve::solve(&p, &kit, int(input, "budget"), None, never());
+    let a = s.as_ref().map(|s| puzzle_solve::answer(s, &kit, &name_of, 9));
+    let fork = puzzle_solve::position(&p);
+    let mut cards = map_puzzle::cards(&p);
+    cards.sort_unstable();
+    let other = kit_of(&[900_000_004, 900_000_034]);
+    json!({
+        "puzzle": format!("{}:{}:{}:{}", p.title, p.seat, p.knows, p.record.entries.len()),
+        "cards": cards,
+        "position": map_puzzle::position(&p),
+        "fork": fork.as_ref().map_or(Value::Null, |f| json!(key_text(TableKey::new(&fx_table(f, &kit), false).key()))),
+        "verdict": s.as_ref().map_or("-", |s| s.verdict.name()),
+        "value": s.as_ref().map_or(Value::Null, |s| json!(hex(s.turn.result.value))),
+        "steps": s.as_ref().map_or_else(Vec::new, |s| s.turn.result.steps.iter().map(turn_step).collect::<Vec<_>>()),
+        "problem": s.as_ref().and_then(|s| s.turn.problem.clone()).unwrap_or_else(|| "-".to_string()),
+        "game": s.as_ref().map_or(Value::Null, |s| json!(format!("{}:{}", s.turn.game.played().len(), key_text(TableKey::new(&fx_table(&s.turn.game, &kit), false).key())))),
+        "answer": a.as_ref().map_or(Value::Null, |a| json!({
+            "verdict": a.verdict, "line": a.line, "read": a.read, "moves": a.moves, "positions": a.positions, "complete": a.complete, "effects": a.effects,
+        })),
+        "words": a.as_ref().map_or(Value::Null, |a| json!(puzzle_solve::words(a))),
+        "stale": a.as_ref().map_or(Value::Null, |a| json!(puzzle_solve::stale(&p, a, &kit))),
+        "staleOther": a.as_ref().map_or(Value::Null, |a| json!(puzzle_solve::stale(&p, a, &other))),
+        "assumes": puzzle_solve::assumes(&p),
+        "goalWords": p.goal.words(&name_of),
+        "forkSeed": fork.as_ref().map(|g| g.header.seed),
+    })
+}
+
+/// The puzzles' constants, each named where the port declares it.
+fn puzzle_constants_case() -> Value {
+    use neue_core::duel::search::turn_solve;
+    json!({
+        "ints": [map_puzzle::VERSION, puzzle_solve::BUDGET],
+        "texts": [map_puzzle::FOLDER, puzzle_solve::ASSUMES, puzzle_solve::HIDDEN, turn_solve::ASSUMES, turn_solve::ASSUMES_SEEN],
+        "seats": map_puzzle::SEATS,
+    })
+}
+
+// ---- mapper-view ----------------------------------------------------------------------------------------------
+
+fn run_of(v: &Value) -> MapperRun {
+    MapperRun {
+        deck: text(v, "deck").to_string(),
+        library: text(v, "library").to_string(),
+        hands: int(v, "hands"),
+        seed: long(v, "seed"),
+        moves: long(v, "moves"),
+        first: flag(v, "first"),
+        stopped: flag(v, "stopped"),
+        traits: field(v, "traits").as_array().expect("traits").iter().map(traits_of).collect(),
+        parts: field(v, "parts")
+            .as_array()
+            .expect("parts")
+            .iter()
+            .map(|p| RunPart {
+                cards: ints(p, "cards"),
+                fodder: Vec::new(),
+                hands: int(p, "hands"),
+                ends: ints(p, "ends").iter().map(|e| usize::try_from(*e).expect("an index")).collect(),
+                complete: flag(p, "complete"),
+                moves: int(p, "moves"),
+            })
+            .collect(),
+        dealt: ints(v, "dealt"),
+        added: strs_of(field(v, "added")),
+        ..MapperRun::default()
+    }
+}
+
+/// Kotlin's `String.hashCode()`.
+fn string_hash(s: &str) -> i32 {
+    s.encode_utf16().fold(0_i32, |h, u| h.wrapping_mul(31).wrapping_add(i32::from(u)))
+}
+
+fn share_of(e: &BoardEntry) -> Option<f64> {
+    let k = string_hash(&e.key) & 7;
+    if k == 0 {
+        return None;
+    }
+    let scale = if e.key.starts_with(|c: char| c < '8') { 0.1 } else { 1.0 };
+    Some(f64::from(k - 1) / 6.0 * scale)
+}
+
+fn order_name(o: Order) -> &'static str {
+    match o {
+        Order::Asked => "ASKED",
+        Order::Often => "OFTEN",
+        Order::Shortest => "SHORTEST",
+    }
+}
+
+fn kotlin_list(v: &[String]) -> String {
+    format!("[{}]", v.join(", "))
+}
+
+/// `mapper-view`: the page's moment, densities and orders, a library seen through each ask, and the report.
+pub fn mapper_view(input: &Value) -> Value {
+    packed(match text(input, "op") {
+        "moment" => moment_case(),
+        "view" => view_case(input),
+        "report" => report_case(input),
+        op => panic!("no such op {op}"),
+    })
+}
+
+fn moment_name(m: Moment) -> &'static str {
+    match m {
+        Moment::NoDeck => "NO_DECK",
+        Moment::Loading => "LOADING",
+        Moment::Unreadable => "UNREADABLE",
+        Moment::FirstRun => "FIRST_RUN",
+        Moment::Uncounted => "UNCOUNTED",
+        Moment::Ready => "READY",
+    }
+}
+
+fn density_name(d: Density) -> &'static str {
+    match d {
+        Density::Overview => "OVERVIEW",
+        Density::Rows => "ROWS",
+        Density::Cards => "CARDS",
+    }
+}
+
+fn moment_case() -> Value {
+    let moments: Vec<&str> = (0..32)
+        .map(|i| {
+            moment_name(mapper_view::moment(
+                i & 1 != 0,
+                i & 2 != 0,
+                i & 4 != 0,
+                if i & 8 != 0 { 3 } else { 0 },
+                i & 16 != 0,
+            ))
+        })
+        .collect();
+    let densities: Vec<String> = [Density::Overview, Density::Rows, Density::Cards]
+        .iter()
+        .map(|d| format!("{}:{}:{}", d.words(), density_name(d.denser()), density_name(d.looser())))
+        .collect();
+    let auto: Vec<&str> = [0, 39, 40, 41, 100]
+        .iter()
+        .flat_map(|n| [true, false].map(|p| density_name(mapper_view::auto_density(*n, p))))
+        .collect();
+    let orders: Vec<String> =
+        [Order::Asked, Order::Often, Order::Shortest].iter().map(|o| format!("{}:{}", o.words(), o.help())).collect();
+    let heads = [
+        "interruptions".to_string(),
+        "negates".to_string(),
+        "removal".to_string(),
+        "bodies".to_string(),
+        "set".to_string(),
+        "hand".to_string(),
+        "gy".to_string(),
+        "banished".to_string(),
+        "handInterruptions".to_string(),
+        format!("through:{}+{}", 900_000_047, 900_000_052),
+        "through:x".to_string(),
+        "other".to_string(),
+    ];
+    let labels: Vec<String> = heads
+        .iter()
+        .flat_map(|h| (0..3).map(move |n| (h.clone(), n)))
+        .map(|(h, n)| format!("{}|{}", mapper_view::unit(&h, n, Some(&name_of)), mapper_view::label(&h, n, None)))
+        .collect();
+    let pct: Vec<String> = [0.0, 0.0004, 0.05, 0.0999, 0.1, 0.287, 1.0]
+        .iter()
+        .map(|x| format!("{}|{}", mapper_view::pct(*x), mapper_view::often(Some(*x))))
+        .collect();
+    let asks: Vec<String> = mapper_view::asks()
+        .iter()
+        .map(|p| {
+            format!(
+                "{}:{}:{}",
+                p.id,
+                p.name,
+                p.weights.iter().map(|(h, w)| format!("{h}={}", hex(*w))).collect::<Vec<_>>().join(",")
+            )
+        })
+        .collect();
+    let w = |pairs: &[(&str, f64)]| pairs.iter().map(|(h, x)| ((*h).to_string(), *x)).collect::<Vec<_>>();
+    let tried = [
+        w(&[("interruptions", 1.0)]),
+        w(&[("interruptions", 1.0), ("hand", 1.0)]),
+        w(&[("hand", 1.0), ("interruptions", 1.0), ("gy", 0.0)]),
+        w(&[("interruptions", 2.0)]),
+    ];
+    json!({
+        "moments": moments,
+        "densities": densities,
+        "auto": auto,
+        "autoOverview": mapper_view::AUTO_OVERVIEW,
+        "orders": orders,
+        "labels": labels,
+        "pct": pct,
+        "asks": asks,
+        "askOf": tried.iter().map(|t| mapper_view::ask_of(t).map_or("-".to_string(), |p| p.id)).collect::<Vec<_>>(),
+    })
+}
+
+fn sections_text(s: &[mapper_view::Section]) -> Vec<String> {
+    s.iter().map(|x| format!("{}={}", x.title, x.boards.len())).collect()
+}
+
+/// The starters report over made-up rows of `lib`'s boards (every board both ways, and the first beside a twin with one
+/// more body), and the first board with eight starters.
+fn made_starters(lib: &BoardLibrary) -> (String, String, String) {
+    let keys: Vec<String> = lib.boards.iter().map(|b| b.key.clone()).collect();
+    let reversed: Vec<String> = keys.iter().rev().cloned().collect();
+    let row = |cards: Vec<i32>, ends: Vec<String>, odds: f64| Row {
+        cards,
+        ends,
+        complete: true,
+        moves: 0,
+        odds,
+        together: Vec::new(),
+        fodder: Vec::new(),
+        seeds: 1,
+    };
+    let rows = [row(vec![fx_ref::SCOUT], keys, 0.25), row(vec![900_000_002], reversed, 0.5)];
+    let starters = mapper_report::starters(&rows, lib.first, false, lib, None, &name_of);
+    let many = BoardEntry { starters: (0..8).map(|k| vec![fx_ref::SCOUT + k]).collect(), ..lib.boards[0].clone() };
+    let first = &lib.boards[0];
+    let twin = BoardEntry {
+        key: "twin".to_string(),
+        traits: BoardTraits { bodies: first.traits.bodies + 1, ..first.traits.clone() },
+        ..first.clone()
+    };
+    let mut tied = lib.clone();
+    tied.boards.push(twin);
+    let tied_row = [row(vec![fx_ref::SCOUT], vec![first.key.clone(), "twin".to_string()], 0.25)];
+    let tied_words = mapper_report::starters(&tied_row, lib.first, false, &tied, None, &name_of);
+    (starters, mapper_report::board(&many, None, &name_of), tied_words)
+}
+
+fn view_case(input: &Value) -> Value {
+    let lib = library_of(field(input, "library"));
+    let run = run_of(field(input, "run"));
+    let presets: Vec<BoardPreset> =
+        field(input, "presets").as_array().expect("presets").iter().map(preset_of).collect();
+    let asks: Vec<Value> = presets
+        .iter()
+        .map(|p| {
+            let ranked = board_query::rank(&lib.boards, p);
+            let mut out = serde_json::Map::new();
+            for o in [Order::Asked, Order::Often, Order::Shortest] {
+                let ordered = mapper_view::order(&ranked, o, &share_of);
+                let n = order_name(o);
+                out.insert(n.to_string(), json!(ordered.iter().map(|x| x.entry.key.clone()).collect::<Vec<_>>()));
+                out.insert(
+                    format!("{n} sections"),
+                    json!(sections_text(&mapper_view::sections(&ordered, o, &p.weights, false, &share_of))),
+                );
+                out.insert(
+                    format!("{n} coarse"),
+                    json!(sections_text(&mapper_view::sections(&ordered, o, &p.weights, true, &share_of))),
+                );
+            }
+            let leads: Vec<String> = ranked
+                .iter()
+                .map(|x| {
+                    let l = mapper_view::leads(&x.entry.traits, &p.weights, 3);
+                    let two = mapper_view::leads(&x.entry.traits, &p.weights, 2);
+                    format!(
+                        "{}|{}",
+                        l.iter().map(|y| format!("{}={}:{}", y.head, y.value, y.asked)).collect::<Vec<_>>().join(";"),
+                        mapper_view::rest(&x.entry.traits, &two, Some(&name_of))
+                    )
+                })
+                .collect();
+            out.insert("leads".to_string(), json!(leads));
+            let versus: Vec<String> = ranked
+                .iter()
+                .map(|x| mapper_view::versus(&x.entry.traits, &ranked[0].entry.traits, &p.weights).join(";"))
+                .collect();
+            out.insert("versus".to_string(), json!(versus));
+            out.insert("askOf".to_string(), json!(mapper_view::ask_of(&p.weights).map_or("-".to_string(), |a| a.id)));
+            let share = run.share_of(p);
+            out.insert("share".to_string(), json!(format!("{}/{}", share.hits, share.of)));
+            out.insert("report".to_string(), json!(mapper_report::library(&lib, Some(&run), p, 3, &name_of)));
+            out.insert("query".to_string(), json!(mapper_report::query(p, &name_of)));
+            Value::Object(out)
+        })
+        .collect();
+    let lines: Vec<String> = lib
+        .boards
+        .iter()
+        .flat_map(|e| {
+            e.lines.iter().map(|l| {
+                mapper_lines::draft(e, l, &name_of).map_or("-".to_string(), |d| {
+                    format!(
+                        "{}|{}|{}|{}|{}|{}|{}|{}",
+                        d.title,
+                        d.body,
+                        kotlin_list(&d.needs),
+                        d.steps.iter().map(|(c, a)| format!("{c}>{a}")).collect::<Vec<_>>().join(";"),
+                        d.end_board,
+                        d.going,
+                        d.sources.iter().map(|(r, n)| format!("{r}>{n}")).collect::<Vec<_>>().join(";"),
+                        d.confidence
+                    )
+                })
+            })
+        })
+        .collect();
+    let (starters, many, tied_words) = made_starters(&lib);
+    json!({
+        "asks": asks,
+        "boards": lib.boards.iter().map(|b| mapper_report::board(b, if b.run % 2 == 0 { Some(&run) } else { None }, &name_of)).collect::<Vec<_>>(),
+        "shortest": lib.boards.iter().map(|e| format!(
+            "{}:[{}]",
+            mapper_view::shortest(e).map_or("-".to_string(), |x| x.to_string()),
+            e.lines.iter().map(|l| mapper_view::moves(l).to_string()).collect::<Vec<_>>().join(", ")
+        )).collect::<Vec<_>>(),
+        "pct": lib.boards.iter().map(|e| share_of(e).map_or_else(|| mapper_view::often(None).to_string(), |s| format!("{}|{}", mapper_view::pct(s), mapper_view::often(Some(s))))).collect::<Vec<_>>(),
+        "lines": lines,
+        "refs": lib.boards.iter().map(|b| mapper_lines::reference(&b.key, b.run % 2 == 0)).collect::<Vec<_>>(),
+        "runWords": mapper_report::run(&run),
+        "starters": starters,
+        "manyStarters": many,
+        "tied": tied_words,
+    })
+}
+
+fn report_case(input: &Value) -> Value {
+    let kit = kit_of(&ints(input, "withheld"));
+    let scouts = &bench::decks()[0];
+    let deck = GoldfishDeck {
+        main: scouts.main.clone(),
+        extra: scouts.extra.clone(),
+        id: Some("scouts".to_string()),
+        fingerprint: "print-scouts".to_string(),
+        ..GoldfishDeck::default()
+    };
+    let setup = MapperSetup { first: true, hands: 4, seed: 2, budget: 60, depth: 60, ..MapperSetup::new(deck.clone()) };
+    let (run, lib) = mapper::run_here(&setup, &kit, &BoardLibrary::default(), 0).expect("a run");
+    let set = starter_table::Settings { seed: 3, budget: 40, at: 1, ..starter_table::Settings::default() };
+    let table = starter_table::run(&deck.main, &deck.extra, &kit, &lib, &set).expect("a table");
+    let other = MapperRun { deck: "elsewhere".to_string(), ..run.clone() };
+    let bodies = BoardPreset {
+        filters: vec![BoardFilter { head: "bodies".to_string(), min: Some(1.0), max: Some(3.0) }],
+        ..BoardPreset::default()
+    };
+    let empty = BoardLibrary { first: false, ..BoardLibrary::default() };
+    json!({
+        "run": mapper_report::run(&run),
+        "library": mapper_report::library(&table.library, Some(&run), &BoardPreset::default_preset(), 4, &name_of),
+        "other": mapper_report::library(&table.library, Some(&other), &bodies, 2, &name_of),
+        "empty": mapper_report::library(&empty, None, &BoardPreset::default_preset(), 4, &name_of),
+        "starters": mapper_report::starters(&table.rows, true, true, &table.library, None, &name_of),
+        "starter": mapper_report::starters(&table.rows, false, false, &table.library, Some(900_000_034), &name_of),
+    })
 }

@@ -17,6 +17,10 @@ use crate::duel::provenance::Provenance;
 use crate::duel::rules::{self, Outcome};
 use crate::duel::state::ZoneKind;
 
+use crate::duel::effects::goldfish::goldfish_search::LineStep;
+use crate::duel::mapper::map_line::MapStep;
+use crate::duel::mapper::mapper_words;
+
 use super::turn_search::TurnStep;
 
 /// `TurnLine.Played`: the duel as far as the line went, its engine table, and the step that could not be made.
@@ -54,6 +58,49 @@ impl Chooser for Queue<'_> {
         self.k += 1;
         a
     }
+}
+
+/// `TurnLine.words(steps, seat, name, uidName, theirs)`: the line in words, the other seat's moves said only when
+/// `theirs`.
+#[must_use]
+pub fn words(
+    steps: &[TurnStep],
+    seat: i32,
+    name: &dyn Fn(i32) -> String,
+    uid_name: &dyn Fn(i32) -> String,
+    theirs: bool,
+) -> Vec<String> {
+    steps
+        .iter()
+        .filter_map(|s| match s {
+            TurnStep::Move { seat: by, mv, answers, card } => {
+                if *mv == FxMove::Pass || *mv == FxMove::Resolve {
+                    return None;
+                }
+                let step = LineStep {
+                    seat: *by,
+                    mv: mv.clone(),
+                    answers: answers.clone(),
+                    card: *card,
+                    touched: Vec::new(),
+                    effects: Vec::new(),
+                };
+                let said = mapper_words::step(&MapStep::of(&step), name);
+                if *by == seat { Some(said) } else { theirs.then(|| format!("They: {said}")) }
+            }
+            TurnStep::Sets(uids) => {
+                Some(format!("Set {}", uids.iter().map(|u| uid_name(*u)).collect::<Vec<_>>().join(" and ")))
+            }
+            TurnStep::Attack(step) => {
+                let a = &step.attack;
+                Some(format!(
+                    "{} attacks {}",
+                    uid_name(a.attacker),
+                    a.target.map_or_else(|| "directly".to_string(), uid_name)
+                ))
+            }
+        })
+        .collect()
 }
 
 /// `TurnLine.play(game, t, seat, steps, by)`: `steps` made on `game` from `t` (its engine table) by `seat`, each

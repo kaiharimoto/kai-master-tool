@@ -17,6 +17,7 @@ use crate::duel::search::regret::jcompare;
 use crate::kotlin;
 
 use super::board_library::BoardLibrary;
+use super::board_query::BoardPreset;
 use super::board_read::{self, BoardTraits, HEADS, MORE_IS_BETTER};
 use super::map_deal::MapDeal;
 use super::map_search::{self, MovePrior};
@@ -186,6 +187,12 @@ impl MapperRun {
     #[must_use]
     pub fn share(&self, passes: &dyn Fn(&BoardTraits) -> bool) -> Share {
         Share { hits: self.reaching(passes), of: self.hands }
+    }
+
+    /// `share(preset)`: the share of hands reaching a board that passes the preset's filters.
+    #[must_use]
+    pub fn share_of(&self, preset: &BoardPreset) -> Share {
+        self.share(&|t| preset.filters.iter().all(|f| f.passes(t)))
     }
 
     /// `atLeast(t)`: the share of hands reaching a board at least as good as `t` on every trait where more is plainly

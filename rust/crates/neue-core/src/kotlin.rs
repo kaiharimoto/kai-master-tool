@@ -596,6 +596,35 @@ fn scaled(digits: &[u8], power: i64) -> f64 {
     f64::from_bits((biased << 52) | (mantissa & ((1 << 52) - 1)))
 }
 
+/// `Double.roundToLong()`: Java's `Math.round`, `floor(x + 1/2)` taken exactly; past either end of a `Long` the end,
+/// a NaN 0 (Kotlin throws on a NaN, which no caller passes).
+#[must_use]
+pub fn round_to_long(x: f64) -> i64 {
+    let bits = x.to_bits().cast_signed();
+    let biased = (bits & 0x7ff0_0000_0000_0000) >> 52;
+    let shift = 1074 - biased;
+    if shift & -64 == 0 {
+        let magnitude = (bits & 0x000f_ffff_ffff_ffff) | 0x0010_0000_0000_0000;
+        let signed = if bits < 0 { -magnitude } else { magnitude };
+        return ((signed >> shift) + 1) >> 1;
+    }
+    // `(long) x`: whole already, or under a half, or past a `Long`.
+    if x.is_nan() {
+        0
+    } else if x >= 9_223_372_036_854_775_807.0 {
+        i64::MAX
+    } else if x <= -9_223_372_036_854_775_808.0 {
+        i64::MIN
+    } else if x.abs() < 1.0 {
+        0
+    } else {
+        // Whole and within a `Long`: its bits read off.
+        let exponent = biased - 1075;
+        let magnitude = ((bits & 0x000f_ffff_ffff_ffff) | 0x0010_0000_0000_0000) << exponent;
+        if bits < 0 { -magnitude } else { magnitude }
+    }
+}
+
 /// `Double.toString()` on the JVM since JDK 19: the shortest decimal that reads back as the double, at least two
 /// significant digits when one would do, the closest of those; between 10^-3 and 10^7 as a plain decimal with at
 /// least one digit after the point, otherwise as `d.dddE<n>`.

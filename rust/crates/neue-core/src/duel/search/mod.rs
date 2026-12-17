@@ -21,5 +21,6 @@ pub mod seat_door;
 pub mod seen;
 pub mod turn_line;
 pub mod turn_search;
+pub mod turn_solve;
 pub mod turn_value;
 pub mod worlds;
