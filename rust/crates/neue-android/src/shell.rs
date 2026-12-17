@@ -236,6 +236,12 @@ impl Shell {
             MainEvent::Resume { .. } => say(LIFE, "resumed"),
             MainEvent::Pause => say(LIFE, "paused"),
             MainEvent::Stop => {
+                // Leaving the screen puts the keyboard away, which lets go of the search (`releasesTypingOnFinger`);
+                // what it says stays.
+                if self.host.state.search_focused {
+                    self.host.state.let_go_of_search();
+                    self.host.invalidate();
+                }
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
