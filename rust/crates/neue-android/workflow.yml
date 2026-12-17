@@ -63,10 +63,9 @@ jobs:
         shell: bash
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724" ANDROID_NDK="$ANDROID_HOME/ndk/27.3.13750724"
+          # The step's shell stops on a failure anywhere in the pipe, and `-D warnings` makes every lint one.
           cargo ndk --platform 26 -t x86_64 -t arm64-v8a clippy --release --locked -p neue-android -- -D warnings 2>&1 | tee clippy.log
           grep -q 'Finished' clippy.log
-          # A `!` in front of a command never stops a step, so each refusal is said outright.
-          if grep -E '^(warning|error)' clippy.log; then exit 1; fi
 
       # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
       - name: Build the APK
@@ -88,7 +87,8 @@ jobs:
           grep -E "^package|native-code|launchable|uses-permission" badging.txt
           grep -q "package: name='rs.neue.preview' versionCode='60001'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          # No permission of its own asking: no network, no storage, no camera; and nothing named for the Kotlin app.
+          # No permission of its own asking: no network, no storage, no camera; and nothing named for the Kotlin app. A `!`
+          # in front of a command never stops a step, so each refusal is said outright.
           if grep -E "uses-permission: name='android\.permission\." badging.txt; then exit 1; fi
           if grep -i 'kaiharimoto' badging.txt; then exit 1; fi
           "$tools/apksigner" verify --print-certs neue-android-debug.apk | tee certs.txt
