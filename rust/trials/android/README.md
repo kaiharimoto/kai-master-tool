@@ -49,17 +49,19 @@ cargo run --release --example picture -- /tmp/pictures       # the scene on the 
 fail in seconds instead of building Skia from source.
 
 **Why cargo-ndk and Gradle**: GameActivity is a Java library (`androidx.games:games-activity:4.4.0`, an
-AppCompatActivity), so the APK needs Gradle whatever builds the Rust; android-activity's README recommends cargo-ndk
-under Gradle over cargo-apk, and the real app will need Gradle for its Java side anyway (the camera, the
-foreground service, the document pickers). `cargo-apk` and `xbuild` package NativeActivity apps and cannot take an AAR.
+AppCompatActivity), and the real app will need Java of its own as well (the camera, the foreground service, the
+document pickers), so the APK wants a Gradle project the app owns. cargo-ndk builds the Rust into it and nothing else;
+android-activity's README recommends it under Gradle over cargo-apk. cargo-apk's README says it is deprecated in favour
+of xbuild. xbuild 0.2.0 can generate a Gradle project with Maven dependencies (`android.gradle`,
+`android.dependencies`), but it writes that project itself.
 
 ## The walk
 
 `walk.sh <apk> <folder>` runs on a booted emulator or a device: install, launch, tap the page, tap the field, type with
 `adb shell input text`, Delete, type again, Home, back. Each step is judged by the app's own lines after a mark taken
-before it, and photographed. A seventh step, reported and never failed, presses Back and launches again in the same
-process. `workflow.yml` is the CI workflow that builds the APK and walks it on a tablet and a phone; it is meant to be
-copied to `.github/workflows/rust-android-trial.yml`.
+before it, and photographed. Two more steps are reported and never failed: Back, and the activity destroyed and made
+anew in the same process ("Don't keep activities" on, Home, launch). `workflow.yml` is the CI workflow that builds the
+APK and walks it on a tablet and a phone; it is meant to be copied to `.github/workflows/rust-android-trial.yml`.
 
 ## What it found, before the emulator
 
@@ -80,8 +82,9 @@ From the crates' own source at the pinned versions (and the rust-skia README and
   keyboards that send them, "typically only basic ascii"; GameActivity has GameTextInput, with composition.
 - **GameActivity 4.4.0's own Java** (read from the AAR's bytecode): GameTextInput's `InputConnection` is the surface
   view's key listener, and while the soft keyboard is active it turns key events into its own text and consumes them.
-  So typing on a hardware keyboard, or `adb shell input text`, reaches the app then only as input method state, which
-  winit drops. The glue's default key filter passes Back, so Back is the app's and does not finish the activity.
+  So typing on a hardware keyboard, or `adb shell input text`, should reach the app then only as input method state,
+  which winit drops; the walk's "typing arrived as" line says which it was. The glue's default key filter passes Back,
+  so Back should be the app's and not finish the activity; the walk's Back step says.
 - **AccessKit** has an Android adapter, `accesskit_android` 0.10.0 (6 December 2026). `accesskit_winit` 0.34.3 uses it
   behind its `accesskit_android` feature by reading GameActivity's `mSurfaceView`, so with winit it needs GameActivity.
 

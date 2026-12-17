@@ -3,6 +3,8 @@
 # back, with a screenshot at each step. Every step is run and judged by the app's own log lines (src/logcat.rs: fixed
 # tags, each line numbered), read after a mark taken before the step, so a line from an earlier step never counts for a
 # later one. Fails at the end when a step's line did not come, when the app crashed or panicked, or when it is gone.
+# Two steps after those checks are reported and never failed: Back, and the activity destroyed and made anew in the
+# same process.
 #
 #   walk.sh <apk> <out-folder>
 #
@@ -116,26 +118,34 @@ m=$(mark)
 adb shell input tap "$field_x" "$field_y"
 expect_tap "$m" "$field_x" "$field_y" field
 expect "$m" TrialIme 'keyboard asked for' 10 "the keyboard asked for"
-sleep 3
-adb shell dumpsys input_method > "$out/input-method-after-tap.txt" 2>&1
-if grep -E -q 'mInputShown=true|mWindowVisible=true' "$out/input-method-after-tap.txt"; then
-  pass "the soft keyboard is shown ($(grep -E -o 'mInputShown=true|mWindowVisible=true' "$out/input-method-after-tap.txt" | sort -u | tr '\n' ' '))"
-else
-  fail "the soft keyboard is not shown (input-method-after-tap.txt)"
-fi
+# The input method may start cold: its state is read for up to 20 seconds before the step fails.
+shown=""
+for _ in $(seq 1 20); do
+  adb shell dumpsys input_method > "$out/input-method-after-tap.txt" 2>&1
+  shown=$(grep -E -o 'mInputShown=true|mWindowVisible=true' "$out/input-method-after-tap.txt" | sort -u | tr '\n' ' ')
+  [ -n "$shown" ] && break
+  sleep 1
+done
+if [ -n "$shown" ]; then pass "the soft keyboard is shown ($shown)"; else fail "the soft keyboard is not shown (input-method-after-tap.txt)"; fi
 shot 3-keyboard
 
 # 4. Typing: `input text` sends key events; whether they reach the app as key events or through the input method is
 # what the two tags tell apart. A Delete and one more letter check editing, not only adding.
-m=$(mark)
+# Each part takes its own mark: a frame drawn halfway through "neue" already says "neu".
+typing=$(mark)
+m=$typing
 adb shell input text neue
 expect "$m" TrialFrame 'typed "neue"' 15 "typed neue"
+sleep 1
+m=$(mark)
 adb shell input keyevent KEYCODE_DEL
 expect "$m" TrialFrame 'typed "neu"' 15 "Delete took a letter off"
+sleep 1
+m=$(mark)
 adb shell input text e
 expect "$m" TrialFrame 'typed "neue"' 15 "typed it back"
-keys=$(after "$m" TrialKey | grep -c 'pressed')
-states=$(after "$m" TrialIme | grep -c 'state: ')
+keys=$(after "$typing" TrialKey | grep -c 'pressed')
+states=$(after "$typing" TrialIme | grep -c 'state: ')
 note "- typing arrived as $keys key events and $states input method states"
 sleep 1
 shot 4-typed
@@ -172,27 +182,44 @@ fi
 note "- renderer: $(grep -h -o 'GL made: .*' "$out/trial.txt" | head -1)"
 note "- memory: $(grep -E 'TOTAL PSS|TOTAL:' "$out/meminfo.txt" | head -1 | tr -s ' ')"
 
-# 7. Reported, never failed: Back finishes the activity, and a launch in the same process makes it anew. winit 0.30
-# keeps its first event loop running after the activity is destroyed and refuses a second, so this is where R5's shell
-# has to do something of its own. Run after the checks above, so what happens here cannot fail them.
+# 7 and 8. Reported, never failed, and run after the checks above, so nothing here can fail them.
+#
+# 7. Back: GameActivity's glue hands Back to the app (its key filter passes it), so the activity should stay.
 note ""
-note "### Back, then launched again (reported only)"
+note "### Back (reported only)"
 m=$(mark)
 before=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
 adb shell input keyevent KEYCODE_BACK
 sleep 3
+shot 7-back-pressed
+after "$m" TrialKey | grep -E 'BrowserBack' | head -1 | sed 's/^/- the app was handed Back: /' | cut -c1-200 | tee -a "$summary"
+after "$m" TrialLife | grep -E 'suspended|resumed' | sed 's/^/- /' | cut -c1-200 | tee -a "$summary"
+note "- the activity in front: $(adb shell dumpsys activity activities | tr -d '\r' | grep -E -m1 'topResumedActivity|mResumedActivity' | sed 's/^ *//' | cut -c1-160)"
+
+# 8. The activity made anew in the same process, as Android may do at any time: with "Don't keep activities" on, Home
+# destroys it and a launch makes a new one. winit 0.30 keeps its first event loop and refuses a second, so this is
+# where R5's shell has to do something of its own.
+note ""
+note "### Destroyed and made anew in one process (reported only)"
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+sleep 2
+adb shell settings put global always_finish_activities 1
+m=$(mark)
+adb shell input keyevent KEYCODE_HOME
+sleep 3
 adb shell am start -W -n "$activity" > "$out/relaunch.txt" 2>&1
 sleep 5
-shot 7-relaunched
+shot 8-made-anew
+adb shell settings put global always_finish_activities 0
 after_pid=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
 note "- process before ${before:-none}, after ${after_pid:-none}"
-after "$m" TrialStart | grep -q 'android_main' && note "- android_main ran again" || note "- android_main did not run again"
-after "$m" TrialKey | grep -E 'BrowserBack' | head -2 | sed 's/^/- the app was handed Back: /' | cut -c1-200 | tee -a "$summary"
-after "$m" TrialLife | grep -E 'event loop refused|resumed|suspended' | sed 's/^/- /' | cut -c1-200 | tee -a "$summary"
+if after "$m" TrialStart | grep -q 'android_main'; then note "- android_main ran again"; else note "- android_main did not run again"; fi
+after "$m" TrialLife | grep -E 'event loop refused|resumed|suspended|ended|failed' | sed 's/^/- /' | cut -c1-200 | tee -a "$summary"
 if after "$m" TrialFrame | grep -q 'drawn'; then note "- a frame was drawn after the relaunch"; else note "- no frame was drawn after the relaunch"; fi
 adb logcat -d > "$out/logcat-after-relaunch.txt" 2>&1
 adb logcat -d -b crash > "$out/crash-after-relaunch.txt" 2>&1
-grep -q 'ANR in '"$pkg" "$out/logcat-after-relaunch.txt" && note "- the system reported the app not responding"
+if grep -q "ANR in $pkg" "$out/logcat-after-relaunch.txt"; then note "- the system reported the app not responding"; fi
+if [ -n "$(tr -d '[:space:]' < "$out/crash-after-relaunch.txt")" ]; then note "- the crash buffer has an entry (crash-after-relaunch.txt)"; fi
 lines > "$out/trial-after-relaunch.txt"
 
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"
