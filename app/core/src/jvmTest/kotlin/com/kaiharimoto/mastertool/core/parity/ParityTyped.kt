@@ -48,6 +48,7 @@ data class ParitySample(
     val tones: List<ParityTone> = emptyList(),
     val nested: ParityInner? = null,
     val maybeTone: ParityTone? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER) val never: Int = 0,
 )
 
 @Serializable
@@ -125,6 +126,7 @@ internal object ParityTyped {
         """{required:"r",said:null}""", """ {"required":"r","said":null} """, """{"required":"r","said":null} x""", "", "[]", "null",
         """{"required":"r","said":null,}""", "\ufeff" + base(""), """{"required":"r","said":null}""" + "\n",
         """{"required":"\u00e9\ud83d\ude00\\u0041\\/","said":"\\n\\t"}""",
+        base(",\"never\":0"), base(",\"never\":4"),
     )
 
     private val drawings: List<String> = listOf(
@@ -160,6 +162,7 @@ internal object ParityTyped {
         ParitySample(required = "r", said = null, scale = Float.NaN),
         ParitySample(required = "r", said = null, ratio = Double.POSITIVE_INFINITY),
         ParitySample(required = "", said = "", list = emptyList(), inner = ParityInner("", 0)),
+        ParitySample(required = "r", said = null, never = 4),
     )
 
     private val shapes: List<ParityDrawing> = listOf(

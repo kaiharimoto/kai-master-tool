@@ -49,6 +49,7 @@ kotlinx_class! {
         "tones" => pub tones: Vec<Tone> = Vec::new(),
         "nested" => pub nested: Option<Inner> = None,
         "maybeTone" => pub maybe_tone: Option<Tone> = None,
+        "never" never => pub never: i32 = 0,
     }
 }
 
@@ -74,6 +75,7 @@ impl Sample {
             tones: Vec::new(),
             nested: None,
             maybe_tone: None,
+            never: 0,
         }
     }
 }
@@ -218,6 +220,7 @@ fn samples() -> Vec<Sample> {
         Sample { scale: f32::NAN, ..Sample::plain("r", None) },
         Sample { ratio: f64::INFINITY, ..Sample::plain("r", None) },
         Sample { list: Vec::new(), inner: Inner::named("", 0), ..Sample::plain("", Some("")) },
+        Sample { never: 4, ..Sample::plain("r", None) },
     ]
 }
 

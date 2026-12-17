@@ -120,7 +120,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-numbers", at_least: 659, answer: runners::kotlin_numbers },
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
-    LaneRunner { name: "kotlinx-typed", at_least: 147, answer: typed::kotlinx_typed },
+    LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
     LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },

@@ -1489,6 +1489,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
+        from: "    (@never never) => { true };",
+        to: "    (@never never) => { false };",
+        what: "an @EncodeDefault(NEVER) property written at its default when defaults are written",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: KOTLINX,
         from: "Some(null) if !$config.explicit_nulls => Ok(null),",
         to: "Some(null) => Ok(null),",
         what: "a missing nullable property read as null when explicitNulls is on",

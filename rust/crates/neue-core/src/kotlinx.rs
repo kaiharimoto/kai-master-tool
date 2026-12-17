@@ -588,7 +588,8 @@ macro_rules! kotlinx_enum {
 }
 
 /// Declares a class kotlinx reads and writes. Each property is its serial name, an optional `always`
-/// (`@EncodeDefault`), the field, its type and its default when it has one:
+/// (`@EncodeDefault`) or `never` (`@EncodeDefault(NEVER)`: left out at its default even when defaults are written),
+/// the field, its type and its default when it has one:
 ///
 /// ```ignore
 /// kotlinx_class! {
@@ -661,8 +662,11 @@ macro_rules! kotlinx_class {
                         let left_out = !config.encode_defaults
                             && !$crate::kotlinx_class!(@always $($always)?)
                             && $crate::kotlinx_class!(@is_default value, $ty $(, $default)?);
+                        // `@EncodeDefault(NEVER)`: left out at its default whatever the setting.
+                        let never_left_out = $crate::kotlinx_class!(@never $($always)?)
+                            && $crate::kotlinx_class!(@is_default value, $ty $(, $default)?);
                         let null_left_out = !config.explicit_nulls && <$ty as $crate::kotlinx::Typed>::is_null(value);
-                        if !left_out && !null_left_out {
+                        if !left_out && !never_left_out && !null_left_out {
                             object.put($key, <$ty as $crate::kotlinx::Typed>::write(value, config)?);
                         }
                     }
@@ -679,6 +683,10 @@ macro_rules! kotlinx_class {
     (@has $default:expr) => { true };
     (@always) => { false };
     (@always always) => { true };
+    (@always never) => { false };
+    (@never) => { false };
+    (@never always) => { false };
+    (@never never) => { true };
     (@is_default $value:ident, $ty:ty) => { false };
     (@is_default $value:ident, $ty:ty, $default:expr) => {{
         let default: $ty = $default;
