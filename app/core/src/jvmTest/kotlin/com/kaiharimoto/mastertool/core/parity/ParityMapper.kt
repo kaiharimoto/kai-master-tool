@@ -1619,4 +1619,28 @@ internal object ParityMapper {
             add(reportRunCase())
         },
     )
+
+    // ---- the gate at the app's own budgets (MapperTraceTest, `cargo xtask mapper-gate`) ----------------------------
+    //
+    // The lanes' own cases, made at the budgets the app runs with instead of a few hundred engine moves: each is answered by
+    // the lane's runner, so the gate holds the same fields the lane does. Every card is written (nothing withheld), as
+    // the bench plays.
+
+    /** [c] as its lane writes it: an answer past [MOST_NODES] nodes packed. */
+    internal fun packedCase(c: ParityCase): ParityCase = ParityCase(c.name, c.input, packed(c.expect), c.note)
+
+    /** `mapper-run`'s run: bench deck [id], [hands] hands dealt from [seed] going first, each mapped at [budget], into an empty library. */
+    internal fun gateRun(id: String, hands: Int, seed: Long, budget: Int): ParityCase =
+        runCase("$id, $hands hands from seed $seed at $budget moves", listOf(Setup(bench(id), emptySet(), true, hands, seed, budget, MapSearch.DEFAULT_DEPTH)))
+
+    /**
+     * `mapper-stress`'s run: bench deck [id]'s starter table at [starterBudget] (pairs too when [pairs]), then [set] against its
+     * first [boards] boards and every starter at [budget].
+     */
+    internal fun gateStress(id: String, set: List<Int>, starterBudget: Int, boards: Int, budget: Int, pairs: Boolean): ParityCase =
+        stressRunCase("$id through ${set.joinToString("+")}", bench(id), emptySet(), StressSet(set), starterBudget, boards, budget, pairs = pairs)
+
+    /** `mapper-puzzle`'s solve: [goal] from [position] (the [table] named), as the seat whose turn it is sees it, at [budget]. */
+    internal fun gateSolve(table: String, position: DuelGame, goal: BoardGoal, budget: Int): ParityCase =
+        solveCase("$table, ${goal.words(::nameOf)}", reread(position), DuelBrief.SELF, goal, budget)
 }

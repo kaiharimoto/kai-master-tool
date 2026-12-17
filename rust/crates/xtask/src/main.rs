@@ -4,6 +4,8 @@
 //! - `trace-gate --trace <folder>`: the duel's physics in neue-core against Kotlin's engine trace, the counts held.
 //! - `ladder-gate --trace <folder>`: the ladder's players in neue-core against Kotlin's at the app's own strength, every
 //!   call and decision held; built in release.
+//! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
+//!   map, library, stress result and puzzle answer held; built in release.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
 //! - `mutants [--lane <name>] [--shard <i>/<n>]`: every wrong port a lane lists, built and held to failing that lane;
@@ -35,6 +37,7 @@ mod deps;
 mod exchange;
 mod kit_page;
 mod ladder;
+mod mapper;
 mod mutants;
 mod packaging;
 mod parity;
@@ -68,6 +71,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
 const USAGE: &str = "cargo xtask parity [--fresh <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
+cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
 cargo xtask deps
 cargo xtask mutants [--lane <name>] [--shard <i>/<n>]
 cargo xtask tables [--check]
@@ -85,6 +89,7 @@ fn main() -> ExitCode {
         Some("parity") => parity::run(&args[1..]),
         Some("trace-gate") => trace::run(&args[1..]),
         Some("ladder-gate") => ladder::run(&args[1..]),
+        Some("mapper-gate") => mapper::run(&args[1..]),
         Some("deps") => deps::run(&args[1..]),
         Some("mutants") => mutants::run(&args[1..]),
         Some("specimen") => specimen::run(&args[1..]),
