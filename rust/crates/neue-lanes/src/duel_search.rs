@@ -1191,6 +1191,9 @@ fn player_of(id: &str, checks: i32, calls: &Rc<RefCell<Vec<String>>>) -> Box<dyn
         ladder_of::FAST => {
             Box::new(SearchPlayer::new(field_prior, Strength::Fast, cancelled, search_version::v0(), decided))
         }
+        ladder_of::STRONG => {
+            Box::new(SearchPlayer::new(field_prior, Strength::Strong, cancelled, search_version::v0(), decided))
+        }
         ladder_of::V1_FAST => {
             Box::new(SearchPlayer::new(field_prior, Strength::Fast, cancelled, search_version::v1(), decided))
         }

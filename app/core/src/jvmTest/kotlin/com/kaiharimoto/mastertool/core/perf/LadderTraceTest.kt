@@ -19,14 +19,18 @@ import kotlin.test.Test
  * The ladder's players at the app's own strength, for `cargo xtask ladder-gate` (docs/rust/R4.md, R4.3): what the
  * `search-ladder` lane holds at two turns and 320 checks a decision, played as `LadderRun.play` plays a ladder game. Each
  * pair of the greedy player, search v0 and search v1 at Fast plays from both seats on the [SEEDS] of `LadderSeeds`, to the
- * ladder's turn limit ([LadderRun.TURNS]), no decision cancelled. Every cue is recorded as the lane records it: the
- * door each player was handed (the seat, what for, where the table stood, every answer the table gave) and every call and
- * decision it made. The port's players are cued again through a door that answers from the record, and must make each one.
+ * ladder's turn limit ([LadderRun.TURNS]), no decision cancelled. Then search v0 at Strong, the table's own strength
+ * (`DuelPrefs.aiStrength`'s default, `SearchPlayer.Strength.of`), against the greedy player and against v0 at Fast, from both
+ * seats on the [STRONG_SEEDS]: these games come after the Fast ones, so the Fast games keep their numbers. Every cue is
+ * recorded as the lane records it: the door each player was handed (the seat, what for, where the table stood, every answer
+ * the table gave) and every call and decision it made. The port's players are cued again through a door that answers from
+ * the record, and must make each one.
  *
  * Measuring only: it runs when `NEUE_LADDER_TRACE` names the folder to write to.
  * - `games.jsonl`, a game a line: its name, players, the ladder's seed, the final log (`record`, `floor`) and how it ended.
  * - `cues.jsonl`, a cue a line: its game, seat, kind, point and replies, and Kotlin's `calls` (door calls and decisions).
- * - `kotlin.txt`: `games G, cues C, decisions D, calls K` first, then the players, the seeds and the time it took.
+ * - `kotlin.txt`: `games G, cues C, decisions D, calls K` first, then the games at each strength with their players and seeds,
+ *   and the time it took.
  *
  * The bench's cards are FxRef's made-up ones; nothing of anyone's is written.
  */
@@ -40,10 +44,13 @@ class LadderTraceTest {
             LadderPlayers.V1_FAST to LadderPlayers.GREEDY,
             LadderPlayers.V1_FAST to LadderPlayers.FAST,
         )
-        val matches = SEEDS.flatMap { n ->
+        fun played(seeds: List<Int>, pairs: List<Pair<String, String>>): List<LadderMatch> = seeds.flatMap { n ->
             val seed = LadderSeeds.of(n)!!
             pairs.flatMap { (a, b) -> listOf(LadderMatch(seed, listOf(a, b)), LadderMatch(seed, listOf(b, a))) }
         }
+        val fast = played(SEEDS, pairs)
+        val strong = played(STRONG_SEEDS, STRONG_PAIRS)
+        val matches = fast + strong
         val t0 = System.nanoTime()
         var cues = 0
         var decisions = 0
@@ -84,11 +91,13 @@ class LadderTraceTest {
         }
         val ms = (System.nanoTime() - t0) / 1_000_000
         val head = "games ${matches.size}, cues $cues, decisions $decisions, calls $calls"
+        fun seeds(ns: List<Int>) = ns.joinToString(" ") { n -> "${LadderSeeds.of(n)!!.n}:${LadderSeeds.of(n)!!.seed}" }
+        fun players(ps: List<Pair<String, String>>) = ps.flatMap { listOf(it.first, it.second) }.distinct().joinToString(" ")
         val text = listOf(
             head,
-            "players ${pairs.flatMap { listOf(it.first, it.second) }.distinct().joinToString(" ")}",
-            "seeds ${SEEDS.joinToString(" ") { n -> "${LadderSeeds.of(n)!!.n}:${LadderSeeds.of(n)!!.seed}" }}",
-            "turns ${LadderRun.TURNS}, strength Fast, no decision cancelled",
+            "games 0 to ${fast.size - 1} at Fast: players ${players(pairs)}; seeds ${seeds(SEEDS)}",
+            "games ${fast.size} to ${matches.size - 1} at Strong: players ${players(STRONG_PAIRS)}; seeds ${seeds(STRONG_SEEDS)}",
+            "turns ${LadderRun.TURNS}, no decision cancelled",
             "played in $ms ms",
         ) + lines
         dir.resolve("kotlin.txt").writeText(text.joinToString("\n") + "\n")
@@ -102,5 +111,18 @@ class LadderTraceTest {
          * the desk the gate was written on.
          */
         val SEEDS: List<Int> = (1..9).toList()
+
+        /**
+         * The deals the Strong games are played on: the bench's six pairings of two different decks (`LadderSeeds`: seed n is
+         * the bench's pairing n − 1; seeds 1, 5 and 9 are the mirrors), so the Strong player plays every deck against every
+         * other from both seats. 24 games, about two minutes on the machine the gate was extended on.
+         */
+        val STRONG_SEEDS: List<Int> = listOf(2, 3, 4, 6, 7, 8)
+
+        /** Search v0 at Strong against the greedy player and against itself at Fast. */
+        val STRONG_PAIRS: List<Pair<String, String>> = listOf(
+            LadderPlayers.STRONG to LadderPlayers.GREEDY,
+            LadderPlayers.STRONG to LadderPlayers.FAST,
+        )
     }
 }

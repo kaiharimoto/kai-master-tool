@@ -1065,6 +1065,7 @@ internal object ParityDuelSearch {
             LadderPlayers.GREEDY -> GreedyPlayer()
             LadderPlayers.BLANK_FAST -> SearchPlayer({ Prior.Blank }, SearchPlayer.Strength.FAST, cancelled, SearchVersions.V0, decided)
             LadderPlayers.FAST -> SearchPlayer({ Bench.prior }, SearchPlayer.Strength.FAST, cancelled, SearchVersions.V0, decided)
+            LadderPlayers.STRONG -> SearchPlayer({ Bench.prior }, SearchPlayer.Strength.STRONG, cancelled, SearchVersions.V0, decided)
             LadderPlayers.V1_FAST -> SearchPlayer({ Bench.prior }, SearchPlayer.Strength.FAST, cancelled, SearchVersions.V1, decided)
             else -> error("no ladder player $id in the lane")
         }

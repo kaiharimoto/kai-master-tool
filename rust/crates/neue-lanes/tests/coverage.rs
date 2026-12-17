@@ -918,11 +918,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ladder::GREEDY is it, which search-ratings and search-ladder name",
     ),
     ("duel/search/ladder/ladder.rs", "COUNT", "ladder::seeds and every pair read it"),
-    (
-        "duel/search/ladder/ladder.rs",
-        "STRONG",
-        "LadderRoster::all and make name a player by it, which search-ratings holds",
-    ),
     ("duel/search/ladder/ladder.rs", "fast", "LadderRoster names each version's player through it"),
     ("duel/search/ladder/ladder.rs", "in_use_version", "LadderRoster::in_use reads it"),
     ("duel/search/ladder/ladder.rs", "candidates", "LadderRoster::questions and pairs read it"),

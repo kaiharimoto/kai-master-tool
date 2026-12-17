@@ -1,19 +1,22 @@
 //! `cargo xtask ladder-gate`: the ladder's players in `neue_core::duel::search` against Kotlin's, at the app's own
-//! strength.
+//! strengths.
 //!
 //! The `search-ladder` lane holds the ladder's players to Kotlin's on six games cut to two turns, each decision giving
 //! up after 320 checks, so that a debug build runs it. `LadderTraceTest` in `app/core` plays the ladder as
 //! `LadderRun.play` does: ten turns, the search at Fast (5,000 engine moves and 8 worlds a decision) with nothing
 //! cancelled, each pair of the greedy player, search v0 and search v1 from both seats on the ladder's first nine seeds
-//! (the bench's nine pairings of decks). It writes every game's final log (`games.jsonl`), every cue with the door its
-//! player was handed and every call and decision the player made (`cues.jsonl`), and what it counted (`kotlin.txt`).
+//! (the bench's nine pairings of decks). Then search v0 at Strong, the table's own (25,000 engine moves and 16 worlds a
+//! decision), against the greedy player and against v0 at Fast, from both seats on three of those seeds (R4.5). It
+//! writes every game's final log (`games.jsonl`), every cue with the door its player was handed and every call and
+//! decision the player made (`cues.jsonl`), and what it counted (`kotlin.txt`).
 //!
 //! This command cues the port's player of each seat through a door that answers from Kotlin's record, as the lane
 //! does: it is the lane's own runner, `search-ladder`, with no check cancelling a decision. Every call, every decision
 //! and how each game ended must be Kotlin's. Then what makes its green mean something:
 //!
 //! - as many games, cues, decisions and calls as Kotlin counted, and each game's cues as many as its line says;
-//! - no fewer than the floors, so a trace of nothing cannot pass;
+//! - no fewer than the floors, so a trace of nothing cannot pass, and the Strong games' own, so they cannot vanish under
+//!   the Fast games' counts;
 //! - a copy of the trace with one recorded move changed is refused by the comparison alone.
 //!
 //! It is built in release (`cargo run --release -p xtask -- ladder-gate …`): a Fast decision in a debug build takes
@@ -38,12 +41,21 @@ use serde_json::{Value, json};
 use crate::args::{Args, Takes};
 
 /// The fewest games, cues and decisions a trace may hold. The reference export is nine of the ladder's seeds, each
-/// played by three pairs from both seats: 54 games, 1,325 cues, 2,053 decisions and 6,600 calls. The games are fixed by
-/// the seeds and pairs, so their floor is the count; the cues and decisions are how the players played, so theirs leave
-/// room for a change to the players that Kotlin and the port make together.
-const MIN_GAMES: u64 = 54;
-const MIN_CUES: u64 = 1_100;
-const MIN_DECISIONS: u64 = 1_700;
+/// played by three pairs at Fast from both seats, then six of them played by two pairs with search v0 at Strong: 78
+/// games, 1,933 cues, 3,031 decisions and 9,579 calls (the Fast games alone were 54, 1,325, 2,053 and 6,600). The games
+/// are fixed by the seeds and pairs, so their floor is the count; the cues and decisions are how the players played, so
+/// theirs leave room for a change to the players that Kotlin and the port make together.
+const MIN_GAMES: u64 = 78;
+const MIN_CUES: u64 = 1_600;
+const MIN_DECISIONS: u64 = 2_500;
+
+/// The fewest games a player at Strong plays in the trace, and the fewest decisions those games hold. The reference
+/// export has 24 games at Strong, with 978 decisions.
+const MIN_STRONG_GAMES: u64 = 24;
+const MIN_STRONG_DECISIONS: u64 = 800;
+
+/// The ladder's id of search v0 at Strong (`LadderPlayers.STRONG`).
+const STRONG: &str = "search-v0/field/strong";
 
 /// The lane whose runner cues the port's players.
 const LANE: &str = "search-ladder";
@@ -390,9 +402,27 @@ fn kotlin_counts(folder: &Path) -> Result<Counts, String> {
     }
 }
 
+/// The games a player at Strong plays in a trace, and the decisions Kotlin's players made in them.
+fn strong(trace: &Trace) -> (u64, u64) {
+    let games: Vec<&(Game, Vec<Cue>)> = trace
+        .games
+        .iter()
+        .filter(|(g, _)| g.players.as_array().is_some_and(|ps| ps.iter().any(|p| p.as_str() == Some(STRONG))))
+        .collect();
+    let made = games.iter().flat_map(|(_, cues)| cues).map(|c| decisions(&c.calls)).sum();
+    (games.len() as u64, made)
+}
+
 /// Everything wrong with a replay: a cue or a game not Kotlin's, a count not Kotlin's, a trace under the floors.
 fn judged(trace: &Trace, replayed: &Replayed, kotlin: Counts, floors: Counts) -> Vec<String> {
     let mut wrong = Vec::new();
+    let (strong_games, strong_decisions) = strong(trace);
+    if strong_games < MIN_STRONG_GAMES || strong_decisions < MIN_STRONG_DECISIONS {
+        wrong.push(format!(
+            "the trace has {strong_games} games at Strong with {strong_decisions} decisions, under the floor of \
+             {MIN_STRONG_GAMES} and {MIN_STRONG_DECISIONS}"
+        ));
+    }
     if replayed.differing != 0 {
         wrong.push(format!("{} cues' calls and decisions differ from Kotlin's", replayed.differing));
     }
@@ -476,6 +506,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for line in &replayed.first {
         println!("  {line}");
     }
+    let (strong_games, strong_decisions) = strong(&trace);
+    println!("at Strong: {strong_games} games, {strong_decisions} decisions");
     let wrong = judged(&trace, &replayed, kotlin, floors);
     if !wrong.is_empty() {
         return Err(format!("the ladder gate failed:\n  {}", wrong.join("\n  ")));
@@ -584,6 +616,12 @@ mod tests {
         assert_eq!((g.id, g.cues, cues.len()), (3, 2, 2));
         assert_eq!(cues[1].calls, vec!["engine n4 ".to_string(), "decide none".to_string()]);
         assert_eq!(cues[1].door.get("kind"), Some(&json!("PLAY")));
+
+        // Only a game a player at Strong plays is counted at Strong.
+        assert_eq!(strong(&trace), (0, 0));
+        let strong_game = json!({ "game": 3, "name": "g", "seed": 1, "players": [STRONG, "greedy"], "record": "{}", "floor": 0, "result": "-:limit:11", "cues": 2 });
+        fs::write(scratch.path().join("games.jsonl"), format!("{strong_game}\n")).expect("written");
+        assert_eq!(strong(&read(scratch.path()).expect("read")), (1, 1));
 
         // A cue out of order is refused.
         fs::write(scratch.path().join("cues.jsonl"), format!("{}\n", cue(1, json!([])))).expect("written");
