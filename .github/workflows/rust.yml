@@ -131,9 +131,9 @@ jobs:
           test -s "$NEUE_PERF_TRACE/kotlin.txt"
           grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
 
-      # The ladder's games at the app's own Fast strength (R4): nine seeds, three players, both seats, every cue a
-      # player was given and every decision it made, for the Linux job to replay in release.
-      - name: Export the ladder at Fast strength
+      # The ladder's games at the app's own Fast strength, and v0 at Strong, the table's own (R4): every cue a player
+      # was given and every decision it made, for the Linux job to replay in release.
+      - name: Export the ladder at Fast and Strong
         working-directory: app
         env:
           NEUE_LADDER_TRACE: ${{ runner.temp }}/reference/ladder
@@ -248,7 +248,7 @@ jobs:
       # RUST-PLAN.md's proof for the search: the ladder's players make Kotlin's moves on Kotlin's seeds, at the app's
       # own Fast strength, which only a release build plays in time. Every call, decision and ending is held, with
       # floors, and a copy with one move changed must be refused. Linux alone, as the release parity is.
-      - name: The ladder's players against Kotlin's at Fast strength
+      - name: The ladder's players against Kotlin's at Fast and Strong
         if: matrix.name == 'linux'
         run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/reference/ladder"
 
@@ -331,6 +331,44 @@ jobs:
           cargo xtask specimen --brief "$RUNNER_TEMP/brief"
           cargo run --quiet --locked --release --package neue-kit --example specimen -- --brief "$RUNNER_TEMP/brief" --out "$RUNNER_TEMP/kit"
           cargo xtask specimen --candidate "$RUNNER_TEMP/kit" --require bounded
+
+  # The Mapper at the app's own budgets (R4.5): Kotlin maps each bench deck at the page's 500 hands and 20,000 moves a
+  # map, runs a stress test and solves three puzzles; the port, built in release, must answer every one as Kotlin did.
+  # Each side takes about ten minutes, so it is a job of its own beside the others, holding none of them up.
+  mapper:
+    name: The Mapper at its own budgets
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Export the Mapper at the app's own budgets
+        working-directory: app
+        env:
+          NEUE_MAPPER_TRACE: ${{ runner.temp }}/mapper
+        run: |
+          mkdir -p "$NEUE_MAPPER_TRACE"
+          ./gradlew :core:jvmTest -Pmastertool.android=false --tests '*MapperTraceTest' --rerun --stacktrace
+          test -s "$NEUE_MAPPER_TRACE/cases.jsonl"
+          grep -E '^cases [0-9]+ \(runs [0-9]+, stress [0-9]+, puzzles [0-9]+\), hands [0-9]+' "$NEUE_MAPPER_TRACE/kotlin.txt"
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: The Mapper against Kotlin's at the app's own budgets
+        working-directory: rust
+        run: cargo run --quiet --locked --release --package xtask -- mapper-gate --trace "$RUNNER_TEMP/mapper"
 
   exchange:
     name: Kotlin reads what Rust wrote
