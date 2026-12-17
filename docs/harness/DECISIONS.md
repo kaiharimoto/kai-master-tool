@@ -385,3 +385,7 @@ decisions are at the top of each section, each with its date (UTC).
   surface. Real composition from an input method, real GPU drivers, Vulkan, frame pacing and TalkBack need a device, so
   they are checked on the finished app during R8's week. An APK built by CI stays a workflow artifact for kai to try
   sooner, if kai asks.
+- **A real model's name enters a fixture only from Kotlin's own fixed tables** (R6, 2026-12-17). Ai's lanes need a
+  model the price table prices, and the wire's defaults and fallbacks are the app's own list, so `ai-trace` and
+  `ai-wire` name models from `Prices` and `AnthropicModels`, as the Kotlin source already does. Every other model in a
+  fixture is made up (`model-a`, `gpt-4.1-made-up`). No name is ever written as who made a commit or a file.

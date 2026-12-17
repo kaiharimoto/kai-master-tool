@@ -43,6 +43,8 @@ on:
       - 'app/neue/src/commonMain/composeResources/files/guide/component.js'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideComponent.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
+      # The lines rust/crates/neue-lanes/tests/ai_pins.rs holds Ai's sessions to: how AiFiles reads and writes them (R6).
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -75,6 +77,8 @@ on:
       - 'app/neue/src/commonMain/composeResources/files/guide/component.js'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideComponent.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
+      # The lines rust/crates/neue-lanes/tests/ai_pins.rs holds Ai's sessions to: how AiFiles reads and writes them (R6).
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
