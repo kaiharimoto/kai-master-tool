@@ -131,6 +131,19 @@ jobs:
           test -s "$NEUE_PERF_TRACE/kotlin.txt"
           grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
 
+      # The ladder's games at the app's own Fast strength (R4): nine seeds, three players, both seats, every cue a
+      # player was given and every decision it made, for the Linux job to replay in release.
+      - name: Export the ladder at Fast strength
+        working-directory: app
+        env:
+          NEUE_LADDER_TRACE: ${{ runner.temp }}/reference/ladder
+        run: |
+          mkdir -p "$NEUE_LADDER_TRACE"
+          ./gradlew :core:jvmTest -Pmastertool.android=false --tests '*LadderTraceTest' --rerun --stacktrace
+          test -s "$NEUE_LADDER_TRACE/games.jsonl"
+          test -s "$NEUE_LADDER_TRACE/cues.jsonl"
+          grep -E '^games [0-9]+, cues [0-9]+, decisions [0-9]+, calls [0-9]+' "$NEUE_LADDER_TRACE/kotlin.txt"
+
       # A database as the app writes one, the exchange fixture's made-up cards and decks, for every Rust job to read.
       - name: Write Kotlin's database for Rust to read
         working-directory: app
@@ -231,6 +244,13 @@ jobs:
       - name: Parity in the release profile
         if: matrix.name == 'linux'
         run: cargo run --quiet --locked --release --package xtask -- parity --fresh "$RUNNER_TEMP/reference/parity"
+
+      # RUST-PLAN.md's proof for the search: the ladder's players make Kotlin's moves on Kotlin's seeds, at the app's
+      # own Fast strength, which only a release build plays in time. Every call, decision and ending is held, with
+      # floors, and a copy with one move changed must be refused. Linux alone, as the release parity is.
+      - name: The ladder's players against Kotlin's at Fast strength
+        if: matrix.name == 'linux'
+        run: cargo run --quiet --locked --release --package xtask -- ladder-gate --trace "$RUNNER_TEMP/reference/ladder"
 
       # The database Kotlin wrote, read on this system without a byte of it written, as the fixture says; and one
       # written here for the exchange job's Kotlin to read.
