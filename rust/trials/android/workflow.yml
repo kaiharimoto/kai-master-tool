@@ -1,0 +1,140 @@
+name: Rust trial on an Android tablet and phone
+
+# R5's toolkit trial (rust/trials/android/README.md): the type specimen drawn by the kit through Skia on the GPU in a
+# GameActivity, touch, a text field on the soft keyboard, and the surface lost and found again. The first job builds
+# the trial's APK; the second walks it on a tablet and a phone emulator (rust/trials/android/walk.sh), keeping a
+# picture of every step, the device's log and a summary. Nothing here is released: the trial has an application id,
+# a version code and a debug key of its own.
+#
+# This file is rust/trials/android/workflow.yml, copied to .github/workflows/rust-android-trial.yml.
+
+on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - 'rust/trials/android/**'
+      - '.github/workflows/rust-android-trial.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: rust-android-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the trial's APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The NDK the trial was built with (r27d), beside the platform and the build tools the APK needs.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+
+      # Gradle itself at app/'s version: the trial's project has no wrapper.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      # The one version rust/rust-toolchain.toml pins, with the two Android targets, and cargo-ndk.
+      - name: Install the pinned toolchain and cargo-ndk
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo ndk --version
+
+      # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
+      - name: Build the APK
+        working-directory: rust/trials/android
+        shell: bash
+        run: |
+          gradle -p apk assembleDebug --console=plain 2>&1 | tee build.log
+          grep -q 'BUILD SUCCESSFUL' build.log
+          # Skia came from its prebuilt archive for each ABI, never built here (`no-compile` refuses that anyway).
+          cat target/*-linux-android/release/build/skia-bindings-*/output | grep -E 'TRYING|SUCCEEDED' | tee skia.txt
+          test "$(grep -c 'DOWNLOAD AND INSTALL SUCCEEDED' skia.txt)" -eq 2
+
+      - name: The APK is the trial's own
+        working-directory: rust/trials/android/apk/build/outputs/apk/debug
+        shell: bash
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump badging trial-android-debug.apk > badging.txt
+          grep -E "^package|native-code|launchable" badging.txt
+          grep -q "package: name='trial.rustskia.gameactivity' versionCode='50001'" badging.txt
+          grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
+          "$tools/apksigner" verify --print-certs trial-android-debug.apk | tee certs.txt
+          grep -q 'CN=Android Debug' certs.txt
+          unzip -lv trial-android-debug.apk | grep -E '\.so$|classes[0-9]*\.dex$'
+          {
+            echo "## The trial's APK"
+            echo "- $(stat -c %s trial-android-debug.apk) bytes"
+            unzip -lv trial-android-debug.apk | awk '/\.so$/ { print "- " $8 ": " $1 " bytes" }'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-trial-apk
+          path: rust/trials/android/apk/build/outputs/apk/debug/trial-android-debug.apk
+          if-no-files-found: error
+
+  walk:
+    name: Walk on the emulator (${{ matrix.profile }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [pixel_tablet, pixel_7]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-android-trial-apk
+          path: trial-apk
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # As android-smoke's emulator, with its GPU said outright: GLES through SwiftShader, which the log names.
+      # The runner runs each line of `script` in a shell of its own, so the walk is one script.
+      - name: Walk
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash rust/trials/android/walk.sh trial-apk/trial-android-debug.apk walk
+
+      - name: Keep the pictures and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-trial-walk-${{ matrix.profile }}
+          path: walk/
+          if-no-files-found: warn

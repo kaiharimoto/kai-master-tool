@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- No permissions: the trial draws, takes touch and typing, and reads nothing of anyone's. -->
+    <application
+        android:allowBackup="false"
+        android:label="Rust trial"
+        android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+
+        <!-- configChanges as Neue's MainActivity lists them, so a turn, a keyboard or a density change is laid out
+             rather than recreating the activity: winit 0.30 cannot make a second event loop in one process. -->
+        <activity
+            android:name=".TrialActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="fullUser"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc">
+
+            <meta-data android:name="android.app.lib_name" android:value="trial" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -1,0 +1,6 @@
+# Cargo's output and the Gradle project's, never part of the tree.
+/target/
+/apk/build/
+/apk/.gradle/
+/apk/.kotlin/
+/apk/local.properties
