@@ -489,9 +489,9 @@ fn replay(trace: &Path, engine: bool) -> Result<Replayed, String> {
     Ok(out)
 }
 
-/// A copy of the walk that holds the trace's middle move, up to that move, with the first `how` its actions write
-/// changed. The physics never reads a move's `how`, so only the engine check can refuse it.
-fn changed_actions(trace: &Path, target: &Path) -> Result<usize, String> {
+/// A copy of the walk that holds the first move from line `from` on whose actions write a `how`, up to that move, with
+/// that `how` changed. The physics never reads a move's `how`, so only the engine check can refuse it.
+fn changed_actions(trace: &Path, target: &Path, from: usize) -> Result<usize, String> {
     const KEY: &str = "\"how\":\"";
     // Where a line's actions begin and end: after its table, before its keys.
     let actions = |line: &str| -> Option<(usize, usize)> {
@@ -500,11 +500,11 @@ fn changed_actions(trace: &Path, target: &Path) -> Result<usize, String> {
     };
     let text = fs::read_to_string(trace).map_err(|e| format!("cannot read {}: {e}", trace.display()))?;
     let lines: Vec<&str> = text.lines().collect();
-    let at = (lines.len() / 2..lines.len())
+    let at = (from..lines.len())
         .find(|i| actions(lines[*i]).is_some_and(|(a, b)| lines[*i][a..b].contains(KEY)))
-        .ok_or("no move after the middle writes a how")?;
+        .ok_or_else(|| format!("no move from line {} on writes a how", from + 1))?;
     let seeded = |line: &str| actions(line).is_some_and(|(_, b)| line[b..].contains(",\"seed\":"));
-    let first = (0..=at).rev().find(|i| seeded(lines[*i])).ok_or("the middle move's walk has no seed")?;
+    let first = (0..=at).rev().find(|i| seeded(lines[*i])).ok_or("the changed move's walk has no seed")?;
     let line = lines[at];
     let (from, _) = actions(line).ok_or("no actions")?;
     let start = from + line[from..].find(KEY).ok_or("no how")? + KEY.len();
@@ -519,24 +519,39 @@ fn changed_actions(trace: &Path, target: &Path) -> Result<usize, String> {
     Ok(at)
 }
 
-/// A copy of the trace with the hash of its middle move changed.
-fn changed_copy(trace: &Path, target: &Path) -> Result<usize, String> {
+/// A copy of the trace from line `from`, a walk's first, with the hash of the move halfway from there to the end changed.
+fn changed_copy(trace: &Path, target: &Path, from: usize) -> Result<usize, String> {
     const KEY: &str = "\"canon\":\"";
     let text = fs::read_to_string(trace).map_err(|e| format!("cannot read {}: {e}", trace.display()))?;
     let lines: Vec<&str> = text.lines().collect();
-    let at = lines.len() / 2;
+    let at = from + lines.len().saturating_sub(from) / 2;
     let line = lines.get(at).ok_or("the trace is empty")?;
     let start = line.find(KEY).ok_or("the trace's middle move has no canon")? + KEY.len();
     let end = start + line[start..].find('"').ok_or("the trace's canon is not closed")?;
     let canon: u64 = line[start..end].parse().map_err(|_| "the trace's canon is not a number")?;
     let changed = format!("{}{}{}", &line[..start], canon.wrapping_add(1), &line[end..]);
     let mut out = String::with_capacity(text.len() + 1);
-    for (i, original) in lines.iter().enumerate() {
+    for (i, original) in lines.iter().enumerate().skip(from) {
         out.push_str(if i == at { &changed } else { original });
         out.push('\n');
     }
     fs::write(target, out).map_err(|e| format!("cannot write {}: {e}", target.display()))?;
     Ok(at)
+}
+
+/// The line the trace's last table's walks begin on: the first walk whose table's spec is the last walk's.
+fn last_table(trace: &Path) -> Result<usize, String> {
+    let text = fs::read_to_string(trace).map_err(|e| format!("cannot read {}: {e}", trace.display()))?;
+    let spec = |line: &str| -> Option<serde_json::Value> {
+        if !line.contains(",\"table\":") {
+            return None;
+        }
+        serde_json::from_str::<serde_json::Value>(line).ok()?.get("table").cloned()
+    };
+    let specs: Vec<(usize, serde_json::Value)> =
+        text.lines().enumerate().filter_map(|(i, line)| spec(line).map(|s| (i, s))).collect();
+    let (_, last) = specs.last().ok_or("no walk off the full table")?;
+    specs.iter().find(|(_, s)| s == last).map(|(i, _)| *i).ok_or_else(|| "no walk on the last table".to_string())
 }
 
 /// Each table the trace walks, said, and what is wrong with them: fewer tables than every reference table, or one
@@ -559,6 +574,40 @@ fn tables_walked(tables: &[(String, u64, u64)]) -> Option<String> {
             if thin.is_empty() { String::new() } else { format!(": {}", thin.join(", ")) }
         )
     })
+}
+
+/// The negative controls, each on the whole trace's middle and on its last table's walks (laid from a spec): one hash
+/// changed, which the replay must refuse, and one move's actions changed where the physics never looks, which the
+/// engine check must refuse.
+fn controls(trace: &Path, lines: u64) -> Result<(), String> {
+    let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
+    let last = last_table(trace)?;
+    for (from, actions_from, place) in [
+        (0, usize::try_from(lines / 2).map_err(|_| "a trace too long")?, "the trace's middle"),
+        (last, last, "the last table's walks"),
+    ] {
+        let changed = scratch.path().join("trace-changed.jsonl");
+        let at = changed_copy(trace, &changed, from)?;
+        let noticed = replay(&changed, false)?.differing;
+        if noticed == 0 {
+            return Err(format!("neue-core passed a trace whose move {at} ({place}) had its hash changed"));
+        }
+        println!(
+            "negative control: the hash of move {at} ({place}) changed, and the replay refused the trace ({noticed} differing)"
+        );
+        let altered = scratch.path().join("trace-actions.jsonl");
+        let at = changed_actions(trace, &altered, actions_from)?;
+        let control = replay(&altered, true)?;
+        if control.engine_wrong == 0 {
+            return Err(format!("the port's engine passed a trace whose move {at} ({place}) had its actions changed"));
+        }
+        println!(
+            "negative control: a how in move {at}'s actions ({place}) changed, and the engine check refused it ({} not as \
+             Kotlin's, {} tables differing)",
+            control.engine_wrong, control.differing
+        );
+    }
+    Ok(())
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
@@ -640,26 +689,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(format!("the engine trace gate failed:\n  {}", wrong.join("\n  ")));
     }
 
-    // The negative control: one hash changed, and the replay must say so.
-    let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
-    let changed = scratch.path().join("trace-changed.jsonl");
-    let at = changed_copy(&trace, &changed)?;
-    let noticed = replay(&changed, false)?.differing;
-    if noticed == 0 {
-        return Err(format!("neue-core passed a trace whose move {at} had its hash changed"));
-    }
-    println!("negative control: the hash of move {at} changed, and the replay refused the trace ({noticed} differing)");
-    // The second: one move's actions changed where the physics never looks, and the engine check must say so.
-    let altered = scratch.path().join("trace-actions.jsonl");
-    let at = changed_actions(&trace, &altered)?;
-    let control = replay(&altered, true)?;
-    if control.engine_wrong == 0 {
-        return Err(format!("the port's engine passed a trace whose move {at} had its actions changed"));
-    }
-    println!(
-        "negative control: a how in move {at}'s actions changed, and the engine check refused it ({} not as Kotlin's, {} tables differing)",
-        control.engine_wrong, control.differing
-    );
+    controls(&trace, lines)?;
     println!(
         "engine trace gate: {moves} moves, {actions} actions, 0 differing; the port's engine came to all {moves} as Kotlin's"
     );

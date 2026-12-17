@@ -321,9 +321,9 @@ fn engine_move(call: &str) -> Option<&str> {
     call.strip_prefix("engine ")?.split(' ').next().filter(|m| !m.is_empty())
 }
 
-/// A copy of the trace that holds one game, up to its cue at or after the middle of `cues.jsonl` that makes an engine
-/// move, with that move changed into another Kotlin's players made. The comparison alone must refuse it.
-fn changed_copy(trace: &Path, target: &Path) -> Result<(u64, usize), String> {
+/// A copy of the trace that holds one game, up to its first cue at or after line `from` of `cues.jsonl` that makes an
+/// engine move, with that move changed into another Kotlin's players made. The comparison alone must refuse it.
+fn changed_copy(trace: &Path, target: &Path, from: usize) -> Result<(u64, usize), String> {
     let cues = lines(&trace.join("cues.jsonl"))?;
     let moves = |v: &Value| -> Vec<String> {
         v.get("calls")
@@ -331,9 +331,9 @@ fn changed_copy(trace: &Path, target: &Path) -> Result<(u64, usize), String> {
             .map(|calls| calls.iter().filter_map(Value::as_str).filter_map(engine_move).map(str::to_string).collect())
             .unwrap_or_default()
     };
-    let at = (cues.len() / 2..cues.len())
+    let at = (from..cues.len())
         .find(|i| !moves(&cues[*i].1).is_empty())
-        .ok_or("no cue after the middle makes an engine move")?;
+        .ok_or_else(|| format!("no cue from cues.jsonl line {} on makes an engine move", from + 1))?;
     let (_, cue) = &cues[at];
     let mine = moves(cue)[0].clone();
     let other = cues
@@ -411,6 +411,17 @@ fn strong(trace: &Trace) -> (u64, u64) {
         .collect();
     let made = games.iter().flat_map(|(_, cues)| cues).map(|c| decisions(&c.calls)).sum();
     (games.len() as u64, made)
+}
+
+/// The line in `cues.jsonl` of the first cue of the first game a player at Strong plays.
+fn first_strong_cue(trace: &Trace) -> Result<usize, String> {
+    trace
+        .games
+        .iter()
+        .filter(|(g, _)| g.players.as_array().is_some_and(|ps| ps.iter().any(|p| p.as_str() == Some(STRONG))))
+        .filter_map(|(_, cues)| cues.first().map(|c| c.line))
+        .min()
+        .ok_or_else(|| "no game at Strong with a cue".to_string())
 }
 
 /// Everything wrong with a replay: a cue or a game not Kotlin's, a count not Kotlin's, a trace under the floors.
@@ -513,22 +524,26 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(format!("the ladder gate failed:\n  {}", wrong.join("\n  ")));
     }
 
-    // The negative control: one recorded move changed into another, and the comparison alone must refuse it.
-    let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
-    let (game, at) = changed_copy(&folder, scratch.path())?;
-    let control = replay(&read(scratch.path())?, jobs, true, show)?;
-    if control.differing == 0 {
-        return Err(format!(
-            "the port passed a trace whose cue on cues.jsonl line {} (game {game}) had its move changed",
-            at + 1
-        ));
+    // The negative controls: one recorded move changed into another, at the middle of the cues and in the first game at
+    // Strong, and the comparison alone must refuse each.
+    let cues = lines(&folder.join("cues.jsonl"))?.len();
+    for (from, place) in [(cues / 2, "the middle"), (first_strong_cue(&trace)?, "a game at Strong")] {
+        let scratch = tempfile::tempdir().map_err(|e| format!("no scratch folder: {e}"))?;
+        let (game, at) = changed_copy(&folder, scratch.path(), from)?;
+        let control = replay(&read(scratch.path())?, jobs, true, show)?;
+        if control.differing == 0 {
+            return Err(format!(
+                "the port passed a trace whose cue on cues.jsonl line {} (game {game}, {place}) had its move changed",
+                at + 1
+            ));
+        }
+        println!(
+            "negative control: an engine move on cues.jsonl line {} (game {game}, {place}) changed, and the comparison \
+             refused it ({} cues differing)",
+            at + 1,
+            control.differing
+        );
     }
-    println!(
-        "negative control: an engine move on cues.jsonl line {} (game {game}) changed, and the comparison refused it \
-         ({} cues differing)",
-        at + 1,
-        control.differing
-    );
     println!(
         "ladder gate: {} games, {} cues, {} decisions and {} calls, every one Kotlin's",
         replayed.games, replayed.cues, replayed.decisions, replayed.calls
@@ -590,13 +605,16 @@ mod tests {
         fs::write(from.join("cues.jsonl"), text.join("\n") + "\n").expect("written");
 
         // The first cue at or after the middle that makes an engine move, its first such move made another's.
-        assert_eq!(changed_copy(&from, &to).expect("a copy"), (1, 3));
+        assert_eq!(changed_copy(&from, &to, 2).expect("a copy"), (1, 3));
         let trace = read(&to).expect("the copy reads");
         assert_eq!(trace.games.len(), 1);
         let (g, kept) = &trace.games[0];
         assert_eq!((g.id, kept.len()), (1, 2));
         assert_eq!(kept[0].calls, vec!["settle".to_string()]);
         assert_eq!(kept[1].calls, ["decide b", "engine n4 ", "engine n4 "].map(str::to_string).to_vec());
+
+        // From the first line, the first cue that makes an engine move is game 0's first.
+        assert_eq!(changed_copy(&from, &to, 0).expect("a copy"), (0, 0));
     }
 
     #[test]
