@@ -1,0 +1,100 @@
+//! `core/ai/wire/Unreachable.kt`: a request that never reached its service, said in words a person can act on. A
+//! throwable is a [`Fault`]: its class's simple name, its message and what caused it.
+//!
+//! Parity lane: `ai-wire`.
+
+use crate::kotlin;
+
+const LOOKUP: &[&str] = &[
+    "unable to resolve host",
+    "no address associated with hostname",
+    "unknownhostexception",
+    "name or service not known",
+    "nodename nor servname provided",
+    "no such host is known",
+    "temporary failure in name resolution",
+];
+
+const OFFLINE: &[&str] =
+    &["network is unreachable", "no route to host", "failed to connect", "connection refused", "timed out", "timeout"];
+
+/// A throwable, as these words read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    /// `t::class.simpleName`, none for a class with no name.
+    pub kind: Option<String>,
+    /// `t.message`.
+    pub message: Option<String>,
+    /// `t is IllegalStateException`: what `error("…")` throws, the app's own refusal.
+    pub illegal_state: bool,
+    /// `t.cause`.
+    pub cause: Option<Box<Fault>>,
+}
+
+/// `Unreachable.isNetwork(failure)`: whether the failure, or one of the five causes under it, is the network's.
+#[must_use]
+pub fn is_network(failure: &Fault) -> bool {
+    let mut at = Some(failure);
+    for _ in 0..6 {
+        let Some(t) = at else { return false };
+        let kind = kotlin::lowercase(t.kind.as_deref().unwrap_or_default());
+        let low = format!("{} {kind}", kotlin::lowercase(t.message.as_deref().unwrap_or_default()));
+        let network = ["ioexception", "socket", "timeout", "connect", "eof", "ssl"].iter().any(|w| kind.contains(w))
+            || LOOKUP.iter().any(|w| low.contains(w))
+            || OFFLINE.iter().any(|w| low.contains(w))
+            || low.contains("connection reset")
+            || low.contains("broken pipe");
+        if network {
+            return true;
+        }
+        at = t.cause.as_deref();
+    }
+    false
+}
+
+/// `Unreachable.unreadable(service, failure)`: what a failure that is not the network's says.
+#[must_use]
+pub fn unreadable(service: &str, failure: &Fault) -> String {
+    let said = failure
+        .message
+        .as_deref()
+        .filter(|m| !kotlin::is_blank(m))
+        .map_or_else(|| failure.kind.clone().unwrap_or_else(|| "null".to_string()), str::to_string);
+    format!("The app could not read {service}'s answer: {said}")
+}
+
+/// `Unreachable.host(url)`: the host of `url`, or the url itself.
+#[must_use]
+pub fn host(url: &str) -> &str {
+    let after = url.find("://").map_or(url, |at| &url[at + 3..]);
+    let host = after.split('/').next().unwrap_or_default();
+    let host = host.split(':').next().unwrap_or_default();
+    if kotlin::is_blank(host) { url } else { host }
+}
+
+/// `Unreachable.of(url, failure)`: the app's own refusal in its words, anything else as a failure to reach the service.
+#[must_use]
+pub fn of(url: &str, failure: &Fault) -> String {
+    match failure.message.as_deref() {
+        Some(m) if failure.illegal_state && !kotlin::is_blank(m) => m.to_string(),
+        _ => say(url, failure.message.as_deref().or(failure.kind.as_deref()), failure.kind.as_deref()),
+    }
+}
+
+/// `Unreachable.say(url, message, kind)`: what went wrong reaching `url`, from the error's own message; `kind` is read
+/// for what happened, never shown.
+#[must_use]
+pub fn say(url: &str, message: Option<&str>, kind: Option<&str>) -> String {
+    let raw = message.map(kotlin::trim).unwrap_or_default();
+    let low = format!("{} {}", kotlin::lowercase(raw), kotlin::lowercase(kind.unwrap_or_default()));
+    let name = host(url);
+    if LOOKUP.iter().any(|w| low.contains(w)) {
+        format!(
+            "This device could not look up {name}, so the request never left it. It may be offline for a moment, or a Private DNS, ad blocker or VPN may be blocking it. Check the connection and try again."
+        )
+    } else if OFFLINE.iter().any(|w| low.contains(w)) {
+        format!("Could not connect to {name}: the network did not answer. Check the connection and try again.")
+    } else {
+        format!("Could not reach {url}: {}", if raw.is_empty() { "no answer" } else { raw })
+    }
+}

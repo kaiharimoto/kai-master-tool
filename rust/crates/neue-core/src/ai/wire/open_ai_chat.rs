@@ -1,0 +1,647 @@
+//! `core/ai/wire/OpenAiChat.kt`: a Chat Completions request's body and the stream's reading, apart from HTTP.
+//!
+//! What a provider asked to be given back goes back to that kind of provider alone (`WireDialect`): `DeepSeek`'s
+//! `reasoning_content` on every assistant turn when the request carries tools, and `Gemini`'s own keys on the calls and
+//! messages it wrote, verbatim. A tool call's arguments go out as `JsonObject.toString()` writes them, which keeps a
+//! number as the model wrote it (`1.50`), where a saved conversation writes it again (`1.5`).
+//!
+//! The stream reads `data:` lines, holding an event's lines until they read as a whole JSON object, and puts the text
+//! and the tool calls (which arrive in pieces, keyed by index) back together. Where Kotlin's reading throws out of a
+//! line (an `"error"` whose message is a list or an object, a usage count or a call's index that is one), the port
+//! answers an error. A call that comes with no id is given one by the id maker the stream is made with: Kotlin's
+//! default counts on a counter shared by every stream in the process, which no lane can hold, so the port asks for it.
+//!
+//! Parity lane: `ai-wire`.
+
+use crate::json::{self, Element, Object};
+use crate::kotlin;
+
+use super::super::agent_loop::{BackendEvent, TurnRequest};
+use super::super::chat::{ChatTurn, Part, Role, StopReason, ToolUse, Usage};
+use super::super::queued;
+use super::wire_dialect;
+
+/// `OpenAiEndpoint`: where an OpenAI-compatible Chat Completions endpoint is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenAiEndpoint {
+    /// Up to and including `/v1`, no trailing slash.
+    pub base_url: String,
+    /// The key, when it has one.
+    pub api_key: Option<String>,
+    /// Extra headers.
+    pub headers: Vec<(String, String)>,
+    /// Sends `reasoning_effort`.
+    pub sends_effort: bool,
+    /// Asks for usage in the stream.
+    pub stream_usage: bool,
+    /// Which provider it is where the wire must differ, read from [`Self::base_url`]'s host.
+    pub dialect: String,
+}
+
+impl OpenAiEndpoint {
+    /// `OpenAiEndpoint(baseUrl)`, its dialect read from the address.
+    #[must_use]
+    pub fn new(base_url: &str) -> Self {
+        Self {
+            base_url: base_url.to_string(),
+            api_key: None,
+            headers: Vec::new(),
+            sends_effort: false,
+            stream_usage: true,
+            dialect: wire_dialect::of(base_url).to_string(),
+        }
+    }
+}
+
+/// `OpenAiWire.STANDARD_CALL`: a tool call's keys the wire writes itself.
+pub const STANDARD_CALL: &[&str] = &["index", "id", "type", "function"];
+
+/// `OpenAiWire.STANDARD_MESSAGE`: a message's keys the wire reads or writes itself.
+pub const STANDARD_MESSAGE: &[&str] = &[
+    "role",
+    "content",
+    "reasoning_content",
+    "reasoning",
+    "tool_calls",
+    "refusal",
+    "function_call",
+    "annotations",
+    "audio",
+    "name",
+    "tool_call_id",
+];
+
+/// `OpenAiStream.BROKEN_ARGS`: the key a tool's input carries when its arguments did not arrive as JSON.
+pub const BROKEN_ARGS: &str = "__unreadable_arguments";
+
+fn s(text: &str) -> Element {
+    Element::string(text)
+}
+
+fn yes() -> Element {
+    Element::literal("true")
+}
+
+fn obj(entries: Vec<(&str, Element)>) -> Element {
+    let mut o = Object::default();
+    for (k, v) in entries {
+        o.put(k, v);
+    }
+    Element::Object(o)
+}
+
+/// `OpenAiWire.contextBlock(text)`: the app's context set apart from the person's words.
+#[must_use]
+pub fn context_block(text: &str) -> String {
+    format!("<app_context>\n{text}\n</app_context>")
+}
+
+/// `OpenAiWire.body(request, endpoint)`: the request's body.
+#[must_use]
+pub fn body(request: &TurnRequest, endpoint: &OpenAiEndpoint) -> Object {
+    let mut out = Object::default();
+    out.put("model", s(&request.model));
+    out.put("stream", yes());
+    if endpoint.stream_usage {
+        out.put("stream_options", obj(vec![("include_usage", yes())]));
+    }
+    if endpoint.sends_effort && !kotlin::is_blank(&request.effort) {
+        out.put("reasoning_effort", s(&request.effort));
+    }
+    out.put(
+        "messages",
+        Element::Array(messages(&request.system, &request.history, &endpoint.dialect, !request.tools.is_empty())),
+    );
+    if !request.tools.is_empty() {
+        let tools = request
+            .tools
+            .iter()
+            .map(|tool| {
+                obj(vec![
+                    ("type", s("function")),
+                    (
+                        "function",
+                        obj(vec![
+                            ("name", s(&tool.name)),
+                            ("description", s(&tool.description)),
+                            ("parameters", Element::Object(tool.schema.clone())),
+                        ]),
+                    ),
+                ])
+            })
+            .collect();
+        out.put("tools", Element::Array(tools));
+        out.put("tool_choice", s("auto"));
+    }
+    out
+}
+
+/// `OpenAiWire.messages(system, history, dialect, tools)`: the conversation in `OpenAI`'s shape.
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn messages(system: &str, history: &[ChatTurn], dialect: &str, tools: bool) -> Vec<Element> {
+    let mut out = Vec::new();
+    if !kotlin::is_blank(system) {
+        out.push(obj(vec![("role", s("system")), ("content", s(system))]));
+    }
+    for turn in history {
+        match turn.role {
+            Role::User => {
+                // Tool results are messages of their own, one per call, in order.
+                for r in turn.tool_results() {
+                    let content = if r.is_error { format!("Error: {}", r.content) } else { r.content.clone() };
+                    out.push(obj(vec![
+                        ("role", s("tool")),
+                        ("tool_call_id", s(&r.id)),
+                        ("content", s(&queued::appended(&content, &r.queued))),
+                    ]));
+                }
+                let words: Vec<String> = turn
+                    .parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        Part::Context(c) => Some(context_block(&c.text)),
+                        Part::Text(t) => Some(t.text.clone()),
+                        Part::Image(i) if i.data.is_none() => Some(i.missing().to_string()),
+                        _ => None,
+                    })
+                    .collect();
+                let pictures: Vec<_> = turn.images().into_iter().filter(|i| i.data.is_some()).collect();
+                if !pictures.is_empty() {
+                    let mut content = Vec::new();
+                    if !words.is_empty() {
+                        content.push(obj(vec![("type", s("text")), ("text", s(&words.join("\n\n")))]));
+                    }
+                    for p in pictures {
+                        let url = format!("data:{};base64,{}", p.mime, p.data.as_deref().unwrap_or_default());
+                        content.push(obj(vec![("type", s("image_url")), ("image_url", obj(vec![("url", s(&url))]))]));
+                    }
+                    out.push(obj(vec![("role", s("user")), ("content", Element::Array(content))]));
+                } else if !words.is_empty() {
+                    out.push(obj(vec![("role", s("user")), ("content", s(&words.join("\n\n")))]));
+                }
+            }
+            // A turn that was all thought has nothing to send, and every server refuses {content: null} with no calls.
+            Role::Assistant => {
+                let text = turn.text();
+                let calls = turn.tool_uses();
+                if text.is_empty() && calls.is_empty() {
+                    continue;
+                }
+                let mut m = Object::default();
+                m.put("role", s("assistant"));
+                m.put("content", if text.is_empty() { Element::Null } else { s(&text) });
+                if dialect == wire_dialect::DEEPSEEK && tools {
+                    let own = if turn.wire_from == wire_dialect::DEEPSEEK {
+                        turn.reasoning.clone().unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    m.put("reasoning_content", s(&own));
+                }
+                if dialect == wire_dialect::GEMINI
+                    && turn.wire_from == wire_dialect::GEMINI
+                    && let Some(extra) = &turn.extra
+                {
+                    for (k, v) in extra.entries() {
+                        if !STANDARD_MESSAGE.contains(&k) {
+                            m.put(k, v.clone());
+                        }
+                    }
+                }
+                if !calls.is_empty() {
+                    let written = calls
+                        .iter()
+                        .map(|c| {
+                            let mut call = Object::default();
+                            call.put("id", s(&c.id));
+                            call.put("type", s("function"));
+                            call.put(
+                                "function",
+                                obj(vec![
+                                    ("name", s(&c.name)),
+                                    ("arguments", s(&json::to_text(&Element::Object(c.input.clone())))),
+                                ]),
+                            );
+                            // The call's own keys, verbatim, on this call, to its own kind alone.
+                            if !dialect.is_empty()
+                                && c.extra_from == dialect
+                                && dialect == wire_dialect::GEMINI
+                                && let Some(extra) = &c.extra
+                            {
+                                for (k, v) in extra.entries() {
+                                    if !STANDARD_CALL.contains(&k) {
+                                        call.put(k, v.clone());
+                                    }
+                                }
+                            }
+                            Element::Object(call)
+                        })
+                        .collect();
+                    m.put("tool_calls", Element::Array(written));
+                }
+                out.push(Element::Object(m));
+            }
+        }
+    }
+    out
+}
+
+/// `OpenAiWire.merge(a, b)`: `b` merged into `a`, objects key by key, deeper objects merged, anything else `b`'s.
+#[must_use]
+pub fn merge(a: Option<&Object>, b: &Object) -> Object {
+    let Some(a) = a else { return b.clone() };
+    let mut out = a.clone();
+    for (k, v) in b.entries() {
+        let merged = match (out.get(k), v) {
+            (Some(Element::Object(was)), Element::Object(now)) => Element::Object(merge(Some(was), now)),
+            _ => v.clone(),
+        };
+        out.put(k, merged);
+    }
+    out
+}
+
+/// `(e as? JsonPrimitive)?.contentOrNull`.
+fn content_or_null(e: &Element) -> Option<&str> {
+    match e {
+        Element::Primitive { content, .. } => Some(content),
+        _ => None,
+    }
+}
+
+/// `e.jsonPrimitive`: the primitive, null included; kotlinx throws for a list or an object.
+fn primitive(e: &Element) -> Result<&Element, String> {
+    match e {
+        Element::Null | Element::Primitive { .. } => Ok(e),
+        _ => Err(format!("{} is not a JsonPrimitive", json::to_text(e))),
+    }
+}
+
+/// `JsonPrimitive.longOrNull`: the text read as kotlinx reads a whole number, space round it allowed.
+fn long_or_null(e: &Element) -> Option<i64> {
+    let Element::Primitive { content, .. } = e else { return None };
+    json::decode_long(&Element::literal(content.trim_matches([' ', '\n', '\r', '\t']))).ok()
+}
+
+/// `OpenAiWire.modelIds(body)`: the model ids a `/models` answer lists.
+#[must_use]
+pub fn model_ids(body: &str) -> Vec<String> {
+    let Ok(root) = json::parse_strict(body) else { return Vec::new() };
+    let list = match &root {
+        Element::Object(o) => o.get("data").or_else(|| o.get("models")).unwrap_or(&root),
+        _ => &root,
+    };
+    let Element::Array(items) = list else { return Vec::new() };
+    let mut out = Vec::new();
+    for item in items {
+        match item {
+            Element::Object(o) => {
+                let Some(id) = o.get("id").or_else(|| o.get("name")).or_else(|| o.get("model")) else { continue };
+                // `.jsonPrimitive` throws on a list or an object, and the whole answer reads as none.
+                let Ok(p) = primitive(id) else { return Vec::new() };
+                if let Some(c) = content_or_null(p) {
+                    out.push(c.strip_prefix("models/").unwrap_or(c).to_string());
+                }
+            }
+            other => {
+                if let Some(c) = content_or_null(other) {
+                    out.push(c.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `OpenAiWire.errorMessage(status, body)`: the error a failed answer carries, in words.
+#[must_use]
+pub fn error_message(status: i32, body: &str) -> String {
+    let said: Option<String> = (|| {
+        let Element::Object(o) = json::parse_strict(body).ok()? else { return None };
+        match o.get("error") {
+            Some(Element::Object(e)) => {
+                e.get("message").map(primitive).transpose().ok()?.and_then(content_or_null).map(str::to_string)
+            }
+            Some(e @ (Element::Primitive { .. } | Element::Null)) => content_or_null(e).map(str::to_string),
+            _ => o.get("message").map(primitive).transpose().ok()?.and_then(content_or_null).map(str::to_string),
+        }
+    })();
+    let tail = if let Some(m) = said {
+        format!(": {m}")
+    } else {
+        let head = super::super::take(body, 200);
+        if kotlin::is_blank(&head) { String::new() } else { format!(": {head}") }
+    };
+    format!("HTTP {status}{tail}")
+}
+
+/// One call as its pieces arrive.
+#[derive(Debug, Clone, Default)]
+struct Call {
+    id: Option<String>,
+    name: String,
+    args: String,
+    extra: Option<Object>,
+}
+
+/// `ThinkSplitter`: a model's words split from its `<think>…</think>` reasoning as they stream, a possible tag's first
+/// letters held back until the next delta says what they are.
+#[derive(Debug, Clone, Default)]
+pub struct ThinkSplitter {
+    inside: bool,
+    held: String,
+}
+
+const OPEN: &str = "<think>";
+const CLOSE: &str = "</think>";
+
+impl ThinkSplitter {
+    /// `feed(delta)`: the words and the reasoning in `delta`, as far as they can be told apart yet.
+    pub fn feed(&mut self, delta: &str) -> (String, String) {
+        self.held.push_str(delta);
+        let mut words = String::new();
+        let mut reasoning = String::new();
+        loop {
+            let tag = if self.inside { CLOSE } else { OPEN };
+            if let Some(at) = self.held.find(tag) {
+                if self.inside { &mut reasoning } else { &mut words }.push_str(&self.held[..at]);
+                self.held.drain(..at + tag.len());
+                self.inside = !self.inside;
+                continue;
+            }
+            // Keep back only what could still become the tag.
+            let keep =
+                (1..tag.len()).rev().find(|n| self.held.len() >= *n && self.held.ends_with(&tag[..*n])).unwrap_or(0);
+            let cut = self.held.len() - keep;
+            if self.inside { &mut reasoning } else { &mut words }.push_str(&self.held[..cut]);
+            self.held.drain(..cut);
+            break;
+        }
+        (words, reasoning)
+    }
+
+    /// `flush()`: what is left at the end of the stream, words or reasoning as it stood.
+    pub fn flush(&mut self) -> (String, String) {
+        let rest = std::mem::take(&mut self.held);
+        if self.inside { (String::new(), rest) } else { (rest, String::new()) }
+    }
+}
+
+/// `OpenAiStream`: a Chat Completions stream read line by line.
+pub struct OpenAiStream {
+    new_id: Box<dyn FnMut() -> String>,
+    dialect: String,
+    text: String,
+    reasoning: String,
+    message_extra: Option<Object>,
+    calls: Vec<(i32, Call)>,
+    finish: Option<String>,
+    usage: Option<Usage>,
+    served: String,
+    error: Option<String>,
+    pending: String,
+    think: ThinkSplitter,
+}
+
+impl OpenAiStream {
+    /// `OpenAiStream(newId, dialect)`: `new_id` names a call that came with no id.
+    #[must_use]
+    pub fn new(new_id: Box<dyn FnMut() -> String>, dialect: &str) -> Self {
+        Self {
+            new_id,
+            dialect: dialect.to_string(),
+            text: String::new(),
+            reasoning: String::new(),
+            message_extra: None,
+            calls: Vec::new(),
+            finish: None,
+            usage: None,
+            served: String::new(),
+            error: None,
+            pending: String::new(),
+            think: ThinkSplitter::default(),
+        }
+    }
+
+    /// `line(raw)`: what one line of the stream adds, as events to pass on.
+    ///
+    /// # Errors
+    ///
+    /// Where Kotlin's reading throws out of the line: a value read as a primitive that is a list or an object.
+    pub fn line(&mut self, raw: &str) -> Result<Vec<BackendEvent>, String> {
+        let line = kotlin::trim(raw);
+        if line.is_empty() {
+            // A blank line ends an event: whatever it held is read now, or let go.
+            let held = std::mem::take(&mut self.pending);
+            return if kotlin::is_blank(&held) { Ok(Vec::new()) } else { Ok(self.chunk(&held)?.unwrap_or_default()) };
+        }
+        let Some(data) = line.strip_prefix("data:") else { return Ok(Vec::new()) };
+        let data = kotlin::trim(data);
+        if data == "[DONE]" {
+            self.pending.clear();
+            return Ok(Vec::new());
+        }
+        // A whole JSON on its own line wins over a stray line held before it.
+        if !self.pending.is_empty()
+            && let Some(read) = self.chunk(data)?
+        {
+            self.pending.clear();
+            return Ok(read);
+        }
+        if !self.pending.is_empty() {
+            self.pending.push('\n');
+        }
+        self.pending.push_str(data);
+        let held = self.pending.clone();
+        let Some(read) = self.chunk(&held)? else { return Ok(Vec::new()) };
+        self.pending.clear();
+        Ok(read)
+    }
+
+    /// One event's JSON, read; none while it is not whole yet.
+    #[allow(clippy::too_many_lines)]
+    fn chunk(&mut self, data: &str) -> Result<Option<Vec<BackendEvent>>, String> {
+        if kotlin::is_blank(data) {
+            return Ok(Some(Vec::new()));
+        }
+        let Ok(Element::Object(chunk)) = json::parse_strict(data) else { return Ok(None) };
+        if let Some(e) = chunk.get("error") {
+            let message = match e {
+                Element::Object(o) => o.get("message").map(primitive).transpose()?.and_then(content_or_null),
+                _ => None,
+            };
+            self.error = Some(message.map_or_else(|| json::to_text(e), str::to_string));
+            return Ok(Some(Vec::new()));
+        }
+        if let Some(model) = chunk.get("model").and_then(content_or_null).filter(|m| !kotlin::is_blank(m)) {
+            self.served = model.to_string();
+        }
+        if let Some(Element::Object(u)) = chunk.get("usage") {
+            let read = |e: Option<&Element>| -> Result<i64, String> {
+                Ok(e.map(primitive).transpose()?.and_then(long_or_null).unwrap_or(0))
+            };
+            let cached = match u.get("prompt_tokens_details") {
+                Some(Element::Object(d)) => d.get("cached_tokens"),
+                _ => None,
+            };
+            let prompt = read(u.get("prompt_tokens"))?;
+            let cache_read = read(cached)?;
+            // OpenAI counts the cached tokens inside the prompt's; kept apart here, as Anthropic does.
+            self.usage = Some(Usage {
+                input: prompt.wrapping_sub(cache_read),
+                output: read(u.get("completion_tokens"))?,
+                cache_read,
+                ..Usage::default()
+            });
+        }
+        let mut out = Vec::new();
+        let Some(Element::Array(choices)) = chunk.get("choices") else { return Ok(Some(out)) };
+        for choice in choices {
+            let Element::Object(choice) = choice else { continue };
+            if let Some(finish) = choice.get("finish_reason").and_then(content_or_null) {
+                self.finish = Some(finish.to_string());
+            }
+            let Some(Element::Object(delta)) = choice.get("delta").or_else(|| choice.get("message")) else { continue };
+            // A reasoning model's thinking, where the server sends it apart: shown, not said.
+            if let Some(thought) = delta
+                .get("reasoning_content")
+                .or_else(|| delta.get("reasoning"))
+                .and_then(content_or_null)
+                .filter(|t| !t.is_empty())
+            {
+                out.push(BackendEvent::ReasoningDelta(thought.to_string()));
+                if self.dialect == wire_dialect::DEEPSEEK && delta.get("reasoning_content").is_some() {
+                    self.reasoning.push_str(thought);
+                }
+            }
+            // The provider's own keys on the message, kept verbatim to send back to it.
+            if self.dialect == wire_dialect::GEMINI {
+                let own = own_keys(delta, STANDARD_MESSAGE);
+                if !own.is_empty() {
+                    self.message_extra = Some(merge(self.message_extra.as_ref(), &own));
+                }
+            }
+            if let Some(content) = delta.get("content").and_then(content_or_null).filter(|c| !c.is_empty()) {
+                let (words, thought) = self.think.feed(content);
+                if !thought.is_empty() {
+                    out.push(BackendEvent::ReasoningDelta(thought));
+                }
+                if !words.is_empty() {
+                    self.text.push_str(&words);
+                    out.push(BackendEvent::TextDelta(words));
+                }
+            }
+            if let Some(Element::Array(calls)) = delta.get("tool_calls") {
+                for (position, call) in calls.iter().enumerate() {
+                    let Element::Object(call) = call else { continue };
+                    let given = call.get("index").map(primitive).transpose()?.and_then(Element::int_or_null);
+                    let index = given.unwrap_or_else(|| i32::try_from(position).unwrap_or(i32::MAX));
+                    let at = if let Some(at) = self.calls.iter().position(|(i, _)| *i == index) {
+                        at
+                    } else {
+                        self.calls.push((index, Call::default()));
+                        self.calls.len() - 1
+                    };
+                    let slot = &mut self.calls[at].1;
+                    if let Some(id) = call.get("id").and_then(content_or_null).filter(|id| !kotlin::is_blank(id)) {
+                        slot.id = Some(id.to_string());
+                    }
+                    // Keys beyond the standard ones (Gemini's thought signature), merged across pieces.
+                    if self.dialect == wire_dialect::GEMINI {
+                        let own = own_keys(call, STANDARD_CALL);
+                        if !own.is_empty() {
+                            slot.extra = Some(merge(slot.extra.as_ref(), &own));
+                        }
+                    }
+                    if let Some(Element::Object(f)) = call.get("function") {
+                        if let Some(name) = f.get("name").and_then(content_or_null) {
+                            slot.name.push_str(name);
+                        }
+                        match f.get("arguments") {
+                            Some(Element::Primitive { content, .. }) => slot.args.push_str(content),
+                            Some(a @ Element::Object(_)) => slot.args.push_str(&json::to_text(a)),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        Ok(Some(out))
+    }
+
+    /// `finish(at)`: the whole answer, once the stream has ended.
+    pub fn finish(&mut self, at: i64) -> BackendEvent {
+        if let Some(error) = &self.error {
+            return BackendEvent::Failed { message: error.clone(), auth: false, retryable: false };
+        }
+        let (rest, _) = self.think.flush();
+        self.text.push_str(&rest);
+        let dialect = self.dialect.clone();
+        let mut uses = Vec::new();
+        for (_, c) in &self.calls {
+            if kotlin::is_blank(&c.name) {
+                continue;
+            }
+            let input = parse_args(&c.args);
+            let id = c.id.clone().unwrap_or_else(|| (self.new_id)());
+            let extra_from = if c.extra.is_some() { dialect.clone() } else { String::new() };
+            uses.push(ToolUse { id, name: c.name.clone(), input, extra: c.extra.clone(), extra_from });
+        }
+        let mut parts = Vec::new();
+        if !self.text.is_empty() {
+            parts.push(Part::of_text(&self.text));
+        }
+        let any_extra = uses.iter().any(|u| u.extra.is_some());
+        parts.extend(uses.into_iter().map(Part::ToolUse));
+        let has_uses = parts.iter().any(|p| matches!(p, Part::ToolUse(_)));
+        let stop = if has_uses {
+            StopReason::ToolUse
+        } else {
+            match self.finish.as_deref() {
+                Some("length") => StopReason::MaxTokens,
+                Some("content_filter") => StopReason::Refusal,
+                _ => StopReason::End,
+            }
+        };
+        let own = (dialect == wire_dialect::DEEPSEEK && !self.reasoning.is_empty())
+            || (dialect == wire_dialect::GEMINI && self.message_extra.is_some());
+        let mut turn = ChatTurn::new(Role::Assistant, parts, at);
+        turn.wire_from =
+            if own || any_extra || dialect == wire_dialect::DEEPSEEK { dialect.clone() } else { String::new() };
+        turn.reasoning =
+            (dialect == wire_dialect::DEEPSEEK && !self.reasoning.is_empty()).then(|| self.reasoning.clone());
+        turn.extra.clone_from(&self.message_extra);
+        BackendEvent::Finished {
+            stop,
+            turn: Some(turn),
+            usage: self.usage.clone(),
+            text: String::new(),
+            served: self.served.clone(),
+        }
+    }
+}
+
+/// An object's keys but `standard`, in their order.
+fn own_keys(o: &Object, standard: &[&str]) -> Object {
+    let mut out = Object::default();
+    for (k, v) in o.entries() {
+        if !standard.contains(&k) {
+            out.put(k, v.clone());
+        }
+    }
+    out
+}
+
+/// `parseArgs(raw)`: a call's arguments, or the text kept under [`BROKEN_ARGS`] when they are not a JSON object.
+fn parse_args(raw: &str) -> Object {
+    if kotlin::is_blank(raw) {
+        return Object::default();
+    }
+    if let Ok(Element::Object(o)) = json::parse_strict(raw) {
+        return o;
+    }
+    let mut o = Object::default();
+    o.put(BROKEN_ARGS, Element::string(super::super::take(raw, 2000)));
+    o
+}

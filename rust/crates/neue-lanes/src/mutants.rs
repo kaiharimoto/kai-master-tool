@@ -12,6 +12,7 @@
 //! build, so a lane cannot be thinned to its floor without this list saying which mistake is let back in. A case no
 //! wrong port hangs on is held by its count alone.
 
+mod ai;
 mod deck;
 mod duel;
 mod duel_search;
@@ -37,6 +38,7 @@ pub const SETS: &[&[Mutant]] = &[
     effects::MUTANTS,
     duel_search::MUTANTS,
     mapper::MUTANTS,
+    ai::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

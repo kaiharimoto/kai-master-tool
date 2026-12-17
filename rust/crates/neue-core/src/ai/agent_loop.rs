@@ -1,0 +1,496 @@
+//! `core/ai/AgentLoop.kt`: the loop every agent harness is. Ask the model; if it asked for tools, run them, hand back
+//! every result in one turn, and ask again; stop when it answers without one, or after its cap of rounds. A backend that
+//! runs its own loop (a command-line app) is a single round.
+//!
+//! The model and the app's tools are seams ([`ModelBackend`], [`ToolRunner`]), and so are the clock and the wait
+//! before a retry ([`AgentLoop::now`], [`AgentLoop::sleep`]). Kotlin's flow becomes a sink: every event is pushed to
+//! `emit`, which answers [`ControlFlow::Break`] when the person's Stop cancels the run there, exactly where Kotlin's
+//! collector would have cancelled it. Calls of one round that may run [`AgentLoop::together`] run one after another
+//! here, in their order, which is the order Kotlin starts them and hands back their results.
+//!
+//! Parity lane: `ai-loop`.
+
+use std::ops::ControlFlow;
+
+use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
+use super::compaction;
+use super::queued::{self, Queued};
+use super::tool_spec::ToolSpec;
+
+/// `TurnRequest`: what one call to a model is asked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnRequest {
+    /// The instructions, frozen for the session.
+    pub system: String,
+    /// Every turn so far, the new user turn last.
+    pub history: Vec<ChatTurn>,
+    /// The tools offered.
+    pub tools: Vec<ToolSpec>,
+    /// The model's id, as the provider names it; empty for its default.
+    pub model: String,
+    /// The effort, where the provider has one; empty for its default.
+    pub effort: String,
+    /// The provider's own session to carry on, when it keeps the history itself.
+    pub resume: Option<String>,
+    /// Whether the provider may run the web on its own side.
+    pub server_web: bool,
+    /// The most turns a command-line app may take inside its own loop.
+    pub max_turns: Option<i32>,
+    /// Anthropic's advisor model to offer, the same on every request of a conversation.
+    pub advisor: Option<String>,
+}
+
+impl TurnRequest {
+    /// `TurnRequest(system, history, tools)`, the rest at their defaults.
+    #[must_use]
+    pub fn new(system: &str, history: Vec<ChatTurn>, tools: Vec<ToolSpec>) -> Self {
+        Self {
+            system: system.to_string(),
+            history,
+            tools,
+            model: String::new(),
+            effort: String::new(),
+            resume: None,
+            server_web: false,
+            max_turns: None,
+            advisor: None,
+        }
+    }
+}
+
+/// `BackendEvent`: what a backend reports while it answers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum BackendEvent {
+    /// Words as they arrive.
+    TextDelta(String),
+    /// The model's thinking as it arrives.
+    ReasoningDelta(String),
+    /// A tool the provider ran itself, or one of ours it called through the app's server.
+    ToolSeen {
+        /// The tool.
+        name: String,
+        /// Its line.
+        summary: String,
+    },
+    /// A line of progress that is not the answer.
+    Status(String),
+    /// The provider's session, when it keeps one.
+    Session(String),
+    /// The answer is complete.
+    Finished {
+        /// Why it stopped.
+        stop: StopReason,
+        /// The assistant's turn to append, or none when the provider kept it.
+        turn: Option<ChatTurn>,
+        /// What it spent, when it says.
+        usage: Option<Usage>,
+        /// Its words, when the provider kept the turn.
+        text: String,
+        /// The model the provider says answered.
+        served: String,
+    },
+    /// Words the person queued, taken in by a backend that runs its own loop.
+    Delivered(ChatTurn),
+    /// It could not answer.
+    Failed {
+        /// Why.
+        message: String,
+        /// The login or key is the problem.
+        auth: bool,
+        /// Worth trying again.
+        retryable: bool,
+    },
+}
+
+/// What a backend's or a tool's throw said: `t.message ?: t::class.simpleName`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Thrown {
+    /// Its message, when it has one.
+    pub message: Option<String>,
+    /// Its class's simple name.
+    pub kind: String,
+}
+
+/// `ModelBackend`: a way to reach a model.
+pub trait ModelBackend {
+    /// `runsOwnLoop`: a command-line app that calls the tools itself.
+    fn runs_own_loop(&self) -> bool;
+
+    /// `takesQueueMidRun`: whether words the person queued reach the model before the run ends.
+    fn takes_queue_mid_run(&self) -> bool {
+        !self.runs_own_loop()
+    }
+
+    /// `turn(request)`: the answer's events, each pushed to `emit` as it comes; when `emit` answers
+    /// [`ControlFlow::Break`] the run was stopped there, and the backend stops too and answers it. `inbox` is the
+    /// request's queue (`TurnRequest.inbox`), handed only to a backend that runs its own loop and takes words mid-run.
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()>;
+}
+
+/// `ToolRunner`: runs one of the app's tools; a failure is what it threw.
+pub trait ToolRunner {
+    /// `run(call)`.
+    ///
+    /// # Errors
+    ///
+    /// The tool threw.
+    fn run(&mut self, call: &ToolUse) -> Result<ToolResult, Thrown>;
+}
+
+/// `AgentEvent`: what the chat hears while Ai answers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentEvent {
+    /// Words.
+    Text(String),
+    /// Thinking.
+    Reasoning(String),
+    /// Progress.
+    Status(String),
+    /// Something the person should still read once the answer is done.
+    Notice(String),
+    /// The provider's session.
+    Session(String),
+    /// A turn is final and belongs in the history.
+    Appended(ChatTurn),
+    /// The round is asked again after a stumble.
+    Retrying,
+    /// A tool is being run.
+    ToolRunning(ToolUse),
+    /// A tool has run, and this is what it said.
+    ToolDone(ToolResult),
+    /// A tool the command-line app ran or called.
+    ToolSeen {
+        /// The tool.
+        name: String,
+        /// Its line.
+        summary: String,
+    },
+    /// One call to the model is done.
+    Round {
+        /// What it read and wrote.
+        usage: Usage,
+        /// False when the numbers are a whole run's.
+        measured: bool,
+        /// The model the provider said answered.
+        served: String,
+    },
+    /// The run is over.
+    Done {
+        /// Why.
+        stop: StopReason,
+        /// What the run spent.
+        usage: Usage,
+        /// Stopped at its cap of rounds.
+        out_of_steps: bool,
+        /// The model the provider last said answered.
+        served: String,
+    },
+    /// It failed.
+    Failed {
+        /// Why.
+        message: String,
+        /// The login or key.
+        auth: bool,
+        /// Worth trying again later.
+        retryable: bool,
+    },
+}
+
+/// `AgentLoop.MAX_STEPS`.
+pub const MAX_STEPS: usize = 24;
+/// `AgentLoop.PRUNE_AT`: past this share of the window old tool results are shortened.
+pub const PRUNE_AT: f64 = 0.8;
+/// `AgentLoop.PRUNE_KEEP`: the newest turns kept whole.
+pub const PRUNE_KEEP: usize = 6;
+/// `AgentLoop.TOGETHER`: the most calls of one round run at the same time.
+pub const TOGETHER: usize = 4;
+/// `AgentLoop.CUT_ANSWER`.
+pub const CUT_ANSWER: &str =
+    "The answer was cut off at the model's length limit: it is not complete. Say \u{201c}go on\u{201d} for the rest.";
+/// `AgentLoop.CUT_CALLS`.
+pub const CUT_CALLS: &str = "The answer was cut off at the model's length limit while asking for tools: they were not run. Say \u{201c}go on\u{201d} to try again.";
+
+/// A backend's finished answer: why it stopped, its turn, its usage, its words and the model said to answer.
+type Answered = (StopReason, Option<ChatTurn>, Option<Usage>, String, String);
+
+/// `AgentLoop`: the loop's settings and seams.
+#[allow(clippy::type_complexity)]
+pub struct AgentLoop {
+    /// `maxSteps`.
+    pub max_steps: usize,
+    /// `now`: the clock, epoch ms.
+    pub now: Box<dyn FnMut() -> i64>,
+    /// `retryDelays`: the waits before trying a failed call again that may work.
+    pub retry_delays: Vec<i64>,
+    /// `delay`: Kotlin's wait, a seam.
+    pub sleep: Box<dyn FnMut(i64)>,
+    /// `budget`: the model's window in tokens; 0 never shortens.
+    pub budget: i32,
+    /// `together`: calls of one round that may run beside their neighbours.
+    pub together: Box<dyn Fn(&ToolUse) -> bool>,
+    /// `inbox`: what the person queued while the run works, taken as read; none takes nothing.
+    pub inbox: Option<Box<dyn FnMut() -> Vec<Queued>>>,
+    /// `resultCap`: any one tool result's characters before it joins the history.
+    pub result_cap: usize,
+    /// `pruneAt`.
+    pub prune_at: f64,
+    /// `pruneKeep`.
+    pub prune_keep: usize,
+    /// `pruneTo`.
+    pub prune_to: usize,
+    /// `shorten`: the history edited before each round, the harness lab's alone.
+    pub shorten: Option<Box<dyn FnMut(Vec<ChatTurn>) -> Vec<ChatTurn>>>,
+}
+
+impl Default for AgentLoop {
+    fn default() -> Self {
+        Self {
+            max_steps: MAX_STEPS,
+            now: Box::new(|| 0),
+            retry_delays: vec![1_000, 4_000],
+            sleep: Box::new(|_| {}),
+            budget: 0,
+            together: Box::new(|_| false),
+            inbox: None,
+            result_cap: compaction::RESULT_CAP,
+            prune_at: PRUNE_AT,
+            prune_keep: PRUNE_KEEP,
+            prune_to: compaction::PRUNED,
+            shorten: None,
+        }
+    }
+}
+
+impl AgentLoop {
+    /// `run(request)`: the run's events, pushed to `emit`; it answers [`ControlFlow::Break`] when `emit` stopped it.
+    #[allow(clippy::too_many_lines)]
+    pub fn run(
+        &mut self,
+        backend: &mut dyn ModelBackend,
+        tools: &mut dyn ToolRunner,
+        request: &TurnRequest,
+        emit: &mut dyn FnMut(AgentEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        let mut history = request.history.clone();
+        let mut usage = Usage::default();
+        let mut served = String::new();
+        let own_loop = backend.runs_own_loop();
+        let handed = own_loop && backend.takes_queue_mid_run();
+        let mut resume = request.resume.clone();
+        let mut pruned = false;
+        for _ in 0..self.max_steps {
+            // A long run of tools grows the history fast; old results are the first to go.
+            if let Some(shorten) = self.shorten.as_mut() {
+                history = shorten(history);
+            }
+            if self.budget > 0
+                && !own_loop
+                && f64::from(compaction::estimate(&request.system, &history, &request.tools))
+                    > f64::from(self.budget) * self.prune_at
+            {
+                let shorter = compaction::prune(&history, self.prune_keep, self.prune_to);
+                if shorter != history {
+                    history = shorter;
+                    if !pruned {
+                        emit(AgentEvent::Notice(
+                            "Old tool results were shortened to fit the model's memory.".to_string(),
+                        ))?;
+                    }
+                    pruned = true;
+                }
+            }
+            let mut finished: Option<Answered>;
+            let mut failed: Option<(String, bool, bool)>;
+            let mut attempt = 0;
+            let mut overflow_retried = false;
+            loop {
+                finished = None;
+                failed = None;
+                let mut said = false;
+                let asked = TurnRequest { history: history.clone(), resume: resume.clone(), ..request.clone() };
+                let mut inbox = if handed { self.inbox.as_deref_mut() } else { None };
+                let inbox: Option<&mut dyn FnMut() -> Vec<Queued>> = match inbox.as_mut() {
+                    Some(f) => Some(&mut **f),
+                    None => None,
+                };
+                backend.turn(&asked, inbox, &mut |event| match event {
+                    BackendEvent::TextDelta(text) => {
+                        said = true;
+                        emit(AgentEvent::Text(text))
+                    }
+                    BackendEvent::ReasoningDelta(text) => emit(AgentEvent::Reasoning(text)),
+                    BackendEvent::Status(text) => emit(AgentEvent::Status(text)),
+                    BackendEvent::ToolSeen { name, summary } => emit(AgentEvent::ToolSeen { name, summary }),
+                    BackendEvent::Session(id) => {
+                        resume = Some(id.clone());
+                        emit(AgentEvent::Session(id))
+                    }
+                    BackendEvent::Finished { stop, turn, usage, text, served } => {
+                        finished = Some((stop, turn, usage, text, served));
+                        ControlFlow::Continue(())
+                    }
+                    BackendEvent::Failed { message, auth, retryable } => {
+                        failed = Some((message, auth, retryable));
+                        ControlFlow::Continue(())
+                    }
+                    BackendEvent::Delivered(turn) => {
+                        history.push(turn.clone());
+                        emit(AgentEvent::Appended(turn))
+                    }
+                })?;
+                let Some((message, _, retryable)) = failed.as_ref() else { break };
+                // Too long: the history, shortened hard, once, and only if it really got shorter.
+                if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {
+                    let shorter = compaction::prune(&history, 2, 300);
+                    overflow_retried = true;
+                    if shorter != history {
+                        history = shorter;
+                        emit(AgentEvent::Notice(
+                            "The conversation was too long for the model; old tool results were shortened.".to_string(),
+                        ))?;
+                        continue;
+                    }
+                }
+                // A busy or broken moment on the provider's side: try again, but never after words went out.
+                if *retryable && !said && attempt < self.retry_delays.len() {
+                    emit(AgentEvent::Retrying)?;
+                    emit(AgentEvent::Status("The provider stumbled; trying again\u{2026}".to_string()))?;
+                    (self.sleep)(self.retry_delays[attempt]);
+                    attempt += 1;
+                    continue;
+                }
+                break;
+            }
+            if let Some((message, auth, retryable)) = failed {
+                emit(AgentEvent::Failed { message, auth, retryable })?;
+                return ControlFlow::Continue(());
+            }
+            let Some((stop, turn, round, text, said_served)) = finished else {
+                emit(AgentEvent::Failed {
+                    message: "The model stopped without an answer.".to_string(),
+                    auth: false,
+                    retryable: false,
+                })?;
+                return ControlFlow::Continue(());
+            };
+            if !crate::kotlin::is_blank(&said_served) {
+                served.clone_from(&said_served);
+            }
+            if let Some(round) = round {
+                usage = usage.plus(&round);
+                emit(AgentEvent::Round { usage: round, measured: !own_loop, served: said_served.clone() })?;
+            }
+            let turn =
+                turn.or_else(|| (!crate::kotlin::is_blank(&text)).then(|| ChatTurn::assistant(&text, (self.now)())));
+            if let Some(turn) = &turn {
+                history.push(turn.clone());
+                emit(AgentEvent::Appended(turn.clone()))?;
+            }
+            // Paused mid-way through the provider's own tools: sent back as it is, it carries on.
+            if stop == StopReason::Paused && !own_loop {
+                continue;
+            }
+            let calls: Vec<ToolUse> =
+                turn.as_ref().map(|t| t.tool_uses().into_iter().cloned().collect()).unwrap_or_default();
+            // Cut off at the model's length limit: said, so a cut answer never passes for a whole one.
+            if stop == StopReason::MaxTokens && !own_loop {
+                emit(AgentEvent::Notice(if calls.is_empty() { CUT_ANSWER } else { CUT_CALLS }.to_string()))?;
+            }
+            if own_loop || stop != StopReason::ToolUse || calls.is_empty() {
+                emit(AgentEvent::Done { stop, usage, out_of_steps: false, served })?;
+                return ControlFlow::Continue(());
+            }
+            // One after another, on purpose: tools change the one deck on screen, in the order the model wrote them.
+            let mut results: Vec<ToolResult> = Vec::with_capacity(calls.len());
+            for batch in self.batches(&calls) {
+                for call in &batch {
+                    emit(AgentEvent::ToolRunning(call.clone()))?;
+                }
+                let done: Vec<ToolResult> = batch.iter().map(|call| self.run_one(tools, call)).collect();
+                for result in done {
+                    emit(AgentEvent::ToolDone(result.clone()))?;
+                    results.push(result);
+                }
+            }
+            // Every result in one turn, the pictures a result brings after them, and words the person queued while
+            // the tools ran on the last result.
+            let words = self.inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
+            let pictures: Vec<Part> =
+                results.iter().flat_map(|r| r.pictures.iter().cloned().map(Part::Image)).collect();
+            let mut parts: Vec<Part> = queued::on_results(results, &words).into_iter().map(Part::ToolResult).collect();
+            parts.extend(pictures);
+            let answer = ChatTurn::new(Role::User, parts, (self.now)());
+            history.push(answer.clone());
+            emit(AgentEvent::Appended(answer))?;
+        }
+        emit(AgentEvent::Notice(format!(
+            "Stopped after {} rounds of tools. Say \u{201c}go on\u{201d} to continue.",
+            self.max_steps
+        )))?;
+        emit(AgentEvent::Done { stop: StopReason::MaxTokens, usage, out_of_steps: true, served })
+    }
+
+    /// `runOne(call)`: one call, its result held to the cap and its failure said, never thrown.
+    fn run_one(&self, tools: &mut dyn ToolRunner, call: &ToolUse) -> ToolResult {
+        match tools.run(call) {
+            Ok(mut r) => {
+                // No one result may crowd out the conversation: head and tail kept.
+                if crate::kotlin::length(&r.content) > self.result_cap {
+                    r.content = compaction::cut(&r.content, self.result_cap);
+                }
+                r
+            }
+            Err(t) => {
+                let why = t.message.unwrap_or(t.kind);
+                let mut r =
+                    ToolResult::new(&call.id, &call.name, &format!("The app failed running {}: {why}", call.name));
+                r.is_error = true;
+                r
+            }
+        }
+    }
+
+    /// `batches(calls)`: the calls in order, cut into runs, a call that must run alone on its own.
+    fn batches(&self, calls: &[ToolUse]) -> Vec<Vec<ToolUse>> {
+        let mut out: Vec<Vec<ToolUse>> = Vec::new();
+        for call in calls {
+            match out.last_mut() {
+                Some(last)
+                    if (self.together)(call)
+                        && last.len() < TOGETHER
+                        && last.last().is_some_and(|l| (self.together)(l)) =>
+                {
+                    last.push(call.clone());
+                }
+                _ => out.push(vec![call.clone()]),
+            }
+        }
+        out
+    }
+}
+
+/// `AgentLoop.unanswered(call, ran, running, stopped)`: what a call that never got its result is told.
+#[must_use]
+pub fn unanswered(call: &ToolUse, ran: Option<&ToolResult>, running: bool, stopped: bool) -> ToolResult {
+    if let Some(ran) = ran {
+        return ran.clone();
+    }
+    let content = if running {
+        format!(
+            "Interrupted while it ran{}: some of its effect may have happened. Check the app's state before doing it again.",
+            if stopped { ", by the person's Stop" } else { "" }
+        )
+    } else if stopped {
+        "Stopped by the person before it ran.".to_string()
+    } else {
+        "Not run: the answer ended before it ran.".to_string()
+    };
+    let mut r = ToolResult::new(&call.id, &call.name, &content);
+    r.is_error = true;
+    r
+}
