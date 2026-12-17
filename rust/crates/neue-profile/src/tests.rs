@@ -1022,3 +1022,65 @@ fn a_scratch_folder_is_new_empty_and_gone_when_dropped() {
     drop(one);
     assert!(!path.exists(), "removed with everything in it");
 }
+
+/// The Android preview's application id (`crates/neue-android/apk/build.gradle.kts`).
+const ANDROID_PREVIEW: &str = "rs.neue.preview";
+
+#[test]
+fn android_s_own_files_folder_is_the_preview_s_by_its_shape() {
+    for files in [
+        format!("/data/user/0/{ANDROID_PREVIEW}/files"),
+        format!("/data/data/{ANDROID_PREVIEW}/files"),
+        format!("/data/user/10/{ANDROID_PREVIEW}/files"),
+    ] {
+        let planned = android_plan(&files).unwrap_or_else(|why| panic!("{files}: {why}"));
+        assert_eq!(planned.text(), format!("{files}/{FOLDER_LINUX}"));
+        assert_eq!(android_shape(&planned, 1), Ok(()), "{files}");
+    }
+}
+
+#[test]
+fn android_s_folders_of_the_kotlin_apk_and_any_other_shape_are_refused() {
+    // The Kotlin APK, its debug builds and every id under its two owners, by name.
+    for id in [KOTLIN_APK, "com.kaiharimoto.mastertool.debug", "info.kaiharimoto.neue", "neue.mastertool.preview"] {
+        let files = format!("/data/user/0/{id}/files");
+        assert!(matches!(android_plan(&files), Err(Refusal::ProductionName { .. })), "{files}");
+    }
+    // Anything that is not an app's own files folder.
+    for files in [
+        format!("/data/user/0/{ANDROID_PREVIEW}"),
+        format!("/data/user/0/{ANDROID_PREVIEW}/cache"),
+        format!("/data/user/0/{ANDROID_PREVIEW}/files/deeper"),
+        format!("/data/user/me/{ANDROID_PREVIEW}/files"),
+        format!("/data/user_de/0/{ANDROID_PREVIEW}/files"),
+        format!("/storage/emulated/0/Android/data/{ANDROID_PREVIEW}/files"),
+        "/data/local/tmp/files".to_string(),
+        "/data/data/preview/files".to_string(),
+        "/data/data/9rs.neue/files".to_string(),
+        "/data/data/rs.neue-preview/files".to_string(),
+        "/data/user/0/files".to_string(),
+    ] {
+        assert!(matches!(android_plan(&files), Err(Refusal::Malformed { .. })), "{files}");
+    }
+    // Not even a plain absolute path.
+    for files in [format!("data/user/0/{ANDROID_PREVIEW}/files"), format!("/data/user/0/../0/{ANDROID_PREVIEW}/files")]
+    {
+        assert!(android_plan(&files).is_err(), "{files}");
+    }
+}
+
+#[test]
+fn android_s_kotlin_folders_are_known_for_every_user_they_could_be_reached_by() {
+    let planned = android_plan(&format!("/data/user/10/{ANDROID_PREVIEW}/files")).expect("the preview's");
+    let roots: Vec<String> = android_roots(&planned).iter().map(Lexical::text).collect();
+    assert_eq!(
+        roots,
+        [
+            format!("/data/data/{KOTLIN_APK}"),
+            format!("/data/user/0/{KOTLIN_APK}"),
+            format!("/data/user/10/{KOTLIN_APK}")
+        ]
+    );
+    // The preview's folder is in none and holds none.
+    assert_eq!(allowed(&planned, &android_roots(&planned)), Ok(()));
+}

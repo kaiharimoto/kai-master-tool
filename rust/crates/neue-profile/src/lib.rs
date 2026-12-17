@@ -28,6 +28,13 @@
 //! Everything fails closed: when the home folder is unknown, a variable is not text, or the file system will not
 //! say, the answer is a refusal.
 //!
+//! **On Android** (`docs/rust/R5.md`) no variable names a folder: the system gives each app one folder of its own, which
+//! no other app may read, and the Kotlin APK's is `com.kaiharimoto.mastertool`'s. The preview's Android app hands in the
+//! folder the system gave it ([`DataRoot::open_android`]), and the same layers hold: it must be an app's own files
+//! folder by its shape ([`android_plan`]), no part of it may be named for the Kotlin app (which refuses the Kotlin APK's
+//! application id and every id under `com.kaiharimoto.` or `info.kaiharimoto.`), it may not be inside or hold the Kotlin
+//! APK's folders, and the preview's folder is a folder of its own inside it, made, marked and inspected as on a desk.
+//!
 //! There is no network in this crate or in any crate of the workspace before the stage that builds sync:
 //! `cargo xtask deps` refuses a network package in the dependency graph, and `clippy.toml` refuses `std::net`.
 //! "Cloud writes disabled" is a property of the build, not a setting.
@@ -499,6 +506,67 @@ pub fn plan(env: &Env) -> Result<Lexical, Refusal> {
     Ok(candidate)
 }
 
+/// The Kotlin APK's application id (`app/androidApp`), whose folders on Android are the Kotlin app's.
+pub const KOTLIN_APK: &str = "com.kaiharimoto.mastertool";
+
+/// The preview's data folder on Android, by the path's text alone: the folder [`FOLDER_LINUX`] inside `files`, the app's
+/// own files folder as the system names it (`Context.getFilesDir`): `/data/user/<user>/<id>/files`, or
+/// `/data/data/<id>/files` as the first user's is also reached. Anything else is refused, as is an application id named
+/// for the Kotlin app or not shaped as one. Android's paths are read by Linux's rules.
+pub fn android_plan(files: &str) -> Result<Lexical, Refusal> {
+    let path = Lexical::read(Os::Linux, files)?;
+    android_shape(&path, 0)?;
+    named(&path)?;
+    let planned = path.child(FOLDER_LINUX);
+    allowed(&planned, &android_roots(&planned))?;
+    Ok(planned)
+}
+
+/// Whether `path` is an app's own files folder on Android, with `extra` parts below it: `/data/user/<user>/<id>/files`
+/// or `/data/data/<id>/files`.
+fn android_shape(path: &Lexical, extra: usize) -> Result<(), Refusal> {
+    let refused = || Refusal::Malformed { path: path.text(), why: "it is not an app's own files folder on Android" };
+    let parts = path.parts();
+    let id_at = match parts {
+        [data, user, number, ..] if data == "data" && user == "user" && is_number(number) => 3,
+        [data, data_too, ..] if data == "data" && data_too == "data" => 2,
+        _ => return Err(refused()),
+    };
+    if parts.len() != id_at + 2 + extra || parts[id_at + 1] != "files" || !application_id(&parts[id_at]) {
+        return Err(refused());
+    }
+    Ok(())
+}
+
+/// A user's number on Android: digits alone.
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// An application id as Android allows one: two or more parts split by dots, each a letter and then letters, digits and
+/// underscores.
+fn application_id(text: &str) -> bool {
+    let parts: Vec<&str> = text.split('.').collect();
+    parts.len() >= 2
+        && parts.iter().all(|part| {
+            part.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
+
+/// The Kotlin APK's own folders for the user `path` belongs to and the first user, as the system names them both ways.
+fn android_roots(path: &Lexical) -> Vec<Lexical> {
+    let mut texts = vec![format!("/data/data/{KOTLIN_APK}"), format!("/data/user/0/{KOTLIN_APK}")];
+    if let [data, user, number, ..] = path.parts()
+        && data == "data"
+        && user == "user"
+        && number != "0"
+    {
+        texts.push(format!("/data/user/{number}/{KOTLIN_APK}"));
+    }
+    texts.iter().filter_map(|text| Lexical::read(Os::Linux, text).ok()).collect()
+}
+
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -860,14 +928,43 @@ impl DataRoot {
         }
         let planned = plan(env)?;
         let roots = with_real(env.os, production_roots(env)?)?;
+        Self::open_planned(env.os, &planned, roots, |_| Ok(()))
+    }
+
+    /// The preview's data folder on Android: [`FOLDER_LINUX`] inside `files`, the folder the system gave the app for
+    /// its own files (`AndroidApp::internal_data_path`, `Context.getFilesDir`), checked by every rule of this crate that
+    /// Android has ([`android_plan`]), made and marked.
+    ///
+    /// # Errors
+    ///
+    /// The folder is not an app's own files folder, it is named for the Kotlin app or is inside or holds the Kotlin
+    /// APK's folders, it holds files that are not the preview's, or the file system will not say.
+    #[cfg(target_os = "android")]
+    pub fn open_android(files: &Path) -> Result<Self, Refusal> {
+        let text =
+            files.to_str().ok_or_else(|| Refusal::Unknown { what: "the app's folder is not text".to_string() })?;
+        let planned = android_plan(text)?;
+        let roots = android_roots(&planned);
+        Self::open_planned(Os::Linux, &planned, roots, |real| android_shape(real, 1))
+    }
+
+    /// The checks, the making and the marking of `planned`, a folder already decided for `os`, against the Kotlin app's
+    /// folders `roots`; `shape` is what the real path must be besides.
+    fn open_planned(
+        os: Os,
+        planned: &Lexical,
+        roots: Vec<Lexical>,
+        shape: impl Fn(&Lexical) -> Result<(), Refusal>,
+    ) -> Result<Self, Refusal> {
         let known = identities(&roots);
         let path = PathBuf::from(planned.text());
 
         // The same checks on the real path: a link, a junction or a mapped drive names another folder than it says.
-        let real = resolved(env.os, &path)?;
+        let real = resolved(os, &path)?;
+        shape(&real)?;
         allowed(&real, &roots)?;
         above(&real)?;
-        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch_folder(env.os, &real)? {
+        if (cfg!(test) || cfg!(feature = "testing")) && !Self::scratch_folder(os, &real)? {
             return Err(Refusal::Outside { path: real.text() });
         }
         let real_path = PathBuf::from(real.text());
@@ -885,8 +982,9 @@ impl DataRoot {
 
         // The first write, a folder at a time. Everything is then checked once more on what is really there, since
         // the checks above and the making are not one step.
-        make(env.os, &real, &roots)?;
-        let made = resolved(env.os, &real_path)?;
+        make(os, &real, &roots)?;
+        let made = resolved(os, &real_path)?;
+        shape(&made)?;
         allowed(&made, &roots)?;
         above(&made)?;
         identified(&made, &known)?;
