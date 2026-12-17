@@ -379,3 +379,9 @@ decisions are at the top of each section, each with its date (UTC).
   the database Rust wrote": the artifact service timed out five times. The steps after it, and the job that has Kotlin
   read what Rust wrote, did not run. That says nothing about the code, so the failed jobs were run again. A job in
   which a step of ours failed is still never run again for a green result.
+- **R5's device checks are met in R8's week, on kai's own devices** (R5, 2026-12-17). The plan proves R5 by emulator
+  walks and device checks, and kai's word is that no Rust app is released until the rewrite is finished. CI's
+  emulators hold what they can: the GPU on SwiftShader, touch, the soft keyboard's states, and losing and finding the
+  surface. Real composition from an input method, real GPU drivers, Vulkan, frame pacing and TalkBack need a device, so
+  they are checked on the finished app during R8's week. An APK built by CI stays a workflow artifact for kai to try
+  sooner, if kai asks.
