@@ -28,6 +28,7 @@ use neue_kit::layout::Placed;
 use crate::builder::{Arrangement, BuilderState, DECK_WHEEL, Frame, POOL_WHEEL, PoolGrid, Selection, TARGET, WHEEL};
 use crate::carry::{Carry, Targets};
 use crate::cursor::{self, Caption};
+use crate::fingers::{Finger, Fingers};
 
 /// A mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +59,8 @@ pub enum Input<'a> {
     Wheel(Wheel),
     /// Time passed, for a press held still.
     Tick,
+    /// A finger on a touch screen ([`crate::fingers`]): read by `DeskTouch`'s table, never the mouse's.
+    Finger(Finger),
 }
 
 /// Whose scroll configuration turns a wheel's notches into pixels of a list (Compose's desktop `ScrollConfig`,
@@ -130,7 +133,7 @@ pub struct Outcome {
 
 /// What a card under the pointer is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Target {
+pub(crate) enum Target {
     /// A card of the pool, by its place in the results.
     Pool(usize),
     /// A card of the deck, by section and position.
@@ -151,7 +154,7 @@ impl Target {
         })
     }
 
-    fn mouse(self) -> MouseTarget {
+    pub(crate) fn mouse(self) -> MouseTarget {
         match self {
             Target::Pool(_) => MouseTarget::Pool,
             Target::Deck(..) => MouseTarget::Deck,
@@ -159,7 +162,7 @@ impl Target {
     }
 
     /// The card it holds, and its size as drawn.
-    fn card(self, state: &BuilderState) -> Option<Card> {
+    pub(crate) fn card(self, state: &BuilderState) -> Option<Card> {
         match self {
             Target::Pool(row) => state.results().0.get(row).map(|c| (*c).clone()),
             Target::Deck(section, at) => {
@@ -197,6 +200,8 @@ pub struct Desk {
     pub viewing: Option<CardId>,
     /// The cursor's caption, while the pointer is over something that says one.
     pub caption: Option<Caption>,
+    /// The fingers on a touch screen.
+    fingers: Fingers,
 }
 
 impl Desk {
@@ -237,9 +242,15 @@ impl Desk {
         changed
     }
 
-    /// Whether a card is being pressed or carried: the window keeps time for a hold while it is.
+    /// Whether a card is being pressed or carried: the window keeps time for a hold while it is, and for a finger's
+    /// tap that opens a card on a phone once no second tap follows.
     pub fn pressing(&self) -> bool {
-        self.press.as_ref().is_some_and(|p| p.waiting)
+        self.press.as_ref().is_some_and(|p| p.waiting) || self.fingers.waiting()
+    }
+
+    /// Whether a finger is on the glass.
+    pub fn touching(&self) -> bool {
+        self.fingers.touching()
     }
 
     /// One input at `time` (milliseconds on any steady clock), against the page as drawn now.
@@ -261,7 +272,19 @@ impl Desk {
             }
             Input::Typed(words) => typed(state, view, words),
             Input::Wheel(wheel) => self.wheel(state, view, wheel),
-            Input::Tick => self.tick(state, time),
+            Input::Tick => {
+                let mut outcome = self.tick(state, time);
+                let fingers = self.fingers.tick(state, view, &mut self.viewing, time);
+                outcome.redraw |= fingers.redraw;
+                outcome.handled |= fingers.handled;
+                outcome
+            }
+            Input::Finger(finger) => {
+                let mut fingers = std::mem::take(&mut self.fingers);
+                let outcome = fingers.touch(self, state, view, finger, time);
+                self.fingers = fingers;
+                outcome
+            }
         };
         if (&state.deck, &state.groups, state.groups_on) != (&before.0, &before.1, before.2) {
             outcome.edited = true;
@@ -495,7 +518,7 @@ impl Desk {
     }
 
     /// `run(action)`: the actions the builder answers.
-    fn run(&mut self, state: &mut BuilderState, view: &View<'_>, action: DeskAction, outcome: &mut Outcome) {
+    pub(crate) fn run(&mut self, state: &mut BuilderState, view: &View<'_>, action: DeskAction, outcome: &mut Outcome) {
         match action {
             DeskAction::Undo => state.undo(),
             DeskAction::Redo => state.redo(),
@@ -563,7 +586,7 @@ impl Desk {
 }
 
 /// The card painted on top at `at`, its name on the page and where it is drawn.
-fn under_named(view: &View<'_>, at: (f32, f32)) -> Option<(Target, String, [f32; 4])> {
+pub(crate) fn under_named(view: &View<'_>, at: (f32, f32)) -> Option<(Target, String, [f32; 4])> {
     let (name, rect) = view
         .page
         .targets(TARGET)
@@ -574,7 +597,7 @@ fn under_named(view: &View<'_>, at: (f32, f32)) -> Option<(Target, String, [f32;
 }
 
 /// The card painted on top at `at`, and where it is drawn.
-fn under_with_box(view: &View<'_>, at: (f32, f32)) -> Option<(Target, [f32; 4])> {
+pub(crate) fn under_with_box(view: &View<'_>, at: (f32, f32)) -> Option<(Target, [f32; 4])> {
     under_named(view, at).map(|(t, _, rect)| (t, rect))
 }
 
@@ -585,9 +608,21 @@ fn under(view: &View<'_>, at: (f32, f32)) -> Option<Target> {
 /// What `gesture` on the pressed card does (`DeskMouse.resolve`, then `CardActions`).
 fn fire(state: &mut BuilderState, viewing: &mut Option<CardId>, press: &Press, gesture: MouseGesture) {
     let Some(action) = desk_mouse::resolve(press.target.mouse(), gesture) else { return };
-    match press.target {
-        Target::Pool(row) => on_pool(state, viewing, action, &press.card, row),
-        Target::Deck(section, at) => on_deck(state, viewing, action, &press.card, section, at),
+    act(state, viewing, press.target, &press.card, action);
+}
+
+/// `action` done to `card` at `target` (`CardActions.onPool` / `onDeck`): what the mouse's table and the finger's both
+/// answer with.
+pub(crate) fn act(
+    state: &mut BuilderState,
+    viewing: &mut Option<CardId>,
+    target: Target,
+    card: &Card,
+    action: MouseAction,
+) {
+    match target {
+        Target::Pool(row) => on_pool(state, viewing, action, card, row),
+        Target::Deck(section, at) => on_deck(state, viewing, action, card, section, at),
     }
 }
 
@@ -722,7 +757,7 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
 }
 
 /// The pool's grid as it is drawn now, for the wheel and the scroll: from the box the wheel scrolls and the deck's card.
-fn pool_grid(state: &BuilderState, view: &View<'_>) -> Option<PoolGrid> {
+pub(crate) fn pool_grid(state: &BuilderState, view: &View<'_>) -> Option<PoolGrid> {
     let (_, r) = view.page.targets(POOL_WHEEL).into_iter().find(|(name, _)| name == POOL_WHEEL)?;
     let (width, height) = ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
     let frame = view.frame;

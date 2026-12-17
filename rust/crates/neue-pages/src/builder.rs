@@ -17,6 +17,7 @@ use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
 use neue_core::layout::deck_labels;
 use neue_core::layout::deck_zoom;
+use neue_core::layout::form_factor;
 use neue_core::layout::group_bands::BandLayout;
 use neue_core::layout::group_pieces::{self, PieceLayout};
 use neue_core::layout::pane_budget::{self, Choices, Holds};
@@ -130,6 +131,53 @@ impl Default for Preferences {
     }
 }
 
+/// What the builder is laid out for (`FormFactor` with `Posture`): the desk, with a mouse; a tablet; or a phone, upright
+/// (`tall`) or lying down. A phone is a touch screen whose smallest width is under 600 dp, whichever way it is turned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Form {
+    /// A mouse and a keyboard: the desktop preview, and what every studio shot is of.
+    #[default]
+    Desk,
+    /// A touch screen at least 600 dp across its smallest width.
+    Tablet,
+    /// A touch screen under 600 dp across its smallest width, upright when `tall`.
+    Phone {
+        /// Taller than it is wide (`Posture.TALL`).
+        tall: bool,
+    },
+}
+
+impl Form {
+    /// The form of a window `width_dp` × `height_dp` (`FormFactor.of`, `Posture.of`).
+    pub fn of(width_dp: f32, height_dp: f32, touch: bool) -> Self {
+        match form_factor::FormFactor::of(width_dp, height_dp, touch) {
+            form_factor::FormFactor::Desk => Form::Desk,
+            form_factor::FormFactor::Tablet => Form::Tablet,
+            form_factor::FormFactor::Phone => Form::Phone { tall: height_dp > width_dp },
+        }
+    }
+
+    /// Whether a finger is what it is used with.
+    pub fn touch(self) -> bool {
+        self != Form::Desk
+    }
+
+    /// Whether it is a phone (`LocalPhone`).
+    pub fn phone(self) -> bool {
+        matches!(self, Form::Phone { .. })
+    }
+
+    /// Its name, as a log says it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Form::Desk => "desk",
+            Form::Tablet => "tablet",
+            Form::Phone { tall: true } => "phone upright",
+            Form::Phone { tall: false } => "phone lying down",
+        }
+    }
+}
+
 /// The card the person has picked out (`Selection`): one copy in the deck, by its section and position, or a card of the
 /// pool, by its passcode and its row in the results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,6 +237,8 @@ pub struct BuilderState {
     /// The last thing the builder said in a passing note (`DeckBuilderState.toast`): why an edit was refused, or what
     /// was done.
     pub toast: Option<String>,
+    /// What the builder is laid out for: the desk unless a window says otherwise.
+    pub form: Form,
     /// The last search and what it found, kept until the search or the pool changes, as Kotlin keeps its `results`
     /// (`DeckBuilderState.runSearch`): a search of the whole pool is tens of milliseconds, and a page asks for the
     /// results many times an input.
@@ -229,6 +279,7 @@ impl BuilderState {
             pool_scroll: PoolScroll::default(),
             carry: None,
             toast: None,
+            form: Form::Desk,
             found: RefCell::new(None),
         }
     }
@@ -631,8 +682,24 @@ pub fn page(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, height: 
     faces.frame();
     let frame = Frame::of(state, width, height, kit.density);
     let body = body(kit, state, faces, &frame);
-    Node::column(0, Bias::START, vec![bar(kit, state, &frame, width), body.weighted(1.0, true)])
-        .with(Modifier::FillMaxSize)
+    let page = Node::column(0, Bias::START, vec![bar(kit, state, &frame, width), body.weighted(1.0, true)])
+        .with(Modifier::FillMaxSize);
+    match carried(kit, state, faces) {
+        Some(card) => Node::stack((Bias::START, Bias::START), vec![page, card]).with(Modifier::FillMaxSize),
+        None => page,
+    }
+}
+
+/// The card a finger carries, over everything, above the finger where a drop lands (`CarryOffset.carried`). A mouse's
+/// card in the air is not drawn yet (`docs/rust/R3.md`), so no desk page changes.
+fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
+    let carry = state.carry.as_ref().filter(|c| c.finger)?;
+    let card = state.cards.by_id(carry.card)?;
+    let drawn = carry.drawn(carry.pointer, kit.density);
+    let (width, height) = (kotlin_round(drawn.width), kotlin_round(drawn.height));
+    let face = faces::face(kit, faces, Slot::Carried, card, width, height, Shown::default());
+    let at = (kotlin_round(drawn.left), kotlin_round(drawn.top));
+    Some(Node::place(vec![at], vec![face]).with(Modifier::FillMaxSize))
 }
 
 /// The window's one bar with the builder's items (`TitleBar` with `BuilderBar`): where you are, the deck's name on the

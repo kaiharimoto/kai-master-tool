@@ -57,6 +57,8 @@ pub enum Slot {
     Deck(DeckSection, i32, usize),
     /// The side column's card, whichever it reads.
     Inspector,
+    /// A card a finger carries, drawn above it.
+    Carried,
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's

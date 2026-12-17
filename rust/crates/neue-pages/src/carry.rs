@@ -1,5 +1,5 @@
 //! A card carried by the pointer, as `NeueDrag` carries one (`neue/.../builder/NeueDrag.kt`): picked up from the pool
-//! or the deck, it is held centred on the pointer and lands where it is drawn (`CarryOffset`); over a deck section other
+//! or the deck, it is held centred on the pointer, or by a finger above it, and lands where it is drawn (`CarryOffset`); over a deck section other
 //! than its own it lands in the gap `GridDropResolver` finds, over its own section it takes the place of the card it is
 //! over (`DeckReorder`, the targets staying still), and a deck card let go over the pool leaves the deck. The edit is
 //! made once, on release, through the builder's own edits, and refused if the deck changed under it.
@@ -117,6 +117,8 @@ pub struct Carry {
     pub preview: Option<Preview>,
     /// The card an insertion bar is drawn by, and whether on its right.
     pub mark: Option<(i32, bool)>,
+    /// Carried by a finger: drawn above it, at least `CarryOffset.MIN_WIDTH_DP` wide, and landing where it is drawn.
+    pub finger: bool,
     session: Option<Session>,
     /// The deck and its groups as they were when it was picked up: a drop on anything else is refused.
     before: (Deck, StoredGroups, bool),
@@ -127,8 +129,19 @@ impl Carry {
     pub fn start(
         state: &BuilderState,
         targets: &Targets,
+        held: (CardId, Option<DeckSection>, usize, (i32, i32)),
+        at: (f32, f32),
+    ) -> Self {
+        Carry::start_by(state, targets, held, at, false)
+    }
+
+    /// `start`, by a finger when `finger` (`Held(finger = true)`).
+    pub fn start_by(
+        state: &BuilderState,
+        targets: &Targets,
         (card, from, index, size): (CardId, Option<DeckSection>, usize, (i32, i32)),
         at: (f32, f32),
+        finger: bool,
     ) -> Self {
         let session = from.and_then(|section| targets.grid(section)).map(|grid| {
             let p = &grid.places;
@@ -149,6 +162,7 @@ impl Carry {
             hover: None,
             preview: None,
             mark: None,
+            finger,
             session,
             before: (state.deck.clone(), state.groups.clone(), state.groups_on),
         };
@@ -167,10 +181,15 @@ impl Carry {
         true
     }
 
-    /// `landing`: a drop lands where the card is drawn, which for a mouse is centred on the pointer.
+    /// `landing`: a drop lands where the card is drawn, which for a mouse is centred on the pointer and for a finger
+    /// above it.
     fn landing(&self, at: (f32, f32), density: f32) -> (f32, f32) {
-        let drawn = carry_offset::carried(at.0, at.1, self.size.0 as f32, self.size.1 as f32, false, density);
-        carry_offset::drop_point(&drawn)
+        carry_offset::drop_point(&self.drawn(at, density))
+    }
+
+    /// Where the card is drawn with the pointer at `at` (`CarryOffset.carried`).
+    pub fn drawn(&self, at: (f32, f32), density: f32) -> carry_offset::Drawn {
+        carry_offset::carried(at.0, at.1, self.size.0 as f32, self.size.1 as f32, self.finger, density)
     }
 
     fn resolve(&mut self, state: &BuilderState, targets: &Targets, point: (f32, f32)) -> Option<Landing> {
