@@ -29,14 +29,22 @@ note() { echo "$*" | tee -a "$summary"; }
 pass() { note "- ok: $*"; }
 fail() { note "- **failed: $***"; failed=1; }
 
-# The app's own lines, as `I/<tag>: #<n> +<ms>ms <words>`.
+# The app's own lines, as `I/<tag>: #<n> +<ms>ms <words>`. logcat pads a tag shorter than eight characters with spaces
+# before its colon (`I/NeueIme : …`), which the first walk did not read.
 lines() { adb logcat -d -v tag -s $tags 2>/dev/null | tr -d '\r'; }
-# The highest line number so far: the mark a step's lines must come after.
-mark() { lines | sed -n 's/^[A-Z]\/[A-Za-z]*: #\([0-9]*\) .*/\1/p' | sort -n | tail -1 | grep . || echo 0; }
+# The highest line number so far: the mark a step's lines must come after. Numbers start again with each process, so
+# a step that starts a new one clears the log first (`fresh`).
+mark() { lines | sed -n 's/^[A-Z]\/[A-Za-z]* *: #\([0-9]*\) .*/\1/p' | sort -n | tail -1 | grep . || echo 0; }
 # Lines under <tag> numbered after <since>.
 after() {
   lines | awk -v since="$1" -v tag="$2" '
-    index($0, "/" tag ":") == 2 && match($0, /#[0-9]+ /) { if (substr($0, RSTART + 1, RLENGTH - 2) + 0 > since) print }'
+    $0 ~ ("^[A-Z]/" tag " *: ") && match($0, /#[0-9]+ /) { if (substr($0, RSTART + 1, RLENGTH - 2) + 0 > since) print }'
+}
+# The log kept so far under <name>, then cleared: what comes next is a new process's, numbered from 1.
+fresh() {
+  lines > "$out/neue-$1.txt"
+  adb logcat -d > "$out/logcat-$1.txt" 2>&1
+  adb logcat -b all -c
 }
 # Waits up to <seconds> for a line under <tag> after <since> matching the extended regex <pattern>.
 wait_for() {
@@ -59,14 +67,20 @@ expect() {
 shot() { adb exec-out screencap -p > "$out/$1.png" 2>/dev/null || fail "screenshot $1"; }
 alive() { [ -n "$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')" ]; }
 
-# The page's last layout line, and the middle of the box <name> in it, in pixels of the screen: `x y`.
-layout() { lines | grep '/NeueLayout:' | tail -1; }
+# The page's last layout, said in numbered lines (`layout <n>: …`) and closed by `layout <n> ends: form … addable=…`,
+# and the middle of the box <name> in it, in pixels of the screen: `x y`, or nothing where it is not on the page.
+layout() {
+  local all n
+  all=$(lines | grep -E '^[A-Z]/NeueLayout *: ')
+  n=$(echo "$all" | sed -n 's/.* layout \([0-9]*\) ends: .*/\1/p' | tail -1)
+  [ -n "$n" ] && echo "$all" | grep -E " layout $n(:| ends:) "
+}
 centre() {
   layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' |
     awk -F, '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
 }
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
-frame() { lines | grep '/NeueFrame:' | tail -1; }
+frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
 pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
 # Waits up to <seconds> for the deck's total to be <want>.
@@ -82,6 +96,10 @@ wait_total() {
 model=$(adb shell getprop ro.product.model | tr -d '\r')
 size=$(adb shell wm size | tr -d '\r' | tail -1 | sed 's/.*: //')
 dpi=$(adb shell wm density | tr -d '\r' | tail -1 | sed 's/.*: //')
+# The form Kotlin's `FormFactor` gives this screen: a phone under 600 dp across its smallest width, upright when taller
+# than wide. Both emulators call themselves sdk_gphone64_x86_64, so the model says nothing (the first walk read it).
+want_form=$(echo "$size $dpi" | awk -F'[x ]' '{ w = $1 * 160 / $3; h = $2 * 160 / $3; s = (w < h) ? w : h
+  if (s >= 600) print "tablet"; else if (h > w) print "phone upright"; else print "phone lying down" }')
 note "## Neue (Rust preview) on $model, API $(adb shell getprop ro.build.version.sdk | tr -d '\r'), $size at $dpi dpi"
 note ""
 
@@ -102,12 +120,8 @@ expect "$m" NeueStart 'builder: pool 60 cards; deck "deck" main 40 extra 15 side
 expect "$m" NeueSurface 'GL made: ' 30 "GLES and Skia"
 expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "the first frame drawn on the GPU and read back"
 expect "$m" NeueLayout 'card:main:0=' 30 "the page laid out, its cards where the walk can touch them"
-form=$(layout | sed -n 's/.*: #[0-9]* +[0-9]*ms form \(.*\) page .*/\1/p')
-note "- form: $form"
-case "$model" in
-  *Tablet*) [ "$form" = "tablet" ] && pass "a tablet is laid out as one" || fail "a tablet laid out as $form" ;;
-  *) [ "$form" = "phone upright" ] && pass "a phone upright is laid out as one" || fail "a phone laid out as $form" ;;
-esac
+form=$(layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p')
+if [ "$form" = "$want_form" ]; then pass "laid out as $form, as $size at $dpi dpi is"; else fail "laid out as $form, where $size at $dpi dpi is $want_form"; fi
 # The pictures kept by the seed arrive in the frames after the first.
 sleep 3
 shot 1-launched
@@ -126,8 +140,9 @@ shot 2-tapped
 # the Extra and Side Decks are full in the scene, and a card is held to three copies.
 addable() { layout | tr ' ' '\n' | sed -n 's/^addable=//p' | tr ',' ' '; }
 
-# 3. A card added from the pool by a finger: a double-tap, the second tap 120 ms after the first (`input` on API 31 and
-# up is `cmd input`, a call to the system, not a process of its own).
+# 3. A card added from the pool by a finger: a double-tap. `input` on API 31 and up is `cmd input`, a call to the system,
+# yet each still takes 150 ms or more on the emulators (the first walk: 186 ms apart on the tablet, 274 on the phone,
+# against the 300 ms a double-tap allows), so the second follows after 50 ms more.
 row=$(addable | awk '{ print $1 }')
 if [ -z "$row" ]; then
   fail "no pool card in view can be added (layout: $(layout | cut -c1-200))"
@@ -135,7 +150,7 @@ else
   read -r x y <<< "$(centre "card:pool:$row")"
   before=$(total)
   m=$(mark)
-  adb shell "input tap $x $y; sleep 0.12; input tap $x $y"
+  adb shell "input tap $x $y; sleep 0.05; input tap $x $y"
   if wait_total "$((before + 1))" 8; then
     pass "a double-tap on card:pool:$row at $x,$y added it: the deck holds $(total), was $before"
   else
@@ -145,24 +160,31 @@ fi
 sleep 2
 shot 3-added
 
-# 4. A card dragged by a finger: held on a pool card, then drawn across and up onto the Main Deck's middle, where it is
-# let go. Held first, so a phone's pool, which scrolls up and down, gives the card to the finger (`NEUE.md` §1d).
-row=$(addable | awk '{ print $NF }')
-read -r fx fy <<< "$(centre "card:pool:${row:-0}")"
-read -r tx ty <<< "$(centre card:main:15)"
+# 4. A card dragged by a finger: held on a pool card, then drawn across and up onto the Main Deck, where it is let go.
+# Held first, so a phone's pool, which scrolls up and down, gives the card to the finger (`NEUE.md` §1d). A finger's
+# card is drawn above it and lands where it is drawn (`CarryOffset`), its middle a card's height and more over the
+# fingertip, so the finger goes down to the Main Deck's fourth row and the card lands in its second or third.
+row=$(addable | awk '{ print ($2 != "" ? $2 : $1) }')
+read -r fx fy <<< "$(centre "card:pool:${row:-none}")"
+read -r tx ty <<< "$(centre card:main:30)"
 before=$(total)
-m=$(mark)
-adb shell "input motionevent DOWN $fx $fy; sleep 0.7; \
-  input motionevent MOVE $(( fx + (tx - fx) / 4 )) $(( fy + (ty - fy) / 4 )); \
-  input motionevent MOVE $(( fx + (tx - fx) / 2 )) $(( fy + (ty - fy) / 2 )); \
-  input motionevent MOVE $(( fx + 3 * (tx - fx) / 4 )) $(( fy + 3 * (ty - fy) / 4 )); \
-  input motionevent MOVE $tx $ty; sleep 0.3; input motionevent UP $tx $ty"
-if wait_total "$((before + 1))" 8; then
-  pass "card:pool:${row:-0} held and dragged from $fx,$fy onto the deck at $tx,$ty: the deck holds $(total), was $before"
+if [ -z "$fx" ] || [ -z "$tx" ]; then
+  # Never a gesture with a coordinate missing: a finger left down by it spoils every step after (the first walk).
+  fail "the drag has nowhere to go: card:pool:${row:-none} at '${fx:-} ${fy:-}', card:main:30 at '${tx:-} ${ty:-}'"
 else
-  fail "the drag from $fx,$fy to $tx,$ty left the deck at $(total), was $before: $(after "$m" NeueTouch | cut -c1-200 | tr '\n' ' ')"
+  m=$(mark)
+  adb shell "input motionevent DOWN $fx $fy; sleep 0.7; \
+    input motionevent MOVE $(( fx + (tx - fx) / 4 )) $(( fy + (ty - fy) / 4 )); \
+    input motionevent MOVE $(( fx + (tx - fx) / 2 )) $(( fy + (ty - fy) / 2 )); \
+    input motionevent MOVE $(( fx + 3 * (tx - fx) / 4 )) $(( fy + 3 * (ty - fy) / 4 )); \
+    input motionevent MOVE $tx $ty; sleep 0.3; input motionevent UP $tx $ty"
+  if wait_total "$((before + 1))" 8; then
+    pass "card:pool:$row held and dragged from $fx,$fy onto the deck at $tx,$ty: the deck holds $(total), was $before"
+  else
+    fail "the drag from $fx,$fy to $tx,$ty left the deck at $(total), was $before: $(after "$m" NeueTouch | cut -c1-200 | tr '\n' ' ')"
+  fi
+  expect "$m" NeueTouch "finger 0 Up .*deck $before -> $((before + 1)); carrying false" 5 "let go where it is drawn"
 fi
-expect "$m" NeueTouch "finger 0 Up .*deck $before -> $((before + 1)); carrying false" 5 "let go where it is drawn"
 sleep 2
 shot 4-dragged
 
@@ -240,7 +262,9 @@ shot 9-back-home
 final=$(total)
 adb shell am force-stop "$pkg"
 sleep 1
-m=$(mark)
+# A new process numbers its lines from 1 again: the log so far is kept and cleared, and the step reads from the start.
+fresh before-relaunch
+m=0
 adb shell am start -W -n "$activity" > "$out/relaunch.txt" 2>&1
 expect "$m" NeueStart "builder: pool 60 cards; deck \"deck\" .*saved as made-up-scene" 30 "opened afresh on the deck it saved"
 sum=$(after "$m" NeueStart | sed -n 's/.*main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | head -1 | awk '{ print $1 + $2 + $3 }')
@@ -256,15 +280,15 @@ adb logcat -d > "$out/logcat.txt" 2>&1
 adb logcat -d -b crash > "$out/crash.txt" 2>&1
 adb shell dumpsys meminfo "$pkg" > "$out/meminfo.txt" 2>&1
 adb shell run-as "$pkg" ls -R files > "$out/files.txt" 2>&1
-if grep -q 'NeuePanic' "$out/neue.txt"; then fail "panicked: $(grep NeuePanic "$out/neue.txt" | head -1)"; else pass "no panic"; fi
+if cat "$out"/neue*.txt | grep -q 'NeuePanic'; then fail "panicked: $(grep NeuePanic "$out/neue.txt" | head -1)"; else pass "no panic"; fi
 if [ -n "$(tr -d '[:space:]' < "$out/crash.txt")" ]; then fail "the crash buffer is not empty (crash.txt)"; else pass "the crash buffer is empty"; fi
-if grep -E -A3 'FATAL EXCEPTION|Fatal signal' "$out/logcat.txt" | grep -q "$pkg"; then fail "a fatal error names the app (logcat.txt)"; fi
+if cat "$out"/logcat*.txt | grep -E -A3 'FATAL EXCEPTION|Fatal signal' | grep -q "$pkg"; then fail "a fatal error names the app (logcat*.txt)"; fi
 if grep -q 'neue-rs-preview.json' "$out/files.txt" && grep -q 'neue-rs-store.db' "$out/files.txt"; then
   pass "the store is in the preview's own folder: $(tr '\n' ' ' < "$out/files.txt" | cut -c1-200)"
 else
   fail "the preview's folder is not as written (files.txt)"
 fi
-note "- renderer: $(grep -h -o 'GL made: .*' "$out/neue.txt" | head -1)"
+note "- renderer: $(cat "$out"/neue*.txt | grep -o 'GL made: .*' | head -1)"
 note "- memory: $(grep -E 'TOTAL PSS|TOTAL:' "$out/meminfo.txt" | head -1 | tr -s ' ')"
 
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat "$summary" >> "$GITHUB_STEP_SUMMARY"

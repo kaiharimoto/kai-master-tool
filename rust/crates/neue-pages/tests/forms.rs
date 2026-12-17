@@ -110,8 +110,11 @@ fn an_upright_phone_s_dock_stops_where_a_finger_taps_and_typing_takes_the_screen
     hands.state.search_focused = true;
     hands.lay_out();
     assert_eq!(hands.frame.dock.map(|d| d.stop), Some(PoolStop::Full), "typing means the pool");
+    // The dock covers the deck whole: nothing of the deck is laid out under it, to be drawn or touched (the first walk
+    // drew the deck squeezed into the dock's top), and the field stands near the top of the page.
+    assert!(hands.page.targets("wheel:deck").is_empty() && hands.page.targets("card:main:").is_empty());
     let field = hands.middle(SEARCH);
-    assert!(field.1 < hands.rect("wheel:deck")[3] + 400.0, "the field near the top, the dock over the deck");
+    assert!(field.1 < (height / 4) as f32, "the field near the top: {field:?}");
     hands.state.let_go_of_search();
     assert_eq!(hands.state.prefs.dock, PoolStop::Half, "never closing over the answer");
 }

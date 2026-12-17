@@ -46,6 +46,9 @@ const SEED: &str = "seed";
 /// How long the loop sleeps at most with nothing owed, so a sign from Java that came without a wake is not missed.
 const IDLE: Duration = Duration::from_secs(1);
 
+/// The most characters a layout's line holds: well under where the device's log cuts a line.
+const LAYOUT_LINE: usize = 700;
+
 /// The pictures of the preview's own pool on Android: no network yet (`docs/rust/R5.md`), so a card's picture is the
 /// one kept in the preview's folder, or none. What the host asks for is kept here and read between frames.
 struct KeptPictures {
@@ -91,8 +94,9 @@ struct Shell {
     density: f32,
     /// Whether a frame is owed.
     owed: bool,
-    /// The layout last said, so it is said again only when it changed.
+    /// The layout last said, so it is said again only when it changed, and how many have been said.
     said: String,
+    layouts: u32,
     /// The search had the keys at the last look, and the soft keyboard was asked for.
     typing: bool,
     /// The soft keyboard as Java last said it.
@@ -166,6 +170,7 @@ pub fn run(app: &AndroidApp) {
         density: 1.0,
         owed: false,
         said: String::new(),
+        layouts: 0,
         typing: false,
         keyboard: -1,
         button: None,
@@ -643,15 +648,17 @@ impl Shell {
         );
     }
 
-    /// The page's layout said when it changed: its form, and where its controls and some of its cards stand, in
-    /// pixels of the screen, for the walk to touch.
+    /// The page's layout said when it changed: where its controls and every card drawn stand, in pixels of the screen,
+    /// for the walk to touch. The device's log cuts a line near 1,100 characters (the first walk lost the tail of its
+    /// one line), so a layout is said in numbered lines of [`LAYOUT_LINE`] characters at most, and closed by a line
+    /// with its form and the pool's cards a finger can still add, which the walk reads first.
     fn say_layout(&mut self, left: i32, top: i32) {
         let Some(laid) = self.host.laid() else { return };
         let page = &laid.placed;
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut parts = Vec::new();
-        let mut add = |prefix: &str, most: usize| {
-            for (name, r) in page.targets(prefix).into_iter().take(most) {
+        for prefix in ["field:", "dock:", "pool", "wheel:", "pane:", "card:"] {
+            for (name, r) in page.targets(prefix) {
                 if names.insert(name.clone()) {
                     parts.push(format!(
                         "{name}={},{},{},{}",
@@ -662,24 +669,11 @@ impl Shell {
                     ));
                 }
             }
-        };
-        for (prefix, most) in [
-            ("field:", 2),
-            ("dock:", 3),
-            ("pool", 1),
-            ("wheel:", 2),
-            ("pane:", 3),
-            ("card:pool:", 12),
-            ("card:main:", 12),
-            ("card:extra:", 3),
-            ("card:side:", 3),
-        ] {
-            add(prefix, most);
         }
         // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
         let state = &self.host.state;
         let (results, _) = state.results();
-        let addable: Vec<String> = page
+        let mut addable: Vec<usize> = page
             .targets("card:pool:")
             .into_iter()
             .filter_map(|(name, _)| name.strip_prefix("card:pool:")?.parse::<usize>().ok())
@@ -688,22 +682,40 @@ impl Shell {
                     .get(*row)
                     .is_some_and(|card| card.required_section() == DeckSection::Main && state.remaining(card) > 0)
             })
-            .map(|row| row.to_string())
             .collect();
-        let line = format!(
-            "form {} page {}x{} at {},{}: {} addable={}",
+        addable.sort_unstable();
+        let addable: Vec<String> = addable.iter().map(ToString::to_string).collect();
+        let ends = format!(
+            "form {} page {}x{} at {},{}; addable={}",
             state.form.name(),
             laid.size.0,
             laid.size.1,
             left,
             top,
-            parts.join(" "),
             addable.join(",")
         );
-        if line != self.said {
-            say(LAYOUT, &line);
-            self.said = line;
+        let whole = format!("{ends} {}", parts.join(" "));
+        if whole == self.said {
+            return;
         }
+        self.said = whole;
+        self.layouts += 1;
+        let n = self.layouts;
+        let mut line = String::new();
+        for part in parts {
+            if !line.is_empty() && line.len() + part.len() + 1 > LAYOUT_LINE {
+                say(LAYOUT, &format!("layout {n}: {line}"));
+                line = String::new();
+            }
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            line.push_str(&part);
+        }
+        if !line.is_empty() {
+            say(LAYOUT, &format!("layout {n}: {line}"));
+        }
+        say(LAYOUT, &format!("layout {n} ends: {ends}"));
     }
 
     /// Two pixels read back from the GPU: the paper at the page's corner, and the middle of the deck's first card,

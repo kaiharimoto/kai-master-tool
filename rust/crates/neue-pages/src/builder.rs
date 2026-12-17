@@ -1027,10 +1027,14 @@ fn lying(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
 /// dock's stops (Deck, Split, Pool), then the pool with its tabs.
 fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let margin = kit.px(phone::MARGIN_DP as f32);
-    let top = deck(kit, state, faces, frame)
-        .outside(vec![Modifier::Height(frame.height)])
-        .named(DECK_WHEEL)
-        .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
+    // Under a dock at Pool the deck has no room, and Kotlin's dock covers it whole with its paper: nothing of it is
+    // laid out, so nothing of it is drawn under the dock or touched through it.
+    let top = if frame.height > kit.px(row_dp(state) as f32) {
+        deck(kit, state, faces, frame).outside(vec![Modifier::Height(frame.height)]).named(DECK_WHEEL)
+    } else {
+        Node::space().with(Modifier::Height(frame.height.max(0)))
+    }
+    .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
     let Some(dock) = frame.dock else { return top };
     let stops: Vec<(&str, Option<&str>, bool)> =
         PoolStop::ALL.iter().map(|stop| (stop.words(), Some(stop.name()), *stop == dock.stop)).collect();
@@ -1040,10 +1044,12 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     if below > 0 {
         parts.push(phone_pool(kit, state, faces, frame, width, below).weighted(1.0, true));
     }
-    // Only what the dock's height holds is laid out: at Deck, its stops alone.
+    // Only what the dock's height holds is laid out: at Deck, its stops alone. Its paper stands over the deck, as
+    // `TallBuilder`'s dock is held (`.hold()`), so a raised card at the deck's foot goes under it.
     let docked = Node::column(0, Bias::START, parts)
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Height(dock.height))
+        .with(Modifier::Ground(kit.colors.paper))
         .with(Modifier::Clip);
     Node::column(0, Bias::START, vec![top, docked]).with(Modifier::FillMaxSize)
 }
@@ -1193,8 +1199,10 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
     let count = grid.columns();
     let mut at = Vec::new();
     let mut cells = Vec::new();
-    // The keyboard's place in the results, while the search has the keys, is drawn as the selection.
-    let cursor = state.search_focused.then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
+    // The keyboard's place in the results, while the search has the keys, is drawn as the selection; on a touch screen
+    // only with a keyboard attached (`NEUE.md` §1b, 1.3.4), which the preview does not tell yet, so never there.
+    let cursor =
+        (state.search_focused && !state.form.touch()).then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
     let mut raised = None;
     for (line, y) in grid.shown(grid.pixels(&state.pool_scroll)) {
         let mut x = grid.start;
