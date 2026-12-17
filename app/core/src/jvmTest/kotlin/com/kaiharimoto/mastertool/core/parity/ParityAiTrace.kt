@@ -256,7 +256,7 @@ internal object ParityAiTrace {
                 buildJsonObject { put("stale", JsonArray(TraceBook.stale(files, today).map(::JsonPrimitive))); put("file", TraceBook.file(today)) },
             )
         }
-        for (day in listOf("1970-01-01", "0000-01-15", "2000-02-29", "2000-03-01", "1969-12-31", "0000-03-01", "-0001-12-31", "2026-12-17", "2026-00-01", "2026-12-32", "2026-1-5", "2026-12", "+2026-12-17", "a-b-c", "9999-12-31")) {
+        for (day in listOf("1970-01-01", "0000-01-15", "2000-02-29", "2000-03-01", "1969-12-31", "0000-03-01", "-0001-12-31", "2026-12-17", "2026-00-01", "2026-13-01", "2026-12-32", "2026-1-5", "2026-12", "+2026-12-17", "a-b-c", "9999-12-31")) {
             val got = runCatching { TraceBook.dayNumber(day) }.getOrNull()
             cases += ParityCase("day number $day", buildJsonObject { put("op", "dayNumber"); put("day", day) }, buildJsonObject { put("n", got?.let(::JsonPrimitive) ?: JsonNull) })
         }

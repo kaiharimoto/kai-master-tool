@@ -239,6 +239,16 @@ internal object ParityAiSession {
                 turns = full.turns + ChatTurn(Role.USER, listOf(Part.ToolResult("c2", "t", "y".repeat(450) + "z".repeat(450)), Part.Text("Made-up after.")), at = 8) +
                     ChatTurn(Role.USER, listOf(Part.ToolResult("c3", "t", "w".repeat(201))), at = 9),
             )),
+            "cleared past long results" to sessionJson.encodeToString(AiSession.serializer(), full.copy(
+                summary = "", clearedBefore = 6,
+                turns = full.turns + ChatTurn(Role.USER, listOf(Part.ToolResult("c2", "t", "y".repeat(450) + "z".repeat(450)), Part.Text("Made-up after.")), at = 8) +
+                    ChatTurn(Role.USER, listOf(Part.ToolResult("c3", "t", "w".repeat(201))), at = 9),
+            )),
+            "cleared through the last" to sessionJson.encodeToString(AiSession.serializer(), full.copy(
+                summary = "", clearedBefore = 7,
+                turns = full.turns + ChatTurn(Role.USER, listOf(Part.ToolResult("c2", "t", "y".repeat(450) + "z".repeat(450)), Part.Text("Made-up after.")), at = 8) +
+                    ChatTurn(Role.USER, listOf(Part.ToolResult("c3", "t", "w".repeat(201))), at = 9),
+            )),
             "a seat by its mode" to """{"id":"s9","mode" : "ai-vs-ai"}""",
             "a seat by its id" to """{"id":"seat-1","mode":"chat"}""",
             "a seat by a mode with space" to "{\"id\":\"x\",\"mode\"\t:\n\"ai-vs-ai\",\"title\":\"\\\"mode\\\": no\"}",

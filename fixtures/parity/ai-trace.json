@@ -203,6 +203,7 @@
 {"name":"day number -0001-12-31","input":{"op":"dayNumber","day":"-0001-12-31"},"expect":{"n":-718798}},
 {"name":"day number 2026-12-17","input":{"op":"dayNumber","day":"2026-12-17"},"expect":{"n":20804}},
 {"name":"day number 2026-00-01","input":{"op":"dayNumber","day":"2026-00-01"},"expect":{"n":0}},
+{"name":"day number 2026-13-01","input":{"op":"dayNumber","day":"2026-13-01"},"expect":{"n":0}},
 {"name":"day number 2026-12-32","input":{"op":"dayNumber","day":"2026-12-32"},"expect":{"n":0}},
 {"name":"day number 2026-1-5","input":{"op":"dayNumber","day":"2026-1-5"},"expect":{"n":20458}},
 {"name":"day number 2026-12","input":{"op":"dayNumber","day":"2026-12"},"expect":{"n":0}},

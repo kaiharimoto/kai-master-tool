@@ -122,7 +122,9 @@ internal object ParityAiWire {
         {"role":"USER","parts":[{"type":"image","file":"a.png","mime":"image/png"},{"type":"text","text":"With a picture."},{"type":"image","file":"b.png","mime":"image/jpeg"}],"at":8},
         {"role":"USER","parts":[{"type":"image","file":"c.png","mime":"image/png"}],"at":9},
         {"role":"USER","parts":[{"type":"text","text":"Two"},{"type":"text","text":"words"},{"type":"tool_result","id":"c9","name":"t","content":"late"}],"at":10},
-        {"role":"USER","parts":[],"at":11}
+        {"role":"USER","parts":[],"at":11},
+        {"role":"ASSISTANT","parts":[{"type":"tool_use","id":"c4","name":"made_up_tool","input":{"q":"y"}}],"at":12},
+        {"role":"USER","parts":[{"type":"tool_result","id":"c4","name":"made_up_tool","content":"four"}],"at":13}
     ]"""
 
     private val tool = ToolSpec("made_up_tool", "A made-up tool.", schema { string("q", "Q", required = true); integer("n", "N", min = 0) }, ToolGroup.APP)
@@ -273,6 +275,14 @@ internal object ParityAiWire {
         streamCase(
             cases, "usage in odd shapes", "",
             listOf(d("""{"usage":{"prompt_tokens":"50","completion_tokens":2e1,"prompt_tokens_details":{"cached_tokens":null}},"model":7}"""), d("""{"usage":{"completion_tokens":1.5},"model":"  "}""")),
+        )
+        streamCase(
+            cases, "a blank id after a real one", "",
+            listOf(
+                d("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-9","function":{"name":"made_up_tool","arguments":"{}"}}]}}]}"""),
+                d("""{"choices":[{"delta":{"tool_calls":[{"index":0,"id":" ","function":{"arguments":""}}]}}]}"""),
+                d("""{"choices":[{"finish_reason":"tool_calls","delta":{}}]}"""),
+            ),
         )
         streamCase(cases, "a call index that is a list", "", listOf(d("""{"choices":[{"delta":{"tool_calls":[{"index":[0],"function":{"name":"x"}}]}}]}""")))
         streamCase(
