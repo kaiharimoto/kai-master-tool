@@ -193,6 +193,8 @@ object Evidence {
                     // A passage under review cannot prove its own numbers. The marker survives a compacted-away tool call.
                     else if (name == "reader_guide" && (call?.input?.let { ToolArgs.string(it, "action") } == ReaderGuideTool.REVIEW_QUEUE ||
                             r.content.trimStart().startsWith("{\"review_queue\":true"))) emptyList()
+                    else if (name == "reader_guide" && (call?.input?.let { ToolArgs.string(it, "for") } == "writing_style" ||
+                            r.content.trimStart().startsWith("{\"private_writing_style\":true"))) emptyList()
                     else if (name == "reader_guide") listOf(Source(name, input, BookStyle.withoutPreference(r.content)))
                     else listOf(Source(name, input, r.content))
                 } + t.personWords.map { Source(PERSON, "", it) }

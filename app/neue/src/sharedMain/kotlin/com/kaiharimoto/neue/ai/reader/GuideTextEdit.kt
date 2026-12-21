@@ -179,7 +179,6 @@ private fun patchGuideText(source: JsonElement, book: GuideBook, base: GuideEdit
             val value = draft[field.key] ?: continue
             if (value == field.value || value == current.fields[i].value) continue
             require(!field.required || value.isNotBlank()) { "${field.label} cannot be empty." }
-            if (base.place.style) require(value.length <= GuideBook.WRITING_STYLE_MAX) { "Shorten the writing style before saving." }
             put(field.key, JsonPrimitive(value))
         }
     }

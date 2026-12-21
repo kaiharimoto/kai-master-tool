@@ -415,7 +415,8 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         }
         // The person's own marks in the reader (H.6): with the outline all of them, with a chapter that chapter's.
         val marks = when (ToolArgs.string(i, "action")) {
-            "outline" -> if (ToolArgs.string(i, "for") == "names") "" else BookNotes.words(BookNotes.read(ai.files.read(BookNotes.path(deckId))), result.book)
+            "outline" -> if (ToolArgs.string(i, "for") in setOf("names", "writing_style")) "" else
+                BookNotes.words(BookNotes.read(ai.files.read(BookNotes.path(deckId))), result.book)
             "read_chapter" -> BookNotes.words(BookNotes.read(ai.files.read(BookNotes.path(deckId))), result.book, ToolArgs.string(i, "id"))
             else -> ""
         }

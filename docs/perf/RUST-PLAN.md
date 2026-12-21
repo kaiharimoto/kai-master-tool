@@ -78,6 +78,10 @@ even from a different checkout. Give the preview a separate data root with cloud
     and the page's policy with no network.
   - **What holds this.** `rust/crates/neue-pages/tests/guide_pins.rs` holds the Kotlin lines, and
     `GuideHomePageTest.coverPulseReachesPreviewExportAndPublishing` holds the three paths.
+- **Guide writing style.** Preserve the full private `writingStyle` across editing, sync and every writing prompt.
+  Test an existing guide over 2,000 characters and a style larger than one connector response, including emoji.
+  Reassemble `reader_guide` outline pages with `for="writing_style"` and `next_from`. Confirm the last line reaches
+  the chapter pass and that no private examples reach evidence, search or shared exports. See [guide style](../guide/STYLE.md).
 - **Review Center.** Follow [the review contract](../guide/REVIEW.md). Read and write private records through
   the `BookNotes` file codec. Keep only the optional public methodology in the shared edition. Preserve unknown
   entries, reopen stale decisions and test that an import never approves a passage.

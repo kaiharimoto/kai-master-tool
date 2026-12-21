@@ -44,7 +44,7 @@ object BookWriter {
         appendLine("# ${book.title}" + if (book.subtitle.isNotBlank()) " — ${book.subtitle}" else "")
         if (book.bigIdea.isNotBlank()) appendLine("Big idea: ${book.bigIdea}")
         appendLine(GuidePages.tagline(book))
-        appendLine(BookStyle.preference(book))
+        val styleAt = length
         if (book.readerTheme.isNotBlank()) appendLine("Reader theme — ${book.readerTheme}")
         appendLine(GuidePages.home(book))
         appendLine(GuidePages.names(book))
@@ -64,6 +64,7 @@ object BookWriter {
             appendLine("Still to do for a textbook:")
             g.forEach { appendLine("- $it") }
         }
+        insert(styleAt, BookStyle.toolPreference(book, GuidePages.PAGE - length - 1) + "\n")
     }.trim()
 
     /**
@@ -143,10 +144,7 @@ object BookWriter {
         val writingStyle = input["writing_style"]?.let { raw ->
             if (raw !is JsonPrimitive || !raw.isString)
                 return Result(book, "writing_style needs text. An empty string clears it.", false)
-            val text = raw.content.trim()
-            if (text.length > GuideBook.WRITING_STYLE_MAX)
-                return Result(book, "Keep writing_style within ${GuideBook.WRITING_STYLE_MAX} characters.", false)
-            text
+            raw.content.trim()
         } ?: book.writingStyle
         val roles = (input["roles"] as? kotlinx.serialization.json.JsonArray)?.let { arr ->
             runCatching { arr.map { GuideBook.json.decodeFromJsonElement(ReaderGuide.Role.serializer(), it) } }.getOrElse {
@@ -282,15 +280,14 @@ object BookWriter {
      */
     fun readChapter(book: GuideBook, id: String, from: Int = 0, forProse: Boolean = false): Result {
         val c = GuidePages.find(book, id) ?: return Result(book, "No chapter $id. ${outline(book)}", false)
-        val style = if (forProse) BookStyle.forProse(book) else ""
-        val page = GuidePages.json(c, from, reserve = style.length)
-        if (!forProse || page.next != null) return Result(book, page.text)
-        return Result(
-            book,
-            page.text + "\n\nRewrite its words for how they read, then revise_prose with the whole chapter (every page's sections, " +
-                "joined) and this base: every block, id, number, card, reference and quote as it is here." +
-                "\n\n$style",
-        )
+        if (!forProse) return Result(book, GuidePages.json(c, from).text)
+        val rewrite = "\n\nRewrite its words for how they read, then revise_prose with the whole chapter (every page's sections, " +
+            "joined) and this base: every block, id, number, card, reference and quote as it is here.\n\n"
+        val brief = rewrite + BookStyle.proseHeader()
+        val page = GuidePages.json(c, from, reserve = brief.length + BookStyle.READ_STYLE.length)
+        if (page.next != null) return Result(book, page.text)
+        val voice = BookStyle.toolPreference(book, GuidePages.PAGE - page.text.length - brief.length)
+        return Result(book, page.text + brief + voice)
     }
 
     /**

@@ -56,6 +56,18 @@ class ChapterPassTest {
     }
 
     @Test
+    fun everyRequestReceivesTheEndOfALongStyleFromAnExistingGuide() {
+        val style = "Keep related sentences together. ".repeat(600) + "Last private instruction."
+        val saved = book.copy(writingStyle = style)
+        val review = ChapterPass("first", saved, saved.chapters.first())
+        for (batch in review.batches) {
+            val request = review.request(batch, "", "test")
+            assertTrue(style in request.system)
+            assertFalse("Last private instruction." in request.history.single().text)
+        }
+    }
+
+    @Test
     fun reviewDoesNotWriteAndAcceptanceIsSelectiveAtomicAndScoped() = fixture {
         val draft = readPassChanges(pass.lines,
             """{"1":"Decide early.","2":"My opponent opens [[Ogre]] in 58.9% of hands.","3":"Skip this suggestion."}""")
