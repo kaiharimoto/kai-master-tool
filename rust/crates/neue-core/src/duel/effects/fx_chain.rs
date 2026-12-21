@@ -579,15 +579,13 @@ pub fn gather(t: &FxTable, events: &[FxEvent]) -> FxState {
         return FxState::clone(&t.fx);
     }
     let s = &t.state;
-    let mut watchers: Vec<i32> =
-        s.cards.values().filter(|c| !c.token && t.book.watches(c.code)).map(|c| c.uid).collect();
-    watchers.sort_unstable();
+    let watchers = s.cards.watchers(&t.book);
     if watchers.is_empty() {
         return FxState::clone(&t.fx);
     }
     let mut pending = t.fx.pending.clone();
     for ev in events {
-        for uid in &watchers {
+        for uid in watchers.iter() {
             let uid = *uid;
             let Some(script) = t.script(uid) else { continue };
             // Where the card is and who controls it, asked only once one of its effects fits the event.

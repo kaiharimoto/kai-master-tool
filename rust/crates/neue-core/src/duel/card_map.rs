@@ -9,11 +9,14 @@
 //! `IntTable`, the index a plain map's table builds, answers as a full walk of the table does, so it is that walk
 //! here (`DuelState::walked`), not a type of its own.
 
+use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 use crate::json::Element;
 use crate::kotlinx::{self, Config, Failure, Typed};
 
+use super::effects::script_book::ScriptBook;
 use super::quick::QuickMap;
 use super::state::CardInst;
 
@@ -26,6 +29,8 @@ struct Slots {
     /// Each low uid's position, [`Slots::NONE`] where the table holds no such card.
     low: Vec<u32>,
     rest: QuickMap<i32, usize>,
+    /// [`Cards::watchers`], and the book they watch by.
+    watchers: OnceCell<(Rc<ScriptBook>, Vec<i32>)>,
 }
 
 impl Slots {
@@ -48,7 +53,7 @@ impl Slots {
                 }
             }
         }
-        Rc::new(Self { low, rest })
+        Rc::new(Self { low, rest, watchers: OnceCell::new() })
     }
 
     fn at(&self, uid: i32) -> Option<usize> {
@@ -142,6 +147,19 @@ impl Cards {
     /// The cards, in order.
     pub fn values(&self) -> impl Iterator<Item = &Rc<CardInst>> {
         self.held.iter()
+    }
+
+    /// The cards whose scripts in `book` hold a trigger effect, no token, by uid: asked once for all the tables that
+    /// share these positions, since a card in its position is the same card on each, whatever has happened to it.
+    pub(crate) fn watchers(&self, book: &Rc<ScriptBook>) -> Cow<'_, [i32]> {
+        let found = || {
+            let watch = |c: &&Rc<CardInst>| !c.token && book.watches(c.code);
+            let mut out: Vec<i32> = self.held.iter().filter(watch).map(|c| c.uid).collect();
+            out.sort_unstable();
+            out
+        };
+        let (by, kept) = self.slots.watchers.get_or_init(|| (book.clone(), found()));
+        if Rc::ptr_eq(by, book) { Cow::Borrowed(kept) } else { Cow::Owned(found()) }
     }
 
     /// `samePositions`: both `CardMap`s whose uids stand in the same places, shared.

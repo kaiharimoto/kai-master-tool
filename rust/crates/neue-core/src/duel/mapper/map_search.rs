@@ -497,29 +497,32 @@ pub(crate) fn push_alternatives(
     }
 }
 
-/// `better(a, aSets, old)`: shorter, or as short and first in text, the steps two lines begin with alike left out of
-/// both texts.
+/// `better(a, aSets, old)`: shorter, or as short and first in text.
 fn better(a: &[LineStep], a_sets: &[i32], old: &End) -> bool {
-    a.len() < old.line.len()
-        || (a.len() == old.line.len() && {
-            let same = a.iter().zip(&old.line).take_while(|(x, y)| x == y).count();
-            kotlin::compare(&line_text(&a[same..], a_sets), &line_text(&old.line[same..], &old.sets)).is_lt()
-        })
+    a.len() < old.line.len() || (a.len() == old.line.len() && text_order(a, a_sets, &old.line, &old.sets).is_lt())
 }
 
-/// `text(line, sets)`: each step's seat, move and answers as Kotlin writes them, then the Sets.
+/// Two lines as long, in the order of their texts ([`line_text`]), written only as far as they differ: the steps they
+/// begin with alike are left out, and the first two that differ settle it unless one's text begins the other's.
+fn text_order(a: &[LineStep], a_sets: &[i32], b: &[LineStep], b_sets: &[i32]) -> std::cmp::Ordering {
+    let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    if let (Some(x), Some(y)) = (a.get(same), b.get(same)) {
+        let (x, y) = (step_text(x), step_text(y));
+        if !x.starts_with(&y) && !y.starts_with(&x) {
+            return kotlin::compare(&x, &y);
+        }
+    }
+    kotlin::compare(&line_text(&a[same..], a_sets), &line_text(&b[same..], b_sets))
+}
+
+/// A step's seat, move and answers as Kotlin writes them.
+fn step_text(s: &LineStep) -> String {
+    format!("{}{}{}", s.seat, crate::duel::search::turn_line::move_text(&s.mv), super::map_line::list_text(&s.answers))
+}
+
+/// `text(line, sets)`: each step's text, then the Sets.
 fn line_text(line: &[LineStep], sets: &[i32]) -> String {
-    let steps: Vec<String> = line
-        .iter()
-        .map(|s| {
-            format!(
-                "{}{}{}",
-                s.seat,
-                crate::duel::search::turn_line::move_text(&s.mv),
-                super::map_line::list_text(&s.answers)
-            )
-        })
-        .collect();
+    let steps: Vec<String> = line.iter().map(step_text).collect();
     format!("{}|[{}]", steps.join(";"), sets.iter().map(i32::to_string).collect::<Vec<_>>().join(", "))
 }
 

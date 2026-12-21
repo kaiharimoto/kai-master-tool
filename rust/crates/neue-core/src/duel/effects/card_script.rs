@@ -476,16 +476,6 @@ impl CardScript {
     pub fn effect(&self, id: &str) -> Option<&Effect> {
         self.effects.iter().find(|e| e.id == id)
     }
-
-    /// `alsoLower`: [`CardScript::also_named`] in lower case.
-    pub(crate) fn also_lower(&self) -> Vec<String> {
-        self.also_named.iter().map(|n| crate::kotlin::lowercase(n)).collect()
-    }
-
-    /// `alsoTrimmed`: [`CardScript::also_named`] trimmed, in lower case.
-    pub(crate) fn also_trimmed(&self) -> Vec<String> {
-        self.also_named.iter().map(|n| crate::kotlin::lowercase(crate::kotlin::trim(n))).collect()
-    }
 }
 
 kotlinx_class! {
@@ -1080,13 +1070,6 @@ pub enum Filter {
     Declared(filter::Declared),
     /// `?`: matches nothing.
     Unknown(Object),
-}
-
-impl Filter {
-    /// `NameHas.key`: the word as names are matched, trimmed, in lower case.
-    pub(crate) fn key(word: &str) -> String {
-        crate::kotlin::lowercase(crate::kotlin::trim(word))
-    }
 }
 
 fn read_filter(kind: &str, rest: &Element, config: &Config) -> Result<Filter, Failure> {

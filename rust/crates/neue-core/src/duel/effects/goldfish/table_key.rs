@@ -113,6 +113,9 @@ pub struct TableKey<'a> {
     ordered: bool,
 }
 
+/// A card's canonical passcode, where it stands and its position.
+type Told = (i32, Spot, CardPosition);
+
 const A0: i64 = -0x340d_631b_7bdd_dcdb;
 const B0: i64 = 0x2545_F491_4F6C_DD1D;
 const M1: i64 = -0x61c8_8646_80b5_83eb;
@@ -189,9 +192,8 @@ impl Lanes {
     }
 
     fn s(&mut self, x: &str) {
-        let units: Vec<u16> = x.encode_utf16().collect();
-        self.w(i64::try_from(units.len()).expect("a string's length"));
-        for u in units {
+        self.w(i64::try_from(kotlin::length(x)).expect("a string's length"));
+        for u in x.encode_utf16() {
             self.w(i64::from(u));
         }
     }
@@ -235,6 +237,16 @@ impl<'a> TableKey<'a> {
             Some(Place::Void) | None => "v".to_string(),
         };
         format!("{code}{place}{}{}", if c.face_up() { "+" } else { "-" }, ordinal(CardPosition::ENTRIES, &c.pos))
+    }
+
+    /// What the token of a card that is no token and lies under no other is written from: two such cards have the same
+    /// token exactly when these are the same.
+    fn told(&self, uid: i32) -> Option<Told> {
+        let s = &self.t.state;
+        let p = s.cards.position(uid)?;
+        let c = s.cards.card_at(p);
+        let at = s.spot_at(p);
+        (!c.token && !at.is_under()).then(|| (self.t.book.canonical(c.code), at.in_pile(self.ordered), c.pos))
     }
 
     /// `choice(uid)`: a pick's candidate as the choice collapses it.
@@ -937,13 +949,22 @@ impl Options {
             (0..d.among.len()).filter(|&i| !Self::barred(d.purpose) || !inert(d.among[i])).collect();
         // One option a group: the same card in the same place, its candidates in the decision's order.
         let mut groups: Vec<(String, Vec<i32>)> = Vec::new();
+        // The groups' cards already told apart, by what their tokens are written from: a copy joins its group unwritten.
+        let mut met: Vec<(Told, usize)> = Vec::new();
         for &i in &usable {
-            let k = key.choice(d.among[i]);
-            let i = i32::try_from(i).expect("a list the size of an Int");
-            match groups.iter_mut().find(|(g, _)| *g == k) {
-                Some(g) => g.1.push(i),
-                None => groups.push((k, vec![i])),
+            let told = key.told(d.among[i]);
+            let known = told.and_then(|t| met.iter().find(|(m, _)| *m == t)).map(|(_, g)| *g);
+            let at = known.unwrap_or_else(|| {
+                let k = key.choice(d.among[i]);
+                groups.iter().position(|(g, _)| *g == k).unwrap_or_else(|| {
+                    groups.push((k, Vec::new()));
+                    groups.len() - 1
+                })
+            });
+            if known.is_none() {
+                met.extend(told.map(|t| (t, at)));
             }
+            groups[at].1.push(i32::try_from(i).expect("a list the size of an Int"));
         }
         groups.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
         let groups: Vec<Vec<i32>> = groups.into_iter().map(|(_, g)| g).collect();

@@ -103,7 +103,7 @@ pub fn matches(f: &Filter, uid: i32, scope: &FxScope) -> bool {
         Filter::Itself => Some(uid) == scope.self_,
         Filter::NotSelf => Some(uid) != scope.self_,
         Filter::Name(n) => !hidden && t.code(uid).is_some_and(|code| code == t.book.canonical(n.card)),
-        Filter::NameHas(n) => !hidden && named_key(uid, &Filter::key(&n.word), scope),
+        Filter::NameHas(n) => !hidden && named(uid, &n.word, scope),
         Filter::Kind(k) => match (hidden, &k.sub, zone) {
             (true, None, Some(z)) => match k.type_ {
                 super::card_script::CardType::Monster => matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz),
@@ -113,9 +113,9 @@ pub fn matches(f: &Filter, uid: i32, scope: &FxScope) -> bool {
         },
         Filter::Frame(fr) => facts().is_some_and(|c| c.frames.contains(&fr.frame)),
         Filter::Attribute(a) => facts().and_then(|c| c.attribute).is_some_and(|x| a.any.0.contains(&x)),
-        Filter::Race(r) => facts()
-            .and_then(|c| c.race.clone())
-            .is_some_and(|race| r.any.0.iter().any(|w| kotlin::equals_ignore_case(w, &race))),
+        Filter::Race(r) => facts().is_some_and(|c| {
+            c.race.as_deref().is_some_and(|race| r.any.0.iter().any(|w| kotlin::equals_ignore_case(w, race)))
+        }),
         Filter::Level(s) => !hidden && t.level(uid).is_some_and(|v| s.span.contains(v)),
         Filter::Rank(s) => facts().and_then(|c| c.rank).is_some_and(|v| s.span.contains(v)),
         Filter::LinkRating(s) => facts().and_then(|c| c.link).is_some_and(|v| s.span.contains(v)),
@@ -158,13 +158,8 @@ pub fn printed(f: &Filter, c: &FxCard, script: Option<&super::card_script::CardS
         | Filter::Unknown(_) => false,
         Filter::Name(n) => scope.t.book.canonical(c.code) == scope.t.book.canonical(n.card),
         Filter::NameHas(n) => {
-            let w = Filter::key(&n.word);
-            !w.is_empty()
-                && (phrase(&c.lower_name(), &w)
-                    || script.is_some_and(|s| {
-                        let (trimmed, lower) = (s.also_trimmed(), s.also_lower());
-                        trimmed.iter().zip(&lower).any(|(tr, lo)| *tr == w || phrase(lo, &w))
-                    }))
+            let w = kotlin::trim(&n.word);
+            !w.is_empty() && (says(&c.name, w) || script.is_some_and(|s| s.also_named.iter().any(|n| treated(n, w))))
         }
         Filter::Kind(k) => c.type_ == k.type_ && k.sub.as_deref().is_none_or(|s| c.is_spell_sub(s)),
         Filter::Frame(fr) => c.frames.contains(&fr.frame),
@@ -269,19 +264,34 @@ fn declared_by(d: &Declared, uid: i32, scope: &FxScope) -> bool {
 /// always treated as.
 #[must_use]
 pub fn named(uid: i32, word: &str, scope: &FxScope) -> bool {
-    named_key(uid, &Filter::key(word), scope)
-}
-
-fn named_key(uid: i32, w: &str, scope: &FxScope) -> bool {
+    let w = kotlin::trim(word);
     if w.is_empty() {
         return false;
     }
     let Some(card) = scope.t.card(uid) else { return false };
-    if phrase(&card.lower_name(), w) {
+    if says(&card.name, w) {
         return true;
     }
     let Some(script) = scope.t.script(uid) else { return false };
-    script.also_trimmed().iter().zip(script.also_lower()).any(|(tr, lo)| tr == w || phrase(&lo, w))
+    script.also_named.iter().any(|n| treated(n, w))
+}
+
+/// Whether `n`, a name a script says its card is always treated as, is `w` or has it among its words, any case.
+fn treated(n: &str, w: &str) -> bool {
+    kotlin::lowercase(kotlin::trim(n)) == kotlin::lowercase(w) || says(n, w)
+}
+
+/// `phrase(name.lowercase(), w.lowercase())`: `w` in `name` as whole words, any case. Kotlin keeps each card's name and
+/// each filter's word in lower case; where both are ASCII, as nearly all are, the port reads them as they are.
+fn says(name: &str, w: &str) -> bool {
+    if !name.is_ascii() || !w.is_ascii() {
+        return phrase(&kotlin::lowercase(name), &kotlin::lowercase(w));
+    }
+    let (name, w) = (name.as_bytes(), w.as_bytes());
+    let apart = |u: Option<&u8>| u.is_none_or(|u| !u.is_ascii_alphanumeric());
+    name.windows(w.len()).enumerate().any(|(i, run)| {
+        run.eq_ignore_ascii_case(w) && apart(i.checked_sub(1).map(|k| &name[k])) && apart(name.get(i + w.len()))
+    })
 }
 
 /// `phrase(name, w)`: `w` in `name` as whole words, in UTF-16 units.

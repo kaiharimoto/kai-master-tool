@@ -47,8 +47,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "&line_text(&old.line[same..], &old.sets)).is_lt()",
-        to: "&line_text(&old.line[same..], &old.sets)).is_gt()",
+        from: "text_order(a, a_sets, &old.line, &old.sets).is_lt())",
+        to: "text_order(a, a_sets, &old.line, &old.sets).is_gt())",
         what: "of two lines as short, the last in text kept",
     },
     Mutant {
