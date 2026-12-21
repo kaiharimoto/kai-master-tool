@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::board::board_card::CardPosition;
 use crate::duel::action::Place;
 use crate::duel::state::{PileKind, Spot};
+use crate::duel::word::Word;
 use crate::json::{self, Element};
 use crate::kotlin;
 
@@ -22,7 +23,6 @@ use super::super::fx_engine::{Cards, Decision, Purpose};
 use super::super::fx_facts::FxFacts;
 use super::super::fx_state::FxTable;
 use super::super::script_book::ScriptBook;
-use crate::duel::word::Word;
 
 /// The position of `v` among `entries`, an enum's `ordinal`.
 pub(crate) fn ordinal<T: PartialEq>(entries: &[T], v: &T) -> i32 {
@@ -734,7 +734,7 @@ impl Structural<'_, '_> {
     /// The cards' list: each card hashed alone, the hashes in order, as [`Structural::sorted`] writes any other.
     ///
     /// Most of a table's cards stand as they stood on the table before it, so a card whose words cannot have changed
-    /// since that one was keyed keeps its hash ([`Hashed::holds`]) and its place in the order.
+    /// since that one was keyed keeps its hash ([`Beside::holds`]) and its place in the order.
     #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
     fn cards(&mut self) {
         let t = self.k.t;

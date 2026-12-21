@@ -13,6 +13,7 @@ use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::state::{PileKind, ZoneKind};
 use crate::duel::verbs;
 use crate::duel::view::DuelSight;
+use crate::duel::word::Word;
 use crate::kotlin;
 
 use super::card_script::{
@@ -27,7 +28,6 @@ use super::fx_state::{Bound, FxEvent, FxLink, FxState, FxTable, Pending, bound_g
 use super::fx_steps::{self, FxAct};
 use super::fx_summons;
 use super::fx_walk;
-use crate::duel::word::Word;
 
 /// `MOST_LINKS`.
 pub const MOST_LINKS: i32 = 32;

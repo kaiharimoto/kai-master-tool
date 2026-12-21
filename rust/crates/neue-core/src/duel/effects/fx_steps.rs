@@ -14,6 +14,7 @@ use crate::duel::action::{self, DuelAction, Pile, Place, Under, Zone};
 use crate::duel::state::{DuelState, PileKind, UNTIL_DUEL, ZoneKind};
 use crate::duel::verbs;
 use crate::duel::view::DuelSight;
+use crate::duel::word::Word;
 use crate::kotlin;
 
 use super::card_script::{
@@ -28,7 +29,6 @@ use super::fx_rules;
 use super::fx_scribe::{FactsCatalog, FxScribe, FxStop};
 use super::fx_state::{Bound, Declarations, FxEvent, FxState, FxTable, bound_get, bound_put, declared_put};
 use super::fx_summons;
-use crate::duel::word::Word;
 
 /// `MOST_DEPTH`: how deep steps may nest for the engine to run them.
 pub const MOST_DEPTH: i32 = 16;

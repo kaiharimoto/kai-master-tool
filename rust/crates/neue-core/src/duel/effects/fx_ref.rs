@@ -11,6 +11,7 @@ use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::log::{DuelGame, DuelHeader, DuelSetup, SeatSetup};
 use crate::duel::rules;
 use crate::duel::state::{PileKind, ZoneKind};
+use crate::duel::word::Word;
 use crate::model::card::{Attribute, Card, CardId};
 
 use super::card_script::{
@@ -22,7 +23,6 @@ use super::fx_facts::FxFacts;
 use super::fx_fold;
 use super::fx_state::{FxState, FxTable};
 use super::script_book::ScriptBook;
-use crate::duel::word::Word;
 
 /// `SCOUT`.
 pub const SCOUT: i32 = 900_000_001;

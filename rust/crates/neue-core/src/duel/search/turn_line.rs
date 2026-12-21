@@ -20,9 +20,9 @@ use crate::duel::state::ZoneKind;
 use crate::duel::effects::goldfish::goldfish_search::LineStep;
 use crate::duel::mapper::map_line::MapStep;
 use crate::duel::mapper::mapper_words;
+use crate::duel::word::Word;
 
 use super::turn_search::TurnStep;
-use crate::duel::word::Word;
 
 /// `TurnLine.Played`: the duel as far as the line went, its engine table, and the step that could not be made.
 #[derive(Debug, Clone)]

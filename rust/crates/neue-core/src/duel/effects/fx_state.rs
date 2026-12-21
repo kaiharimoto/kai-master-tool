@@ -17,13 +17,13 @@ use crate::duel::action::Place;
 use crate::duel::card_map::Printed;
 use crate::duel::shared::Shared;
 use crate::duel::state::{CardInst, DuelState, PileKind, UNTIL_DUEL};
+use crate::duel::word::Word;
 
 use super::card_script::{
     Ban, CardScript, Cause, Declared, Event, Filter, LevelChange, Negation, Pick, ProcKind, Restriction,
 };
 use super::fx_facts::{FxCard, FxFacts};
 use super::script_book::ScriptBook;
-use crate::duel::word::Word;
 
 /// Names bound to cards, in the order first bound: a map whose order a tag's memo writes.
 pub type Bound = Shared<Vec<(Word, Vec<i32>)>>;

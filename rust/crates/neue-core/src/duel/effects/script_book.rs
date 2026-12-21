@@ -11,11 +11,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::duel::word::Word;
+
 use super::super::quick::QuickMap;
 use super::card_script::{CardScript, Effect, Event, FxTag, FxVocab, Kind};
 use super::fx_codec::FxCodec;
 use super::fx_walk;
-use crate::duel::word::Word;
 
 type Canon = Rc<dyn Fn(i32) -> i32>;
 

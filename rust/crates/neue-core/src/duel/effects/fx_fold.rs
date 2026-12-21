@@ -11,6 +11,7 @@ use crate::duel::action::{self, DuelAction, Pile, Place, Under};
 use crate::duel::log::{DuelEntry, DuelGame, DuelHeader, DuelSetup};
 use crate::duel::rules::{self, DuelRandom, Outcome};
 use crate::duel::state::{DuelState, PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Ban, CardFrame, CardType, Cause, Event, FxMemo, FxTag, Kind, Pick, Proc, ProcKind};
 use super::fx_chain;
@@ -21,7 +22,6 @@ use super::fx_rules;
 use super::fx_state::{Deed, FxEvent, FxLink, FxState, FxTable, InForce, NormalGrant};
 use super::fx_summons;
 use super::script_book::ScriptBook;
-use crate::duel::word::Word;
 
 /// `HOW_RESOLVE`.
 pub const HOW_RESOLVE: &str = "resolve";

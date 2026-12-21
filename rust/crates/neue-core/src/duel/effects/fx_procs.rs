@@ -14,13 +14,13 @@ use std::rc::Rc;
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Place, Under, Zone};
 use crate::duel::state::{PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Area, CardFrame, Cause, Event, FxTag, LevelRule, Pos, Proc, ProcKind, Where, proc_};
 use super::fx_filters::{self as filters, FxScope};
 use super::fx_rules;
 use super::fx_state::{FxEvent, FxTable};
 use super::fx_steps;
-use crate::duel::word::Word;
 
 /// `MOST`: the most material sets listed for one procedure.
 pub const MOST: usize = 256;

@@ -10,6 +10,7 @@ use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Place, Under, Zone};
 use crate::duel::rules;
 use crate::duel::state::{PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Area, Cause, Dest, Event, FxTag, Pos, Proc, ProcKind};
 use super::fx_engine::{Cards, Chooser, Decision, Done, FxMove, FxPlay, FxSource, Landing, Purpose, legal};
@@ -18,7 +19,6 @@ use super::fx_procs;
 use super::fx_rules;
 use super::fx_state::{FxEvent, FxState, FxTable, bound_to};
 use super::fx_steps::{self, FxAct, FxRun};
-use crate::duel::word::Word;
 
 /// `HOW_NORMAL`.
 pub const HOW_NORMAL: &str = "normal";

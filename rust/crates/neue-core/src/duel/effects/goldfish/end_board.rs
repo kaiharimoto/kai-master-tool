@@ -5,10 +5,10 @@
 //! Parity lane: `search-value`.
 
 use crate::duel::state::DuelState;
+use crate::duel::word::Word;
 
 use super::super::card_script::{Area, CardType, Dest, Effect, Event, Kind, Op, Opt, Pick, Rel, Step, Where};
 use super::super::fx_state::FxTable;
-use crate::duel::word::Word;
 
 /// `BoardCheck.field(t, seat)`: its Monster Zones, the Extra Monster Zone it holds, its Spell & Trap Zones and Field
 /// Zone.

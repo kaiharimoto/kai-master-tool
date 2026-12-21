@@ -12,12 +12,12 @@ use std::borrow::Cow;
 use crate::board::board_card::DuelPhase;
 use crate::duel::action::{Place, Zone};
 use crate::duel::state::{DuelState, PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Ban, CardFrame, CardType, Effect, Kind, Opt, ProcKind, Rel, SummonRule};
 use super::fx_facts::FxCard;
 use super::fx_filters::{self as filters, FxScope};
 use super::fx_state::{Deed, FxState, FxTable, InForce, OptUse};
-use crate::duel::word::Word;
 
 /// `NOT_TURN`.
 pub const NOT_TURN: &str = "It is not your turn.";

@@ -14,10 +14,10 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::effects::goldfish::table_key::TableKey;
 use crate::duel::rules;
 use crate::duel::state::ZoneKind;
+use crate::duel::word::Word;
 use crate::kotlin;
 
 use super::map_search::SET_CHOICES;
-use crate::duel::word::Word;
 
 /// `SetChoices`: each way's Set cards and the table they make; `cut` past [`SET_CHOICES`].
 #[derive(Debug, Clone)]

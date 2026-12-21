@@ -12,12 +12,12 @@ use std::rc::Rc;
 use crate::board::board_card::{CardPosition, DuelPhase};
 use crate::duel::action::{DuelAction, Place, Zone};
 use crate::duel::state::DuelState;
+use crate::duel::word::Word;
 
 use super::card_script::{DeclareKind, Dest, FxTag, Spot};
 use super::fx_chain;
 use super::fx_state::{FxEvent, FxState, FxTable, Pending};
 use super::fx_summons;
-use crate::duel::word::Word;
 
 /// `Purpose`: what a card choice is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -31,11 +31,11 @@ use crate::duel::quick::{QuickMap, QuickSet};
 use crate::duel::rules;
 use crate::duel::search::deciders;
 use crate::duel::state::ZoneKind;
+use crate::duel::word::Word;
 
 use super::super::board_read::{self, BoardCards, BoardTraits};
 use super::super::map_line::MapLine;
 use super::super::map_moves;
-use crate::duel::word::Word;
 
 /// `StressSearch.YOU`.
 pub const YOU: i32 = 0;
