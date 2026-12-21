@@ -112,7 +112,11 @@ jobs:
         working-directory: rust
         shell: bash
         run: |
-          sudo apt-get install -y --no-install-recommends qrencode imagemagick > /dev/null
+          # FreeType and fontconfig: the example is built for the runner, where Skia's archive links the system's
+          # (docs/rust/R3.md). Built on its own first, so an error of the build's is seen and not kept in a file.
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qrencode imagemagick libfreetype-dev libfontconfig1-dev
+          cargo build --locked -p neue-android --example codes
           mkdir -p ../walk-input/parts
           cargo run --locked -q -p neue-android --example codes -- --part 200 > ../walk-input/codes.txt 2> ../walk-input/codes-said.txt
           cat ../walk-input/codes-said.txt
