@@ -9,8 +9,9 @@
 //! names the linker finds, and the activity's reference taken as an object.
 #![allow(unsafe_code)]
 
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::num::NonZeroU32;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -30,7 +31,19 @@ use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplay
 // android-activity declares it `extern "Rust"` and calls it by this name, handing the app over.
 #[allow(clippy::no_mangle_with_rust_abi, clippy::needless_pass_by_value)]
 fn android_main(app: AndroidApp) {
-    crate::shell::run(&app);
+    // android-activity would catch a panic here, finish the activity and leave the process, whose next activity would
+    // start on what the panic left behind. The hook has kept the crash by now, so the process ends, as Kotlin's does.
+    if catch_unwind(AssertUnwindSafe(|| crate::shell::run(&app))).is_err() {
+        log(crate::log::CRASH, "the app's thread panicked: the process ends");
+        _exit(10);
+    }
+}
+
+unsafe extern "C" {
+    /// The C library's: the process ends at once, running nothing of its own. `exit` runs the destructors registered
+    /// for it while other threads still draw, which can abort and be reported as a second, native crash. 10 is the
+    /// status Android's own handler ends a crashed app with.
+    safe fn _exit(status: c_int) -> !;
 }
 
 /// Whether Back has something of the app's to close (`BackChain.back`): Java hands it to the app only then, and leaves

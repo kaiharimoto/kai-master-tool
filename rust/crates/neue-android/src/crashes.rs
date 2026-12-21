@@ -4,9 +4,9 @@
 //! Java did not catch is journalled here as Java hands it over; and a native crash Android reported (`ApplicationExitInfo`,
 //! API 30 and up), which Java leaves in `native-exit.txt`, is adopted into the journal at the next launch.
 //!
-//! A panic in `android_main` is caught by `android-activity`, which finishes the activity and leaves the process; one on
-//! another thread ends that thread. Neither kills the process as Java's handler does: what crashed is kept, and the next
-//! launch shows it.
+//! A panic on the app's own thread ends the process once it is kept (`android_main`), as Java's handler does. One on a
+//! thread of the network's ends that thread alone, as Kotlin's `Background` jobs fail without closing the app, and the
+//! next launch shows it.
 //!
 //! **Safe from a crash's handler.** Nothing here waits without a bound: the journal's folder and what the app is are
 //! read with `try_lock` or from a cell set once, the scene through its bounded thread, and a panic on that thread is the

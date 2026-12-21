@@ -45,6 +45,18 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
       # The lines rust/crates/neue-lanes/tests/ai_pins.rs holds Ai's sessions to: how AiFiles reads and writes them (R6).
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt'
+      # The lines rust/crates/neue-lanes/tests/crash_pins.rs holds the crash reporter, scanning and Import to (R5.2).
+      - 'app/androidApp/build.gradle.kts'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MasterToolApplication.kt'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/ScanActivity.kt'
+      - 'app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt'
+      - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriterTest.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -79,6 +91,18 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
       # The lines rust/crates/neue-lanes/tests/ai_pins.rs holds Ai's sessions to: how AiFiles reads and writes them (R6).
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt'
+      # The lines rust/crates/neue-lanes/tests/crash_pins.rs holds the crash reporter, scanning and Import to (R5.2).
+      - 'app/androidApp/build.gradle.kts'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MasterToolApplication.kt'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/ScanActivity.kt'
+      - 'app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/platform/Platform.android.kt'
+      - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriterTest.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'

@@ -485,8 +485,17 @@ crashed() {
   local how=$1 shows=$2 kept=$3
   fresh "crash-$how-before"
   adb shell am start -W -n "$activity" --es neue.crash "$how" > /dev/null 2>&1
+  local was now
+  was=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
   cexpect 0 NeueCrash "$kept" 30 "a $how crash kept"
   sleep 3
+  # The process that crashed is gone: none runs, or another does. (`was` is empty where it ended before it was asked.)
+  now=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
+  if [ -z "$now" ] || [ "$now" != "$was" ]; then
+    pass "the $how crash ended the process (was ${was:-gone already}, now ${now:-none})"
+  else
+    fail "the process outlived the $how crash (still $now)"
+  fi
   adb shell am start -W -n "$activity" > /dev/null 2>&1
   cexpect 0 NeueCrash "the crash screen shows: .*$shows" 20 "the next launch shows the $how crash, theme-free"
   shot "18-crash-$how"

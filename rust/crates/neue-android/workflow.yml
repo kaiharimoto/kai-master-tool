@@ -89,9 +89,9 @@ jobs:
           grep -E "^package|native-code|launchable|uses-permission" badging.txt
           grep -q "package: name='rs.neue.preview' versionCode='60001'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          # No permission of its own asking: no network, no storage, no camera; and nothing named for the Kotlin app. A `!`
-          # in front of a command never stops a step, so each refusal is said outright.
-          # The network (the pool, its pictures) and the camera (a deck's QR code), and nothing else of Android's.
+          # Two of Android's permissions and no other: the network (the pool, its pictures) and the camera (a deck's QR
+          # code); and nothing named for the Kotlin app. A `!` in front of a command never stops a step, so each refusal
+          # is said outright.
           perms=$(grep -E "^uses-permission: name='android\.permission\." badging.txt | sed "s/.*name='\([^']*\)'.*/\1/" | sort -u | tr '\n' ' ')
           echo "permissions: $perms"
           test "$perms" = "android.permission.CAMERA android.permission.INTERNET "

@@ -1,11 +1,13 @@
 name: Rust preview on an Android tablet and phone
 
-# R5.1 (docs/rust/R5.md): the Rust preview's builder on Android, from rust/crates/neue-android. The first job lints the
-# Android code as Android builds it (the workspace's own gates build only the desktops, so `cfg(target_os = "android")`
-# code is never compiled there) and builds the debug APK for an emulator and a device; the second walks it on a tablet
-# and a phone emulator (rust/crates/neue-android/walk.sh), seeding the made-up studio scene so nothing is fetched and no
-# real card is used, and keeps a picture of every step, the device's log and a summary. Nothing here is released: the
-# APK has an application id, a version code and a debug key of its own.
+# R5.1 and R5.2 (docs/rust/R5.md): the Rust preview's builder on Android, from rust/crates/neue-android. The first job
+# lints the Android code as Android builds it (the workspace's own gates build only the desktops, so
+# `cfg(target_os = "android")` code is never compiled there), builds the debug APK for an emulator and a device, and
+# draws a picture of the made-up deck's split QR code with qrencode and ImageMagick, encoders that are not ZXing; the
+# second walks it on a tablet and a phone emulator (rust/crates/neue-android/walk.sh), seeding the made-up studio scene
+# so no real card is used, and keeps a picture of every step, the device's log and a summary. Its one request to the
+# network asks YGOPRODeck's database for its version and nothing more. Nothing here is released: the APK has an
+# application id, a version code and a debug key of its own.
 #
 # This file is rust/crates/neue-android/workflow.yml, copied to .github/workflows/rust-android.yml.
 
@@ -87,9 +89,12 @@ jobs:
           grep -E "^package|native-code|launchable|uses-permission" badging.txt
           grep -q "package: name='rs.neue.preview' versionCode='60001'" badging.txt
           grep -q "native-code: 'arm64-v8a' 'x86_64'" badging.txt
-          # No permission of its own asking: no network, no storage, no camera; and nothing named for the Kotlin app. A `!`
-          # in front of a command never stops a step, so each refusal is said outright.
-          if grep -E "uses-permission: name='android\.permission\." badging.txt; then exit 1; fi
+          # Two of Android's permissions and no other: the network (the pool, its pictures) and the camera (a deck's QR
+          # code); and nothing named for the Kotlin app. A `!` in front of a command never stops a step, so each refusal
+          # is said outright.
+          perms=$(grep -E "^uses-permission: name='android\.permission\." badging.txt | sed "s/.*name='\([^']*\)'.*/\1/" | sort -u | tr '\n' ' ')
+          echo "permissions: $perms"
+          test "$perms" = "android.permission.CAMERA android.permission.INTERNET "
           if grep -i 'kaiharimoto' badging.txt; then exit 1; fi
           "$tools/apksigner" verify --print-certs neue-android-debug.apk | tee certs.txt
           grep -q 'CN=Android Debug' certs.txt
@@ -100,10 +105,33 @@ jobs:
             unzip -lv neue-android-debug.apk | awk '/\.so$/ { print "- " $8 ": " $1 " bytes, " $3 " packed" }'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The made-up deck's code split into parts as Neue's Export writes a larger deck's, each part drawn by qrencode and
+      # the parts laid side by side in one picture by ImageMagick: the walk's picture to scan, made by encoders that are
+      # not the ZXing that reads it. The counts the deck must open with go beside it.
+      - name: Draw the made-up deck's codes in one picture
+        working-directory: rust
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends qrencode imagemagick > /dev/null
+          mkdir -p ../walk-input/parts
+          cargo run --locked -q -p neue-android --example codes -- --part 200 > ../walk-input/codes.txt 2> ../walk-input/codes-said.txt
+          cat ../walk-input/codes-said.txt
+          i=0
+          while IFS= read -r code; do
+            i=$((i + 1))
+            qrencode -l M -s 6 -m 4 -o "../walk-input/parts/$i.png" -- "$code"
+          done < ../walk-input/codes.txt
+          test "$i" -ge 2
+          convert $(seq -f '../walk-input/parts/%g.png' 1 "$i") +append ../walk-input/codes.png
+          sed -n 's/.*main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' ../walk-input/codes-said.txt > ../walk-input/counts.txt
+          test -n "$(cat ../walk-input/counts.txt)"
+          cp crates/neue-android/apk/build/outputs/apk/debug/neue-android-debug.apk ../walk-input/
+          echo "- the walk's picture: $i codes, $(identify -format '%wx%h' ../walk-input/codes.png), the deck $(cat ../walk-input/counts.txt)" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/upload-artifact@v4
         with:
           name: rust-android-apk
-          path: rust/crates/neue-android/apk/build/outputs/apk/debug/neue-android-debug.apk
+          path: walk-input/
           if-no-files-found: error
 
   walk:
@@ -149,8 +177,9 @@ jobs:
           arch: x86_64
           profile: ${{ matrix.profile }}
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash rust/crates/neue-android/walk.sh rust-apk/neue-android-debug.apk walk
+          # An emulated back camera, so the scanner has frames to analyse.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: bash rust/crates/neue-android/walk.sh rust-apk/neue-android-debug.apk walk rust-apk/codes.png $(cat rust-apk/counts.txt)
 
       - name: Keep the pictures and the logs
         if: always()
