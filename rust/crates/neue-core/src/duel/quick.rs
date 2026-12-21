@@ -5,11 +5,14 @@
 //! No order is ever read from a map keyed this way: where Kotlin's hash order reaches an answer the port copies it by
 //! name (`kotlin::java_hash_map`, `hash_map_order`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 /// A map only looked up and counted, never walked.
 pub(crate) type QuickMap<K, V> = HashMap<K, V, BuildHasherDefault<Quick>>;
+
+/// A set only asked and counted, never walked.
+pub(crate) type QuickSet<K> = HashSet<K, BuildHasherDefault<Quick>>;
 
 /// An odd number with its bits well spread: 2^64 over the golden ratio.
 const SPREAD: u64 = 0x9e37_79b9_7f4a_7c15;

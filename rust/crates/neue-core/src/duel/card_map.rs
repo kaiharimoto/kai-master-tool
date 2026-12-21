@@ -9,27 +9,55 @@
 //! `IntTable`, the index a plain map's table builds, answers as a full walk of the table does, so it is that walk
 //! here (`DuelState::walked`), not a type of its own.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::json::Element;
 use crate::kotlinx::{self, Config, Failure, Typed};
 
+use super::quick::QuickMap;
 use super::state::CardInst;
 
 /// Each uid's position among the cards: never changed once built, so the maps made from one share it.
+///
+/// Asked several times a card for every move made, so a dealt card's uid (below [`Slots::LOW`]: seat 0's from 1, seat
+/// 1's from 1001) is an index into a list. Any other, a token's or a file's, is looked up in a map.
 #[derive(Debug)]
 struct Slots {
-    at: HashMap<i32, usize>,
+    /// Each low uid's position, [`Slots::NONE`] where the table holds no such card.
+    low: Vec<u32>,
+    rest: QuickMap<i32, usize>,
 }
 
 impl Slots {
+    const LOW: usize = 2048;
+    const NONE: u32 = u32::MAX;
+
+    fn low(uid: i32) -> Option<usize> {
+        usize::try_from(uid).ok().filter(|u| *u < Self::LOW)
+    }
+
     fn of(uids: &[i32]) -> Rc<Self> {
-        let mut at = HashMap::with_capacity(uids.len());
+        let top = uids.iter().filter_map(|u| Self::low(*u)).max().map_or(0, |u| u + 1);
+        let mut low = vec![Self::NONE; top];
+        let mut rest = QuickMap::default();
         for (p, &u) in uids.iter().enumerate() {
-            at.insert(u, p);
+            match Self::low(u) {
+                Some(i) => low[i] = u32::try_from(p).expect("a table's cards"),
+                None => {
+                    rest.insert(u, p);
+                }
+            }
         }
-        Rc::new(Self { at })
+        Rc::new(Self { low, rest })
+    }
+
+    fn at(&self, uid: i32) -> Option<usize> {
+        match usize::try_from(uid).ok().and_then(|u| self.low.get(u)) {
+            Some(&Self::NONE) => None,
+            Some(&p) => usize::try_from(p).ok(),
+            None if self.rest.is_empty() => None,
+            None => self.rest.get(&uid).copied(),
+        }
     }
 }
 
@@ -83,12 +111,12 @@ impl Cards {
 
     /// Whether the table holds the card `uid`.
     pub fn contains(&self, uid: i32) -> bool {
-        self.slots.at.contains_key(&uid)
+        self.slots.at(uid).is_some()
     }
 
     /// Where `uid` stands among the cards.
     pub(crate) fn position(&self, uid: i32) -> Option<usize> {
-        self.slots.at.get(&uid).copied()
+        self.slots.at(uid)
     }
 
     /// The card at a position.

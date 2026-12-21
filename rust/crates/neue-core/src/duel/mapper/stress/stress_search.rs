@@ -18,7 +18,6 @@
 // d a depth.
 #![allow(clippy::many_single_char_names)]
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::board::board_card::{CardPosition, DuelPhase};
@@ -28,6 +27,7 @@ use crate::duel::effects::fx_rules;
 use crate::duel::effects::fx_state::FxTable;
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::effects::goldfish::table_key::{Options, TableKey};
+use crate::duel::quick::{QuickMap, QuickSet};
 use crate::duel::rules;
 use crate::duel::search::deciders;
 use crate::duel::state::ZoneKind;
@@ -197,11 +197,11 @@ pub struct StressSearch<'k> {
     spent: i32,
     limit: i32,
     options: Options,
-    memo: HashMap<i32, HashMap<Key, bool>>,
-    on_path: HashSet<Key>,
+    memo: QuickMap<i32, QuickMap<Key, bool>>,
+    on_path: QuickSet<Key>,
     sets_cut: bool,
     fodder: Vec<i32>,
-    hopes: HashMap<Key, Option<i32>>,
+    hopes: QuickMap<Key, Option<i32>>,
 }
 
 impl<'k> StressSearch<'k> {
@@ -215,11 +215,11 @@ impl<'k> StressSearch<'k> {
             spent: 0,
             limit,
             options: Options::new(false),
-            memo: HashMap::new(),
-            on_path: HashSet::new(),
+            memo: QuickMap::default(),
+            on_path: QuickSet::default(),
             sets_cut: false,
             fodder: Vec::new(),
-            hopes: HashMap::new(),
+            hopes: QuickMap::default(),
         }
     }
 
@@ -283,7 +283,7 @@ impl<'k> StressSearch<'k> {
             unopposed: ceiling,
             if_they_pass,
             moves: self.spent,
-            positions: self.memo.values().map(HashMap::len).sum(),
+            positions: self.memo.values().map(QuickMap::len).sum(),
         }
     }
 

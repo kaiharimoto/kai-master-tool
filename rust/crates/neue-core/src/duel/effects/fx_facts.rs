@@ -10,6 +10,7 @@ use std::rc::Rc;
 use crate::kotlin;
 use crate::model::card::{Attribute, Card, CardId};
 
+use super::super::quick::QuickMap;
 use super::super::state::CardInst;
 use super::super::verbs::{CardKind, DuelCardInfo};
 use super::card_script::{CardAttribute, CardFrame, CardType, ProcKind};
@@ -219,7 +220,7 @@ type Lookup = Box<dyn Fn(i32) -> Option<FxCard>>;
 pub struct FxFacts {
     lookup: Lookup,
     canon: Box<dyn Fn(i32) -> i32>,
-    memo: RefCell<HashMap<i32, Option<Rc<FxCard>>>>,
+    memo: RefCell<QuickMap<i32, Option<Rc<FxCard>>>>,
 }
 
 impl std::fmt::Debug for FxFacts {
@@ -232,7 +233,7 @@ impl FxFacts {
     /// Facts from `lookup`, `canon` resolving a printing to its card.
     #[must_use]
     pub fn new(lookup: Lookup, canon: Box<dyn Fn(i32) -> i32>) -> Self {
-        Self { lookup, canon, memo: RefCell::new(HashMap::new()) }
+        Self { lookup, canon, memo: RefCell::new(QuickMap::default()) }
     }
 
     /// `NONE`: no card known.

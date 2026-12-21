@@ -9,9 +9,9 @@
 //! Parity lane: `fx-book`.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
+use super::super::quick::QuickMap;
 use super::card_script::{CardScript, Effect, Event, FxTag, FxVocab, Kind};
 use super::fx_codec::FxCodec;
 use super::fx_walk;
@@ -22,16 +22,16 @@ type Canon = Rc<dyn Fn(i32) -> i32>;
 pub struct ScriptBook {
     /// Each card's script, in the order first given, by its canonical passcode.
     scripts: Vec<(i32, CardScript)>,
-    at: HashMap<i32, usize>,
+    at: QuickMap<i32, usize>,
     canon_from: Canon,
     /// `verifiedOnly`.
     pub verified_only: bool,
     /// `trustedOnly`.
     pub trusted_only: bool,
-    canons: RefCell<HashMap<i32, i32>>,
-    hashes: RefCell<HashMap<i32, String>>,
-    unread_effects: HashMap<i32, Vec<String>>,
-    unread_procs: HashMap<i32, Vec<usize>>,
+    canons: RefCell<QuickMap<i32, i32>>,
+    hashes: RefCell<QuickMap<i32, String>>,
+    unread_effects: QuickMap<i32, Vec<String>>,
+    unread_procs: QuickMap<i32, Vec<usize>>,
     triggers: Vec<i32>,
     awaited: Vec<Event>,
 }
@@ -45,8 +45,8 @@ impl std::fmt::Debug for ScriptBook {
 impl ScriptBook {
     fn new(scripts: Vec<(i32, CardScript)>, canon_from: Canon, verified_only: bool, trusted_only: bool) -> Self {
         let at = scripts.iter().enumerate().map(|(i, (c, _))| (*c, i)).collect();
-        let mut unread_effects = HashMap::new();
-        let mut unread_procs = HashMap::new();
+        let mut unread_effects = QuickMap::default();
+        let mut unread_procs = QuickMap::default();
         let mut triggers = Vec::new();
         let mut awaited: Vec<Event> = Vec::new();
         for (card, s) in &scripts {
@@ -81,8 +81,8 @@ impl ScriptBook {
             canon_from,
             verified_only,
             trusted_only,
-            canons: RefCell::new(HashMap::new()),
-            hashes: RefCell::new(HashMap::new()),
+            canons: RefCell::new(QuickMap::default()),
+            hashes: RefCell::new(QuickMap::default()),
             unread_effects,
             unread_procs,
             triggers,

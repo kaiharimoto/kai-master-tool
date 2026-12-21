@@ -12,7 +12,7 @@
 //!
 //! Parity lanes: `duel-rules`, `duel-codec`, `duel-view`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use crate::board::board_card::{CardPosition, DuelPhase};
@@ -352,11 +352,11 @@ pub(crate) struct Index {
     /// `asked`: how many times [`DuelState::place_of`] was asked of this table.
     asked: Cell<u8>,
     /// `byPosition`: a rules-made table's places by card position.
-    by_position: RefCell<Option<Rc<Vec<Option<Place>>>>>,
+    by_position: OnceCell<Vec<Option<Place>>>,
     /// `from`: the nearest table this one was made from whose places were built.
     from: RefCell<Option<Rc<DuelState>>>,
     /// `index`: any other table's places, built by a walk.
-    walked: RefCell<Option<Rc<Vec<Option<Place>>>>>,
+    walked: OnceCell<Vec<Option<Place>>>,
 }
 
 /// `DuelState`: the table.
@@ -598,8 +598,8 @@ impl DuelState {
     /// This table, made by the rules from `parent`: its place index, when built, starts from the nearest one built
     /// before.
     pub(crate) fn made_from(self: &Rc<Self>, parent: &Rc<Self>) {
-        if !Rc::ptr_eq(parent, self) && self.index.by_position.borrow().is_none() && self.cards.kept() {
-            let from = if parent.index.by_position.borrow().is_some() {
+        if !Rc::ptr_eq(parent, self) && self.index.by_position.get().is_none() && self.cards.kept() {
+            let from = if parent.index.by_position.get().is_some() {
                 Some(parent.clone())
             } else {
                 parent.index.from.borrow().clone()
@@ -620,34 +620,25 @@ impl DuelState {
         if self.cards.kept() { self.positioned()[p] } else { self.walked_index()[p] }
     }
 
-    fn walked_index(&self) -> Rc<Vec<Option<Place>>> {
-        if let Some(built) = self.index.walked.borrow().as_ref() {
-            return built.clone();
-        }
-        let built = Rc::new(self.walked());
-        *self.index.walked.borrow_mut() = Some(built.clone());
-        built
+    fn walked_index(&self) -> &[Option<Place>] {
+        self.index.walked.get_or_init(|| self.walked())
     }
 
-    fn positioned(&self) -> Rc<Vec<Option<Place>>> {
-        if let Some(built) = self.index.by_position.borrow().as_ref() {
-            return built.clone();
-        }
-        let built = Rc::new(self.positions());
-        *self.index.by_position.borrow_mut() = Some(built.clone());
-        *self.index.from.borrow_mut() = None;
-        built
+    fn positioned(&self) -> &[Option<Place>] {
+        self.index.by_position.get_or_init(|| {
+            let built = self.positions();
+            *self.index.from.borrow_mut() = None;
+            built
+        })
     }
 
     fn positions(&self) -> Vec<Option<Place>> {
         let before = self.index.from.borrow().clone();
-        if let Some(before) = before {
-            let base = before.index.by_position.borrow().clone();
-            if let Some(base) = base
-                && before.cards.same_positions(&self.cards)
-            {
-                return self.carried(&before, &base);
-            }
+        if let Some(before) = before
+            && let Some(base) = before.index.by_position.get()
+            && before.cards.same_positions(&self.cards)
+        {
+            return self.carried(&before, base);
         }
         self.walked()
     }

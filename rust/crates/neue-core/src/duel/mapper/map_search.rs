@@ -26,6 +26,7 @@ use crate::duel::effects::fx_state::FxTable;
 use crate::duel::effects::goldfish::goldfish_search::{self, LineStep};
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::effects::goldfish::table_key::{Key, Options, TableKey};
+use crate::duel::quick::{QuickMap, QuickSet};
 use crate::kotlin;
 
 use super::board_query::pareto;
@@ -215,14 +216,14 @@ pub struct MapSearch<'k> {
     set: Settings,
     spent: i32,
     options: Options,
-    seen: HashMap<Key, i32>,
-    reach_of: HashMap<Key, Vec<usize>>,
+    seen: QuickMap<Key, i32>,
+    reach_of: QuickMap<Key, Vec<usize>>,
     path: Vec<LineStep>,
     ends: Vec<End>,
     end_index: HashMap<String, usize>,
     nodes: Vec<Option<Node>>,
-    slot_of: HashMap<Key, usize>,
-    cut_keys: HashSet<Key>,
+    slot_of: QuickMap<Key, usize>,
+    cut_keys: QuickSet<Key>,
     ever_cut: bool,
     sets_cut: bool,
     refused: i32,
@@ -241,14 +242,14 @@ impl<'k> MapSearch<'k> {
             options: Options::new(set.zones_matter),
             set,
             spent: 0,
-            seen: HashMap::new(),
-            reach_of: HashMap::new(),
+            seen: QuickMap::default(),
+            reach_of: QuickMap::default(),
             path: Vec::new(),
             ends: Vec::new(),
             end_index: HashMap::new(),
             nodes: Vec::new(),
-            slot_of: HashMap::new(),
-            cut_keys: HashSet::new(),
+            slot_of: QuickMap::default(),
+            cut_keys: QuickSet::default(),
             ever_cut: false,
             sets_cut: false,
             refused: 0,
@@ -441,7 +442,7 @@ impl<'k> MapSearch<'k> {
     /// `leaves(t, seat, m)`: every way `m` can be made on `t`, one per table it leads to, in the tape's order.
     fn leaves(&mut self, t: &FxTable, seat: i32, m: &FxMove) -> Result<Vec<(FxTable, LineStep)>, Stop> {
         let mut out: Vec<(FxTable, LineStep)> = Vec::new();
-        let mut keys: HashSet<Key> = HashSet::new();
+        let mut keys: QuickSet<Key> = QuickSet::default();
         let mut stack: Vec<Vec<Vec<i32>>> = vec![Vec::new()];
         while let Some(prefix) = stack.pop() {
             if self.spent >= self.set.budget || (self.set.cancelled)() {

@@ -10,7 +10,6 @@
 //!
 //! Parity lane: `search-turn`.
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::board::board_card::DuelPhase;
@@ -25,6 +24,7 @@ use crate::duel::log::DuelEntry;
 use crate::duel::mapper::map_moves;
 use crate::duel::mapper::map_search::{self, MovePrior};
 use crate::duel::mapper::puzzle::board_goal::{self, BoardGoal};
+use crate::duel::quick::{QuickMap, QuickSet};
 use crate::duel::rules::{self, Outcome};
 use crate::duel::state::DuelState;
 
@@ -212,8 +212,8 @@ pub struct TurnSearch<'k> {
     cut: bool,
     limit: i32,
     options: Options,
-    memo: HashMap<(Key, bool), Best>,
-    on_path: HashSet<(Key, bool)>,
+    memo: QuickMap<(Key, bool), Best>,
+    on_path: QuickSet<(Key, bool)>,
     seat: i32,
     fodder: Vec<i32>,
     active: Rc<dyn MovePrior>,
@@ -232,8 +232,8 @@ impl<'k> TurnSearch<'k> {
             cut: false,
             limit,
             options: Options::new(false),
-            memo: HashMap::new(),
-            on_path: HashSet::new(),
+            memo: QuickMap::default(),
+            on_path: QuickSet::default(),
             seat: 0,
             fodder: Vec::new(),
             active: map_search::none(),
