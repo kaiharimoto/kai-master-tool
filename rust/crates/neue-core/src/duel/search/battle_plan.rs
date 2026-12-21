@@ -8,16 +8,15 @@
 //!
 //! Parity lanes: `search-battle`, `search-turn`.
 
-use std::collections::HashMap;
-use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use crate::board::board_card::{CardPosition, DuelPhase};
 use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::battle::DuelBattle;
+use crate::duel::quick::{Quick, QuickMap};
 use crate::duel::rules;
-use crate::duel::state::{Attack, DuelState, ZoneKind};
+use crate::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use crate::duel::verbs::{self, DuelCatalog};
 use crate::kotlinx::Typed;
 
@@ -46,35 +45,54 @@ pub struct Plan<N> {
 /// `MOST_POSITIONS`: positions one plan may visit.
 pub const MOST_POSITIONS: i32 = 50_000;
 
-/// A hash over fields [`DuelState`]'s equality reads: equal tables hash alike.
+/// A hash over what [`DuelState`]'s equality reads, so equal tables hash alike and tables that differ seldom do. The
+/// maps and sets it reads are equal in any order (`AbstractMap.equals`), so their entries are hashed apart and summed.
 pub(crate) fn state_hash(s: &DuelState) -> u64 {
-    let mut h = DefaultHasher::new();
-    s.turn.hash(&mut h);
-    s.active.hash(&mut h);
-    s.phase.serial_name().hash(&mut h);
-    s.cards.uids().len().hash(&mut h);
+    fn apart(f: impl FnOnce(&mut Quick)) -> u64 {
+        let mut h = Quick::default();
+        f(&mut h);
+        h.finish()
+    }
+    let mut h = Quick::default();
+    (s.turn, s.active, s.phase, s.conceded, s.next_uid, s.last_lock).hash(&mut h);
+    let cards = s.cards.values().map(|c| {
+        apart(|h| {
+            (c.uid, c.code, c.controller, c.pos).hash(h);
+            c.under.hash(h);
+            c.counters.0.len().hash(h);
+        })
+    });
+    cards.fold(0_u64, u64::wrapping_add).hash(&mut h);
     for seat in s.seats.iter() {
-        seat.lp.hash(&mut h);
-        seat.hand.hash(&mut h);
-        seat.deck.len().hash(&mut h);
-        seat.gy.hash(&mut h);
+        (seat.lp, seat.field).hash(&mut h);
+        for pile in PileKind::ENTRIES {
+            seat.pile(*pile).hash(&mut h);
+        }
         seat.monsters.hash(&mut h);
         seat.spells.hash(&mut h);
     }
     s.emz.hash(&mut h);
-    s.chain.len().hash(&mut h);
-    s.attacks.len().hash(&mut h);
+    let seen =
+        s.seen.0.iter().map(|(u, seats)| apart(|h| (u, seats.0.iter().fold(0_i32, |a, x| a.wrapping_add(*x))).hash(h)));
+    seen.fold(0_u64, u64::wrapping_add).hash(&mut h);
+    let epoch = s.epoch.0.iter().map(|e| apart(|h| e.hash(h)));
+    epoch.fold(0_u64, u64::wrapping_add).hash(&mut h);
+    (s.chain.len(), s.arrows.len(), s.locks.len()).hash(&mut h);
+    s.resolved.hash(&mut h);
+    for a in s.attacks.iter() {
+        (a.seat, a.attacker, a.target).hash(&mut h);
+    }
     h.finish()
 }
 
 /// A map keyed by a table as Kotlin's `HashMap` keys it, by equality, with what else the key holds.
 pub(crate) struct StateMap<K, V> {
-    buckets: HashMap<u64, Vec<(Rc<DuelState>, K, V)>>,
+    buckets: QuickMap<u64, Vec<(Rc<DuelState>, K, V)>>,
 }
 
 impl<K: PartialEq, V: Clone> StateMap<K, V> {
     pub(crate) fn new() -> Self {
-        Self { buckets: HashMap::new() }
+        Self { buckets: QuickMap::default() }
     }
 
     pub(crate) fn get(&self, s: &DuelState, k: &K) -> Option<V> {

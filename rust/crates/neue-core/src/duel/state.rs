@@ -395,7 +395,31 @@ pub struct DuelState {
 impl Clone for DuelState {
     /// Kotlin's `copy()`: every property's value kept, shared; the place index not.
     fn clone(&self) -> Self {
-        Self::from_doc(self.doc())
+        Self {
+            cards: self.cards.clone(),
+            seats: self.seats.clone(),
+            emz: self.emz.clone(),
+            turn: self.turn,
+            active: self.active,
+            phase: self.phase,
+            chain: self.chain.clone(),
+            arrows: self.arrows.clone(),
+            seen: self.seen.clone(),
+            epoch: self.epoch.clone(),
+            window: self.window.clone(),
+            thinking: self.thinking.clone(),
+            conceded: self.conceded,
+            solo: self.solo,
+            next_uid: self.next_uid,
+            last_lock: self.last_lock,
+            proposal: self.proposal.clone(),
+            locks: self.locks.clone(),
+            resolved: self.resolved.clone(),
+            attacks: self.attacks.clone(),
+            opening: self.opening.clone(),
+            chance: self.chance.clone(),
+            index: Index::default(),
+        }
     }
 }
 
@@ -437,8 +461,55 @@ impl Typed for DuelState {
         self.doc().write(config)
     }
 
+    /// Every property but the place index, the numbers first, which tell most tables apart.
     fn same(&self, other: &Self) -> bool {
-        self.doc().same(&other.doc())
+        let Self {
+            cards,
+            seats,
+            emz,
+            turn,
+            active,
+            phase,
+            chain,
+            arrows,
+            seen,
+            epoch,
+            window,
+            thinking,
+            conceded,
+            solo,
+            next_uid,
+            last_lock,
+            proposal,
+            locks,
+            resolved,
+            attacks,
+            opening,
+            chance,
+            index: _,
+        } = self;
+        turn.same(&other.turn)
+            && active.same(&other.active)
+            && phase.same(&other.phase)
+            && conceded.same(&other.conceded)
+            && solo.same(&other.solo)
+            && next_uid.same(&other.next_uid)
+            && last_lock.same(&other.last_lock)
+            && cards.same(&other.cards)
+            && seats.same(&other.seats)
+            && emz.same(&other.emz)
+            && chain.same(&other.chain)
+            && arrows.same(&other.arrows)
+            && seen.same(&other.seen)
+            && epoch.same(&other.epoch)
+            && window.same(&other.window)
+            && thinking.same(&other.thinking)
+            && proposal.same(&other.proposal)
+            && locks.same(&other.locks)
+            && resolved.same(&other.resolved)
+            && attacks.same(&other.attacks)
+            && opening.same(&other.opening)
+            && chance.same(&other.chance)
     }
 }
 

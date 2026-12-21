@@ -23,6 +23,7 @@ pub mod log;
 pub mod mapper;
 pub mod opening;
 pub mod provenance;
+pub(crate) mod quick;
 pub mod reach;
 pub mod rules;
 pub mod search;
