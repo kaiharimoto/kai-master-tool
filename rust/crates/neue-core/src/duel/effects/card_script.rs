@@ -8,6 +8,8 @@
 //!
 //! Parity lanes: `fx-codec`, `fx-book`, `duel-codec` (the tag and its memo, as a duel file holds them).
 
+use std::rc::Rc;
+
 use crate::json::{Element, Object};
 use crate::kotlinx::{self, Config, Failure, Map, Set, Typed};
 use crate::{kotlinx_class, kotlinx_enum};
@@ -2052,7 +2054,7 @@ kotlinx_class! {
         /// `verified`.
         "verified" => pub verified: bool = false,
         /// `memo`: what the engine knew that the action does not say.
-        "memo" => pub memo: Option<FxMemo> = None,
+        "memo" => pub memo: Option<Rc<FxMemo>> = None,
     }
 }
 

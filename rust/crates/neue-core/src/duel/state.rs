@@ -343,17 +343,79 @@ kotlinx_class! {
     }
 }
 
+/// A place in the index, in one word: every table a move makes takes a copy of the index before it.
+///
+/// The low five bits say which kind of zone or pile, or that it is under a card, 0 for no place; the next 27 the zone's
+/// or the pile's index, or the material's; the high half the seat, or the card it is under. [`Place::Void`] is never in
+/// the index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Spot(u64);
+
+impl Spot {
+    const NONE: Self = Self(0);
+    const INDEX: u32 = 5;
+    const WHO: u32 = 32;
+
+    /// A zone or a pile of `who`'s, or under the card `who`, of the kind numbered `kind`, at `index`.
+    fn new(kind: usize, who: i32, index: usize) -> Self {
+        let kind = u64::try_from(kind).expect("a kind");
+        let index = u64::try_from(index).ok().filter(|i| i >> (Self::WHO - Self::INDEX) == 0).expect("a list's index");
+        Self(kind | (index << Self::INDEX) | (u64::from(who.cast_unsigned()) << Self::WHO))
+    }
+
+    fn zone(kind: ZoneKind) -> usize {
+        1 + match kind {
+            ZoneKind::Monster => 0,
+            ZoneKind::Spell => 1,
+            ZoneKind::Field => 2,
+            ZoneKind::Emz => 3,
+        }
+    }
+
+    fn pile(kind: PileKind) -> usize {
+        5 + match kind {
+            PileKind::Hand => 0,
+            PileKind::Deck => 1,
+            PileKind::Extra => 2,
+            PileKind::Gy => 3,
+            PileKind::Banished => 4,
+        }
+    }
+
+    const UNDER: usize = 10;
+
+    fn place(self) -> Option<Place> {
+        let index = i32::try_from((self.0 >> Self::INDEX) & 0x07ff_ffff).expect("27 bits");
+        let who = u32::try_from(self.0 >> Self::WHO).expect("the high half").cast_signed();
+        let zone = |kind| Some(Place::zone(who, kind, index));
+        let pile = |kind| Some(Place::pile(who, kind, Some(index)));
+        match self.0 & 31 {
+            1 => zone(ZoneKind::Monster),
+            2 => zone(ZoneKind::Spell),
+            3 => zone(ZoneKind::Field),
+            4 => zone(ZoneKind::Emz),
+            5 => pile(PileKind::Hand),
+            6 => pile(PileKind::Deck),
+            7 => pile(PileKind::Extra),
+            8 => pile(PileKind::Gy),
+            9 => pile(PileKind::Banished),
+            10 => Some(Place::Under(super::action::Under { host: who, index })),
+            _ => None,
+        }
+    }
+}
+
 /// What never belongs to the table: not in its file, its equality or its copy (Kotlin's `@Transient` fields).
 #[derive(Debug, Default)]
 pub(crate) struct Index {
     /// `asked`: how many times [`DuelState::place_of`] was asked of this table.
     asked: Cell<u8>,
     /// `byPosition`: a rules-made table's places by card position.
-    by_position: OnceCell<Vec<Option<Place>>>,
+    by_position: OnceCell<Vec<Spot>>,
     /// `from`: the nearest table this one was made from whose places were built.
     from: RefCell<Option<Rc<DuelState>>>,
     /// `index`: any other table's places, built by a walk.
-    walked: OnceCell<Vec<Option<Place>>>,
+    walked: OnceCell<Vec<Spot>>,
 }
 
 /// `DuelState`: the table.
@@ -618,14 +680,14 @@ impl DuelState {
             self.index.asked.set(asked + 1);
             return self.scan(self.cards.uids()[p], self.cards.card_at(p));
         }
-        if self.cards.kept() { self.positioned()[p] } else { self.walked_index()[p] }
+        if self.cards.kept() { self.positioned()[p].place() } else { self.walked_index()[p].place() }
     }
 
-    fn walked_index(&self) -> &[Option<Place>] {
+    fn walked_index(&self) -> &[Spot] {
         self.index.walked.get_or_init(|| self.walked())
     }
 
-    fn positioned(&self) -> &[Option<Place>] {
+    fn positioned(&self) -> &[Spot] {
         self.index.by_position.get_or_init(|| {
             let built = self.positions();
             *self.index.from.borrow_mut() = None;
@@ -633,7 +695,7 @@ impl DuelState {
         })
     }
 
-    fn positions(&self) -> Vec<Option<Place>> {
+    fn positions(&self) -> Vec<Spot> {
         let before = self.index.from.borrow().clone();
         if let Some(before) = before
             && let Some(base) = before.index.by_position.get()
@@ -645,12 +707,12 @@ impl DuelState {
     }
 
     /// `carried`: the places as a walk finds them, from `before`'s, walking only the lists and cards that changed.
-    fn carried(&self, before: &Self, base: &[Option<Place>]) -> Vec<Option<Place>> {
+    fn carried(&self, before: &Self, base: &[Spot]) -> Vec<Spot> {
         let held = &self.cards;
         let mut out = base.to_vec();
-        let drop = |out: &mut Vec<Option<Place>>, uid: i32| {
+        let drop = |out: &mut Vec<Spot>, uid: i32| {
             if let Some(p) = held.position(uid) {
-                out[p] = None;
+                out[p] = Spot::NONE;
             }
         };
         for u in before.emz.iter().flatten() {
@@ -685,19 +747,19 @@ impl DuelState {
                 was.under.iter().for_each(|u| drop(&mut out, *u));
             }
         }
-        let put = |out: &mut Vec<Option<Place>>, uid: i32, place: Place| {
+        let put = |out: &mut Vec<Spot>, uid: i32, at: Spot| {
             if let Some(p) = held.position(uid)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(place);
+                out[p] = at;
             }
         };
         for (i, u) in self.emz.iter().enumerate() {
             if let Some(u) = *u
                 && let Some(p) = held.position(u)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(Place::zone(held.card_at(p).controller, ZoneKind::Emz, index_of(i)));
+                out[p] = Spot::new(Spot::zone(ZoneKind::Emz), held.card_at(p).controller, i);
             }
         }
         for (s, now) in self.seats.iter().enumerate() {
@@ -709,27 +771,27 @@ impl DuelState {
             if !Rc::ptr_eq(&now.monsters, &was.monsters) {
                 for (i, u) in now.monsters.iter().enumerate() {
                     if let Some(u) = *u {
-                        put(&mut out, u, Place::zone(seat, ZoneKind::Monster, index_of(i)));
+                        put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Monster), seat, i));
                     }
                 }
             }
             if !Rc::ptr_eq(&now.spells, &was.spells) {
                 for (i, u) in now.spells.iter().enumerate() {
                     if let Some(u) = *u {
-                        put(&mut out, u, Place::zone(seat, ZoneKind::Spell, index_of(i)));
+                        put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Spell), seat, i));
                     }
                 }
             }
             if now.field != was.field
                 && let Some(u) = now.field
             {
-                put(&mut out, u, Place::zone(seat, ZoneKind::Field, 0));
+                put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Field), seat, 0));
             }
             for kind in PileKind::ENTRIES {
                 let pile = now.pile(*kind);
                 if !Rc::ptr_eq(pile, was.pile(*kind)) {
                     for (i, u) in pile.iter().enumerate() {
-                        put(&mut out, *u, Place::pile(seat, *kind, Some(index_of(i))));
+                        put(&mut out, *u, Spot::new(Spot::pile(*kind), seat, i));
                     }
                 }
             }
@@ -740,55 +802,55 @@ impl DuelState {
                 continue;
             }
             for (i, u) in host.under.iter().enumerate() {
-                put(&mut out, *u, under(host.uid, i));
+                put(&mut out, *u, Spot::new(Spot::UNDER, host.uid, i));
             }
         }
         out
     }
 
     /// `walked`: every card's place by its position, the first place a uid stands in [`DuelState::scan`]'s order.
-    fn walked(&self) -> Vec<Option<Place>> {
+    fn walked(&self) -> Vec<Spot> {
         let held = &self.cards;
-        let mut out: Vec<Option<Place>> = vec![None; held.len()];
-        let put = |out: &mut Vec<Option<Place>>, uid: i32, place: Place| {
+        let mut out = vec![Spot::NONE; held.len()];
+        let put = |out: &mut Vec<Spot>, uid: i32, at: Spot| {
             if let Some(p) = held.position(uid)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(place);
+                out[p] = at;
             }
         };
         for (i, u) in self.emz.iter().enumerate() {
             if let Some(u) = *u
                 && let Some(p) = held.position(u)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(Place::zone(held.card_at(p).controller, ZoneKind::Emz, index_of(i)));
+                out[p] = Spot::new(Spot::zone(ZoneKind::Emz), held.card_at(p).controller, i);
             }
         }
         for (s, seat) in self.seats.iter().enumerate() {
             let s = index_of(s);
             for (i, u) in seat.monsters.iter().enumerate() {
                 if let Some(u) = *u {
-                    put(&mut out, u, Place::zone(s, ZoneKind::Monster, index_of(i)));
+                    put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Monster), s, i));
                 }
             }
             for (i, u) in seat.spells.iter().enumerate() {
                 if let Some(u) = *u {
-                    put(&mut out, u, Place::zone(s, ZoneKind::Spell, index_of(i)));
+                    put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Spell), s, i));
                 }
             }
             if let Some(u) = seat.field {
-                put(&mut out, u, Place::zone(s, ZoneKind::Field, 0));
+                put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Field), s, 0));
             }
             for kind in PileKind::ENTRIES {
                 for (i, u) in seat.pile(*kind).iter().enumerate() {
-                    put(&mut out, *u, Place::pile(s, *kind, Some(index_of(i))));
+                    put(&mut out, *u, Spot::new(Spot::pile(*kind), s, i));
                 }
             }
         }
         for host in held.values() {
             for (i, u) in host.under.iter().enumerate() {
-                put(&mut out, *u, under(host.uid, i));
+                put(&mut out, *u, Spot::new(Spot::UNDER, host.uid, i));
             }
         }
         out

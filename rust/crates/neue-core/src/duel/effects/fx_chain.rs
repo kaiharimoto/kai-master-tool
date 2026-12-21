@@ -5,6 +5,8 @@
 //!
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
+use std::rc::Rc;
+
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::state::{PileKind, ZoneKind};
@@ -361,7 +363,10 @@ pub fn play(t0: &FxTable, seat: i32, m: &FxMove, chooser: &mut dyn Chooser) -> F
 }
 
 fn rule(sc: &FxScribe, uid: i32) -> FxTag {
-    FxTag { memo: Some(FxMemo::batch(sc.t.fx.batch.wrapping_add(1))), ..FxTag::of(uid, FxTag::RULE, FxTag::RULE) }
+    FxTag {
+        memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch.wrapping_add(1)))),
+        ..FxTag::of(uid, FxTag::RULE, FxTag::RULE)
+    }
 }
 
 /// `activate(sc, seat, uid, effect)`: the card's move, costs, targets and link.
@@ -383,7 +388,7 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
     };
     let tag = |sc: &FxScribe, part: &str| FxTag {
         part: part.to_string(),
-        memo: Some(FxMemo::batch(sc.t.fx.batch.wrapping_add(1))),
+        memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch.wrapping_add(1)))),
         ..act.tag()
     };
     // The card's own move: a Spell or Trap from the hand to its zone, a set one turned face-up.
@@ -454,7 +459,7 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
     };
     sc.emit(
         DuelAction::ChainAdd(action::ChainAdd { seat, uid: Some(uid), note: e.label.clone(), targets }),
-        FxTag { memo: Some(memo), ..act.tag() },
+        FxTag { memo: Some(Rc::new(memo)), ..act.tag() },
     )?;
     // "The turn you activate this": its conditions bind from the activation, lifted only if the activation is negated.
     if !e.leaves.is_empty() {
@@ -507,7 +512,7 @@ pub(crate) fn resolve(sc: &mut FxScribe) -> Result<(), FxStop> {
     let now = sc.t.clone();
     for a in verbs::resolve(&now.state, &FactsCatalog(&now.facts), false) {
         let tag = if a == DuelAction::ChainResolve {
-            FxTag { memo: Some(FxMemo::batch(sc.t.fx.batch.wrapping_add(1))), ..act.tag() }
+            FxTag { memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch.wrapping_add(1)))), ..act.tag() }
         } else {
             let uid = match &a {
                 DuelAction::Move(m) => m.uid,
@@ -557,7 +562,7 @@ fn recheck(sc: &mut FxScribe, act: &FxAct, fl: &FxLink, e: &Effect) -> Result<Bo
         .collect();
     let words = if gone.len() == 1 { "a target is".to_string() } else { format!("{} targets are", gone.len()) };
     let text = format!("Chain Link {}: {words} no longer there or no longer fits, and dropped.", fl.link);
-    let tag = FxTag { memo: Some(FxMemo::batch(sc.t.fx.batch)), ..act.tag() };
+    let tag = FxTag { memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch))), ..act.tag() };
     sc.emit(DuelAction::Note(action::Note { text, seat: Some(fl.seat) }), tag)?;
     Ok(keep)
 }
@@ -813,7 +818,7 @@ fn skip(sc: &mut FxScribe, p: &Pending, why: &str) -> Result<(), FxStop> {
     let tag = FxTag {
         script: t.book.hash(p.card),
         verified: t.book.verified_only,
-        memo: Some(FxMemo::batch(t.fx.batch)),
+        memo: Some(Rc::new(FxMemo::batch(t.fx.batch))),
         ..FxTag::of(p.uid, &p.effect, FxTag::SKIP)
     };
     sc.emit(DuelAction::Note(action::Note { text: format!("{what}: {why}."), seat: Some(p.seat) }), tag)
@@ -831,7 +836,8 @@ pub(crate) fn after(t: &FxTable, seat: i32, p: Done, chooser: &mut dyn Chooser) 
             if g.memo.as_ref().is_some_and(|m| m.batch.is_some()) {
                 g.clone()
             } else {
-                FxTag { memo: Some(FxMemo { batch: Some(next), ..g.memo.clone().unwrap_or_default() }), ..g.clone() }
+                let memo = FxMemo { batch: Some(next), ..g.memo.as_deref().cloned().unwrap_or_default() };
+                FxTag { memo: Some(Rc::new(memo)), ..g.clone() }
             }
         })
         .collect();

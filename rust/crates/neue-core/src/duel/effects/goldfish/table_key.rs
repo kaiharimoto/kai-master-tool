@@ -15,7 +15,7 @@ use crate::duel::state::{CardInst, PileKind};
 use crate::json::{self, Element};
 use crate::kotlin;
 
-use super::super::card_script::{Filter, Restriction, Span};
+use super::super::card_script::{Filter, ProcKind, Restriction, Span};
 use super::super::fx_engine::{Cards, Decision, Purpose};
 use super::super::fx_state::FxTable;
 
@@ -447,26 +447,22 @@ impl<'a> TableKey<'a> {
     }
 }
 
-/// What the engine's state holds of the card at `position`.
-#[derive(Debug, Clone, Copy)]
+/// What the engine's state holds of one card.
+#[derive(Debug, Clone, Copy, Default)]
 struct Mark {
-    position: usize,
     proper: bool,
-    summoned: Option<i32>,
     sent: bool,
     set: bool,
+    summoned: Option<ProcKind>,
 }
 
-/// Every card's mark, by its position: the engine's few marked cards each found once, not every card looked for in each
-/// of its four lists.
-struct Marks(Vec<Mark>);
-
-impl Marks {
-    fn of(t: &FxTable) -> Self {
+impl Mark {
+    /// Every card's mark, by its position: the engine's few marked cards each found once, not every card looked for in
+    /// each of its four lists.
+    fn all(t: &FxTable) -> Vec<Self> {
         let cards = &t.state.cards;
-        let plain = |position| Mark { position, proper: false, summoned: None, sent: false, set: false };
-        let mut out: Vec<Mark> = (0..cards.len()).map(plain).collect();
-        let mut mark = |uid: i32, how: &dyn Fn(&mut Mark)| {
+        let mut out = vec![Self::default(); cards.len()];
+        let mut mark = |uid: i32, how: &dyn Fn(&mut Self)| {
             if let Some(p) = cards.position(uid) {
                 how(&mut out[p]);
             }
@@ -474,11 +470,8 @@ impl Marks {
         t.fx.proper.iter().for_each(|u| mark(*u, &|m| m.proper = true));
         t.fx.sent.iter().for_each(|u| mark(*u, &|m| m.sent = true));
         t.fx.set_cards.iter().for_each(|u| mark(*u, &|m| m.set = true));
-        for (u, k) in &t.fx.summoned {
-            let kind = ordinal(super::super::card_script::ProcKind::ENTRIES, k);
-            mark(*u, &|m| m.summoned = Some(kind));
-        }
-        Self(out)
+        t.fx.summoned.iter().for_each(|(u, k)| mark(*u, &|m| m.summoned = Some(*k)));
+        out
     }
 }
 
@@ -558,16 +551,16 @@ impl Structural<'_, '_> {
     }
 
     /// A list `build` sorts: each item hashed alone by `each`, the pairs sorted, then the count and the pairs.
-    fn sorted<T>(&mut self, tag: i64, items: &[T], each: impl Fn(&mut Self, &T) -> bool) {
+    fn sorted<T>(&mut self, tag: i64, items: &[T], each: impl Fn(&mut Self, usize, &T) -> bool) {
         self.main.w(tag);
         if items.is_empty() {
             self.main.i(0);
             return;
         }
         let mut pairs: Vec<(i64, i64)> = Vec::with_capacity(items.len());
-        for x in items {
+        for (i, x) in items.iter().enumerate() {
             self.item.reset();
-            if !each(self, x) {
+            if !each(self, i, x) {
                 continue;
             }
             pairs.push((self.item.a, self.item.b));
@@ -593,11 +586,11 @@ impl Structural<'_, '_> {
         for seat in s.seats.iter() {
             self.main.i(seat.lp);
         }
-        let marks = Marks::of(t);
-        self.sorted(CARDS, &marks.0, |me, m| {
-            let c = s.cards.card_at(m.position);
+        let marks = Mark::all(t);
+        self.sorted(CARDS, &marks, |me, p, m| {
+            let c = s.cards.card_at(p);
             let u = c.uid;
-            me.words(Into::Item, c, s.place_at(m.position));
+            me.words(Into::Item, c, s.place_at(p));
             let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
             counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
             me.item.i(i32::try_from(counters.len()).expect("a few counters"));
@@ -605,10 +598,10 @@ impl Structural<'_, '_> {
                 me.item.s(k);
                 me.item.i(*v);
             }
-            let level = if matches!(s.place_at(m.position), Some(Place::Zone(_))) { t.level(u) } else { None };
+            let level = if matches!(s.place_at(p), Some(Place::Zone(_))) { t.level(u) } else { None };
             me.item.n(level);
             me.item.z(m.proper);
-            me.item.n(m.summoned);
+            me.item.n(m.summoned.map(|k| ordinal(ProcKind::ENTRIES, &k)));
             me.item.z(m.sent);
             me.item.z(m.set);
             true
@@ -619,14 +612,14 @@ impl Structural<'_, '_> {
             self.main.i(*k);
             self.main.i(*v);
         }
-        self.sorted(GRANTS, &fx.grants, |me, g| {
+        self.sorted(GRANTS, &fx.grants, |me, _, g| {
             me.item.i(g.seat);
             me.token(Into::Item, g.source);
             me.item.s(&filter_text(&g.filter));
             me.item.z(g.used);
             true
         });
-        self.sorted(USES, &fx.uses, |me, u| {
+        self.sorted(USES, &fx.uses, |me, _, u| {
             if u.key.starts_with("copy:") {
                 if life(u.uid) != u.life {
                     return false;
@@ -652,13 +645,13 @@ impl Structural<'_, '_> {
                 self.main.i(*x);
             }
         }
-        self.sorted(RESTRICTIONS, &fx.restrictions, |me, r| {
+        self.sorted(RESTRICTIONS, &fx.restrictions, |me, _, r| {
             me.item.s(&restriction_text(&r.restriction));
             me.item.i(r.seat);
             me.item.n(r.link);
             true
         });
-        self.sorted(DEEDS, &fx.deeds, |me, d| {
+        self.sorted(DEEDS, &fx.deeds, |me, _, d| {
             me.item.i(d.seat);
             me.item.n(s.card(d.uid).map(|c| t.book.canonical(c.code)));
             me.item.i(ordinal(super::super::card_script::Ban::ENTRIES, &d.ban));
@@ -666,7 +659,7 @@ impl Structural<'_, '_> {
             me.item.n(d.link);
             true
         });
-        self.sorted(LEVELS, &fx.levels, |me, c| {
+        self.sorted(LEVELS, &fx.levels, |me, _, c| {
             if life(c.uid) != c.life {
                 return false;
             }
@@ -678,7 +671,7 @@ impl Structural<'_, '_> {
         });
         self.main.z(!fx.negated.is_empty());
         if !fx.negated.is_empty() {
-            self.sorted(NEGATED, &fx.negated, |me, n| {
+            self.sorted(NEGATED, &fx.negated, |me, _, n| {
                 if life(n.uid) != n.life {
                     return false;
                 }
@@ -729,7 +722,7 @@ impl Structural<'_, '_> {
             for x in s.resolved.iter() {
                 self.token(Into::Main, *x);
             }
-            self.sorted(PENDING, &fx.pending, |me, p| {
+            self.sorted(PENDING, &fx.pending, |me, _, p| {
                 me.token(Into::Item, p.uid);
                 me.item.s(&p.effect);
                 me.item.z(p.mandatory);

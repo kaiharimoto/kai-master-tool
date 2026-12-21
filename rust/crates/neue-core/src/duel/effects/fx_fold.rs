@@ -102,7 +102,7 @@ pub fn read(
     let mut fx = fx0.for_turn(before.turn);
     let a = &e.action;
     let tag = e.fx.as_ref();
-    let memo = tag.and_then(|t| t.memo.as_ref());
+    let memo = tag.and_then(|t| t.memo.as_deref());
     if DuelRandom::rolls(a) {
         fx.rolls = fx.rolls.wrapping_add(1);
     }

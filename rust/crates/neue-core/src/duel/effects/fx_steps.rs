@@ -7,6 +7,8 @@
 //!
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
+use std::rc::Rc;
+
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Pile, Place, Under, Zone};
 use crate::duel::state::{DuelState, PileKind, UNTIL_DUEL, ZoneKind};
@@ -136,7 +138,7 @@ pub enum FxRun {
         /// `tags`.
         tags: Vec<FxTag>,
         /// `state`.
-        state: std::rc::Rc<DuelState>,
+        state: Rc<DuelState>,
         /// `fx`.
         fx: FxState,
         /// `events`.
@@ -756,7 +758,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
     }
 
     fn emit(&mut self, a: DuelAction, memo: FxMemo) -> Result<(), FxStop> {
-        let tag = FxTag { memo: Some(FxMemo { batch: Some(self.batch), ..memo }), ..self.act.tag() };
+        let tag = FxTag { memo: Some(Rc::new(FxMemo { batch: Some(self.batch), ..memo })), ..self.act.tag() };
         self.sc.emit(a, tag)
     }
 
