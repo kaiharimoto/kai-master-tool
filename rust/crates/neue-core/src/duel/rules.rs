@@ -87,10 +87,14 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
         // In Long, so a gain past the top stays at the top rather than wrapping to 0.
         DuelAction::Lp(lp) => match seat_ok(s, lp.seat) {
             Some(no) => no?,
-            None => ok(with_seat(s, lp.seat, |it| {
-                let wide = lp.set.map_or_else(|| i64::from(it.lp) + i64::from(lp.delta), i64::from);
-                SeatState { lp: i32::try_from(wide.clamp(0, i64::from(i32::MAX))).expect("clamped"), ..it.clone() }
-            }))?,
+            None => {
+                let mut next = (**s).clone();
+                with_seat(&mut next, lp.seat, |it| {
+                    let wide = lp.set.map_or_else(|| i64::from(it.lp) + i64::from(lp.delta), i64::from);
+                    it.lp = i32::try_from(wide.clamp(0, i64::from(i32::MAX))).expect("clamped");
+                });
+                ok(next)?
+            }
         },
         DuelAction::Phase(p) => ok(DuelState { phase: p.phase, proposal: None, ..(**s).clone() })?,
         DuelAction::EndTurn => {
@@ -348,7 +352,10 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
     }
 
     let knowers = DuelSight::knowers_at(s, a.uid, Some(&from));
-    let mut next = without(s, a.uid, &from)?;
+    // Kotlin copies the table at each step below; the port makes the next table once and changes it. What a step
+    // changes is still a list or a card of the new table's own, never one the table before holds.
+    let mut next = s.clone();
+    without(&mut next, a.uid, &from)?;
     // On top of the card there: it and its materials are lifted out, to go beneath this one.
     let covered = match (&to, a.over) {
         (Place::Zone(z), true) => s.at(z)?.filter(|u| *u != a.uid),
@@ -359,54 +366,44 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
         None => Vec::new(),
     };
     if let Some(c) = covered {
-        next = without(&next, c, &to)?;
-        next = with_card(&next, c, |it| CardInst {
-            under: Vec::new(),
-            counters: Map::default(),
-            controller: it.owner,
-            ..it.clone()
+        without(&mut next, c, &to)?;
+        with_card(&mut next, c, |it| {
+            it.under = Vec::new();
+            it.counters = Map::default();
+            it.controller = it.owner;
         })?;
-        next = DuelState {
-            arrows: Rc::new(drop_uid(&next.arrows, c)),
-            attacks: Rc::new(next.attacks.iter().filter(|at| at.attacker != c).cloned().collect()),
-            ..next
-        };
+        drop_uid(&mut next.arrows, c);
+        drop_attacker(&mut next.attacks, c);
     }
     // Materials follow their card onto the field or beneath another; anywhere else they go to the graveyard.
     let materials = next.card_value(a.uid)?.under.clone();
     if !materials.is_empty() && !matches!(to, Place::Zone(_)) {
-        next = with_card(&next, a.uid, |it| CardInst { under: Vec::new(), ..it.clone() })?;
+        with_card(&mut next, a.uid, |it| it.under = Vec::new())?;
         if let Place::Under(u) = &to {
-            next = with_card(&next, u.host, |it| CardInst {
-                under: [it.under.as_slice(), &materials].concat(),
-                ..it.clone()
-            })?;
+            with_card(&mut next, u.host, |it| it.under.extend_from_slice(&materials))?;
         } else {
             for m in &materials {
                 let mat = next.card_value(*m)?.clone();
-                next = if mat.token {
-                    DuelState { cards: Rc::new(next.cards.without(*m)), ..next }
+                if mat.token {
+                    next.cards = Rc::new(next.cards.without(*m));
                 } else {
-                    let placed = insert_in_pile(&next, mat.owner, PileKind::Gy, *m, Some(0));
-                    with_card(&placed, *m, |it| CardInst {
-                        pos: CardPosition::FaceUpAtk,
-                        controller: it.owner,
-                        ..it.clone()
-                    })?
-                };
+                    insert_in_pile(&mut next, mat.owner, PileKind::Gy, *m, Some(0));
+                    with_card(&mut next, *m, |it| {
+                        it.pos = CardPosition::FaceUpAtk;
+                        it.controller = it.owner;
+                    })?;
+                }
             }
         }
     }
 
     if to == Place::Void {
-        return ok(DuelState {
-            cards: Rc::new(next.cards.without(a.uid)),
-            seen: Rc::new(map_minus(&next.seen, a.uid)),
-            arrows: Rc::new(drop_uid(&next.arrows, a.uid)),
-            resolved: Rc::new(minus_first(&next.resolved, a.uid)),
-            attacks: Rc::new(next.attacks.iter().filter(|at| at.attacker != a.uid).cloned().collect()),
-            ..next
-        });
+        next.cards = Rc::new(next.cards.without(a.uid));
+        map_minus(&mut next.seen, a.uid);
+        drop_uid(&mut next.arrows, a.uid);
+        drop_first(&mut next.resolved, a.uid);
+        drop_attacker(&mut next.attacks, a.uid);
+        return ok(next);
     }
     let on_field = matches!(from, Place::Zone(_));
     let pos = position_for(&to, a.pos, Some(&card), on_field);
@@ -418,51 +415,45 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
     {
         return refused(MAIN_TO_EXTRA);
     }
-    next = match &to {
+    match &to {
         Place::Zone(z) => {
-            let n = in_zone(&next, z, a.uid);
-            if beneath.is_empty() {
-                n
-            } else {
-                with_card(&n, a.uid, |it| CardInst { under: [it.under.as_slice(), &beneath].concat(), ..it.clone() })?
+            in_zone(&mut next, z, a.uid);
+            if !beneath.is_empty() {
+                with_card(&mut next, a.uid, |it| it.under.extend_from_slice(&beneath))?;
             }
         }
-        Place::Pile(p) => insert_in_pile(&next, p.seat, p.kind, a.uid, p.at),
-        Place::Under(u) => with_card(&next, u.host, |h| {
-            let mut under = h.under.clone();
-            match usize::try_from(u.index).ok().filter(|i| *i <= under.len()) {
-                Some(i) => under.insert(i, a.uid),
-                None => under.push(a.uid),
-            }
-            CardInst { under, ..h.clone() }
-        })?,
-        Place::Void => next,
-    };
+        Place::Pile(p) => insert_in_pile(&mut next, p.seat, p.kind, a.uid, p.at),
+        Place::Under(u) => {
+            with_card(&mut next, u.host, |h| match usize::try_from(u.index).ok().filter(|i| *i <= h.under.len()) {
+                Some(i) => h.under.insert(i, a.uid),
+                None => h.under.push(a.uid),
+            })?
+        }
+        Place::Void => {}
+    }
     let stays = matches!(to, Place::Zone(_)) && on_field;
     let controller = match &to {
         Place::Zone(z) => Some(z.seat),
         _ => None,
     };
-    next = with_card(&next, a.uid, |it| CardInst {
-        pos,
-        controller: controller.unwrap_or(it.owner),
-        counters: if stays { it.counters.clone() } else { Map::default() },
-        ..it.clone()
+    with_card(&mut next, a.uid, |it| {
+        it.pos = pos;
+        it.controller = controller.unwrap_or(it.owner);
+        if !stays {
+            it.counters = Map::default();
+        }
     })?;
-    next = if to.is_pile(PileKind::Hand) || hides_on_set(Some(&from), &to, pos) {
+    if to.is_pile(PileKind::Hand) || hides_on_set(Some(&from), &to, pos) {
         // Into a hand, or Set from the hand: what anyone saw of it is forgotten.
-        DuelState { seen: Rc::new(map_minus(&next.seen, a.uid)), ..next }
+        map_minus(&mut next.seen, a.uid);
     } else {
-        DuelState { seen: Rc::new(seen_with(&next.seen, a.uid, &knowers)), ..next }
-    };
+        seen_with(&mut next.seen, a.uid, &knowers);
+    }
     if !matches!(to, Place::Zone(_)) {
         // A card that left the field no longer attacks; a monster whose target left has still attacked this turn.
-        next = DuelState {
-            arrows: Rc::new(drop_uid(&next.arrows, a.uid)),
-            resolved: Rc::new(minus_first(&next.resolved, a.uid)),
-            attacks: Rc::new(next.attacks.iter().filter(|at| at.attacker != a.uid).cloned().collect()),
-            ..next
-        };
+        drop_uid(&mut next.arrows, a.uid);
+        drop_first(&mut next.resolved, a.uid);
+        drop_attacker(&mut next.attacks, a.uid);
     }
     if let Place::Pile(f) = &from
         && f.kind == PileKind::Hand
@@ -471,7 +462,7 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
         // A card left the hand: it and every card still in it take a new veil.
         let mut uids = next.seat(f.seat)?.hand.to_vec();
         uids.push(a.uid);
-        next = reveiled(&next, &uids);
+        reveiled(&mut next, &uids);
     }
     ok(next)
 }
@@ -485,36 +476,32 @@ fn rehidden(s: &DuelState) -> DuelState {
         .chain(s.resolved.iter().copied())
         .filter(|u| s.place_of(*u).is_some_and(|p| p.is_pile(PileKind::Hand)))
         .collect();
-    reveiled(s, &uids)
+    let mut next = s.clone();
+    reveiled(&mut next, &uids);
+    next
 }
 
 /// `reveiled`: `uids` take new veils, and nothing still points at them by an old one.
-fn reveiled(s: &DuelState, uids: &[i32]) -> DuelState {
+fn reveiled(s: &mut DuelState, uids: &[i32]) {
     if uids.is_empty() {
-        return s.clone();
+        return;
     }
     let set = distinct(uids);
-    let mut epoch = s.epoch.0.clone();
+    let epoch = &mut Rc::make_mut(&mut s.epoch).0;
     for u in &set {
-        let next = s.epoch.0.iter().find(|(k, _)| k == u).map_or(0, |(_, v)| *v).wrapping_add(1);
         match epoch.iter_mut().find(|(k, _)| k == u) {
-            Some(entry) => entry.1 = next,
-            None => epoch.push((*u, next)),
+            Some(entry) => entry.1 = entry.1.wrapping_add(1),
+            None => epoch.push((*u, 1)),
         }
     }
-    let arrows = set.iter().fold(s.arrows.to_vec(), |arrows, u| drop_uid(&arrows, *u));
-    let chain = s
-        .chain
-        .iter()
-        .map(|l| {
-            if l.targets.iter().any(|t| set.contains(t)) {
-                ChainLink { targets: l.targets.iter().filter(|t| !set.contains(t)).copied().collect(), ..l.clone() }
-            } else {
-                l.clone()
-            }
-        })
-        .collect();
-    DuelState { epoch: Rc::new(Map(epoch)), arrows: Rc::new(arrows), chain: Rc::new(chain), ..s.clone() }
+    for u in &set {
+        drop_uid(&mut s.arrows, *u);
+    }
+    if s.chain.iter().any(|l| l.targets.iter().any(|t| set.contains(t))) {
+        for l in Rc::make_mut(&mut s.chain) {
+            l.targets.retain(|t| !set.contains(t));
+        }
+    }
 }
 
 /// `hidesOnSet`: whether a move hides the card from all but its controller, from a hand to a zone face-down.
@@ -540,16 +527,17 @@ fn draw(s: &DuelState, a: &action::Draw) -> Applied {
         });
     }
     let drawn = &deck[..n];
-    let mut next = with_seat(s, a.seat, |it| SeatState {
-        deck: Rc::new(it.deck[n..].to_vec()),
-        hand: Rc::new([it.hand.as_slice(), drawn].concat()),
-        ..it.clone()
+    let mut next = s.clone();
+    with_seat(&mut next, a.seat, |it| {
+        it.deck = Rc::new(it.deck[n..].to_vec());
+        Rc::make_mut(&mut it.hand).extend_from_slice(drawn);
     });
     for u in drawn {
-        next = with_card(&next, *u, |it| CardInst { pos: CardPosition::FaceUpAtk, ..it.clone() })?;
+        with_card(&mut next, *u, |it| it.pos = CardPosition::FaceUpAtk)?;
     }
     // A card drawn is its owner's alone, whatever was seen of it on the deck.
-    ok(DuelState { seen: Rc::new(map_minus_all(&next.seen, drawn)), ..next })
+    map_minus_all(&mut next.seen, drawn);
+    ok(next)
 }
 
 /// `picked(s, a)`: the cards `a` picks on `s`, in the order they are moved; empty when it cannot.
@@ -621,9 +609,11 @@ fn shuffle(s: &DuelState, a: &action::Shuffle) -> Applied {
     }
     let pile = s.seat(a.seat)?.pile(a.pile).clone();
     let shuffled = DuelRandom::riffle(&pile, a.salt);
-    let next = with_seat(s, a.seat, |it| it.with_pile(a.pile, shuffled.clone()));
-    let next = DuelState { seen: Rc::new(map_minus_all(&s.seen, &pile)), ..next };
-    ok(reveiled(&next, &pile))
+    let mut next = s.clone();
+    with_seat(&mut next, a.seat, |it| *it.pile_mut(a.pile) = Rc::new(shuffled));
+    map_minus_all(&mut next.seen, &pile);
+    reveiled(&mut next, &pile);
+    ok(next)
 }
 
 fn position(s: &DuelState, a: &action::Position) -> Applied {
@@ -636,8 +626,10 @@ fn position(s: &DuelState, a: &action::Position) -> Applied {
         return refused("It is already in that position");
     }
     let knowers = DuelSight::knowers_at(s, a.uid, Some(&place));
-    let next = with_card(s, a.uid, |it| CardInst { pos, ..it.clone() })?;
-    ok(DuelState { seen: Rc::new(seen_with(&next.seen, a.uid, &knowers)), ..next })
+    let mut next = s.clone();
+    with_card(&mut next, a.uid, |it| it.pos = pos)?;
+    seen_with(&mut next.seen, a.uid, &knowers);
+    ok(next)
 }
 
 fn counter(s: &DuelState, a: &action::Counter) -> Applied {
@@ -650,8 +642,9 @@ fn counter(s: &DuelState, a: &action::Counter) -> Applied {
     if n < 0 {
         return refused("It has no counters to remove");
     }
-    ok(with_card(s, a.uid, |it| {
-        let mut counters = it.counters.0.clone();
+    let mut next = s.clone();
+    with_card(&mut next, a.uid, |it| {
+        let counters = &mut it.counters.0;
         if n == 0 {
             counters.retain(|(k, _)| *k != a.kind);
         } else {
@@ -660,8 +653,8 @@ fn counter(s: &DuelState, a: &action::Counter) -> Applied {
                 None => counters.push((a.kind.clone(), n)),
             }
         }
-        CardInst { counters: Map(counters), ..it.clone() }
-    })?)
+    })?;
+    ok(next)
 }
 
 fn token(s: &DuelState, a: &action::Token) -> Applied {
@@ -697,12 +690,13 @@ fn token(s: &DuelState, a: &action::Token) -> Applied {
         def: a.def,
         extra_deck: false,
     };
-    let next = DuelState {
+    let mut next = DuelState {
         cards: Rc::new(s.cards.plus(uid, card)),
         next_uid: s.next_uid.max(uid.wrapping_add(1)),
         ..s.clone()
     };
-    ok(in_zone(&next, &a.to, uid))
+    in_zone(&mut next, &a.to, uid);
+    ok(next)
 }
 
 /// `lock`: its stamped id, or in a log from before the highest held + 1.
@@ -810,8 +804,11 @@ fn reveal(s: &DuelState, a: &action::Reveal) -> Applied {
     // A card revealed from a hand is shown for that moment, the log naming it, and stays its owner's.
     let kept: Vec<i32> =
         a.uids.iter().copied().filter(|u| !s.place_of(*u).is_some_and(|p| p.is_pile(PileKind::Hand))).collect();
-    let seen = kept.iter().fold(s.seen.as_ref().clone(), |m, u| seen_with(&m, *u, &to));
-    ok(DuelState { seen: Rc::new(seen), ..s.clone() })
+    let mut next = s.clone();
+    for u in &kept {
+        seen_with(&mut next.seen, *u, &to);
+    }
+    ok(next)
 }
 
 // ---- helpers -----------------------------------------------------------------------------------------------------
@@ -866,14 +863,31 @@ pub fn zone_count(kind: ZoneKind) -> i32 {
 }
 
 /// `dropUid`: no arrow from `uid`, and `uid` out of every arrow's targets (its first time only), an arrow left with
-/// none gone.
-fn drop_uid(arrows: &[Arrow], uid: i32) -> Vec<Arrow> {
-    arrows
-        .iter()
-        .filter(|ar| ar.from != Some(uid))
-        .map(|ar| Arrow { to: minus_first(&ar.to, uid), ..ar.clone() })
-        .filter(|ar| !ar.to.is_empty())
-        .collect()
+/// none gone. The arrows stay the table's own list when none of that changes one, as with each list below.
+fn drop_uid(arrows: &mut Rc<Vec<Arrow>>, uid: i32) {
+    if arrows.iter().any(|ar| ar.from == Some(uid) || ar.to.is_empty() || ar.to.contains(&uid)) {
+        let kept = arrows
+            .iter()
+            .filter(|ar| ar.from != Some(uid))
+            .map(|ar| Arrow { to: minus_first(&ar.to, uid), ..ar.clone() })
+            .filter(|ar| !ar.to.is_empty())
+            .collect();
+        *arrows = Rc::new(kept);
+    }
+}
+
+/// `attacks.filter { it.attacker != uid }`.
+fn drop_attacker(attacks: &mut Rc<Vec<Attack>>, uid: i32) {
+    if attacks.iter().any(|at| at.attacker == uid) {
+        Rc::make_mut(attacks).retain(|at| at.attacker != uid);
+    }
+}
+
+/// `resolved - uid`.
+fn drop_first(resolved: &mut Rc<Vec<i32>>, uid: i32) {
+    if resolved.contains(&uid) {
+        *resolved = Rc::new(minus_first(resolved, uid));
+    }
 }
 
 /// `List - element`: the first time it stands taken out.
@@ -908,71 +922,76 @@ fn set_minus(set: &Set<i32>, value: i32) -> Set<i32> {
     Set(set.0.iter().copied().filter(|v| *v != value).collect())
 }
 
-fn map_minus<V: Clone>(map: &Map<i32, V>, key: i32) -> Map<i32, V> {
-    Map(map.0.iter().filter(|(k, _)| *k != key).cloned().collect())
+/// `map - key`.
+fn map_minus<V: Clone>(map: &mut Rc<Map<i32, V>>, key: i32) {
+    map_minus_all(map, &[key]);
 }
 
-fn map_minus_all<V: Clone>(map: &Map<i32, V>, keys: &[i32]) -> Map<i32, V> {
-    Map(map.0.iter().filter(|(k, _)| !keys.contains(k)).cloned().collect())
+/// `map - keys`.
+fn map_minus_all<V: Clone>(map: &mut Rc<Map<i32, V>>, keys: &[i32]) {
+    if map.0.iter().any(|(k, _)| keys.contains(k)) {
+        Rc::make_mut(map).0.retain(|(k, _)| !keys.contains(k));
+    }
 }
 
 /// `Map.with(uid, seats)`: the seats that know `uid`, these added; none left takes the entry out.
-fn seen_with(map: &Map<i32, Set<i32>>, uid: i32, seats: &[i32]) -> Map<i32, Set<i32>> {
-    let mut all: Vec<i32> = map.0.iter().find(|(k, _)| *k == uid).map(|(_, v)| v.0.clone()).unwrap_or_default();
+fn seen_with(map: &mut Rc<Map<i32, Set<i32>>>, uid: i32, seats: &[i32]) {
+    let known = map.0.iter().find(|(k, _)| *k == uid).map(|(_, v)| v.0.as_slice());
+    if known.is_some_and(|v| !v.is_empty() && seats.iter().all(|s| v.contains(s))) {
+        return;
+    }
+    let mut all: Vec<i32> = known.unwrap_or_default().to_vec();
     for s in seats {
         if !all.contains(s) {
             all.push(*s);
         }
     }
     if all.is_empty() {
-        return map_minus(map, uid);
+        map_minus(map, uid);
+        return;
     }
-    let mut out = map.0.clone();
+    let out = &mut Rc::make_mut(map).0;
     match out.iter_mut().find(|(k, _)| *k == uid) {
         Some(entry) => entry.1 = Set(all),
         None => out.push((uid, Set(all))),
     }
-    Map(out)
 }
 
-/// `withSeat(i, f)`: the seats a new list, seat `i` made `f` of it.
-pub(crate) fn with_seat(s: &DuelState, i: i32, f: impl Fn(&SeatState) -> SeatState) -> DuelState {
-    let seats = s
-        .seats
-        .iter()
-        .enumerate()
-        .map(|(j, seat)| if Some(j) == usize::try_from(i).ok() { Rc::new(f(seat)) } else { seat.clone() });
-    DuelState { seats: Rc::new(seats.collect()), ..s.clone() }
+/// `withSeat(i, f)`: seat `i` changed by `f`, in seats and a seat of this table's own.
+pub(crate) fn with_seat(s: &mut DuelState, i: i32, f: impl FnOnce(&mut SeatState)) {
+    if let Some(seat) = usize::try_from(i).ok().and_then(|i| Rc::make_mut(&mut s.seats).get_mut(i)) {
+        f(Rc::make_mut(seat));
+    }
 }
 
-/// `withCard(uid, f)`: the card made `f` of it, in its place, the cards kept as a `CardMap`.
-pub(crate) fn with_card(s: &DuelState, uid: i32, f: impl FnOnce(&CardInst) -> CardInst) -> Result<DuelState, Thrown> {
-    let card = f(s.card_value(uid)?);
-    Ok(DuelState { cards: Rc::new(s.cards.with(uid, card)), ..s.clone() })
+/// `withCard(uid, f)`: the card changed by `f`, in its place, the cards kept as a `CardMap`.
+pub(crate) fn with_card(s: &mut DuelState, uid: i32, f: impl FnOnce(&mut CardInst)) -> Result<(), Thrown> {
+    s.card_value(uid)?;
+    Rc::make_mut(&mut s.cards).change(uid, f);
+    Ok(())
 }
 
 /// `inZone(zone, uid)`.
-pub(crate) fn in_zone(s: &DuelState, zone: &Zone, uid: i32) -> DuelState {
-    let put = |list: &[Option<i32>]| -> Vec<Option<i32>> {
-        list.iter()
-            .enumerate()
-            .map(|(i, u)| if usize::try_from(zone.index).ok() == Some(i) { Some(uid) } else { *u })
-            .collect()
+pub(crate) fn in_zone(s: &mut DuelState, zone: &Zone, uid: i32) {
+    let put = |list: &mut Rc<Vec<Option<i32>>>| {
+        if let Some(at) = usize::try_from(zone.index).ok().and_then(|i| Rc::make_mut(list).get_mut(i)) {
+            *at = Some(uid);
+        }
     };
     match zone.kind {
-        ZoneKind::Emz => DuelState { emz: Rc::new(put(&s.emz)), ..s.clone() },
-        ZoneKind::Monster => {
-            with_seat(s, zone.seat, |it| SeatState { monsters: Rc::new(put(&it.monsters)), ..it.clone() })
-        }
-        ZoneKind::Spell => with_seat(s, zone.seat, |it| SeatState { spells: Rc::new(put(&it.spells)), ..it.clone() }),
-        ZoneKind::Field => with_seat(s, zone.seat, |it| SeatState { field: Some(uid), ..it.clone() }),
+        ZoneKind::Emz => put(&mut s.emz),
+        ZoneKind::Monster => with_seat(s, zone.seat, |it| put(&mut it.monsters)),
+        ZoneKind::Spell => with_seat(s, zone.seat, |it| put(&mut it.spells)),
+        ZoneKind::Field => with_seat(s, zone.seat, |it| it.field = Some(uid)),
     }
 }
 
 /// `insertInPile(seat, kind, uid, at)`: at none its natural place, below 0 the bottom, else before index `at`.
-pub(crate) fn insert_in_pile(s: &DuelState, seat: i32, kind: PileKind, uid: i32, at: Option<i32>) -> DuelState {
+pub(crate) fn insert_in_pile(s: &mut DuelState, seat: i32, kind: PileKind, uid: i32, at: Option<i32>) {
     with_seat(s, seat, |st| {
-        let mut list = st.pile(kind).to_vec();
+        let pile = st.pile_mut(kind);
+        let mut list = Vec::with_capacity(pile.len() + 1);
+        list.extend_from_slice(pile);
         let index = match at {
             None => {
                 if kind == PileKind::Hand {
@@ -984,30 +1003,34 @@ pub(crate) fn insert_in_pile(s: &DuelState, seat: i32, kind: PileKind, uid: i32,
             Some(at) => usize::try_from(at).map_or(list.len(), |at| at.min(list.len())),
         };
         list.insert(index, uid);
-        st.with_pile(kind, list)
-    })
+        *pile = Rc::new(list);
+    });
 }
 
 /// `without(uid, from)`: `uid` lifted out of `from`.
-pub(crate) fn without(s: &DuelState, uid: i32, from: &Place) -> Result<DuelState, Thrown> {
-    let clear = |list: &[Option<i32>]| -> Vec<Option<i32>> {
-        list.iter().map(|u| if *u == Some(uid) { None } else { *u }).collect()
+pub(crate) fn without(s: &mut DuelState, uid: i32, from: &Place) -> Result<(), Thrown> {
+    let clear = |list: &mut Rc<Vec<Option<i32>>>| {
+        for u in Rc::make_mut(list) {
+            if *u == Some(uid) {
+                *u = None;
+            }
+        }
     };
-    Ok(match from {
+    match from {
         Place::Zone(z) => match z.kind {
-            ZoneKind::Emz => DuelState { emz: Rc::new(clear(&s.emz)), ..s.clone() },
-            ZoneKind::Monster => {
-                with_seat(s, z.seat, |it| SeatState { monsters: Rc::new(clear(&it.monsters)), ..it.clone() })
-            }
-            ZoneKind::Spell => {
-                with_seat(s, z.seat, |it| SeatState { spells: Rc::new(clear(&it.spells)), ..it.clone() })
-            }
-            ZoneKind::Field => with_seat(s, z.seat, |it| SeatState { field: None, ..it.clone() }),
+            ZoneKind::Emz => clear(&mut s.emz),
+            ZoneKind::Monster => with_seat(s, z.seat, |it| clear(&mut it.monsters)),
+            ZoneKind::Spell => with_seat(s, z.seat, |it| clear(&mut it.spells)),
+            ZoneKind::Field => with_seat(s, z.seat, |it| it.field = None),
         },
-        Place::Pile(p) => with_seat(s, p.seat, |it| it.with_pile(p.kind, minus_first(it.pile(p.kind), uid))),
-        Place::Under(u) => with_card(s, u.host, |it| CardInst { under: minus_first(&it.under, uid), ..it.clone() })?,
-        Place::Void => s.clone(),
-    })
+        Place::Pile(p) => with_seat(s, p.seat, |it| {
+            let pile = it.pile_mut(p.kind);
+            *pile = Rc::new(minus_first(pile, uid));
+        }),
+        Place::Under(u) => with_card(s, u.host, |it| it.under = minus_first(&it.under, uid))?,
+        Place::Void => {}
+    }
+    Ok(())
 }
 
 /// `DuelRandom`: chance, written down.

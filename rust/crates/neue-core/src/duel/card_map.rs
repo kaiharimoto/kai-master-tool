@@ -149,20 +149,14 @@ impl Cards {
         self.kept && other.kept && Rc::ptr_eq(&self.slots, &other.slots)
     }
 
-    /// `CardMap.of(cards).with(uid, card)`: in its place when held, else last; a `CardMap` either way. A plain map made
-    /// a `CardMap` takes places of its own.
-    pub(crate) fn with(&self, uid: i32, card: CardInst) -> Self {
-        let base = if self.kept { self.clone() } else { Self::built(self.uids.to_vec(), self.held.clone(), true) };
-        if let Some(p) = base.position(uid) {
-            let mut held = base.held.clone();
-            held[p] = Rc::new(card);
-            Self { uids: base.uids, held, slots: base.slots, kept: true }
-        } else {
-            let mut uids = base.uids.to_vec();
-            uids.push(uid);
-            let mut held = base.held;
-            held.push(Rc::new(card));
-            Self::built(uids, held, true)
+    /// `CardMap.of(cards).with(uid, card)` of a card held, `f` making its change: in its place, a card of this table's
+    /// own from now on, and a `CardMap` from now on. A plain map made a `CardMap` takes places of its own.
+    pub(crate) fn change(&mut self, uid: i32, f: impl FnOnce(&mut CardInst)) {
+        if !self.kept {
+            *self = Self::built(self.uids.to_vec(), std::mem::take(&mut self.held), true);
+        }
+        if let Some(p) = self.position(uid) {
+            f(Rc::make_mut(&mut self.held[p]));
         }
     }
 

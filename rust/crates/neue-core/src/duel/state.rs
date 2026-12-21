@@ -196,18 +196,15 @@ impl SeatState {
         }
     }
 
-    /// `withPile(kind, list)`: a copy with that pile.
-    pub(crate) fn with_pile(&self, kind: PileKind, list: Vec<i32>) -> Self {
-        let mut out = self.clone();
-        let list = Rc::new(list);
+    /// `withPile(kind, …)`: that pile, to change.
+    pub(crate) fn pile_mut(&mut self, kind: PileKind) -> &mut Rc<Vec<i32>> {
         match kind {
-            PileKind::Hand => out.hand = list,
-            PileKind::Deck => out.deck = list,
-            PileKind::Extra => out.extra = list,
-            PileKind::Gy => out.gy = list,
-            PileKind::Banished => out.banished = list,
+            PileKind::Hand => &mut self.hand,
+            PileKind::Deck => &mut self.deck,
+            PileKind::Extra => &mut self.extra,
+            PileKind::Gy => &mut self.gy,
+            PileKind::Banished => &mut self.banished,
         }
-        out
     }
 }
 
