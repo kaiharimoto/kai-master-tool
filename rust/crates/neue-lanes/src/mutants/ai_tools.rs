@@ -12,6 +12,7 @@ const INSTRUMENTS: &str = "crates/neue-core/src/world/instruments.rs";
 const GUIDE_HOME: &str = "crates/neue-core/src/ai/report/book/guide_home.rs";
 const TAGLINE: &str = "crates/neue-core/src/ai/report/book/key_tagline.rs";
 const BRIEF: &str = "crates/neue-core/src/duel/ai/brief.rs";
+const SETTINGS: &str = "crates/neue-core/src/ai/ai_settings.rs";
 
 /// R6.1b's wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -295,5 +296,111 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        Some(Element::Array(items)) => Some(\n            items\n                .iter()\n                .filter_map(|f| {",
         to: "        Some(Element::Array(items)) => Some(\n            items\n                .iter()\n                .take(2)\n                .filter_map(|f| {",
         what: "only the first two filters read",
+    },
+    // ---- ai-settings ------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "let s = kotlin::trim(content);",
+        to: "let s = content.as_str();",
+        what: "a value given as text read untrimmed",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "            return Element::literal(kotlin::double_to_string(x));",
+        to: "            return Element::literal(x.to_string());",
+        what: "a decimal written in Rust's notation, so 6.0 reads as a whole number",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "        if s == \"null\" {\n            return Element::Null;\n        }\n",
+        to: "",
+        what: "the word null kept as text",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "        && !matches!(value, Element::Null)\n        && let Element::Primitive { content, .. } = value\n",
+        to: "        && let Some(content) = value.content()\n",
+        what: "a null for a text setting written as the text null, as JsonNull's content reads",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "        if s == \"true\" || s == \"false\" {",
+        to: "        if kotlin::equals_ignore_case(s, \"true\") || kotlin::equals_ignore_case(s, \"false\") {",
+        what: "a Boolean as text read in any case, where toBooleanStrictOrNull reads only true and false",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "        return Ok(NeuePreferences { phone_overview: false, ..next });",
+        to: "        return Ok(next);",
+        what: "the phone's overview left on when its card size is chosen",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "        return Ok(NeuePreferences { theme: NeueTheme::Ink, ..next });",
+        to: "        return Ok(next);",
+        what: "Material written without the dark theme older builds read",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "let model = if kotlin::is_blank(&c.model) { String::new() } else { format!(\", {}\", c.model) };",
+        to: "let model = if c.model.is_empty() { String::new() } else { format!(\", {}\", c.model) };",
+        what: "a blank model named in the connections' summary",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "    out.put(\"ai.connections\", Element::string(connections.join(\", \")));",
+        to: "    out.put(\"ai.connections\", Element::string(connections.join(\"; \")));",
+        what: "the connections joined otherwise than joinToString",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "            SEARCH_EFFECTS => Element::literal(search_effects.to_string()),",
+        to: "            SEARCH_EFFECTS => Element::string(search_effects.to_string()),",
+        what: "whether searches read the text described as text, not true or false",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "let said = |words: String| if kotlin::length(&words) < 300 { Refused::Said(words) } else { Refused::Value };",
+        to: "let said = Refused::Said;",
+        what: "Kotlin's own words kept however long, where it says the value does not fit past 300",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "let next = NeuePreferences::read(&Element::Object(root), &JSON).map_err(|_| Refused::Value)?.sanitised();",
+        to: "let next = NeuePreferences::read(&Element::Object(root), &JSON).map_err(|_| Refused::Value)?;",
+        what: "a setting kept unsanitised",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "                    put(format!(\"ai.{k2}\"), v2);",
+        to: "                    put(k2.to_string(), v2);",
+        what: "Ai's own settings flattened without their ai. prefix",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "    \"restGiveBack\",\n",
+        to: "",
+        what: "giving memory back at rest no longer internal",
+    },
+    Mutant {
+        lane: "ai-settings",
+        file: SETTINGS,
+        from: "    \"ai.routeConnections\",\n    \"ai.seminar\",\n",
+        to: "    \"ai.routeConnections\",\n",
+        what: "a seminar's sound settable by Ai",
     },
 ];

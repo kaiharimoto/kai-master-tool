@@ -9,6 +9,7 @@
 
 pub mod agent_loop;
 pub mod ai_modes;
+pub mod ai_settings;
 pub mod ai_tools;
 pub mod brain_tools;
 pub mod calc;

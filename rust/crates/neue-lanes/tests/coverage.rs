@@ -346,6 +346,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/wire/unreachable.rs", "unreachable"),
     ("ai/wire/wire_dialect.rs", "wire_dialect"),
     ("ai/ai_tools.rs", "ai_tools"),
+    ("ai/ai_settings.rs", "ai_settings"),
     ("ai/brain_tools.rs", "brain_tools"),
     ("ai/claude_tools.rs", "claude_tools"),
     ("ai/code/code_tools.rs", "code_tools"),

@@ -61,6 +61,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-compaction", at_least: 129, answer: ai::ai_compaction },
     LaneRunner { name: "ai-loop", at_least: 72, answer: ai::ai_loop },
     LaneRunner { name: "ai-session", at_least: 555, answer: ai::ai_session },
+    LaneRunner { name: "ai-settings", at_least: 1218, answer: ai_tools::ai_settings },
     LaneRunner { name: "ai-tiers", at_least: 442, answer: ai::ai_tiers },
     LaneRunner { name: "ai-trace", at_least: 241, answer: ai::ai_trace },
     LaneRunner { name: "ai-windows", at_least: 47, answer: ai::ai_windows },

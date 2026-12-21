@@ -1,5 +1,7 @@
-//! R6.1b's lanes, the rest of Ai's harness, in the shapes `ParityAi*.kt` wrote Kotlin's answers: `ai-catalogue`.
+//! R6.1b's lanes, the rest of Ai's harness, in the shapes `ParityAi*.kt` wrote Kotlin's answers: `ai-catalogue` and
+//! `ai-settings`.
 
+use neue_core::ai::ai_settings;
 use neue_core::ai::code::code_tools;
 use neue_core::ai::tool_spec::{self, ToolGroup, ToolSpec};
 use neue_core::ai::{
@@ -10,6 +12,8 @@ use neue_core::duel::mapper::board_query::{BoardFilter, BoardPreset};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
+use neue_core::kotlinx::{self, Config};
+use neue_core::stored::generated::NeuePreferences;
 use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Map, Value, json};
@@ -275,6 +279,105 @@ pub fn ai_catalogue(input: &Value) -> Value {
                 "rest": [p.id, p.name, p.stale.to_string(), p.by, p.why],
                 "problems": problems,
             })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+// ---- ai-settings -------------------------------------------------------------------------------------------------
+
+/// A JSON value of the port's as the fixtures write it, a number with a fraction or an exponent as its text.
+fn value_of(e: &Element) -> Value {
+    match e {
+        Element::Null => Value::Null,
+        Element::Primitive { content, is_string: true } => json!(content),
+        Element::Primitive { content, .. } => {
+            let whole = content.strip_prefix('-').unwrap_or(content);
+            if content == "true" || content == "false" {
+                json!(content == "true")
+            } else if !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit()) {
+                serde_json::from_str(content).expect("a whole number")
+            } else {
+                json!({ "number": content })
+            }
+        }
+        Element::Array(items) => Value::Array(items.iter().map(value_of).collect()),
+        Element::Object(o) => Value::Object(o.entries().map(|(k, v)| (k.to_string(), value_of(v))).collect()),
+    }
+}
+
+fn element_of(text: &str) -> Element {
+    json::parse_strict(text).expect("JSON")
+}
+
+/// The settings the cases name: the defaults, or made-up ones, read as Kotlin wrote them.
+fn settings_of(name: &str) -> NeuePreferences {
+    let text = match name {
+        "defaults" => "{}",
+        "made" => concat!(
+            r#"{"scale":1.25,"theme":"INK","phoneCardSize":"LARGE","poolColumns":5,"legalAsOf":"2020-01-02","#,
+            r#""ai":{"name":"Helper","effort":"high","connections":[{"id":"c-one","provider":"made-up","model":"model-a"},"#,
+            r#"{"id":"c-two","provider":"other","model":"  "},{"id":"c-three","provider":"third","label":"Third"}],"#,
+            r#""active":"c-two"}}"#
+        ),
+        other => panic!("no settings {other:?}"),
+    };
+    kotlinx::decode(text, &SETTINGS).expect("the settings read")
+}
+
+/// How the lane's settings are read.
+const SETTINGS: Config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
+
+fn flat_json(p: &NeuePreferences) -> Value {
+    Value::Array(ai_settings::flatten(p).iter().map(|(k, v)| json!([k, value_of(v)])).collect())
+}
+
+/// The keys whose value moved, each with its new value, in the flattened order; keys gone, with null.
+fn moved(before: &NeuePreferences, after: &NeuePreferences) -> Value {
+    let a = ai_settings::flatten(before);
+    let b = ai_settings::flatten(after);
+    let mut out: Vec<Value> = b
+        .iter()
+        .filter(|(k, v)| a.iter().find(|(ka, _)| ka == k).is_none_or(|(_, va)| va != v))
+        .map(|(k, v)| json!([k, value_of(v)]))
+        .collect();
+    out.extend(a.iter().filter(|(k, _)| !b.iter().any(|(kb, _)| kb == k)).map(|(k, _)| json!([k, Value::Null])));
+    Value::Array(out)
+}
+
+/// `ai-settings`: what each setting says, the document flattened and described, and a setting set.
+pub fn ai_settings(input: &Value) -> Value {
+    match text(input, "op") {
+        "lists" => json!({
+            "described": ai_settings::DESCRIBED.iter().map(|(k, w)| json!([k, w])).collect::<Vec<_>>(),
+            "internal": strings(ai_settings::INTERNAL),
+            "guards": strings(ai_settings::GUARDS),
+            "format": ai_settings::FORMAT,
+            "searchEffects": ai_settings::SEARCH_EFFECTS,
+        }),
+        "flatten" => flat_json(&settings_of(text(input, "prefs"))),
+        "loose" => {
+            let keys = ai_settings::flatten(&settings_of("defaults"));
+            let loose: Vec<&str> = keys
+                .iter()
+                .map(|(k, _)| k.as_str())
+                .filter(|k| !ai_settings::DESCRIBED.iter().any(|(d, _)| d == k) && !ai_settings::INTERNAL.contains(k))
+                .collect();
+            strings(&loose)
+        }
+        "describe" => {
+            let p = settings_of(text(input, "prefs"));
+            let effects = field(input, "effects").as_bool().expect("a flag");
+            value_of(&Element::Object(ai_settings::describe(&p, text(input, "format"), effects)))
+        }
+        "set" => {
+            let base = settings_of(text(input, "prefs"));
+            let key = text(input, "key");
+            match ai_settings::set(&base, key, &element_of(text(input, "value"))) {
+                Ok(next) => json!({ "moved": moved(&base, &next) }),
+                Err(ai_settings::Refused::Said(words)) => json!({ "said": words }),
+                Err(ai_settings::Refused::Value) => json!({ "refused": "value" }),
+            }
         }
         other => panic!("no op {other:?}"),
     }
