@@ -1,0 +1,57 @@
+shot match
+press You · −1000 LP
+press Opponent · +500 LP
+press You · Half LP
+shot match-changed
+press History
+shot history
+press Done
+press Undo
+press Next game
+shot next-game
+press Cancel
+press More
+shot more
+press Dark
+shot more-dark
+press App
+press Done
+press Time
+shot time
+type 0
+shot time-wrong
+press Cancel
+press Opponent, 8500 life points
+shot life
+press 2
+press 5
+press 00
+shot life-typed
+press Cancel
+press Cards
+shot cards
+type lantern
+shot search
+type zzz
+shot search-none
+press Clear
+press Deck
+shot deck
+press Cancel
+press Made-up Lantern
+shot face
+press Foil
+shot face-foil
+press English text
+shot text
+press Done
+press Notes
+shot notes
+type Round 3, table 19. The other side opened on two monsters and a trap, and the clock was called at time.
+shot notes-typed
+press Clear
+shot notes-clear
+press Cancel
+press Back
+press Standby
+shot standby

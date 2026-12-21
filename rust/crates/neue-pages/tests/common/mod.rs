@@ -119,7 +119,11 @@ pub fn gesture_reference(name: &str) -> BTreeSet<Read> {
 
 /// A semantics tree of the scene's folder, read as [`reference`] reads one.
 fn semantics(path: &str) -> BTreeSet<Read> {
-    let file = folder().join(path);
+    semantics_at(&folder().join(path))
+}
+
+/// A semantics tree the studio wrote, read as [`reference`] reads one.
+pub fn semantics_at(file: &std::path::Path) -> BTreeSet<Read> {
     let mut out = BTreeSet::new();
     for line in fs::read_to_string(file).expect("the semantics").lines() {
         let node: serde_json::Value = serde_json::from_str(line).expect("a node");

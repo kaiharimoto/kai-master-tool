@@ -1,0 +1,17 @@
+shot match
+press You · −1000 LP
+press Time
+shot time
+press Cancel
+press Cards
+shot cards
+press Made-up Lantern
+shot face
+press English text
+shot text
+press Done
+press Notes
+shot notes
+press Back
+press Standby
+shot standby

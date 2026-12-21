@@ -2779,6 +2779,8 @@ private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScen
     // --gestures=right@x,y;drag@x,y>x,y;key@ctrl+z;move@x,y;rest@ms (the Rust rewrite's builder): kept, and the deck logged after
     // each step (GestureStudio). Here, not in neueMain, which is at the JVM's limit for one method.
     map["gestures"]?.let { GestureStudio.run(it, scene, clock, h, width, height) }
+    // --companion=<script>: the Duel Companion worked by its words, its shots in --out (CompanionStudio).
+    map["companion"]?.let { CompanionStudio.run(File(it), scene, clock, h, out) }
     // --measure-open=settings|dialog|menu (Neue UI, slice 2): the first frame after opening Settings from the builder,
     // a dialog (the delete confirmation) or a menu (Export's, over Settings), timed 9 times after one to warm; the
     // first (cold) and the median of the rest, and how many frames it took to fall idle (at most 40). Written as

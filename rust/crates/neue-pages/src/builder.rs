@@ -124,7 +124,7 @@ impl Preferences {
             pool_columns: stored.pool_columns,
             group_palette: stored.group_palette.clone(),
             group_gap: stored.group_gap,
-            dock: PoolStop::of(&stored.phone_dock_stop),
+            dock: phone::stop_of(&stored.phone_dock_stop),
         }
     }
 }
@@ -1054,8 +1054,10 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     }
     .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
     let Some(dock) = frame.dock else { return top };
-    let stops: Vec<(&str, Option<&str>, bool)> =
-        PoolStop::ALL.iter().map(|stop| (stop.words(), Some(stop.name()), *stop == dock.stop)).collect();
+    let stops: Vec<(&str, Option<&str>, bool)> = PoolStop::ENTRIES
+        .iter()
+        .map(|stop| (phone::stop_words(*stop), Some(stop.name()), *stop == dock.stop))
+        .collect();
     let width = frame.deck_width + 2 * margin;
     let below = dock.height - kit.px(phone::ROW_DP as f32);
     let mut parts = vec![tabs(kit, DOCK, &stops, margin)];

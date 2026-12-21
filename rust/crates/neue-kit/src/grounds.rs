@@ -17,3 +17,11 @@ pub fn ground(canvas: &Canvas, bounds: Rect, colour: Color) {
     let rect = skia_safe::Rect::from_xywh(bounds.x as f32, bounds.y as f32, bounds.width as f32, bounds.height as f32);
     canvas.draw_rect(rect, &paint);
 }
+
+/// The caret of the field with the keys (NEUE-UI §6.11, a field's one mark), `place` its left, top, width and height.
+pub fn caret(canvas: &Canvas, place: [f32; 4], colour: Color) {
+    let mut paint = Paint::default();
+    paint.set_color(colour);
+    paint.set_anti_alias(true);
+    canvas.draw_rect(skia_safe::Rect::from_xywh(place[0], place[1], place[2], place[3]), &paint);
+}

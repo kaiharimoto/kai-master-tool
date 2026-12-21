@@ -34,7 +34,7 @@ use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, SEARCH, s
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
 use crate::menus;
-use crate::phone::PoolStop;
+use crate::phone;
 
 /// Android's touch slop (`ViewConfiguration.getScaledTouchSlop`, `config_viewConfigurationTouchSlop`): 8 dp. Compose on
 /// Android reads the same.
@@ -511,7 +511,7 @@ impl Fingers {
             } else if let Some(stop) = chrome.name.strip_prefix(DOCK) {
                 // A deliberate stop wins over the usual return from a search.
                 state.let_go_of_search();
-                state.prefs.dock = PoolStop::of(stop);
+                state.prefs.dock = phone::stop_of(stop);
             } else if let Some(rect) = named(view, &chrome.name) {
                 // A bar's action or a menu's row: the menu it opens, or what it asks of the platform.
                 state.let_go_of_search();

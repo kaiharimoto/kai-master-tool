@@ -1,0 +1,146 @@
+uniform float2 uSize;     // the card, px
+uniform float2 uFeel;     // pointer across the card, -1..1 each way; 0 at rest
+uniform float uBand;      // band width, px
+uniform float uGroove;    // groove pitch, px
+uniform float uBevel;     // rim bevel width, px
+uniform float uLine;      // ink hairline width, px
+uniform float2 uArtMin;   // the art frame's outer edge, px (ArtFrame, per frame type)
+uniform float2 uArtMax;
+uniform float uArtBevel;  // its width, px; 0 when the card has no art frame
+uniform float uLink;      // 1 when link-arrow sockets interrupt it
+uniform float uCorner;    // how far a corner socket reaches along each edge, px
+uniform float uEdge;      // half the width of an edge socket, px
+uniform float uSheet;     // 1: the stamp everywhere, for a shape the caller masks (the name exploration)
+
+// Wavelength (nm) to linear-ish RGB: Zucconi's six-bump fit to the CIE curves,
+// faded at the ends so orders beyond the visible go dark rather than clamp.
+float3 bump3(float3 x, float3 y) { return saturate(1.0 - x * x - y); }
+float3 spectrum(float w) {
+    float x = saturate((w - 400.0) / 300.0);
+    float3 c1 = float3(3.54585104, 2.93225262, 2.41593945);
+    float3 x1 = float3(0.69549072, 0.49228336, 0.27699880);
+    float3 y1 = float3(0.02312639, 0.15225084, 0.52607955);
+    float3 c2 = float3(3.90307140, 3.21182957, 3.96587128);
+    float3 x2 = float3(0.11748627, 0.86755042, 0.66077860);
+    float3 y2 = float3(0.84897130, 0.88445281, 0.73949448);
+    float edge = smoothstep(380.0, 420.0, w) * (1.0 - smoothstep(680.0, 760.0, w));
+    return (bump3(c1 * (x - x1), y1) + bump3(c2 * (x - x2), y2)) * edge;
+}
+
+// Ward-style anisotropic highlight: tight along the grooves (t), loose across (g).
+float streak(float3 L, float3 V, float3 t, float3 g, float3 N) {
+    float3 H = normalize(L + V);
+    float ht = dot(H, t) / 0.05;
+    float hg = dot(H, g) / 0.38;
+    float hn = max(dot(H, N), 0.2);
+    return exp(-(ht * ht + hg * hg) / (hn * hn));
+}
+
+// The grating equation, orders 1..3, d = 1600 nm: order m shows lambda = d * s / m.
+float3 grating(float s) {
+    return spectrum(1600.0 * s) + 0.45 * spectrum(800.0 * s) + 0.2 * spectrum(533.33 * s);
+}
+
+// Signed distance to a centred box of half-size b: negative inside.
+float box(float2 p, float2 b) {
+    float2 q = abs(p) - b;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+}
+
+// The foil itself at one point of the card: silver, grating, grooves. The
+// border and the art frame are one stamp, so they share one set of grooves.
+float3 foil(float2 pc, float w) {
+    // Card space in card-widths: centre origin, x right, y down, z toward the eye.
+    float3 P = float3(pc / w, 0.0);
+    float3 L = normalize(float3(-0.55, -0.75, 0.95));                 // key, upper left
+    float3 eye = float3(uFeel.x * 1.4, uFeel.y * 1.4, 2.0);
+    float3 V = normalize(eye - P);
+    float3 N = float3(0.0, 0.0, 1.0);
+
+    float r = length(pc);
+    float2 g2 = r > 0.5 ? pc / r : float2(1.0, 0.0);
+    float3 g = float3(g2, 0.0);               // across the grooves
+    float3 t = float3(-g2.y, g2.x, 0.0);      // along them
+
+    // 3. Grooves: fine concentric rings, a shimmer at card size.
+    float groove = sin(6.2831853 * r / uGroove);
+
+    // 1. Silver, with an anisotropic streak (Ward): tight along t, loose across g.
+    //    Two lights, as a desk has: the key, and a weaker bounce from the lower right.
+    float3 L2 = normalize(float3(0.65, 0.45, 0.9));
+    float3 silver = float3(0.50, 0.51, 0.54) * (0.55 + 0.30 * dot(reflect(-V, N), normalize(float3(-0.2, -0.6, 0.8))))
+        + float3(1.0) * (1.25 * streak(L, V, t, g, N) + 0.45 * streak(L2, V, t, g, N));
+    silver *= 1.0 + 0.06 * groove;
+
+    // 2. Diffraction: three orders of the grating equation, d = 1600 nm, per light.
+    float3 rainbow = grating(abs(dot(L + V, g)) + 0.012 * groove)
+        + 0.6 * grating(abs(dot(L2 + V, g)) + 0.012 * groove);
+    return silver + 1.3 * rainbow;
+}
+
+// A soft shoulder instead of a clip, so a streak over a rainbow stays a colour.
+half4 finish(float3 col) {
+    col = col / (1.0 + 0.3 * col);
+    col = min(col * 1.15, 1.0);
+    return half4(half3(col), 1.0);
+}
+
+// Whether a link-arrow socket is printed over this point of the art frame.
+bool socket(float2 pa, float2 h) {
+    if (uLink < 0.5) return false;
+    float2 q = abs(pa);
+    bool corner = q.x > h.x - uCorner && q.y > h.y - uCorner;
+    bool edge = (q.x < uEdge && q.y > h.y - 2.0 * uArtBevel) || (q.y < uEdge && q.x > h.x - 2.0 * uArtBevel);
+    return corner || edge;
+}
+
+half4 main(float2 at) {
+    float w = uSize.x;
+    float2 c = uSize * 0.5;
+    float2 pc = at - c;                       // px from the centre, y down
+    float2 inner = c - uBand;                 // half-size of the print
+    float d = box(pc, inner);                 // > 0 on the band, < 0 on the print
+
+    if (uSheet > 0.5) return finish(foil(pc, w));
+
+    if (d >= 0.0) {
+        float3 col = foil(pc, w);
+        // 4. Rim: a bevel at the border's inner edge, lit by the key.
+        if (d < uBevel) {
+            float3 L = normalize(float3(-0.55, -0.75, 0.95));
+            float2 e = float2(0.5, 0.0);
+            float2 grad = normalize(float2(box(pc + e.xy, inner) - box(pc - e.xy, inner),
+                                           box(pc + e.yx, inner) - box(pc - e.yx, inner)) + 1e-5);
+            // The bevel falls from the foil down to the print, so it faces inward.
+            float3 nb = normalize(float3(-grad * 0.9, 0.45));
+            float rim = mix(0.35, 1.0, saturate(dot(nb, L)));
+            float k = 1.0 - smoothstep(0.0, uBevel, d);
+            col = mix(col, float3(rim), 0.75 * k);
+        }
+        return finish(col);
+    }
+
+    // The frame round the artwork: the same stamp, where the card prints its bevel.
+    if (uArtBevel > 0.0) {
+        float2 ac = (uArtMin + uArtMax) * 0.5 - c;
+        float2 h = (uArtMax - uArtMin) * 0.5;
+        float2 pa = pc - ac;
+        float outer = box(pa, h);                  // <= 0 inside the frame's outer edge
+        float innerArt = box(pa, h - uArtBevel);   // >= 0 outside the picture
+        if (!socket(pa, h)) {
+            if (outer <= 0.0 && innerArt >= 0.0) {
+                // A frame, not a sheet: its two edges are drawn in, so it reads as a raised ring.
+                // On a small card the frame is a pixel or two, and edges that wide would be all of it.
+                float k = smoothstep(0.0, min(uLine * 1.5, uArtBevel * 0.25), min(-outer, innerArt));
+                return finish(foil(pc, w) * mix(0.55, 1.0, k));
+            }
+            // Ink hairlines where the frame meets the print and the picture.
+            float edge = min(abs(outer), abs(innerArt));
+            if (edge < uLine) return half4(0.0, 0.0, 0.0, 0.45 * (1.0 - smoothstep(uLine * 0.5, uLine, edge)));
+        }
+    }
+
+    // The print side of the border's edge: only the ink hairline.
+    float a = 1.0 - smoothstep(uLine * 0.5, uLine, -d);
+    return half4(0.0, 0.0, 0.0, 0.45 * a);
+}

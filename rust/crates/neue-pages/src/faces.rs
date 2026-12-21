@@ -59,6 +59,10 @@ pub enum Slot {
     Inspector,
     /// A card a finger carries, drawn above it.
     Carried,
+    /// A card of the companion's gallery, by passcode.
+    Gallery(i32),
+    /// The companion's one card, shown to the other player.
+    Reader,
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
@@ -269,12 +273,12 @@ pub struct Shown {
     pub hovered: bool,
 }
 
-/// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
-pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
+/// `card`'s picture in `slot`, for a face `width` pixels wide: the faint ink behind it and the picture fitted over it, or
+/// the faint ink alone while there is none.
+pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Painter {
     let picture = faces.decoded(slot, card.id.0, width);
-    let failed = picture.is_none() && faces.failed(card.id.0);
     let ground = kit.colors.ink06;
-    let draw = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         // Compose's paint is anti-aliased: the same pixels on the grid, and soft edges where a raised card's layer
         // scales them off it.
         let mut paint = Paint::default();
@@ -301,7 +305,13 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
             );
             canvas.restore();
         }
-    }));
+    }))
+}
+
+/// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
+pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
+    let draw = picture(kit, faces, slot, card, width);
+    let failed = !faces.has(card.id.0) && faces.failed(card.id.0);
     let mut marks = Vec::new();
     if failed {
         marks.push(unavailable(kit, &card.name));

@@ -95,3 +95,47 @@ pub fn kind(card: &Card) -> String {
 pub fn passcode(card: &Card) -> String {
     format!("{:0>8}", card.id.0)
 }
+
+/// The months as `DateTimeFormatter`'s `MMM` writes them in English.
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// When a deck was saved, as the chooser says it (`d MMM yyyy · HH:mm`): `at` in milliseconds since 1970, in a zone
+/// `ahead` milliseconds ahead of UTC then.
+#[must_use]
+pub fn saved_at(at: i64, ahead: i64) -> String {
+    let local = at.saturating_add(ahead);
+    let (days, minutes) = (local.div_euclid(86_400_000), local.rem_euclid(86_400_000) / 60_000);
+    // The calendar day `days` after 1 January 1970, counted in 400-year spans from 1 March of the year 0.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 { shifted + 3 } else { shifted - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    let name = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
+    format!("{day} {name} {year:04} \u{b7} {:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// A saved deck's second line in the chooser (`CompanionDeck`): its Main Deck, when it was saved, and the end of its id
+/// where another deck has its name.
+#[must_use]
+pub fn detail(entry: &DeckEntry, entries: &[DeckEntry], ahead: i64) -> String {
+    let twice = entries.iter().filter(|other| other.name == entry.name).count() > 1;
+    let suffix = if twice {
+        let at = entry.id.char_indices().rev().nth(5).map_or(0, |(i, _)| i);
+        format!(" \u{b7} {}", &entry.id[at..])
+    } else {
+        String::new()
+    };
+    format!("Main {} \u{b7} {}{suffix}", entry.deck.main.len(), saved_at(entry.updated_at, ahead))
+}
+
+/// The saved decks whose names hold what the chooser is searched for.
+#[must_use]
+pub fn matching<'a>(entries: &'a [DeckEntry], find: &str) -> Vec<&'a DeckEntry> {
+    let find = kotlin::trim(find);
+    entries.iter().filter(|entry| kotlin::contains_ignore_case(&entry.name, find)).collect()
+}

@@ -14,6 +14,8 @@ use crate::tokens::{Colors, TypeRole, tokens};
 const WORD_PAD: f32 = 8.0;
 /// A line on the desk.
 const LINE: f32 = 24.0;
+/// A line to a finger.
+const TOUCH_LINE: f32 = 48.0;
 /// A field's line on the desk.
 const FIELD_LINE: f32 = 28.0;
 /// A menu's words stand this far in from its edge.
@@ -32,6 +34,9 @@ pub struct Kit {
     pub density: f32,
     /// How glyphs are rasterised.
     pub raster: Raster,
+    /// Whether a finger is what it is used with (`LocalTouchFirst`): a control's line is then two lines high, and an
+    /// action at least as wide.
+    pub touch: bool,
 }
 
 /// The type role a piece of words is set in.
@@ -106,7 +111,14 @@ pub fn action_words(label: &str, opens: bool, goes: bool) -> String {
 impl Kit {
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
-        Kit { fonts, colors, density, raster: Raster::compose() }
+        Kit { fonts, colors, density, raster: Raster::compose(), touch: false }
+    }
+
+    /// The same kit for a finger, or for a mouse.
+    #[must_use]
+    pub fn for_touch(mut self, touch: bool) -> Self {
+        self.touch = touch;
+        self
     }
 
     /// A length in dp as whole pixels, as `Dp.roundToPx`.
@@ -114,12 +126,18 @@ impl Kit {
         kotlin_round(dp * self.density)
     }
 
-    fn line(&self) -> i32 {
-        self.px(LINE)
+    /// A control's line (`lineHeight()`): 24 dp on the desk, 48 to a finger.
+    pub fn line(&self) -> i32 {
+        self.px(if self.touch { TOUCH_LINE } else { LINE })
     }
 
     fn pad(&self) -> i32 {
         self.px(WORD_PAD)
+    }
+
+    /// `flushStart()`: a word control that starts a line, its words at the edge.
+    pub fn flush_start(&self) -> Modifier {
+        Modifier::FlushStart(self.pad())
     }
 
     /// Words in a role and a colour, laid out as `NuText` lays them: `max_lines` of them, ending in an ellipsis past it.
@@ -141,6 +159,7 @@ impl Kit {
             align,
             max_lines,
             composing: None,
+            caret: None,
         })
     }
 
@@ -156,6 +175,7 @@ impl Kit {
             align: TextAlign::Left,
             max_lines: Some(1),
             composing: None,
+            caret: None,
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
@@ -221,9 +241,12 @@ impl Kit {
             // The tail is drawn and never read (`clearAndSetSemantics {}`): the action is its words.
             words.push(self.nu_text(&tail, role, tone, Some(1), TextAlign::Left).with(Modifier::Silent));
         }
-        Node::stack((Bias::CENTER, Bias::CENTER), vec![Node::row(0, Bias::CENTER, words)])
-            .with(Modifier::HeightIn(self.line(), INFINITY))
-            .with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
+        let mut action = Node::stack((Bias::CENTER, Bias::CENTER), vec![Node::row(0, Bias::CENTER, words)])
+            .with(Modifier::HeightIn(self.line(), INFINITY));
+        if self.touch {
+            action = action.with(Modifier::WidthIn(self.line(), INFINITY));
+        }
+        action.with(Modifier::Padding(self.pad(), 0, self.pad(), 0))
     }
 
     /// A glyph that is type, standing alone where a word would be absurd: `← ↑ → ↓ × ‹ ›`, in a target at least a
@@ -238,7 +261,7 @@ impl Kit {
 
     /// One option of a row of choices, or a word that stays on: its words centred in their medium width, so choosing
     /// never shifts its neighbours.
-    fn chosen_word(&self, words: &str, chosen: bool, ink: bool) -> Node {
+    pub fn chosen_word(&self, words: &str, chosen: bool, ink: bool) -> Node {
         let role = if chosen { Role::TextMedium } else { Role::Text };
         let colour = if ink { self.colors.ink } else { self.colors.quiet };
         let reserve = self.width_of(words, Role::TextMedium);
@@ -306,18 +329,48 @@ impl Kit {
 
     /// A field: its label above, then its line with the value, or the placeholder in quiet while it is empty (`Field`).
     pub fn field(&self, value: &str, label: Option<&str>, placeholder: &str) -> Node {
-        self.field_on(value, label, placeholder, FIELD_LINE)
+        self.field_on(value, label, placeholder, self.field_line())
+    }
+
+    /// A field's line: 28 dp on the desk, a control's line to a finger.
+    fn field_line(&self) -> f32 {
+        if self.touch { TOUCH_LINE } else { FIELD_LINE }
     }
 
     /// A field with no label whose value an input method is still composing in part (`composing`, byte offsets into
     /// `value`): that part underlined, as Compose's text field decorates its composition. With nothing composing it is
     /// [`Kit::field`] exactly.
     pub fn field_composing(&self, value: &str, placeholder: &str, composing: Option<(usize, usize)>) -> Node {
-        let mut field = self.field_on(value, None, placeholder, FIELD_LINE);
+        let mut field = self.field_on(value, None, placeholder, self.field_line());
         if composing.is_some() {
-            set_composing(&mut field, value, composing);
+            set_typing(&mut field, value, composing, None);
         }
         field
+    }
+
+    /// A field with the keys, or without: with them its caret stands at `caret`, and what an input method is composing is
+    /// underlined; without them (`caret` none) it is [`Kit::field`] exactly.
+    pub fn field_typed(
+        &self,
+        value: &str,
+        label: Option<&str>,
+        placeholder: &str,
+        caret: Option<usize>,
+        composing: Option<(usize, usize)>,
+    ) -> Node {
+        let mut field = self.field_on(value, label, placeholder, self.field_line());
+        if caret.is_some() {
+            set_typing(&mut field, value, composing, caret.map(|at| (at, self.colors.caret)));
+        }
+        field
+    }
+
+    /// The words of a field of many lines (`BasicTextField`), in Text ink, with its caret while it has the keys and what an
+    /// input method is composing underlined.
+    pub fn typed(&self, value: &str, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
+        let mut words = self.words(value, false, false);
+        set_typing(&mut words, value, composing, caret.map(|at| (at, self.colors.caret)));
+        words
     }
 
     /// A dense field (`Field(dense = true)`): on a line, not a field's line.
@@ -412,16 +465,23 @@ impl Kit {
     }
 }
 
-/// The words in `node` that say `value`, given the composing span: the field's own value text, wherever it is in it.
-fn set_composing(node: &mut Node, value: &str, composing: Option<(usize, usize)>) {
+/// The words in `node` that say `value`, given the composing span and the caret: the field's own value text, wherever it is
+/// in it.
+fn set_typing(
+    node: &mut Node,
+    value: &str,
+    composing: Option<(usize, usize)>,
+    caret: Option<(usize, skia_safe::Color)>,
+) {
     if let crate::layout::Kind::Text(words) = &mut node.kind
         && words.text == value
     {
         words.composing = composing;
+        words.caret = caret;
         return;
     }
     for child in &mut node.children {
-        set_composing(child, value, composing);
+        set_typing(child, value, composing, caret);
     }
 }
 

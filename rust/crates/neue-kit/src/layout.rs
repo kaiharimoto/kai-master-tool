@@ -200,6 +200,12 @@ pub enum Modifier {
     /// `verticalScroll(…)` at its top: what is inside laid out as tall as it asks, with no most height, the box no
     /// taller than what comes in allows, and clipped as [`Modifier::ScrollClip`] clips, this many pixels out either side.
     VerticalScroll(i32),
+    /// The same scrolled down by this many pixels, held between its top and its end, as `ScrollState` holds itself: the
+    /// pixels out either side, then the scroll asked for. How far it may go is [`Placed::scrolled`].
+    VerticalScrolled(i32, i32),
+    /// `flushStart()`: laid out this many pixels narrower than it is and placed that far to the start, so a word control's
+    /// words stand at the edge and its own padding reaches past it.
+    FlushStart(i32),
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -239,6 +245,49 @@ pub struct Reading {
     pub exact: [f32; 4],
 }
 
+/// How a Row or a Column places its children along itself when they leave room.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Along {
+    /// One after another from the start (`Arrangement.Start`, `Arrangement.spacedBy(space)`).
+    Start,
+    /// Together at an alignment of the room (`Arrangement.Center`, `Arrangement.spacedBy(space, alignment)`).
+    At(Bias),
+    /// The first at the start, the last at the end and the room shared between them (`Arrangement.SpaceBetween`).
+    Between,
+}
+
+/// Where each of `sizes` starts along `total` pixels, `space` apart, as Compose's `Arrangement`s place them.
+fn arranged(sizes: &[i32], space: i32, total: i32, along: Along) -> Vec<i32> {
+    let taken: i32 = sizes.iter().sum::<i32>() + space * (sizes.len() as i32 - 1).max(0);
+    match along {
+        Along::Between => {
+            let gap = (total - taken) as f32 / (sizes.len() as i32 - 1).max(1) as f32;
+            let mut at = 0.0f32;
+            let mut out = Vec::with_capacity(sizes.len());
+            for size in sizes {
+                out.push(kotlin_round(at));
+                at += *size as f32 + gap;
+            }
+            out
+        }
+        Along::Start | Along::At(_) => {
+            let mut at = match along {
+                Along::At(bias) if taken < total => bias.place(0, total - taken),
+                _ => 0,
+            };
+            let mut out = Vec::with_capacity(sizes.len());
+            for size in sizes {
+                out.push(at);
+                at += size + space;
+            }
+            out
+        }
+    }
+}
+
+/// The function a [`Kind::Build`] calls with what it may be.
+pub type Builds = dyn Fn(Constraints) -> Node;
+
 /// What a node is.
 pub enum Kind {
     /// Children side by side, `space` pixels apart, each placed across by `across`.
@@ -247,6 +296,8 @@ pub enum Kind {
         space: i32,
         /// `verticalAlignment`.
         across: Bias,
+        /// Where they stand along it when they leave room.
+        along: Along,
     },
     /// Children one under another, `space` pixels apart, each placed across by `across`.
     Column {
@@ -254,6 +305,27 @@ pub enum Kind {
         space: i32,
         /// `horizontalAlignment`.
         across: Bias,
+        /// Where they stand along it when they leave room.
+        along: Along,
+    },
+    /// `FlowRow`: children side by side, `space` pixels apart, going on to another line, `lines` pixels under the last,
+    /// where one does not fit, each placed across its line in the middle.
+    Flow {
+        /// The least room between two children.
+        space: i32,
+        /// Where a line's children stand along it.
+        along: Along,
+        /// The room between two lines.
+        lines: i32,
+        /// `itemVerticalAlignment`.
+        across: Bias,
+    },
+    /// `BoxWithConstraints`: a child built from what the box may be, placed by `align` as a [`Kind::Stack`]'s is.
+    Build {
+        /// `contentAlignment`.
+        align: (Bias, Bias),
+        /// The child for the constraints that come in.
+        build: Rc<Builds>,
     },
     /// Children over one another, each placed by `(x, y)`.
     Stack {
@@ -300,12 +372,32 @@ impl Node {
 
     /// A Row.
     pub fn row(space: i32, across: Bias, children: Vec<Node>) -> Self {
-        Node { children, ..Node::of(Kind::Row { space, across }) }
+        Node::row_along(space, Along::Start, across, children)
+    }
+
+    /// A Row whose children stand along it as `along` says.
+    pub fn row_along(space: i32, along: Along, across: Bias, children: Vec<Node>) -> Self {
+        Node { children, ..Node::of(Kind::Row { space, across, along }) }
     }
 
     /// A Column.
     pub fn column(space: i32, across: Bias, children: Vec<Node>) -> Self {
-        Node { children, ..Node::of(Kind::Column { space, across }) }
+        Node::column_along(space, Along::Start, across, children)
+    }
+
+    /// A Column whose children stand along it as `along` says.
+    pub fn column_along(space: i32, along: Along, across: Bias, children: Vec<Node>) -> Self {
+        Node { children, ..Node::of(Kind::Column { space, across, along }) }
+    }
+
+    /// A `FlowRow`, its lines `lines` pixels apart and its children in the middle of their line.
+    pub fn flow(space: i32, along: Along, lines: i32, children: Vec<Node>) -> Self {
+        Node { children, ..Node::of(Kind::Flow { space, along, lines, across: Bias::CENTER }) }
+    }
+
+    /// A `BoxWithConstraints`: `build` makes its child from what the box may be.
+    pub fn build(align: (Bias, Bias), build: impl Fn(Constraints) -> Node + 'static) -> Self {
+        Node::of(Kind::Build { align, build: Rc::new(build) })
     }
 
     /// A Box.
@@ -368,6 +460,8 @@ pub struct Placed {
     pub ground: Option<Color>,
     /// Its words, laid out, with where they are drawn from.
     pub paragraph: Option<(Paragraph, f32, f32)>,
+    /// The caret in its words, from where they are drawn from: left, top, width and height, and its colour.
+    pub caret: Option<([f32; 4], Color)>,
     /// The words of a text node, as they are read.
     pub text: Option<String>,
     /// Whether what is inside is drawn, and read, only within it.
@@ -384,6 +478,8 @@ pub struct Placed {
     pub reads: Vec<(Property, String)>,
     /// How many times its size what is inside is drawn, about its centre.
     pub scale: Option<f32>,
+    /// How far a scrolling box is scrolled, and how far it may be, in pixels.
+    pub scrolled: Option<(i32, i32)>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -437,6 +533,7 @@ impl Placed {
             name: None,
             ground: None,
             paragraph: None,
+            caret: None,
             text: None,
             clip: false,
             clip_out: 0,
@@ -445,6 +542,7 @@ impl Placed {
             silent: false,
             reads: Vec::new(),
             scale: None,
+            scrolled: None,
             children: Vec::new(),
         }
     }
@@ -531,6 +629,36 @@ impl Placed {
         }
     }
 
+    /// How far the scrolling box inside the one named `name` is scrolled, and how far it may be, in pixels.
+    pub fn scroll(&self, name: &str) -> Option<(i32, i32)> {
+        if self.name.as_deref() == Some(name) {
+            return self.first_scroll();
+        }
+        self.children.iter().find_map(|child| child.scroll(name))
+    }
+
+    /// Where in the words of the box named `name` a finger at `x`, `y` puts the caret, as a byte offset: in its last
+    /// words, which are the field's own over its placeholder.
+    pub fn caret_at(&self, name: &str, x: f32, y: f32) -> Option<usize> {
+        if self.name.as_deref() == Some(name) {
+            return self.last_words(x, y);
+        }
+        self.children.iter().rev().find_map(|child| child.caret_at(name, x, y))
+    }
+
+    fn last_words(&self, x: f32, y: f32) -> Option<usize> {
+        if let Some(found) = self.children.iter().rev().find_map(|child| child.last_words(x, y)) {
+            return Some(found);
+        }
+        let ((paragraph, left, top), text) = (self.paragraph.as_ref()?, self.text.as_ref()?);
+        let at = paragraph.get_glyph_position_at_coordinate((x - left, y - top));
+        Some(crate::text::byte_of_unit(text, usize::try_from(at.position).unwrap_or_default()))
+    }
+
+    fn first_scroll(&self) -> Option<(i32, i32)> {
+        self.scrolled.or_else(|| self.children.iter().find_map(Placed::first_scroll))
+    }
+
     /// Draws every ground, every box's own drawing and every node's words, the outside first.
     pub fn paint(&mut self, canvas: &Canvas) {
         let scaled = self.scale.map(|s| {
@@ -564,6 +692,9 @@ impl Placed {
         });
         if let Some((paragraph, x, y)) = &mut self.paragraph {
             paragraph.paint(canvas, (*x, *y));
+            if let Some(([left, top, width, height], colour)) = self.caret {
+                crate::grounds::caret(canvas, [*x + left, *y + top, width, height], colour);
+            }
         }
         for child in &mut self.children {
             child.paint(canvas);
@@ -669,6 +800,23 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let height = constraints.constrain_height(inner.bounds.height);
             Placed { clip: true, clip_out: *out, ..Placed::around(inner, width, height) }
         }
+        Modifier::VerticalScrolled(out, by) => {
+            let mut inner = chain(node, rest, Constraints { max_height: INFINITY, ..constraints });
+            let width = constraints.constrain_width(inner.bounds.width);
+            let height = constraints.constrain_height(inner.bounds.height);
+            let most = (inner.bounds.height - height).max(0);
+            let by = (*by).clamp(0, most);
+            inner.moved(0, -by);
+            Placed { clip: true, clip_out: *out, scrolled: Some((by, most)), ..Placed::around(inner, width, height) }
+        }
+        Modifier::FlushStart(pad) => {
+            let max_width =
+                if constraints.max_width == INFINITY { INFINITY } else { constraints.max_width.saturating_add(*pad) };
+            let mut inner = chain(node, rest, Constraints { max_width, ..constraints });
+            let (width, height) = ((inner.bounds.width - pad).max(0), inner.bounds.height);
+            inner.moved(-pad, 0);
+            Placed::around(inner, width, height)
+        }
     }
 }
 
@@ -720,9 +868,57 @@ fn content(node: &Node, constraints: Constraints) -> Placed {
         }
         Kind::Text(words) => text(words, constraints),
         Kind::Stack { align } => stack(&node.children, *align, constraints),
-        Kind::Row { space, across } => line(&node.children, *space, *across, constraints, true),
-        Kind::Column { space, across } => line(&node.children, *space, *across, constraints, false),
+        Kind::Row { space, across, along } => line(&node.children, (*space, *along), *across, constraints, true),
+        Kind::Column { space, across, along } => line(&node.children, (*space, *along), *across, constraints, false),
+        Kind::Flow { space, along, lines, across } => {
+            flow(&node.children, (*space, *along), (*lines, *across), constraints)
+        }
+        Kind::Build { align, build } => stack(&[build(constraints)], *align, constraints),
     }
+}
+
+/// `FlowRow`: each child as big as it asks within the width, a new line begun where the next does not fit, and each line
+/// arranged along the whole width.
+fn flow(
+    children: &[Node],
+    (space, along): (i32, Along),
+    (between, across): (i32, Bias),
+    constraints: Constraints,
+) -> Placed {
+    let loose = constraints.loose();
+    let mut rows: Vec<Vec<Placed>> = vec![Vec::new()];
+    let mut used = 0i32;
+    for child in children {
+        let placed = measure(child, loose);
+        let row = rows.last_mut().expect("a line");
+        let wanted = if row.is_empty() { placed.bounds.width } else { used + space + placed.bounds.width };
+        if !row.is_empty() && constraints.max_width != INFINITY && wanted > constraints.max_width {
+            used = placed.bounds.width;
+            rows.push(vec![placed]);
+        } else {
+            used = wanted;
+            row.push(placed);
+        }
+    }
+    rows.retain(|row| !row.is_empty());
+    let taken =
+        |row: &Vec<Placed>| row.iter().map(|p| p.bounds.width).sum::<i32>() + space * (row.len() as i32 - 1).max(0);
+    let width = constraints.constrain_width(rows.iter().map(taken).max().unwrap_or(0));
+    let mut top = 0;
+    let mut out = Vec::new();
+    for (i, mut row) in rows.into_iter().enumerate() {
+        if i > 0 {
+            top += between;
+        }
+        let tall = row.iter().map(|p| p.bounds.height).max().unwrap_or(0);
+        let widths: Vec<i32> = row.iter().map(|p| p.bounds.width).collect();
+        for (child, x) in row.iter_mut().zip(arranged(&widths, space, width, along)) {
+            child.moved(x, top + across.place(child.bounds.height, tall));
+        }
+        top += tall;
+        out.append(&mut row);
+    }
+    Placed { children: out, ..Placed::leaf(width, constraints.constrain_height(top)) }
 }
 
 /// `BasicText`: laid out at the words' intrinsic width rounded up and held within the constraints, or at the fixed
@@ -738,7 +934,13 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
     let size_h = constraints.constrain_height(paragraph.height().ceil() as i32);
-    Placed { paragraph: Some((paragraph, 0.0, 0.0)), text: Some(words.text.clone()), ..Placed::leaf(size_w, size_h) }
+    let (across, down) = words.nudge();
+    Placed {
+        caret: crate::text::caret(words, &paragraph),
+        paragraph: Some((paragraph, across, down)),
+        text: Some(words.text.clone()),
+        ..Placed::leaf(size_w, size_h)
+    }
 }
 
 /// `Box`: each child measured with no least size, the box as big as its biggest child within the constraints, and
@@ -755,9 +957,9 @@ fn stack(children: &[Node], align: (Bias, Bias), constraints: Constraints) -> Pl
     Placed { children: placed, ..Placed::leaf(width, height) }
 }
 
-/// `RowColumnMeasurePolicy` with `spacedBy` (or `Start`/`Top` at 0) and start alignment along the main axis: the
-/// children without a weight measured first with what is left, then the weighted ones sharing the rest.
-fn line(children: &[Node], space: i32, across: Bias, constraints: Constraints, row: bool) -> Placed {
+/// `RowColumnMeasurePolicy`: the children without a weight measured first with what is left, then the weighted ones sharing
+/// the rest, `space` apart and placed along the main axis as `along` says.
+fn line(children: &[Node], (space, along): (i32, Along), across: Bias, constraints: Constraints, row: bool) -> Placed {
     let (main_min, main_max, cross_max) = if row {
         (constraints.min_width, constraints.max_width, constraints.max_height)
     } else {
@@ -813,15 +1015,14 @@ fn line(children: &[Node], space: i32, across: Bias, constraints: Constraints, r
         (constraints.constrain_width(cross_content), constraints.constrain_height(main))
     };
     let cross = if row { height } else { width };
-    let mut at = 0;
-    for child in &mut placed {
+    let sizes: Vec<i32> = placed.iter().map(main_of).collect();
+    for (child, at) in placed.iter_mut().zip(arranged(&sizes, space, main, along)) {
         let across_at = across.place(cross_of(child), cross);
         if row {
             child.moved(at, across_at);
         } else {
             child.moved(across_at, at);
         }
-        at += main_of(child) + space;
     }
     Placed { children: placed, ..Placed::leaf(width, height) }
 }
@@ -920,6 +1121,69 @@ mod tests {
         let read = measure(&says, Constraints::up_to(10, 10)).readings();
         assert_eq!(read.len(), 1);
         assert_eq!((read[0].property, read[0].value.as_str()), (Property::ContentDescription, "whole"));
+    }
+
+    fn lefts(placed: &Placed) -> Vec<(i32, i32)> {
+        placed.children.iter().map(|c| (c.bounds.x, c.bounds.y)).collect()
+    }
+
+    #[test]
+    fn a_row_or_a_column_stands_together_in_the_room_it_is_given() {
+        let row = Node::row_along(4, Along::At(Bias::CENTER), Bias::START, vec![boxed(10, 1), boxed(10, 1)]);
+        let wide = Constraints { min_width: 51, max_width: 51, min_height: 0, max_height: 9 };
+        // 51 less 24 is 27 of room, half of it 13.5, which rounds up.
+        assert_eq!(lefts(&measure(&row, wide)), [(14, 0), (28, 0)]);
+        let column = Node::column_along(0, Along::Between, Bias::START, vec![boxed(1, 10), boxed(1, 10), boxed(1, 10)]);
+        let tall = Constraints { min_width: 0, max_width: 9, min_height: 45, max_height: 45 };
+        // 15 of room between three: 7.5 each, the second at 17.5 and the third at 35.
+        assert_eq!(lefts(&measure(&column, tall)), [(0, 0), (0, 18), (0, 35)]);
+        let full = Node::column_along(4, Along::At(Bias::CENTER), Bias::START, vec![boxed(1, 30), boxed(1, 30)]);
+        assert_eq!(lefts(&measure(&full, tall)), [(0, 0), (0, 34)], "no room: from the top");
+    }
+
+    #[test]
+    fn a_flow_goes_on_to_another_line_and_arranges_each() {
+        let three = || vec![boxed(40, 10), boxed(40, 20), boxed(40, 10)];
+        let wide = Constraints { min_width: 200, max_width: 200, min_height: 0, max_height: 500 };
+        let between = measure(&Node::flow(0, Along::Between, 6, three()), wide);
+        assert_eq!((lefts(&between), between.bounds.height), (vec![(0, 5), (80, 0), (160, 5)], 20));
+        let narrow = Constraints { min_width: 100, max_width: 100, min_height: 0, max_height: 500 };
+        let ended = measure(&Node::flow(8, Along::At(Bias::END), 6, three()), narrow);
+        assert_eq!((lefts(&ended), ended.bounds.height), (vec![(12, 5), (60, 0), (60, 26)], 36));
+    }
+
+    #[test]
+    fn a_built_box_is_told_what_it_may_be_and_a_flush_control_reaches_past_its_edge() {
+        let node = Node::build((Bias::END, Bias::CENTER), |c| boxed(c.max_width / 4, c.max_height / 2).named("built"));
+        let mut named = Vec::new();
+        measure(&node.with(Modifier::FillMaxSize), Constraints::up_to(100, 40)).named(&mut named);
+        assert_eq!(named[0].1, Rect { x: 75, y: 10, width: 25, height: 20 });
+        let flush = Node::row(
+            0,
+            Bias::START,
+            vec![boxed(30, 10).named("flush").outside(vec![Modifier::FlushStart(8)]), boxed(5, 5).named("next")],
+        );
+        let mut named = Vec::new();
+        measure(&flush, Constraints::up_to(100, 100)).named(&mut named);
+        assert_eq!((named[0].1.x, named[0].1.width, named[1].1.x), (-8, 30, 22));
+    }
+
+    #[test]
+    fn a_scrolled_box_stops_at_its_ends_and_says_how_far_it_may_go() {
+        let at = |by: i32| {
+            let tall = Node::column(0, Bias::START, vec![boxed(10, 30).named("one"), boxed(10, 30).named("two")]);
+            let node = tall
+                .with(Modifier::VerticalScrolled(0, by))
+                .outside(vec![Modifier::Named("list".into()), Modifier::Height(40)]);
+            let placed = measure(&node, Constraints::up_to(100, 100));
+            let mut named = Vec::new();
+            placed.named(&mut named);
+            (placed.scroll("list"), named[2].1.y)
+        };
+        assert_eq!(at(0), (Some((0, 20)), 30));
+        assert_eq!(at(12), (Some((12, 20)), 18));
+        assert_eq!(at(99), (Some((20, 20)), 10));
+        assert_eq!(at(-5), (Some((0, 20)), 30));
     }
 
     #[test]

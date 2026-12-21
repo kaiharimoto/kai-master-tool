@@ -13,7 +13,9 @@
 //!   (`CardPointer.kt`, `CardActions.kt`, `NeueKeys.kt`).
 //! - [`carry`]: a card carried by the pointer and let go (`NeueDrag.kt`).
 //! - [`fingers`]: a finger on the builder, read by `DeskTouch`'s table (`CardPointer.kt`'s `touch`, the deck's pinch).
+//! - [`companion`]: the Duel Companion, over the builder on a phone or a tablet (`neue/companion/`).
 //! - [`cursor`]: the triangle cursor and its caption, drawn over the page (`NeueCursor.kt`'s `CursorLayer`).
+//! - [`foil`]: a card's face alone, foiled and leaning with the phone (`Holo.kt`, `NeueCard`'s layer).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
@@ -24,12 +26,14 @@
 
 pub mod builder;
 pub mod carry;
+pub mod companion;
 pub mod cursor;
 pub mod decode;
 pub mod desk;
 pub mod edits;
 pub mod faces;
 pub mod fingers;
+pub mod foil;
 pub mod groups;
 pub mod inspector;
 pub mod markers;

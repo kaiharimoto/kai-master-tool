@@ -148,3 +148,8 @@ mod tests {
         assert_eq!(cards_of(r#"{"data": []}"#), Ok(Vec::new()));
     }
 }
+
+/// The windows the studio shot the Duel Companion in (`fixtures/ui/companion/`), inside the system bars: a phone upright, as
+/// CI's `pixel_7` emulator holds Kotlin's, and lying down; each by its script's name, its size in pixels and its density.
+pub const COMPANION_FORMS: [(&str, (i32, i32), f32); 2] =
+    [("phone", (1080, 2201), 2.625), ("lying", (2201, 954), 2.625)];

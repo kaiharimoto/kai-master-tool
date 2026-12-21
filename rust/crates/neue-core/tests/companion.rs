@@ -137,6 +137,33 @@ fn a_saved_deck_is_chosen_by_its_id_and_the_builder_keeps_unsaved_changes_and_ev
 }
 
 #[test]
+fn the_chooser_says_when_a_deck_was_saved_and_tells_two_of_one_name_apart() {
+    assert_eq!(cards::saved_at(0, 0), "1 Jan 1970 \u{b7} 00:00");
+    assert_eq!(cards::saved_at(1_797_893_759_000, 0), "21 Dec 2026 \u{b7} 22:55");
+    assert_eq!(cards::saved_at(1_797_893_759_000, 7_200_000), "22 Dec 2026 \u{b7} 00:55");
+    assert_eq!(cards::saved_at(951_782_400_000, -60_000), "28 Feb 2000 \u{b7} 23:59");
+    assert_eq!(cards::saved_at(951_782_400_000, 0), "29 Feb 2000 \u{b7} 00:00");
+    assert_eq!(cards::saved_at(-1, 0), "31 Dec 1969 \u{b7} 23:59");
+    let entry = |id: &str, name: &str| DeckEntry {
+        id: id.into(),
+        name: name.into(),
+        deck: Deck { main: vec![CardId(1); 40], ..Deck::default() },
+        created_at: 0,
+        updated_at: 0,
+        notes: String::new(),
+    };
+    let entries = [entry("one-abcdef", "Lab"), entry("xyz", "Lab"), entry("three", "Other")];
+    let said: Vec<String> = entries.iter().map(|e| cards::detail(e, &entries, 0)).collect();
+    let when = "Main 40 \u{b7} 1 Jan 1970 \u{b7} 00:00";
+    assert_eq!(said, [format!("{when} \u{b7} abcdef"), format!("{when} \u{b7} xyz"), when.to_string()]);
+    let named = |find: &str| cards::matching(&entries, find).iter().map(|e| e.id.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        (named(" LAB "), named("oth"), named("zz").len(), named("").len()),
+        (vec!["one-abcdef".into(), "xyz".into()], vec!["three".to_string()], 0, 3)
+    );
+}
+
+#[test]
 fn a_stored_match_reads_back_as_it_was_written() {
     let session = CompanionSession {
         timer: RoundTimer { extension: 2, ..round(45) }.toggle(at(0)),

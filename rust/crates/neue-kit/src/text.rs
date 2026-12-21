@@ -4,9 +4,10 @@
 use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{
-    Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextDecoration, TextHeightBehavior, TextStyle,
+    Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign, TextDecoration,
+    TextHeightBehavior, TextStyle,
 };
-use skia_safe::{Color, FontHinting, FontStyle, Paint, PaintStyle};
+use skia_safe::{Color, Font, FontHinting, FontStyle, Paint, PaintStyle};
 
 use crate::fonts::Fonts;
 use crate::tokens::TypeRole;
@@ -122,9 +123,78 @@ pub struct Words {
     /// The part an input method is still composing, as byte offsets into the text: underlined, as Compose's text field
     /// decorates its composition.
     pub composing: Option<(usize, usize)>,
+    /// Where the caret stands, as a byte offset into the text, and its colour, while a field has the keys.
+    pub caret: Option<(usize, Color)>,
+}
+
+/// How wide the caret is, in dp (Compose's `DefaultCursorThickness`).
+const CARET: f32 = 2.0;
+
+/// A text's UTF-16 units before the byte `at`, which is what `SkParagraph` counts in.
+fn units_before(text: &str, at: usize) -> usize {
+    text.char_indices().take_while(|(i, _)| *i < at).map(|(_, c)| c.len_utf16()).sum()
+}
+
+/// The byte offset of the UTF-16 unit `unit` of `text`, held to its end.
+pub fn byte_of_unit(text: &str, unit: usize) -> usize {
+    let mut seen = 0;
+    for (i, c) in text.char_indices() {
+        if seen >= unit {
+            return i;
+        }
+        seen += c.len_utf16();
+    }
+    text.len()
+}
+
+/// Where the caret stands in `words` as laid out in `paragraph`, from its top left: left, top, width and height in pixels;
+/// after the character before it, or at the start of the line a line break before it begins.
+pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> {
+    let (at, colour) = words.caret?;
+    let at = at.min(words.text.len());
+    let unit = units_before(&words.text, at);
+    let line = words.role.line_height * words.density;
+    let thick = (CARET * words.density).max(1.0);
+    let boxes = |range| paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
+    let last = (unit > 0).then(|| boxes(0..unit)).and_then(|all| all.last().map(|b| b.rect));
+    let broken = words.text.get(..at).is_some_and(|before| before.ends_with('\n'));
+    let place = match last {
+        None => [0.0, 0.0, thick, line],
+        Some(r) if broken => {
+            // The line the break begins: where the character after it stands, or under the last one.
+            let next = boxes(unit..unit + 1).first().map(|b| b.rect).filter(|n| n.top > r.top);
+            next.map_or([0.0, r.bottom, thick, line], |n| [n.left, n.top, thick, n.height()])
+        }
+        Some(r) => [r.right, r.top, thick, r.height()],
+    };
+    // A caret at the end of a full line stays inside the field (`BasicTextField` keeps it whole).
+    let most = (paragraph.max_width() - thick).max(0.0);
+    Some(([place[0].min(most), place[1], place[2], place[3]], colour))
 }
 
 impl Words {
+    /// How far from their box's top left the paragraph is painted, so their glyphs stand where Compose's do: two places
+    /// JetBrains' Skia, which Compose draws with, and the Skia here place a line's glyphs apart (measured by drawing the same
+    /// lines with both, `docs/rust/R5.md`, R5.3).
+    ///
+    /// - **Across:** this Skia puts half of a letter's tracking before it, and Compose's puts it all after, so tracked words
+    ///   (Title) begin half a tracking to the side.
+    /// - **Down:** Compose's Skia shares the line's room over and under a font whose height it rounds to whole pixels, where
+    ///   that makes it less, and this one shares it by the height itself, so the baseline is up to a quarter of a pixel
+    ///   lower there: enough to stand on the next row at some densities, a Label at 2.625 among them.
+    pub fn nudge(&self) -> (f32, f32) {
+        let size = self.role.size * self.density;
+        let tracking = self.role.letter_spacing_thousandths_of_em / 1000.0 * size;
+        let down = self.fonts.face(&self.role.font).map_or(0.0, |face| {
+            let (_, metrics) = Font::new(face, size).metrics();
+            let tall = metrics.descent - metrics.ascent;
+            let baseline = (self.role.line_height * self.density - tall) / 2.0 - metrics.ascent;
+            // A line's glyphs stand on a whole row, its baseline rounded: only a baseline that crosses to the next moves them.
+            (baseline + (tall - tall.round()).max(0.0) / 2.0).round() - baseline.round()
+        });
+        (-tracking / 2.0, down)
+    }
+
     /// Their paragraph, built but not laid out.
     pub fn paragraph(&self) -> Paragraph {
         let mut paragraph_style = ParagraphStyle::new();
@@ -227,6 +297,73 @@ mod tests {
                 role.line_height
             );
         }
+    }
+
+    #[test]
+    fn a_caret_stands_after_what_it_follows_and_on_the_line_a_break_begins() {
+        let fonts = Fonts::new().expect("the fonts");
+        let role = &tokens().types.text;
+        let place = |text: &str, at: usize| {
+            let words = Words {
+                fonts: fonts.clone(),
+                role: role.clone(),
+                colour: Color::BLACK,
+                density: 1.0,
+                raster: Raster::compose(),
+                text: text.to_string(),
+                align: TextAlign::Left,
+                max_lines: None,
+                composing: None,
+                caret: Some((at, Color::BLACK)),
+            };
+            let mut paragraph = words.paragraph();
+            paragraph.layout(200.0);
+            caret(&words, &paragraph).expect("a caret").0
+        };
+        let whole = |r: [f32; 4]| (r[1].round() as i32, r[3].round() as i32);
+        assert_eq!((place("", 0)[0] as i32, whole(place("", 0))), (0, (0, 20)));
+        assert_eq!(place("neue", 0)[0] as i32, 0);
+        assert!(place("neue", 4)[0] > place("neue", 1)[0] && place("neue", 1)[0] > 0.0);
+        // Two units and four bytes past a letter of two bytes, and the same place its text alone ends at.
+        assert!((place("\u{e9}\u{1f600}a", 6)[0] - place("\u{e9}\u{1f600}", 6)[0]).abs() < 0.01);
+        assert_eq!((place("one\ntwo", 4)[0] as i32, whole(place("one\ntwo", 4))), (0, (20, 20)));
+        assert_eq!((place("one\n", 4)[0] as i32, whole(place("one\n", 4))), (0, (20, 20)));
+        assert_eq!(whole(place("one\ntwo", 3)), (0, 20));
+        assert_eq!((byte_of_unit("\u{e9}\u{1f600}a", 3), byte_of_unit("ab", 9)), (6, 2));
+    }
+
+    #[test]
+    fn words_stand_where_compose_s_skia_puts_them() {
+        let fonts = Fonts::new().expect("the fonts");
+        let roles = &tokens().types;
+        let nudge = |role: &TypeRole, density: f32| {
+            Words {
+                fonts: fonts.clone(),
+                role: role.clone(),
+                colour: Color::BLACK,
+                density,
+                raster: Raster::compose(),
+                text: "Main 40".to_string(),
+                align: TextAlign::Left,
+                max_lines: None,
+                composing: None,
+                caret: None,
+            }
+            .nudge()
+        };
+        // Skiko 0.144.6's own baselines (`alphabeticBaseline`), on the rows they are drawn on: at 1, 2, 2.625 and 3 pixels a
+        // dp, Label's are 12.32, 24.78, 32.555 and 36.96, Text's 15.08, 30.16, 39.48 and 45.24, and Title's 21.4, 42.4,
+        // 55.675 and 63.7. Only Label's at 2.625 is on another row than this Skia's 32.34.
+        for density in [1.0, 2.0, 2.625, 3.0] {
+            let label = if density.to_bits() == 2.625f32.to_bits() { 1.0 } else { 0.0 };
+            assert!((nudge(&roles.label, density).1 - label).abs() < 0.01, "Label at {density}");
+            for role in [&roles.text, &roles.text_medium, &roles.title] {
+                assert!(nudge(role, density).1.abs() < 0.01, "{role:?} at {density}");
+            }
+        }
+        // Title's tracking, a hundredth of its size tighter: half of it, which this Skia puts before the first letter.
+        assert!((nudge(&roles.title, 2.0).0 - 0.2).abs() < 1e-4);
+        assert!(nudge(&roles.text, 2.0).0.abs() < 1e-6);
     }
 
     #[test]
