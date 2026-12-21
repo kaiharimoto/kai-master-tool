@@ -19,6 +19,8 @@ pub mod effects;
 pub mod folds;
 pub mod fork;
 pub mod ids;
+#[cfg(test)]
+mod kept;
 pub mod log;
 pub mod mapper;
 pub mod opening;

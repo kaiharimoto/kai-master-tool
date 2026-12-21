@@ -502,6 +502,7 @@ pub(crate) fn special_barred(t: &FxTable, seat: i32, uid: i32, kind: ProcKind) -
 }
 
 /// A reason in words when `told`, else empty: most are asked only whether there is one.
+#[allow(clippy::unnecessary_wraps)] // A reason is always a refusal's, which is a reason or none.
 pub(crate) fn why(told: bool, words: impl FnOnce() -> String) -> Option<Cow<'static, str>> {
     Some(if told { Cow::Owned(words()) } else { Cow::Borrowed("") })
 }

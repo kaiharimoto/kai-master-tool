@@ -72,6 +72,7 @@ impl<A, T: FromIterator<A>> FromIterator<A> for Shared<T> {
     }
 }
 
+#[allow(clippy::into_iter_without_iter)] // The value's own `iter` is reached through `Deref`.
 impl<'a, T: Empty> IntoIterator for &'a Shared<T>
 where
     &'a T: IntoIterator,
@@ -84,6 +85,7 @@ where
     }
 }
 
+#[allow(clippy::into_iter_without_iter)] // And `iter_mut` through `DerefMut`.
 impl<'a, T: Empty + Clone> IntoIterator for &'a mut Shared<T>
 where
     &'a mut T: IntoIterator,

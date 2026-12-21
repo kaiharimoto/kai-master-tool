@@ -641,6 +641,7 @@ impl Structural<'_, '_> {
     }
 
     /// `token`'s words of the card at position `p`, in the place `at`.
+    #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
     fn words(&mut self, into: Into, p: usize, at: Option<Place>) {
         let t = self.k.t;
         let c = t.state.cards.card_at(p);
@@ -734,6 +735,7 @@ impl Structural<'_, '_> {
     ///
     /// Most of a table's cards stand as they stood on the table before it, so a card whose words cannot have changed
     /// since that one was keyed keeps its hash ([`Hashed::holds`]) and its place in the order.
+    #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
     fn cards(&mut self) {
         let t = self.k.t;
         let s = &t.state;

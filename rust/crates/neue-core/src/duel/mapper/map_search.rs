@@ -306,6 +306,7 @@ impl<'k> MapSearch<'k> {
         if (self.set.cancelled)() {
             return Err(Stop);
         }
+        debug_assert_eq!(key, TableKey::new(t, self.set.ordered).key(), "another table's key");
         if let Some(before) = self.seen.get(&key)
             && *before <= d
         {

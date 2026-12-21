@@ -454,6 +454,22 @@ impl Standing {
         out
     }
 
+    /// Whether the two stand alike: the same boards held and live, each field's front of the same measures in any order.
+    #[cfg(test)]
+    pub(crate) fn stands_as(&self, other: &Self) -> bool {
+        let sorted = |front: &Vec<Vec<f64>>| {
+            let mut all: Vec<Vec<u64>> = front.iter().map(|v| v.iter().map(|x| x.to_bits()).collect()).collect();
+            all.sort_unstable();
+            all
+        };
+        let alike =
+            |(k, a): (&String, &Held)| other.known.get(k).is_some_and(|b| a.live == b.live && a.judged == b.judged);
+        self.known.len() == other.known.len()
+            && self.known.iter().all(alike)
+            && self.fronts.len() == other.fronts.len()
+            && self.fronts.iter().all(|(f, front)| other.fronts.get(f).is_some_and(|o| sorted(front) == sorted(o)))
+    }
+
     /// `library` is what [`BoardLibrary::add`] made of the ends this admitted, `taken`: they are held from now on, and
     /// live. A board already live that is judged otherwise now leaves its field's front to be read again, whole.
     pub(crate) fn took(&mut self, library: &BoardLibrary, taken: &[MapEnd]) {

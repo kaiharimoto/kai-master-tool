@@ -85,17 +85,17 @@ fn applied(s: &Rc<DuelState>, a: &DuelAction, by: Option<i32>) -> Applied {
         DuelAction::Counter(c) => counter(s, c)?,
         DuelAction::Token(t) => token(s, t)?,
         // In Long, so a gain past the top stays at the top rather than wrapping to 0.
-        DuelAction::Lp(lp) => match seat_ok(s, lp.seat) {
-            Some(no) => no?,
-            None => {
-                let mut next = (**s).clone();
-                with_seat(&mut next, lp.seat, |it| {
-                    let wide = lp.set.map_or_else(|| i64::from(it.lp) + i64::from(lp.delta), i64::from);
-                    it.lp = i32::try_from(wide.clamp(0, i64::from(i32::MAX))).expect("clamped");
-                });
-                ok(next)?
+        DuelAction::Lp(lp) => {
+            if let Some(no) = seat_ok(s, lp.seat) {
+                return no;
             }
-        },
+            let mut next = (**s).clone();
+            with_seat(&mut next, lp.seat, |it| {
+                let wide = lp.set.map_or_else(|| i64::from(it.lp) + i64::from(lp.delta), i64::from);
+                it.lp = i32::try_from(wide.clamp(0, i64::from(i32::MAX))).expect("clamped");
+            });
+            ok(next)?
+        }
         DuelAction::Phase(p) => ok(DuelState { phase: p.phase, proposal: None, ..(**s).clone() })?,
         DuelAction::EndTurn => {
             let mut next = rehidden(s);
@@ -424,10 +424,10 @@ fn do_move(s: &DuelState, a: &action::Move) -> Applied {
         }
         Place::Pile(p) => insert_in_pile(&mut next, p.seat, p.kind, a.uid, p.at),
         Place::Under(u) => {
-            with_card(&mut next, u.host, |h| match usize::try_from(u.index).ok().filter(|i| *i <= h.under.len()) {
-                Some(i) => h.under.insert(i, a.uid),
-                None => h.under.push(a.uid),
-            })?
+            with_card(&mut next, u.host, |h| {
+                let at = usize::try_from(u.index).ok().filter(|i| *i <= h.under.len()).unwrap_or(h.under.len());
+                h.under.insert(at, a.uid);
+            })?;
         }
         Place::Void => {}
     }
