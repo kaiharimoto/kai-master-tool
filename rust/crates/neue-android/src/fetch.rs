@@ -171,8 +171,10 @@ impl Pictures {
 }
 
 impl neue_host::Pictures for Pictures {
+    /// What the preview's one way out may ask, and what its folder may hold already: a picture kept there is shown
+    /// whatever address it came from, as Coil shows Kotlin's from its disk cache, and only the network is refused one.
     fn may_ask(&self, url: &str) -> bool {
-        neue_net::allowed(url)
+        neue_net::allowed(url) || kept_as(url).is_some()
     }
 
     fn want(&mut self, cards: Vec<(i32, String)>) {
@@ -210,6 +212,10 @@ fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
         && let Ok(image) = faces::decode(passcode, &bytes)
     {
         return Some(image);
+    }
+    // An address that is not the network's to ask waits for no turn: it was kept, or there is no picture.
+    if !neue_net::allowed(url) {
+        return None;
     }
     pace(shared);
     let bytes = neue_net::get(url).ok()?;

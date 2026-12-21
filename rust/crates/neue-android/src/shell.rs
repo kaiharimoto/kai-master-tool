@@ -74,6 +74,8 @@ struct Shell {
     /// Surfaces made so far, and frames drawn on this one.
     surfaces: u32,
     frames: u32,
+    /// Whether the first card's picture has been read back from this surface.
+    pictured: bool,
     /// Pixels a dp.
     density: f32,
     /// Whether a frame is owed.
@@ -164,6 +166,7 @@ pub fn run(app: &AndroidApp) {
         target: None,
         surfaces: 0,
         frames: 0,
+        pictured: false,
         density: 1.0,
         owed: false,
         said: String::new(),
@@ -304,6 +307,7 @@ impl Shell {
                 }
                 self.surfaces += 1;
                 self.frames = 0;
+                self.pictured = false;
                 say(
                     SURFACE,
                     &format!(
@@ -629,7 +633,15 @@ impl Shell {
         target.skia.canvas().restore();
         gl.skia.flush_and_submit();
         self.frames += 1;
-        let read = if self.frames == 1 { format!("; {}", self.readback(paper, (left, top))) } else { String::new() };
+        // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
+        // that has it, since pictures come from the preview's folder or the network after the page is up.
+        let mut read =
+            if self.frames == 1 { format!("; {}", self.read_paper(paper, (left, top))) } else { String::new() };
+        let first = self.host.state.deck.main.first().copied();
+        if !self.pictured && first.is_some_and(|card| self.host.faces.has(card.0)) {
+            self.pictured = true;
+            read.push_str(&format!("; {}", self.read_picture((left, top))));
+        }
         let Some(gl) = self.gl.as_mut() else { return };
         let Some(target) = self.target.as_ref() else { return };
         if let Err(why) = gl.present(target) {
@@ -733,30 +745,37 @@ impl Shell {
         say(LAYOUT, &format!("layout {n} ends: {ends}"));
     }
 
-    /// Two pixels read back from the GPU: the paper at the page's corner, and the middle of the deck's first card,
-    /// which a builder that drew is not paper.
-    fn readback(&mut self, paper: Color, (left, top): (i32, i32)) -> String {
+    /// One pixel read back from the GPU.
+    fn read_pixel(&mut self, at: (i32, i32)) -> Option<[u8; 4]> {
+        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Unpremul, None);
+        let mut pixel = [0u8; 4];
+        self.target.as_mut()?.skia.read_pixels(&info, &mut pixel, 4, at).then_some(pixel)
+    }
+
+    /// The page's corner read back, which is the paper.
+    fn read_paper(&mut self, paper: Color, (left, top): (i32, i32)) -> String {
+        let corner = self.read_pixel((left + 2, top + 2));
+        let paper = bytes(paper);
+        let verdict = if corner == Some(paper) { "right" } else { "wrong" };
+        format!("paper read back {verdict}: {} want {}", hex(corner), hex(Some(paper)))
+    }
+
+    /// The middle of the deck's first card read back once its picture is here. The made-up scene's pictures are coloured
+    /// there, and nothing a card shows without its picture is: its name is ink on paper and grey, and a pixel of a
+    /// letter passed for a picture when this asked only that it was not paper.
+    fn read_picture(&mut self, (left, top): (i32, i32)) -> String {
         let card = self.host.laid().and_then(|laid| {
             let r = laid.placed.targets("card:main:0").into_iter().next()?.1;
             Some((f32::midpoint(r[0], r[2]) as i32 + left, f32::midpoint(r[1], r[3]) as i32 + top))
         });
-        let Some(target) = self.target.as_mut() else { return String::new() };
-        let info = ImageInfo::new((1, 1), ColorType::RGBA8888, AlphaType::Unpremul, None);
-        let mut read = |(x, y): (i32, i32)| {
-            let mut pixel = [0u8; 4];
-            target.skia.read_pixels(&info, &mut pixel, 4, (x, y)).then_some(pixel)
-        };
-        let corner = read((left + 2, top + 2));
-        let middle = card.and_then(&mut read);
-        let paper = bytes(paper);
-        let hex = |c: Option<[u8; 4]>| c.map_or("unread".into(), |c| format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]));
-        let verdict = corner == Some(paper) && middle.is_some_and(|m| m != paper);
-        format!(
-            "readback {}: paper {} want {}, first card {}",
-            if verdict { "right" } else { "wrong" },
-            hex(corner),
-            hex(Some(paper)),
-            hex(middle)
-        )
+        let middle = card.and_then(|at| self.read_pixel(at));
+        let coloured = middle.is_some_and(|[r, g, b, _]| r.max(g).max(b) - r.min(g).min(b) >= 16);
+        let verdict = if coloured { "right" } else { "wrong" };
+        format!("picture read back {verdict}: the first card's middle {}", hex(middle))
     }
+}
+
+/// A colour read back, as the log says it.
+fn hex(c: Option<[u8; 4]>) -> String {
+    c.map_or("unread".into(), |c| format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]))
 }

@@ -110,6 +110,10 @@ wait_total() {
 # R5.2's tags are written by Rust and by Java, each numbering its own lines, so a step under them is judged by how many
 # of the tag's lines came before it, never by a mark.
 count() { lines | grep -c -E "^[A-Z]/$1 *: "; }
+# A launch that carries something for the app is a new document's (NEW_TASK and MULTIPLE_TASK): Android takes a second
+# plain launch of a running app for a tap on its icon, brings its window to the front and drops what the launch carried.
+# The front door then hands the extras to the builder already open, as it is one activity for the whole system.
+carrying="-f 0x18000000"
 cafter() { lines | grep -E "^[A-Z]/$2 *: " | tail -n +$(( $1 + 1 )); }
 cwait() {
   local since=$1 tag=$2 pattern=$3 end=$((SECONDS + $4))
@@ -186,7 +190,7 @@ adb shell settings put global hide_error_dialogs 1
 if adb install -r -g "$apk" > "$out/install.txt" 2>&1; then pass "installed $(basename "$apk")"; else fail "install: $(tail -1 "$out/install.txt")"; fi
 
 # 1. Launch, seeding the made-up scene: the preview's own folder, the scene in its store, GL, and the first frame read
-# back from the GPU: the paper where the page's corner is, and not paper in the middle of the deck's first card.
+# back from the GPU: the paper where the page's corner is, then the first card's picture in the frame that has it.
 m=$(mark)
 adb shell am start -W -n "$activity" --ez neue.seed true > "$out/launch.txt" 2>&1
 note "- launch: $(grep -E 'TotalTime|WaitTime' "$out/launch.txt" | tr -d '\r' | tr '\n' ' ')"
@@ -194,7 +198,8 @@ expect "$m" NeueStart "data folder /data/(user/[0-9]+|data)/$pkg/files/neue-rs-p
 expect "$m" NeueStart 'seeded the made-up scene: 60 cards, a deck of 70, 60 pictures' 30 "the scene seeded into the store"
 expect "$m" NeueStart 'builder: pool 60 cards; deck "deck" main 40 extra 15 side 15' 30 "the builder opened on the scene"
 expect "$m" NeueSurface 'GL made: ' 30 "GLES and Skia"
-expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "the first frame drawn on the GPU and read back"
+expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "the first frame drawn on the GPU and read back"
+expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 30 "the first card's picture drawn"
 expect "$m" NeueLayout 'card:main:0=' 30 "the page laid out, its cards where the walk can touch them"
 form=$(layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p')
 if [ "$form" = "$want_form" ]; then pass "laid out as $form, as $size at $dpi dpi is"; else fail "laid out as $form, where $size at $dpi dpi is $want_form"; fi
@@ -345,14 +350,15 @@ adb shell am start -W -n "$activity" > "$out/relaunch.txt" 2>&1
 expect "$m" NeueStart "builder: pool 60 cards; deck \"deck\" .*saved as made-up-scene" 30 "opened afresh on the deck it saved"
 sum=$(after "$m" NeueStart | sed -n 's/.*main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | head -1 | awk '{ print $1 + $2 + $3 }')
 if [ "$sum" = "$final" ]; then pass "the saved deck holds $sum cards, as left"; else fail "the saved deck holds ${sum:-none}, but $final were left"; fi
-expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "drawn again"
+expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "drawn again"
+expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 30 "the first card's picture drawn again, from the folder it was kept in"
 sleep 2
 shot 10-reopened
 
 # 9. The network: one request to the pool's host through rustls and Android's own certificate verifier, said with its
 # status; the pool, seeded and so up to date, asked of nobody. An emulator with no network fails here, never passes.
 n=$(count NeueNet)
-adb shell am start -W -n "$activity" --es neue.net check > /dev/null 2>&1
+adb shell am start -W $carrying -n "$activity" --es neue.net check > /dev/null 2>&1
 # Said as the builder's activity was made, at the relaunch above.
 cexpect 0 NeueNet 'the platform verifier is ready' 20 "Android's certificate verifier made ready"
 if cwait "$n" NeueNet 'HTTP [0-9]+ through the platform verifier' 90; then
@@ -383,7 +389,7 @@ done
 printf '#created by the walk\n#main\n900000001\n900000001\n900000002\n#extra\n!side\n' > "$out/walk-deck.ydk"
 into_files "$out/walk-deck.ydk" walk-deck.ydk
 n=$(count NeueAsk)
-adb shell am start -W -n "$activity" --es neue.document walk-deck.ydk > /dev/null 2>&1
+adb shell am start -W $carrying -n "$activity" --es neue.document walk-deck.ydk > /dev/null 2>&1
 cexpect "$n" NeueAsk 'document: deck.ydk read, .*Imported 3 cards\. deck "deck" main 3 extra 0 side 0' 20 "a deck file opened in the builder"
 if wait_total 3 10; then pass "the builder holds the file's 3 cards"; else fail "the builder holds $(total) cards, not the file's 3"; fi
 sleep 2
@@ -395,7 +401,7 @@ if [ -n "$codes" ] && [ -f "$codes" ]; then
   read -r want_main want_extra want_side <<< "$codes_counts"
   into_files "$codes" walk-codes.png
   n=$(count NeueAsk)
-  adb shell am start -W -n "$activity" --es neue.picture walk-codes.png > /dev/null 2>&1
+  adb shell am start -W $carrying -n "$activity" --es neue.picture walk-codes.png > /dev/null 2>&1
   cexpect "$n" NeueAsk 'picture: [0-9]+ bytes, [2-9][0-9]* codes in it' 30 "the picture's codes read, more than one"
   cexpect "$n" NeueAsk "codes: a whole deck's code from the picture: Imported .* main $want_main extra $want_extra side $want_side" 30 "the split deck opened from one picture"
   sleep 2
@@ -412,7 +418,7 @@ adb shell am force-stop "$pkg"
 sleep 1
 fresh before-camera
 adb shell am start -W -n "$activity" > /dev/null 2>&1
-expect 0 NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "opened again after the camera was taken away"
+expect 0 NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "opened again after the camera was taken away"
 sleep 2
 open_import
 n=$(count NeueScan)
@@ -444,7 +450,7 @@ sleep 2
 # 14. Export's seam and sharing's: the deck written to a document (handed to a file of the app's, as the picker's
 # answer would be), its words a deck file; the deck's code and its file each to the system's share sheet.
 n=$(count NeueAsk)
-adb shell am start -W -n "$activity" --es neue.export walk-export.ydkx > /dev/null 2>&1
+adb shell am start -W $carrying -n "$activity" --es neue.export walk-export.ydkx > /dev/null 2>&1
 cexpect "$n" NeueAsk 'export: done: walk-export.ydkx' 20 "the deck exported to a document"
 adb shell run-as "$pkg" cat files/walk-export.ydkx > "$out/walk-export.ydkx" 2>/dev/null
 if grep -q '^#main' "$out/walk-export.ydkx" && [ "$(grep -c '^9' "$out/walk-export.ydkx")" -gt 0 ]; then
@@ -454,7 +460,7 @@ else
 fi
 for how in text file; do
   n=$(count NeueAsk)
-  adb shell am start -W -n "$activity" --es neue.share "$how" > /dev/null 2>&1
+  adb shell am start -W $carrying -n "$activity" --es neue.share "$how" > /dev/null 2>&1
   cexpect "$n" NeueAsk "share $how: done" 15 "the deck's $how handed to the share sheet"
   if wait_top 'intentresolver|ChooserActivity|ResolverActivity' 15; then pass "the share sheet is on top: $(top | cut -c1-160)"; else fail "no share sheet on top: $(top | cut -c1-160)"; fi
   shot "17-share-$how"
@@ -484,7 +490,7 @@ fi
 crashed() {
   local how=$1 shows=$2 kept=$3
   fresh "crash-$how-before"
-  adb shell am start -W -n "$activity" --es neue.crash "$how" > /dev/null 2>&1
+  adb shell am start -W $carrying -n "$activity" --es neue.crash "$how" > /dev/null 2>&1
   local was now
   was=$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')
   cexpect 0 NeueCrash "$kept" 30 "a $how crash kept"
@@ -514,7 +520,7 @@ crashed() {
   sleep 2
   adb shell input tap "$cx" "$cy"
   cexpect 0 NeueCrash 'dismissed: the crash cleared; the builder opens' 10 "Continue clears the crash"
-  cexpect 0 NeueFrame 'frame 1 drawn: .*readback right' 30 "the builder drew again after the crash screen"
+  cexpect 0 NeueFrame 'frame 1 drawn: .*paper read back right' 30 "the builder drew again after the crash screen"
   cexpect 0 NeueCrash "the journal: [0-9]+ entries; the newest $4" 30 "the crash journal holds it"
   sleep 2
   shot "19-after-$how"
