@@ -177,6 +177,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/verbs.rs", "verbs"),
     ("duel/view.rs", "DuelView"),
     ("duel/view.rs", "DuelSight"),
+    ("duel/word.rs", "Word"),
     // R4.2, the duel's effects engine.
     ("duel/effects/card_script.rs", "FxVocab"),
     ("duel/effects/card_script.rs", "Pick"),

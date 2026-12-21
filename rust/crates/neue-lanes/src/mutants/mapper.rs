@@ -54,8 +54,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "    a.len() < old.line.len()\n",
-        to: "    a.len() > old.line.len()\n",
+        from: "    a.len() < old.line.len() ||",
+        to: "    a.len() > old.line.len() ||",
         what: "the longer line kept",
     },
     Mutant {
