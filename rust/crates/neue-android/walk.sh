@@ -4,12 +4,23 @@
 # and check the pool narrowed, go Home and come back, open a card and close it with Back, Back again to the system's
 # own back, and open the app afresh on the deck it saved. A picture at each step.
 #
+# R5.2's steps after those: a request to the pool's host through the platform verifier; Import's menu, its file and
+# picture entries reaching the system's picker; a deck file and a picture of several codes handed in by the path the
+# picker's answer takes, and each opened with its counts; the camera's scanner opened, the camera granted by the walk,
+# frames analysed and Back with nothing read; the export written and the share sheet reached; then a Rust panic, a Java
+# exception and a native crash, each shown on the next launch by the theme-free crash screen, Share reaching the share
+# sheet and Continue clearing it into the builder, each kept in the crash journal.
+#
 # Every step is judged by the app's own log lines (src/log.rs: fixed tags, each line numbered), read after a mark taken
 # before it, so a line from an earlier step never counts for a later one; where the app's controls and cards stand is
 # read from its NeueLayout lines, in pixels of the screen, never worked out here. Fails at the end when a step's line
 # did not come, when the app crashed or panicked, or when it is gone.
 #
-#   walk.sh <apk> <out-folder>
+#   walk.sh <apk> <out-folder> [<codes.png> <main> <extra> <side>]
+#
+# <codes.png> is one picture holding every part of a deck's split code, drawn by an encoder that is not ZXing (the
+# workflow's qrencode and ImageMagick, from `cargo run -p neue-android --example codes -- --part 200`), and the counts
+# the deck it opens must have. Without it the picture's step fails: it never passes silently.
 #
 # Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the app's own lines, the input
 # method's state, the app's memory, and summary.md (also added to the run's summary on GitHub).
@@ -17,9 +28,12 @@ set -u
 
 apk=${1:?apk}
 out=${2:?out folder}
+codes=${3:-}
+codes_counts="${4:-} ${5:-} ${6:-}"
 pkg=rs.neue.preview
-activity=$pkg/.NeueActivity
-tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic"
+# The front door: a crash kept from last time is shown there, else it opens the builder with the launch's extras.
+activity=$pkg/.StartActivity
+tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan"
 mkdir -p "$out"
 summary="$out/summary.md"
 : > "$summary"
@@ -93,6 +107,65 @@ wait_total() {
   return 1
 }
 
+# R5.2's tags are written by Rust and by Java, each numbering its own lines, so a step under them is judged by how many
+# of the tag's lines came before it, never by a mark.
+count() { lines | grep -c -E "^[A-Z]/$1 *: "; }
+cafter() { lines | grep -E "^[A-Z]/$2 *: " | tail -n +$(( $1 + 1 )); }
+cwait() {
+  local since=$1 tag=$2 pattern=$3 end=$((SECONDS + $4))
+  while [ "$SECONDS" -lt "$end" ]; do
+    cafter "$since" "$tag" | grep -E -q -- "$pattern" && return 0
+    sleep 1
+  done
+  return 1
+}
+cexpect() {
+  local since=$1 tag=$2 pattern=$3 seconds=$4 what=$5
+  if cwait "$since" "$tag" "$pattern" "$seconds"; then
+    pass "$what: $(cafter "$since" "$tag" | grep -E -- "$pattern" | head -1 | cut -c1-240)"
+  else
+    fail "$what (no $tag line matching /$pattern/ within ${seconds}s; it said: $(cafter "$since" "$tag" | tail -3 | cut -c1-160 | tr '\n' ' '))"
+  fi
+}
+# The activity on top of the screen, as the system names it.
+top() { adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -1; }
+# Waits up to <seconds> for the activity on top to match <pattern>.
+wait_top() {
+  local pattern=$1 end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    top | grep -E -q -- "$pattern" && return 0
+    sleep 1
+  done
+  return 1
+}
+# A tap in the middle of the box <name> of the page's last layout; fails the step when it is not there.
+tap_name() {
+  local x y
+  read -r x y <<< "$(centre "$1")"
+  if [ -z "${x:-}" ]; then fail "no $1 on the page to tap (layout: $(layout | tr ' ' '\n' | grep -E '^(action|menu):' | tr '\n' ' '))"; return 1; fi
+  adb shell input tap "$x" "$y"
+}
+# A file into the app's own files, as the app's own user writes it: pushed, then copied by run-as.
+into_files() {
+  adb push "$1" "/data/local/tmp/$2" > /dev/null 2>&1 && adb shell run-as "$pkg" cp "/data/local/tmp/$2" "files/$2"
+}
+# The middle of the node whose <attribute> is <value> in the screen's accessibility tree, as `x y`.
+ui_centre() {
+  adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
+  adb shell cat /sdcard/neue-ui.xml 2>/dev/null | tr '>' '\n' | grep -F "$1=\"$2\"" | head -1 |
+    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+    awk '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+}
+# Import's menu opened from the bar: Import itself on a tablet's full bar, else More, then More's Import.
+open_import() {
+  if [ -n "$(centre action:import)" ]; then
+    tap_name action:import
+  else
+    tap_name action:more && sleep 2 && tap_name menu:more:import
+  fi
+  sleep 2
+}
+
 model=$(adb shell getprop ro.product.model | tr -d '\r')
 size=$(adb shell wm size | tr -d '\r' | tail -1 | sed 's/.*: //')
 dpi=$(adb shell wm density | tr -d '\r' | tail -1 | sed 's/.*: //')
@@ -107,6 +180,8 @@ adb logcat -G 8M >/dev/null 2>&1
 adb logcat -b all -c
 # Show the soft keyboard even when the emulator reports a hardware keyboard.
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# A crash the walk provokes is the app's to show on its next launch, not the system's dialog's to cover the screen with.
+adb shell settings put global hide_error_dialogs 1
 if adb install -r -g "$apk" > "$out/install.txt" 2>&1; then pass "installed $(basename "$apk")"; else fail "install: $(tail -1 "$out/install.txt")"; fi
 
 # 1. Launch, seeding the made-up scene: the preview's own folder, the scene in its store, GL, and the first frame read
@@ -273,6 +348,117 @@ expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "drawn agai
 sleep 2
 shot 10-reopened
 
+# 9. The network: one request to the pool's host through rustls and Android's own certificate verifier, said with its
+# status; the pool, seeded and so up to date, asked of nobody. An emulator with no network fails here, never passes.
+n=$(count NeueNet)
+adb shell am start -W -n "$activity" --es neue.net check > /dev/null 2>&1
+cexpect "$n" NeueNet 'the platform verifier is ready' 20 "Android's certificate verifier made ready"
+if cwait "$n" NeueNet 'HTTP [0-9]+ through the platform verifier' 90; then
+  pass "a request to the pool's host: $(cafter "$n" NeueNet | grep -E 'HTTP [0-9]+' | head -1 | cut -c1-200)"
+else
+  fail "no answer from the pool's host through the platform verifier: the emulator's network, or the verifier ($(cafter "$n" NeueNet | tail -2 | cut -c1-200 | tr '\n' ' '))"
+fi
+if after 0 NeueNet | grep -q 'the card pool: up to date, 60 cards'; then pass "the seeded pool is up to date, and nothing was fetched for it"; else note "- the pool said: $(lines | grep -E '^[A-Z]/NeueNet *: .*card pool' | tail -1 | cut -c1-160)"; fi
+shot 11-network
+
+# 10. Import's menu, as Kotlin's on a phone or a tablet: a file, the camera, a picture. Its file entry and its picture
+# entry each open the system's document picker, which the walk puts away with Back.
+for entry in file picture; do
+  open_import
+  if [ -n "$(centre "menu:import:$entry")" ]; then pass "Import's menu is open: $(layout | tr ' ' '\n' | grep -E '^menu:' | sed 's/=.*//' | tr '\n' ' ')"; fi
+  n=$(count NeueAsk)
+  tap_name "menu:import:$entry"
+  cexpect "$n" NeueAsk "(document|picture): asked" 10 "Import's $entry entry asks the platform"
+  if wait_top 'documentsui' 15; then pass "the system's document picker is on top: $(top | cut -c1-160)"; else fail "no document picker on top: $(top | cut -c1-160)"; fi
+  shot "12-picker-$entry"
+  adb shell input keyevent KEYCODE_BACK
+  cexpect "$n" NeueAsk "(document|picture): put away, nothing read" 15 "the picker put away: nothing read"
+  sleep 2
+done
+
+# 11. A deck file opened: written into the app's own files and handed in by the path the picker's answer takes (the
+# picker itself cannot be driven reliably from adb: its folders and its own layout are the system's).
+printf '#created by the walk\n#main\n900000001\n900000001\n900000002\n#extra\n!side\n' > "$out/walk-deck.ydk"
+into_files "$out/walk-deck.ydk" walk-deck.ydk
+n=$(count NeueAsk)
+adb shell am start -W -n "$activity" --es neue.document walk-deck.ydk > /dev/null 2>&1
+cexpect "$n" NeueAsk 'document: deck.ydk read, .*Imported 3 cards\. deck "deck" main 3 extra 0 side 0' 20 "a deck file opened in the builder"
+if wait_total 3 10; then pass "the builder holds the file's 3 cards"; else fail "the builder holds $(total) cards, not the file's 3"; fi
+sleep 2
+shot 13-document
+
+# 12. One picture holding every part of a split deck's code, drawn by another encoder, decoded by ZXing's multi reader
+# and opened as that deck.
+if [ -n "$codes" ] && [ -f "$codes" ]; then
+  read -r want_main want_extra want_side <<< "$codes_counts"
+  into_files "$codes" walk-codes.png
+  n=$(count NeueAsk)
+  adb shell am start -W -n "$activity" --es neue.picture walk-codes.png > /dev/null 2>&1
+  cexpect "$n" NeueAsk 'picture: [0-9]+ bytes, [2-9][0-9]* codes in it' 30 "the picture's codes read, more than one"
+  cexpect "$n" NeueAsk "codes: a whole deck's code from the picture: Imported .* main $want_main extra $want_extra side $want_side" 30 "the split deck opened from one picture"
+  sleep 2
+  shot 14-picture
+else
+  fail "no picture of codes was given to the walk (walk.sh <apk> <out> <codes.png> <main> <extra> <side>)"
+fi
+
+# 13. The camera's scanner: the camera taken away, then asked for as the scanner opens; the walk grants it on the
+# system's own dialog; frames are analysed; Back puts the scanner away with nothing read. Taking a permission away ends
+# the app's process, so the app is opened again first, on a cleared log.
+adb shell pm revoke "$pkg" android.permission.CAMERA > /dev/null 2>&1
+sleep 1
+fresh before-camera
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+expect 0 NeueFrame 'surface 1 frame 1 drawn: .*readback right' 30 "opened again after the camera was taken away"
+sleep 2
+open_import
+n=$(count NeueScan)
+na=$(count NeueAsk)
+tap_name menu:import:camera
+cexpect "$na" NeueAsk 'camera: asked' 10 "Import's camera entry asks for the scanner"
+cexpect "$n" NeueScan 'the camera is asked for' 15 "the scanner asks for the camera"
+sleep 2
+shot 15-camera-asked
+read -r ax ay <<< "$(ui_centre resource-id com.android.permissioncontroller:id/permission_allow_foreground_only_button)"
+if [ -z "${ax:-}" ]; then
+  read -r ax ay <<< "$(ui_centre resource-id com.android.permissioncontroller:id/permission_allow_button)"
+fi
+if [ -n "${ax:-}" ]; then
+  adb shell input tap "$ax" "$ay"
+  cexpect "$n" NeueScan 'the camera was granted' 15 "the walk granted the camera on the system's dialog"
+else
+  fail "the system's camera dialog was not found to answer (uiautomator)"
+fi
+cexpect "$n" NeueScan 'frame [0-9]+ analysed' 40 "the camera's frames analysed"
+sleep 3
+shot 16-scanning
+adb shell input keyevent KEYCODE_BACK
+cexpect "$n" NeueScan 'Back: the scanner closes with nothing read' 15 "Back closes the scanner"
+cexpect "$na" NeueAsk 'camera: put away, nothing read' 15 "the builder heard nothing was read"
+note "- frames analysed: $(cafter "$n" NeueScan | grep -E -o 'frame [0-9]+ analysed' | tail -1)"
+sleep 2
+
+# 14. Export's seam and sharing's: the deck written to a document (handed to a file of the app's, as the picker's
+# answer would be), its words a deck file; the deck's code and its file each to the system's share sheet.
+n=$(count NeueAsk)
+adb shell am start -W -n "$activity" --es neue.export walk-export.ydkx > /dev/null 2>&1
+cexpect "$n" NeueAsk 'export: done: walk-export.ydkx' 20 "the deck exported to a document"
+adb shell run-as "$pkg" cat files/walk-export.ydkx > "$out/walk-export.ydkx" 2>/dev/null
+if grep -q '^#main' "$out/walk-export.ydkx" && [ "$(grep -c '^9' "$out/walk-export.ydkx")" -gt 0 ]; then
+  pass "the export is a deck file: $(grep -c '^9' "$out/walk-export.ydkx") cards, $(grep -c 'ydkx-extended' "$out/walk-export.ydkx") payload"
+else
+  fail "the export is not a deck file ($out/walk-export.ydkx)"
+fi
+for how in text file; do
+  n=$(count NeueAsk)
+  adb shell am start -W -n "$activity" --es neue.share "$how" > /dev/null 2>&1
+  cexpect "$n" NeueAsk "share $how: done" 15 "the deck's $how handed to the share sheet"
+  if wait_top 'intentresolver|ChooserActivity|ResolverActivity' 15; then pass "the share sheet is on top: $(top | cut -c1-160)"; else fail "no share sheet on top: $(top | cut -c1-160)"; fi
+  shot "17-share-$how"
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+done
+
 # The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.
 if alive; then pass "still running"; else fail "the app is gone"; fi
 lines > "$out/neue.txt"
@@ -288,6 +474,48 @@ if grep -q 'neue-rs-preview.json' "$out/files.txt" && grep -q 'neue-rs-store.db'
 else
   fail "the preview's folder is not as written (files.txt)"
 fi
+# 15. Crashes, each kept and shown on the next launch by the theme-free screen: Share reaches the share sheet, Continue
+# clears it and opens the builder, and the crash journal holds it. A Rust panic first; then a Java exception, which ends
+# the process; then a native crash (abort), which Android reports on the next launch (ApplicationExitInfo, API 30 and up).
+crashed() {
+  local how=$1 shows=$2 kept=$3
+  fresh "crash-$how-before"
+  adb shell am start -W -n "$activity" --es neue.crash "$how" > /dev/null 2>&1
+  cexpect 0 NeueCrash "$kept" 30 "a $how crash kept"
+  sleep 3
+  adb shell am start -W -n "$activity" > /dev/null 2>&1
+  cexpect 0 NeueCrash "the crash screen shows: .*$shows" 20 "the next launch shows the $how crash, theme-free"
+  shot "18-crash-$how"
+  local places share keep sx sy cx cy
+  cwait 0 NeueCrash "the crash screen's places" 10
+  places=$(cafter 0 NeueCrash | grep "the crash screen's places" | tail -1)
+  share=$(echo "$places" | sed -n 's/.*share=\([0-9,]*\).*/\1/p')
+  keep=$(echo "$places" | sed -n 's/.*continue=\([0-9,]*\).*/\1/p')
+  read -r sx sy <<< "$(echo "$share" | awk -F, '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }')"
+  read -r cx cy <<< "$(echo "$keep" | awk -F, '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }')"
+  if [ -z "${sx:-}" ] || [ -z "${cx:-}" ]; then fail "the crash screen said no places ($places)"; return; fi
+  adb shell input tap "$sx" "$sy"
+  cexpect 0 NeueCrash 'the share sheet asked for, with the trace' 10 "Share on the crash screen"
+  if wait_top 'intentresolver|ChooserActivity|ResolverActivity' 15; then pass "the share sheet is on top with the report"; else fail "no share sheet on top: $(top | cut -c1-160)"; fi
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  adb shell input tap "$cx" "$cy"
+  cexpect 0 NeueCrash 'dismissed: the crash cleared; the builder opens' 10 "Continue clears the crash"
+  cexpect 0 NeueFrame 'frame 1 drawn: .*readback right' 30 "the builder drew again after the crash screen"
+  cexpect 0 NeueCrash "the journal: [0-9]+ entries; the newest $4" 30 "the crash journal holds it"
+  sleep 2
+  shot "19-after-$how"
+}
+crashed rust 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell\(shell\.rs\)'
+crashed java 'java.lang.IllegalStateException: A made-up exception the walk asked for' 'a Java exception kept in the journal' 'caught [0-9a-f]+ \(java\.lang\.IllegalStateException'
+crashed native 'The app ended in native code' 'the walk provoked Abort' 'native [0-9a-f]+ \(native crash @'
+# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder.
+if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
+if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
+lines > "$out/neue-crashes.txt"
+adb logcat -d > "$out/logcat-crashes.txt" 2>&1
+if alive; then pass "running after the crashes"; else fail "the app is gone after the crashes"; fi
+
 note "- renderer: $(cat "$out"/neue*.txt | grep -o 'GL made: .*' | head -1)"
 note "- memory: $(grep -E 'TOTAL PSS|TOTAL:' "$out/meminfo.txt" | head -1 | tr -s ' ')"
 
