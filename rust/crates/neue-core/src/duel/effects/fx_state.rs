@@ -331,7 +331,13 @@ impl FxTable {
         if c.token && c.code == 0 {
             return None;
         }
-        Some(self.printed().map_or_else(|| self.book.canonical(c.code), |printed| printed.at(p).code))
+        Some(self.canonical_at(p))
+    }
+
+    /// `book.canonical(code)` of the card at a position among the table's cards.
+    pub(crate) fn canonical_at(&self, p: usize) -> i32 {
+        self.printed()
+            .map_or_else(|| self.book.canonical(self.state.cards.card_at(p).code), |printed| printed.at(p).code)
     }
 
     /// The table's cards as they are printed, by its book and facts.

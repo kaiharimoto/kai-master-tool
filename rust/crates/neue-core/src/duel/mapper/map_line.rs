@@ -6,6 +6,7 @@
 use crate::board::board_card::DuelPhase;
 use crate::duel::effects::fx_engine::FxMove;
 use crate::duel::effects::goldfish::goldfish_search::LineStep;
+use crate::duel::effects::goldfish::table_key::push_list;
 
 use super::map_deal::MapDeal;
 use super::map_search::End;
@@ -153,7 +154,12 @@ impl MapLine {
 /// Kotlin's `List<List<Int>>.toString()`: `[[1, 2], []]`.
 #[must_use]
 pub fn list_text(a: &[Vec<i32>]) -> String {
-    let inner: Vec<String> =
-        a.iter().map(|l| format!("[{}]", l.iter().map(i32::to_string).collect::<Vec<_>>().join(", "))).collect();
-    format!("[{}]", inner.join(", "))
+    let mut out = "[".to_string();
+    for (i, l) in a.iter().enumerate() {
+        out.push_str(if i > 0 { ", [" } else { "[" });
+        push_list(&mut out, l, ", ");
+        out.push(']');
+    }
+    out.push(']');
+    out
 }

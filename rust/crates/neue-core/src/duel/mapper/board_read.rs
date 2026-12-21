@@ -15,6 +15,7 @@ use crate::duel::effects::fx_state::{FxTable, bound_to};
 use crate::duel::effects::fx_steps::{self, FxAct};
 use crate::duel::effects::fx_walk;
 use crate::duel::effects::goldfish::end_board;
+use crate::duel::effects::goldfish::table_key::{push_int, push_list};
 use crate::duel::state::ZoneKind;
 
 /// `BoardCards`: what an end board holds, by card identity (canonical passcodes, sorted).
@@ -106,24 +107,29 @@ pub const VERSION: i32 = 1;
 /// `BoardKey.text(c, t)`: a board's cards and counted interruptions as one canonical text.
 #[must_use]
 pub fn text(c: &BoardCards, t: &BoardTraits) -> String {
-    let join = |v: &[i32]| v.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
-    format!(
-        "M{}|D{}|S{}|Z{}|H{}|G{}|B{}|U{}|L{}|K{}|T{},{},{},{}",
-        join(&c.monsters),
-        join(&c.set_monsters),
-        join(&c.spells),
-        join(&c.set),
-        join(&c.hand),
-        join(&c.gy),
-        join(&c.banished),
-        c.under.join(","),
-        c.lp,
-        c.tokens.join(","),
-        t.interruptions,
-        t.negates,
-        t.removal,
-        t.hand_interruptions,
-    )
+    let mut out = String::with_capacity(256);
+    let lists = [
+        ("M", &c.monsters),
+        ("|D", &c.set_monsters),
+        ("|S", &c.spells),
+        ("|Z", &c.set),
+        ("|H", &c.hand),
+        ("|G", &c.gy),
+        ("|B", &c.banished),
+    ];
+    for (head, list) in lists {
+        out.push_str(head);
+        push_list(&mut out, list, ",");
+    }
+    out.push_str("|U");
+    out.push_str(&c.under.join(","));
+    out.push_str("|L");
+    push_int(&mut out, c.lp);
+    out.push_str("|K");
+    out.push_str(&c.tokens.join(","));
+    out.push_str("|T");
+    push_list(&mut out, &[t.interruptions, t.negates, t.removal, t.hand_interruptions], ",");
+    out
 }
 
 /// `BoardKey.of(c, t)`: FNV-1a over [`text`]'s UTF-16 units, 64 bits, in hex.

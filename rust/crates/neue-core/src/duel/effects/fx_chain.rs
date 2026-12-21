@@ -95,11 +95,7 @@ pub fn activations(t0: &FxTable, seat: i32) -> Vec<FxMove> {
     ];
     for uids in piles {
         for uid in uids {
-            let Some(inst) = t.inst(uid) else { continue };
-            let Some(script) = t.book.script(inst.code) else { continue };
-            if inst.token && inst.code == 0 {
-                continue;
-            }
+            let Some(script) = t.script(uid) else { continue };
             for e in &script.effects {
                 if e.kind == Kind::Continuous {
                     continue;

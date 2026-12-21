@@ -207,13 +207,15 @@ impl ScriptBook {
     /// `unread(code, id)`.
     #[must_use]
     pub fn unread(&self, code: i32, id: &str) -> bool {
-        self.unread_effects.get(&self.canonical(code)).is_some_and(|ids| ids.iter().any(|i| *i == *id))
+        !self.unread_effects.is_empty()
+            && self.unread_effects.get(&self.canonical(code)).is_some_and(|ids| ids.iter().any(|i| *i == *id))
     }
 
     /// `unreadProc(code, index)`.
     #[must_use]
     pub fn unread_proc(&self, code: i32, index: usize) -> bool {
-        self.unread_procs.get(&self.canonical(code)).is_some_and(|ids| ids.contains(&index))
+        !self.unread_procs.is_empty()
+            && self.unread_procs.get(&self.canonical(code)).is_some_and(|ids| ids.contains(&index))
     }
 
     /// `triggers`: the cards whose scripts hold a trigger effect, in the book's order.

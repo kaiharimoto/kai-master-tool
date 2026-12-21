@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use crate::board::board_card::CardPosition;
 use crate::duel::action::Place;
-use crate::duel::state::{CardInst, PileKind, Spot};
+use crate::duel::state::{PileKind, Spot};
 use crate::json::{self, Element};
 use crate::kotlin;
 
@@ -62,6 +62,16 @@ pub(crate) fn push_int(out: &mut String, n: i32) {
         out.push('-');
     }
     out.push_str(std::str::from_utf8(&digits[from..]).expect("digits"));
+}
+
+/// `joinToString(by)` of whole numbers, written after what `out` holds.
+pub(crate) fn push_list(out: &mut String, list: &[i32], by: &str) {
+    for (i, n) in list.iter().enumerate() {
+        if i > 0 {
+            out.push_str(by);
+        }
+        push_int(out, *n);
+    }
 }
 
 fn span_text(s: Span) -> String {
@@ -241,10 +251,11 @@ impl<'a> TableKey<'a> {
     /// [`TableKey::token`], written after what `out` holds.
     pub(crate) fn write_token(&self, uid: i32, out: &mut String) {
         let s = &self.t.state;
-        let Some(c) = s.card(uid) else {
+        let Some(p) = s.cards.position(uid) else {
             out.push_str("gone");
             return;
         };
+        let c = s.cards.card_at(p);
         if c.token {
             out.push('T');
             out.push_str(c.name.as_deref().unwrap_or_default());
@@ -252,9 +263,9 @@ impl<'a> TableKey<'a> {
                 push_int(out, level);
             }
         } else {
-            push_int(out, self.t.book.canonical(c.code));
+            push_int(out, self.t.canonical_at(p));
         }
-        match s.place_of(uid) {
+        match s.place_at(p) {
             Some(Place::Zone(z)) => {
                 out.push('z');
                 push_int(out, z.seat);
@@ -263,14 +274,14 @@ impl<'a> TableKey<'a> {
                 out.push('.');
                 push_int(out, z.index);
             }
-            Some(Place::Pile(p)) => {
+            Some(Place::Pile(at)) => {
                 out.push('p');
-                push_int(out, p.seat);
+                push_int(out, at.seat);
                 out.push('.');
-                push_int(out, ordinal(PileKind::ENTRIES, &p.kind));
-                if p.kind == PileKind::Deck && self.ordered {
+                push_int(out, ordinal(PileKind::ENTRIES, &at.kind));
+                if at.kind == PileKind::Deck && self.ordered {
                     out.push('@');
-                    out.push_str(&opt_text(p.at));
+                    out.push_str(&opt_text(at.at));
                 }
             }
             Some(Place::Under(u)) => {
@@ -292,7 +303,7 @@ impl<'a> TableKey<'a> {
         let p = s.cards.position(uid)?;
         let c = s.cards.card_at(p);
         let at = s.spot_at(p);
-        (!c.token && !at.is_under()).then(|| (self.t.book.canonical(c.code), at.in_pile(self.ordered), c.pos))
+        (!c.token && !at.is_under()).then(|| (self.t.canonical_at(p), at.in_pile(self.ordered), c.pos))
     }
 
     /// `choice(uid)`: a pick's candidate as the choice collapses it.
@@ -626,20 +637,21 @@ impl Structural<'_, '_> {
             self.lanes(into).w(GONE);
             return;
         };
-        self.words(into, t.state.cards.card_at(p), t.state.place_at(p));
+        self.words(into, p, t.state.place_at(p));
     }
 
-    /// `token`'s words of the card `c`, in the place `at`.
-    fn words(&mut self, into: Into, c: &CardInst, at: Option<Place>) {
+    /// `token`'s words of the card at position `p`, in the place `at`.
+    fn words(&mut self, into: Into, p: usize, at: Option<Place>) {
         let t = self.k.t;
+        let c = t.state.cards.card_at(p);
         let l = self.lanes(into);
         if c.token {
             l.w(TOKEN);
             l.s(c.name.as_deref().unwrap_or(""));
-            l.n(t.fx.tokens.get(&c.uid).and_then(|f| f.level));
+            l.n(t.fx.tokens.get(&t.state.cards.uids()[p]).and_then(|f| f.level));
         } else {
             l.w(CARD);
-            l.i(t.book.canonical(c.code));
+            l.i(t.canonical_at(p));
         }
         match at {
             Some(Place::Zone(z)) => {
@@ -701,7 +713,7 @@ impl Structural<'_, '_> {
         let t = self.k.t;
         let c = t.state.cards.card_at(p);
         self.item.reset();
-        self.words(Into::Item, c, at.place());
+        self.words(Into::Item, p, at.place());
         let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
         counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
         self.item.i(i32::try_from(counters.len()).expect("a few counters"));
@@ -848,7 +860,7 @@ impl Structural<'_, '_> {
         });
         self.sorted(DEEDS, &fx.deeds, |me, d| {
             me.item.i(d.seat);
-            me.item.n(s.card(d.uid).map(|c| t.book.canonical(c.code)));
+            me.item.n(s.cards.position(d.uid).map(|p| t.canonical_at(p)));
             me.item.i(ordinal(super::super::card_script::Ban::ENTRIES, &d.ban));
             me.item.z(d.extra);
             me.item.n(d.link);
