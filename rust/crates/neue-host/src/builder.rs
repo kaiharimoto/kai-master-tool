@@ -185,6 +185,14 @@ pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
     Ok(())
 }
 
+/// The pool kept in `root` again, after the pool's thread has brought it up to date: a window that opened its own folder
+/// (Android hands its own internal one).
+pub fn reload_pool_in(state: &mut BuilderState, root: &DataRoot) -> Result<(), String> {
+    let (fresh, ..) = from_root(root)?;
+    state.renew_pool(fresh.cards);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::civil;

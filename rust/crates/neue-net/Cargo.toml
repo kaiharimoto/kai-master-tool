@@ -16,5 +16,11 @@ serde_json = { workspace = true }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# Android's own trust, asked through the platform verifier's Java component, which needs the JVM and the app's context
+# once a process (`init_android`). The versions ureq's platform-verifier feature already resolves.
+jni = "0.22"
+rustls-platform-verifier = "0.7"
+
 [lints]
 workspace = true

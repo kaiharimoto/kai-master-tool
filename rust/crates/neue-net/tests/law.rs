@@ -1,5 +1,5 @@
 //! The preview's one way out holds to what it says (`docs/rust/R3.md`, "The card pool"): every request goes through
-//! `get_reporting`, behind its host list, and asks nothing but GET. Read from the crate's own source, so a second way out
+//! `answered`, behind its host list, and asks nothing but GET. Read from the crate's own source, so a second way out
 //! written later fails here.
 
 use std::fs;
@@ -24,7 +24,7 @@ fn every_request_is_one_get_made_after_the_host_list() {
     for verb in [".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".connect(", ".trace(", ".send("] {
         assert!(!src.contains(verb), "{verb} is not a request the preview makes");
     }
-    let reporting = src.split("pub fn get_reporting").nth(1).expect("get_reporting");
+    let reporting = src.split("pub fn answered").nth(1).expect("answered");
     let body = &reporting[..reporting.find("\n}\n").expect("its end")];
     let checked = body.find("if !allowed(url)").expect("the host list asked first");
     let called = body.find(".call()").expect("the one request is made here");

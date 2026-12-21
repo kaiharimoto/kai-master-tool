@@ -9,7 +9,7 @@
 //! - **One way out before its stage.** The preview must not be able to write to a person's cloud before it reads
 //!   all of their data (`docs/perf/RUST-PLAN.md` §1). Until the stage that builds sync, the one network client is
 //!   `neue-net`'s, which asks YGOPRODeck for the card pool and its pictures and nothing else (`docs/rust/R3.md`): its
-//!   packages ([`CLIENT`]) may be used only by it and reached only by it and the app ([`NETWORKED`]), and every other
+//!   packages ([`CLIENT`]) may be used only by it and reached only by it and the apps ([`NETWORKED`]), and every other
 //!   package that speaks a network protocol is refused anywhere ([`NETWORK`]): what is not linked cannot be called.
 //! - **One toolkit, and only where it draws.** The toolkit chosen is Skia direct (skia-safe, winit, AccessKit;
 //!   `docs/rust/R0.md`). Its packages ([`CHOSEN`]) may be in the graph only under the crates that draw ([`DRAWING`]),
@@ -87,8 +87,9 @@ const NETWORK: [&str; 34] = [
 /// as [`NETWORKED`] says.
 const CLIENT: [&str; 2] = ["rustls", "ureq"];
 
-/// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and the app, through `neue-net`.
-const NETWORKED: [&str; 2] = ["neue-app", "neue-net"];
+/// The crates that may reach [`CLIENT`]: `neue-net`, which alone may use it itself, and the apps, the desktop's and
+/// Android's (`docs/rust/R5.md`, R5.2), through `neue-net`.
+const NETWORKED: [&str; 3] = ["neue-android", "neue-app", "neue-net"];
 
 /// The one crate that may use [`CLIENT`] itself: every request goes through its host list.
 const CLIENT_USER: [&str; 1] = ["neue-net"];

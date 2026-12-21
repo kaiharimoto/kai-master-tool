@@ -1,5 +1,6 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
-//! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and nothing else. Every address is held to
+//! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and nothing else. On Android the system's trust is
+//! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 
@@ -86,6 +87,21 @@ pub fn get(url: &str) -> Result<Vec<u8>, NetError> {
 
 /// The bytes at `url`, if it is allowed, with how many have arrived told after each piece read.
 pub fn get_reporting(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<u8>, NetError> {
+    answered(url, on_bytes).map(|answer| answer.bytes)
+}
+
+/// What a server answered: its status and its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    /// The HTTP status, a success: anything else is an error.
+    pub status: u16,
+    /// The body.
+    pub bytes: Vec<u8>,
+}
+
+/// The status and the bytes at `url`, if it is allowed, with how many bytes have arrived told after each piece read:
+/// the one request every other is made through.
+pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetError> {
     if !allowed(url) {
         return Err(NetError::Refused(url.to_string()));
     }
@@ -94,13 +110,14 @@ pub fn get_reporting(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<u8>
     if !response.status().is_success() {
         return Err(NetError::Failed(format!("{url} answered {}", response.status())));
     }
+    let status = response.status().as_u16();
     let mut reader = response.into_body().into_with_config().limit(MOST).reader();
     let mut bytes = Vec::new();
     let mut chunk = vec![0; CHUNK];
     loop {
         let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(e.to_string()))?;
         if n == 0 {
-            return Ok(bytes);
+            return Ok(Answer { status, bytes });
         }
         bytes.extend_from_slice(&chunk[..n]);
         on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
@@ -126,6 +143,14 @@ pub fn cards_of(bytes: &[u8]) -> Result<Vec<Card>, NetError> {
         return Err(NetError::Unreadable("the card database returned no cards".into()));
     }
     Ok(cards)
+}
+
+/// Android's certificate verifier made ready, before the first request (`docs/rust/R5.md`, R5.2): the platform verifier
+/// asks Android's own trust manager through its Java component, `org.rustls:rustls-platform-verifier`, which it reaches
+/// through `env` and the app's `context`. Once a process; later calls change nothing.
+#[cfg(target_os = "android")]
+pub fn init_android(env: &mut jni::Env<'_>, context: jni::objects::JObject<'_>) -> Result<(), String> {
+    rustls_platform_verifier::android::init_with_env(env, context).map_err(|why| why.to_string())
 }
 
 /// `checkVersion`: the version the database is at and when it last changed, `checkDBVer.php`'s first row.
