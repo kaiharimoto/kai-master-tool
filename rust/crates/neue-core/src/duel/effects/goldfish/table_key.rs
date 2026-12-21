@@ -547,7 +547,8 @@ pub(crate) struct Hashed {
     ordered: bool,
     /// Whether any card's Level was changed.
     levels: bool,
-    spots: Vec<Spot>,
+    /// The table's own place index.
+    spots: Rc<Vec<Spot>>,
     marks: Vec<Mark>,
     pairs: Vec<(i64, i64)>,
     /// The positions in their hashes' order.
@@ -563,17 +564,36 @@ impl Hashed {
             && self.cards.same_positions(&t.state.cards)
     }
 
-    /// Whether every word of the card at `p` is what it was: the same card (its passcode, position and counters), in
-    /// the same place, marked the same. A token's words read the engine's state and a material's its host, so neither
-    /// is kept; nor is a card in a zone, whose words hold its Level, while any Level is changed.
-    fn holds(&self, t: &FxTable, p: usize, spot: Spot, mark: Mark) -> bool {
-        let c = t.state.cards.card_at(p);
-        Rc::ptr_eq(c, self.cards.card_at(p))
-            && self.spots[p] == spot
-            && self.marks[p] == mark
+    /// These beside the cards of `t`, which they fit.
+    fn of<'h>(&'h self, t: &'h FxTable) -> Beside<'h> {
+        Beside { hashed: self, now: &t.state.cards, levels: self.levels || !t.fx.levels.is_empty() }
+    }
+}
+
+/// A table's cards beside the ones hashed before it.
+struct Beside<'h> {
+    hashed: &'h Hashed,
+    now: &'h crate::duel::card_map::Cards,
+    /// Whether any card's Level is changed on either table.
+    levels: bool,
+}
+
+impl Beside<'_> {
+    /// The hash of the card at `p`, standing at `at` and at `now` as its Level is read, when every word of it is what it
+    /// was: the same card (its passcode, position and counters), in the same place, marked the same. A token's words
+    /// read the engine's state and a material's its host, so neither is kept; nor is a card in a zone, whose words hold
+    /// its Level, while any Level is changed.
+    fn holds(&self, p: usize, at: Spot, now: Spot, mark: Mark) -> Option<(i64, i64)> {
+        let h = self.hashed;
+        let c = self.now.card_at(p);
+        (Rc::ptr_eq(c, h.cards.card_at(p))
+            && at == now
+            && h.spots[p].same_told(at, h.ordered)
+            && h.marks[p] == mark
             && !c.token
-            && !spot.is_under()
-            && !(spot.is_zone() && (self.levels || !t.fx.levels.is_empty()))
+            && !at.is_under()
+            && !(self.levels && at.is_zone()))
+        .then(|| h.pairs[p])
     }
 }
 
@@ -706,31 +726,33 @@ impl Structural<'_, '_> {
         let t = self.k.t;
         let s = &t.state;
         let n = s.cards.len();
+        self.main.w(CARDS);
+        self.main.i(i32::try_from(n).expect("a list the size of an Int"));
+        if n == 0 {
+            return;
+        }
+        // Asked as Kotlin asks: the first card's words and its Level are the table's first two asks, which walk it, and
+        // every ask after them reads the index.
+        let first = (s.spot_at(0), s.spot_at(0));
+        let spots = s.spots();
         let before = s.hashed().filter(|h| h.fits(t, self.k.ordered));
         let marks = Mark::all(t);
-        let mut spots = Vec::with_capacity(n);
-        let mut pairs = Vec::with_capacity(n);
-        let mut fresh: Vec<u16> = Vec::new();
-        for (p, mark) in marks.iter().enumerate() {
-            // Asked as Kotlin asks, whether the hash is kept or not: once for a card's words and once for its Level.
-            let (at, now) = (s.spot_at(p), s.spot_at(p));
-            let spot = at.in_pile(self.k.ordered);
-            spots.push(spot);
-            if let Some(h) = &before
-                && at == now
-                && h.holds(t, p, spot, *mark)
-            {
-                pairs.push(h.pairs[p]);
-            } else {
-                pairs.push(self.card(p, at, now, *mark));
-                fresh.push(u16::try_from(p).expect("a table's cards"));
+        let mut fresh: Vec<u16> = Vec::with_capacity(16);
+        let mut pairs: Vec<(i64, i64)> = Vec::with_capacity(n);
+        let hashed = before.as_ref().map(|h| h.of(t));
+        pairs.extend(marks.iter().zip(spots.iter()).enumerate().map(|(p, (mark, spot))| {
+            let (at, now) = if p == 0 { first } else { (*spot, *spot) };
+            if let Some(kept) = hashed.as_ref().and_then(|h| h.holds(p, at, now, *mark)) {
+                return kept;
             }
-        }
+            fresh.push(u16::try_from(p).expect("a table's cards"));
+            self.card(p, at, now, *mark)
+        }));
         let by = |p: &u16| pairs[usize::from(*p)];
-        fresh.sort_unstable_by_key(by);
         let order = match &before {
             // A few cards changed: each put where its new hash belongs among the rest, in the order they had.
             Some(h) if fresh.len() < n / 4 => {
+                fresh.sort_unstable_by_key(by);
                 let mut changed = fresh.iter().peekable();
                 let mut order = Vec::with_capacity(n);
                 for p in h.order.iter().filter(|p| !fresh.contains(p)) {
@@ -748,8 +770,6 @@ impl Structural<'_, '_> {
                 order
             }
         };
-        self.main.w(CARDS);
-        self.main.i(i32::try_from(n).expect("a list the size of an Int"));
         for p in &order {
             let (a, b) = pairs[usize::from(*p)];
             self.main.pair(a, b);
@@ -760,7 +780,7 @@ impl Structural<'_, '_> {
             facts: t.facts.clone(),
             ordered: self.k.ordered,
             levels: !t.fx.levels.is_empty(),
-            spots,
+            spots: spots.clone(),
             marks,
             pairs,
             order,

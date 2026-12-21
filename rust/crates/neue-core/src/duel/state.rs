@@ -415,6 +415,11 @@ impl Spot {
         }
     }
 
+    /// Whether a table's key tells the two apart: not two places of one pile, unless it is the Deck and `ordered`.
+    pub(crate) fn same_told(self, other: Self, ordered: bool) -> bool {
+        self == other || self.in_pile(ordered) == other.in_pile(ordered)
+    }
+
     /// The place it stands for.
     pub(crate) fn place(self) -> Option<Place> {
         let index = i32::try_from((self.0 >> Self::INDEX) & 0x07ff_ffff).expect("27 bits");
@@ -443,11 +448,11 @@ pub(crate) struct Index {
     /// `asked`: how many times [`DuelState::place_of`] was asked of this table.
     asked: Cell<u8>,
     /// `byPosition`: a rules-made table's places by card position.
-    by_position: OnceCell<Vec<Spot>>,
+    by_position: OnceCell<Rc<Vec<Spot>>>,
     /// `from`: the nearest table this one was made from whose places were built.
     from: RefCell<Option<Rc<DuelState>>>,
     /// `index`: any other table's places, built by a walk.
-    walked: OnceCell<Vec<Spot>>,
+    walked: OnceCell<Rc<Vec<Spot>>>,
     /// Not Kotlin's: a table's cards as its key hashed them ([`Hashed`]).
     hashed: RefCell<Option<Rc<Hashed>>>,
 }
@@ -722,7 +727,7 @@ impl DuelState {
             self.index.asked.set(asked + 1);
             return Spot::of(self.scan(self.cards.uids()[p], self.cards.card_at(p)));
         }
-        if self.cards.kept() { self.positioned()[p] } else { self.walked_index()[p] }
+        self.spots()[p]
     }
 
     /// The cards as the nearest table before this one that was keyed hashed them, or this one's own once it is keyed.
@@ -735,16 +740,21 @@ impl DuelState {
         *self.index.hashed.borrow_mut() = Some(hashed);
     }
 
-    fn walked_index(&self) -> &[Spot] {
-        self.index.walked.get_or_init(|| self.walked())
+    fn walked_index(&self) -> &Rc<Vec<Spot>> {
+        self.index.walked.get_or_init(|| Rc::new(self.walked()))
     }
 
-    fn positioned(&self) -> &[Spot] {
+    fn positioned(&self) -> &Rc<Vec<Spot>> {
         self.index.by_position.get_or_init(|| {
-            let built = self.positions();
+            let built = Rc::new(self.positions());
             *self.index.from.borrow_mut() = None;
             built
         })
+    }
+
+    /// The place index: every card's place by its position, as an ask past the first two reads it.
+    pub(crate) fn spots(&self) -> &Rc<Vec<Spot>> {
+        if self.cards.kept() { self.positioned() } else { self.walked_index() }
     }
 
     fn positions(&self) -> Vec<Spot> {
@@ -793,9 +803,8 @@ impl DuelState {
                 }
             }
         }
-        for h in 0..held.len() {
-            let was = before.cards.card_at(h);
-            if !Rc::ptr_eq(held.card_at(h), was) && !was.under.is_empty() {
+        for (now, was) in held.values().zip(before.cards.values()) {
+            if !Rc::ptr_eq(now, was) {
                 was.under.iter().for_each(|u| drop(&mut out, *u));
             }
         }
@@ -848,9 +857,8 @@ impl DuelState {
                 }
             }
         }
-        for h in 0..held.len() {
-            let host = held.card_at(h);
-            if Rc::ptr_eq(host, before.cards.card_at(h)) {
+        for (host, was) in held.values().zip(before.cards.values()) {
+            if Rc::ptr_eq(host, was) {
                 continue;
             }
             for (i, u) in host.under.iter().enumerate() {
