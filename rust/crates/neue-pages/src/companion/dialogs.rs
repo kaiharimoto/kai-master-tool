@@ -228,7 +228,7 @@ pub(super) fn chooser(
     let name = |name: &str| if kotlin::is_blank(name) { "Untitled deck".to_string() } else { name.to_string() };
     body.push(choice(
         kit,
-        &format!("{CHOOSE}"),
+        CHOOSE,
         &name(&builder.name),
         &format!("In builder \u{b7} Main {}", builder.deck.main.len()),
         chosen.is_none(),

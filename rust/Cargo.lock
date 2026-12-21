@@ -931,6 +931,7 @@ dependencies = [
  "android-activity",
  "glutin",
  "jni",
+ "libc",
  "neue-core",
  "neue-host",
  "neue-kit",
@@ -939,6 +940,7 @@ dependencies = [
  "neue-profile",
  "neue-store",
  "raw-window-handle",
+ "rustc-demangle",
  "skia-safe",
  "tempfile",
 ]
@@ -1605,6 +1607,12 @@ dependencies = [
  "libsqlite3-sys",
  "smallvec",
 ]
+
+[[package]]
+name = "rustc-demangle"
+version = "0.1.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb"
 
 [[package]]
 name = "rustc-hash"

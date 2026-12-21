@@ -69,8 +69,9 @@ impl PoolSource for Ygoprodeck {
     }
 }
 
-/// The pool brought up to date in `root` on a thread of its own, each step said as it changes and how it ended told.
-pub fn start_pool(root: Arc<DataRoot>) {
+/// The pool brought up to date in `root` on a thread of its own, each step said as it changes and how it ended told; asked
+/// for by a person (`force`), it is fetched however fresh it is.
+pub fn start_pool(root: Arc<DataRoot>, force: bool) {
     let spawned = thread::Builder::new().name("pool".to_string()).spawn(move || {
         let mut connection = match neue_store::open(&root) {
             Ok(connection) => connection,
@@ -88,7 +89,7 @@ pub fn start_pool(root: Arc<DataRoot>) {
             &mut connection,
             &Ygoprodeck,
             now(),
-            false,
+            force,
             pool_sync::DEFAULT_MAX_AGE_MS,
             &mut on_progress,
         );
@@ -204,7 +205,8 @@ fn work(shared: &Shared) {
     }
 }
 
-/// One card's picture: kept from before, else asked for in its turn and kept.
+/// One card's picture, its small render or its whole original (`faces::whole`): kept from before, else asked for in its
+/// turn and kept.
 fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
     let kept = kept_as(url);
     if let Some((_, file)) = &kept

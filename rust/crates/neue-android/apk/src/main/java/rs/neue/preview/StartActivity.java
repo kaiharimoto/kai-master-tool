@@ -31,11 +31,13 @@ import java.util.Locale;
  *
  * <ul>
  *   <li>A native crash Android reported since the last launch ({@code ApplicationExitInfo}, API 30 and up) is kept as
- *       the crash to show, and left in the preview's folder for the journal to adopt. Below API 30 Android keeps no exit
+ *       the crash to show, with its signal and its frames from Android's own trace (API 31 and up, {@link Tombstone}), and
+ *       left in the preview's folder for the journal to adopt. Below API 30 Android keeps no exit
  *       reasons, and a native crash is not seen: the next launch opens the builder.
  *   <li>A crash kept ({@code last-crash.txt}, by Rust's panic hook or Java's handler) is shown with its trace: Share
  *       hands it to the system's share sheet, Continue clears it and opens the builder.
- *   <li>With nothing to show, the builder ({@link NeueActivity}) opens at once, with the intent's extras.
+ *   <li>With nothing to show, the builder ({@link NeueActivity}) opens at once, with what the launch carried: the companion's shortcut, a
+ *       deck file another app opened, the walk's extras.
  * </ul>
  */
 public final class StartActivity extends Activity {
@@ -86,11 +88,25 @@ public final class StartActivity extends Activity {
         show(trace);
     }
 
-    /** The builder, with whatever the launch carried (the walk's extras among them). */
+    /**
+     * The builder, with whatever the launch carried: the companion's shortcut, a deck file another app opened with its
+     * leave to read it, the walk's extras. A launch from the recent apps carries nothing: its intent is the one the task
+     * began with, answered long ago.
+     */
     private void openBuilder() {
         Intent builder = new Intent(this, NeueActivity.class);
-        if (getIntent() != null && getIntent().getExtras() != null) {
-            builder.putExtras(getIntent().getExtras());
+        Intent from = getIntent();
+        if (from != null && (from.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            if (NeueActivity.COMPANION.equals(from.getAction())) {
+                builder.setAction(NeueActivity.COMPANION);
+            } else if (from.getData() != null) {
+                builder.setAction(from.getAction());
+                builder.setDataAndType(from.getData(), from.getType());
+                builder.addFlags(from.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            }
+            if (from.getExtras() != null) {
+                builder.putExtras(from.getExtras());
+            }
         }
         startActivity(builder);
         finish();
@@ -127,12 +143,13 @@ public final class StartActivity extends Activity {
                 return;
             }
             String description = found.getDescription() != null ? found.getDescription() : "";
+            String traced = traced(manager, found);
             String said = "The app ended in native code at "
                     + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(found.getTimestamp()))
                     + "\n\nreason: crash (native)\ndescription: " + description
                     + "\nprocess: " + found.getProcessName() + " (pid " + found.getPid() + ")"
                     + "\nstatus: " + found.getStatus()
-                    + "\npss: " + found.getPss() + " kB, rss: " + found.getRss() + " kB\n";
+                    + "\npss: " + found.getPss() + " kB, rss: " + found.getRss() + " kB\n" + traced;
             PreviewApplication.write(new File(folder(context), "native-exit.txt"), found.getTimestamp() + "\n" + description + "\n" + said);
             File crash = crashFile(context);
             if (!crash.isFile()) {
@@ -142,6 +159,51 @@ public final class StartActivity extends Activity {
         } catch (Throwable t) {
             Say.line(CRASH, "the exit reasons could not be read: " + t);
         }
+    }
+
+    /** The most of a trace read: its threads' frames come before the memory maps and the logs. */
+    private static final int TRACE_BYTES = 16 * 1024 * 1024;
+
+    /**
+     * What Android's own trace of the crash says ({@link Tombstone}), on API 31 and up; nothing below it, and nothing
+     * where Android kept none. The trace is filed a moment after the process ends, and this may be the launch right after,
+     * so a trace not there yet is asked for again for up to two seconds.
+     */
+    private static String traced(ActivityManager manager, ApplicationExitInfo exit) {
+        if (Build.VERSION.SDK_INT < 31) {
+            Say.line(CRASH, "Android " + Build.VERSION.SDK_INT + " hands over no trace of a native crash (API 31 and up)");
+            return "";
+        }
+        String why = "Android kept no trace";
+        for (int look = 0; look < 10; look++) {
+            for (ApplicationExitInfo now : manager.getHistoricalProcessExitReasons(null, exit.getPid(), 4)) {
+                if (now.getTimestamp() != exit.getTimestamp()) {
+                    continue;
+                }
+                try (InputStream in = now.getTraceInputStream()) {
+                    if (in == null) {
+                        continue;
+                    }
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] buffer = new byte[65536];
+                    int n;
+                    while (out.size() < TRACE_BYTES && (n = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, n);
+                    }
+                    Tombstone read = Tombstone.read(out.toByteArray());
+                    Say.line(CRASH, "Android's trace read: " + out.size() + " bytes, " + read.said() + ", " + read.frames.size() + " frames of " + read.thread);
+                    if (!read.empty()) {
+                        return read.text();
+                    }
+                    why = "Android's trace did not read";
+                } catch (java.io.IOException e) {
+                    why = "Android's trace could not be read: " + e;
+                }
+            }
+            android.os.SystemClock.sleep(200);
+        }
+        Say.line(CRASH, why);
+        return "";
     }
 
     private TextView words(String text, float sp, int colour) {

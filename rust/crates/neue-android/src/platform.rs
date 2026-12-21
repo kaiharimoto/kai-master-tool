@@ -22,7 +22,7 @@ use glutin::context::{ContextAttributes, NotCurrentContext};
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
 use jni::errors::LogErrorAndDefault;
-use jni::objects::{JClass, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JClass, JFloatArray, JObject, JObjectArray, JString, JValue};
 use jni::{EnvUnowned, JavaVM, jni_sig, jni_str};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
@@ -309,6 +309,108 @@ pub extern "system" fn Java_rs_neue_preview_Rust_hold<'local>(
     hold: u8,
 ) {
     crate::crashes::HOLD.store(hold != 0, Ordering::SeqCst);
+}
+
+/// `Rust.companion()`: the companion's shortcut was pressed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_companion<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
+    crate::handed::companion();
+}
+
+/// `Rust.pinnable(supported)`: whether the launcher can pin a shortcut.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_pinnable<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    supported: u8,
+) {
+    crate::handed::PINNABLE.store(supported != 0, Ordering::SeqCst);
+}
+
+/// `Rust.firstWay(smallest)`: how the screen may turn before the settings are read, on a device whose smallest width is
+/// `smallest` dp (`applyOrientation(null)`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_firstWay<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    smallest: f32,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        JString::from_str(env, crate::handed::first_way(smallest))
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.tiltBegins()`: the sensors listen anew.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_tiltBegins<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
+    crate::handed::tilt_begins();
+}
+
+/// `Rust.turned(matrix, turns, nanos)`: a reading of the rotation vector, its row-major matrix of nine.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_turned<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    matrix: JFloatArray<'local>,
+    turns: i32,
+    nanos: i64,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut read = [0.0f32; 9];
+        matrix.get_region(env, 0, &mut read)?;
+        crate::handed::tilted(|lean| lean.rotation(&read, turns, nanos));
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.tipped(x, y, z, turns, nanos)`: a reading of gravity, where the phone has no rotation vector.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_tipped<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    x: f32,
+    y: f32,
+    z: f32,
+    turns: i32,
+    nanos: i64,
+) {
+    crate::handed::tilted(|lean| lean.gravity((x, y, z), turns, nanos));
+}
+
+/// `Rust.tiltEnds()`: the sensors let go of.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_tiltEnds<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
+    crate::handed::tilt_ends();
+}
+
+/// `SystemClock.elapsedRealtime()`: milliseconds since the device started, sleep included, which is what a round's timer
+/// runs by.
+pub fn elapsed_realtime() -> i64 {
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: the clock's id is Linux's own and `now` is a timespec the call fills in; it keeps no pointer.
+    let read = unsafe { libc::clock_gettime(libc::CLOCK_BOOTTIME, &raw mut now) };
+    if read == 0 { now.tv_sec.saturating_mul(1_000).saturating_add(now.tv_nsec / 1_000_000) } else { 0 }
+}
+
+/// `TimeZone.getDefault().getOffset(at)`: how many milliseconds the device's zone was ahead of UTC at `at`; none ahead
+/// where Java does not say.
+pub fn zone_ahead(at: i64) -> i64 {
+    let Ok(vm) = JavaVM::singleton() else { return 0 };
+    vm.attach_current_thread(|env| -> jni::errors::Result<i64> {
+        let zone = env
+            .call_static_method(
+                jni_str!("java/util/TimeZone"),
+                jni_str!("getDefault"),
+                jni_sig!("()Ljava/util/TimeZone;"),
+                &[],
+            )?
+            .l()?;
+        let ahead = env.call_method(&zone, jni_str!("getOffset"), jni_sig!("(J)I"), &[JValue::Long(at)])?.i()?;
+        Ok(i64::from(ahead))
+    })
+    .unwrap_or(0)
 }
 
 /// `NeueActivity.ask(what, first, second)` on the activity `app` is: a picker, the camera, a document to write or the

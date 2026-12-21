@@ -148,7 +148,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
     LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
-    LaneRunner { name: "pool-dock", at_least: 50, answer: phone::pool_dock },
+    LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },

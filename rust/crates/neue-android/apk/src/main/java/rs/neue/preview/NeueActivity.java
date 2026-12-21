@@ -1,10 +1,16 @@
 package rs.neue.preview;
 
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
 import android.content.res.AssetManager;
 import android.database.Cursor;
+import android.graphics.Color;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,12 +19,16 @@ import android.provider.OpenableColumns;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowManager;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.google.androidgamesdk.GameActivity;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -40,6 +50,10 @@ import java.util.List;
  *   <li>What Rust asks ({@link #ask}, R5.2): the system's document picker for a deck file or a picture of a code, the
  *       camera's scanner ({@link ScanActivity}), a document made to export into, and the share sheet; each answered
  *       through {@link Rust#answered} or {@link Rust#codesRead}, the files read off this thread.
+ *   <li>What the front door hands on (R5.3): the companion's shortcut and a deck file another app opened, each acted on
+ *       once, never again by an activity Android makes anew.
+ *   <li>The screen as Rust asks for it: which way it may turn, its bars' ink and whether it sleeps; the phone's sensors,
+ *       listened to only while a card that leans is on show ({@link Tilt}); and the companion's shortcut pinned.
  *   <li>Android's certificate verifier made ready for the network before Rust asks it anything.
  *   <li>A crash still to show is {@link StartActivity}'s: this activity then hands over and starts nothing of Rust's.
  *   <li>The walk's extras, in a debug build alone: the made-up scene seeded ({@code neue.seed}), a crash provoked
@@ -62,6 +76,11 @@ public final class NeueActivity extends GameActivity {
     static final int CREATE_DOCUMENT = 4;
     static final int SHARE_TEXT = 5;
     static final int SHARE_FILE = 6;
+    /** Not asked: a deck file another app opened with this one, answered as the picker's is. */
+    static final int HANDED = 7;
+    static final int PIN = 8;
+    static final int TILT = 9;
+    static final int SCREEN = 10;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -79,6 +98,9 @@ public final class NeueActivity extends GameActivity {
     private static final int NET_CHECK = 6;
 
     static final String ASK = "NeueAsk";
+
+    /** What the companion's shortcut asks: the preview's own action, never the Kotlin APK's ({@code OPEN_COMPANION}). */
+    static final String COMPANION = "rs.neue.preview.OPEN_COMPANION";
 
     /** The deck file's type, as the Kotlin APK writes it ({@code MIME_TYPE}). */
     private static final String MIME_TYPE = "text/plain";
@@ -99,6 +121,10 @@ public final class NeueActivity extends GameActivity {
     private String exportTarget;
     /** A debug build's picture: handed in when Rust asks for one, as the picker's answer would be. */
     private String pictureTarget;
+    /** The phone's sensors, for the card shown alone. */
+    private Tilt tilt;
+    /** Whether the screen stays on past the system's timeout, as Rust last said. */
+    private boolean staysOn;
 
     private boolean debuggable() {
         return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -119,6 +145,11 @@ public final class NeueActivity extends GameActivity {
             return;
         }
         Rust.started(PreviewApplication.version(getApplication()), PreviewApplication.systemLine());
+        // Upright on a phone, lying down on a tablet, before the first frame: the stored choice replaces it once the
+        // settings are read (MainActivity).
+        turn(Rust.firstWay(getResources().getConfiguration().smallestScreenWidthDp));
+        Rust.pinnable(canPin());
+        tilt = new Tilt(this);
         boolean ready = Rust.initNet(getApplicationContext());
         Say.line("NeueNet", "the platform verifier " + (ready ? "is ready" : "is not ready: requests will fail"));
         openDocument = registerForActivityResult(new ActivityResultContracts.OpenDocument(),
@@ -143,8 +174,12 @@ public final class NeueActivity extends GameActivity {
             seedScene();
         }
         super.onCreate(savedInstanceState);
+        // Edge to edge as MainActivity asks for it, the bars clear over the page: paper by default, so their icons are dark.
+        EdgeToEdge.enable(this, SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+                SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT));
         // An activity made again was opened by the intent it already answered.
         if (savedInstanceState == null) {
+            opened(getIntent());
             walk(getIntent());
         }
     }
@@ -152,7 +187,117 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        opened(intent);
         walk(intent);
+    }
+
+    /**
+     * What the launcher or another app opened the preview with, handed on by the front door: the companion's shortcut, or a
+     * deck file ({@code ACTION_VIEW}), read off this thread and answered as the picker's is.
+     */
+    private void opened(Intent intent) {
+        if (intent == null) {
+            return;
+        }
+        if (COMPANION.equals(intent.getAction())) {
+            Say.line(ASK, "the companion's shortcut opened the preview");
+            Rust.companion();
+            return;
+        }
+        Uri uri = intent.getData();
+        if (uri != null) {
+            Say.line(ASK, "a file handed over by another app (" + intent.getAction() + ")");
+            off(() -> document(uri, HANDED));
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // onStop let the screen sleep; whatever kept it on keeps it on again (MainActivity.onStart).
+        if (staysOn) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (tilt != null) {
+            tilt.front(true);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (tilt != null) {
+            tilt.front(false);
+        }
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    /** Which way the screen may turn ({@code MainActivity.applyOrientation}), each respecting the rotation lock. */
+    private void turn(String way) {
+        int asked = ActivityInfo.SCREEN_ORIENTATION_FULL_USER;
+        if ("portrait".equals(way)) {
+            asked = ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT;
+        } else if ("landscape".equals(way)) {
+            asked = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+        }
+        if (getRequestedOrientation() != asked) {
+            setRequestedOrientation(asked);
+            Say.line("NeueScreen", "the screen may turn: " + way);
+        }
+    }
+
+    /** The screen as Rust asks for it ({@code Screen::words}): which way it may turn, its bars' ink, and whether it sleeps. */
+    private void screen(String asked) {
+        String[] words = asked.split(" ", 3);
+        turn(words[0]);
+        boolean paper = "paper".equals(words[1]);
+        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(paper);
+        bars.setAppearanceLightNavigationBars(paper);
+        staysOn = "stays on".equals(words[2]);
+        if (staysOn) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        boolean on = (getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
+        Say.line("NeueScreen", "the screen " + (on ? "stays on" : "sleeps by itself") + "; the bars' ink is " + (paper ? "dark" : "light"));
+    }
+
+    /** Whether the launcher can pin a shortcut ({@code canPinCompanion}). */
+    private boolean canPin() {
+        try {
+            ShortcutManager manager = getSystemService(ShortcutManager.class);
+            return manager != null && manager.isRequestPinShortcutSupported();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The companion's shortcut asked of the launcher ({@code pinCompanion}); its own dialog asks the person. */
+    private void pin() {
+        if (!canPin()) {
+            Rust.answered(PIN, FAILED, "", "this launcher pins no shortcut");
+            return;
+        }
+        // The front door, as Kotlin's names the launch activity: a crash still to show comes first there.
+        Intent open = new Intent(COMPANION).setComponent(new ComponentName(this, StartActivity.class))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ShortcutInfo shortcut = new ShortcutInfo.Builder(this, "duel-companion").setShortLabel("Companion")
+                .setLongLabel("Duel Companion").setIcon(Icon.createWithResource(this, R.drawable.ic_duel_companion))
+                .setIntent(open).build();
+        boolean asked = getSystemService(ShortcutManager.class).requestPinShortcut(shortcut, null);
+        Rust.answered(PIN, asked ? DONE : FAILED, "", "");
     }
 
     /** The walk's extras, in a debug build alone; a release build ignores them. */
@@ -239,6 +384,15 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case SHARE_FILE:
                         shareFile(first, second);
+                        break;
+                    case PIN:
+                        pin();
+                        break;
+                    case TILT:
+                        tilt.want("on".equals(first));
+                        break;
+                    case SCREEN:
+                        screen(first);
                         break;
                     default:
                         Log.w(ASK, "no ask " + what);

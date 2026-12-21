@@ -32,6 +32,14 @@ pub mod what {
     pub const SHARE_TEXT: i32 = 5;
     /// A file to the share sheet.
     pub const SHARE_FILE: i32 = 6;
+    /// Not asked: a deck file another app opened with this one (`ACTION_VIEW`), answered as a picker's is.
+    pub const HANDED: i32 = 7;
+    /// The companion's shortcut pinned to the launcher (`requestPinShortcut`).
+    pub const PIN: i32 = 8;
+    /// The sensors listened to, or let go of: `on` or `off`.
+    pub const TILT: i32 = 9;
+    /// How the screen may turn, its bars' ink and whether it stays on ([`crate::handed::Screen::words`]).
+    pub const SCREEN: i32 = 10;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -110,14 +118,18 @@ impl Asks {
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
         if let Some(asked) = host.state.asked.take() {
             let what = match asked {
-                Ask::ImportFile => what::OPEN_DOCUMENT,
-                Ask::ScanCamera => what::SCAN_CAMERA,
+                Ask::ImportFile => Some(what::OPEN_DOCUMENT),
+                Ask::ScanCamera => Some(what::SCAN_CAMERA),
                 Ask::ScanPicture => {
                     self.reading = Some(Reading::default());
-                    what::SCAN_PICTURE
+                    Some(what::SCAN_PICTURE)
                 }
+                // The host's own, done as they were asked.
+                Ask::Companion | Ask::Rotate => None,
             };
-            ask(app, what, "", "");
+            if let Some(what) = what {
+                ask(app, what, "", "");
+            }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
         let changed = !answers.is_empty();
@@ -129,7 +141,15 @@ impl Asks {
 
     fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
         match answer {
-            Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text } => {
+            Answer::Ended { ask: what::PIN, outcome: ended, text, .. } => {
+                let asked = ended == outcome::DONE;
+                say(ASK, &format!("shortcut: {}", if asked { "the launcher was asked" } else { "not asked" }));
+                if !text.is_empty() {
+                    say(ASK, &format!("shortcut: {text}"));
+                }
+                host.pinned(asked);
+            }
+            Answer::Ended { ask: what::OPEN_DOCUMENT | what::HANDED, outcome: outcome::DONE, name, text } => {
                 let said = imports::document(&mut host.state, &name, &text);
                 say(
                     ASK,
@@ -155,6 +175,8 @@ impl Asks {
                     }
                 }
             }
+            // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
+            Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
             Answer::Ended { ask: from, outcome: ended, name, text } => {
                 let said = match ended {
                     outcome::DONE => format!("done: {name} ({text})"),
@@ -189,6 +211,10 @@ fn source(what: i32) -> &'static str {
         what::CREATE_DOCUMENT => "export",
         what::SHARE_TEXT => "share text",
         what::SHARE_FILE => "share file",
+        what::HANDED => "handed over",
+        what::PIN => "shortcut",
+        what::TILT => "tilt",
+        what::SCREEN => "screen",
         _ => "an ask",
     }
 }
@@ -200,7 +226,7 @@ fn counts(host: &Host) -> String {
 }
 
 /// `what` asked of Java, said in the log.
-fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
+pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
     match platform::ask(app, what, first, second) {
         Ok(()) => say(ASK, &format!("{}: asked", source(what))),
         Err(why) => say(ASK, &format!("{}: not asked: {why}", source(what))),

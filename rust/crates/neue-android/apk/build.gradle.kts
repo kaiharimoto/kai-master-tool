@@ -43,6 +43,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The Rust library keeps the names of the workspace's own functions, which `keepOwnNames` below left in it and which the
+    // plugin's strip would take out: a crash's frames are named on the device by them.
+    packaging { jniLibs { keepDebugSymbols += "**/libneue_android.so" } }
+
     sourceSets["main"].jniLibs.srcDir(rustLibs)
     // The made-up studio scene (fixtures/ui/builder/: sixty made-up cards, a deck of them and their pictures), in the
     // debug APK alone, for the walk to seed the preview's own store with (`--ez neue.seed true`).
@@ -92,6 +96,35 @@ val cargoNdk by tasks.registering(Exec::class) {
     outputs.dir(rustLibs)
 }
 
+/**
+ * The library the APK ships, stripped of every name but the workspace's own functions' (docs/rust/R5.md, R5.3): with them a
+ * panic's backtrace and Android's trace of a native crash name those frames on the device, for a third of a megabyte an ABI
+ * where every name is three. The library as it was linked stays in the workspace's target/ and is copied to
+ * build/rustSymbols/<abi>/, with the build id a report's frames carry, for naming the rest (README.md).
+ */
+val keepOwnNames by tasks.registering {
+    description = "Strips the Rust library of every name but the workspace's own."
+    dependsOn(cargoNdk)
+    val libs = rustLibs.get().asFile
+    val symbols = layout.buildDirectory.dir("rustSymbols").get().asFile
+    val prebuilt = android.ndkDirectory.resolve("toolchains/llvm/prebuilt")
+    val built = abis
+    outputs.upToDateWhen { false }
+    doLast {
+        val strip = prebuilt.listFiles().orEmpty().map { it.resolve("bin/llvm-strip") }.first { it.exists() }
+        for (abi in built) {
+            val whole = symbols.resolve("$abi/libneue_android.so")
+            libs.resolve("$abi/libneue_android.so").copyTo(whole, overwrite = true)
+            val command = listOf(
+                strip.path, "--strip-unneeded", "--wildcard", "--keep-symbol=*neue_*",
+                "-o", libs.resolve("$abi/libneue_android.so").path, whole.path,
+            )
+            val ended = ProcessBuilder(command).inheritIO().start().waitFor()
+            require(ended == 0) { "llvm-strip ended with $ended for $abi" }
+        }
+    }
+}
+
 val copyScene by tasks.registering(Sync::class) {
     description = "Copies the made-up studio scene into the debug APK's assets."
     from(repository.resolve("fixtures/ui/builder")) {
@@ -100,4 +133,4 @@ val copyScene by tasks.registering(Sync::class) {
     into(sceneAssets.map { it.dir("scene") })
 }
 
-tasks.named("preBuild") { dependsOn(cargoNdk, copyScene) }
+tasks.named("preBuild") { dependsOn(keepOwnNames, copyScene) }

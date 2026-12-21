@@ -28,6 +28,18 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- A .ydk, .ydkx or .ydkw opened from another app, as the Kotlin APK's MainActivity takes them. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.ydk" />
+                <data android:pathPattern=".*\\.ydkx" />
+                <data android:pathPattern=".*\\.ydkw" />
+            </intent-filter>
         </activity>
 
         <!-- configChanges as Neue's MainActivity lists them, so a turn, a keyboard or a density change is laid out

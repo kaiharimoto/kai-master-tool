@@ -33,6 +33,10 @@ pub const PANIC: &str = "NeuePanic";
 pub const CRASH: &str = "NeueCrash";
 /// What the builder asked of the platform (a picker, the camera, a document to write, the share sheet) and how it ended.
 pub const ASK: &str = "NeueAsk";
+/// The Duel Companion: opened, a press on it, what it is asked for, and what Android handed over.
+pub const COMPANION: &str = "NeueCompanion";
+/// The screen: how it may turn, its bars' ink and whether it stays on.
+pub const SCREEN: &str = "NeueScreen";
 /// The network: the platform verifier, the card pool, its pictures, a request and its status.
 pub const NET: &str = "NeueNet";
 

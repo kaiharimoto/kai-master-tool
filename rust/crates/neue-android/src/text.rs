@@ -8,6 +8,11 @@ pub fn byte_span(text: &str, (start, end): (usize, usize)) -> Option<(usize, usi
     Some((byte_at(text, start)?, byte_at(text, end)?))
 }
 
+/// The byte offset a caret at UTF-16 unit `unit` stands at, the end of `text` where it names none.
+pub fn byte(text: &str, unit: usize) -> usize {
+    byte_at(text, unit).unwrap_or(text.len())
+}
+
 /// The byte offset of UTF-16 unit `unit` in `text`.
 fn byte_at(text: &str, unit: usize) -> Option<usize> {
     let mut units = 0;
@@ -42,5 +47,6 @@ mod tests {
         assert_eq!(byte_span("a\u{1f600}b", (1, 2)), None, "inside a surrogate pair");
         assert_eq!(byte_span("neue", (2, 9)), None, "past the text");
         assert_eq!(units("a\u{1f600}b"), 4);
+        assert_eq!((byte("a\u{1f600}b", 3), byte("neue", 9)), (5, 4));
     }
 }

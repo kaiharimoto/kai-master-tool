@@ -21,6 +21,7 @@ use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_profile::DataRoot;
 
+use crate::frames::Native;
 use crate::log::{CRASH, say};
 use crate::panics;
 
@@ -100,16 +101,22 @@ pub fn java(trace: &str, thread: &str, headline: &str) {
 
 /// A native end Android reported, which Java left in [`NATIVE_EXIT`] (its time on the first line, its description on
 /// the second, then what else Android said), adopted into the journal as a [`crash_entry::NATIVE`] entry and taken away.
-/// The Kotlin APK reads no `ApplicationExitInfo`: the entry is shaped as the desk's native entry is, its fingerprint the
-/// description where the desk's is the report's problematic frame.
+/// The Kotlin APK reads no `ApplicationExitInfo`: the entry is shaped as the desk's native entry is. Its fingerprint is the
+/// signal and the first frame of the app's own, read from the trace Android keeps on API 31 and up ([`Native`]); with no
+/// trace it is Android's description, which is one word for every native crash.
 fn adopt_native_exit(root: &DataRoot) {
     let Ok(bytes) = root.read(NATIVE_EXIT) else { return };
     let text = String::from_utf8_lossy(&bytes).into_owned();
     let mut lines = text.lines();
     let at = lines.next().and_then(|l| l.parse::<i64>().ok()).unwrap_or(0);
     let description = lines.next().unwrap_or_default().to_string();
-    let frame = if description.is_empty() { "unknown frame" } else { &description };
-    let print = crash_fingerprint::of(&format!("native crash @ {frame}"));
+    let (said, print) = if let Some(native) = Native::read(&text) {
+        (format!("{} in {}", native.signal, native.frame), native.fingerprint())
+    } else {
+        let frame = if description.is_empty() { "unknown frame".to_string() } else { description };
+        let print = crash_fingerprint::of(&format!("native crash @ {frame}"));
+        (frame, print)
+    };
     let (version, system) = about();
     crash::write(
         root,
@@ -118,7 +125,7 @@ fn adopt_native_exit(root: &DataRoot) {
             at,
             version,
             system,
-            headline: format!("The app ended in native code: {frame}"),
+            headline: format!("The app ended in native code: {said}"),
             trace: text.clone(),
             fingerprint: print.key,
             id: print.id,
@@ -126,7 +133,7 @@ fn adopt_native_exit(root: &DataRoot) {
         },
     );
     let _ = root.remove_file(NATIVE_EXIT);
-    say(CRASH, &format!("a native end adopted into the journal: {frame}"));
+    say(CRASH, &format!("a native end adopted into the journal: {said}"));
 }
 
 /// The journal as it stands, for the log: how many entries, and the newest's kind and fingerprint.

@@ -1,0 +1,88 @@
+//! What Android hands the activity from outside (R5.3): the companion's shortcut, a deck file another app opens, and what
+//! the screen is asked for. Java keeps what it was handed here until the app's thread takes it.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
+use neue_core::motion::lean_pose::LeanPose;
+
+use crate::lean::Lean;
+use crate::platform;
+
+/// The companion's shortcut was pressed, or the walk asked as it does: open it once.
+static COMPANION: AtomicBool = AtomicBool::new(false);
+
+/// Whether the launcher can pin a shortcut (`isRequestPinShortcutSupported`), as Java last asked it.
+pub static PINNABLE: AtomicBool = AtomicBool::new(false);
+
+/// The sensors' readings, and how the face leans since the app's thread last looked.
+static LEAN: Mutex<(Option<Lean>, Option<LeanPose>)> = Mutex::new((None, None));
+
+/// `Rust.companion()`.
+pub fn companion() {
+    COMPANION.store(true, Ordering::SeqCst);
+    platform::wake();
+}
+
+/// Whether the companion was asked for since this was last asked.
+pub fn take_companion() -> bool {
+    COMPANION.swap(false, Ordering::SeqCst)
+}
+
+/// `Rust.tiltBegins()`: the sensors listen anew.
+pub fn tilt_begins() {
+    let mut lean = LEAN.lock().unwrap_or_else(PoisonError::into_inner);
+    *lean = (Some(Lean::default()), None);
+}
+
+/// A reading, made into a lean by `read`: the app's thread is woken only when the face moved.
+pub fn tilted(read: impl FnOnce(&mut Lean) -> Option<LeanPose>) {
+    let mut lean = LEAN.lock().unwrap_or_else(PoisonError::into_inner);
+    let moved = lean.0.as_mut().and_then(read);
+    if moved.is_some() {
+        lean.1 = moved;
+        drop(lean);
+        platform::wake();
+    }
+}
+
+/// `Rust.tiltEnds()`: the sensors let go of; the face is level again.
+pub fn tilt_ends() {
+    let mut lean = LEAN.lock().unwrap_or_else(PoisonError::into_inner);
+    *lean = (None, Some(LeanPose::REST));
+    drop(lean);
+    platform::wake();
+}
+
+/// How the face leans now, when that changed since this was last asked.
+pub fn take_lean() -> Option<LeanPose> {
+    LEAN.lock().unwrap_or_else(PoisonError::into_inner).1.take()
+}
+
+/// How the screen may turn before the settings are read, on a touch device `smallest` dp across at its smallest
+/// (`MainActivity.applyOrientation(null)`): upright on a phone, lying down on a tablet.
+pub fn first_way(smallest: f32) -> &'static str {
+    ScreenOrientation::resolve(None, FormFactor::of_smallest_width(smallest, true), false).key()
+}
+
+/// What the screen is asked for (`MainActivity`'s `applyOrientation`, `keepsScreenOn` and the bars' ink), as the Java
+/// layer last heard it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    /// How it may turn.
+    pub way: ScreenOrientation,
+    /// Dark ink in the system's bars, over paper; else light, over ink.
+    pub paper: bool,
+    /// Whether it stays on past the system's timeout.
+    pub on: bool,
+}
+
+impl Screen {
+    /// The three as `NeueActivity.ask(SCREEN, …)` reads them: `portrait paper sleeps`.
+    pub fn words(self) -> String {
+        let bars = if self.paper { "paper" } else { "ink" };
+        let on = if self.on { "stays on" } else { "sleeps" };
+        format!("{} {bars} {on}", self.way.key())
+    }
+}

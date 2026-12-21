@@ -45,6 +45,27 @@ final class Rust {
     /** The codes read out of a picture or by the camera. */
     static native void codesRead(int ask, String[] texts);
 
+    /** Whether the launcher can pin a shortcut ({@code isRequestPinShortcutSupported}). */
+    static native void pinnable(boolean supported);
+
+    /** The companion's shortcut was pressed. */
+    static native void companion();
+
+    /** How the screen may turn before the settings are read ({@code applyOrientation(null)}): the device's own way. */
+    static native String firstWay(float smallestWidthDp);
+
+    /** The sensors listen anew ({@link Tilt}). */
+    static native void tiltBegins();
+
+    /** A device-to-world rotation, the screen's quarter turns and the reading's time in nanoseconds. */
+    static native void turned(float[] matrix, int turns, long nanos);
+
+    /** Gravity in the device's axes, the screen's quarter turns and the reading's time in nanoseconds. */
+    static native void tipped(float x, float y, float z, int turns, long nanos);
+
+    /** The sensors let go of. */
+    static native void tiltEnds();
+
     /** A debug build's walk asks for a crash, an export, a share or a request (src/panics.rs's numbers). */
     static native void provoke(int what);
 

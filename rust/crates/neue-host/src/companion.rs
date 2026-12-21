@@ -92,10 +92,7 @@ impl Matches {
     /// The match kept in `root`, and its writer, which calls `wake` from its thread once each write is done. A match that
     /// does not read is never written over.
     pub fn open(root: &Arc<DataRoot>, wake: impl Fn() + Send + 'static) -> Self {
-        let session = match read(root) {
-            Ok(session) => session,
-            Err(_) => return Matches::in_memory(UNREAD),
-        };
+        let Ok(session) = read(root) else { return Matches::in_memory(UNREAD) };
         let shared = Arc::new(Shared { desk: Mutex::new(Desk::default()), ready: Condvar::new() });
         let (writer, root) = (Arc::clone(&shared), Arc::clone(root));
         let spawned = thread::Builder::new().name("companion".to_string()).spawn(move || work(&writer, &root, &wake));

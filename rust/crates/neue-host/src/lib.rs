@@ -129,6 +129,8 @@ pub struct Host {
     zone: fn(i64) -> i64,
     /// What the companion asked that only the window can answer.
     asked: Vec<Ask>,
+    /// What was last pressed on the companion, by its name on the page, for the window's log.
+    pressed: Option<String>,
     /// Whether the window has the focus: the round clock ticks only then.
     focused: bool,
     /// The second the round clock last showed.
@@ -158,6 +160,7 @@ impl Host {
             pinnable: false,
             zone: |_| 0,
             asked: Vec::new(),
+            pressed: None,
             focused: true,
             shown: None,
         }
@@ -218,6 +221,18 @@ impl Host {
     /// What the companion asked that only the window can answer, since this was last asked.
     pub fn take_asked(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.asked)
+    }
+
+    /// What was pressed on the companion since this was last asked, by its name on the page.
+    pub fn take_pressed(&mut self) -> Option<String> {
+        self.pressed.take()
+    }
+
+    /// Whether the screen stays on past the system's timeout (`MainActivity.keepsScreenOn`): never for the companion, which
+    /// lets it sleep, in Standby most of all. What does keep it on, a presentation, deep zen and a card shown full screen, is
+    /// R7's, each added here with its page.
+    pub fn keeps_screen_on(&self) -> bool {
+        false
     }
 
     /// What became of asking the launcher to pin the shortcut.
@@ -290,6 +305,9 @@ impl Host {
             Input::Released(x, y, Button::Primary) => open.click((x, y), &laid.placed, &self.state, time),
             _ => return handled,
         };
+        if did.tapped.is_some() {
+            self.pressed = did.tapped;
+        }
         if did.redraw {
             self.after_companion();
             self.shown = None;

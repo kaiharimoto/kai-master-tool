@@ -173,8 +173,8 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
 }
 
 impl Words {
-    /// How far from their box's top left the paragraph is painted, so their glyphs stand where Compose's do: two places
-    /// JetBrains' Skia, which Compose draws with, and the Skia here place a line's glyphs apart (measured by drawing the same
+    /// How far from their box's top left the paragraph is painted, so their glyphs stand where Compose's do: two
+    /// places where Compose's own build of Skia and the one here put a line's glyphs apart (measured by drawing the same
     /// lines with both, `docs/rust/R5.md`, R5.3).
     ///
     /// - **Across:** this Skia puts half of a letter's tracking before it, and Compose's puts it all after, so tracked words

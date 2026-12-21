@@ -62,9 +62,11 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "pool-dock",
         file: DOCK,
+        // Taking `at_least` out alone is equivalent: a height under the furniture's is brought back up to it at the end.
+        // This is the mistake it guards.
         from: "at_most(peek + at_least(metrics.half_results, 0.0), full)",
-        to: "at_most(peek + metrics.half_results, full)",
-        what: "results of less than nothing",
+        to: "at_most(peek + metrics.half_results.abs(), full)",
+        what: "results of less than nothing read as that many",
     },
     Mutant {
         lane: "pool-dock",
@@ -83,9 +85,10 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "pool-dock",
         file: DOCK,
+        // `full - min_deck` alone is equivalent, held up to the furniture by the last step. This one is not.
         from: "let kept = at_least(full - metrics.min_deck, peek);",
-        to: "let kept = full - metrics.min_deck;",
-        what: "the least deck kept over the furniture, then held",
+        to: "let kept = at_least(full - metrics.min_deck, full * HALF_FRACTION);",
+        what: "the least deck never more than half the window",
     },
     Mutant {
         lane: "pool-dock",
@@ -454,9 +457,11 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "device-tilt",
         file: TILT,
+        // Taking the least away alone is equivalent: `follow` holds a time below nothing to no step at all. This is the
+        // mistake it could hide.
         from: "coerce(dt_seconds, 0.0, 0.5)",
-        to: "if dt_seconds > 0.5 { 0.5 } else { dt_seconds }",
-        what: "time that goes backwards",
+        to: "coerce(dt_seconds.abs(), 0.0, 0.5)",
+        what: "time that goes backwards read as time that passed",
     },
     Mutant {
         lane: "device-tilt",

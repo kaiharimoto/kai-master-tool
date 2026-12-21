@@ -6,6 +6,8 @@ use std::backtrace::Backtrace;
 
 use neue_core::crash::crash_entry::crash_fingerprint;
 
+use crate::frames;
+
 /// What the walk can provoke, by the number the Java layer hands over (`Rust.provoke`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Provoked {
@@ -57,13 +59,18 @@ pub fn frame(file: &str, line: u32) -> String {
 /// The most lines of a backtrace a trace keeps.
 const BACKTRACE_LINES: usize = 120;
 
-/// A panic's trace: `panic: <message>`, its place as the first frame, then the backtrace's lines, indented under it.
+/// A panic's trace: `panic: <message>`, its place as the first frame, the functions of the app's own it was in under it
+/// ([`frames::of_backtrace`]), then the backtrace's lines, indented further.
 pub fn trace(message: &str, place: Option<(&str, u32)>) -> String {
+    let backtrace = Backtrace::force_capture().to_string();
     let mut out = format!("panic: {message}\n");
     if let Some((file, line)) = place {
         out.push_str(&format!("\tat {}\n", frame(file, line)));
     }
-    for line in Backtrace::force_capture().to_string().lines().take(BACKTRACE_LINES) {
+    for function in frames::of_backtrace(&backtrace) {
+        out.push_str(&format!("\tat {function}\n"));
+    }
+    for line in backtrace.lines().take(BACKTRACE_LINES) {
         out.push_str("\t\t");
         out.push_str(line);
         out.push('\n');
@@ -85,7 +92,10 @@ mod tests {
         assert_eq!(frame("/rustc/library/core/src/option.rs", 9), "/rustc/library/core/src/option.rs(option.rs:9)");
         let one = crash_fingerprint::of_trace(&trace("boom", Some(("crates/neue-android/src/shell.rs", 40))));
         let other = crash_fingerprint::of_trace(&trace("bang", Some(("crates/neue-android/src/shell.rs", 41))));
-        assert_eq!(one.clone().expect("a class").key, "panic @ com.kaiharimoto.rs.neue_android.shell(shell.rs)");
+        let key = one.clone().expect("a class").key;
+        assert!(key.starts_with("panic @ com.kaiharimoto.rs.neue_android.shell(shell.rs)"), "{key}");
+        // Named by the test's own symbols: the reporter's frames are left out, and this test is where it was thrown.
+        assert!(key.contains(" > com.kaiharimoto.rs.neue_android.panics.tests.a_panics_place"), "{key}");
         assert_eq!(one, other, "one place, one fingerprint, whatever the line and the words");
         assert_eq!(Provoked::of(6), Some(Provoked::NetCheck));
         assert_eq!(Provoked::of(7), None);
