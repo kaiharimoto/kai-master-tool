@@ -9,15 +9,19 @@
 //!
 //! Parity lane: `search-moves`.
 
+use std::rc::Rc;
+
 use crate::board::board_card::CardPosition;
 use crate::duel::action::Place;
-use crate::duel::state::{CardInst, PileKind};
+use crate::duel::state::{CardInst, PileKind, Spot};
 use crate::json::{self, Element};
 use crate::kotlin;
 
 use super::super::card_script::{Filter, ProcKind, Restriction, Span};
 use super::super::fx_engine::{Cards, Decision, Purpose};
+use super::super::fx_facts::FxFacts;
 use super::super::fx_state::FxTable;
+use super::super::script_book::ScriptBook;
 use crate::duel::word::Word;
 
 /// The position of `v` among `entries`, an enum's `ordinal`.
@@ -449,7 +453,7 @@ impl<'a> TableKey<'a> {
 }
 
 /// What the engine's state holds of one card.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Mark {
     proper: bool,
     sent: bool,
@@ -473,6 +477,45 @@ impl Mark {
         t.fx.set_cards.iter().for_each(|u| mark(*u, &|m| m.set = true));
         t.fx.summoned.iter().for_each(|(u, k)| mark(*u, &|m| m.summoned = Some(*k)));
         out
+    }
+}
+
+/// A table's cards as its key hashed them, by position, for the key of a table made from it.
+#[derive(Debug)]
+pub(crate) struct Hashed {
+    cards: Rc<crate::duel::card_map::Cards>,
+    book: Rc<ScriptBook>,
+    facts: Rc<FxFacts>,
+    ordered: bool,
+    /// Whether any card's Level was changed.
+    levels: bool,
+    spots: Vec<Spot>,
+    marks: Vec<Mark>,
+    pairs: Vec<(i64, i64)>,
+    /// The positions in their hashes' order.
+    order: Vec<u16>,
+}
+
+impl Hashed {
+    /// Whether `t`'s cards can keep any of these: read by the same book and facts, the uids in the same positions.
+    fn fits(&self, t: &FxTable, ordered: bool) -> bool {
+        self.ordered == ordered
+            && Rc::ptr_eq(&self.book, &t.book)
+            && Rc::ptr_eq(&self.facts, &t.facts)
+            && self.cards.same_positions(&t.state.cards)
+    }
+
+    /// Whether every word of the card at `p` is what it was: the same card (its passcode, position and counters), in
+    /// the same place, marked the same. A token's words read the engine's state and a material's its host, so neither
+    /// is kept; nor is a card in a zone, whose words hold its Level, while any Level is changed.
+    fn holds(&self, t: &FxTable, p: usize, spot: Spot, mark: Mark) -> bool {
+        let c = t.state.cards.card_at(p);
+        Rc::ptr_eq(c, self.cards.card_at(p))
+            && self.spots[p] == spot
+            && self.marks[p] == mark
+            && !c.token
+            && !spot.is_under()
+            && !(spot.is_zone() && (self.levels || !t.fx.levels.is_empty()))
     }
 }
 
@@ -552,16 +595,16 @@ impl Structural<'_, '_> {
     }
 
     /// A list `build` sorts: each item hashed alone by `each`, the pairs sorted, then the count and the pairs.
-    fn sorted<T>(&mut self, tag: i64, items: &[T], each: impl Fn(&mut Self, usize, &T) -> bool) {
+    fn sorted<T>(&mut self, tag: i64, items: &[T], each: impl Fn(&mut Self, &T) -> bool) {
         self.main.w(tag);
         if items.is_empty() {
             self.main.i(0);
             return;
         }
         let mut pairs: Vec<(i64, i64)> = Vec::with_capacity(items.len());
-        for (i, x) in items.iter().enumerate() {
+        for x in items {
             self.item.reset();
-            if !each(self, i, x) {
+            if !each(self, x) {
                 continue;
             }
             pairs.push((self.item.a, self.item.b));
@@ -572,6 +615,98 @@ impl Structural<'_, '_> {
         for (a, b) in pairs {
             self.main.pair(a, b);
         }
+    }
+
+    /// The words of the card at position `p` standing at `at`, marked `m`: its hash, as one of the sorted list's items.
+    /// `now` is where it stands as its Level is read.
+    fn card(&mut self, p: usize, at: Spot, now: Spot, m: Mark) -> (i64, i64) {
+        let t = self.k.t;
+        let c = t.state.cards.card_at(p);
+        self.item.reset();
+        self.words(Into::Item, c, at.place());
+        let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
+        counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
+        self.item.i(i32::try_from(counters.len()).expect("a few counters"));
+        for (k, v) in counters {
+            self.item.s(k);
+            self.item.i(*v);
+        }
+        let level = if now.is_zone() { t.level(c.uid) } else { None };
+        self.item.n(level);
+        self.item.z(m.proper);
+        self.item.n(m.summoned.map(|k| ordinal(ProcKind::ENTRIES, &k)));
+        self.item.z(m.sent);
+        self.item.z(m.set);
+        (self.item.a, self.item.b)
+    }
+
+    /// The cards' list: each card hashed alone, the hashes in order, as [`Structural::sorted`] writes any other.
+    ///
+    /// Most of a table's cards stand as they stood on the table before it, so a card whose words cannot have changed
+    /// since that one was keyed keeps its hash ([`Hashed::holds`]) and its place in the order.
+    fn cards(&mut self) {
+        let t = self.k.t;
+        let s = &t.state;
+        let n = s.cards.len();
+        let before = s.hashed().filter(|h| h.fits(t, self.k.ordered));
+        let marks = Mark::all(t);
+        let mut spots = Vec::with_capacity(n);
+        let mut pairs = Vec::with_capacity(n);
+        let mut fresh: Vec<u16> = Vec::new();
+        for (p, mark) in marks.iter().enumerate() {
+            // Asked as Kotlin asks, whether the hash is kept or not: once for a card's words and once for its Level.
+            let (at, now) = (s.spot_at(p), s.spot_at(p));
+            let spot = at.in_pile(self.k.ordered);
+            spots.push(spot);
+            if let Some(h) = &before
+                && at == now
+                && h.holds(t, p, spot, *mark)
+            {
+                pairs.push(h.pairs[p]);
+            } else {
+                pairs.push(self.card(p, at, now, *mark));
+                fresh.push(u16::try_from(p).expect("a table's cards"));
+            }
+        }
+        let by = |p: &u16| pairs[usize::from(*p)];
+        fresh.sort_unstable_by_key(by);
+        let order = match &before {
+            // A few cards changed: each put where its new hash belongs among the rest, in the order they had.
+            Some(h) if fresh.len() < n / 4 => {
+                let mut changed = fresh.iter().peekable();
+                let mut order = Vec::with_capacity(n);
+                for p in h.order.iter().filter(|p| !fresh.contains(p)) {
+                    while let Some(f) = changed.next_if(|f| by(f) < by(p)) {
+                        order.push(*f);
+                    }
+                    order.push(*p);
+                }
+                order.extend(changed);
+                order
+            }
+            _ => {
+                let mut order: Vec<u16> = (0..u16::try_from(n).expect("a table's cards")).collect();
+                order.sort_unstable_by_key(by);
+                order
+            }
+        };
+        self.main.w(CARDS);
+        self.main.i(i32::try_from(n).expect("a list the size of an Int"));
+        for p in &order {
+            let (a, b) = pairs[usize::from(*p)];
+            self.main.pair(a, b);
+        }
+        s.keep_hashed(Rc::new(Hashed {
+            cards: s.cards.clone(),
+            book: t.book.clone(),
+            facts: t.facts.clone(),
+            ordered: self.k.ordered,
+            levels: !t.fx.levels.is_empty(),
+            spots,
+            marks,
+            pairs,
+            order,
+        }));
     }
 
     #[allow(clippy::too_many_lines)]
@@ -587,40 +722,21 @@ impl Structural<'_, '_> {
         for seat in s.seats.iter() {
             self.main.i(seat.lp);
         }
-        let marks = Mark::all(t);
-        self.sorted(CARDS, &marks, |me, p, m| {
-            let c = s.cards.card_at(p);
-            let u = c.uid;
-            me.words(Into::Item, c, s.place_at(p));
-            let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
-            counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
-            me.item.i(i32::try_from(counters.len()).expect("a few counters"));
-            for (k, v) in counters {
-                me.item.s(k);
-                me.item.i(*v);
-            }
-            let level = if matches!(s.place_at(p), Some(Place::Zone(_))) { t.level(u) } else { None };
-            me.item.n(level);
-            me.item.z(m.proper);
-            me.item.n(m.summoned.map(|k| ordinal(ProcKind::ENTRIES, &k)));
-            me.item.z(m.sent);
-            me.item.z(m.set);
-            true
-        });
+        self.cards();
         self.main.w(NORMALS);
         self.main.i(i32::try_from(fx.normals.len()).expect("two seats"));
         for (k, v) in &fx.normals {
             self.main.i(*k);
             self.main.i(*v);
         }
-        self.sorted(GRANTS, &fx.grants, |me, _, g| {
+        self.sorted(GRANTS, &fx.grants, |me, g| {
             me.item.i(g.seat);
             me.token(Into::Item, g.source);
             me.item.s(&filter_text(&g.filter));
             me.item.z(g.used);
             true
         });
-        self.sorted(USES, &fx.uses, |me, _, u| {
+        self.sorted(USES, &fx.uses, |me, u| {
             if u.key.starts_with("copy:") {
                 if life(u.uid) != u.life {
                     return false;
@@ -646,13 +762,13 @@ impl Structural<'_, '_> {
                 self.main.i(*x);
             }
         }
-        self.sorted(RESTRICTIONS, &fx.restrictions, |me, _, r| {
+        self.sorted(RESTRICTIONS, &fx.restrictions, |me, r| {
             me.item.s(&restriction_text(&r.restriction));
             me.item.i(r.seat);
             me.item.n(r.link);
             true
         });
-        self.sorted(DEEDS, &fx.deeds, |me, _, d| {
+        self.sorted(DEEDS, &fx.deeds, |me, d| {
             me.item.i(d.seat);
             me.item.n(s.card(d.uid).map(|c| t.book.canonical(c.code)));
             me.item.i(ordinal(super::super::card_script::Ban::ENTRIES, &d.ban));
@@ -660,7 +776,7 @@ impl Structural<'_, '_> {
             me.item.n(d.link);
             true
         });
-        self.sorted(LEVELS, &fx.levels, |me, _, c| {
+        self.sorted(LEVELS, &fx.levels, |me, c| {
             if life(c.uid) != c.life {
                 return false;
             }
@@ -672,7 +788,7 @@ impl Structural<'_, '_> {
         });
         self.main.z(!fx.negated.is_empty());
         if !fx.negated.is_empty() {
-            self.sorted(NEGATED, &fx.negated, |me, _, n| {
+            self.sorted(NEGATED, &fx.negated, |me, n| {
                 if life(n.uid) != n.life {
                     return false;
                 }
@@ -723,7 +839,7 @@ impl Structural<'_, '_> {
             for x in s.resolved.iter() {
                 self.token(Into::Main, *x);
             }
-            self.sorted(PENDING, &fx.pending, |me, _, p| {
+            self.sorted(PENDING, &fx.pending, |me, p| {
                 me.token(Into::Item, p.uid);
                 me.item.s(&p.effect);
                 me.item.z(p.mandatory);

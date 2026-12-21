@@ -24,6 +24,7 @@ use super::Thrown;
 use super::action::{Place, Zone};
 use super::card_map::Cards;
 use super::dice::toss::Toss;
+use super::effects::goldfish::table_key::Hashed;
 use super::opening::Opening;
 use super::word::Word;
 
@@ -350,7 +351,7 @@ kotlinx_class! {
 /// or the pile's index, or the material's; the high half the seat, or the card it is under. [`Place::Void`] is never in
 /// the index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Spot(u64);
+pub(crate) struct Spot(u64);
 
 impl Spot {
     const NONE: Self = Self(0);
@@ -385,7 +386,37 @@ impl Spot {
 
     const UNDER: usize = 10;
 
-    fn place(self) -> Option<Place> {
+    fn of(place: Option<Place>) -> Self {
+        let at = |i: i32| usize::try_from(i).expect("a place in a list");
+        match place {
+            None | Some(Place::Void) => Self::NONE,
+            Some(Place::Zone(z)) => Self::new(Self::zone(z.kind), z.seat, at(z.index)),
+            Some(Place::Pile(p)) => Self::new(Self::pile(p.kind), p.seat, at(p.at.unwrap_or(0))),
+            Some(Place::Under(u)) => Self::new(Self::UNDER, u.host, at(u.index)),
+        }
+    }
+
+    /// Whether it is a zone.
+    pub(crate) fn is_zone(self) -> bool {
+        (1..=4).contains(&(self.0 & 31))
+    }
+
+    /// Whether it is under a card.
+    pub(crate) fn is_under(self) -> bool {
+        self.0 & 31 == 10
+    }
+
+    /// The same for every card of one pile, unless it is the Deck and its order is told.
+    pub(crate) fn in_pile(self, ordered: bool) -> Self {
+        let deck = 6;
+        match self.0 & 31 {
+            5..=9 if !(ordered && self.0 & 31 == deck) => Self(self.0 & !(0x07ff_ffff << Self::INDEX)),
+            _ => self,
+        }
+    }
+
+    /// The place it stands for.
+    pub(crate) fn place(self) -> Option<Place> {
         let index = i32::try_from((self.0 >> Self::INDEX) & 0x07ff_ffff).expect("27 bits");
         let who = u32::try_from(self.0 >> Self::WHO).expect("the high half").cast_signed();
         let zone = |kind| Some(Place::zone(who, kind, index));
@@ -417,6 +448,8 @@ pub(crate) struct Index {
     from: RefCell<Option<Rc<DuelState>>>,
     /// `index`: any other table's places, built by a walk.
     walked: OnceCell<Vec<Spot>>,
+    /// Not Kotlin's: a table's cards as its key hashed them ([`Hashed`]).
+    hashed: RefCell<Option<Rc<Hashed>>>,
 }
 
 /// `DuelState`: the table.
@@ -666,6 +699,9 @@ impl DuelState {
             };
             *self.index.from.borrow_mut() = from;
         }
+        if !Rc::ptr_eq(parent, self) && self.index.hashed.borrow().is_none() {
+            *self.index.hashed.borrow_mut() = parent.hashed();
+        }
     }
 
     /// `placeOf(uid)`: where the card is now, or none when it has left the duel.
@@ -676,12 +712,27 @@ impl DuelState {
 
     /// [`DuelState::place_of`] of the card at a position among the cards: the same ask, its position known.
     pub(crate) fn place_at(&self, p: usize) -> Option<Place> {
+        self.spot_at(p).place()
+    }
+
+    /// [`DuelState::place_at`], as the index keeps it.
+    pub(crate) fn spot_at(&self, p: usize) -> Spot {
         let asked = self.index.asked.get();
         if asked < SCANS {
             self.index.asked.set(asked + 1);
-            return self.scan(self.cards.uids()[p], self.cards.card_at(p));
+            return Spot::of(self.scan(self.cards.uids()[p], self.cards.card_at(p)));
         }
-        if self.cards.kept() { self.positioned()[p].place() } else { self.walked_index()[p].place() }
+        if self.cards.kept() { self.positioned()[p] } else { self.walked_index()[p] }
+    }
+
+    /// The cards as the nearest table before this one that was keyed hashed them, or this one's own once it is keyed.
+    pub(crate) fn hashed(&self) -> Option<Rc<Hashed>> {
+        self.index.hashed.borrow().clone()
+    }
+
+    /// Keeps this table's cards as its key hashed them, for the tables made from it.
+    pub(crate) fn keep_hashed(&self, hashed: Rc<Hashed>) {
+        *self.index.hashed.borrow_mut() = Some(hashed);
     }
 
     fn walked_index(&self) -> &[Spot] {
