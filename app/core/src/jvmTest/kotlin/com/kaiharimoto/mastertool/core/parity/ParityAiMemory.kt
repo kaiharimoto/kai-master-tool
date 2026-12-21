@@ -113,7 +113,7 @@ internal object ParityAiMemory {
         val guide = (1..30).map { i ->
             val label = listOf("Goals", "Lines", "Notes", "Card roles", "Sources", "Matchups", "Open questions", "plan", "Unknown thing", "combo")[i % 10]
             "$label: entry $i about ${listOf("searching", "the graveyard", "deck b", "floodgates", "going second")[i % 5]}" + " words".repeat(i % 7)
-        } + listOf("[Deck B] a note on deck b", "no label at all, deck c", "Lines: Going Second with Card One")
+        } + listOf("[Deck B] a note on deck b", "no label at all, deck c", "Lines: Going Second with Card One", "Lines: a", "b")
         val focuses = listOf(
             MemoryBudget.Focus(), MemoryBudget.Focus("how do we beat the graveyard going second"), MemoryBudget.Focus("", listOf("Deck B", " deck c ", "x")),
             MemoryBudget.Focus("searching searching entry", listOf("deck b")),
@@ -152,7 +152,7 @@ internal object ParityAiMemory {
                 put("matches", buildJsonArray { MemoryQuery.matches(guide, q).forEach { m -> add(buildJsonArray { add(JsonPrimitive(m.number)); add(JsonPrimitive(m.found)); add(ParityJson.double(m.score)) }) } })
             })
         }
-        val labelled = listOf("Lines: a", "**Lines:** b", "lines: c", "Combos: d", "Unknown: e", "[x]: f", "see http://x: g", "no colon here", ": empty", "A label of twenty-five ch: x", "Notes: h", "**Bold**: i")
+        val labelled = listOf("Lines: a", "**Lines:** b", "lines: c", "Combos: d", "Unknown: e", "[x]: f", "see http://x: g", "no colon here", ": empty", "A label of twenty-five ch: x", "Notes: h", "**Bold**: i", "Goals                      : padded")
         cases += ParityCase("labels", buildJsonObject { put("op", "labels") }, buildJsonObject {
             put("of", buildJsonArray { labelled.forEach { add(opt(MemoryQuery.labelOf(it))) } })
             put("has", buildJsonArray {
@@ -339,10 +339,13 @@ internal object ParityAiMemory {
         val texts = listOf(
             "# Heading\n- Lines: one\n- new\n  continued\nloose line\n\n## Another\n- Card roles: two",
             "", "# only a heading", "- short", "- " + "z".repeat(50) + "\n- ok",
+            doc.entries.drop(5).joinToString("\n") { "- $it" } + "\n- brand new",
+            "  # indented heading\n- x",
         )
         for ((i, t) in texts.withIndex()) {
             cases += ParityCase("rewrite $i", buildJsonObject { put("op", "rewrite"); put("text", t) }, buildJsonObject {
                 put("entries", strs(GuideRewrite.entries(t))); put("write", write(GuideRewrite.rewrite(doc, t, 40)))
+                put("wide", write(GuideRewrite.rewrite(doc, t, 100)))
             })
         }
     }

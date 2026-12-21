@@ -20,6 +20,7 @@ pub mod java_hash_map;
 pub mod random;
 pub(crate) mod regex;
 mod tables;
+mod upper_special;
 
 /// The digit zero of every run of decimal digits (Unicode `Nd`) in the Basic Multilingual Plane. Each run is ten
 /// units long, zero to nine in order. A decimal digit beyond U+FFFF is two UTF-16 units, neither of them a digit,
@@ -97,6 +98,21 @@ pub fn is_letter_code_point(code_point: u32) -> bool {
 #[must_use]
 pub fn is_number_code_point(code_point: u32) -> bool {
     in_ranges(&categories::NUMBERS, code_point)
+}
+
+/// `String.uppercase()`: `toUpperCase(Locale.ROOT)`, each character's full upper case (a sharp s is `SS`), past
+/// U+FFFF too.
+#[must_use]
+pub fn uppercase(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        let cp = u32::from(c);
+        match upper_special::UPPER_SPECIAL.binary_search_by_key(&cp, |(from, _)| *from) {
+            Ok(at) => out.push_str(upper_special::UPPER_SPECIAL[at].1),
+            Err(_) => out.push(char::from_u32(uppercase_code_point(cp)).unwrap_or(c)),
+        }
+    }
+    out
 }
 
 /// What `table` maps `unit` to: itself when it is not there.
@@ -244,6 +260,23 @@ pub fn trim_end(text: &str) -> &str {
 #[must_use]
 pub fn is_blank(text: &str) -> bool {
     text.chars().all(is_whitespace_char)
+}
+
+/// `String.trimIndent()`: the lines (split as [`lines`] splits them) with their common indent taken off and a blank
+/// first or last line dropped, joined with `\n`. The indent is counted over the lines that are not blank; a blank line
+/// loses as much as it has of it. Whitespace is never past U+FFFF, so counting `char`s counts Kotlin's units.
+#[must_use]
+pub fn trim_indent(text: &str) -> String {
+    let all = lines(text);
+    let indent = |line: &str| line.chars().take_while(|c| is_whitespace_char(*c)).count();
+    let common = all.iter().filter(|l| !is_blank(l)).map(|l| indent(l)).min().unwrap_or(0);
+    let last = all.len() - 1;
+    all.iter()
+        .enumerate()
+        .filter(|(i, l)| !((*i == 0 || *i == last) && is_blank(l)))
+        .map(|(_, l)| l.chars().skip(common).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// `String.compareTo(other)`: the order of the UTF-16 units.

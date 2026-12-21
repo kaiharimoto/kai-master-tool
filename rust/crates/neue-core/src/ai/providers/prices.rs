@@ -1,9 +1,9 @@
-//! `core/ai/providers/Prices.kt`'s list prices by provider and model (`Prices.of(provider, model)`), the cost of a
-//! usage at a price, and a sum in dollars as people read it: what a run's trace is costed at. The table is Kotlin's own
-//! fixed list, read off each provider's pricing page on the date it names; a price on a connection's host (`DeepSeek`'s,
-//! `Grok`'s) and the estimates are R6.1b's.
+//! `core/ai/providers/Prices.kt`'s list prices by provider and model (`Prices.of(provider, model)`) and on a
+//! connection's host ([`of_connection`]: `DeepSeek`'s and `Grok`'s own APIs), the cost of a usage at a price, an
+//! up-front estimate, and a sum in dollars as people read it. The table is Kotlin's own fixed list, read off each
+//! provider's pricing page on the date it names.
 //!
-//! Parity lane: `ai-trace`.
+//! Parity lanes: `ai-trace`, `ai-providers`.
 
 use crate::kotlin;
 
@@ -170,4 +170,89 @@ pub fn dollars(usd: f64) -> String {
         let grouped: Vec<String> = reversed.chunks(3).map(|c| c.iter().collect()).collect();
         format!("${}", grouped.join(",").chars().rev().collect::<String>())
     }
+}
+
+/// `Prices.UNKNOWN`: what the person is told when their model is not in the table.
+pub const UNKNOWN: &str = "see your provider's pricing";
+
+/// `Prices.ESTIMATE_READ_SHARE`: the share of an estimate's tokens that are read rather than written.
+pub const ESTIMATE_READ_SHARE: f64 = 0.9;
+
+const GROK_420: &str = "grok-4.20-0309-";
+
+const DEEPSEEK_FLASH: Price = price(0.30, 1.20, 0.006, 0.30);
+
+/// `DeepSeek`'s own API, peak rates: input, cache hit, output; a cache write bills as input.
+const DEEPSEEK: &[(&str, Price)] = &[
+    ("deepseek-flash", DEEPSEEK_FLASH),
+    ("deepseek-v4-flash", DEEPSEEK_FLASH),
+    ("deepseek-v4-pro", price(1.32, 3.96, 0.044, 1.32)),
+];
+
+/// Grok's own API: at a prompt of 200k tokens or more, the whole request at the higher rate.
+const fn tiered(i: f64, c: f64, o: f64, beyond: &'static Price) -> Price {
+    Price { input: i, output: o, cache_read: c, cache_write: i, above: Some(199_999), beyond: Some(beyond) }
+}
+
+const GROK_TOP_BEYOND: Price = price(4.0, 12.0, 1.0, 4.0);
+const GROK_45_BEYOND: Price = price(4.0, 12.0, 0.6, 4.0);
+const GROK_MID_BEYOND: Price = price(2.5, 5.0, 0.4, 2.5);
+const GROK_TOP: Price = tiered(2.0, 0.5, 6.0, &GROK_TOP_BEYOND);
+const GROK_MID: Price = tiered(1.25, 0.2, 2.5, &GROK_MID_BEYOND);
+
+const GROK: &[(&str, Price)] = &[
+    ("grok-4.7", GROK_TOP),
+    ("grok-4.6", GROK_TOP),
+    ("grok-4.5", tiered(2.0, 0.3, 6.0, &GROK_45_BEYOND)),
+    ("grok-4.3", GROK_MID),
+    (GROK_420, GROK_MID),
+];
+
+/// `Prices.of(connection, model)`: the model's list price on a connection, an OpenAI-compatible one priced by its host
+/// alone (`DeepSeek`'s and `Grok`'s own APIs), any other by its provider.
+#[must_use]
+pub fn of_connection(provider: &str, base_url: Option<&str>, model: &str) -> Option<&'static Price> {
+    if provider != "compatible" {
+        return of(provider, model);
+    }
+    let lower = kotlin::lowercase(kotlin::trim(model));
+    let id = lower.rfind('/').map_or(lower.as_str(), |at| &lower[at + 1..]);
+    match super::super::wire::wire_dialect::of(base_url.unwrap_or("")) {
+        super::super::wire::wire_dialect::DEEPSEEK => find(DEEPSEEK, id),
+        super::super::wire::wire_dialect::XAI => {
+            find(GROK, id).or_else(|| if id.starts_with(GROK_420) { find(GROK, GROK_420) } else { None })
+        }
+        _ => None,
+    }
+}
+
+/// `Prices.assumed(tokens)`: tokens split as an estimate assumes, nine in ten read uncached, the rest written.
+#[must_use]
+pub fn assumed(tokens: i64) -> Usage {
+    let read = kotlin::round_to_long(long_to_double(tokens) * ESTIMATE_READ_SHARE);
+    Usage { input: read, output: tokens.wrapping_sub(read), ..Usage::default() }
+}
+
+/// `Prices.estimate(price, tokens)`: an up-front estimate of `tokens` at `price`.
+#[must_use]
+pub fn estimate(price: &Price, tokens: i64) -> f64 {
+    cost(price, &assumed(tokens))
+}
+
+/// `Prices.words(usd)`: the figure with its date, or [`UNKNOWN`] when there is nothing to price.
+#[must_use]
+pub fn words(usd: Option<f64>) -> String {
+    match usd {
+        None => UNKNOWN.to_string(),
+        Some(usd) => format!("\u{2248} {} at list prices, {AS_OF}", dollars(usd)),
+    }
+}
+
+/// `Prices.total(parts)`: what several seats or runs cost together, none when any of them has no price.
+#[must_use]
+pub fn total(parts: &[(Option<&Price>, Usage)]) -> Option<f64> {
+    if parts.is_empty() || parts.iter().any(|(p, _)| p.is_none()) {
+        return None;
+    }
+    Some(parts.iter().filter_map(|(p, u)| p.map(|p| cost(p, u))).sum())
 }

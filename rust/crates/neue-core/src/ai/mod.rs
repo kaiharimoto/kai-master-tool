@@ -3,16 +3,24 @@
 //! keeping a conversation inside a model's window ([`compaction`], [`context_windows`]), the wire to an
 //! OpenAI-compatible model ([`wire`]), a run's trace ([`trace`]) and the calculator ([`calc`]).
 //!
+//! R6.1b ports what Ai is offered and told: the tool catalogue ([`ai_tools`] and every `*_tools` module), every setting
+//! as Ai reads and sets it ([`ai_settings`]), the prompt ([`prompt`]), memory ([`memory`]), the evidence ledger
+//! ([`evidence`]), the providers and the setup wizard's words ([`providers`], [`blind_work`]), the chat's markdown,
+//! charts and tables ([`text`]), and cards as a player writes them, the phone's notice and a deck's files of what Ai
+//! learned ([`card_words`], [`work_notice`], [`deck_learning`]).
+//!
 //! Each borrows the least of the rest of `core/ai` it needs, said where it is: a fact-check's stored shape
-//! ([`check`]), the list prices a trace is costed at ([`providers`]) and how memory is marked in a context block
-//! ([`memory`]).
+//! ([`check`]), the reader's guide's words the ledger reads ([`report`]), the rules primer, the duel table's skill and
+//! the writing style the prompt writes in ([`rules`], [`skills`], [`style`]), and the constants the catalogue names.
 
 pub mod agent_loop;
 pub mod ai_modes;
 pub mod ai_settings;
 pub mod ai_tools;
+pub mod blind_work;
 pub mod brain_tools;
 pub mod calc;
+pub mod card_words;
 pub mod chat;
 pub mod check;
 pub mod claude_tools;
@@ -22,6 +30,7 @@ pub mod context_windows;
 pub mod course_tools;
 pub mod crew;
 pub mod crew_tools;
+pub mod deck_learning;
 pub mod evidence;
 pub mod fx_tools;
 pub mod learn_tools;
@@ -31,6 +40,7 @@ pub mod meta;
 pub mod operator_words;
 pub mod playbook;
 pub mod predict;
+pub mod prompt;
 pub mod proposals;
 pub mod providers;
 pub mod queued;
@@ -40,6 +50,8 @@ pub mod schedule_tools;
 pub mod seminar_tools;
 pub mod shootout_tools;
 pub mod skills;
+pub mod style;
+pub mod text;
 pub mod tool_spec;
 pub mod tool_tiers;
 pub mod trace;
@@ -48,6 +60,7 @@ pub mod tune_intensity;
 pub mod usage_tools;
 pub mod web;
 pub mod wire;
+pub mod work_notice;
 
 /// `Double.toLong()`: towards zero, saturating, a NaN 0.
 pub(crate) fn double_to_long(x: f64) -> i64 {

@@ -3,5 +3,6 @@
 //!
 //! Parity lane: `ai-memory`.
 
+pub(crate) mod deck_skills;
 #[allow(clippy::module_inception)]
 pub mod skills;

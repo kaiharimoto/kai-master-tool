@@ -1,0 +1,187 @@
+//! `core/ai/CardWords.kt`: cards as a player writes them, read back into the pool's cards: a passcode, an exact name, a
+//! name in any case or punctuation, a count in front ("3 Name", "3x Name") or behind ("Name x3"), or, failing all of
+//! those, the one card a name search is sure of. A guess is reported, so Ai can say what it chose.
+//!
+//! Parity lane: `ai-words`.
+
+use std::sync::LazyLock;
+
+use crate::kotlin;
+use crate::kotlin::regex::Regex;
+use crate::model::card::{Card, CardId};
+use crate::model::deck::Deck;
+use crate::search::card_filter::CardFilter;
+use crate::search::card_index::CardIndex;
+use crate::search::search_query::SearchScope;
+
+/// `CardWord`: a count and the words for a card; `explicit` when a count was written with them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CardWord {
+    /// How many.
+    pub count: i32,
+    /// The card's words.
+    pub text: String,
+    /// Whether a count was written.
+    pub explicit: bool,
+}
+
+/// `Resolved`: a card found, or the words no card answered and the names closest to them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Resolved<'a> {
+    /// `Resolved.Found`.
+    Found {
+        /// The card.
+        card: &'a Card,
+        /// How many.
+        count: i32,
+        /// Whether a search was only sure enough.
+        guessed: bool,
+        /// Whether a count was written.
+        explicit: bool,
+    },
+    /// `Resolved.Unknown`.
+    Unknown {
+        /// The words, as read.
+        text: String,
+        /// The names closest to them.
+        suggestions: Vec<String>,
+    },
+}
+
+static LEADING: LazyLock<Regex> = LazyLock::new(|| Regex::new("^(\\d{1,2})\\s*[xX\u{d7}]?\\s+(.+)$", false));
+static TRAILING: LazyLock<Regex> = LazyLock::new(|| Regex::new("^(.+?)\\s+[xX\u{d7}]\\s*(\\d{1,2})$", false));
+static COUNTED: LazyLock<Regex> = LazyLock::new(|| Regex::new("\\(\\d+\\)", false));
+
+/// `String.removeSurrounding(prefix, suffix)`: both taken off only when both are there and do not overlap.
+fn remove_surrounding<'a>(text: &'a str, prefix: &str, suffix: &str) -> &'a str {
+    if text.len() >= prefix.len() + suffix.len() && text.starts_with(prefix) && text.ends_with(suffix) {
+        &text[prefix.len()..text.len() - suffix.len()]
+    } else {
+        text
+    }
+}
+
+/// `CardWords.split(raw)`: the count and the words of a line. A passcode alone (every unit a digit, or nothing at
+/// all) is a card, not a count.
+#[must_use]
+pub fn split(raw: &str) -> CardWord {
+    let t = kotlin::trim(raw);
+    let t = t.strip_prefix('-').unwrap_or(t);
+    let t = kotlin::trim(t.strip_prefix('\u{2022}').unwrap_or(t));
+    if t.encode_utf16().all(kotlin::is_digit) {
+        return CardWord { count: 1, text: t.to_string(), explicit: false };
+    }
+    if let Some(m) = LEADING.find(t) {
+        return CardWord { count: count_of(m.group(1)), text: kotlin::trim(m.group(2)).to_string(), explicit: true };
+    }
+    if let Some(m) = TRAILING.find(t) {
+        return CardWord { count: count_of(m.group(2)), text: kotlin::trim(m.group(1)).to_string(), explicit: true };
+    }
+    CardWord { count: 1, text: t.to_string(), explicit: false }
+}
+
+/// One or two ASCII digits, as `toInt()` reads them.
+fn count_of(digits: &str) -> i32 {
+    kotlin::to_int(digits).unwrap_or(0)
+}
+
+/// `CardWords.normal(s)`: lowercased, its letters and digits alone, a UTF-16 unit at a time (so a letter past U+FFFF
+/// is dropped).
+fn normal(s: &str) -> Vec<u16> {
+    kotlin::lowercase(s).encode_utf16().filter(|u| kotlin::is_letter_or_digit(*u)).collect()
+}
+
+/// `CardWords.resolve(raw, index)`: the card a line means. A name that starts with a number is a name first.
+#[must_use]
+pub fn resolve<'a>(raw: &str, index: &'a CardIndex) -> Resolved<'a> {
+    let found = |card, count, guessed, explicit| Resolved::Found { card, count, guessed, explicit };
+    if let Some(card) = index.by_name(remove_surrounding(kotlin::trim(raw), "[[", "]]")) {
+        return found(card, 1, false, false);
+    }
+    let word = split(raw);
+    let (count, explicit) = (word.count, word.explicit);
+    let text = kotlin::trim(remove_surrounding(remove_surrounding(&word.text, "[[", "]]"), "\"", "\"")).to_string();
+    if let Some(card) = kotlin::to_int_or_null(&text).and_then(|code| index.by_id(CardId(code))) {
+        return found(card, count, false, explicit);
+    }
+    if let Some(card) = index.by_name(&text) {
+        return found(card, count, false, explicit);
+    }
+    let hits = index.search(&text, &CardFilter::NONE, SearchScope::Names, 5, || false).cards;
+    let wanted = normal(&text);
+    if let Some(card) = hits.iter().copied().find(|c| normal(&c.name) == wanted) {
+        return found(card, count, false, explicit);
+    }
+    // One hit, or a first hit that starts with what was written: sure enough, and said so.
+    if let Some(first) = hits.first().copied()
+        && (hits.len() == 1 || normal(&first.name).starts_with(&wanted))
+    {
+        return found(first, count, true, explicit);
+    }
+    Resolved::Unknown { text, suggestions: hits.iter().map(|c| c.name.clone()).collect() }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Main,
+    Extra,
+    Side,
+}
+
+/// `CardWords.deckList(text, index)`: a decklist in text, as players post them: section headings ("Main Deck (40)",
+/// "Extra:", "Side Deck") and lines of "3 Card Name". Without headings every line is the Main Deck, and Extra Deck
+/// monsters go to the Extra Deck by themselves. With it, what could not be read, in words.
+#[must_use]
+pub fn deck_list(text: &str, index: &CardIndex) -> (Deck, Vec<String>) {
+    let (mut main, mut extra, mut side): (Vec<CardId>, Vec<CardId>, Vec<CardId>) = (Vec::new(), Vec::new(), Vec::new());
+    let mut problems = Vec::new();
+    let mut section: Option<Section> = None;
+    for line in kotlin::lines(text).into_iter().map(kotlin::trim).filter(|l| !l.is_empty()) {
+        let lower = kotlin::lowercase(line);
+        let head = COUNTED.replace(lower.trim_end_matches(':'), "");
+        let head = kotlin::trim(&head);
+        if head.starts_with("main") || head == "#main" {
+            section = Some(Section::Main);
+            continue;
+        }
+        if head.starts_with("extra") || head == "#extra" {
+            section = Some(Section::Extra);
+            continue;
+        }
+        if head.starts_with("side") || head == "!side" {
+            section = Some(Section::Side);
+            continue;
+        }
+        if ["monsters", "spells", "traps", "monster", "spell", "trap"].contains(&head)
+            || head.starts_with('#')
+            || head.starts_with("//")
+        {
+            continue;
+        }
+        match resolve(line, index) {
+            Resolved::Found { card, count, guessed, .. } => {
+                let target = match section {
+                    Some(Section::Side) => &mut side,
+                    Some(Section::Extra) => &mut extra,
+                    _ if card.is_extra_deck() => &mut extra,
+                    _ => &mut main,
+                };
+                for _ in 0..count.clamp(1, 3) {
+                    target.push(card.id);
+                }
+                if guessed {
+                    problems.push(format!("Read \u{201c}{}\u{201d} as {}.", split(line).text, card.name));
+                }
+            }
+            Resolved::Unknown { text, suggestions } => {
+                let closest = if suggestions.is_empty() {
+                    ".".to_string()
+                } else {
+                    format!(" (closest: {}).", suggestions.iter().take(3).cloned().collect::<Vec<_>>().join(", "))
+                };
+                problems.push(format!("No card \u{201c}{text}\u{201d}{closest}"));
+            }
+        }
+    }
+    (Deck { main, extra, side }, problems)
+}

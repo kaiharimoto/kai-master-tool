@@ -71,6 +71,25 @@ impl Found {
     pub(crate) fn value(&self) -> &str {
         self.group(0)
     }
+
+    /// `range` in UTF-16 units of `text`, the text it was found in.
+    pub(crate) fn units(&self, text: &str) -> (usize, usize) {
+        let mut at = 0;
+        let mut start = 0;
+        for (i, c) in text.chars().enumerate() {
+            if i == self.start {
+                start = at;
+            }
+            if i == self.end {
+                return (start, at);
+            }
+            at += c.len_utf16();
+        }
+        if self.start >= text.chars().count() {
+            start = at;
+        }
+        (start, at)
+    }
 }
 
 struct Parser<'a> {
@@ -636,6 +655,14 @@ impl Regex {
     /// `containsMatchIn(text)`.
     pub(crate) fn contains_match_in(&self, text: &str) -> bool {
         self.find(text).is_some()
+    }
+
+    /// `matches(text)`: the whole text one match.
+    pub(crate) fn matches(&self, text: &str) -> bool {
+        let chars: Vec<char> = text.chars().collect();
+        let run = Run { text: &chars, icase: self.icase, multiline: self.multiline };
+        let mut caps: Caps = vec![None; self.groups + 1];
+        run.go(&self.node, 0, &mut caps, &mut |p, _| p == chars.len())
     }
 
     /// `replace(text, replacement)`: every match replaced, `$n` in `replacement` its group's text.

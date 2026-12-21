@@ -107,7 +107,11 @@ internal object ParityLanes {
             ParityAiCatalogue.lanes() +
             ParityAiSettings.lanes() +
             ParityAiEvidence.lanes() +
-            ParityAiMemory.lanes()
+            ParityAiMemory.lanes() +
+            ParityAiProviders.lanes() +
+            ParityAiText.lanes() +
+            ParityAiPrompt.lanes() +
+            ParityAiWords.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
