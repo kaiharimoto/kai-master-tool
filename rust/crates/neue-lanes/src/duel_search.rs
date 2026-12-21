@@ -279,7 +279,7 @@ pub fn search_moves(input: &Value) -> Value {
 
 /// The exporter's decisions made by hand, in its order: `mine` a card of seat 0's, `theirs` one of seat 1's, `gone` no card's.
 fn deciders_made(mine: i32, theirs: i32, gone: i32) -> Vec<Decision> {
-    let src = |u: i32| Some(FxSource { uid: u, effect: "e1".to_string(), label: String::new() });
+    let src = |u: i32| Some(FxSource { uid: u, effect: "e1".into(), label: "".into() });
     let cards = |why: &str, among: Vec<i32>, min: i32, max: i32, effect: Option<FxSource>, by: Option<i32>| {
         let mut c = Cards::new(why, among, min, max);
         c.effect = effect;
@@ -289,7 +289,7 @@ fn deciders_made(mine: i32, theirs: i32, gone: i32) -> Vec<Decision> {
     let pend = |uid: i32| Pending {
         uid,
         card: fx_ref::ECHO,
-        effect: "e1".to_string(),
+        effect: "e1".into(),
         seat: 1,
         mandatory: false,
         event: FxEvent::of(Event::SentToGy, theirs, 1),
@@ -670,7 +670,7 @@ fn root_of(v: &Value) -> Root {
 
 fn move_of(v: &Value) -> FxMove {
     match text(v, "t") {
-        "activate" => FxMove::Activate { uid: int(v, "uid"), effect: text(v, "effect").to_string() },
+        "activate" => FxMove::Activate { uid: int(v, "uid"), effect: text(v, "effect").into() },
         "normal" => FxMove::NormalSummon { uid: int(v, "uid"), set: flag(v, "set") },
         "proc" => FxMove::Procedure { uid: int(v, "uid"), proc: int(v, "proc") },
         "phase" => FxMove::Phase(
@@ -696,7 +696,7 @@ fn cut_fx(s: &DuelState, uids: &[i32]) -> FxState {
         .map(|u| OptUse {
             seat: 0,
             card: code(*u),
-            effect: "e1".to_string(),
+            effect: "e1".into(),
             key: format!("k{u}"),
             uid: *u,
             life: 1,
@@ -716,14 +716,14 @@ fn cut_fx(s: &DuelState, uids: &[i32]) -> FxState {
         seat: 0,
         uid: uids[0],
         card: code(uids[0]),
-        effect: "e1".to_string(),
+        effect: "e1".into(),
         speed: 1,
-        bound: vec![("t".to_string(), uids.to_vec()), ("self".to_string(), vec![uids[1]])],
+        bound: vec![("t".into(), uids.to_vec()), ("self".into(), vec![uids[1]])].into(),
         effect_negated: false,
-        script: String::new(),
+        script: "".into(),
         verified: false,
         lives: BTreeMap::new(),
-        declared: Vec::new(),
+        declared: Vec::new().into(),
         life: 0,
     }]
     .into();
@@ -732,7 +732,7 @@ fn cut_fx(s: &DuelState, uids: &[i32]) -> FxState {
         .map(|u| Pending {
             uid: *u,
             card: code(*u),
-            effect: "e1".to_string(),
+            effect: "e1".into(),
             seat: 0,
             mandatory: false,
             event: FxEvent::of(Event::SentToGy, *u, 0),

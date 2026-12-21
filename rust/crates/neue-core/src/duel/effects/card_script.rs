@@ -10,6 +10,7 @@
 
 use std::rc::Rc;
 
+use crate::duel::word::Word;
 use crate::json::{Element, Object};
 use crate::kotlinx::{self, Config, Failure, Map, Set, Typed};
 use crate::{kotlinx_class, kotlinx_enum};
@@ -492,9 +493,9 @@ kotlinx_class! {
     #[derive(Debug, Clone, PartialEq)]
     pub struct Effect {
         /// `id`.
-        "id" => pub id: String,
+        "id" => pub id: Word,
         /// `label`.
-        "label" => pub label: String = String::new(),
+        "label" => pub label: Word = Word::default(),
         /// `kind`.
         "kind" => pub kind: Kind,
         /// `from`.
@@ -525,8 +526,8 @@ impl Effect {
     #[must_use]
     pub fn of(id: &str, kind: Kind) -> Self {
         Self {
-            id: id.to_string(),
-            label: String::new(),
+            id: id.into(),
+            label: Word::default(),
             kind,
             from: Set(Vec::new()),
             trigger: None,
@@ -623,7 +624,7 @@ kotlinx_class! {
         /// `ref`.
         "ref" => pub ref_: Option<String> = None,
         /// `bind`.
-        "bind" => pub bind: Option<String> = None,
+        "bind" => pub bind: Option<Word> = None,
         /// `top`: the top `n` of the Deck.
         "top" => pub top: bool = false,
         /// `all`: every card that matches.
@@ -1600,6 +1601,7 @@ pub mod op {
         Restriction, Spot, Step,
     };
     use crate::duel::state::UNTIL_TURN;
+    use crate::duel::word::Word;
     use crate::kotlinx_class;
 
     /// `Op.FusionSummon`'s and `Op.RitualSummon`'s places: your hand and your Monster Zones.
@@ -1763,7 +1765,7 @@ pub mod op {
             /// `link`.
             "link" => pub link: LinkRef = LinkRef::Answered,
             /// `bind`.
-            "bind" => pub bind: Option<String> = None,
+            "bind" => pub bind: Option<Word> = None,
         }
     }
     kotlinx_class! {
@@ -1869,7 +1871,7 @@ pub mod op {
             /// `among`.
             "among" => pub among: Option<Filter> = None,
             /// `bind`.
-            "bind" => pub bind: String = super::Op::DECLARED.to_string(),
+            "bind" => pub bind: Word = Word::Known(super::Op::DECLARED),
         }
     }
 }
@@ -2044,13 +2046,13 @@ kotlinx_class! {
         /// `uid`: the card whose effect or procedure it is; 0 for a move of the turn's own.
         "uid" => pub uid: i32,
         /// `effect`: "e1"…, `proc` or `rule`.
-        "effect" => pub effect: String,
+        "effect" => pub effect: Word,
         /// `part`: cost, activate, resolve, proc, rule or skip.
-        "part" => pub part: String,
+        "part" => pub part: Word,
         /// `link`: its chain link, 1-based.
         "link" => pub link: Option<i32> = None,
         /// `script`: the first 12 hex digits of the compiled script's hash.
-        "script" => pub script: String = String::new(),
+        "script" => pub script: Word = Word::default(),
         /// `verified`.
         "verified" => pub verified: bool = false,
         /// `memo`: what the engine knew that the action does not say.
@@ -2074,13 +2076,13 @@ impl FxTag {
 
     /// A tag with nothing past its card, effect and part.
     #[must_use]
-    pub fn of(uid: i32, effect: &str, part: &str) -> Self {
+    pub fn of(uid: i32, effect: impl Into<Word>, part: &'static str) -> Self {
         Self {
             uid,
-            effect: effect.to_string(),
-            part: part.to_string(),
+            effect: effect.into(),
+            part: Word::Known(part),
             link: None,
-            script: String::new(),
+            script: Word::default(),
             verified: false,
             memo: None,
         }
@@ -2094,9 +2096,9 @@ kotlinx_class! {
         /// `batch`.
         "batch" => pub batch: Option<i32> = None,
         /// `bound`.
-        "bound" => pub bound: Map<String, Vec<i32>> = Map::default(),
+        "bound" => pub bound: Map<Word, Vec<i32>> = Map::default(),
         /// `declared`.
-        "declared" => pub declared: Map<String, Declared> = Map::default(),
+        "declared" => pub declared: Map<Word, Declared> = Map::default(),
         /// `level`.
         "level" => pub level: Option<LevelChange> = None,
         /// `grant`.

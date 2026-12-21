@@ -95,7 +95,7 @@ fn fx_move(e: &Element) -> Option<FxMove> {
     let text = |k: &str| e.get(k).and_then(Element::content);
     let int = |k: &str| e.get(k).and_then(Element::int_or_null);
     Some(match text("t")? {
-        "activate" => FxMove::Activate { uid: int("uid")?, effect: text("effect")?.to_string() },
+        "activate" => FxMove::Activate { uid: int("uid")?, effect: text("effect")?.into() },
         "normal" => FxMove::NormalSummon { uid: int("uid")?, set: text("set")? == "true" },
         "proc" => FxMove::Procedure { uid: int("uid")?, proc: int("proc")? },
         "phase" => FxMove::Phase(*DuelPhase::ENTRIES.iter().find(|p| p.serial_name() == text("to").unwrap_or(""))?),

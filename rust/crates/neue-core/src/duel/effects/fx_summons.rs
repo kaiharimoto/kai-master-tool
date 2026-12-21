@@ -11,13 +11,14 @@ use crate::duel::action::{self, DuelAction, Place, Under, Zone};
 use crate::duel::rules;
 use crate::duel::state::{PileKind, ZoneKind};
 
-use super::card_script::{Area, Cause, Dest, Event, FxTag, Pick, Pos, Proc, ProcKind};
+use super::card_script::{Area, Cause, Dest, Event, FxTag, Pos, Proc, ProcKind};
 use super::fx_engine::{Cards, Chooser, Decision, Done, FxMove, FxPlay, FxSource, Landing, Purpose, legal};
 use super::fx_filters as filters;
 use super::fx_procs;
 use super::fx_rules;
-use super::fx_state::{FxEvent, FxState, FxTable};
+use super::fx_state::{FxEvent, FxState, FxTable, bound_to};
 use super::fx_steps::{self, FxAct, FxRun};
+use crate::duel::word::Word;
 
 /// `HOW_NORMAL`.
 pub const HOW_NORMAL: &str = "normal";
@@ -83,11 +84,11 @@ pub fn play(t: &FxTable, seat: i32, m: &FxMove, chooser: &mut dyn Chooser) -> Fx
     }
 }
 
-fn tag(t: &FxTable, uid: i32, effect: &str, part: &str) -> FxTag {
+fn tag(t: &FxTable, uid: i32, effect: &'static str, part: &'static str) -> FxTag {
     FxTag {
         script: t.inst(uid).map(|c| t.book.hash(c.code)).unwrap_or_default(),
         verified: t.book.verified_only,
-        ..FxTag::of(uid, effect, part)
+        ..FxTag::of(uid, Word::Known(effect), part)
     }
 }
 
@@ -102,8 +103,8 @@ fn phase(t: &FxTable, seat: i32, to: crate::board::board_card::DuelPhase) -> FxP
     commit(t, vec![a], vec![FxTag::of(0, FxTag::RULE, FxTag::RULE)], FxState::clone(&t.fx), Vec::new())
 }
 
-fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> DuelAction {
-    DuelAction::Move(action::Move { uid, to, pos, how: Some(how.to_string()), over: false })
+fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &'static str) -> DuelAction {
+    DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false })
 }
 
 #[allow(clippy::too_many_lines)]
@@ -136,8 +137,8 @@ fn normal(t: &FxTable, seat: i32, uid: i32, as_set: bool, chooser: &mut dyn Choo
             from: among.iter().map(|u| s.place_of(*u)).collect(),
             effect: Some(FxSource {
                 uid,
-                effect: FxTag::RULE.to_string(),
-                label: if as_set { "Set" } else { "Tribute Summon" }.to_string(),
+                effect: Word::Known(FxTag::RULE),
+                label: Word::Known(if as_set { "Set" } else { "Tribute Summon" }),
             }),
             ..Cards::new(&format!("Tribute for {}", c.name), among.clone(), need, need)
         });
@@ -151,8 +152,8 @@ fn normal(t: &FxTable, seat: i32, uid: i32, as_set: bool, chooser: &mut dyn Choo
     let pos = if as_set { CardPosition::FaceDownDef } else { CardPosition::FaceUpAtk };
     let source = FxSource {
         uid,
-        effect: FxTag::RULE.to_string(),
-        label: if as_set { "Set" } else { "Normal Summon" }.to_string(),
+        effect: Word::Known(FxTag::RULE),
+        label: Word::Known(if as_set { "Set" } else { "Normal Summon" }),
     };
     let closed = fx_rules::closed_zones(t, seat, &zones);
     let Some(zone) = pick_zone(&zones, chooser, uid, vec![pos], source, closed) else {
@@ -245,7 +246,7 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
     };
     let Some(c) = t.card(uid) else { return FxPlay::Refused("That card is not known.".to_string()) };
     let word = fx_rules::proc_word(option.kind);
-    let source = FxSource { uid, effect: FxTag::PROC.to_string(), label: format!("{word} Summon") };
+    let source = FxSource { uid, effect: Word::Known(FxTag::PROC), label: format!("{word} Summon").into() };
     // The materials: one set of the legal ones.
     let k = if option.sets.len() == 1 {
         0
@@ -292,11 +293,11 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
         _ => None,
     };
     if let Some(proc) = &inherent {
-        fx = fx_rules::use_(t, seat, uid, FxTag::PROC, proc.opt.as_ref(), None);
+        fx = fx_rules::use_(t, seat, uid, &Word::Known(FxTag::PROC), proc.opt.as_ref(), None);
         now = t.with_fx(fx.clone());
         if !proc.cost.is_empty() {
             let act = FxAct {
-                bound: vec![(Pick::SELF.to_string(), vec![uid])],
+                bound: bound_to(uid),
                 script: t.inst(uid).map(|c| t.book.hash(c.code)).unwrap_or_default(),
                 verified: t.book.verified_only,
                 ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), FxTag::PROC, FxTag::COST)

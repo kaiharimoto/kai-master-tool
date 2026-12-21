@@ -15,6 +15,7 @@ use super::card_script::{Ban, CardFrame, CardType, Effect, Kind, Opt, ProcKind, 
 use super::fx_facts::FxCard;
 use super::fx_filters::{self as filters, FxScope};
 use super::fx_state::{Deed, FxState, FxTable, InForce, OptUse};
+use crate::duel::word::Word;
 
 /// `NOT_TURN`.
 pub const NOT_TURN: &str = "It is not your turn.";
@@ -581,7 +582,7 @@ pub fn opt_refusal(t: &FxTable, seat: i32, uid: i32, effect: &str, opt: Option<&
 
 /// `use(t, seat, uid, effect, opt, link)`: the state with the use counted (nothing when there is no rule).
 #[must_use]
-pub fn use_(t: &FxTable, seat: i32, uid: i32, effect: &str, opt: Option<&Opt>, link: Option<i32>) -> FxState {
+pub fn use_(t: &FxTable, seat: i32, uid: i32, effect: &Word, opt: Option<&Opt>, link: Option<i32>) -> FxState {
     let mut fx = FxState::clone(&t.fx);
     let Some(opt) = opt else { return fx };
     let Some(card) = t.code(uid) else { return fx };
@@ -591,7 +592,7 @@ pub fn use_(t: &FxTable, seat: i32, uid: i32, effect: &str, opt: Option<&Opt>, l
     fx.uses.push(OptUse {
         seat,
         card,
-        effect: effect.to_string(),
+        effect: effect.clone(),
         key,
         uid,
         life,

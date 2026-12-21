@@ -20,6 +20,7 @@ use super::fx_filters::{self as filters, FxScope};
 use super::fx_rules;
 use super::fx_state::{FxEvent, FxTable};
 use super::fx_steps;
+use crate::duel::word::Word;
 
 /// `MOST`: the most material sets listed for one procedure.
 pub const MOST: usize = 256;
@@ -545,8 +546,8 @@ pub fn position(pos: Pos, defense: bool) -> CardPosition {
     }
 }
 
-fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> action::Move {
-    action::Move { uid, to, pos, how: Some(how.to_string()), over: false }
+fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &'static str) -> action::Move {
+    action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false }
 }
 
 /// `actions(t, kind, uid, materials, zone, pos)`: the ordinary actions of a procedure.

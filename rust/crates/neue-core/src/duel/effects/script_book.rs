@@ -15,6 +15,7 @@ use super::super::quick::QuickMap;
 use super::card_script::{CardScript, Effect, Event, FxTag, FxVocab, Kind};
 use super::fx_codec::FxCodec;
 use super::fx_walk;
+use crate::duel::word::Word;
 
 type Canon = Rc<dyn Fn(i32) -> i32>;
 
@@ -29,8 +30,8 @@ pub struct ScriptBook {
     /// `trustedOnly`.
     pub trusted_only: bool,
     canons: RefCell<QuickMap<i32, i32>>,
-    hashes: RefCell<QuickMap<i32, String>>,
-    unread_effects: QuickMap<i32, Vec<String>>,
+    hashes: RefCell<QuickMap<i32, Word>>,
+    unread_effects: QuickMap<i32, Vec<Word>>,
     unread_procs: QuickMap<i32, Vec<usize>>,
     triggers: Vec<i32>,
     awaited: Vec<Event>,
@@ -50,7 +51,7 @@ impl ScriptBook {
         let mut triggers = Vec::new();
         let mut awaited: Vec<Event> = Vec::new();
         for (card, s) in &scripts {
-            let effects: Vec<String> =
+            let effects: Vec<Word> =
                 s.effects.iter().filter(|e| fx_walk::unread_effect(e)).map(|e| e.id.clone()).collect();
             if !effects.is_empty() {
                 unread_effects.insert(*card, effects);
@@ -135,7 +136,8 @@ impl ScriptBook {
             .into_iter()
             .filter_map(|(card, s)| {
                 let ids = ok.iter().find(|(c, _)| *c == card).map_or(&empty, |(_, ids)| *ids);
-                let effects: Vec<Effect> = s.effects.iter().filter(|e| ids.contains(&e.id)).cloned().collect();
+                let effects: Vec<Effect> =
+                    s.effects.iter().filter(|e| ids.iter().any(|i| e.id == *i)).cloned().collect();
                 let procs = ids.iter().any(|i| i == FxTag::PROC);
                 if effects.is_empty() && !procs {
                     return None;
@@ -195,7 +197,7 @@ impl ScriptBook {
     /// `unread(code, id)`.
     #[must_use]
     pub fn unread(&self, code: i32, id: &str) -> bool {
-        self.unread_effects.get(&self.canonical(code)).is_some_and(|ids| ids.iter().any(|i| i == id))
+        self.unread_effects.get(&self.canonical(code)).is_some_and(|ids| ids.iter().any(|i| *i == *id))
     }
 
     /// `unreadProc(code, index)`.
@@ -224,11 +226,11 @@ impl ScriptBook {
 
     /// `hash(code)`: the script's hash, worked out once a card; empty without one.
     #[must_use]
-    pub fn hash(&self, code: i32) -> String {
+    pub fn hash(&self, code: i32) -> Word {
         if let Some(h) = self.hashes.borrow().get(&code) {
             return h.clone();
         }
-        let h = self.script(code).map(FxCodec::hash).unwrap_or_default();
+        let h = self.script(code).map(|s| Word::from(FxCodec::hash(s))).unwrap_or_default();
         self.hashes.borrow_mut().insert(code, h.clone());
         h
     }

@@ -18,36 +18,43 @@ use crate::duel::shared::Shared;
 use crate::duel::state::{CardInst, DuelState, PileKind, UNTIL_DUEL};
 
 use super::card_script::{
-    Ban, CardScript, Cause, Declared, Event, Filter, LevelChange, Negation, ProcKind, Restriction,
+    Ban, CardScript, Cause, Declared, Event, Filter, LevelChange, Negation, Pick, ProcKind, Restriction,
 };
 use super::fx_facts::{FxCard, FxFacts};
 use super::script_book::ScriptBook;
+use crate::duel::word::Word;
 
 /// Names bound to cards, in the order first bound: a map whose order a tag's memo writes.
-pub type Bound = Vec<(String, Vec<i32>)>;
+pub type Bound = Shared<Vec<(Word, Vec<i32>)>>;
 
 /// What was declared, by the name each declaration bound it under, in the order first bound.
-pub type Declarations = Vec<(String, Declared)>;
+pub type Declarations = Shared<Vec<(Word, Declared)>>;
+
+/// `mapOf(Pick.SELF to listOf(uid))`: nothing bound but the card itself.
+#[must_use]
+pub(crate) fn bound_to(uid: i32) -> Bound {
+    vec![(Word::Known(Pick::SELF), vec![uid])].into()
+}
 
 /// `bound[name]`.
 #[must_use]
 pub(crate) fn bound_get<'a>(bound: &'a Bound, name: &str) -> Option<&'a Vec<i32>> {
-    bound.iter().find(|(k, _)| k == name).map(|(_, v)| v)
+    bound.iter().find(|(k, _)| *k == *name).map(|(_, v)| v)
 }
 
 /// `bound[name] = v`: in its place when it is there, else at the end.
-pub(crate) fn bound_put(bound: &mut Bound, name: &str, v: Vec<i32>) {
+pub(crate) fn bound_put(bound: &mut Bound, name: &Word, v: Vec<i32>) {
     match bound.iter_mut().find(|(k, _)| k == name) {
         Some(entry) => entry.1 = v,
-        None => bound.push((name.to_string(), v)),
+        None => bound.push((name.clone(), v)),
     }
 }
 
 /// `declared[name] = d`.
-pub(crate) fn declared_put(declared: &mut Declarations, name: &str, d: Declared) {
+pub(crate) fn declared_put(declared: &mut Declarations, name: &Word, d: Declared) {
     match declared.iter_mut().find(|(k, _)| k == name) {
         Some(entry) => entry.1 = d,
-        None => declared.push((name.to_string(), d)),
+        None => declared.push((name.clone(), d)),
     }
 }
 
@@ -57,7 +64,7 @@ pub(crate) fn declared_put(declared: &mut Declarations, name: &str, d: Declared)
 pub struct OptUse {
     pub seat: i32,
     pub card: i32,
-    pub effect: String,
+    pub effect: Word,
     pub key: String,
     pub uid: i32,
     /// The card's instance when used.
@@ -131,7 +138,7 @@ impl FxEvent {
 pub struct Pending {
     pub uid: i32,
     pub card: i32,
-    pub effect: String,
+    pub effect: Word,
     pub seat: i32,
     pub mandatory: bool,
     pub event: FxEvent,
@@ -147,11 +154,11 @@ pub struct FxLink {
     pub seat: i32,
     pub uid: i32,
     pub card: i32,
-    pub effect: String,
+    pub effect: Word,
     pub speed: i32,
     pub bound: Bound,
     pub effect_negated: bool,
-    pub script: String,
+    pub script: Word,
     pub verified: bool,
     /// Each bound card's instance as it was bound.
     pub lives: BTreeMap<i32, i32>,

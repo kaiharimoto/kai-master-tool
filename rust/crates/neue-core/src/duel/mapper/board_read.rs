@@ -9,9 +9,9 @@
 use std::collections::BTreeMap;
 
 use crate::duel::action::Place;
-use crate::duel::effects::card_script::{Effect, Event, FxTag, Kind, Op, Opt, Pick, Where};
+use crate::duel::effects::card_script::{Effect, Event, FxTag, Kind, Op, Opt, Where};
 use crate::duel::effects::fx_rules;
-use crate::duel::effects::fx_state::FxTable;
+use crate::duel::effects::fx_state::{FxTable, bound_to};
 use crate::duel::effects::fx_steps::{self, FxAct};
 use crate::duel::effects::fx_walk;
 use crate::duel::effects::goldfish::end_board;
@@ -272,8 +272,8 @@ fn payable(t: &FxTable, seat: i32, uid: i32, e: &Effect) -> bool {
     }
     let act = FxAct {
         link: Some(1),
-        bound: vec![(Pick::SELF.to_string(), vec![uid])],
-        ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), &e.id, FxTag::COST)
+        bound: bound_to(uid),
+        ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), e.id.clone(), FxTag::COST)
     };
     fx_steps::able(t, &act, &e.cost)
 }
@@ -295,7 +295,7 @@ fn hand_traps(t: &FxTable, seat: i32) -> i32 {
                 continue;
             }
             let key = match &e.opt {
-                Some(Opt::ByName(o)) => format!("name:{code}:{}", o.group.clone().unwrap_or_else(|| e.id.clone())),
+                Some(Opt::ByName(o)) => format!("name:{code}:{}", o.group.as_deref().unwrap_or(&e.id)),
                 _ => format!("copy:{uid}:{}", e.id),
             };
             if !groups.contains(&key) {

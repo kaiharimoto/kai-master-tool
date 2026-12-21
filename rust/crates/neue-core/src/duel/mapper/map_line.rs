@@ -32,7 +32,7 @@ impl MapStep {
     #[must_use]
     pub fn mv(&self) -> Option<FxMove> {
         match self.kind.as_str() {
-            "a" => Some(FxMove::Activate { uid: self.uid, effect: self.what.clone() }),
+            "a" => Some(FxMove::Activate { uid: self.uid, effect: self.what.as_str().into() }),
             "n" => Some(FxMove::NormalSummon { uid: self.uid, set: false }),
             "s" => Some(FxMove::NormalSummon { uid: self.uid, set: true }),
             "p" => crate::kotlin::to_int_or_null(&self.what).map(|proc| FxMove::Procedure { uid: self.uid, proc }),
@@ -55,7 +55,7 @@ impl MapStep {
             card,
         };
         match &s.mv {
-            FxMove::Activate { uid, effect } => step("a", *uid, effect.clone(), s.card),
+            FxMove::Activate { uid, effect } => step("a", *uid, effect.to_string(), s.card),
             FxMove::NormalSummon { uid, set } => step(if *set { "s" } else { "n" }, *uid, String::new(), s.card),
             FxMove::Procedure { uid, proc } => step("p", *uid, proc.to_string(), s.card),
             FxMove::Phase(to) => step("f", 0, to.serial_name().to_string(), None),

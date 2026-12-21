@@ -17,7 +17,7 @@ use crate::duel::view::DuelSight;
 use crate::kotlin;
 
 use super::card_script::{
-    Area, Ban, CardAttribute, CardFrame, DeclareKind, Declared, Dest, Effect, Filter, FxMemo, FxTag, FxToken, Join,
+    Area, Ban, CardAttribute, CardFrame, DeclareKind, Declared, Dest, Filter, FxMemo, FxTag, FxToken, Join,
     LevelChange, LinkRef, NegWhat, Negation, Op, Pick, Pos, Proc, ProcKind, Rel, Restriction, Spot, Step, op,
 };
 use super::fx_engine::{Cards, Chooser, Decision, FxSource, Landing, Purpose, StepKind};
@@ -28,6 +28,7 @@ use super::fx_rules;
 use super::fx_scribe::{FactsCatalog, FxScribe, FxStop};
 use super::fx_state::{Bound, Declarations, FxEvent, FxState, FxTable, bound_get, bound_put, declared_put};
 use super::fx_summons;
+use crate::duel::word::Word;
 
 /// `MOST_DEPTH`: how deep steps may nest for the engine to run them.
 pub const MOST_DEPTH: i32 = 16;
@@ -73,11 +74,11 @@ pub struct FxAct {
     pub seat: i32,
     pub uid: i32,
     pub card: i32,
-    pub effect: String,
-    pub part: String,
+    pub effect: Word,
+    pub part: Word,
     pub link: Option<i32>,
     pub bound: Bound,
-    pub script: String,
+    pub script: Word,
     pub verified: bool,
     pub declared: Declarations,
 }
@@ -85,18 +86,18 @@ pub struct FxAct {
 impl FxAct {
     /// An act with no link, nothing bound, no script.
     #[must_use]
-    pub fn new(seat: i32, uid: i32, card: i32, effect: &str, part: &str) -> Self {
+    pub fn new(seat: i32, uid: i32, card: i32, effect: impl Into<Word>, part: &'static str) -> Self {
         Self {
             seat,
             uid,
             card,
-            effect: effect.to_string(),
-            part: part.to_string(),
+            effect: effect.into(),
+            part: Word::Known(part),
             link: None,
-            bound: Vec::new(),
-            script: String::new(),
+            bound: Bound::default(),
+            script: Word::default(),
             verified: false,
-            declared: Vec::new(),
+            declared: Declarations::default(),
         }
     }
 
@@ -110,7 +111,7 @@ impl FxAct {
     fn with_self(&self) -> Bound {
         let mut out = self.bound.clone();
         if bound_get(&out, Pick::SELF).is_none_or(|v| *v != [self.uid]) {
-            bound_put(&mut out, Pick::SELF, vec![self.uid]);
+            bound_put(&mut out, &Word::Known(Pick::SELF), vec![self.uid]);
         }
         out
     }
@@ -119,10 +120,13 @@ impl FxAct {
     #[must_use]
     pub fn tag(&self) -> FxTag {
         FxTag {
+            uid: self.uid,
+            effect: self.effect.clone(),
+            part: self.part.clone(),
             link: self.link,
             script: self.script.clone(),
             verified: self.verified,
-            ..FxTag::of(self.uid, &self.effect, &self.part)
+            memo: None,
         }
     }
 }
@@ -601,8 +605,8 @@ pub fn lock_words(r: &Restriction, source: &str) -> String {
     if r.except.is_some() { format!("{what}, except as {source} allows") } else { format!("{what} ({source})") }
 }
 
-fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> DuelAction {
-    DuelAction::Move(action::Move { uid, to, pos, how: Some(how.to_string()), over: false })
+fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &'static str) -> DuelAction {
+    DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false })
 }
 
 fn set_of(v: &[i32]) -> Vec<i32> {
@@ -621,7 +625,8 @@ struct Ctx<'s, 'c> {
     batch: i32,
     seat: i32,
     source: FxSource,
-    effect: Option<Effect>,
+    /// Whether the act's effect is one of the book's.
+    written: bool,
     offset: i32,
     total: i32,
     at: i32,
@@ -633,19 +638,20 @@ type Keep<'k> = &'k dyn Fn(&FxTable, i32) -> bool;
 impl<'s, 'c> Ctx<'s, 'c> {
     fn new(sc: &'s mut FxScribe<'c>, act: &FxAct) -> Self {
         let mut bound = act.bound.clone();
-        bound_put(&mut bound, Pick::SELF, vec![act.uid]);
-        let effect = sc.t.book.effect(act.card, &act.effect).cloned();
-        let offset = effect.as_ref().map_or(0, |e| match act.part.as_str() {
+        bound_put(&mut bound, &Word::Known(Pick::SELF), vec![act.uid]);
+        let effect = sc.t.book.effect(act.card, &act.effect);
+        let offset = effect.map_or(0, |e| match act.part.as_str() {
             FxTag::ACTIVATE => count(e.cost.len()),
             FxTag::RESOLVE => count(e.cost.len() + e.targets.len()),
             _ => 0,
         });
-        let total = effect.as_ref().map_or(0, |e| count(e.cost.len() + e.targets.len() + e.does.len()));
+        let total = effect.map_or(0, |e| count(e.cost.len() + e.targets.len() + e.does.len()));
         let source = FxSource {
             uid: act.uid,
             effect: act.effect.clone(),
-            label: effect.as_ref().map(|e| e.label.clone()).unwrap_or_default(),
+            label: effect.map(|e| e.label.clone()).unwrap_or_default(),
         };
+        let written = effect.is_some();
         Self {
             batch: sc.t.fx.batch.wrapping_add(1),
             sc,
@@ -654,7 +660,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
             declared: act.declared.clone(),
             seat: act.seat,
             source,
-            effect,
+            written,
             offset,
             total,
             at: 0,
@@ -667,7 +673,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
     }
 
     fn step_words(&self) -> Option<String> {
-        if self.effect.is_none() || self.total == 0 {
+        if !self.written || self.total == 0 {
             None
         } else {
             Some(format!("{} of {}", (self.offset + self.at + 1).min(self.total), self.total))
@@ -835,13 +841,13 @@ impl<'s, 'c> Ctx<'s, 'c> {
             let min = if p.all { size } else { need };
             self.at = count(i);
             let chosen = self.cards("Target", &c, min, max, Purpose::Target, None, p.who, &p.from)?;
-            bound_put(&mut self.bound, &target_key(i), chosen.clone());
+            bound_put(&mut self.bound, &target_key(i).into(), chosen.clone());
             if let Some(b) = &p.bind {
                 bound_put(&mut self.bound, b, chosen.clone());
             }
             all.extend(chosen);
         }
-        bound_put(&mut self.bound, Pick::TARGETS, all);
+        bound_put(&mut self.bound, &Word::Known(Pick::TARGETS), all);
         Ok(())
     }
 
@@ -1038,7 +1044,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
         purpose: Purpose,
         kind: PileKind,
         pos: Option<CardPosition>,
-        how: &str,
+        how: &'static str,
         at: Option<i32>,
         keep: Keep,
     ) -> Result<bool, FxStop> {
@@ -1425,7 +1431,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
         let option = mine.iter().find(|o| o.sets.contains(&set)).expect("a set of the options");
         let zones = option.zones[option.sets.iter().position(|s| *s == set).expect("held")].clone();
         let Some(z) = self.zone(uid, &zones, allowed.clone())? else { return Ok(false) };
-        let word = crate::kotlin::lowercase(kind.serial_name());
+        let word = Word::from(crate::kotlin::lowercase(kind.serial_name()));
         let pos = self.position(uid, &allowed)?;
         let t = self.t();
         for a in fx_procs::actions(&t, kind, uid, &set, z, pos) {

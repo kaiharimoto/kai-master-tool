@@ -22,6 +22,7 @@ use crate::duel::mapper::map_line::MapStep;
 use crate::duel::mapper::mapper_words;
 
 use super::turn_search::TurnStep;
+use crate::duel::word::Word;
 
 /// `TurnLine.Played`: the duel as far as the line went, its engine table, and the step that could not be made.
 #[derive(Debug, Clone)]
@@ -157,7 +158,7 @@ pub fn play(game: &DuelGame, t: &FxTable, seat: i32, steps: &[TurnStep], by: Opt
                             uid: *u,
                             to: Place::Zone(zones[n]),
                             pos: Some(CardPosition::FaceDownDef),
-                            how: Some("set".to_string()),
+                            how: Some(Word::Known("set")),
                             over: false,
                         })
                     })

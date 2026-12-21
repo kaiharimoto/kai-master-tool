@@ -7,6 +7,7 @@
 
 use super::action::{self, DuelAction, Place};
 use super::state::{CardInst, DuelState, PileKind, ZoneKind};
+use super::word::Word;
 
 /// `CardKind`: what the table needs to know about a card to choose a zone for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +228,7 @@ pub fn resolve(s: &DuelState, catalog: &dyn DuelCatalog, keep: bool) -> Vec<Duel
                 uid,
                 to: Place::pile(card.owner, PileKind::Gy, None),
                 pos: None,
-                how: Some("resolve".to_string()),
+                how: Some(Word::Known("resolve")),
                 over: false,
             }));
         }
@@ -263,7 +264,7 @@ pub fn negate(s: &DuelState, seat: i32, link: i32, catalog: &dyn DuelCatalog) ->
                 uid: card.uid,
                 to: Place::pile(card.owner, PileKind::Gy, None),
                 pos: None,
-                how: Some("negate".to_string()),
+                how: Some(Word::Known("negate")),
                 over: false,
             }));
         }

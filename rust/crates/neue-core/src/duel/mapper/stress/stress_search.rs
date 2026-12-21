@@ -35,6 +35,7 @@ use crate::duel::state::ZoneKind;
 use super::super::board_read::{self, BoardCards, BoardTraits};
 use super::super::map_line::MapLine;
 use super::super::map_moves;
+use crate::duel::word::Word;
 
 /// `StressSearch.YOU`.
 pub const YOU: i32 = 0;
@@ -396,7 +397,7 @@ impl<'k> StressSearch<'k> {
                     mv: m.clone(),
                     answers: Vec::new(),
                     card: cur.code(*uid),
-                    effect: effect.clone(),
+                    effect: effect.to_string(),
                 });
             }
             if !v.1 {
@@ -713,7 +714,7 @@ impl<'k> StressSearch<'k> {
             j += 1;
         }
         let Some(next) = r.next.clone() else { return Ok(None) };
-        let effect = if let FxMove::Activate { effect, .. } = m { effect.clone() } else { String::new() };
+        let effect = if let FxMove::Activate { effect, .. } = m { effect.clone() } else { Word::default() }.to_string();
         out.push(StressStep { seat: mover, mv: m.clone(), answers: r.taken.clone(), card: card_of(t, m), effect });
         Ok(Some(next))
     }
@@ -940,7 +941,7 @@ fn sets(t: &FxTable, uids: &[i32]) -> Option<FxTable> {
             uid: *u,
             to: Place::Zone(zone),
             pos: Some(CardPosition::FaceDownDef),
-            how: Some("set".to_string()),
+            how: Some(Word::Known("set")),
             over: false,
         });
         s = rules::apply_all(&s, &[mv], Some(YOU)).ok()?.ok()?;

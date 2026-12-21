@@ -17,6 +17,7 @@ use crate::duel::state::ZoneKind;
 use crate::kotlin;
 
 use super::map_search::SET_CHOICES;
+use crate::duel::word::Word;
 
 /// `SetChoices`: each way's Set cards and the table they make; `cut` past [`SET_CHOICES`].
 #[derive(Debug, Clone)]
@@ -133,7 +134,7 @@ pub fn set_choices(t: &FxTable, kit: &GoldfishKit, seat: i32) -> SetChoices {
                     uid: *u,
                     to: Place::Zone(free[i]),
                     pos: Some(CardPosition::FaceDownDef),
-                    how: Some("set".to_string()),
+                    how: Some(Word::Known("set")),
                     over: false,
                 })
             })

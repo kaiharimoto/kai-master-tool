@@ -17,6 +17,7 @@ use super::card_script::{DeclareKind, Dest, FxTag, Spot};
 use super::fx_chain;
 use super::fx_state::{FxEvent, FxState, FxTable, Pending};
 use super::fx_summons;
+use crate::duel::word::Word;
 
 /// `Purpose`: what a card choice is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,8 +88,8 @@ impl StepKind {
 #[allow(missing_docs)]
 pub struct FxSource {
     pub uid: i32,
-    pub effect: String,
-    pub label: String,
+    pub effect: Word,
+    pub label: Word,
 }
 
 /// `Landing`: where a step takes the cards it picks.
@@ -263,7 +264,7 @@ pub enum FxMove {
         /// `uid`.
         uid: i32,
         /// `effect`.
-        effect: String,
+        effect: Word,
     },
     /// `NormalSummon`: a Normal Summon, or a Set when `set`, from the hand.
     NormalSummon {

@@ -18,6 +18,7 @@ use crate::kotlin;
 use super::super::card_script::{Filter, ProcKind, Restriction, Span};
 use super::super::fx_engine::{Cards, Decision, Purpose};
 use super::super::fx_state::FxTable;
+use crate::duel::word::Word;
 
 /// The position of `v` among `entries`, an enum's `ordinal`.
 pub(crate) fn ordinal<T: PartialEq>(entries: &[T], v: &T) -> i32 {
@@ -396,7 +397,7 @@ impl<'a> TableKey<'a> {
                 .links
                 .iter()
                 .map(|l| {
-                    let mut bound: Vec<&(String, Vec<i32>)> = l.bound.iter().collect();
+                    let mut bound: Vec<&(Word, Vec<i32>)> = l.bound.iter().collect();
                     bound.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
                     let parts: Vec<String> = bound
                         .iter()
@@ -707,7 +708,7 @@ impl Structural<'_, '_> {
                 self.main.s(&l.effect);
                 self.main.z(l.effect_negated);
                 self.main.i(i32::try_from(l.bound.len()).expect("a few"));
-                let mut keys: Vec<&(String, Vec<i32>)> = l.bound.iter().collect();
+                let mut keys: Vec<&(Word, Vec<i32>)> = l.bound.iter().collect();
                 keys.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
                 for (k, v) in keys {
                     self.main.s(k);

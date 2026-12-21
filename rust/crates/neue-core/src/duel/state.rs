@@ -25,6 +25,7 @@ use super::action::{Place, Zone};
 use super::card_map::Cards;
 use super::dice::toss::Toss;
 use super::opening::Opening;
+use super::word::Word;
 
 /// `ZONES`: Monster and Spell & Trap Zones a seat has.
 pub const ZONES: usize = 5;
@@ -217,7 +218,7 @@ kotlinx_class! {
         /// `uid`.
         "uid" => pub uid: Option<i32> = None,
         /// `note`.
-        "note" => pub note: String = String::new(),
+        "note" => pub note: Word = Word::default(),
         /// `targets`.
         "targets" => pub targets: Vec<i32> = Vec::new(),
         /// `negated`.

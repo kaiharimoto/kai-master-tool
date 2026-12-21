@@ -10,6 +10,7 @@ use super::log::DuelGame;
 use super::state::{Attack, CardInst, DuelState, PileKind, ZoneKind};
 use super::text::words::seat_name;
 use super::verbs::{DuelCatalog, name_of};
+use super::word::Word;
 use crate::board::board_card::DuelPhase;
 
 /// `BattleOutcome`: `damage` to `damaged` (none: no one), and the monsters battle would destroy, the attacker first.
@@ -137,7 +138,7 @@ impl DuelBattle {
                     uid: *uid,
                     to: Place::pile(card.owner, PileKind::Gy, None),
                     pos: None,
-                    how: Some(Self::HOW.to_string()),
+                    how: Some(Word::Known(Self::HOW)),
                     over: false,
                 }));
             }

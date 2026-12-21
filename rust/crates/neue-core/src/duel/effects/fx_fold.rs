@@ -21,6 +21,7 @@ use super::fx_rules;
 use super::fx_state::{Deed, FxEvent, FxLink, FxState, FxTable, InForce, NormalGrant};
 use super::fx_summons;
 use super::script_book::ScriptBook;
+use crate::duel::word::Word;
 
 /// `HOW_RESOLVE`.
 pub const HOW_RESOLVE: &str = "resolve";
@@ -470,7 +471,7 @@ impl Reader<'_> {
                         &t.with_fx(self.fx.clone()),
                         zone_seat,
                         uid,
-                        FxTag::PROC,
+                        &Word::Known(FxTag::PROC),
                         proc.opt.as_ref(),
                         None,
                     );
@@ -644,7 +645,7 @@ impl Reader<'_> {
         let t = self.table(&before);
         let code = uid.and_then(|u| t.code(u)).unwrap_or(0);
         let effect = match (uid, self.tag) {
-            (None, _) => String::new(),
+            (None, _) => Word::default(),
             (Some(_), Some(tag)) => tag.effect.clone(),
             (Some(u), None) => self.infer(&t, u),
         };
@@ -666,9 +667,9 @@ impl Reader<'_> {
             let at = self.after.place_of(u);
             self.event(Event::Activated, u, a.seat, at, at, None, None);
         }
-        let bound: Vec<(String, Vec<i32>)> = match self.memo {
+        let bound: Vec<(Word, Vec<i32>)> = match self.memo {
             Some(m) => m.bound.0.clone(),
-            None if !a.targets.is_empty() => vec![(Pick::TARGETS.to_string(), a.targets.clone())],
+            None if !a.targets.is_empty() => vec![(Word::Known(Pick::TARGETS), a.targets.clone())],
             None => Vec::new(),
         };
         let mut lives = std::collections::BTreeMap::new();
@@ -683,12 +684,12 @@ impl Reader<'_> {
             card: code,
             effect,
             speed,
-            bound,
+            bound: bound.into(),
             effect_negated: false,
             script: self.tag.map(|t| t.script.clone()).unwrap_or_default(),
             verified: self.tag.is_some_and(|t| t.verified),
             lives,
-            declared: self.memo.map(|m| m.declared.0.clone()).unwrap_or_default(),
+            declared: self.memo.map(|m| m.declared.0.clone().into()).unwrap_or_default(),
             life: uid.map_or(0, |u| self.fx.life(u)),
         };
         self.fx.links.retain(|x| x.link != link);
@@ -699,13 +700,13 @@ impl Reader<'_> {
     }
 
     /// Which effect a link made by hand is: the trigger waiting for it, or its one effect that fits where it is.
-    fn infer(&self, t: &FxTable, uid: i32) -> String {
+    fn infer(&self, t: &FxTable, uid: i32) -> Word {
         if let Some(p) = self.fx.pending.iter().find(|p| p.uid == uid) {
             return p.effect.clone();
         }
-        let Some(script) = t.script(uid) else { return String::new() };
+        let Some(script) = t.script(uid) else { return Word::default() };
         let p = self.after.place_of(uid);
-        let Some(seat) = fx_filters::controller(uid, self.after) else { return String::new() };
+        let Some(seat) = fx_filters::controller(uid, self.after) else { return Word::default() };
         let fits: Vec<&super::card_script::Effect> = script
             .effects
             .iter()
@@ -719,7 +720,7 @@ impl Reader<'_> {
                             && matches!(p, Some(Place::Zone(_)))))
             })
             .collect();
-        if fits.len() == 1 { fits[0].id.clone() } else { String::new() }
+        if fits.len() == 1 { fits[0].id.clone() } else { Word::default() }
     }
 
     fn note(&mut self, seat: Option<i32>) {

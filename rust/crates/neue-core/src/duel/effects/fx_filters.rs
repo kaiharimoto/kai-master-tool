@@ -36,7 +36,7 @@ impl<'a> FxScope<'a> {
     /// `FxScope(t, seat, self)`.
     #[must_use]
     pub fn new(t: &'a FxTable, seat: i32, self_: Option<i32>) -> Self {
-        Self { t, seat, self_, bound: Vec::new(), declared: Vec::new() }
+        Self { t, seat, self_, bound: Bound::default(), declared: Declarations::default() }
     }
 
     /// `state`.
