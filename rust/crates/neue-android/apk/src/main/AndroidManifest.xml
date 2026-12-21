@@ -18,11 +18,13 @@
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
         <!-- The front door: a crash kept from last time is shown here, with the platform's plain views and its own
-             theme, never the app's, before anything of Rust's is loaded; else the builder opens at once. -->
+             theme, never the app's, before anything of Rust's is loaded; else the builder opens at once. One for the whole
+             system: opened from another app it stands in the preview's own task, and what opened the preview the first
+             time (a shortcut, a file) opens it again, where Android would only bring the task forward. -->
         <activity
             android:name=".StartActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

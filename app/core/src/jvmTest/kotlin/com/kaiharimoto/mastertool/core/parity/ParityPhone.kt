@@ -81,6 +81,7 @@ internal object ParityPhone {
             "a deck that leaves less than half" to phone.copy(deck = 500f),
             "a short phone, its half no taller than its furniture" to DockMetrics(500f, 174f, 200f, 330f),
             "the same with a row of results" to DockMetrics(500f, 174f, 200f, 330f, 120f),
+            "the same with results less than nothing" to DockMetrics(500f, 174f, 200f, 330f, -120f),
             "a row of results the deck's least height refuses" to DockMetrics(500f, 174f, 300f, 330f, 120f),
             "a row of results in a window with no room" to DockMetrics(250f, 174f, 200f, 330f, 120f),
             "a row of results under half" to phone.copy(halfResults = 120f),

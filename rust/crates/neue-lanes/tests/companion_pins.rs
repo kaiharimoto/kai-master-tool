@@ -250,3 +250,33 @@ fn the_kotlin_lines_the_companion_is_read_from_are_still_there() {
     }
     assert!(held >= 110, "pinned lines were lost: {held}");
 }
+
+/// `Holo.kt`'s shader, letter for letter: the foil on a card shown alone is Kotlin's own (`neue-pages/src/foil.rs`).
+#[test]
+fn the_foils_shader_is_kotlins() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let kotlin = "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/Holo.kt";
+    let source = fs::read_to_string(root.join(kotlin)).expect("Holo.kt");
+    let (_, rest) = source.split_once("private const val SKSL = \"\"\"").expect("its shader");
+    let (theirs, _) = rest.split_once("\"\"\"").expect("the shader's end");
+    let ours = fs::read_to_string(root.join("rust/crates/neue-pages/src/holo.sksl")).expect("holo.sksl");
+    let lines = |text: &str| -> Vec<String> {
+        text.lines().map(|line| line.trim_end_matches(' ').to_string()).filter(|line| !line.is_empty()).collect()
+    };
+    assert_eq!(
+        lines(&ours),
+        lines(theirs),
+        "copy {kotlin}'s SKSL into neue-pages/src/holo.sksl, and draw the shots again"
+    );
+}
+
+/// The shortcut's icon is the Kotlin APK's drawable.
+#[test]
+fn the_shortcuts_icon_is_kotlins() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_else(|why| panic!("{path}: {why}"));
+    assert_eq!(
+        read("rust/crates/neue-android/apk/src/main/res/drawable/ic_duel_companion.xml"),
+        read("app/neue/src/androidMain/res/drawable/ic_duel_companion.xml")
+    );
+}

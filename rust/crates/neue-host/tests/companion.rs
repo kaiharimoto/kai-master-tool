@@ -67,6 +67,18 @@ impl Window {
     }
 }
 
+impl Window {
+    /// Whether some words on the page say exactly `words`.
+    fn says(&mut self, words: &str) -> bool {
+        self.host.lay_out().expect("a page").placed.readings().iter().any(|r| r.value == words)
+    }
+
+    /// Whether a finger can press the box named `name`.
+    fn offers(&mut self, name: &str) -> bool {
+        self.host.lay_out().expect("a page").placed.targets(name).iter().any(|(n, _)| n == name)
+    }
+}
+
 fn root() -> (tempfile::TempDir, Arc<DataRoot>) {
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
@@ -106,10 +118,7 @@ fn it_opens_from_more_keeps_its_match_and_back_closes_one_thing_at_a_time() {
     w.tap("c:pin");
     assert_eq!(w.host.take_asked(), [Ask::Pin]);
     w.host.pinned(true);
-    let said = |w: &mut Window, words: &str| {
-        w.host.lay_out().expect("a page").placed.readings().iter().any(|r| r.value == words)
-    };
-    assert!(said(&mut w, "Confirm the shortcut when your launcher asks."));
+    assert!(w.says("Confirm the shortcut when your launcher asks."));
     w.tap("c:look:dark");
     let laid = w.host.lay_out().expect("a page");
     assert_eq!(laid.kit.colors.paper, tokens().colors(Look::Dark, false).paper);
@@ -197,4 +206,84 @@ fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
     w.host.state.prefs.orientation = None;
     w.host.state.form = Form::Tablet;
     assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "a tablet lies down");
+}
+
+/// `MatchBoardTest.keypadPreviewsBeforeApplyingToTheChosenPlayerAndUndoRestoresBothTotals`.
+#[test]
+fn the_keypad_previews_before_it_applies_to_the_chosen_player_and_undo_restores_both_totals() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    w.tap("c:life:other");
+    let disabled = |w: &mut Window| {
+        w.tap("c:apply");
+        w.host.companion.as_ref().expect("open").panel.is_some()
+    };
+    assert!(disabled(&mut w), "nothing to apply yet");
+    for key in ["2", "5", "00"] {
+        w.tap(&format!("c:key:{key}"));
+    }
+    assert!(w.says("8000 \u{2192} 5500 LP"));
+    w.tap("c:op:add");
+    assert!(w.says("8000 \u{2192} 10500 LP"));
+    w.tap("c:op:subtract");
+    assert_eq!(w.totals(), (8000, 8000), "nothing changed yet");
+    w.tap("c:apply");
+    assert_eq!(w.totals(), (8000, 5500));
+    w.tap("c:undo");
+    assert_eq!(w.totals(), (8000, 8000));
+}
+
+/// `MatchBoardTest.phoneFitsItsPrimaryActionsAndCustomTimeRequiresAValidConfirmation`; that its words fit is held by the
+/// studio's shots (`neue-pages/tests/companion.rs`).
+#[test]
+fn a_custom_time_requires_a_valid_confirmation() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    let timer = |w: &Window| w.host.companion.as_ref().and_then(|c| c.session.as_ref()).expect("a match").timer;
+    let fresh = timer(&w);
+    w.tap("c:time");
+    w.tap("c:field:minutes");
+    assert!(w.host.companion_typed("0", 1, None));
+    if w.offers("c:save-time") {
+        w.tap("c:save-time");
+    }
+    assert!(w.host.companion.as_ref().expect("open").panel.is_some(), "no minutes is no time");
+    assert!(w.host.companion_typed("32", 2, None));
+    assert_eq!(timer(&w), fresh, "nothing changed yet");
+    w.tap("c:save-time");
+    assert!(w.says("32:00"));
+    w.tap("c:longer");
+    assert!(w.says("33:00"));
+    w.tap("c:standby");
+    assert_eq!(w.page(), Some(Page::Standby));
+    assert_eq!((timer(&w).minutes, timer(&w).extension), (32, 1));
+}
+
+/// `CompanionCardsTest.phoneHidesOtherCardsInTheOfflineTextViewAndFindsAnOpponentsCard`: no picture is fetched here, so a
+/// card opens on its words.
+#[test]
+fn a_card_shown_alone_hides_the_others_and_an_opponents_card_is_found() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    w.tap("c:cards");
+    w.tap("c:card:900000002");
+    w.host.faces.fail(900_000_002);
+    w.host.invalidate();
+    assert!(w.says("Card image unavailable"));
+    assert!(w.says("Made-up Heron") && !w.says("Made-up Kettle"));
+    w.tap("c:gallery");
+    w.tap("c:field:search");
+    assert!(w.host.companion_typed("compass", 7, None));
+    let due = w.host.tick().expect("the search waits");
+    std::thread::sleep(due.saturating_duration_since(Instant::now()) + Duration::from_millis(5));
+    w.host.tick();
+    let builder = w.host.state.deck.clone();
+    w.tap("c:card:900000004");
+    assert!(w.says("Made-up Compass"));
+    w.tap("c:done");
+    assert_eq!(w.page(), Some(Page::Match));
+    assert_eq!(w.host.state.deck, builder, "the builder's deck is its own");
 }

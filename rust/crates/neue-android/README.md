@@ -1,6 +1,6 @@
 # neue-android
 
-Neue (Rust preview) on Android, R5.1 and R5.2 (`docs/rust/R5.md`): the builder the desktop preview draws, hosted by
+Neue (Rust preview) on Android, R5.1 to R5.3 (`docs/rust/R5.md`): the builder the desktop preview draws, hosted by
 GameActivity and drawn by Skia on OpenGL ES 3, built on the trial in `rust/trials/android/`, with a thin Java layer for
 what Rust cannot reach alone. Nothing here is released.
 
@@ -27,6 +27,16 @@ what Rust cannot reach alone. Nothing here is released.
   ZXing is Kotlin's own version (`app/gradle/libs.versions.toml`, held by `neue-lanes/tests/crash_pins.rs`). What is
   read goes to Rust as text (`src/imports.rs`), and the deck opens as Kotlin's import opens it. Export and sharing are
   seams (`src/asks.rs`) R7's menus will call.
+- **The Duel Companion** (R5.3): `neue_pages::companion` over the builder, opened from a phone's More or by the pinned
+  shortcut (`rs.neue.preview.OPEN_COMPANION`, through the front door into the activity already open), its match kept by
+  `neue_host::companion`. The round's clock runs by `CLOCK_BOOTTIME`, which counts sleep, and asks for one frame a second
+  while it is looked at; Standby asks for none, and nothing here keeps the screen on.
+- **Tilt**: `Tilt.java` listens to the rotation vector, else gravity, else the accelerometer, only while a card that leans
+  is on show and the activity is in front; `src/lean.rs` filters each reading and wakes the app only when the face moved.
+- **The screen** (`handed::Screen`): which way it may turn (the settings' `orientation`, else upright on a phone and lying
+  down on a tablet), its bars' ink and whether it sleeps, asked of Java when one changes.
+- **A deck file another app opens** (`ACTION_VIEW`, Kotlin's filter) comes in by the front door and is imported once: an
+  activity Android makes again, and a launch from the recent apps, open nothing a second time.
 - **The network**: the card pool and its pictures through `neue-net`, HTTPS with rustls and Android's own certificate
   verifier (`rustls-platform-verifier`, its Java component `org.rustls:rustls-platform-verifier` at the version
   `Cargo.lock` names, made ready by `Rust.initNet`). It asks for the network and the camera, and nothing else.
@@ -52,6 +62,29 @@ branch's `android-release-support/maven/` folder: `-PneueVerifierRepository=file
 cargo run -p neue-android --example codes -- --part 200          # the made-up deck's split QR code, a part a line
 ```
 
+## A crash's frames
+
+The APK's library keeps the names of the workspace's own functions and drops every other (`keepOwnNames` in
+`apk/build.gradle.kts`), so a report names its own frames on the device with nothing else to hand: a panic's backtrace
+through `std`, and a native crash through Android's own trace (`ApplicationExitInfo.getTraceInputStream`, API 31 and up),
+which `Tombstone.java` reads for the signal and the frames of the thread that crashed. `src/frames.rs` writes both as the
+crash journal's own frames, and the fingerprint is made of them: `native SIGABRT @ com.kaiharimoto.rs.neue_android.…`.
+
+Skia's frames and the standard library's are an address and a build id. The library as it was linked, every name in it, is
+`apk/build/rustSymbols/<abi>/` after a build (CI's `rust-android-symbols`); with the build id the report gives:
+
+```bash
+llvm-readelf -n apk/build/rustSymbols/x86_64/libneue_android.so    # its build id: the report's, or its names are another's
+llvm-symbolizer --obj=apk/build/rustSymbols/x86_64/libneue_android.so 0xcd1f70 0xce0ee0   # each frame's pc
+```
+
+`Tombstone.java` uses nothing of Android's, and is held on any JVM:
+
+```bash
+javac -d /tmp/checks apk/src/main/java/rs/neue/preview/Tombstone.java apk/checks/rs/neue/preview/TombstoneCheck.java
+java -cp /tmp/checks rs.neue.preview.TombstoneCheck
+```
+
 ## The walk
 
 `walk.sh <apk> <folder>` on a booted emulator or device: install; launch with `--ez neue.seed true`, which copies the
@@ -69,6 +102,13 @@ camera taken away, asked for by the scanner and granted on the system's dialog, 
 the export written (`--es neue.export`) and the share sheet reached (`--es neue.share`); then a Rust panic, a Java
 exception and a native crash (`--es neue.crash rust|java|native`), each shown on the next launch, Share and Continue
 pressed, and each found in the crash journal. Every `neue.*` extra is read by a debug build alone.
+
+R5.3's steps stand before those crashes: the companion opened from More and by its shortcut, into a running app and from
+nothing; its clock at one frame a second, run on across Home and across a new process; a total changed, undone and kept;
+a card found by its name, its face leaning as `adb emu sensor set` turns the phone, its words, Back a step at a time;
+Standby with no frame drawn for ten seconds; the shortcut's request reaching the launcher's own dialog; the screen turned
+and turned back; and a deck file opened with Android's `ACTION_VIEW`, never a second time. The crash reports are then held
+to a signal, frames and a fingerprint of their own.
 
 `workflow.yml` is the CI workflow that lints, builds, draws the picture of codes with qrencode and ImageMagick, and walks
 it on a tablet and a phone; it is meant to be copied to `.github/workflows/rust-android.yml`.

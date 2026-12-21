@@ -179,7 +179,7 @@ mod tests {
             "uEdge",
             "uSheet",
         ];
-        let names: Vec<&str> = effect.uniforms().iter().map(|u| u.name()).collect();
+        let names: Vec<&str> = effect.uniforms().iter().map(skia_safe::runtime_effect::Uniform::name).collect();
         assert_eq!(names, known, "every uniform is given its value");
     }
 

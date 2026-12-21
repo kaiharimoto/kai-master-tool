@@ -149,11 +149,16 @@ impl Asks {
                 }
                 host.pinned(asked);
             }
-            Answer::Ended { ask: what::OPEN_DOCUMENT | what::HANDED, outcome: outcome::DONE, name, text } => {
+            Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
                 let said = imports::document(&mut host.state, &name, &text);
                 say(
                     ASK,
-                    &format!("document: {name} read, {} characters: {said} {}", text.chars().count(), counts(host)),
+                    &format!(
+                        "{}: {name} read, {} characters: {said} {}",
+                        source(from),
+                        text.chars().count(),
+                        counts(host)
+                    ),
                 );
                 host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
             }

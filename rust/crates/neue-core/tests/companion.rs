@@ -51,7 +51,7 @@ fn a_pause_keeps_fractions_and_a_reboot_is_read_off_the_wall_clock() {
     assert_eq!(running.elapsed_at(RoundInstant { elapsed: 10, wall: 0 }), 2_990);
     assert_eq!((RoundTimer::new(0), RoundTimer::new(1000)), (None, None));
     assert_eq!((session::MOST_MINUTES, session::ROUNDS, session::START_LIFE), (999, [40, 45, 50, 60], 8000));
-    assert!(session::FILE.encode_defaults && !session::FILE.ignore_unknown_keys);
+    const { assert!(session::FILE.encode_defaults && !session::FILE.ignore_unknown_keys) };
     assert!(RoundTimer::new(1).is_some() && RoundTimer::new(999).is_some());
     // The next second is what is left of this one, a paused clock's banked fraction counted.
     assert_eq!(running.next_second(at(90_000)), 10);

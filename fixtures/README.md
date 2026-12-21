@@ -164,6 +164,27 @@ tools/rust/builder_gestures.py --compare <scratch>/a <scratch>/b
 tools/rust/builder_gestures.py      # into this folder
 ```
 
+### `ui/companion/`
+
+The Duel Companion worked by the studio on the made-up scene, the reference for the Rust companion (`docs/rust/R5.md`,
+R5.3). `phone.txt` and `lying.txt` are the scripts, a step a line, which the studio plays through the app's own controls by
+the words on them (`--companion=`, `app/studio/.../CompanionStudio.kt`): `press <words>`, or the second that says them
+with `#2`; `type <words>`; `shot <name>`. `phone/` and `lying/` hold each shot's picture and its semantics tree, read as
+`ui/builder/shots/` are: the match board and its dialogs, the notes, Standby, and Cards from the gallery to a face with
+its foil and its words. The round's clock is never started and a face is level, so nothing in a shot moves.
+`neue-pages/tests/companion.rs` plays the same scripts through the Rust companion's own hands and holds every word to its
+place and every pixel to a few levels. A shooting begins from an empty data folder and an empty `XDG_DATA_HOME`, where
+the match is kept:
+
+```
+XDG_DATA_HOME=<an empty folder> tools/shoot.sh --page=builder --scene="$PWD/fixtures/ui/builder" --data=<an empty folder> \
+  --ai-off=true --form=phone --touch=true --width=1080 --height=2201 --density=2.625 \
+  --companion="$PWD/fixtures/ui/companion/phone.txt" --out="$PWD/fixtures/ui/companion/phone" --name=page
+```
+
+`lying` is the same with `--width=2201 --height=954` and its own script and folder. The studio also writes `page.png`, the page
+as the script leaves it, which is not kept.
+
 ### `ui/bound/`
 
 The two controls of R3's raster bound (`docs/rust/R3.md`, `--require bounded`), each twelve pictures and sidecars in

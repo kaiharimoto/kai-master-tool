@@ -192,7 +192,7 @@ mod tests {
             "native SIGSEGV @ com.kaiharimoto.rs.neue_android.shell.Shell.after_events"
         );
         // None of ours: the first of any, with no folder and no offset.
-        let other: String = text.lines().take(9).map(|line| format!("{line}\n")).collect();
+        let other = text.lines().take(9).collect::<Vec<_>>().join("\n");
         assert_eq!(Native::read(&other).expect("a trace").frame, "libc.so (abort)");
         assert_eq!(Native::read("signal: SIGABRT\nbacktrace:\n").expect("a signal").frame, "unknown frame");
         assert_eq!(Native::read("reason: crash (native)\n"), None, "Android kept no trace");

@@ -354,7 +354,7 @@ mod tests {
         // Skiko 0.144.6's own baselines (`alphabeticBaseline`), on the rows they are drawn on: at 1, 2, 2.625 and 3 pixels a
         // dp, Label's are 12.32, 24.78, 32.555 and 36.96, Text's 15.08, 30.16, 39.48 and 45.24, and Title's 21.4, 42.4,
         // 55.675 and 63.7. Only Label's at 2.625 is on another row than this Skia's 32.34.
-        for density in [1.0, 2.0, 2.625, 3.0] {
+        for density in [1.0f32, 2.0, 2.625, 3.0] {
             let label = if density.to_bits() == 2.625f32.to_bits() { 1.0 } else { 0.0 };
             assert!((nudge(&roles.label, density).1 - label).abs() < 0.01, "Label at {density}");
             for role in [&roles.text, &roles.text_medium, &roles.title] {

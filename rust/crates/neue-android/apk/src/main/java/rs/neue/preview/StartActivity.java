@@ -88,6 +88,15 @@ public final class StartActivity extends Activity {
         show(trace);
     }
 
+    /** What opens the preview while a crash is shown waits for Continue; a tap on its icon changes nothing. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (NeueActivity.COMPANION.equals(intent.getAction()) || intent.getData() != null || intent.getExtras() != null) {
+            setIntent(intent);
+        }
+    }
+
     /**
      * The builder, with whatever the launch carried: the companion's shortcut, a deck file another app opened with its
      * leave to read it, the walk's extras. A launch from the recent apps carries nothing: its intent is the one the task

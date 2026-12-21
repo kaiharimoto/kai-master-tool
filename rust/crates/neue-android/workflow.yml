@@ -1,6 +1,6 @@
 name: Rust preview on an Android tablet and phone
 
-# R5.1 and R5.2 (docs/rust/R5.md): the Rust preview's builder on Android, from rust/crates/neue-android. The first job
+# R5.1 to R5.3 (docs/rust/R5.md): the Rust preview on Android, from rust/crates/neue-android. The first job
 # lints the Android code as Android builds it (the workspace's own gates build only the desktops, so
 # `cfg(target_os = "android")` code is never compiled there), builds the debug APK for an emulator and a device, and
 # draws a picture of the made-up deck's split QR code with qrencode and ImageMagick, encoders that are not ZXing; the
@@ -18,6 +18,14 @@ on:
     paths:
       - 'rust/**'
       - 'fixtures/ui/**'
+      # The Kotlin the preview's shell and its Java layer are ported from (rust/crates/neue-lanes/tests/companion_pins.rs and
+      # crash_pins.rs hold the lines themselves): a change there is walked again.
+      - 'app/androidApp/src/main/AndroidManifest.xml'
+      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
+      - 'app/neue/src/androidMain/res/drawable/ic_duel_companion.xml'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/**'
+      - 'app/table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Tilt.android.kt'
       - '.github/workflows/rust-android.yml'
   workflow_dispatch:
 
@@ -69,6 +77,14 @@ jobs:
           cargo ndk --platform 26 -t x86_64 -t arm64-v8a clippy --release --locked -p neue-android -- -D warnings 2>&1 | tee clippy.log
           grep -q 'Finished' clippy.log
 
+      # The reader of Android's own trace of a native crash, on this JVM: it uses nothing of Android's.
+      - name: Hold the tombstone reader
+        working-directory: rust/crates/neue-android
+        shell: bash
+        run: |
+          javac -d "$RUNNER_TEMP/checks" apk/src/main/java/rs/neue/preview/Tombstone.java apk/checks/rs/neue/preview/TombstoneCheck.java
+          java -cp "$RUNNER_TEMP/checks" rs.neue.preview.TombstoneCheck
+
       # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
       - name: Build the APK
         working-directory: rust/crates/neue-android
@@ -99,6 +115,21 @@ jobs:
           "$tools/apksigner" verify --print-certs neue-android-debug.apk | tee certs.txt
           grep -q 'CN=Android Debug' certs.txt
           unzip -l neue-android-debug.apk | grep -c 'assets/scene/art/' | grep -q '^60$'
+          # The library names the preview's own functions, for a crash's frames, and nobody else's; and its build id is the
+          # one the whole library beside it has.
+          unzip -q -o neue-android-debug.apk 'lib/*' -d "$RUNNER_TEMP/apk"
+          ndk="$ANDROID_HOME/ndk/27.3.13750724/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for abi in arm64-v8a x86_64; do
+            lib="$RUNNER_TEMP/apk/lib/$abi/libneue_android.so"
+            whole="$GITHUB_WORKSPACE/rust/crates/neue-android/apk/build/rustSymbols/$abi/libneue_android.so"
+            "$ndk/llvm-nm" --demangle "$lib" > names.txt
+            grep -q '<neue_android::shell::Shell>::after_events' names.txt
+            if grep -q ' SkCanvas::' names.txt; then echo "Skia's names are in the APK"; exit 1; fi
+            id=$("$ndk/llvm-readelf" -n "$lib" | sed -n 's/.*Build ID: //p')
+            test -n "$id"
+            test "$id" = "$("$ndk/llvm-readelf" -n "$whole" | sed -n 's/.*Build ID: //p')"
+            echo "$abi: build id $id, $(wc -l < names.txt) names"
+          done
           {
             echo "## The preview's APK"
             echo "- $(stat -c %s neue-android-debug.apk) bytes"
@@ -138,11 +169,18 @@ jobs:
           path: walk-input/
           if-no-files-found: error
 
+      # The libraries as they were linked, every name in them: what names a report's other frames (README.md).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-symbols
+          path: rust/crates/neue-android/apk/build/rustSymbols/
+          if-no-files-found: error
+
   walk:
     name: Walk on the emulator (${{ matrix.profile }})
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

@@ -11,6 +11,12 @@
 # exception and a native crash, each shown on the next launch by the theme-free crash screen, Share reaching the share
 # sheet and Continue clearing it into the builder, each kept in the crash journal.
 #
+# R5.3's steps between those: the Duel Companion opened from a phone's More and by its shortcut's intent, into a running
+# app and from nothing; its clock run on across Home, a total changed and undone, the match kept by a new process; a card
+# found by its name, its face leaning as the emulator's sensors move, its words, and Back a step at a time; Standby, with no
+# frame drawn for ten seconds; the shortcut asked of the launcher; the screen turned and turned back; a deck file another
+# app opens, into a running app and from nothing, and never a second time; and the crash reports' frames named.
+#
 # Every step is judged by the app's own log lines (src/log.rs: fixed tags, each line numbered), read after a mark taken
 # before it, so a line from an earlier step never counts for a later one; where the app's controls and cards stand is
 # read from its NeueLayout lines, in pixels of the screen, never worked out here. Fails at the end when a step's line
@@ -33,7 +39,7 @@ codes_counts="${4:-} ${5:-} ${6:-}"
 pkg=rs.neue.preview
 # The front door: a crash kept from last time is shown there, else it opens the builder with the launch's extras.
 activity=$pkg/.StartActivity
-tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan"
+tags="NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueIme NeueBack NeueSave NeuePanic NeueCrash NeueAsk NeueNet NeueScan NeueCompanion NeueScreen NeueTilt"
 mkdir -p "$out"
 summary="$out/summary.md"
 : > "$summary"
@@ -468,6 +474,259 @@ for how in text file; do
   sleep 2
 done
 
+# The Duel Companion's steps. What it shows is on every frame's line: `companion match clock 49:57 running you 8000 …`.
+companion_action=rs.neue.preview.OPEN_COMPANION
+# The shortcut's own intent, as the launcher sends it: its action to the front door, with NEW_TASK, which `am start` adds.
+shortcut() { adb shell am start -W -n "$activity" -a "$companion_action" > "$out/shortcut.txt" 2>&1; }
+said() { frame | sed -n 's/.*; \(companion .*\)/\1/p'; }
+# The round clock in seconds, from the last frame (`-0:05` is five past the end).
+clock() {
+  said | sed -n 's/^companion [a-z]* clock \(-*\)\([0-9]*\):\([0-9]*\) .*/\1 \2 \3/p' | awk '{
+    if (NF == 3) printf "%d", -($2 * 60 + $3); else printf "%d", $1 * 60 + $2 }'
+}
+frames() { count NeueFrame; }
+# Presses the companion's <name> and expects <pattern> in what it then says of itself.
+press() {
+  local n
+  n=$(count NeueCompanion)
+  tap_name "$1" || return 1
+  cexpect "$n" NeueCompanion "pressed $1: .*$2" 10 "$3"
+  sleep 1
+}
+# Back once, saying <pattern>.
+back_says() {
+  local n
+  n=$(count NeueBack)
+  adb shell input keyevent KEYCODE_BACK
+  cexpect "$n" NeueBack "$1" 10 "$2"
+  sleep 1
+}
+
+# 15. The companion opened: from More on a phone, whose bar has it, then by its shortcut into the running app; the round
+# clock started and run on across Home; a total changed and undone; the match kept by a new process, opened from nothing.
+if [ -n "$(centre action:more)" ] && [ "$form" != tablet ]; then
+  n=$(count NeueFrame)
+  tap_name action:more && sleep 2 && tap_name menu:more:companion
+  cexpect "$n" NeueFrame 'companion match clock 50:00 paused you 8000 opponent 8000 game 1 changes 0; dialog none' 15 "the companion opened from More on a match just begun"
+  sleep 1
+  back_says 'closed the companion' "Back closes the companion"
+fi
+n=$(count NeueCompanion)
+shortcut
+cexpect "$n" NeueCompanion 'opened by its shortcut: companion match clock 50:00 paused' 20 "the shortcut opens the companion in the running app"
+if wait_top 'NeueActivity' 10; then pass "in the activity already open"; else fail "not in the builder's activity: $(top | cut -c1-160)"; fi
+sleep 2
+shot 21-companion
+press c:start 'clock 50:00 running' "the round clock started"
+sleep 1
+n=$(frames)
+sleep 6
+drew=$(( $(frames) - n ))
+if [ "$drew" -ge 4 ] && [ "$drew" -le 9 ]; then pass "the clock drew $drew frames in some six seconds: one a second"; else fail "the clock drew $drew frames in some six seconds, not one a second"; fi
+before=$(clock)
+began=$SECONDS
+adb shell input keyevent KEYCODE_HOME
+sleep 8
+n=$(count NeueFrame)
+adb shell am start -W -n "$activity" > /dev/null 2>&1
+cexpect "$n" NeueFrame 'surface [0-9]+ frame 1 drawn: .*; companion match clock [0-9:]+ running' 15 "back from Home, the companion as it was"
+ran=$(( ${before:-0} - $(clock) ))
+if [ "$ran" -ge 7 ] && [ "$ran" -le $(( SECONDS - began + 2 )) ]; then pass "the clock ran on away from the screen: $ran seconds"; else fail "the clock moved $ran seconds across Home, of $(( SECONDS - began ))"; fi
+press c:me:-1000 'you 7000 opponent 8000 .*changes 1;' "a total changed"
+press c:undo 'you 8000 opponent 8000 .*changes 0;' "and undone"
+press c:other:half 'you 8000 opponent 4000 .*changes 1;' "the other's halved"
+sleep 1
+before=$(clock)
+adb shell am force-stop "$pkg"
+sleep 1
+fresh before-companion
+shortcut
+cexpect 0 NeueCompanion 'the match kept: you 8000 opponent 4000 game 1, 1 changes, the clock running' 30 "the match kept by a new process"
+cexpect 0 NeueCompanion 'opened by its shortcut: companion match .* running you 8000 opponent 4000' 30 "the shortcut opens the companion from nothing"
+cexpect 0 NeueFrame 'frame 1 drawn: .*; companion match .*running' 15 "its board is the first frame"
+if [ "$(clock)" -lt "${before:-0}" ]; then pass "the clock ran on with no process: $before, now $(clock) seconds left"; else fail "the clock did not run on: $before, now $(clock)"; fi
+# The task's own intent is the shortcut's now: a second press must reach the app all the same.
+back_says 'closed the companion' "Back closes it onto the builder"
+n=$(count NeueCompanion)
+shortcut
+cexpect "$n" NeueCompanion 'opened by its shortcut' 15 "the same shortcut pressed again opens it again"
+sleep 2
+
+# 16. Cards: a card found by its name, its face, which leans as the phone is turned, its words, and Back a step at a time.
+press c:cards 'companion cards ' "the companion's cards"
+sleep 2
+shot 22-companion-cards
+n=$(count NeueIme)
+tap_name c:field:search
+cexpect "$n" NeueIme 'keyboard asked for: Companion\(Search\)' 10 "the card search has the keys"
+sleep 2
+n=$(count NeueFrame)
+adb shell input text lantern
+cexpect "$n" NeueFrame '; [1-9][0-9]* cards for "lantern"' 15 "a card found by its name"
+shot 23-companion-found
+# The keyboard's own Back puts it away; the field lets go and what it says stays.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
+found=$(layout | tr ' ' '\n' | sed -n 's/^\(c:card:[0-9]*\)=.*/\1/p' | head -1)
+nt=$(count NeueTilt)
+press "${found:-c:card:none}" "reading ${found#c:card:} face" "its face alone"
+cexpect "$nt" NeueTilt 'listening to android\.sensor\.' 10 "the phone's sensors listened to while the face is on show"
+sleep 3
+shot 24-companion-face
+level=$(said | sed -n 's/.*leaning \(.*\)$/\1/p')
+adb emu sensor status > "$out/sensors.txt" 2>&1
+n=$(count NeueFrame)
+adb emu sensor set gyroscope 0.6:0.6:0 > /dev/null 2>&1
+sleep 1
+adb emu sensor set gyroscope 0:0:0 > /dev/null 2>&1
+adb emu sensor set acceleration 3:7:6 > /dev/null 2>&1
+sleep 2
+leaned=$(cafter "$n" NeueFrame | sed -n 's/.*leaning \([-0-9.]*,[-0-9.]*\).*/\1/p' | sort -u | grep -v -x -- "${level:-none}" | wc -l)
+if [ "$leaned" -ge 2 ]; then pass "the face leaned $leaned ways as the sensors moved: $(cafter "$n" NeueFrame | sed -n 's/.*leaning \([-0-9.]*,[-0-9.]*\).*/\1/p' | sort -u | head -4 | tr '\n' ' ')"; else fail "the face did not lean as the sensors moved (level at ${level:-nothing}; $(tr '\n' ' ' < "$out/sensors.txt" | cut -c1-200))"; fi
+shot 25-companion-leaning
+# Held still, it settles, and a steady hand draws nothing.
+sleep 12
+n=$(frames)
+sleep 4
+drew=$(( $(frames) - n ))
+if [ "$drew" -le 1 ]; then pass "held still, the face draws nothing: $drew frames in four seconds"; else fail "held still, the face still drew $drew frames in four seconds"; fi
+adb emu sensor set acceleration 0:9.81:0 > /dev/null 2>&1
+nt=$(count NeueTilt)
+press c:words 'reading [0-9]+ words' "its words"
+cexpect "$nt" NeueTilt 'the sensors let go of' 10 "the sensors let go of under its words"
+sleep 1
+shot 26-companion-words
+back_says 'closed the card shown alone' "Back closes the card"
+back_says 'back to the match' "Back goes to the match"
+
+# 17. Standby: the totals alone, dark and still. The clock runs on underneath, and nothing is drawn for ten seconds.
+ns=$(count NeueScreen)
+press c:standby 'companion standby ' "Standby"
+sleep 2
+shot 27-companion-standby
+n=$(frames)
+sleep 10
+drew=$(( $(frames) - n ))
+if [ "$drew" -eq 0 ]; then pass "Standby drew nothing for ten seconds"; else fail "Standby drew $drew frames in ten seconds"; fi
+if lines | grep -E '^[A-Z]/NeueScreen *: ' | grep -q 'the screen stays on'; then fail "the companion kept the screen on"; else pass "the screen is left to sleep by itself"; fi
+cexpect "$ns" NeueScreen "the bars' ink is light" 5 "the bars' ink light over the dark"
+press c:wake 'companion match ' "a tap brings the board back"
+
+# 18. The shortcut asked of the launcher, whose own dialog asks the person. A launcher that pins none is not offered it.
+press c:more 'dialog More' "the companion's More"
+shot 28-companion-more
+if [ -n "$(centre c:pin)" ]; then
+  n=$(count NeueAsk)
+  tap_name c:pin
+  cexpect "$n" NeueAsk 'shortcut: the launcher was asked' 15 "the launcher asked to pin the shortcut"
+  if wait_top 'AddItemActivity|[Ll]auncher' 15; then pass "the launcher's own dialog is on top: $(top | cut -c1-160)"; else fail "no launcher's dialog on top: $(top | cut -c1-160)"; fi
+  sleep 1
+  shot 29-companion-pin
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+  wait_top 'NeueActivity' 10 || fail "the launcher's dialog did not give the companion back: $(top | cut -c1-160)"
+else
+  note "- not checked: this emulator's launcher pins no shortcut, and the companion does not offer it"
+fi
+back_says "closed the companion's dialog" "Back closes the dialog"
+back_says 'closed the companion' "Back closes the companion"
+
+# 19. The screen turned and turned back. A phone stands upright until More's Rotate says otherwise: Landscape lays it down
+# by itself, Auto follows the system, Portrait stands it up. A tablet lies down whichever way it is held.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
+wait_form() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(form_now)" = "$1" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+rotate() {
+  local n
+  n=$(count NeueScreen)
+  tap_name action:more && sleep 2 && tap_name menu:more:rotate
+  cexpect "$n" NeueScreen "asked for: $1 " 10 "More's Rotate asks for $1"
+}
+turned() { if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi; }
+deck_now=$(total)
+if [ "$form" = tablet ]; then
+  cexpect 0 NeueScreen 'the screen may turn: landscape' 5 "a tablet lies down by itself"
+  adb shell settings put system user_rotation 1
+  sleep 4
+  note "- held upright, the tablet's page is: $(layout | sed -n 's/.* ends: \(form .*\); addable.*/\1/p')"
+  shot 30-turned
+  adb shell settings put system user_rotation 0
+  turned tablet "the tablet turned back"
+else
+  cexpect 0 NeueScreen 'the screen may turn: portrait' 5 "a phone stands upright by itself"
+  adb shell settings put system user_rotation 1
+  sleep 4
+  turned "phone upright" "turned by the system, a phone kept upright stays so"
+  adb shell settings put system user_rotation 0
+  rotate landscape
+  turned "phone lying down" "Landscape lays it down"
+  sleep 2
+  shot 30-turned
+  rotate auto
+  turned "phone upright" "Auto follows the system back upright"
+  adb shell settings put system user_rotation 1
+  turned "phone lying down" "Auto follows the system over"
+  adb shell settings put system user_rotation 0
+  turned "phone upright" "and back"
+  rotate portrait
+fi
+sleep 2
+shot 31-turned-back
+if [ "$(total)" = "$deck_now" ]; then pass "the deck kept through the turns: $deck_now cards"; else fail "the deck changed through the turns: $deck_now, now $(total)"; fi
+
+# 20. A deck file opened from another app with Android's own ACTION_VIEW: into the running app, then from nothing, and not
+# a second time when Android makes the activity again. The file is the app's own provider's, so no app has to lend it; one
+# lent by the shell from the system's own storage comes after, where the shell may lend it.
+view() {
+  adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.DEFAULT -t text/plain -p "$pkg" \
+    -d "content://$pkg.fileprovider/shared/$1" > "$out/view.txt" 2>&1
+}
+printf '#main\n900000001\n900000001\n900000002\n900000003\n#extra\n!side\n' > "$out/walk-view.ydk"
+adb push "$out/walk-view.ydk" /data/local/tmp/walk-view.ydk > /dev/null 2>&1
+adb shell "run-as $pkg mkdir -p cache/shared; run-as $pkg cp /data/local/tmp/walk-view.ydk cache/shared/walk-view.ydk"
+n=$(count NeueAsk)
+view walk-view.ydk
+cexpect "$n" NeueAsk 'handed over: walk-view.ydk read, .*Imported 4 cards.* main 4 extra 0 side 0' 20 "a deck file opened with this app while it runs"
+sleep 2
+shot 32-handed-over
+adb shell am force-stop "$pkg"
+sleep 1
+fresh before-view
+view walk-view.ydk
+cexpect 0 NeueAsk 'handed over: walk-view.ydk read, .*Imported 4 cards.* main 4 extra 0 side 0' 30 "a deck file opens this app from nothing"
+sleep 2
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+adb shell am kill "$pkg"
+sleep 2
+if alive; then
+  fail "the process outlived am kill in the background, so its activity cannot be made again"
+else
+  fresh before-made-again
+  adb shell am start -W -n "$activity" > /dev/null 2>&1
+  cexpect 0 NeueFrame 'frame 1 drawn: ' 30 "Android made the activity again in a new process"
+  sleep 5
+  if cafter 0 NeueAsk | grep -q 'handed over'; then fail "the file was opened a second time: $(cafter 0 NeueAsk | grep 'handed over' | head -1 | cut -c1-200)"; else pass "the file was not opened a second time"; fi
+fi
+adb push "$out/walk-view.ydk" /sdcard/Download/walk-lent.ydk > /dev/null 2>&1
+n=$(count NeueAsk)
+adb shell am start -W -a android.intent.action.VIEW -t application/octet-stream --grant-read-uri-permission -p "$pkg" \
+  -d "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fwalk-lent.ydk" > "$out/lent.txt" 2>&1
+if grep -q -E 'SecurityException|Error' "$out/lent.txt"; then
+  note "- not checked: this Android lets no shell lend a document ($(grep -E 'SecurityException|Error' "$out/lent.txt" | head -1 | cut -c1-160))"
+else
+  cexpect "$n" NeueAsk 'handed over: walk-lent.ydk read, .*Imported 4 cards' 20 "a file lent by another app read through the front door"
+fi
+sleep 2
+
 # The end: still running, no panic, nothing in the crash buffer, nothing written outside the app's own files.
 if alive; then pass "still running"; else fail "the app is gone"; fi
 lines > "$out/neue.txt"
@@ -484,9 +743,10 @@ else
   fail "the preview's folder is not as written (files.txt)"
 fi
 
-# 15. Crashes, each kept and shown on the next launch by the theme-free screen: Share reaches the share sheet, Continue
+# 21. Crashes, each kept and shown on the next launch by the theme-free screen: Share reaches the share sheet, Continue
 # clears it and opens the builder, and the crash journal holds it. A Rust panic first; then a Java exception, which ends
-# the process; then a native crash (abort), which Android reports on the next launch (ApplicationExitInfo, API 30 and up).
+# the process; then a native crash (abort), which Android reports on the next launch (ApplicationExitInfo, API 30 and up),
+# with its own trace (API 31 and up). A panic's frames and a native crash's are named, and each fingerprint is made of them.
 crashed() {
   local how=$1 shows=$2 kept=$3
   fresh "crash-$how-before"
@@ -504,7 +764,8 @@ crashed() {
   fi
   adb shell am start -W -n "$activity" > /dev/null 2>&1
   cexpect 0 NeueCrash "the crash screen shows: .*$shows" 20 "the next launch shows the $how crash, theme-free"
-  shot "18-crash-$how"
+  shot "41-crash-$how"
+  adb shell run-as "$pkg" cat files/neue-rs-preview/last-crash.txt > "$out/crash-$how.txt" 2>/dev/null
   local places share keep sx sy cx cy
   cwait 0 NeueCrash "the crash screen's places" 10
   places=$(cafter 0 NeueCrash | grep "the crash screen's places" | tail -1)
@@ -523,11 +784,18 @@ crashed() {
   cexpect 0 NeueFrame 'frame 1 drawn: .*paper read back right' 30 "the builder drew again after the crash screen"
   cexpect 0 NeueCrash "the journal: [0-9]+ entries; the newest $4" 30 "the crash journal holds it"
   sleep 2
-  shot "19-after-$how"
+  shot "42-after-$how"
 }
-crashed rust 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell\(shell\.rs\)'
+crashed rust 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell\(shell\.rs\) > com\.kaiharimoto\.rs\.neue_android\.shell\.'
 crashed java 'java.lang.IllegalStateException: A made-up exception the walk asked for' 'a Java exception kept in the journal' 'caught [0-9a-f]+ \(java\.lang\.IllegalStateException'
-crashed native 'The app ended in native code' 'the walk provoked Abort' 'native [0-9a-f]+ \(native crash @'
+crashed native 'The app ended in native code' 'the walk provoked Abort' 'native [0-9a-f]+ \(native SIGABRT @ com\.kaiharimoto\.rs\.neue_android\.shell\.'
+# The frames named on the device: a function of the preview's in the panic's report, and in Android's trace of the abort.
+if grep -q 'at com\.kaiharimoto\.rs\.neue_android\.shell\.run' "$out/crash-rust.txt"; then pass "the panic's frames are named, down to the app's own loop: $(grep -c 'at com.kaiharimoto' "$out/crash-rust.txt") of the preview's own"; else fail "the panic's frames are not named (crash-rust.txt)"; fi
+if grep -q '^signal: SIGABRT' "$out/crash-native.txt" && grep -E -q '^ +#[0-9]+ pc .*neue_android' "$out/crash-native.txt" && grep -q 'BuildId: ' "$out/crash-native.txt"; then
+  pass "the native crash's report holds its signal and its frames: $(grep -E '^ +#[0-9]+ pc .*neue_android::' "$out/crash-native.txt" | head -1 | sed 's/.* (\(.*\)) (BuildId.*/\1/')"
+else
+  fail "the native crash's report holds no signal or no frames (crash-native.txt)"
+fi
 # Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder.
 if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
 if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
