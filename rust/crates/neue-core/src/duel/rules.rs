@@ -935,7 +935,7 @@ fn map_minus_all<V: Clone>(map: &mut Rc<Map<i32, V>>, keys: &[i32]) {
 }
 
 /// `Map.with(uid, seats)`: the seats that know `uid`, these added; none left takes the entry out.
-fn seen_with(map: &mut Rc<Map<i32, Set<i32>>>, uid: i32, seats: &[i32]) {
+fn seen_with(map: &mut Rc<Map<i32, Rc<Set<i32>>>>, uid: i32, seats: &[i32]) {
     let known = map.0.iter().find(|(k, _)| *k == uid).map(|(_, v)| v.0.as_slice());
     if known.is_some_and(|v| !v.is_empty() && seats.iter().all(|s| v.contains(s))) {
         return;
@@ -952,8 +952,8 @@ fn seen_with(map: &mut Rc<Map<i32, Set<i32>>>, uid: i32, seats: &[i32]) {
     }
     let out = &mut Rc::make_mut(map).0;
     match out.iter_mut().find(|(k, _)| *k == uid) {
-        Some(entry) => entry.1 = Set(all),
-        None => out.push((uid, Set(all))),
+        Some(entry) => entry.1 = Rc::new(Set(all)),
+        None => out.push((uid, Rc::new(Set(all)))),
     }
 }
 

@@ -211,7 +211,7 @@ fn canon(s: &DuelState) -> String {
         list(&mut b, &mut l.targets.iter().map(|u| Some(*u)));
     }
     b.push('|');
-    let mut seen: Vec<&(i32, neue_core::kotlinx::Set<i32>)> = s.seen.0.iter().collect();
+    let mut seen: Vec<&(i32, Rc<neue_core::kotlinx::Set<i32>>)> = s.seen.0.iter().collect();
     seen.sort_by_key(|(u, _)| *u);
     for (u, seats) in seen {
         let _ = write!(b, "{u}:");
@@ -282,7 +282,7 @@ fn structural(s: &DuelState) -> u64 {
         mix(i32::from(l.negated));
         list(&mut mix, &some(&l.targets));
     }
-    let mut seen: Vec<&(i32, neue_core::kotlinx::Set<i32>)> = s.seen.0.iter().collect();
+    let mut seen: Vec<&(i32, Rc<neue_core::kotlinx::Set<i32>>)> = s.seen.0.iter().collect();
     seen.sort_by_key(|(u, _)| *u);
     mix(count(seen.len()));
     for (u, seats) in seen {

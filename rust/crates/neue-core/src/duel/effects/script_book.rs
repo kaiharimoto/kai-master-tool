@@ -34,6 +34,7 @@ pub struct ScriptBook {
     unread_effects: QuickMap<i32, Vec<Word>>,
     unread_procs: QuickMap<i32, Vec<usize>>,
     triggers: Vec<i32>,
+    watching: RefCell<QuickMap<i32, bool>>,
     awaited: Vec<Event>,
 }
 
@@ -87,6 +88,7 @@ impl ScriptBook {
             unread_effects,
             unread_procs,
             triggers,
+            watching: RefCell::new(QuickMap::default()),
             awaited,
         }
     }
@@ -212,10 +214,15 @@ impl ScriptBook {
         &self.triggers
     }
 
-    /// `watches(code)`: whether a card printed `code` holds a trigger effect.
+    /// `watches(code)`: whether a card printed `code` holds a trigger effect, remembered.
     #[must_use]
     pub fn watches(&self, code: i32) -> bool {
-        self.triggers.contains(&self.canonical(code))
+        if let Some(w) = self.watching.borrow().get(&code) {
+            return *w;
+        }
+        let w = self.triggers.contains(&self.canonical(code));
+        self.watching.borrow_mut().insert(code, w);
+        w
     }
 
     /// `awaited`: the events any trigger effect waits for.

@@ -327,7 +327,7 @@ kotlinx_class! {
         "phase" => phase: DuelPhase = DuelPhase::Draw,
         "chain" => chain: Rc<Vec<ChainLink>> = Rc::default(),
         "arrows" => arrows: Rc<Vec<Arrow>> = Rc::default(),
-        "seen" => seen: Rc<Map<i32, Set<i32>>> = Rc::default(),
+        "seen" => seen: Rc<Map<i32, Rc<Set<i32>>>> = Rc::default(),
         "epoch" => epoch: Rc<Map<i32, i32>> = Rc::default(),
         "window" => window: Option<ResponseWindow> = None,
         "thinking" => thinking: Rc<Set<i32>> = Rc::default(),
@@ -434,7 +434,7 @@ pub struct DuelState {
     pub chain: Rc<Vec<ChainLink>>,
     pub arrows: Rc<Vec<Arrow>>,
     /// uid -> the seats that know its face although it is hidden from them now.
-    pub seen: Rc<Map<i32, Set<i32>>>,
+    pub seen: Rc<Map<i32, Rc<Set<i32>>>>,
     /// uid -> how many times it was shuffled out of sight: a hidden card's veil changes with it.
     pub epoch: Rc<Map<i32, i32>>,
     pub window: Option<ResponseWindow>,
