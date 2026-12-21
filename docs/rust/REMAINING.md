@@ -1,0 +1,74 @@
+# Rust rewrite: what is left, slice by slice
+
+Written 2026-12-21, on `58032563`. [The staged plan](../perf/RUST-PLAN.md) has the stages and their proofs. This page
+cuts what is left of R5, R6 and R7 into slices a single worker can finish, in the order they depend on each other. Each
+slice is reviewed, checked against Kotlin and merged on its own ([R0](R0.md), "How a piece of Kotlin is ported"). A
+slice's record goes in its stage's page, and its row here is ticked.
+
+## How much
+
+Counted in lines of Kotlin, tests left out, by matching file names between the two trees. The match is rough: some Rust
+files hold several Kotlin ones, so `:core`'s share left is an over-estimate.
+
+| Module | Lines | Ported so far |
+| --- | ---: | --- |
+| `:core` | 168,700 | At least 34,300: the model and formats, storage, the builder's logic, the engine, the search, the Mapper, Ai's harness core |
+| `:neue` | 125,400 | The builder page, its keys, mouse and touch, and the preview's own store and network |
+| `:table` | 18,100 | The kit and the fonts |
+| `:builder` | 2,800 | The builder's state |
+| `:androidApp` | 1,600 | The crash screen, scanning, documents and sharing |
+| `:guest` | 800 | Nothing yet |
+
+**Not ported:** `core/render`, `core/scene`, `core/mat`, `core/tune` and `core/egg`, about 8,000 lines. They are the
+classic play stage's. Nothing in the app imports them, and Duel was built without them. What the stored settings keep of
+them was ported in R2, so nothing kai saved is lost.
+
+## R5, Android
+
+| | Slice | Needs |
+| --- | --- | --- |
+| ☑ | R5.1 The builder on Android | |
+| ☐ | R5.2 The Java layer: crash reporter, scanning, documents and sharing, network | R5.1 |
+| ☐ | R5.3 The Duel Companion, the launcher shortcut, tilt, orientation and standby, a `.ydk` opened from another app; lanes for `neue_pages::phone` | R5.2 |
+
+## R6, Ai and the operator
+
+| | Slice | Kotlin | Needs |
+| --- | --- | --- | --- |
+| ☑ | R6.1a The harness's core | `core/ai`: loop, wire, sessions, tiers, trace | |
+| ☐ | R6.1b The catalogue, prompt, memory, evidence, providers and text | `core/ai` | R6.1a |
+| ☐ | R6.2 The guide's book: its model, writer, references, notes, suggestions and reviews | `core/ai/report` | R6.1b |
+| ☐ | R6.3 The guide's layout and its painters: pages, scroll, PDF, SVG and HTML | `core/ai/report/book`, `core/pdf` | R6.2 |
+| ☐ | R6.4 What Ai learns: playbook, proposals, skills, rules, brain, code, courses, exams, seminars, lab, predictions | `core/ai` | R6.1b |
+| ☐ | R6.5 Crews, Heavy Swarm and the phone remote | `core/ai/crew`, `swarm`, `remote` | R6.4 |
+| ☐ | R6.6 Ai at the table: the duel's words, matches, the coach, the goldfish, effect checks, the playbook's move order | `core/duel/text`, `ai`, `match`, `coach`, `effects` | R6.4 |
+| ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4 |
+| ☐ | R6.8 The operator: its server, its reach, its records, unattended updates | `core/operator`, `neue/operator` | R6.7 |
+
+**R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8).
+
+## R7, the pages
+
+| | Slice | Kotlin | Needs |
+| --- | --- | --- | --- |
+| ☐ | R7.1 The shell every page stands in: the rail and bars, dialogs, menus, the palette, the three looks with High contrast, Settings, setup steps, backups, immersive mode | `neue/shell`, `pages`, `start`, `backup`, `core/look` | |
+| ☐ | R7.2 Decks, Siding and Format, with banlists, versions, own art, pictures and QR codes | `neue/pages`, `web`, `shot`, `art`, `qr` | R7.1 |
+| ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel`, `core/duel` | R7.1 |
+| ☐ | R7.4 Prep and Shootout | `neue/prep`, `shootout`, `core/prep`, `core/shootout` | R7.1 |
+| ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3 |
+| ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world`, `core/world` | R7.1 |
+| ☐ | R7.7 Present and recording | `neue/present`, `core/present` | R7.1 |
+| ☐ | R7.8 Ai's panel, Fine Tuning, courses, seminars and crews on screen, Ai's face and Chessy | `neue/ai`, `core/ai/avatar`, `chessy`, `core/audio` | R6.7, R7.1 |
+| ☐ | R7.9 The guide's reader, Review Center, exports and Your site | `neue/ai/reader`, `site` | R6.3, R7.1 |
+| ☐ | R7.10 Sync and the Lounge, with its guest page in the browser | `neue/sync`, `lounge`, `:guest` | R7.3 |
+| ☐ | R7.11 Zen, screen readers, and the builder's last pieces | `neue/zen`, `builder` | R7.1 |
+
+**R7's proof** is each page's tests and shots, as R3 proved the builder.
+
+## R8, the switch
+
+1. The speed pass on the engine and search ([R4](R4.md)), under way.
+2. Every item each stage's page leaves "for later", closed or decided.
+3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
+4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.
+5. kai's week with every page in use, and kai's devices for what an emulator cannot show ([R5](R5.md)).

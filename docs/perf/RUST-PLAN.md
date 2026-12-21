@@ -36,6 +36,8 @@ Keep the stages below as a proposal. The UI framework and schedule remain open.
 ## 2. The order
 
 Each stage ends with its tests green in CI on Windows, both Macs and Linux, plus Android from R5.
+[What is left](../rust/REMAINING.md)
+cuts the rest of R5, R6 and R7 into slices, with what each one needs first.
 
 | Stage | What | Proven by |
 |---|---|---|

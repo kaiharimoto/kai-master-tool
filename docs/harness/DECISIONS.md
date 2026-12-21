@@ -398,3 +398,7 @@ decisions are at the top of each section, each with its date (UTC).
   and `Evidence` at the time, was told to build on the merge, so the Rust catalogue and evidence lanes hold the new
   Kotlin; the guide's `report/` side is held when that slice is ported. No Kotlin release is made for it: like pull
   request 22 it reaches `main` once CI passes on the branch, and ships with the Kotlin app's next release.
+- **The classic play stage's packages are not ported to Rust** (R6, 2026-12-21). `core/render`, `core/scene`,
+  `core/mat`, `core/tune` and `core/egg` are about 8,000 lines that no module of the app imports: Duel was built
+  without them. Their stored settings were ported in R2, so an old settings row still reads whole. The Kotlin stays in
+  the tree with its tests until the switch, and in git after it. `docs/rust/REMAINING.md` lists what is left instead.
