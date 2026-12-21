@@ -4,3 +4,4 @@
 //! Parity lanes: `mapper-run`, `mapper-compare`.
 
 pub mod train_gate;
+pub mod trainer_link;

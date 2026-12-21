@@ -4,6 +4,7 @@ use super::Mutant;
 
 const CALC: &str = "crates/neue-core/src/ai/calc/calc.rs";
 const TIERS: &str = "crates/neue-core/src/ai/tool_tiers.rs";
+const CATALOGUE: &str = "crates/neue-core/src/ai/ai_tools.rs";
 const MODES: &str = "crates/neue-core/src/ai/ai_modes.rs";
 const SPEC: &str = "crates/neue-core/src/ai/tool_spec.rs";
 const CHAT: &str = "crates/neue-core/src/ai/chat.rs";
@@ -280,22 +281,22 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-tiers",
         file: TIERS,
-        from: "} else if READ_ONLY.contains(&name) || conversation().contains(&name) {",
-        to: "} else if READ_ONLY.contains(&name) {",
+        from: "} else if ai_tools::read_only().iter().any(|t| t == name) || conversation().iter().any(|t| t == name) {",
+        to: "} else if ai_tools::read_only().iter().any(|t| t == name) {",
         what: "the tools that only talk left out of reading",
     },
     Mutant {
         lane: "ai-tiers",
-        file: TIERS,
-        from: "    \"card_info\",\n",
-        to: "",
+        file: CATALOGUE,
+        from: "    \"search_cards\",\n    \"card_info\",\n    \"memory_read\",\n",
+        to: "    \"search_cards\",\n    \"memory_read\",\n",
         what: "a reading tool of the catalogue's left out of AiTools.readOnly",
     },
     Mutant {
         lane: "ai-tiers",
         file: TIERS,
-        from: "TALKING.iter().chain(CREW).chain(CLAUDE).copied().collect()",
-        to: "TALKING.iter().chain(CLAUDE).copied().collect()",
+        from: "    out.extend(crew_tools::names());\n    out.extend(claude_tools::names());",
+        to: "    out.extend(claude_tools::names());",
         what: "a crew's tools not counted among those that only talk",
     },
     Mutant {

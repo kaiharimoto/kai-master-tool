@@ -9,6 +9,9 @@ pub const OPPONENT: &str = "opponent";
 /// `AUTO`: its own, peeking when it asks.
 pub const AUTO: &str = "auto";
 
+/// `DuelBrief.PERSPECTIVES`: whose eyes a brief may take, which `duel_state`'s schema offers.
+pub(crate) const PERSPECTIVES: &[&str] = &[FULL, SELF, OPPONENT, AUTO];
+
 /// `viewer(perspective, seat)`: the seat a perspective reads through, for Ai acting as `seat`; none is everything.
 #[must_use]
 pub fn viewer(perspective: &str, seat: i32) -> Option<i32> {

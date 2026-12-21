@@ -4,3 +4,4 @@
 //! Parity lane: `mapper-library`.
 
 pub mod hand_math;
+pub mod instruments;

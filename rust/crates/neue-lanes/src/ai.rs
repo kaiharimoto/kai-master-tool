@@ -18,7 +18,7 @@ use neue_core::ai::tool_spec::{self, SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::ai::trace::run_trace::{self, Ending, RunTrace, RunTracer, Traced};
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream, ThinkSplitter};
 use neue_core::ai::wire::{anthropic_models, unreachable, wire_dialect};
-use neue_core::ai::{ai_modes, tool_tiers};
+use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers};
 use neue_core::ai::{compaction, context_windows, operator_words};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
@@ -116,6 +116,10 @@ fn strs(xs: &[&str]) -> Value {
     Value::Array(xs.iter().map(|x| json!(x)).collect())
 }
 
+fn owned_strs(xs: &[String]) -> Value {
+    Value::Array(xs.iter().map(|x| json!(x)).collect())
+}
+
 fn opt_str<T: AsRef<str>>(x: Option<T>) -> Value {
     x.map_or(Value::Null, |s| json!(s.as_ref()))
 }
@@ -166,11 +170,11 @@ fn object_text(o: &Object) -> String {
 pub fn ai_tiers(input: &Value) -> Value {
     match text(input, "op") {
         "lists" => json!({
-            "readOnly": strs(tool_tiers::READ_ONLY),
-            "crew": strs(tool_tiers::CREW),
-            "claude": strs(tool_tiers::CLAUDE),
+            "readOnly": owned_strs(ai_tools::read_only()),
+            "crew": owned_strs(&crew_tools::names()),
+            "claude": owned_strs(&claude_tools::names()),
             "outward": strs(tool_tiers::OUTWARD),
-            "conversation": strs(&tool_tiers::conversation()),
+            "conversation": owned_strs(&tool_tiers::conversation()),
             "outwardChanges": strs(tool_tiers::OUTWARD_CHANGES),
             "runsPython": strs(tool_tiers::RUNS_PYTHON),
             "readingActions": tool_tiers::READING_ACTIONS.iter().map(|(k, v)| ((*k).to_string(), strs(v))).collect::<Map<_, _>>(),

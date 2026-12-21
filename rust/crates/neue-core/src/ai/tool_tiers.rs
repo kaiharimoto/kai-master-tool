@@ -1,9 +1,9 @@
 //! `core/ai/ToolTiers.kt`: what a tool does, by tier. The person chooses what Ai may do by tier, never tool by tool,
 //! and every tool is in exactly one; a call may be judged by more ([`tiers_of`]), the strictest winning.
 //!
-//! The catalogue is R6.1b's. What [`of`] reads from it is held here as data, in Kotlin's order: `AiTools.readOnly`
-//! ([`READ_ONLY`]), `CrewTools.names` ([`CREW`]) and `ClaudeTools.names` ([`CLAUDE`]). The `ai-tiers` lane asks
-//! every tool the catalogue offers and the lists themselves, so a catalogue change moves its fixture.
+//! What [`of`] reads of the catalogue (`AiTools.readOnly`, `CrewTools.names`, `ClaudeTools.names`) is read from the
+//! port's catalogue ([`ai_tools`]). The `ai-tiers` lane asks every tool the catalogue offers and the lists themselves,
+//! so a catalogue change moves its fixture.
 //!
 //! Borrowed from `core/prefs/NeuePreferences.kt`, which the tiers read: a policy's strictness and the stricter of two
 //! (`TierCeiling.strict`, `stricter`), whether a ceiling gives nothing ([`TierCeiling::within`]), and the connection a
@@ -17,6 +17,7 @@ use crate::kotlin;
 use crate::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 
 use super::tool_spec::{self, ToolSpec};
+use super::{ai_tools, claude_tools, crew_tools};
 
 /// `ToolTier`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,110 +84,19 @@ pub const OUTWARD: &[&str] = &[
     "watch_video",
 ];
 
-/// `CrewTools.names`: a crew's tools, which only talk.
-pub const CREW: &[&str] = &[
-    "agent_roles",
-    "agent_spawn",
-    "agent_wait",
-    "agent_send",
-    "agent_inbox",
-    "agent_status",
-    "agent_cancel",
-    "profile_propose",
-];
-
-/// `ClaudeTools.names`: a word to Claude at the desk.
-pub const CLAUDE: &[&str] = &["tell_claude"];
-
 /// The tools that only talk with the person or think aloud, before the crew's and Claude's.
 const TALKING: &[&str] =
     &["ask_user", "express", "todo_write", "compact", "delegate", "consult", "navigate", "show_in_pool", "predict"];
 
-/// `ToolTiers.CONVERSATION`: tools that only talk with the person or think aloud, the crew's and Claude's included.
+/// `ToolTiers.CONVERSATION`: tools that only talk with the person or think aloud, the crew's (`CrewTools.names`) and
+/// Claude's (`ClaudeTools.names`) included.
 #[must_use]
-pub fn conversation() -> Vec<&'static str> {
-    TALKING.iter().chain(CREW).chain(CLAUDE).copied().collect()
+pub fn conversation() -> Vec<String> {
+    let mut out: Vec<String> = TALKING.iter().map(ToString::to_string).collect();
+    out.extend(crew_tools::names());
+    out.extend(claude_tools::names());
+    out
 }
-
-/// `AiTools.readOnly`, every list it joins included.
-pub const READ_ONLY: &[&str] = &[
-    "app_state",
-    "list_decks",
-    "get_deck",
-    "validate_deck",
-    "analyze_deck",
-    "get_settings",
-    "list_webs",
-    "get_web",
-    "get_siding",
-    "side_coverage",
-    "side_choose",
-    "proposals_scored",
-    "past_format",
-    "similar_cards",
-    "compare_versions",
-    "run_instrument",
-    "search_cards",
-    "card_info",
-    "memory_read",
-    "skill_view",
-    "session_search",
-    "ygopro_tournament_decks",
-    "ygopro_deck",
-    "ygopro_field_snapshot",
-    "ygopro_player",
-    "field_profile",
-    "field_compare",
-    "calculate",
-    "hand_odds",
-    "web_search",
-    "web_fetch",
-    "rulings",
-    "archetype_guide",
-    "banlist",
-    "prep_state",
-    "matchup_matrix",
-    "expected_winrate",
-    "resolve_cards",
-    "context_status",
-    "recall",
-    "watch_video",
-    "present_state",
-    "present_view",
-    "duel_state",
-    "duel_moves",
-    "duel_solve",
-    "duel_search",
-    "duel_log",
-    "duel_records",
-    "duel_ladder",
-    "duel_review",
-    "match_results",
-    "world_state",
-    "world_read",
-    "shootout_state",
-    "shootout_results",
-    "shootout_whatif",
-    "fx_state",
-    "mapper_library",
-    "train_status",
-    "eval_heldout",
-    "playbook_search",
-    "playbook_read",
-    "playbook_gaps",
-    "course_search",
-    "course_open",
-    "brain_state",
-    "brain_search",
-    "brain_read",
-    "brain_candidates",
-    "brain_measure",
-    "usage_status",
-    "code_run",
-    "code_list",
-    "seminar_search",
-    "seminar_read",
-];
 
 /// `ToolTiers.OUTWARD_CHANGES`: outward tools that keep what they bring in.
 pub const OUTWARD_CHANGES: &[&str] = &["import_ygopro_deck"];
@@ -289,7 +199,7 @@ pub fn of(spec: &ToolSpec) -> ToolTier {
         ToolTier::Destructive
     } else if OUTWARD.contains(&name) {
         ToolTier::Outward
-    } else if READ_ONLY.contains(&name) || conversation().contains(&name) {
+    } else if ai_tools::read_only().iter().any(|t| t == name) || conversation().iter().any(|t| t == name) {
         ToolTier::Read
     } else {
         ToolTier::Write

@@ -345,6 +345,20 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/wire/open_ai_chat.rs", "OpenAiStream"),
     ("ai/wire/unreachable.rs", "unreachable"),
     ("ai/wire/wire_dialect.rs", "wire_dialect"),
+    ("ai/ai_tools.rs", "ai_tools"),
+    ("ai/brain_tools.rs", "brain_tools"),
+    ("ai/claude_tools.rs", "claude_tools"),
+    ("ai/code/code_tools.rs", "code_tools"),
+    ("ai/course_tools.rs", "course_tools"),
+    ("ai/crew_tools.rs", "crew_tools"),
+    ("ai/fx_tools.rs", "fx_tools"),
+    ("ai/learn_tools.rs", "learn_tools"),
+    ("ai/mapper_tools.rs", "mapper_tools"),
+    ("ai/schedule_tools.rs", "schedule_tools"),
+    ("ai/seminar_tools.rs", "seminar_tools"),
+    ("ai/shootout_tools.rs", "shootout_tools"),
+    ("ai/train_tools.rs", "train_tools"),
+    ("ai/usage_tools.rs", "usage_tools"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -1012,6 +1026,14 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/trace/run_trace.rs", "done", "feed takes the loop's own total through it"),
     ("ai/trace/run_trace.rs", "failed", "feed, Traced::turn_event and Traced::complete keep a failure through it"),
     ("ai/wire/open_ai_chat.rs", "messages", "body writes the conversation through it, which ai-wire's bodies ask"),
+    ("ai/brain_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/claude_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/course_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/crew_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/learn_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/schedule_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/seminar_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("ai/usage_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character

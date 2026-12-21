@@ -20,6 +20,7 @@ use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane,
 use serde_json::Value;
 
 mod ai;
+mod ai_tools;
 mod crash;
 mod cursor;
 mod deck;
@@ -56,6 +57,7 @@ pub struct LaneRunner {
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-calc", at_least: 219, answer: ai::ai_calc },
+    LaneRunner { name: "ai-catalogue", at_least: 316, answer: ai_tools::ai_catalogue },
     LaneRunner { name: "ai-compaction", at_least: 129, answer: ai::ai_compaction },
     LaneRunner { name: "ai-loop", at_least: 72, answer: ai::ai_loop },
     LaneRunner { name: "ai-session", at_least: 555, answer: ai::ai_session },
