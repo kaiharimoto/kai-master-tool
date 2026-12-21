@@ -369,7 +369,8 @@ impl Companion {
 
     /// The card on show whose picture failed: its words instead, until Retry.
     pub fn picture_failed(&mut self, faces: &Faces) -> bool {
-        let failed = !self.words && self.page == Page::Cards && self.reading.is_some_and(|id| faces.failed(id.0));
+        let gone = |id: CardId| faces.failed(id.0) && !faces.has_whole(id.0);
+        let failed = !self.words && self.page == Page::Cards && self.reading.is_some_and(gone);
         if failed {
             self.unavailable = true;
             self.words = true;

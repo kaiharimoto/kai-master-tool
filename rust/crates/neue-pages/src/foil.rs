@@ -124,7 +124,7 @@ pub fn lean(pose: &LeanPose, (w, h): (f32, f32)) -> M44 {
 /// leaning.
 pub fn face(kit: &Kit, faces: &Faces, card: &Card, (width, height): (i32, i32), pose: Option<LeanPose>) -> Node {
     let plain = faces::picture(kit, faces, Slot::Reader, card, width);
-    let ready = faces.has(card.id.0);
+    let ready = faces.has(card.id.0) || faces.has_whole(card.id.0);
     let frame = ArtFrame::of(&card.frame_type);
     let draw = Painter(Rc::new(move |canvas: &Canvas, bounds: Rect| {
         let size = (bounds.width as f32, bounds.height as f32);

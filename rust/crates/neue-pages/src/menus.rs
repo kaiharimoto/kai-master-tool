@@ -4,8 +4,10 @@
 //! Import (`NeuePalette`'s `fileEntries`, "File, QR code"), opening the Import menu where More opened.
 //!
 //! What a finger chose is [`Ask`], left on the state for the window, which alone can reach the platform's pickers and
-//! the camera. The rest of a phone's overflow, and Export, are R7's.
+//! the camera. A phone's More also holds the Duel Companion and the
+//! screen's way (R5.3), which the host does itself. The rest of a phone's overflow, and Export, are R7's.
 
+use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_kit::kit::{Kit, MENU_MIN, MenuEntry, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 
@@ -60,16 +62,31 @@ pub enum Ask {
     ScanCamera,
     /// A picture of a deck's QR code, from the system's picker (`scan(QrSource.PICTURE)`).
     ScanPicture,
+    /// The Duel Companion opened over the builder (`openCompanion`): the host's to do.
+    Companion,
+    /// The next of the three ways the screen may turn (`rotate`): the host's to do.
+    Rotate,
 }
 
-/// A menu's rows: each its name on the page and its entry.
-pub fn entries(kind: MenuKind) -> Vec<(&'static str, MenuEntry)> {
+/// A menu's rows for the builder as it stands: each its name on the page and its entry, in Kotlin's order.
+pub fn entries(kind: MenuKind, state: &BuilderState) -> Vec<(&'static str, MenuEntry)> {
     let entry = |label: &str, hint: Option<&str>| MenuEntry {
         label: label.to_string(),
         hint: hint.map(str::to_string),
         ..MenuEntry::default()
     };
     match kind {
+        // A phone's (`phoneMenu`): the companion, the file entries and the screen's way. A tablet's bar's holds its file
+        // entries alone.
+        MenuKind::More if state.form.phone() => {
+            let now = ScreenOrientation::resolve(state.prefs.orientation.as_deref(), FormFactor::Phone, false);
+            let rotate = entry(&format!("Rotate: {}", now.next().label()), Some(&format!("Now {}", now.label())));
+            vec![
+                ("companion", entry("Duel Companion", Some("Life points, timer and cards"))),
+                ("import", entry("Import", Some("File, QR code"))),
+                ("rotate", MenuEntry { separator_before: true, ..rotate }),
+            ]
+        }
         MenuKind::More => vec![("import", entry("Import", Some("File, QR code")))],
         MenuKind::Import => vec![
             ("file", entry("A .ydk or .ydkx file", None)),
@@ -83,7 +100,7 @@ pub fn entries(kind: MenuKind) -> Vec<(&'static str, MenuEntry)> {
 /// corner where it opened, kept on the page.
 pub fn overlay(kit: &Kit, state: &BuilderState, width: i32, height: i32) -> Option<Node> {
     let open = state.menu?;
-    let rows = entries(open.kind);
+    let rows = entries(open.kind, state);
     // As wide as its widest row asks, and no narrower than a menu is: where the page keeps it whole.
     let widest = rows
         .iter()
@@ -131,6 +148,8 @@ pub fn tap(state: &mut BuilderState, name: &str, rect: [f32; 4], density: f32) -
             match row {
                 // A second menu opens where the first did.
                 "more:import" => state.menu = Some(OpenMenu { kind: MenuKind::Import, at }),
+                "more:companion" => state.asked = Some(Ask::Companion),
+                "more:rotate" => state.asked = Some(Ask::Rotate),
                 "import:file" => state.asked = Some(Ask::ImportFile),
                 "import:camera" => state.asked = Some(Ask::ScanCamera),
                 "import:picture" => state.asked = Some(Ask::ScanPicture),
@@ -158,7 +177,7 @@ mod tests {
         assert_eq!(s.menu, Some(OpenMenu { kind: MenuKind::Import, at: (100.0, 66.0) }));
         assert!(tap(&mut s, "menu:import:picture", [0.0; 4], 2.0));
         assert_eq!((s.menu, s.asked), (None, Some(Ask::ScanPicture)));
-        let rows = entries(MenuKind::Import);
+        let rows = entries(MenuKind::Import, &s);
         let names: Vec<&str> = rows.iter().map(|(_, e)| e.label.as_str()).collect();
         assert_eq!(names, ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
     }
@@ -172,5 +191,26 @@ mod tests {
         assert!(tap(&mut s, "menu:import:camera", [0.0; 4], 1.0));
         assert_eq!(s.asked, Some(Ask::ScanCamera));
         assert!(!tap(&mut s, "field:search", [0.0; 4], 1.0), "not a menu's");
+    }
+
+    #[test]
+    fn a_phones_more_holds_the_companion_and_the_screens_way_and_a_tablets_only_its_files() {
+        let mut s = state();
+        let words = |s: &BuilderState| -> Vec<(String, String)> {
+            let rows = entries(MenuKind::More, s);
+            rows.into_iter().map(|(_, e)| (e.label, e.hint.unwrap_or_default())).collect()
+        };
+        s.form = crate::builder::Form::Tablet;
+        assert_eq!(words(&s), [("Import".into(), "File, QR code".into())]);
+        s.form = crate::builder::Form::Phone { tall: true };
+        let companion = ("Duel Companion".to_string(), "Life points, timer and cards".to_string());
+        assert_eq!(words(&s)[0], companion);
+        assert_eq!(words(&s)[2], ("Rotate: Landscape".into(), "Now Portrait".into()));
+        s.prefs.orientation = Some("landscape".into());
+        assert_eq!(words(&s)[2], ("Rotate: Auto".into(), "Now Landscape".into()));
+        for (row, asked) in [("menu:more:companion", Ask::Companion), ("menu:more:rotate", Ask::Rotate)] {
+            assert!(tap(&mut s, MORE, [0.0; 4], 1.0) && tap(&mut s, row, [0.0; 4], 1.0));
+            assert_eq!((s.menu, s.asked.take()), (None, Some(asked)));
+        }
     }
 }

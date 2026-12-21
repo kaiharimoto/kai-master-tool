@@ -1,0 +1,200 @@
+//! The Duel Companion hosted as a window hosts it: opened from a phone's More and by a shortcut, worked by a finger, its
+//! match kept in the preview's folder and found again by another host, its clock's frames, its search, and Back.
+
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use neue_core::companion::session::RoundInstant;
+use neue_core::layout::form_factor::ScreenOrientation;
+use neue_host::companion::Matches;
+use neue_host::{Host, builder, seed};
+use neue_kit::fonts::Fonts;
+use neue_kit::tokens::{Look, tokens};
+use neue_pages::builder::Form;
+use neue_pages::companion::{Ask, Decks, Page};
+use neue_pages::desk::Input;
+use neue_pages::fingers::{Finger, FingerPhase};
+use neue_profile::DataRoot;
+
+/// A phone upright at 2 pixels a dp.
+const SIZE: (u32, u32) = (824, 1680);
+
+struct Window {
+    host: Host,
+    now: Rc<Cell<i64>>,
+    time: i64,
+}
+
+impl Window {
+    /// The preview as a phone opens it on `root`, `now` its clock.
+    fn open(root: &Arc<DataRoot>) -> Self {
+        let now = Rc::new(Cell::new(1_000));
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+        let clock = Rc::clone(&now);
+        host.keep_matches(
+            Matches::open(root, || {}),
+            Box::new(move || RoundInstant { elapsed: clock.get(), wall: clock.get() }),
+            true,
+            |_| 0,
+        );
+        host.state.form = Form::Phone { tall: true };
+        host.set_window(SIZE.0, SIZE.1, 2.0);
+        Window { host, now, time: 0 }
+    }
+
+    /// A finger's tap in the middle of the box named `name`.
+    fn tap(&mut self, name: &str) {
+        let laid = self.host.lay_out().expect("a page");
+        let targets = laid.placed.targets(name);
+        let (_, r) = targets.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no {name} on the page"));
+        let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+        self.time += 1_000;
+        for (phase, after) in [(FingerPhase::Down, 0), (FingerPhase::Up, 40)] {
+            self.host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time: self.time + after }));
+        }
+    }
+
+    fn page(&self) -> Option<Page> {
+        self.host.companion.as_ref().map(|c| c.page)
+    }
+
+    fn totals(&self) -> (i32, i32) {
+        let session = self.host.companion.as_ref().and_then(|c| c.session.as_ref()).expect("a match");
+        (session.totals().you, session.totals().opponent)
+    }
+}
+
+fn root() -> (tempfile::TempDir, Arc<DataRoot>) {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+    (dir, Arc::new(root))
+}
+
+#[test]
+fn it_opens_from_more_keeps_its_match_and_back_closes_one_thing_at_a_time() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    assert_eq!(w.host.companion_back(), None, "nothing of its own to close");
+    w.tap("action:more");
+    w.tap("menu:more:companion");
+    assert_eq!((w.page(), w.host.state.menu), (Some(Page::Match), None));
+    w.tap("c:me:-1000");
+    w.tap("c:other:half");
+    w.tap("c:undo");
+    assert_eq!(w.totals(), (7000, 8000));
+    w.tap("c:cards");
+    assert!(matches!(&w.host.companion.as_ref().expect("open").decks, Decks::Open(all) if all.len() == 1));
+    w.tap("c:card:900000002");
+    w.tap("c:words");
+    for closed in ["closed the card shown alone", "back to the match", "closed the companion"] {
+        assert_eq!(w.host.companion_back(), Some(closed));
+    }
+    assert_eq!(w.page(), None);
+    let deck = w.host.state.deck.total_cards();
+    drop(w);
+
+    // Another window, as after the process ended: the same match, opened by the shortcut this time.
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    assert_eq!((w.totals(), w.host.state.deck.total_cards()), ((7000, 8000), deck));
+    w.tap("c:more");
+    w.tap("c:pin");
+    assert_eq!(w.host.take_asked(), [Ask::Pin]);
+    w.host.pinned(true);
+    let said = |w: &mut Window, words: &str| {
+        w.host.lay_out().expect("a page").placed.readings().iter().any(|r| r.value == words)
+    };
+    assert!(said(&mut w, "Confirm the shortcut when your launcher asks."));
+    w.tap("c:look:dark");
+    let laid = w.host.lay_out().expect("a page");
+    assert_eq!(laid.kit.colors.paper, tokens().colors(Look::Dark, false).paper);
+    assert_eq!(w.host.companion_back(), Some("closed the companion's dialog"));
+}
+
+#[test]
+fn the_round_clock_asks_for_a_frame_a_second_and_nothing_else_does() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    w.host.lay_out();
+    assert!(w.host.take_redraw());
+    // Paused: nothing to wait for, whatever time passes.
+    w.now.set(90_000);
+    assert_eq!((w.host.tick(), w.host.take_redraw()), (None, false));
+    w.tap("c:start");
+    w.host.tick();
+    assert!(w.host.take_redraw());
+    let next = w.host.tick().expect("the next second").saturating_duration_since(Instant::now());
+    assert!(next <= Duration::from_secs(1) && !w.host.take_redraw(), "the same second is drawn once: {next:?}");
+    w.now.set(90_400);
+    let next = w.host.tick().expect("the rest of it").saturating_duration_since(Instant::now());
+    assert!(next <= Duration::from_millis(600) && !w.host.take_redraw());
+    w.now.set(91_000);
+    w.host.tick();
+    assert!(w.host.take_redraw(), "another second");
+    // Not looked at, it asks for nothing; looked at again, it shows the time that ran.
+    w.host.set_focused(false);
+    w.now.set(150_000);
+    assert_eq!((w.host.tick(), w.host.take_redraw()), (None, false));
+    w.host.set_focused(true);
+    w.host.tick();
+    assert!(w.host.take_redraw());
+    let shown = w.host.lay_out().expect("a page").placed.readings();
+    assert!(shown.iter().any(|r| r.value == "49:00"), "a minute of the fifty ran");
+    // Standby: the clock runs on, and nothing is drawn.
+    w.tap("c:standby");
+    w.host.lay_out();
+    w.host.take_redraw();
+    w.now.set(400_000);
+    assert_eq!((w.host.tick(), w.host.take_redraw()), (None, false));
+    w.tap("c:wake");
+    let shown = w.host.lay_out().expect("a page").placed.readings();
+    assert!(shown.iter().any(|r| r.value == "44:50"), "a tap works the time out again");
+}
+
+#[test]
+fn typing_finds_a_card_and_a_field_of_digits_keeps_what_it_held() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    w.tap("c:cards");
+    w.tap("c:field:search");
+    assert!(w.host.companion_typed("lantern", 7, Some((0, 7))));
+    let open = w.host.companion.as_ref().expect("open");
+    assert_eq!((open.caret, open.composing, open.found.is_none()), (7, Some((0, 7)), true));
+    let due = w.host.tick().expect("the search waits");
+    std::thread::sleep(due.saturating_duration_since(Instant::now()) + Duration::from_millis(5));
+    w.host.tick();
+    let found = w.host.companion.as_ref().and_then(|c| c.found.clone()).expect("found");
+    assert_eq!((found.0.as_str(), found.1.iter().map(|id| id.0).collect::<Vec<_>>()), ("lantern", vec![900_000_001]));
+    w.host.companion_back();
+    w.tap("c:life:other");
+    w.tap("c:field:amount");
+    assert!(w.host.companion_typed("25", 2, None));
+    assert!(!w.host.companion_typed("25x", 3, None), "refused, and the input method is told what it holds");
+    assert_eq!(w.host.companion.as_ref().expect("open").text(), "25");
+    w.tap("c:key:00");
+    w.tap("c:apply");
+    assert_eq!(w.totals(), (8000, 5500));
+}
+
+#[test]
+fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    assert_eq!(w.host.orientation(), ScreenOrientation::Portrait);
+    w.tap("action:more");
+    w.tap("menu:more:rotate");
+    assert_eq!((w.host.orientation(), w.host.state.menu), (ScreenOrientation::Landscape, None));
+    drop(w);
+    let mut w = Window::open(&root);
+    assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "kept in the settings");
+    w.host.state.prefs.orientation = None;
+    w.host.state.form = Form::Tablet;
+    assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "a tablet lies down");
+}

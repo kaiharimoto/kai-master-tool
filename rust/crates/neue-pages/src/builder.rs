@@ -84,6 +84,10 @@ pub struct Preferences {
     pub pool_to_side: bool,
     /// The foil on every face.
     pub foil: bool,
+    /// The foil's light follows the phone's tilt.
+    pub foil_tilt: bool,
+    /// How the screen may turn, by its stored word; none is the form's own way (`ScreenOrientation`).
+    pub orientation: Option<String>,
     /// The pool beside the deck.
     pub pool_visible: bool,
     /// The side column beside the deck.
@@ -113,6 +117,8 @@ impl Preferences {
             search_effects,
             pool_to_side: stored.pool_to_side,
             foil: stored.foil != "off",
+            foil_tilt: stored.foil_tilt,
+            orientation: stored.orientation.clone(),
             pool_visible: stored.pool_visible,
             inspector_visible: stored.inspector_visible,
             arrangement: match stored.group_arrangement.as_str() {

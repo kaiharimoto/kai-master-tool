@@ -36,6 +36,18 @@ pub struct Store {
 const UNTITLED: &str = "Untitled Deck";
 
 impl Store {
+    /// The library's own connection, for what reads it beside the builder.
+    pub(crate) fn connection(&self) -> &neue_store::Database {
+        &self.connection
+    }
+
+    /// How the screen may turn, put in the settings beside every other one, as they were stored.
+    pub fn save_orientation(&self, key: &str) -> Result<(), String> {
+        let mut stored = neue_store::prefs::neue_ui(&self.connection).map_err(|why| why.to_string())?.value;
+        stored.orientation = Some(key.to_string());
+        neue_store::prefs::save_neue_ui(&self.connection, &stored).map_err(|why| format!("{why:?}"))
+    }
+
     /// The deck saved whole (`DeckBuilderState.save`): under its id, or a new one on its first save, its name or
     /// Untitled Deck, its groups written into its payload beside every key the builder does not own, and its notes kept.
     pub fn save(&self, state: &mut BuilderState) -> Result<(), String> {

@@ -15,10 +15,14 @@ use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
-    AlphaType, ColorType, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle, SamplingOptions, surfaces,
+    AlphaType, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, PaintStyle,
+    SamplingOptions, surfaces,
 };
 
 use crate::decode;
+
+/// The width of the full-size original (`ORIGINAL_WIDTH`).
+const ORIGINAL_WIDTH: i32 = 813;
 
 /// How strong a face is drawn whose copies are all in the deck (`alpha(if (dimmed) 0.35f else 1f)`).
 pub const DIMMED: f32 = 0.35;
@@ -83,6 +87,8 @@ pub struct Faces {
     /// requests a composition starts at once do.
     frame: Cell<u64>,
     failed: HashSet<i32>,
+    /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
+    whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
     /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
     seen: HashMap<i32, u64>,
@@ -91,6 +97,12 @@ pub struct Faces {
 
 /// The decode a box shows: the passcode and the width it was asked for, and the bitmap.
 type Shows = (i32, i32, Image);
+
+/// The name a card's whole original is asked for, handed back and failed by, beside its small render's passcode: no passcode
+/// is below nothing. The name of a name is the passcode again.
+pub fn whole(passcode: i32) -> i32 {
+    -passcode - 1
+}
 
 /// A picture's file, PNG or JPEG, decoded to pixels: on any thread, so a window decodes off its own.
 pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
@@ -130,6 +142,26 @@ impl Faces {
         }
     }
 
+    /// The whole original for the card shown alone: only the last one asked for is held, a picture of over a megabyte.
+    pub fn put_whole(&mut self, passcode: i32, image: Image) {
+        self.whole = Some((passcode, image));
+    }
+
+    /// Whether the whole original for `passcode` is here.
+    pub fn has_whole(&self, passcode: i32) -> bool {
+        self.whole.as_ref().is_some_and(|(p, _)| *p == passcode)
+    }
+
+    /// The whole original for `passcode` decoded for a face `drawn` pixels wide (`hdDecode`): its own size, or scaled down
+    /// to the step the face has reached.
+    pub(crate) fn decoded_whole(&self, passcode: i32, drawn: i32) -> Option<Image> {
+        let (_, original) = self.whole.as_ref().filter(|(p, _)| *p == passcode)?;
+        let asked = decode::width(drawn, 0, ORIGINAL_WIDTH);
+        let source = (original.width(), original.height());
+        let (width, height) = decode::bitmap(source, (asked, decode::height(asked)));
+        if (width, height) == source { Some(original.clone()) } else { scaled(original, width, height) }
+    }
+
     /// Whether there is a picture for `passcode`.
     pub fn has(&self, passcode: i32) -> bool {
         self.originals.contains_key(&passcode)
@@ -165,7 +197,7 @@ impl Faces {
                 self.seen.insert(*passcode, self.settled);
             }
         }
-        self.failed.retain(|p| on_screen.contains(p));
+        self.failed.retain(|p| on_screen.contains(p) || (*p < 0 && on_screen.contains(&whole(*p))));
         if self.originals.len() > KEPT {
             let mut old: Vec<(u64, i32)> = self
                 .originals
@@ -276,7 +308,17 @@ pub struct Shown {
 /// `card`'s picture in `slot`, for a face `width` pixels wide: the faint ink behind it and the picture fitted over it, or
 /// the faint ink alone while there is none.
 pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Painter {
-    let picture = faces.decoded(slot, card.id.0, width);
+    let small = faces.decoded(slot, card.id.0, width);
+    // The card shown alone is drawn from its whole original once it is here, as smoothly as Compose draws it
+    // (`FilterQuality.High`); every other from its small render, at Compose's default, `FilterQuality.Low`: bilinear, no
+    // mipmaps.
+    let whole = if slot == Slot::Reader { faces.decoded_whole(card.id.0, width) } else { None };
+    let sampling = if whole.is_some() {
+        SamplingOptions::from(CubicResampler::mitchell())
+    } else {
+        SamplingOptions::new(FilterMode::Linear, MipmapMode::None)
+    };
+    let picture = whole.or(small);
     let ground = kit.colors.ink06;
     Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         // Compose's paint is anti-aliased: the same pixels on the grid, and soft edges where a raised card's layer
@@ -299,8 +341,7 @@ pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: 
                 picture,
                 Some((&src, SrcRectConstraint::Strict)),
                 dst,
-                // Compose's default, `FilterQuality.Low`: bilinear, no mipmaps.
-                SamplingOptions::new(FilterMode::Linear, MipmapMode::None),
+                sampling,
                 &drawn,
             );
             canvas.restore();
@@ -427,7 +468,7 @@ fn skia_rect(r: Rect) -> skia_safe::Rect {
 
 #[cfg(test)]
 mod tests {
-    use super::{Faces, KEPT, Slot};
+    use super::{Faces, KEPT, Slot, whole};
     use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
     fn picture() -> skia_safe::Image {
@@ -449,6 +490,24 @@ mod tests {
         assert!(!faces.failed(7) && faces.has(7));
         faces.fail(7);
         assert!(!faces.failed(7), "a card with a picture does not fail");
+    }
+
+    #[test]
+    fn a_whole_original_fails_and_is_forgotten_with_its_card() {
+        let mut faces = Faces::new();
+        assert_eq!(whole(whole(900_000_001)), 900_000_001);
+        faces.fail(whole(7));
+        faces.decoded(Slot::Reader, 7, 100);
+        faces.settle();
+        assert!(
+            faces.failed(whole(7)) && !faces.failed(7),
+            "its card is on screen: not asked for again at every frame"
+        );
+        faces.settle();
+        assert!(!faces.failed(whole(7)));
+        faces.put_whole(7, picture());
+        assert!(faces.has_whole(7) && !faces.has(7));
+        assert!(faces.decoded_whole(7, 400).is_some() && faces.decoded_whole(8, 400).is_none());
     }
 
     #[test]
