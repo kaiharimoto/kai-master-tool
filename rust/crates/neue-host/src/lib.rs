@@ -9,10 +9,12 @@
 //! them from YGOPRODeck through `neue-net` and Android reads its own folder, and this crate never reaches a network.
 //!
 //! - [`builder`]: where the builder is read from (a scene, or the preview's own folder) and where its deck is saved.
+//! - [`crash`]: the crash journal written, through the preview's own folder.
 //! - [`kept`]: where a card's picture is kept in the preview's own folder.
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 
 pub mod builder;
+pub mod crash;
 pub mod kept;
 pub mod seed;
 

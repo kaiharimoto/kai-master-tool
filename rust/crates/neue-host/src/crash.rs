@@ -1,0 +1,479 @@
+//! The crash journal written (`:neue`'s `platform/CrashJournalWriter.kt`, `K.md` §3½): `<data>/crashes/<stamp>.json`, the
+//! newest [`crash_journal::KEEP`], through the preview's own folder. `:neue` is out of the parity exporter's reach, so
+//! this is held by its tests, which transcribe `CrashJournalWriterTest`'s, and by the Kotlin lines it was read from,
+//! pinned in `neue-lanes/tests/crash_pins.rs`.
+//!
+//! **Safe from a crash's handler.** Nothing here throws or panics on what it reads, and nothing waits but the bounded
+//! [`CrashScene`]: a scene that hangs or panics costs the entry its scene, never the entry.
+//!
+//! Where it is not Kotlin's: an entry's name is stamped in UTC, where the desk stamps the local time (the preview has no
+//! time zone table; the stamp only orders a folder the preview alone writes), and a report's place is a [`ReportPlace`]
+//! the caller hands in, never a path, since a file outside the preview's folder is never opened through the wall.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use neue_core::crash::CrashEntry;
+use neue_core::crash::crash_entry::{self, crash_fingerprint, crash_journal};
+use neue_core::kotlin;
+use neue_profile::DataRoot;
+
+/// What the app was in the middle of, for a crash's entry (`CrashScene`): the page in view and what ran. A crash's
+/// handler asks it on a thread of its own and waits at most [`CrashScene::WAIT`].
+#[derive(Clone)]
+pub struct CrashScene {
+    /// The page in view.
+    pub page: Arc<dyn Fn() -> String + Send + Sync>,
+    /// What ran.
+    pub running: Arc<dyn Fn() -> Vec<String> + Send + Sync>,
+}
+
+impl Default for CrashScene {
+    fn default() -> Self {
+        Self { page: Arc::new(String::new), running: Arc::new(Vec::new) }
+    }
+}
+
+/// The name of the thread a scene is read on: a panic there is the scene's, never a crash of the app's.
+pub const SCENE_THREAD: &str = "the crash's scene";
+
+impl CrashScene {
+    /// `WAIT_MS`.
+    pub const WAIT: Duration = Duration::from_millis(500);
+
+    /// The page and what ran, read with a bound; empty where they could not be.
+    pub fn read(&self) -> (String, Vec<String>) {
+        let (sender, receiver) = mpsc::channel();
+        let scene = self.clone();
+        let spawned = thread::Builder::new().name(SCENE_THREAD.to_string()).spawn(move || {
+            let page = catch_unwind(AssertUnwindSafe(|| (scene.page)())).unwrap_or_default();
+            let running = catch_unwind(AssertUnwindSafe(|| (scene.running)())).unwrap_or_default();
+            let _ = sender.send((page, running));
+        });
+        if spawned.is_err() {
+            return (String::new(), Vec::new());
+        }
+        receiver.recv_timeout(Self::WAIT).unwrap_or_default()
+    }
+}
+
+/// A crash the app caught: what Kotlin reads off a `Throwable`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caught {
+    /// The whole trace, as `Throwable.stackTraceToString()` writes it.
+    pub trace: String,
+    /// The exception's class and message.
+    pub headline: String,
+    /// The thread it was thrown on.
+    pub thread: String,
+}
+
+/// A place a runtime leaves its native reports in: the names there, a report's words and when it was written, and
+/// taking one away once it is kept.
+pub trait ReportPlace {
+    /// The files there.
+    fn names(&self) -> Vec<String>;
+    /// A file's words, if it reads.
+    fn read(&self, name: &str) -> Option<String>;
+    /// When a file was last written, in epoch milliseconds.
+    fn modified(&self, name: &str) -> i64;
+    /// Takes a file away.
+    fn remove(&self, name: &str);
+}
+
+/// Only reports of this app: the runtime's report names the command it ran (`APP_MARK`).
+const APP_MARK: &str = "kaiharimoto";
+
+/// The most of a native report an entry keeps (`TRACE_CAP`), in UTF-16 units.
+const TRACE_CAP: usize = 60_000;
+
+/// The most of a headline an entry keeps, in UTF-16 units.
+const HEADLINE_CAP: usize = 500;
+
+/// Now, in epoch milliseconds.
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// `yyyyMMdd-HHmmss` for `ms`, in UTC.
+fn stamp(ms: i64) -> String {
+    let seconds = ms.div_euclid(1_000);
+    let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    let (year, month, day) = crate::builder::civil(days);
+    format!("{year:04}{month:02}{day:02}-{:02}{:02}{:02}", rest / 3_600, rest % 3_600 / 60, rest % 60)
+}
+
+/// The first `n` UTF-16 units of `text` (`take(n)`), half of a pair written as `?`.
+fn take_units(text: &str, n: usize) -> String {
+    char::decode_utf16(text.encode_utf16().take(n)).map(|c| c.unwrap_or('?')).collect()
+}
+
+/// `caught(data, error, version, system, session, log)`: a crash the app caught kept, with the scene and the log's
+/// last [`crash_journal::LOG_LINES`] lines. Never fails: a crash that cannot be kept is not kept.
+pub fn caught(
+    root: &DataRoot,
+    error: &Caught,
+    version: &str,
+    system: &str,
+    session: &str,
+    log: &[String],
+    scene: &CrashScene,
+) {
+    let Ok(print) = crash_fingerprint::of_trace(&error.trace) else { return };
+    let (page, running) = scene.read();
+    let entry = CrashEntry {
+        kind: crash_entry::CAUGHT.to_string(),
+        at: now(),
+        version: version.to_string(),
+        system: system.to_string(),
+        session: session.to_string(),
+        thread: error.thread.clone(),
+        headline: take_units(&error.headline, HEADLINE_CAP),
+        trace: error.trace.clone(),
+        fingerprint: print.key,
+        id: print.id,
+        page,
+        running,
+        log: log.iter().skip(log.len().saturating_sub(crash_journal::LOG_LINES)).cloned().collect(),
+        report: String::new(),
+    };
+    write(root, &entry);
+}
+
+/// `atLaunch(data, last, version, system, places)`: an [`crash_entry::UNCLEAN`] entry for a last run that never said
+/// "closed" and that no entry covers; the native reports left in `places` adopted, their environment taken out; the
+/// journal cut to its newest.
+pub fn at_launch(
+    root: &DataRoot,
+    last: Option<&crash_journal::LastRun>,
+    version: &str,
+    system: &str,
+    places: &[&dyn ReportPlace],
+) {
+    let sessions: Vec<String> = crashes(root).into_iter().map(|e| e.session).collect();
+    if let Some(last) = last
+        && crash_journal::owes_unclean(Some(last), &sessions)
+    {
+        let print = crash_fingerprint::unclean();
+        write(
+            root,
+            &CrashEntry {
+                kind: crash_entry::UNCLEAN.to_string(),
+                at: now(),
+                version: version_of(&last.lines).unwrap_or_else(|| version.to_string()),
+                system: system.to_string(),
+                session: last.session.clone(),
+                headline: format!(
+                    "The launch of {} ended without \"closed\": the system ended it, or it crashed in native code.",
+                    last.session
+                ),
+                fingerprint: print.key,
+                id: print.id,
+                log: last.lines.clone(),
+                ..CrashEntry::default()
+            },
+        );
+    }
+    adopt_reports(root, places, last.map_or("", |l| l.session.as_str()), version, system);
+    prune(root);
+}
+
+/// `hs_err_pid*.log` in `places` not adopted already, moved into the journal with an entry.
+#[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith(".log")`: case for case.
+fn adopt_reports(root: &DataRoot, places: &[&dyn ReportPlace], session: &str, version: &str, system: &str) {
+    let known: Vec<String> = names(root).into_iter().filter(|n| n.starts_with("hs_err")).collect();
+    for place in places {
+        for name in place.names() {
+            if !(name.starts_with("hs_err_pid") && name.ends_with(".log")) || known.contains(&name) {
+                continue;
+            }
+            let Some(text) = place.read(&name) else { continue };
+            if !text.contains(APP_MARK) {
+                continue;
+            }
+            let clean = scrub(&text);
+            if root.create_dir(crash_journal::FOLDER).is_err()
+                || root.write(&format!("{}/{name}", crash_journal::FOLDER), clean.as_bytes()).is_err()
+            {
+                continue;
+            }
+            place.remove(&name);
+            let print = crash_fingerprint::of_native(&clean);
+            write(
+                root,
+                &CrashEntry {
+                    kind: crash_entry::NATIVE.to_string(),
+                    at: place.modified(&name),
+                    version: version.to_string(),
+                    system: system.to_string(),
+                    session: session.to_string(),
+                    headline: format!("The Java runtime crashed in native code: its report is crashes/{name}"),
+                    trace: take_units(&clean, TRACE_CAP),
+                    fingerprint: print.key,
+                    id: print.id,
+                    report: name,
+                    ..CrashEntry::default()
+                },
+            );
+        }
+    }
+}
+
+/// `crashes(data)`: the entries that are crashes; what counts crashes reads this, never [`entries`].
+pub fn crashes(root: &DataRoot) -> Vec<CrashEntry> {
+    crash_journal::crashes(entries(root))
+}
+
+/// The names in the journal's folder; none when it is not there.
+fn names(root: &DataRoot) -> Vec<String> {
+    root.list(crash_journal::FOLDER).unwrap_or_default()
+}
+
+/// `entries(data)`: every entry in the journal that reads.
+pub fn entries(root: &DataRoot) -> Vec<CrashEntry> {
+    names(root)
+        .into_iter()
+        .filter(|n| crash_journal::is_entry(n))
+        .filter_map(|n| root.read(&format!("{}/{n}", crash_journal::FOLDER)).ok())
+        .filter_map(|bytes| crash_journal::decode(&String::from_utf8_lossy(&bytes)))
+        .collect()
+}
+
+/// `write(data, e)`: an entry kept under a name of its own, and the journal cut to its newest.
+pub fn write(root: &DataRoot, entry: &CrashEntry) {
+    if root.create_dir(crash_journal::FOLDER).is_err() {
+        return;
+    }
+    let taken = names(root);
+    let name = crash_journal::name(&stamp(now()), |n| taken.iter().any(|t| t == n));
+    let _ = root.write(&format!("{}/{name}", crash_journal::FOLDER), crash_journal::encode(entry).as_bytes());
+    prune(root);
+}
+
+/// The entries past the newest kept and the reports past theirs, taken away.
+fn prune(root: &DataRoot) {
+    for name in crash_journal::overflow(&names(root)) {
+        let _ = root.remove_file(&format!("{}/{name}", crash_journal::FOLDER));
+    }
+}
+
+/// `versionOf(lines)`: the version a run's log names in its "started" line (`Neue Master Tool 1.2.16 · …`), as
+/// `Neue Master Tool (\S+)` finds it: Java's `\S`, anything but its six spaces.
+fn version_of(lines: &[String]) -> Option<String> {
+    const NAME: &str = "Neue Master Tool ";
+    let first = lines.first()?;
+    let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r');
+    let mut from = 0;
+    while let Some(at) = first[from..].find(NAME) {
+        let rest = &first[from + at + NAME.len()..];
+        let word: String = rest.chars().take_while(|c| !space(*c)).collect();
+        if !word.is_empty() {
+            return Some(word);
+        }
+        from += at + 1;
+    }
+    None
+}
+
+/// `HsErr.scrub`: a native crash's report with its environment taken out, since keys live there.
+#[must_use]
+pub fn scrub(report: &str) -> String {
+    let mut out = String::with_capacity(report.len());
+    let mut skipping = false;
+    for line in kotlin::lines(report) {
+        if line.starts_with("Environment Variables:") {
+            skipping = true;
+            out.push_str("Environment Variables: [taken out]\n");
+            continue;
+        }
+        if skipping {
+            if kotlin::is_blank(line) || (!line.starts_with(' ') && line.contains(':') && !line.contains('=')) {
+                skipping = false;
+            } else {
+                continue;
+            }
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    //! `CrashJournalWriterTest`, transcribed: a caught crash, an unclean end once, native reports without their
+    //! environment, 200 kept.
+
+    use super::*;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+    use std::time::Instant;
+
+    fn root() -> (tempfile::TempDir, DataRoot) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("the preview's folder");
+        (dir, root)
+    }
+
+    /// `IllegalStateException("boom")` as the JVM writes it, thrown in the app's own code.
+    fn boom() -> Caught {
+        Caught {
+            trace: "java.lang.IllegalStateException: boom\n\tat com.kaiharimoto.neue.platform.CrashJournalWriterTest.a(CrashJournalWriterTest.kt:30)\n"
+                .to_string(),
+            headline: "java.lang.IllegalStateException: boom".to_string(),
+            thread: "Test worker".to_string(),
+        }
+    }
+
+    #[test]
+    fn a_caught_crash_is_kept_with_what_ran_and_the_log() {
+        let (_dir, root) = root();
+        let scene = CrashScene {
+            page: Arc::new(|| "Builder".to_string()),
+            running: Arc::new(|| vec!["crew c1: t2 (writer) working".to_string()]),
+        };
+        let log: Vec<String> = (1..=300).map(|i| format!("line {i}")).collect();
+        let error = boom();
+        caught(&root, &error, "1.2.16", "Neue Master Tool 1.2.16 \u{b7} Linux", "2026-12-04 01:00:00", &log, &scene);
+        let all = entries(&root);
+        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!(e.kind, crash_entry::CAUGHT);
+        assert_eq!(e.page, "Builder");
+        assert_eq!(e.running, ["crew c1: t2 (writer) working"]);
+        assert_eq!(e.log.len(), 200);
+        assert_eq!(e.log.last().map(String::as_str), Some("line 300"));
+        assert_eq!(e.id, crash_fingerprint::of_trace(&error.trace).expect("a class").id);
+        assert!(e.fingerprint.starts_with("java.lang.IllegalStateException @ com.kaiharimoto."), "{}", e.fingerprint);
+    }
+
+    #[test]
+    fn a_scene_that_hangs_or_throws_never_costs_the_entry() {
+        let (_dir, root) = root();
+        let scene = CrashScene {
+            page: Arc::new(|| {
+                thread::sleep(Duration::from_secs(5));
+                "never".to_string()
+            }),
+            running: Arc::new(|| panic!("broken")),
+        };
+        let began = Instant::now();
+        caught(&root, &boom(), "1.2.16", "sys", "", &[], &scene);
+        assert!(began.elapsed() < Duration::from_secs(3), "the handler waited on the scene");
+        let all = entries(&root);
+        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!(e.page, "");
+        assert!(e.running.is_empty());
+        // And a scene that only panics: its words are lost, the entry is not.
+        let (_dir, other) = super::tests::root();
+        let broken = CrashScene { page: Arc::new(|| panic!("broken")), running: Arc::new(Vec::new) };
+        caught(&other, &boom(), "1.2.16", "sys", "", &[], &broken);
+        assert_eq!(entries(&other).len(), 1);
+    }
+
+    #[test]
+    fn an_unclean_end_is_written_once_at_launch() {
+        let (_dir, root) = root();
+        let last = crash_journal::last_run(
+            "2026-12-04 01:00:00  started \u{b7} Neue Master Tool 1.2.15 \u{b7} Windows 11\n2026-12-04 01:01:00  memory heap 9 MB \u{b7} study: chapter 4\n",
+        );
+        at_launch(&root, last.as_ref(), "1.2.16", "sys", &[]);
+        at_launch(&root, last.as_ref(), "1.2.16", "sys", &[]);
+        let all = entries(&root);
+        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!(e.kind, crash_entry::UNCLEAN);
+        assert_eq!(e.version, "1.2.15", "the version the log named, not this launch's");
+        assert_eq!(e.session, "2026-12-04 01:00:00");
+        assert!(e.log.iter().any(|l| l.contains("chapter 4")));
+        // A run that closed owes nothing.
+        let (_dir, other) = super::tests::root();
+        let closed =
+            crash_journal::last_run("2026-12-04 01:00:00  started \u{b7} x\n2026-12-04 02:00:00  closed \u{b7} y\n");
+        at_launch(&other, closed.as_ref(), "1.2.16", "sys", &[]);
+        assert!(entries(&other).is_empty());
+    }
+
+    /// A folder outside the preview's, as the runtime's working folder is: read and emptied with the file system's
+    /// own calls, as the desk's `File` does.
+    struct Folder(PathBuf);
+
+    impl ReportPlace for Folder {
+        fn names(&self) -> Vec<String> {
+            fs::read_dir(&self.0)
+                .map(|entries| {
+                    entries
+                        .filter_map(Result::ok)
+                        .filter(|e| e.path().is_file())
+                        .filter_map(|e| e.file_name().into_string().ok())
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+        fn read(&self, name: &str) -> Option<String> {
+            fs::read_to_string(self.0.join(name)).ok()
+        }
+        fn modified(&self, name: &str) -> i64 {
+            fs::metadata(self.0.join(name))
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        }
+        fn remove(&self, name: &str) {
+            let _ = fs::remove_file(self.0.join(name));
+        }
+    }
+
+    #[test]
+    fn a_native_report_is_adopted_without_its_environment() {
+        let (dir, root) = root();
+        let place: &Path = &dir.path().join("cwd");
+        fs::create_dir_all(place).expect("the working folder");
+        fs::write(
+            place.join("hs_err_pid4242.log"),
+            "#\n#  EXCEPTION_ACCESS_VIOLATION (0xc0000005) at pc=0x1\n# Problematic frame:\n# C  [skiko.dll+0x1a]  draw+0x4\n\n\
+             java_command: com.kaiharimoto.neue.MainKt\n\nEnvironment Variables:\nANTHROPIC_API_KEY=sk-ant-PLANTED\nPATH=C:\\x\n\nSystem:\nOS: Windows\n",
+        )
+        .expect("a report");
+        fs::write(
+            place.join("hs_err_pid7.log"),
+            "# Problematic frame:\n# C  [other.dll]\njava_command: org.other.App\n",
+        )
+        .expect("another program's report");
+        at_launch(&root, None, "1.2.16", "sys", &[&Folder(place.to_path_buf())]);
+        let all = entries(&root);
+        let [e] = all.as_slice() else { panic!("one entry: {all:?}") };
+        assert_eq!(e.kind, crash_entry::NATIVE);
+        assert_eq!(e.report, "hs_err_pid4242.log");
+        let kept = String::from_utf8(root.read("crashes/hs_err_pid4242.log").expect("kept")).expect("words");
+        assert!(!kept.contains("sk-ant-PLANTED") && !e.trace.contains("sk-ant-PLANTED"));
+        assert!(kept.contains("OS: Windows"), "{kept}");
+        assert!(!place.join("hs_err_pid4242.log").exists(), "moved, not copied");
+        assert!(place.join("hs_err_pid7.log").exists(), "another program's report is left alone");
+    }
+
+    #[test]
+    fn the_newest_200_are_kept() {
+        let (_dir, root) = root();
+        root.create_dir(crash_journal::FOLDER).expect("the journal's folder");
+        for i in 1..=205 {
+            let entry = CrashEntry { kind: "caught".into(), at: i, version: "1.2.16".into(), ..CrashEntry::default() };
+            root.write(&format!("crashes/20261201-{i:06}.json"), crash_journal::encode(&entry).as_bytes())
+                .expect("written");
+        }
+        write(&root, &CrashEntry { kind: "caught".into(), at: 999, version: "1.2.16".into(), ..CrashEntry::default() });
+        assert_eq!(names(&root).iter().filter(|n| crash_journal::is_entry(n)).count(), 200);
+        assert!(root.read("crashes/20261201-000001.json").is_err(), "the oldest go first");
+    }
+
+    #[test]
+    fn a_stamp_is_the_day_and_time_in_utc() {
+        assert_eq!(stamp(0), "19700101-000000");
+        assert_eq!(stamp(1_765_000_000_123), "20251206-054640");
+        assert_eq!(version_of(&["x \u{b7} Neue Master Tool 1.2.16 \u{b7} y".to_string()]).as_deref(), Some("1.2.16"));
+        assert_eq!(version_of(&["Neue Master Tool  1.2".to_string()]), None);
+        assert_eq!(version_of(&[]), None);
+    }
+}
