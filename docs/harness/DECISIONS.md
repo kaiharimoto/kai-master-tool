@@ -402,3 +402,9 @@ decisions are at the top of each section, each with its date (UTC).
   `core/mat`, `core/tune` and `core/egg` are about 8,000 lines that no module of the app imports: Duel was built
   without them. Their stored settings were ported in R2, so an old settings row still reads whole. The Kotlin stays in
   the tree with its tests until the switch, and in git after it. `docs/rust/REMAINING.md` lists what is left instead.
+- **A CI job refused a download by a package host is asked for again, and the refusal is recorded** (R5.2, 2026-12-21).
+  On `bd87bfca` the Android preview's APK job passed the lint of our code and then failed while Gradle was still
+  fetching its own plugins: Maven Central answered 429, "Too Many Requests", for a library Gradle needs. No code of
+  ours had been built or tested by that step, so it says nothing about the code, and the failed job was run again. This
+  holds only where the log shows the host's refusal. A job in which a step of ours failed is still never run again for
+  a green result. Pointing Gradle at a mirror of Maven Central still waits for kai's word.
