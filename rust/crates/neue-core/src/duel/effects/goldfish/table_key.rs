@@ -11,7 +11,7 @@
 
 use crate::board::board_card::CardPosition;
 use crate::duel::action::Place;
-use crate::duel::state::PileKind;
+use crate::duel::state::{CardInst, PileKind};
 use crate::json::{self, Element};
 use crate::kotlin;
 
@@ -194,19 +194,6 @@ impl Lanes {
     fn pair(&mut self, pa: i64, pb: i64) {
         self.w(pa);
         self.w(pb);
-    }
-}
-
-/// The first `n` pairs in order of a, then b: an insertion sort.
-fn sort_pairs(p: &mut [(i64, i64)]) {
-    for i in 1..p.len() {
-        let x = p[i];
-        let mut j = i;
-        while j > 0 && (p[j - 1].0 > x.0 || (p[j - 1].0 == x.0 && p[j - 1].1 > x.1)) {
-            p[j] = p[j - 1];
-            j -= 1;
-        }
-        p[j] = x;
     }
 }
 
@@ -460,6 +447,41 @@ impl<'a> TableKey<'a> {
     }
 }
 
+/// What the engine's state holds of the card at `position`.
+#[derive(Debug, Clone, Copy)]
+struct Mark {
+    position: usize,
+    proper: bool,
+    summoned: Option<i32>,
+    sent: bool,
+    set: bool,
+}
+
+/// Every card's mark, by its position: the engine's few marked cards each found once, not every card looked for in each
+/// of its four lists.
+struct Marks(Vec<Mark>);
+
+impl Marks {
+    fn of(t: &FxTable) -> Self {
+        let cards = &t.state.cards;
+        let plain = |position| Mark { position, proper: false, summoned: None, sent: false, set: false };
+        let mut out: Vec<Mark> = (0..cards.len()).map(plain).collect();
+        let mut mark = |uid: i32, how: &dyn Fn(&mut Mark)| {
+            if let Some(p) = cards.position(uid) {
+                how(&mut out[p]);
+            }
+        };
+        t.fx.proper.iter().for_each(|u| mark(*u, &|m| m.proper = true));
+        t.fx.sent.iter().for_each(|u| mark(*u, &|m| m.sent = true));
+        t.fx.set_cards.iter().for_each(|u| mark(*u, &|m| m.set = true));
+        for (u, k) in &t.fx.summoned {
+            let kind = ordinal(super::super::card_script::ProcKind::ENTRIES, k);
+            mark(*u, &|m| m.summoned = Some(kind));
+        }
+        Self(out)
+    }
+}
+
 /// One key's work: the table's words into `main`, a list's items each into `item` and their hashes sorted.
 struct Structural<'k, 'a> {
     k: &'k TableKey<'a>,
@@ -483,27 +505,28 @@ impl Structural<'_, '_> {
     }
 
     /// `token`'s words.
-    #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
     fn token(&mut self, into: Into, uid: i32) {
         let t = self.k.t;
-        let s = &t.state;
-        let Some(c) = s.card(uid) else {
+        let Some(p) = t.state.cards.position(uid) else {
             self.lanes(into).w(GONE);
             return;
         };
-        let c = c.clone();
-        {
-            let l = self.lanes(into);
-            if c.token {
-                l.w(TOKEN);
-                l.s(c.name.as_deref().unwrap_or(""));
-                l.n(t.fx.tokens.get(&uid).and_then(|f| f.level));
-            } else {
-                l.w(CARD);
-                l.i(t.book.canonical(c.code));
-            }
+        self.words(into, t.state.cards.card_at(p), t.state.place_at(p));
+    }
+
+    /// `token`'s words of the card `c`, in the place `at`.
+    fn words(&mut self, into: Into, c: &CardInst, at: Option<Place>) {
+        let t = self.k.t;
+        let l = self.lanes(into);
+        if c.token {
+            l.w(TOKEN);
+            l.s(c.name.as_deref().unwrap_or(""));
+            l.n(t.fx.tokens.get(&c.uid).and_then(|f| f.level));
+        } else {
+            l.w(CARD);
+            l.i(t.book.canonical(c.code));
         }
-        match s.place_of(uid) {
+        match at {
             Some(Place::Zone(z)) => {
                 let l = self.lanes(into);
                 l.w(ZONE);
@@ -549,7 +572,8 @@ impl Structural<'_, '_> {
             }
             pairs.push((self.item.a, self.item.b));
         }
-        sort_pairs(&mut pairs);
+        // In order of a, then b; pairs that are equal are the same pair, so any sort gives Kotlin's order.
+        pairs.sort_unstable();
         self.main.i(i32::try_from(pairs.len()).expect("a list the size of an Int"));
         for (a, b) in pairs {
             self.main.pair(a, b);
@@ -559,8 +583,8 @@ impl Structural<'_, '_> {
     #[allow(clippy::too_many_lines)]
     fn key(mut self) -> Key {
         let t = self.k.t;
-        let s = t.state.clone();
-        let fx = t.fx.clone();
+        let s = &t.state;
+        let fx = &t.fx;
         let life = |uid: i32| fx.lives.get(&uid).copied().unwrap_or(0);
         self.main.i(s.turn);
         self.main.i(ordinal(crate::board::board_card::DuelPhase::ENTRIES, &s.phase));
@@ -569,10 +593,11 @@ impl Structural<'_, '_> {
         for seat in s.seats.iter() {
             self.main.i(seat.lp);
         }
-        let cards: Vec<_> = s.cards.values().cloned().collect();
-        self.sorted(CARDS, &cards, |me, c| {
+        let marks = Marks::of(t);
+        self.sorted(CARDS, &marks.0, |me, m| {
+            let c = s.cards.card_at(m.position);
             let u = c.uid;
-            me.token(Into::Item, u);
+            me.words(Into::Item, c, s.place_at(m.position));
             let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
             counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
             me.item.i(i32::try_from(counters.len()).expect("a few counters"));
@@ -580,12 +605,12 @@ impl Structural<'_, '_> {
                 me.item.s(k);
                 me.item.i(*v);
             }
-            let level = if matches!(s.place_of(u), Some(Place::Zone(_))) { t.level(u) } else { None };
+            let level = if matches!(s.place_at(m.position), Some(Place::Zone(_))) { t.level(u) } else { None };
             me.item.n(level);
-            me.item.z(fx.proper.contains(&u));
-            me.item.n(fx.summoned.get(&u).map(|k| ordinal(super::super::card_script::ProcKind::ENTRIES, k)));
-            me.item.z(fx.sent.contains(&u));
-            me.item.z(fx.set_cards.contains(&u));
+            me.item.z(m.proper);
+            me.item.n(m.summoned);
+            me.item.z(m.sent);
+            me.item.z(m.set);
             true
         });
         self.main.w(NORMALS);

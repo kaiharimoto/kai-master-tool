@@ -611,11 +611,15 @@ impl DuelState {
     /// `placeOf(uid)`: where the card is now, or none when it has left the duel.
     #[must_use]
     pub fn place_of(&self, uid: i32) -> Option<Place> {
-        let p = self.cards.position(uid)?;
+        self.place_at(self.cards.position(uid)?)
+    }
+
+    /// [`DuelState::place_of`] of the card at a position among the cards: the same ask, its position known.
+    pub(crate) fn place_at(&self, p: usize) -> Option<Place> {
         let asked = self.index.asked.get();
         if asked < SCANS {
             self.index.asked.set(asked + 1);
-            return self.scan(uid, self.cards.card_at(p));
+            return self.scan(self.cards.uids()[p], self.cards.card_at(p));
         }
         if self.cards.kept() { self.positioned()[p] } else { self.walked_index()[p] }
     }

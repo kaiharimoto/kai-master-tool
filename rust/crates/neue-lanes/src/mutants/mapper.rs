@@ -89,7 +89,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "            if !keys.insert(TableKey::new(&next, self.set.ordered).key()) {",
+        from: "            if !keys.insert(key) {",
         to: "            if !keys.insert(TableKey::new(t, self.set.ordered).key()) {",
         what: "the ways of making a move told apart by the table it was made from: only the first kept",
     },

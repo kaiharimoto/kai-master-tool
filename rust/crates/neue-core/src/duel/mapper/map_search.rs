@@ -263,7 +263,7 @@ impl<'k> MapSearch<'k> {
     pub fn map(&mut self, t: &FxTable, fodder: &[i32]) -> Mapped {
         self.fodder = fodder.to_vec();
         self.active = self.set.prior.clone().at(t, 0);
-        let stopped = self.dfs(t, 0).is_err();
+        let stopped = self.dfs(t, TableKey::new(t, self.set.ordered).key(), 0).is_err();
         let mut order: Vec<usize> = (0..self.ends.len()).collect();
         order.sort_by(|a, b| kotlin::compare(&self.ends[*a].key, &self.ends[*b].key));
         let mut renumber = vec![0_usize; self.end_index.len()];
@@ -300,12 +300,12 @@ impl<'k> MapSearch<'k> {
         }
     }
 
-    /// The ends reachable from `t` (their indexes in discovery order, sorted), when tracing; else none.
-    fn dfs(&mut self, t: &FxTable, d: i32) -> Result<Vec<usize>, Stop> {
+    /// The ends reachable from `t` (their indexes in discovery order, sorted), when tracing; else none. `key` is `t`'s
+    /// own, which a move's leaves were told apart by already.
+    fn dfs(&mut self, t: &FxTable, key: Key, d: i32) -> Result<Vec<usize>, Stop> {
         if (self.set.cancelled)() {
             return Err(Stop);
         }
-        let key = TableKey::new(t, self.set.ordered).key();
         if let Some(before) = self.seen.get(&key)
             && *before <= d
         {
@@ -366,9 +366,9 @@ impl<'k> MapSearch<'k> {
             let outer = self.sets.clone();
             for (chosen, table) in from {
                 self.sets = chosen;
-                for (next, step) in self.leaves(&table, seat, m)? {
+                for (next, key, step) in self.leaves(&table, seat, m)? {
                     self.path.push(step);
-                    let r = self.dfs(&next, d + 1)?;
+                    let r = self.dfs(&next, key, d + 1)?;
                     if self.set.trace {
                         below.extend(r);
                     }
@@ -440,8 +440,8 @@ impl<'k> MapSearch<'k> {
     }
 
     /// `leaves(t, seat, m)`: every way `m` can be made on `t`, one per table it leads to, in the tape's order.
-    fn leaves(&mut self, t: &FxTable, seat: i32, m: &FxMove) -> Result<Vec<(FxTable, LineStep)>, Stop> {
-        let mut out: Vec<(FxTable, LineStep)> = Vec::new();
+    fn leaves(&mut self, t: &FxTable, seat: i32, m: &FxMove) -> Result<Vec<(FxTable, Key, LineStep)>, Stop> {
+        let mut out: Vec<(FxTable, Key, LineStep)> = Vec::new();
         let mut keys: QuickSet<Key> = QuickSet::default();
         let mut stack: Vec<Vec<Vec<i32>>> = vec![Vec::new()];
         while let Some(prefix) = stack.pop() {
@@ -459,7 +459,8 @@ impl<'k> MapSearch<'k> {
                 continue;
             }
             let next = FxTable { state: done.state.clone(), fx: Rc::new(done.fx.clone()), ..t.clone() };
-            if !keys.insert(TableKey::new(&next, self.set.ordered).key()) {
+            let key = TableKey::new(&next, self.set.ordered).key();
+            if !keys.insert(key) {
                 continue;
             }
             let card = match m {
@@ -469,7 +470,7 @@ impl<'k> MapSearch<'k> {
                 _ => None,
             };
             let effects = goldfish_search::used_by(&done, t, &next, kit);
-            out.push((next, LineStep { seat, mv: m.clone(), answers: taken, card, touched: Vec::new(), effects }));
+            out.push((next, key, LineStep { seat, mv: m.clone(), answers: taken, card, touched: Vec::new(), effects }));
         }
         Ok(out)
     }
