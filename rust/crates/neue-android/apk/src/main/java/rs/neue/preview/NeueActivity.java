@@ -241,6 +241,10 @@ public final class NeueActivity extends GameActivity {
             } catch (ActivityNotFoundException e) {
                 Say.line(ASK, "nothing on this device answers ask " + what + ": " + e);
                 Rust.answered(what, what == SCAN_CAMERA ? NO_CAMERA : FAILED, "", e.toString());
+            } catch (RuntimeException e) {
+                // A launcher of an activity that is going, a provider that refuses: the ask fails, the app stays.
+                Say.line(ASK, "ask " + what + " failed: " + e);
+                Rust.answered(what, FAILED, "", e.toString());
             }
         });
     }

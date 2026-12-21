@@ -149,10 +149,11 @@ tap_name() {
 into_files() {
   adb push "$1" "/data/local/tmp/$2" > /dev/null 2>&1 && adb shell run-as "$pkg" cp "/data/local/tmp/$2" "files/$2"
 }
-# The middle of the node whose <attribute> is <value> in the screen's accessibility tree, as `x y`.
+# The middle of the node whose resource id ends `:id/<name>` in the screen's accessibility tree, as `x y`: the
+# permission controller's package is Google's on one image and Android's on another, its ids the same.
 ui_centre() {
   adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/neue-ui.xml 2>/dev/null | tr '>' '\n' | grep -F "$1=\"$2\"" | head -1 |
+  adb shell cat /sdcard/neue-ui.xml 2>/dev/null | tr '>' '\n' | grep -E "resource-id=\"[^\"]*:id/$1\"" | head -1 |
     sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
     awk '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
 }
@@ -352,7 +353,8 @@ shot 10-reopened
 # status; the pool, seeded and so up to date, asked of nobody. An emulator with no network fails here, never passes.
 n=$(count NeueNet)
 adb shell am start -W -n "$activity" --es neue.net check > /dev/null 2>&1
-cexpect "$n" NeueNet 'the platform verifier is ready' 20 "Android's certificate verifier made ready"
+# Said as the builder's activity was made, at the relaunch above.
+cexpect 0 NeueNet 'the platform verifier is ready' 20 "Android's certificate verifier made ready"
 if cwait "$n" NeueNet 'HTTP [0-9]+ through the platform verifier' 90; then
   pass "a request to the pool's host: $(cafter "$n" NeueNet | grep -E 'HTTP [0-9]+' | head -1 | cut -c1-200)"
 else
@@ -406,6 +408,7 @@ fi
 # system's own dialog; frames are analysed; Back puts the scanner away with nothing read. Taking a permission away ends
 # the app's process, so the app is opened again first, on a cleared log.
 adb shell pm revoke "$pkg" android.permission.CAMERA > /dev/null 2>&1
+adb shell am force-stop "$pkg"
 sleep 1
 fresh before-camera
 adb shell am start -W -n "$activity" > /dev/null 2>&1
@@ -419,9 +422,9 @@ cexpect "$na" NeueAsk 'camera: asked' 10 "Import's camera entry asks for the sca
 cexpect "$n" NeueScan 'the camera is asked for' 15 "the scanner asks for the camera"
 sleep 2
 shot 15-camera-asked
-read -r ax ay <<< "$(ui_centre resource-id com.android.permissioncontroller:id/permission_allow_foreground_only_button)"
+read -r ax ay <<< "$(ui_centre permission_allow_foreground_only_button)"
 if [ -z "${ax:-}" ]; then
-  read -r ax ay <<< "$(ui_centre resource-id com.android.permissioncontroller:id/permission_allow_button)"
+  read -r ax ay <<< "$(ui_centre permission_allow_button)"
 fi
 if [ -n "${ax:-}" ]; then
   adb shell input tap "$ax" "$ay"
@@ -474,6 +477,7 @@ if grep -q 'neue-rs-preview.json' "$out/files.txt" && grep -q 'neue-rs-store.db'
 else
   fail "the preview's folder is not as written (files.txt)"
 fi
+
 # 15. Crashes, each kept and shown on the next launch by the theme-free screen: Share reaches the share sheet, Continue
 # clears it and opens the builder, and the crash journal holds it. A Rust panic first; then a Java exception, which ends
 # the process; then a native crash (abort), which Android reports on the next launch (ApplicationExitInfo, API 30 and up).
