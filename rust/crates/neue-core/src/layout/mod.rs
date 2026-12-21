@@ -3,16 +3,19 @@
 //! blocks ([`group_bands`]) or Separate's rows ([`group_rows`]), reordered by drag ([`deck_reorder`]), the wheel's
 //! zoom ([`deck_zoom`]) and the decklist picture's arithmetic ([`deck_list`]); the grid the builder's drops and arrow
 //! keys run on ([`grid_fit`], [`grid_step`], [`grid_region`], [`grid_drop_resolver`]); the window's folded bars
-//! ([`edge_reveal`]); and how the page is shared between the panes ([`pane_budget`], [`form_factor`]).
+//! ([`edge_reveal`]); how the page is shared between the panes ([`pane_budget`], [`form_factor`]); and a phone's pool dock
+//! and card sizes ([`pool_dock`], [`phone_deck`]). Where a card's art is framed ([`art_frame`]) stands beside them, as in
+//! Kotlin.
 //!
 //! Every number here is Kotlin's: a `Float` is an `f32` and a `Double` an `f64`, each operation in the width Kotlin
 //! does it in, an `Int` that can overflow wraps, and the few conversions and comparisons Rust spells differently are
 //! the functions below, written out, since the crate takes no `as`.
 //!
-//! Parity lanes: `deck-fit`, `deck-reorder`, `grid`, `group-bands`, `group-pieces` and `panes`.
+//! Parity lanes: `art-frame`, `deck-fit`, `deck-reorder`, `grid`, `group-bands`, `group-pieces`, `panes`, `phone-deck` and `pool-dock`.
 
 use std::cmp::Ordering;
 
+pub mod art_frame;
 pub mod deck_box;
 pub mod deck_fit;
 pub mod deck_labels;
@@ -29,6 +32,8 @@ pub mod group_bands;
 pub mod group_pieces;
 pub mod group_rows;
 pub mod pane_budget;
+pub mod phone_deck;
+pub mod pool_dock;
 
 /// What Kotlin throws where a layout function returns this instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -31,6 +31,7 @@ mod input;
 mod layout;
 mod mapper;
 pub mod mutants;
+mod phone;
 mod pool;
 mod runners;
 mod search;
@@ -73,6 +74,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-wire", at_least: 152, answer: ai::ai_wire },
     LaneRunner { name: "ai-words", at_least: 27, answer: ai_tools::ai_words },
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
+    LaneRunner { name: "art-frame", at_least: 33, answer: phone::art_frame },
     LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "banlist-plan", at_least: 77, answer: runners::banlist_plan },
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
@@ -96,6 +98,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
+    LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2853, answer: duel::duel_codec },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
@@ -136,6 +139,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
     LaneRunner { name: "keyboard-let-go", at_least: 28, answer: cursor::keyboard_let_go },
     LaneRunner { name: "kotlin-chars", at_least: 8, answer: runners::kotlin_chars },
+    LaneRunner { name: "lean-pose", at_least: 11, answer: phone::lean_pose },
     LaneRunner { name: "legality", at_least: 197, answer: runners::legality },
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
     LaneRunner { name: "kotlin-numbers", at_least: 659, answer: runners::kotlin_numbers },
@@ -143,6 +147,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
     LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
+    LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
+    LaneRunner { name: "pool-dock", at_least: 50, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },

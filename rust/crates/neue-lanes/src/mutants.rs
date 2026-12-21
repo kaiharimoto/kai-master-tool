@@ -22,6 +22,7 @@ mod effects;
 mod input;
 mod layout;
 mod mapper;
+mod phone;
 mod pool;
 mod search;
 mod shootout;
@@ -43,6 +44,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    phone::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

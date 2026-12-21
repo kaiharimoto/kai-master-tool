@@ -99,6 +99,18 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("input/desk_menu_bar.rs", "desk_menu_bar"),
     ("input/desk_menu_bar.rs", "ActionEcho"),
     ("layout/mod.rs", "Thrown"),
+    ("layout/art_frame.rs", "art_frame"),
+    ("layout/art_frame.rs", "ArtFrame"),
+    ("layout/phone_deck.rs", "phone_deck"),
+    ("layout/phone_deck.rs", "PhoneCardSize"),
+    ("layout/pool_dock.rs", "pool_dock"),
+    ("layout/pool_dock.rs", "PoolStop"),
+    ("layout/pool_dock.rs", "DockMetrics"),
+    ("motion/device_tilt.rs", "device_tilt"),
+    ("motion/device_tilt.rs", "Tilt"),
+    ("motion/device_tilt.rs", "TiltFilter"),
+    ("motion/lean_pose.rs", "lean_pose"),
+    ("motion/lean_pose.rs", "LeanPose"),
     ("layout/deck_box.rs", "deck_box"),
     ("layout/deck_fit.rs", "deck_fit"),
     ("layout/deck_fit.rs", "SectionFitRequest"),
@@ -1268,6 +1280,26 @@ fn shipped(tokens: &[String]) -> Vec<String> {
     out
 }
 
+/// The port's files whose Kotlin is not in `:core`, where the parity exporter cannot call it (R5.3): each with the words
+/// its tests name it by. They are asked by the Rust tests that transcribe Kotlin's own ([`OUTSIDE_TESTS`]), under the same
+/// law, and the Kotlin lines they were read from are pinned ([`OUTSIDE_PINS`]).
+const OUTSIDE: &[(&str, &str)] = &[
+    ("companion/cards.rs", "cards"),
+    ("companion/session.rs", "session"),
+    ("companion/session.rs", "CompanionSession"),
+    ("companion/session.rs", "LifeChange"),
+    ("companion/session.rs", "Player"),
+    ("companion/session.rs", "RoundTimer"),
+    ("companion/tilt.rs", "tilt"),
+    ("companion/tilt.rs", "CompanionTilt"),
+];
+
+/// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.
+const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";
+
+/// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.
+const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
+
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
 #[derive(Debug, PartialEq, Eq)]
 struct Offered {
@@ -1427,6 +1459,17 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
             (format!("xtask/{file}"), fs::read_to_string(here.join("../xtask/src").join(file)).expect("an xtask"))
         })
         .collect();
+    // What the exporter cannot reach is asked by its own tests, as a lane's runner asks, and its Kotlin pinned.
+    let (outside, port): (Vec<_>, Vec<_>) =
+        port.into_iter().partition(|(file, _)| OUTSIDE.iter().any(|(named, _)| named == file));
+    let transcribed = fs::read_to_string(here.join(OUTSIDE_TESTS)).expect("the transcribed tests");
+    let wrong = unasked(&outside, &[], &transcribed, OUTSIDE, &[]);
+    assert!(wrong.is_empty(), "\nof {OUTSIDE_TESTS}:\n{}\n", wrong.join("\n"));
+    let pins = fs::read_to_string(here.join(OUTSIDE_PINS)).expect("the pins of what no lane can reach");
+    for (file, _) in OUTSIDE {
+        let kotlin = file.trim_end_matches(".rs");
+        assert!(pins.contains(kotlin), "{OUTSIDE_PINS} pins no Kotlin for {kotlin}");
+    }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
 
