@@ -587,6 +587,10 @@ impl Chooser for Tape<'_, '_> {
         a
     }
 
+    fn reads_words(&self) -> bool {
+        false
+    }
+
     fn told(&mut self, d: &Decision, answer: &[i32]) {
         let (t, kit) = (self.t, self.kit);
         let inert = move |uid: i32| kit.inert_uid(uid, t);

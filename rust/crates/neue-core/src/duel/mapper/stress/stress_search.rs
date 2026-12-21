@@ -969,6 +969,10 @@ impl Chooser for Queue<'_> {
         self.i += 1;
         a
     }
+
+    fn reads_words(&self) -> bool {
+        false
+    }
 }
 
 /// The tape: answers from the prefix, then each decision's first option; every decision's options and who made it.
@@ -1028,6 +1032,10 @@ impl Chooser for Tape<'_, '_> {
             self.refuse(at);
         }
         a
+    }
+
+    fn reads_words(&self) -> bool {
+        false
     }
 
     fn told(&mut self, d: &Decision, answer: &[i32]) {

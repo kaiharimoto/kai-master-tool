@@ -400,7 +400,7 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &Word) ->
                 if zones.is_empty() {
                     return Err(FxStop::refuse(fx_rules::NO_SPELL_ZONE));
                 }
-                let closed = fx_rules::closed_zones(&sc.t, seat, &zones);
+                let closed = if sc.words() { fx_rules::closed_zones(&sc.t, seat, &zones) } else { Vec::new() };
                 let d = Decision::Zone {
                     among: zones.clone(),
                     card: Some(uid),

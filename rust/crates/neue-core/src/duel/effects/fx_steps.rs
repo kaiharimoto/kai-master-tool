@@ -714,20 +714,21 @@ impl<'s, 'c> Ctx<'s, 'c> {
             StepKind::Does
         };
         let t = self.t();
+        let words = self.sc.words();
         let d = Decision::Cards(Cards {
-            why: self.why(verb, who),
+            why: if words { self.why(verb, who) } else { String::new() },
             among: among.to_vec(),
             min,
             max,
             purpose: why,
             to,
-            from: among.iter().map(|u| t.state.place_of(*u)).collect(),
+            from: if words { among.iter().map(|u| t.state.place_of(*u)).collect() } else { Vec::new() },
             effect: Some(self.source.clone()),
-            step: self.step_words(),
-            hidden: self.hidden(among),
-            looked: looked.to_vec(),
+            step: if words { self.step_words() } else { None },
+            hidden: words && self.hidden(among),
+            looked: if words { looked.to_vec() } else { Vec::new() },
             by: if who == Rel::Them { Some(1 - self.seat) } else { None },
-            refused: self.refused_in(looked, among, chooser),
+            refused: if words { self.refused_in(looked, among, chooser) } else { Vec::new() },
             step_kind: Some(kind),
         });
         let answer = self.sc.ask(&d)?;
@@ -1290,8 +1291,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
         if zones.is_empty() {
             return Ok(None);
         }
-        let t = self.t();
-        let closed = fx_rules::closed_zones(&t, self.seat, zones);
+        let closed = if self.sc.words() { fx_rules::closed_zones(&self.sc.t, self.seat, zones) } else { Vec::new() };
         let d = Decision::Zone {
             among: zones.to_vec(),
             card: Some(card),

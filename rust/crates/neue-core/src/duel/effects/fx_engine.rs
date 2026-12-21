@@ -196,6 +196,13 @@ pub trait Chooser {
 
     /// `told(d, answer)`: `d` was settled without asking, it had one legal answer.
     fn told(&mut self, _d: &Decision, _answer: &[i32]) {}
+
+    /// Not Kotlin's: whether it reads what a decision says beside its choice, which is all a person's window shows: why it
+    /// is asked, the step it is, where its cards stand and whether they are hidden, and what is refused or closed and why.
+    /// A search answers by the cards, zones and seats alone, so for it the engine leaves these empty.
+    fn reads_words(&self) -> bool {
+        true
+    }
 }
 
 /// `Chooser.CANCEL`: the answer that cancels the whole use.

@@ -115,6 +115,11 @@ impl<'c> FxScribe<'c> {
         Ok(answer)
     }
 
+    /// [`Chooser::reads_words`], of who answers this move.
+    pub(crate) fn words(&self) -> bool {
+        self.chooser.reads_words()
+    }
+
     /// `named(d, fits)`: an open name declaration answered by any card of the pool, accepted when `fits` says it may
     /// be declared; none to answer from the list.
     pub(crate) fn named(&mut self, d: &Decision, fits: impl Fn(i32) -> bool) -> Result<Option<i32>, FxStop> {

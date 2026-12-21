@@ -131,16 +131,22 @@ fn normal(t: &FxTable, seat: i32, uid: i32, as_set: bool, chooser: &mut dyn Choo
                     .unwrap_or_else(|| "Not enough Tributes.".to_string()),
             );
         }
+        let words = chooser.reads_words();
         let d = Decision::Cards(Cards {
             purpose: Purpose::Tribute,
             to: Some(Landing { dest: Dest::Gy, seat, positions: Vec::new() }),
-            from: among.iter().map(|u| s.place_of(*u)).collect(),
+            from: if words { among.iter().map(|u| s.place_of(*u)).collect() } else { Vec::new() },
             effect: Some(FxSource {
                 uid,
                 effect: Word::Known(FxTag::RULE),
                 label: Word::Known(if as_set { "Set" } else { "Tribute Summon" }),
             }),
-            ..Cards::new(&format!("Tribute for {}", c.name), among.clone(), need, need)
+            ..Cards::new(
+                &if words { format!("Tribute for {}", c.name) } else { String::new() },
+                among.clone(),
+                need,
+                need,
+            )
         });
         let Some(answer) = ask(chooser, &d) else { return FxPlay::Cancelled };
         answer.into_iter().map(|i| among[usize::try_from(i).expect("a legal answer")]).collect()
@@ -155,7 +161,7 @@ fn normal(t: &FxTable, seat: i32, uid: i32, as_set: bool, chooser: &mut dyn Choo
         effect: Word::Known(FxTag::RULE),
         label: Word::Known(if as_set { "Set" } else { "Normal Summon" }),
     };
-    let closed = fx_rules::closed_zones(t, seat, &zones);
+    let closed = if chooser.reads_words() { fx_rules::closed_zones(t, seat, &zones) } else { Vec::new() };
     let Some(zone) = pick_zone(&zones, chooser, uid, vec![pos], source, closed) else {
         return if zones.is_empty() {
             FxPlay::Refused("No Monster Zone is free.".to_string())
@@ -255,6 +261,7 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
         let among: Vec<i32> = filters::area(Area::Monsters, seat, s).into_iter().filter(|u| all.contains(u)).collect();
         let least = option.sets.iter().map(|x| i32::try_from(x.len()).expect("a few")).min().expect("a set");
         let most = option.sets.iter().map(|x| i32::try_from(x.len()).expect("a few")).max().expect("a set");
+        let words = chooser.reads_words();
         let d = Decision::Cards(Cards {
             purpose: Purpose::Material,
             to: if option.kind == ProcKind::Xyz {
@@ -262,9 +269,14 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
             } else {
                 Some(Landing { dest: Dest::Gy, seat, positions: Vec::new() })
             },
-            from: among.iter().map(|u| s.place_of(*u)).collect(),
+            from: if words { among.iter().map(|u| s.place_of(*u)).collect() } else { Vec::new() },
             effect: Some(source.clone()),
-            ..Cards::new(&format!("Materials for {}", c.name), among.clone(), least, most)
+            ..Cards::new(
+                &if words { format!("Materials for {}", c.name) } else { String::new() },
+                among.clone(),
+                least,
+                most,
+            )
         });
         let Some(answer) = ask(chooser, &d) else { return FxPlay::Cancelled };
         let mut chosen: Vec<i32> =
@@ -325,7 +337,7 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
     };
     // Its zone and its position are the player's, each asked when there is more than one.
     let allowed = fx_steps::positions(wanted, option.kind == ProcKind::Link);
-    let closed = fx_rules::closed_zones(&now, seat, &zones);
+    let closed = if chooser.reads_words() { fx_rules::closed_zones(&now, seat, &zones) } else { Vec::new() };
     let Some(zone) = pick_zone(&zones, chooser, uid, allowed.clone(), source.clone(), closed) else {
         return if zones.is_empty() {
             FxPlay::Refused("No zone is free for it.".to_string())
