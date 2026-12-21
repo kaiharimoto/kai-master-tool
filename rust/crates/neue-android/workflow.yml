@@ -18,14 +18,6 @@ on:
     paths:
       - 'rust/**'
       - 'fixtures/ui/**'
-      # The Kotlin the preview's shell and its Java layer are ported from (rust/crates/neue-lanes/tests/companion_pins.rs and
-      # crash_pins.rs hold the lines themselves): a change there is walked again.
-      - 'app/androidApp/src/main/AndroidManifest.xml'
-      - 'app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt'
-      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
-      - 'app/neue/src/androidMain/res/drawable/ic_duel_companion.xml'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/**'
-      - 'app/table/src/androidMain/kotlin/com/kaiharimoto/neue/kit/Tilt.android.kt'
       - '.github/workflows/rust-android.yml'
   workflow_dispatch:
 

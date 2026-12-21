@@ -146,7 +146,7 @@ impl Companion {
         self.scrolls = Scrolls::default();
         self.leave_dialogs();
         self.reading = None;
-        self.query.clear();
+        self.query = String::new();
         self.found = None;
         self.search_at = None;
         self.place = Place::default();
@@ -174,7 +174,7 @@ impl Companion {
             Panel::Timer => self.minutes = self.session.as_ref().map_or(50, |s| s.timer.minutes).to_string(),
             Panel::Life(_) => {
                 self.operation = LifeChange::Subtract;
-                self.digits.clear();
+                self.digits = String::new();
             }
             Panel::Options => self.pinned = None,
             Panel::History | Panel::NextGame | Panel::NewMatch => {}
@@ -287,7 +287,7 @@ impl Companion {
             }
             "c:deck" => {
                 self.leave_dialogs();
-                self.find.clear();
+                self.find = String::new();
                 self.choosing = true;
             }
             "c:again" => {

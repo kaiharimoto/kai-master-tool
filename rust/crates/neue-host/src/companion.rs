@@ -9,7 +9,7 @@
 //!   alone and says so.
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use neue_core::companion::session::CompanionSession;
 use neue_core::model::deck::DeckEntry;
@@ -86,6 +86,7 @@ pub struct Matches {
     /// What is said over it.
     pub problem: Option<String>,
     shared: Option<Arc<Shared>>,
+    writer: Option<JoinHandle<()>>,
 }
 
 impl Matches {
@@ -97,14 +98,14 @@ impl Matches {
         let (writer, root) = (Arc::clone(&shared), Arc::clone(root));
         let spawned = thread::Builder::new().name("companion".to_string()).spawn(move || work(&writer, &root, &wake));
         match spawned {
-            Ok(_) => Matches { session, problem: None, shared: Some(shared) },
-            Err(_) => Matches { session, problem: Some(UNSAVED.to_string()), shared: None },
+            Ok(writer) => Matches { session, problem: None, shared: Some(shared), writer: Some(writer) },
+            Err(_) => Matches { session, problem: Some(UNSAVED.to_string()), shared: None, writer: None },
         }
     }
 
     /// A match that lasts while the app does, saying why.
     pub fn in_memory(problem: &str) -> Self {
-        Matches { session: CompanionSession::default(), problem: Some(problem.to_string()), shared: None }
+        Matches { session: CompanionSession::default(), problem: Some(problem.to_string()), shared: None, writer: None }
     }
 
     /// The match is now `session`: kept, and handed to the writer in place of one it has not written.
@@ -125,7 +126,7 @@ impl Matches {
         changed
     }
 
-    /// Waits until the writer has written everything it was handed (`the walk` ends the process, and a test reads back).
+    /// Waits until the writer has written everything it was handed.
     pub fn settled(&self) {
         if let Some(shared) = &self.shared {
             let mut desk = lock(shared);
@@ -136,11 +137,15 @@ impl Matches {
     }
 }
 
+/// The match let go of once it is written: the writer ends with what it was last handed on the disk.
 impl Drop for Matches {
     fn drop(&mut self) {
         if let Some(shared) = &self.shared {
             lock(shared).ended = true;
             shared.ready.notify_all();
+        }
+        if let Some(writer) = self.writer.take() {
+            let _ = writer.join();
         }
     }
 }
