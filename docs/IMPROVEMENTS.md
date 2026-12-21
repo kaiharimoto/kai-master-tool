@@ -707,6 +707,11 @@ word on why, never deleted.
   (`phone-10c-face.png`) shows the right card open with its picture drawn, so the message is wrong: what fails is the
   switch to English text after the press. From the next commit the check says every label the window held and keeps a
   picture (`phone-10d-text-missing.png`), so the next failure shows the cause.
+- **Cause**, from the next failure (run 50904592433 on `546e4a1e`): the walk, not the viewer. The window held the
+  card's words and the button's old label, "English text", at once, which the app never draws, since one state changes
+  both; the new label, "Card", was read a moment later. UiAutomation answers from a cache of nodes until an event
+  refreshes it. The walk now clears that cache before it reads the window (Android 14's `clearCache`), and waits no
+  longer than before. Done once the walk has passed several times running.
 - **Change**. Read the viewer's own state when the check fails (which card it shows, and whether "English text"
   reopened the gallery) and log it, then fix what that shows, either the walk's timing or the viewer.
 - **Size** S to M. **Release** None if it is the walk; both tracks if it is the viewer.

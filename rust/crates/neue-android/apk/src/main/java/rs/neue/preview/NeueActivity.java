@@ -106,8 +106,10 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // A crash kept from last time is shown first (from a launcher's recent task, which comes straight here): this
-        // activity hands over to the front door and Rust starts nothing.
+        // A crash kept from last time is shown first: this activity hands over to the front door and Rust starts
+        // nothing. Android comes straight here from a recent task, and right after a native crash, when it makes the
+        // activity on top again in a new process, so a native end is looked for here too.
+        StartActivity.nativeExits(this);
         boolean crashed = StartActivity.pending(this);
         Rust.hold(crashed);
         if (crashed) {
@@ -141,7 +143,10 @@ public final class NeueActivity extends GameActivity {
             seedScene();
         }
         super.onCreate(savedInstanceState);
-        walk(getIntent());
+        // An activity made again was opened by the intent it already answered.
+        if (savedInstanceState == null) {
+            walk(getIntent());
+        }
     }
 
     @Override

@@ -77,7 +77,7 @@ public final class StartActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        nativeExits();
+        nativeExits(this);
         String trace = read(crashFile(this));
         if (trace == null) {
             openBuilder();
@@ -101,14 +101,14 @@ public final class StartActivity extends Activity {
      * A native crash Android reported since the last look, kept as the crash to show and for the journal. The first
      * launch only marks where the reasons stand, so a crash of an earlier install is never shown as this one's.
      */
-    private void nativeExits() {
+    static void nativeExits(Context context) {
         if (Build.VERSION.SDK_INT < 30) {
             Say.line(CRASH, "Android " + Build.VERSION.SDK_INT + " keeps no exit reasons (API 30 and up): a native crash is not seen");
             return;
         }
         try {
-            ActivityManager manager = getSystemService(ActivityManager.class);
-            SharedPreferences prefs = getSharedPreferences("neue.crash", MODE_PRIVATE);
+            ActivityManager manager = context.getSystemService(ActivityManager.class);
+            SharedPreferences prefs = context.getSharedPreferences("neue.crash", MODE_PRIVATE);
             long seen = prefs.getLong("exitSeen", -1);
             List<ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 16);
             long newest = Math.max(seen, 0);
@@ -123,7 +123,7 @@ public final class StartActivity extends Activity {
             }
             prefs.edit().putLong("exitSeen", newest).apply();
             Say.line(CRASH, "exit reasons read: " + exits.size() + (found == null ? ", no native crash since the last look" : ", a native crash"));
-            if (found == null || !folder(this).isDirectory()) {
+            if (found == null || !folder(context).isDirectory()) {
                 return;
             }
             String description = found.getDescription() != null ? found.getDescription() : "";
@@ -133,8 +133,8 @@ public final class StartActivity extends Activity {
                     + "\nprocess: " + found.getProcessName() + " (pid " + found.getPid() + ")"
                     + "\nstatus: " + found.getStatus()
                     + "\npss: " + found.getPss() + " kB, rss: " + found.getRss() + " kB\n";
-            PreviewApplication.write(new File(folder(this), "native-exit.txt"), found.getTimestamp() + "\n" + description + "\n" + said);
-            File crash = crashFile(this);
+            PreviewApplication.write(new File(folder(context), "native-exit.txt"), found.getTimestamp() + "\n" + description + "\n" + said);
+            File crash = crashFile(context);
             if (!crash.isFile()) {
                 PreviewApplication.write(crash, PreviewApplication.systemLine() + "\n\n" + said);
             }

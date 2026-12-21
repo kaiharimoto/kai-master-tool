@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool
 import android.graphics.Bitmap
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -906,7 +907,13 @@ class NeueSmokeTest {
             // boxOf is the unclipped rectangle used for hit testing, in window pixels.
             val density = app.resources.displayMetrics.density
             val screen = android.graphics.Rect(0, 0, (w * density).toInt(), (h * density).toInt())
+            // The window as it is now: UiAutomation keeps a node it has read until an event says it changed, and on a
+            // slow emulator a button's old label outlived the page it was on (IMPROVEMENTS 87).
+            fun afresh() {
+                if (Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
+            }
             fun find(label: String): android.graphics.Rect? {
+                afresh()
                 val root = instrumentation.uiAutomation.rootInActiveWindow ?: return null
                 val queue = ArrayDeque(listOf(root))
                 while (queue.isNotEmpty()) {
@@ -919,6 +926,7 @@ class NeueSmokeTest {
             }
             // Every label in the window, as find reads them.
             fun labels(): List<String> {
+                afresh()
                 val root = instrumentation.uiAutomation.rootInActiveWindow ?: return listOf("(no window)")
                 val queue = ArrayDeque(listOf(root))
                 val held = mutableListOf<String>()
