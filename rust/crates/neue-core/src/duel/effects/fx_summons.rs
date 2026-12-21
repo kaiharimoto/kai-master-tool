@@ -442,10 +442,15 @@ fn ask(chooser: &mut dyn Chooser, d: &Decision) -> Option<Vec<i32>> {
     legal(d, &answer).then_some(answer)
 }
 
-/// `actions` applied to the table: the play, or the table's refusal, which a correct engine never meets.
+/// `commit(t, actions, tags, fx, events)`: the play. Kotlin applies `actions` to the table here, and again one by one as
+/// the play is carried on ([`super::fx_chain::after`]), which alone answers for the table; the port applies them there
+/// only, so `state` is still the table before them.
 fn commit(t: &FxTable, actions: Vec<DuelAction>, tags: Vec<FxTag>, fx: FxState, events: Vec<FxEvent>) -> FxPlay {
-    match rules::apply_all(&t.state, &actions, None).expect("the physics throws only on a table no engine makes") {
-        Ok(next) => FxPlay::Done(Done { actions, tags, state: next, fx, events }),
-        Err(problem) => FxPlay::Refused(format!("The table refused it: {problem}")),
-    }
+    FxPlay::Done(Done { actions, tags, state: t.state.clone(), fx, events })
+}
+
+/// The table's refusal of `actions`, in the words Kotlin's `commit` gives it; a correct engine never meets one.
+pub(crate) fn refused(t: &FxTable, actions: &[DuelAction]) -> Option<FxPlay> {
+    let made = rules::apply_all(&t.state, actions, None).expect("the physics throws only on a table no engine makes");
+    made.err().map(|problem| FxPlay::Refused(format!("The table refused it: {problem}")))
 }

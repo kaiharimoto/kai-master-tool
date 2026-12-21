@@ -1085,12 +1085,12 @@ impl DuelRandom {
             DuelAction::Coin(c) => {
                 let heads = random.next_boolean();
                 let toss = c.toss.filter(Toss::valid).map_or_else(|| Toss::random_coin(random), |t| t.rounded());
-                DuelAction::Coin(action::Coin { heads, toss: Some(toss), ..c.clone() })
+                DuelAction::Coin(Box::new(action::Coin { heads, toss: Some(toss), ..(**c).clone() }))
             }
             DuelAction::Dice(d) => {
                 let value = random.next_int_range(1, 7);
                 let toss = d.toss.filter(Toss::valid).map_or_else(|| Toss::random_die(random), |t| t.rounded());
-                DuelAction::Dice(action::Dice { value, toss: Some(toss), ..d.clone() })
+                DuelAction::Dice(Box::new(action::Dice { value, toss: Some(toss), ..(**d).clone() }))
             }
             DuelAction::Pick(p) => DuelAction::Pick(action::Pick { salt: random.next_long(), ..p.clone() }),
             // The opening roll's two dice, and a throw for them when no hand made one: the values first.

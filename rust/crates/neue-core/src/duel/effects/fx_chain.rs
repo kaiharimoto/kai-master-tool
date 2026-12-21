@@ -25,6 +25,7 @@ use super::fx_rules;
 use super::fx_scribe::{FactsCatalog, FxScribe, FxStop};
 use super::fx_state::{Bound, FxEvent, FxLink, FxState, FxTable, Pending, bound_get, bound_to};
 use super::fx_steps::{self, FxAct};
+use super::fx_summons;
 use super::fx_walk;
 use crate::duel::word::Word;
 
@@ -837,29 +838,23 @@ fn skip(sc: &mut FxScribe, p: &Pending, why: &str) -> Result<(), FxStop> {
 pub(crate) fn after(t: &FxTable, seat: i32, p: Done, chooser: &mut dyn Chooser) -> FxPlay {
     let given = p.tags.iter().filter_map(|g| g.memo.as_ref().and_then(|m| m.batch)).max();
     let next = given.unwrap_or(t.fx.batch).wrapping_add(1);
-    let tags: Vec<FxTag> = p
-        .tags
-        .iter()
-        .map(|g| {
-            if g.memo.as_ref().is_some_and(|m| m.batch.is_some()) {
-                g.clone()
-            } else {
-                let memo = FxMemo { batch: Some(next), ..g.memo.as_deref().cloned().unwrap_or_default() };
-                FxTag { memo: Some(Rc::new(memo)), ..g.clone() }
-            }
-        })
-        .collect();
-    let mut sc = FxScribe::new(t.clone(), chooser, Some(seat));
-    let made = (|| -> Result<usize, FxStop> {
-        for (i, a) in p.actions.iter().enumerate() {
-            sc.emit(a.clone(), tags[i].clone())?;
+    let batched = |g: &FxTag| {
+        if g.memo.as_ref().is_some_and(|m| m.batch.is_some()) {
+            g.clone()
+        } else {
+            let memo = FxMemo { batch: Some(next), ..g.memo.as_deref().cloned().unwrap_or_default() };
+            FxTag { memo: Some(Rc::new(memo)), ..g.clone() }
         }
-        let own = sc.events.len();
-        segoc(&mut sc)?;
-        Ok(own)
-    })();
-    match made {
-        Ok(own) => {
+    };
+    let mut sc = FxScribe::new(t.clone(), chooser, Some(seat));
+    for (a, g) in p.actions.iter().zip(&p.tags) {
+        if let Err(stop) = sc.emit(a.clone(), batched(g)) {
+            return fx_summons::refused(t, &p.actions).unwrap_or_else(|| stop.play());
+        }
+    }
+    let own = sc.events.len();
+    match segoc(&mut sc) {
+        Ok(()) => {
             let mut events = p.events;
             events.extend(sc.events.iter().skip(own).cloned());
             let done = sc.done(Vec::new());

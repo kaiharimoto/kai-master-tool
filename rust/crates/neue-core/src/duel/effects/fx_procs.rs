@@ -143,7 +143,8 @@ pub fn options(t: &FxTable, seat: i32, uid: i32) -> Vec<ProcOption> {
     let Some(c) = t.card(uid) else { return Vec::new() };
     let extra = in_extra(t, seat, uid);
     let procs = script.summon.as_ref().map(|r| r.procs.as_slice()).unwrap_or_default();
-    let mut out = Vec::new();
+    // Nearly every card has one.
+    let mut out = Vec::with_capacity(1);
     for (i, proc) in procs.iter().enumerate() {
         if t.book.unread_proc(script.card, i) {
             continue;
