@@ -47,8 +47,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "kotlin::compare(&line_text(a, a_sets), &line_text(&old.line, &old.sets)).is_lt())",
-        to: "kotlin::compare(&line_text(a, a_sets), &line_text(&old.line, &old.sets)).is_gt())",
+        from: "&line_text(&old.line[same..], &old.sets)).is_lt()",
+        to: "&line_text(&old.line[same..], &old.sets)).is_gt()",
         what: "of two lines as short, the last in text kept",
     },
     Mutant {
@@ -173,7 +173,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAPPER,
-        from: "        let taken = lib.admits(&d.ends, true);",
+        from: "        let taken = standing.admits(&d.ends);",
         to: "        let taken = lib.admits(&d.ends, false);",
         what: "a run's new boards judged against its own map alone",
     },
@@ -208,8 +208,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: BOARD_LIBRARY,
-        from: "            if fronts[f].1.iter().any(|w| same_doubles(w, v) || pareto::dominates(w, v)) {",
-        to: "            if fronts[f].1.iter().any(|w| pareto::dominates(w, v)) {",
+        from: "            if front.iter().any(|w| same_doubles(w, v) || pareto::dominates(w, v)) {",
+        to: "            if front.iter().any(|w| pareto::dominates(w, v)) {",
         what: "a board measuring as one already kept admitted as well",
     },
     Mutant {
@@ -307,8 +307,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-library",
         file: BOARD_LIBRARY,
-        from: "                    let mut lines: Vec<MapLine> = old.lines.iter().filter(|l| l.deck == self.deck).cloned().collect();",
-        to: "                    let mut lines: Vec<MapLine> = old.lines.clone();",
+        from: "                    lines.retain(|l| l.deck == self.deck);\n",
+        to: "",
         what: "a known board's lines from another deck kept",
     },
     Mutant {

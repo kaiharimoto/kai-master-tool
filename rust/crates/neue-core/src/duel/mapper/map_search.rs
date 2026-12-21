@@ -497,11 +497,14 @@ pub(crate) fn push_alternatives(
     }
 }
 
-/// `better(a, aSets, old)`: shorter, or as short and first in text.
+/// `better(a, aSets, old)`: shorter, or as short and first in text, the steps two lines begin with alike left out of
+/// both texts.
 fn better(a: &[LineStep], a_sets: &[i32], old: &End) -> bool {
     a.len() < old.line.len()
-        || (a.len() == old.line.len()
-            && kotlin::compare(&line_text(a, a_sets), &line_text(&old.line, &old.sets)).is_lt())
+        || (a.len() == old.line.len() && {
+            let same = a.iter().zip(&old.line).take_while(|(x, y)| x == y).count();
+            kotlin::compare(&line_text(&a[same..], a_sets), &line_text(&old.line[same..], &old.sets)).is_lt()
+        })
 }
 
 /// `text(line, sets)`: each step's seat, move and answers as Kotlin writes them, then the Sets.

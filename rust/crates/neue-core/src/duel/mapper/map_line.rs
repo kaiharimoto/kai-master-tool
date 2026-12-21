@@ -98,20 +98,44 @@ impl MapLine {
     /// `text`: the line in one canonical text, what breaks a tie between lines of one cost.
     #[must_use]
     pub fn text(&self) -> String {
+        self.deal_text() + &self.text_from(0)
+    }
+
+    /// [`MapLine::text`]'s beginning: the deal.
+    fn deal_text(&self) -> String {
         let join = |v: &[i32], by: &str| v.iter().map(i32::to_string).collect::<Vec<_>>().join(by);
-        let mut out = format!(
+        format!(
             "{}+{}/{}/{}",
             join(&self.deal.hand, "."),
             join(&self.deal.fodder, "."),
             self.deal.first,
             self.deal.seed
-        );
-        for s in &self.steps {
+        )
+    }
+
+    /// [`MapLine::text`]'s steps from the one at `from`, then its Sets.
+    fn text_from(&self, from: usize) -> String {
+        let mut out = String::new();
+        for s in &self.steps[from..] {
             out.push_str(&format!(";{}{}{}:{}{}", s.seat, s.kind, s.uid, s.what, list_text(&s.answers)));
         }
         out.push_str("|S");
-        out.push_str(&join(&self.sets, ","));
+        out.push_str(&self.sets.iter().map(i32::to_string).collect::<Vec<_>>().join(","));
         out
+    }
+
+    /// `compareValuesBy(a, b) { it.text }`: the two texts in order, what they begin alike never written out. A deal's
+    /// text that begins the other's leaves the order to what follows it, so then both are written whole.
+    pub(crate) fn text_order(&self, other: &Self) -> std::cmp::Ordering {
+        if self.deal != other.deal {
+            let (a, b) = (self.deal_text(), other.deal_text());
+            if !a.starts_with(&b) && !b.starts_with(&a) {
+                return crate::kotlin::compare(&a, &b);
+            }
+            return crate::kotlin::compare(&self.text(), &other.text());
+        }
+        let same = self.steps.iter().zip(&other.steps).take_while(|(a, b)| a == b).count();
+        crate::kotlin::compare(&self.text_from(same), &other.text_from(same))
     }
 
     /// `MapLine.of(deal, end, deck)`.
