@@ -1,6 +1,8 @@
-//! `core/ai/report`: the reader's guide is a later slice. Only what `reader_guide`'s schema offers is here
-//! ([`book`]).
+//! `core/ai/report`: the session report and the reader's guide are later slices. Borrowed: what `reader_guide`'s
+//! schema offers and what the evidence ledger reads of its answers ([`book`]), and the guide sorted by its labels
+//! ([`session_report`]), which memory reads.
 //!
-//! Parity lane: `ai-catalogue`.
+//! Parity lanes: `ai-catalogue`, `ai-evidence`, `ai-memory`.
 
 pub mod book;
+pub mod session_report;

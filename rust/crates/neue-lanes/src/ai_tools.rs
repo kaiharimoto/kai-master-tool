@@ -1,9 +1,21 @@
-//! R6.1b's lanes, the rest of Ai's harness, in the shapes `ParityAi*.kt` wrote Kotlin's answers: `ai-catalogue` and
-//! `ai-settings`.
+//! R6.1b's lanes, the rest of Ai's harness, in the shapes `ParityAi*.kt` wrote Kotlin's answers: `ai-catalogue`,
+//! `ai-settings`, `ai-evidence` and `ai-memory`.
 
 use neue_core::ai::ai_settings;
+use neue_core::ai::chat::AiSession;
+use neue_core::ai::chat::{self, ChatTurn};
 use neue_core::ai::code::code_tools;
+use neue_core::ai::context_windows;
+use neue_core::ai::evidence::evidence::{self, Source, Verdict};
+use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
+use neue_core::ai::evidence::numbers;
+use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind, MemoryWrite};
+use neue_core::ai::memory::memory_budget::{self, Focus};
+use neue_core::ai::memory::memory_review::{self, MemoryChange};
+use neue_core::ai::memory::profile_coverage::{self, Depth};
+use neue_core::ai::memory::{guide_work, memory_query, memory_scope, persona};
 use neue_core::ai::tool_spec::{self, ToolGroup, ToolSpec};
+use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::ai::{
     ai_tools, brain_tools, claude_tools, course_tools, crew_tools, fx_tools, learn_tools, mapper_tools, schedule_tools,
     seminar_tools, shootout_tools, train_tools, usage_tools,
@@ -13,9 +25,17 @@ use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
-use neue_core::stored::generated::NeuePreferences;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::stored::generated::{NeuePreferences, WebLibrary};
 use neue_core::sync::sha256::hex_text;
-use neue_parity::double_bits;
+use neue_parity::{Within, double_bits, near};
+
+/// A double the fixture holds as its bits.
+fn double(v: &Value) -> f64 {
+    let hex = field(v, "bits").as_str().unwrap_or_else(|| panic!("no bits: {v}"));
+    f64::from_bits(u64::from_str_radix(hex, 16).expect("a double's bits"))
+}
 use serde_json::{Map, Value, json};
 
 fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
@@ -380,5 +400,796 @@ pub fn ai_settings(input: &Value) -> Value {
             }
         }
         other => panic!("no op {other:?}"),
+    }
+}
+
+// ---- ai-evidence -------------------------------------------------------------------------------------------------
+
+fn claim_json(c: &numbers::Claimed) -> Value {
+    json!({ "written": c.written, "value": double_json(c.value), "decimals": c.decimals })
+}
+
+fn doubles_json(xs: &[f64]) -> Value {
+    Value::Array(xs.iter().map(|x| double_json(*x)).collect())
+}
+
+fn proof_json(p: &Proof) -> Value {
+    json!({
+        "tool": p.tool, "input": p.input, "excerpt": p.excerpt, "at": p.at, "deck": p.deck, "library": p.library,
+        "code": p.code,
+    })
+}
+
+fn status_name(s: Status) -> &'static str {
+    match s {
+        Status::Checked => "CHECKED",
+        Status::Stale => "STALE",
+        Status::Contradicted => "CONTRADICTED",
+        Status::Estimate => "ESTIMATE",
+        Status::Quoted => "QUOTED",
+    }
+}
+
+fn proven_json(p: &Proven) -> Value {
+    json!({
+        "entry": p.entry,
+        "proofs": p.proofs.iter().map(proof_json).collect::<Vec<_>>(),
+        "status": status_name(p.status),
+        "checkedAt": p.checked_at,
+        "note": p.note,
+    })
+}
+
+fn provens_json(ps: &[Proven]) -> Value {
+    Value::Array(ps.iter().map(proven_json).collect())
+}
+
+fn source_json(s: &Source) -> Value {
+    json!({ "tool": s.tool, "input": s.input, "content": s.content })
+}
+
+fn source_of(v: &Value) -> Source {
+    Source::new(text(v, "tool"), text(v, "input"), text(v, "content"))
+}
+
+fn proof(tool: &str, input: &str) -> Proof {
+    Proof {
+        tool: tool.to_string(),
+        input: input.to_string(),
+        excerpt: String::new(),
+        at: 0,
+        deck: String::new(),
+        library: String::new(),
+        code: String::new(),
+    }
+}
+
+fn proven(entry: &str, proofs: Vec<Proof>, status: Status, note: &str) -> Proven {
+    Proven { entry: entry.to_string(), proofs, status, checked_at: 0, note: note.to_string() }
+}
+
+fn with(p: Proof, f: impl FnOnce(&mut Proof)) -> Proof {
+    let mut p = p;
+    f(&mut p);
+    p
+}
+
+/// The made-up sources `judge`'s cases draw their pools from, as the exporter wrote them.
+fn judge_sources() -> Vec<(&'static str, Source)> {
+    vec![
+        ("odds", Source::new("hand_odds", "{\"deck\":\"open\"}", "head\nStarters >= 1: 74.2%\nBricks: 12.0%\ntail")),
+        ("calc", Source::new("calculate", "{\"expression\":\"1/3\"}", "0.3333")),
+        ("web", Source::new("web_fetch", "{\"url\":\"made-up\"}", "Their page: 61% and 1 in 5")),
+        ("memory", Source::new("memory_read", "{}", "- It opens 74.2% (checked)\n- Bricks 9%")),
+        ("guide", Source::new("the guide", "", "- Bricks 9%")),
+        ("gold", Source::new("world_tool", "{\"name\":\"goldfish\"}", "library 1a2b3c4d5e6f\nreached 45.0% of hands")),
+        ("mapper", Source::new("mapper_map", "{}", "boards 33%")),
+        ("script", Source::new("world_run", "{}", "printed 96.0%\n0.5")),
+        ("consult", Source::new("consult", "{}", "I think 74.2%")),
+        ("agent", Source::new("agent_send", "{}", "74.2%")),
+        ("code", Source::new("code_run", "{}", "code odds@1 #1a2b3c4d5e6f\nanswer 30%")),
+        ("codeBare", Source::new("code_run", "{}", "answer 31%")),
+        ("person", Source::new("the person", "", "I think it is 80%")),
+    ]
+}
+
+fn judge_pool(name: &str) -> Vec<Source> {
+    let wanted: &[&str] = match name {
+        "all" => &[
+            "odds", "calc", "web", "memory", "guide", "gold", "mapper", "script", "consult", "agent", "code",
+            "codeBare", "person",
+        ],
+        "ours" => &["odds", "calc", "person"],
+        "outside" => &["web", "memory", "guide", "script", "consult", "agent", "code", "codeBare"],
+        "none" => &[],
+        other => panic!("no pool {other:?}"),
+    };
+    let all = judge_sources();
+    wanted.iter().map(|w| all.iter().find(|(n, _)| n == w).expect("a source").1.clone()).collect()
+}
+
+fn judge_records() -> Vec<Proven> {
+    vec![
+        proven("- Bricks 9%", vec![with(proof("hand_odds", "{\"old\":1}"), |p| p.at = 5)], Status::Stale, ""),
+        proven("- Bricks 9% again", vec![with(proof("calculate", "{\"old\":2}"), |p| p.at = 6)], Status::Checked, ""),
+        proven("- Opens 74.2%", vec![proof("hand_odds", "{\"old\":3}")], Status::Contradicted, ""),
+        proven("- Words 9%", Vec::new(), Status::Checked, ""),
+        proven("- Quoted 9%", vec![proof("web_fetch", "{}")], Status::Quoted, ""),
+    ]
+}
+
+/// The made-up ledger the marks, the staling and the pruning are asked of.
+fn made_ledger() -> Vec<Proven> {
+    let p = proof;
+    let deck = |x: Proof, d: &str| with(x, |p| p.deck = d.to_string());
+    let lib = |x: Proof, l: &str| with(x, |p| p.library = l.to_string());
+    let code = |x: Proof, c: &str| with(x, |p| p.code = c.to_string());
+    vec![
+        proven("one 50%", vec![deck(p("hand_odds", "{}"), "print-1"), p("calculate", "x")], Status::Checked, ""),
+        proven("two 50%", vec![lib(deck(p("world_tool", "{}"), "print-2"), "lib-1")], Status::Checked, "old"),
+        proven("three 50%", vec![lib(deck(p("world_tool", "{}"), "print-1"), "lib-2")], Status::Checked, ""),
+        proven("four", Vec::new(), Status::Estimate, ""),
+        proven("five 50%", vec![deck(p("hand_odds", "{}"), "print-old")], Status::Quoted, ""),
+        proven("six 50%", vec![deck(p("hand_odds", "{}"), "print-v1")], Status::Checked, ""),
+        proven("seven 50%", vec![p("world_run", "{}"), p("world_run", "{}")], Status::Checked, ""),
+        proven(
+            "eight 50%",
+            vec![p("world_run", "{}"), p("hand_odds", "{}"), p("calculate", "{}"), p("hand_odds", "{}")],
+            Status::Checked,
+            "",
+        ),
+        proven(
+            "nine 50%",
+            vec![code(p("code_run", "{}"), "a@1#x"), code(p("code_run", "{}"), "b@2"), p("hand_odds", "{}")],
+            Status::Checked,
+            "",
+        ),
+        proven("ten 50%", Vec::new(), Status::Checked, ""),
+        proven("eleven", vec![p("world_run", "{}")], Status::Quoted, ""),
+        proven("twelve", Vec::new(), Status::Quoted, ""),
+        proven("thirteen", Vec::new(), Status::Contradicted, "  "),
+        proven("fourteen", Vec::new(), Status::Contradicted, "now 40%"),
+        proven("fifteen", Vec::new(), Status::Stale, ledger::LIBRARY_MOVED),
+        proven("sixteen", Vec::new(), Status::Stale, ""),
+        proven("one 50%", Vec::new(), Status::Estimate, ""),
+    ]
+}
+
+fn opt_text_json(x: Option<String>) -> Value {
+    x.map_or(Value::Null, |s| json!(s))
+}
+
+fn deck_of(main: &[i32], extra: &[i32], side: &[i32]) -> Deck {
+    let ids = |xs: &[i32]| xs.iter().copied().map(CardId).collect();
+    Deck { main: ids(main), extra: ids(extra), side: ids(side) }
+}
+
+/// `ai-evidence`: numbers, the evidence ledger's judge and sources, and the ledger itself.
+#[allow(clippy::too_many_lines)]
+pub fn ai_evidence(input: &Value) -> Value {
+    match text(input, "op") {
+        "claimed" => Value::Array(numbers::claimed(text(input, "text")).iter().map(claim_json).collect()),
+        "estimate" => json!(numbers::is_estimate(text(input, "text"))),
+        "attributed" => json!(evidence::attributed(text(input, "text"))),
+        "values" => {
+            doubles_json(&numbers::values(text(input, "text"), field(input, "bare").as_bool().expect("a flag")))
+        }
+        "found" => {
+            let c = numbers::claimed(text(input, "text")).pop().expect("a claim");
+            let vs: Vec<f64> = field(input, "sources").as_array().expect("sources").iter().map(double).collect();
+            json!(numbers::found(&c, &vs))
+        }
+        "unsourced" => {
+            let list = |k: &str| -> Vec<String> {
+                field(input, k)
+                    .as_array()
+                    .expect("a list")
+                    .iter()
+                    .map(|v| v.as_str().expect("text").to_string())
+                    .collect()
+            };
+            Value::Array(
+                numbers::unsourced(text(input, "text"), &list("sources"), &list("bare"))
+                    .iter()
+                    .map(claim_json)
+                    .collect(),
+            )
+        }
+        "lineClaims" => json!(evidence::line_claims(text(input, "text"))),
+        "kinds" => {
+            let s = source_of(field(input, "source"));
+            json!({
+                "goldfish": evidence::goldfish(&s), "simulated": evidence::simulated(&s), "quoted": evidence::quoted(&s),
+                "reread": evidence::reread(&s), "scripted": evidence::scripted(&s),
+            })
+        }
+        "codeOf" => {
+            let t = text(input, "text");
+            json!({ "code": evidence::code_of(t), "library": evidence::library_of(t) })
+        }
+        "codeLine" => json!([evidence::code_line("odds", 2, "1a2b3c4d5e6f7a8b"), evidence::code_line("x", 0, "abc")]),
+        "spoken" => json!(evidence::spoken(text(input, "text"))),
+        "proofWords" => {
+            let code = with(proof("code_run", "{}"), |p| p.code = "odds@1#1a2b3c4d5e6f".to_string());
+            let proofs = [
+                proof("hand_odds", "{\"deck\":\"open\"}"),
+                proof("calculate", "ab"),
+                proof("calculate", &"x".repeat(81)),
+                proof("calculate", &"x".repeat(80)),
+                code,
+            ];
+            Value::Array(proofs.iter().map(|p| json!(evidence::proof_words(p))).collect())
+        }
+        "codeOff" => {
+            let code = |c: &str| with(proof("code_run", "{}"), |p| p.code = c.to_string());
+            let ledger = vec![
+                proven("a 50%", vec![code("odds@1#1a2b3c4d5e6f")], Status::Checked, ""),
+                proven("b 50%", vec![code("odds@2#000000000000")], Status::Checked, ""),
+                proven("c 50%", vec![proof("hand_odds", "{}")], Status::Checked, ""),
+                proven("d 50%", vec![code("odds@2#000000000000")], Status::Quoted, "kept"),
+            ];
+            json!({
+                "off": provens_json(&evidence::code_off(&ledger)),
+                "unmounted": provens_json(&evidence::unmounted(&ledger, &["odds@1#1a2b3c4d5e6f".to_string()])),
+            })
+        }
+        "lists" => json!({
+            "deckTools": strings(evidence::DECK_TOOLS),
+            "opinions": strings(&evidence::opinions()),
+            "mapperTools": strings(evidence::MAPPER_TOOLS),
+            "quotedTools": strings(evidence::QUOTED_TOOLS),
+            "scriptTools": strings(evidence::SCRIPT_TOOLS),
+            "rereadTools": strings(evidence::REREAD_TOOLS),
+            "rerunnable": strings(evidence::RERUNNABLE),
+            "bareTools": strings(numbers::BARE_TOOLS),
+            "words": strings(&[
+                evidence::PERSON, evidence::CONSULT, evidence::LINE_REACH, evidence::PER_SCRIPT, evidence::CARRIED,
+                evidence::GOLDFISH, evidence::CODE_RUN, ledger::LIBRARY_MOVED,
+            ]),
+        }),
+        "sources" => {
+            let turns: Vec<ChatTurn> = kotlinx::decode(text(input, "turns"), &chat::SESSION_JSON).expect("turns read");
+            Value::Array(evidence::sources(&turns).iter().map(source_json).collect())
+        }
+        "judge" => {
+            let pool = judge_pool(text(input, "pool"));
+            let admit_all = text(input, "admitted") == "all";
+            let carried = if text(input, "carried") == "records" { judge_records() } else { Vec::new() };
+            let admitted = |_: &Source| admit_all;
+            match evidence::judge(text(input, "entry"), &pool, "print-1", 1000, &carried, &admitted) {
+                Verdict::Words => json!({ "words": true }),
+                Verdict::Proved(p) => json!({ "proved": proven_json(&p) }),
+                Verdict::Refused(m) => json!({ "refused": m }),
+            }
+        }
+        "judgeInputs" => json!({
+            "all": judge_pool("all").iter().map(source_json).collect::<Vec<_>>(),
+            "records": provens_json(&judge_records()),
+        }),
+        "ledgerRead" => {
+            let read = ledger::read(field(input, "text").as_str());
+            json!({ "read": provens_json(&read), "written": ledger::write(&read).expect("a ledger writes") })
+        }
+        "paths" => {
+            let ids: Vec<&str> =
+                field(input, "ids").as_array().expect("ids").iter().map(|v| v.as_str().expect("an id")).collect();
+            json!({
+                "paths": ids.iter().map(|i| ledger::path(i)).collect::<Vec<_>>(),
+                "safe": ids.iter().map(|i| ai_memory::safe_id(i)).collect::<Vec<_>>(),
+            })
+        }
+        "prints" => {
+            let made = |id: i32, name: &str| Card { id: CardId(id), name: name.to_string(), ..Card::default() };
+            let (nine, seventy) = (made(9, "Made-up"), made(70, "Made-up extra"));
+            let cards = |c: CardId| match c.0 {
+                99 => Some(&nine),
+                7 => Some(&seventy),
+                _ => None,
+            };
+            let decks = [
+                ("a", deck_of(&[3, 1, 3, 100, 99], &[7], &[8])),
+                ("b", deck_of(&[1, 3, 99, 3, 100], &[7], &[])),
+                ("empty", deck_of(&[], &[], &[])),
+            ];
+            let mut out = Map::new();
+            for (n, d) in &decks {
+                out.insert(
+                    (*n).to_string(),
+                    json!({
+                        "plain": ledger::fingerprint(d, None),
+                        "cards": ledger::fingerprint(d, Some(&cards)),
+                        "v1": ledger::fingerprint_v1(d),
+                        "prints": strings(&ledger::prints(d, Some(&cards))),
+                    }),
+                );
+            }
+            Value::Object(out)
+        }
+        "marks" => {
+            let list = made_ledger();
+            let entries: Vec<String> =
+                ["one 50%", "four", "nothing", "seven 50%"].iter().map(ToString::to_string).collect();
+            json!({
+                "marks": list.iter().map(|p| opt_text_json(ledger::mark(Some(p)))).collect::<Vec<_>>(),
+                "none": opt_text_json(ledger::mark(None)),
+                "annotate": strings(&ledger::annotate(&entries, &list)),
+            })
+        }
+        "stale" => {
+            let also: Vec<String> = field(input, "also")
+                .as_array()
+                .expect("also")
+                .iter()
+                .map(|v| v.as_str().expect("a print").to_string())
+                .collect();
+            provens_json(&ledger::stale_against(
+                &made_ledger(),
+                text(input, "now"),
+                field(input, "library").as_str(),
+                &also,
+            ))
+        }
+        "putPrune" => {
+            let list = made_ledger();
+            let entries: Vec<String> = ["one 50%", "four", "missing"].iter().map(ToString::to_string).collect();
+            json!({
+                "put": provens_json(&ledger::put(&list, proven("two 50%", Vec::new(), Status::Estimate, ""), Some("four"))),
+                "putNew": provens_json(&ledger::put(&list[..2], proven("new", Vec::new(), Status::Checked, ""), None)),
+                "prune": provens_json(&ledger::prune(&list, &entries)),
+            })
+        }
+        "ledgerList" => provens_json(&made_ledger()),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+// ---- ai-memory ---------------------------------------------------------------------------------------------------
+
+/// The tolerance a value through `ln` is held to: the ceiling.
+const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
+
+fn opt_str_json(x: Option<&str>) -> Value {
+    x.map_or(Value::Null, |s| json!(s))
+}
+
+fn doc_json(d: &MemoryDoc) -> Value {
+    json!({ "preamble": d.preamble, "entries": d.entries, "used": d.used(), "render": d.render() })
+}
+
+fn write_json(w: &MemoryWrite) -> Value {
+    match w {
+        MemoryWrite::Done(d, m) => json!({ "done": doc_json(d), "message": m }),
+        MemoryWrite::Refused(m) => json!({ "refused": m }),
+    }
+}
+
+fn kind_of(name: &str) -> MemoryKind {
+    *MemoryKind::ENTRIES.iter().find(|k| k.name() == name).unwrap_or_else(|| panic!("no kind {name:?}"))
+}
+
+fn made_doc() -> MemoryDoc {
+    MemoryDoc {
+        preamble: vec!["# Notes".to_string()],
+        entries: [
+            "Lines: open with card one",
+            "Card roles: card two starts",
+            "Weak points: floodgates",
+            "Notes on the side",
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect(),
+    }
+}
+
+/// The made-up guide the budget and the reads are asked of, as the exporter writes it.
+fn made_guide() -> Vec<String> {
+    let labels = [
+        "Goals",
+        "Lines",
+        "Notes",
+        "Card roles",
+        "Sources",
+        "Matchups",
+        "Open questions",
+        "plan",
+        "Unknown thing",
+        "combo",
+    ];
+    let about = ["searching", "the graveyard", "deck b", "floodgates", "going second"];
+    let mut out: Vec<String> = (1..=30)
+        .map(|i: usize| format!("{}: entry {i} about {}{}", labels[i % 10], about[i % 5], " words".repeat(i % 7)))
+        .collect();
+    out.extend(
+        ["[Deck B] a note on deck b", "no label at all, deck c", "Lines: Going Second with Card One"]
+            .iter()
+            .map(ToString::to_string),
+    );
+    out
+}
+
+fn focus_of(i: u64) -> Focus {
+    let names = |xs: &[&str]| xs.iter().map(ToString::to_string).collect::<Vec<_>>();
+    match i {
+        0 => Focus::default(),
+        1 => Focus { query: "how do we beat the graveyard going second".to_string(), names: Vec::new() },
+        2 => Focus { query: String::new(), names: names(&["Deck B", " deck c ", "x"]) },
+        3 => Focus { query: "searching searching entry".to_string(), names: names(&["deck b"]) },
+        other => panic!("no focus {other}"),
+    }
+}
+
+fn int(input: &Value, key: &str) -> i32 {
+    i32::try_from(field(input, key).as_i64().unwrap_or_else(|| panic!("{key:?} is no number"))).expect("an Int")
+}
+
+fn opt_int(input: &Value, key: &str) -> Option<i32> {
+    field(input, key).as_i64().map(|n| i32::try_from(n).expect("an Int"))
+}
+
+fn str_list(v: &Value) -> Vec<String> {
+    v.as_array().expect("a list").iter().map(|x| x.as_str().expect("text").to_string()).collect()
+}
+
+/// `\p{L}` or `\p{N}` over every code point but the surrogates, as ranges.
+fn class_ranges(letters: bool) -> Value {
+    let inside = |cp: u32| if letters { kotlin::is_letter_code_point(cp) } else { kotlin::is_number_code_point(cp) };
+    let mut out: Vec<Value> = Vec::new();
+    let mut start: Option<u32> = None;
+    for cp in 0..=0x11_0000u32 {
+        let yes = cp < 0x11_0000 && !(0xD800..=0xDFFF).contains(&cp) && inside(cp);
+        match (yes, start) {
+            (true, None) => start = Some(cp),
+            (false, Some(s)) => {
+                out.push(json!([s, cp - 1]));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    Value::Array(out)
+}
+
+fn webs_made() -> WebLibrary {
+    kotlinx::decode(
+        r#"{"webs":[{"id":"w1","name":"Web One","entries":[{"deckId":"d1"},{"deckId":"d2","mine":true}]},{"id":"w2","name":"Web Two","entries":[{"deckId":"d2"}]}]}"#,
+        &SETTINGS,
+    )
+    .expect("the webs read")
+}
+
+fn pairs_of(m: &[(&str, Option<&str>)]) -> Vec<(String, Option<String>)> {
+    m.iter().map(|(k, v)| ((*k).to_string(), v.map(str::to_string))).collect()
+}
+
+/// `ai-memory`: memory files, the budget, reads and searches, the scope, the review, the voice, the profile's
+/// coverage, a run's room and `Recall`.
+#[allow(clippy::too_many_lines)]
+pub fn ai_memory(input: &Value) -> Value {
+    match text(input, "op") {
+        "kinds" => Value::Array(
+            MemoryKind::ENTRIES
+                .iter()
+                .map(|k| {
+                    let r = memory_budget::room(*k);
+                    let windows = [-1, 0, 1, 8_000, 32_000, 128_000, 200_000, 400_000, 1_000_000, i32::MAX];
+                    json!({
+                        "name": k.name(), "file": k.file(), "limit": k.limit(), "title": k.title(), "entryLimit": k.entry_limit(),
+                        "bounded": k.bounded(), "path": ai_memory::path(*k, Some("deck 1")), "pathNull": ai_memory::path(*k, None),
+                        "titled": ai_memory::title(*k, "Deck A"),
+                        "room": [double_json(r.share), r.floor, r.ceiling],
+                        "chars": windows.iter().map(|w| memory_budget::chars(*k, *w)).collect::<Vec<_>>(),
+                    })
+                })
+                .collect(),
+        ),
+        "parse" => {
+            let t = text(input, "text");
+            json!({ "doc": doc_json(&ai_memory::parse(t)), "hasEntries": ai_memory::has_entries(Some(t)) })
+        }
+        "hasEntriesNull" => json!(ai_memory::has_entries(None)),
+        "blank" => doc_json(&MemoryDoc::blank("Deck A")),
+        "add" => write_json(&ai_memory::add(&made_doc(), text(input, "text"), int(input, "limit"), int(input, "entryLimit"))),
+        "replace" => {
+            let limit = int(input, "limit");
+            write_json(&ai_memory::replace(&made_doc(), text(input, "old"), text(input, "new"), limit, limit / 2))
+        }
+        "remove" => write_json(&ai_memory::remove(&made_doc(), text(input, "old"))),
+        "removeEmpty" => write_json(&ai_memory::remove(&MemoryDoc::default(), "x")),
+        "fold" => {
+            let strs = |xs: &[&str]| xs.iter().map(ToString::to_string).collect::<Vec<_>>();
+            let web = MemoryDoc { preamble: strs(&["# Web"]), entries: strs(&["[Deck A] Lines: old", "shared note"]) };
+            let deck = MemoryDoc { preamble: Vec::new(), entries: strs(&["Lines: old", "LINES: OLD", "new one", "new one"]) };
+            doc_json(&ai_memory::fold(&web, &deck, "Deck A"))
+        }
+        "scores" => {
+            let s = memory_budget::scores(
+                &made_guide(),
+                &focus_of(field(input, "focus").as_u64().expect("a focus")),
+                kind_of(text(input, "kind")),
+            );
+            Value::Array(s.into_iter().map(|x| near(x, NEAR)).collect())
+        }
+        "pick" => {
+            let shown = memory_budget::pick(
+                &made_guide(),
+                int(input, "budget"),
+                &focus_of(field(input, "focus").as_u64().expect("a focus")),
+                kind_of(text(input, "kind")),
+                "guide",
+            );
+            json!({
+                "indices": shown.indices, "total": shown.total, "shownChars": shown.shown_chars,
+                "totalChars": shown.total_chars, "index": opt_str_json(shown.index.as_deref()),
+                "complete": shown.complete(), "lines": shown.lines(),
+            })
+        }
+        "indexLine" => {
+            let kind = kind_of(text(input, "kind"));
+            let guide = made_guide();
+            let odd: Vec<String> = ["x: one", "[y]: two", "http://a: b", "**Lines:** z"].iter().map(ToString::to_string).collect();
+            json!([
+                memory_budget::index_line(&guide[..12], 40, kind, "deck"),
+                memory_budget::index_line(&[], 0, kind, "web"),
+                memory_budget::index_line(&odd, 4, kind, "agent"),
+            ])
+        }
+        "grouped" => Value::Array(
+            [0, 7, 999, 1000, 20000, 1_234_567, -1, -123, -1234, i32::MAX, i32::MIN]
+                .iter()
+                .map(|n| json!(memory_budget::grouped(*n)))
+                .collect(),
+        ),
+        "constants" => json!({
+            "INDEX_MARK": memory_budget::INDEX_MARK, "DEFAULT_WINDOW": memory_budget::DEFAULT_WINDOW,
+            "PAGE": memory_query::PAGE, "NEXT_RUN": guide_work::NEXT_RUN, "DEFAULT_NAME": persona::DEFAULT_NAME,
+            "FILE": persona::FILE, "sections": strings(&profile_coverage::sections()),
+        }),
+        "terms" => {
+            let q = text(input, "text");
+            let matches: Vec<Value> = memory_query::matches(&made_guide(), q)
+                .iter()
+                .map(|m| json!([m.number, m.found, double_json(m.score)]))
+                .collect();
+            json!({
+                "terms": memory_query::terms(q), "words": context_windows::recall_words(q), "matches": matches,
+            })
+        }
+        "labels" => {
+            let labelled = [
+                "Lines: a", "**Lines:** b", "lines: c", "Combos: d", "Unknown: e", "[x]: f", "see http://x: g", "no colon here",
+                ": empty", "A label of twenty-five ch: x", "Notes: h", "**Bold**: i",
+            ];
+            let mut has = Vec::new();
+            for e in labelled {
+                for l in ["Lines", "lines:", "combo", "Notes", "Unknown", " ", "Bold"] {
+                    has.push(json!(memory_query::has_label(e, l)));
+                }
+            }
+            json!({
+                "of": labelled.iter().map(|e| opt_str_json(memory_query::label_of(e).as_deref())).collect::<Vec<_>>(),
+                "has": has,
+            })
+        }
+        "read" => {
+            let full = MemoryDoc { preamble: vec!["# Guide".to_string()], entries: made_guide() };
+            json!(memory_query::read(
+                &full,
+                "The guide",
+                field(input, "query").as_str(),
+                field(input, "label").as_str(),
+                opt_int(input, "from"),
+                opt_int(input, "count"),
+                int(input, "page"),
+            ))
+        }
+        "readEmpty" => {
+            json!(memory_query::read(
+                &MemoryDoc::blank("x").clone(),
+                "Empty",
+                None,
+                None,
+                None,
+                None,
+                memory_query::PAGE
+            ))
+        }
+        "readLong" => {
+            let doc = MemoryDoc { preamble: Vec::new(), entries: vec![format!("{}end", "w ".repeat(700)), "short".to_string()] };
+            json!(memory_query::read(&doc, "Long", None, None, None, None, 900))
+        }
+        "search" => {
+            let files = vec![
+                (
+                    "decks/a.md".to_string(),
+                    format!(
+                        "- graveyard plan one\n- other\n- {}graveyard far in a long entry {}",
+                        "pad ".repeat(150),
+                        "tail ".repeat(100)
+                    ),
+                ),
+                ("MEMORY.md".to_string(), "- graveyard and going second\n- nothing\n".to_string()),
+                ("webs/w.md".to_string(), "- going second only\n".to_string()),
+            ];
+            let limit = usize::try_from(int(input, "limit")).expect("a limit");
+            Value::Array(
+                memory_query::search(&files, text(input, "query"), limit)
+                    .iter()
+                    .map(|h| json!({ "path": h.path, "number": h.number, "excerpt": h.excerpt, "found": h.found }))
+                    .collect(),
+            )
+        }
+        "class" => class_ranges(text(input, "class") == "\\p{L}"),
+        "recallWords" => Value::Array(
+            str_list(field(input, "texts")).iter().map(|t| json!(context_windows::recall_words(t))).collect(),
+        ),
+        "wordAt" => Value::Array(
+            field(input, "pairs")
+                .as_array()
+                .expect("pairs")
+                .iter()
+                .map(|p| {
+                    let p = str_list(p);
+                    json!(context_windows::word_at(&p[0], &p[1]))
+                })
+                .collect(),
+        ),
+        "recallSearch" => {
+            let sessions: Vec<AiSession> = kotlinx::decode(text(input, "sessions"), &chat::SESSION_JSON).expect("sessions read");
+            let limit = usize::try_from(int(input, "limit")).expect("a limit");
+            match context_windows::recall(&sessions, text(input, "query"), limit) {
+                None => json!({ "throws": "StringIndexOutOfBoundsException" }),
+                Some(hits) => Value::Array(
+                    hits.iter()
+                        .map(|h| {
+                            json!({
+                                "session": h.session, "title": h.title, "at": h.at, "who": h.who.serial_name(),
+                                "excerpt": h.excerpt, "score": h.score,
+                            })
+                        })
+                        .collect(),
+                ),
+            }
+        }
+        "scope" => {
+            let s = memory_scope::of(
+                text(input, "page"),
+                field(input, "deck").as_str(),
+                text(input, "name"),
+                field(input, "web").as_str(),
+                &webs_made(),
+            );
+            s.map_or(Value::Null, |s| json!({ "kind": s.kind.name(), "id": s.id, "name": s.name, "path": s.path() }))
+        }
+        "diff" => {
+            let skill = "---\nname: My Skill!\ndescription: \"when to use it\"\n---\n\n# Steps\n\n1. one\n  2. two\n";
+            let changed = skill.replace("2. two", "2. three");
+            let before = pairs_of(&[
+                ("MEMORY.md", Some("# Notes\n\n- one\n- two\n- three\n")),
+                ("decks/a.md", Some("- kept\n")),
+                ("skills/x/SKILL.md", Some(skill)),
+                ("gone.md", Some("- old\n")),
+                ("none.md", None),
+            ]);
+            let after = pairs_of(&[
+                ("MEMORY.md", Some("# Notes\n\n- one\n- three\n- four\n- four\n")),
+                ("decks/a.md", Some("- kept\n")),
+                ("skills/x/SKILL.md", Some(&changed)),
+                ("skills/y/SKILL.md", Some("---\nname: \n---\n\n## Heading here\nstep\n")),
+                ("new.md", Some("- fresh\n")),
+                ("none.md", None),
+                ("A.md", Some("- capital\n")),
+            ]);
+            let diff = memory_review::diff(&before, &after);
+            json!({
+                "changes": diff.iter().map(|c| json!({ "path": c.path, "added": c.added, "removed": c.removed })).collect::<Vec<_>>(),
+                "count": memory_review::count(&diff),
+            })
+        }
+        "applyRevert" => {
+            let strs = |xs: &[&str]| xs.iter().map(ToString::to_string).collect::<Vec<_>>();
+            let c = MemoryChange { path: "MEMORY.md".to_string(), added: strs(&["four", "five", "one"]), removed: strs(&["two", "absent"]) };
+            let texts = [Some("# Notes\n\n- one\n- two\n- three\n"), None, Some(""), Some("- two\n"), Some("# Title only\n"), Some("   \n")];
+            Value::Array(
+                texts
+                    .iter()
+                    .map(|t| {
+                        json!([
+                            opt_str_json(memory_review::apply(*t, &c).as_deref()),
+                            opt_str_json(memory_review::revert(*t, &c).as_deref()),
+                        ])
+                    })
+                    .collect(),
+            )
+        }
+        "merge" => {
+            let merges: [(Option<&str>, Option<&str>, &str); 7] = [
+                (Some("- a\n- b\n"), Some("- a\n- b\n"), "# Mine\n\n- a\n- c\n"),
+                (Some("- a\n- b\n"), Some("# Theirs\n\n- a\n- b\n- t\n"), "# Mine\n\n- a\n- c\n"),
+                (Some("- a\n"), Some("- a\n- t\n"), "- a\n"),
+                (None, Some("- t\n"), "- m\n"),
+                (Some("- a\n"), None, "- b\n"),
+                (Some("- a\n"), Some("- t\n"), ""),
+                (Some("- a\n"), None, "- a\n"),
+            ];
+            Value::Array(merges.iter().map(|(b, t, m)| json!(memory_review::merge(*b, *t, m))).collect())
+        }
+        "personaDefault" => json!([persona::default(persona::DEFAULT_NAME), persona::default("Helper")]),
+        "rename" => {
+            let soul = text(input, "soul");
+            let mut out: Vec<Value> = field(input, "pairs")
+                .as_array()
+                .expect("pairs")
+                .iter()
+                .map(|p| {
+                    let p = str_list(p);
+                    json!(persona::rename(soul, &p[0], &p[1]))
+                })
+                .collect();
+            out.push(json!(persona::rename("abc a.c", "a.c", "Q")));
+            Value::Array(out)
+        }
+        "coverage" => {
+            let lines = profile_coverage::of(field(input, "user").as_str());
+            json!({
+                "lines": lines.iter().map(|l| json!([l.section, l.entries, depth_name(l.depth)])).collect::<Vec<_>>(),
+                "thinnest": profile_coverage::thinnest(&lines),
+                "brief": profile_coverage::brief(&lines),
+            })
+        }
+        "intensities" => {
+            let all: Vec<Value> = TuneIntensity::ENTRIES
+                .iter()
+                .map(|t| {
+                    json!({
+                        "name": intensity_name(*t), "id": t.id(), "label": t.label(), "questions": t.questions(),
+                        "steps": t.steps(), "effort": t.effort(), "teachTime": t.teach_time(), "studyTime": t.study_time(),
+                        "studies": t.studies(), "guideBudget": t.guide_budget(), "brief": guide_work::brief(*t),
+                    })
+                })
+                .collect();
+            let mut of: Vec<&str> =
+                ["quick", "deep", "standard", "QUICK", "", "x"].iter().map(|i| intensity_name(TuneIntensity::of(Some(i)))).collect();
+            of.push(intensity_name(TuneIntensity::of(None)));
+            json!({ "all": all, "of": of })
+        }
+        "budgetWords" => {
+            let asked = [(0, 100, 100), (0, 101, 100), (5000, 30000, 20000), (10, 5, 0)];
+            json!({
+                "refusals": asked.iter().map(|(a, b, c)| opt_str_json(guide_work::refusal(*a, *b, *c, "deep").as_deref())).collect::<Vec<_>>(),
+                "filled": guide_work::filled(60000, "deep"),
+            })
+        }
+        "leftOver" => {
+            let qs: Option<Vec<String>> = field(input, "questions").as_array().map(|_| str_list(field(input, "questions")));
+            json!({
+                "left": guide_work::left_over(qs.as_deref()),
+                "carry": opt_str_json(guide_work::carry_over(qs.as_deref()).as_deref()),
+            })
+        }
+        "rewrite" => {
+            let mut entries = vec!["Lines: one".to_string(), "Card roles: two".to_string()];
+            entries.extend((1..=60).map(|i| format!("Notes: padding entry number {i} about nothing")));
+            let doc = MemoryDoc { preamble: vec!["# Guide".to_string()], entries };
+            let t = text(input, "text");
+            json!({ "entries": guide_work::rewrite_entries(t), "write": write_json(&guide_work::rewrite(&doc, t, 40)) })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+fn depth_name(d: Depth) -> &'static str {
+    match d {
+        Depth::Empty => "EMPTY",
+        Depth::Thin => "THIN",
+        Depth::Covered => "COVERED",
+    }
+}
+
+fn intensity_name(t: TuneIntensity) -> &'static str {
+    match t {
+        TuneIntensity::Quick => "QUICK",
+        TuneIntensity::Standard => "STANDARD",
+        TuneIntensity::Deep => "DEEP",
     }
 }

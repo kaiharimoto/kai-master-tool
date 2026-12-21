@@ -15,8 +15,10 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+mod categories;
 pub mod java_hash_map;
 pub mod random;
+pub(crate) mod regex;
 mod tables;
 
 /// The digit zero of every run of decimal digits (Unicode `Nd`) in the Basic Multilingual Plane. Each run is ten
@@ -76,6 +78,25 @@ pub fn is_digit(unit: u16) -> bool {
 pub fn is_letter_or_digit(unit: u16) -> bool {
     let after = tables::LETTER_OR_DIGIT.partition_point(|(first, _)| *first <= unit);
     after.checked_sub(1).and_then(|i| tables::LETTER_OR_DIGIT.get(i)).is_some_and(|(_, last)| unit <= *last)
+}
+
+/// Whether a code point is in one of `table`'s ranges.
+fn in_ranges(table: &[(u32, u32)], code_point: u32) -> bool {
+    let after = table.partition_point(|(first, _)| *first <= code_point);
+    after.checked_sub(1).and_then(|i| table.get(i)).is_some_and(|(_, last)| code_point <= *last)
+}
+
+/// Whether regex's `\p{L}` takes a code point: a letter as JDK 21 knows them, past U+FFFF too.
+#[must_use]
+pub fn is_letter_code_point(code_point: u32) -> bool {
+    in_ranges(&categories::LETTERS, code_point)
+}
+
+/// Whether regex's `\p{N}` takes a code point: a decimal digit, a letter number or another number, as JDK 21 knows
+/// them, past U+FFFF too.
+#[must_use]
+pub fn is_number_code_point(code_point: u32) -> bool {
+    in_ranges(&categories::NUMBERS, code_point)
 }
 
 /// What `table` maps `unit` to: itself when it is not there.

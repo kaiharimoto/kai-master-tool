@@ -2,14 +2,15 @@
 //! tokens as people read it ([`words`]), and what fills a conversation's window part by part (`ContextBreakdown`).
 //!
 //! The providers and model families it names are Kotlin's own fixed list. `Recall`, in the same file, is the `recall`
-//! tool's search and is R6.1b's: its words are split on Java's `\p{L}` and `\p{N}`, which need Unicode tables the port
-//! does not hold yet.
+//! tool's search ([`recall_words`], [`word_at`], [`recall`]): its words are split on Java's `\p{L}` and `\p{N}`.
 //!
-//! Parity lane: `ai-windows`.
+//! Parity lanes: `ai-windows`, `ai-memory` (`Recall`).
 
-use crate::kotlin;
+use std::sync::LazyLock;
 
-use super::chat::{AiSession, Part};
+use crate::kotlin::{self, regex::Regex};
+
+use super::chat::{AiSession, Part, Role};
 use super::compaction;
 use super::memory::memory_budget;
 use super::tool_spec::ToolSpec;
@@ -149,4 +150,119 @@ pub fn total(session: &AiSession, tools: &[ToolSpec]) -> i64 {
     } else {
         i64::from(compaction::estimate(&session.system, &session.sent(), tools))
     }
+}
+
+static NOT_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^\p{L}\p{N}]+", false));
+
+/// `Recall.words(query)`: the query lowercased, split on runs of what is no letter or number (code points, as Java's
+/// `\p{L}` and `\p{N}` read them), each of two units or more, once.
+#[must_use]
+pub fn recall_words(query: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for w in NOT_WORD.split(&kotlin::lowercase(query)) {
+        if kotlin::length(&w) >= 2 && !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out
+}
+
+/// `Recall.wordAt(lower, word)`: where `word` first stands in `lower` as a word of its own, no letter or digit (a
+/// UTF-16 unit, as `Char.isLetterOrDigit` reads one) either side, in units; -1 when it does not.
+#[must_use]
+pub fn word_at(lower: &str, word: &str) -> i32 {
+    let text: Vec<u16> = super::units(lower);
+    let w: Vec<u16> = super::units(word);
+    let mut from = 0usize;
+    loop {
+        // `indexOf(word, from)`: an empty word stands where the search starts.
+        let at = if w.is_empty() {
+            (from <= text.len()).then_some(from)
+        } else {
+            text.get(from..).and_then(|rest| rest.windows(w.len()).position(|x| x == w.as_slice()).map(|p| p + from))
+        };
+        let Some(at) = at else { return -1 };
+        let end = at + w.len();
+        let before = at == 0 || !kotlin::is_letter_or_digit(text[at - 1]);
+        let after = end == text.len() || !kotlin::is_letter_or_digit(text[end]);
+        if before && after {
+            return i32::try_from(at).unwrap_or(i32::MAX);
+        }
+        from = at + 1;
+    }
+}
+
+/// `Recall.Hit`: a turn that holds the words, where and who said it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    /// The conversation's id.
+    pub session: String,
+    /// Its title.
+    pub title: String,
+    /// When the turn was added.
+    pub at: i64,
+    /// Who said the words.
+    pub who: Role,
+    /// The words around the find.
+    pub excerpt: String,
+    /// How many of the query's words it holds.
+    pub score: i32,
+}
+
+/// `Recall.search(sessions, query, limit)`: the conversations' own past searched, the turns holding the most of the
+/// query's words first, then the newest. None where Kotlin throws: an excerpt's start past the text's end, which a
+/// text whose lower case is longer than itself can make.
+#[must_use]
+pub fn recall(sessions: &[AiSession], query: &str, limit: usize) -> Option<Vec<Hit>> {
+    let words = recall_words(query);
+    if words.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut hits: Vec<Hit> = Vec::new();
+    for s in sessions {
+        for t in &s.turns {
+            let mine = t.person_words();
+            let mut texts: Vec<(String, Role)> = Vec::new();
+            for p in &t.parts {
+                match p {
+                    Part::Text(text) => {
+                        let words = super::queued::of(p).map_or_else(|| text.text.clone(), str::to_string);
+                        texts.push((words, if t.role == Role::User { Role::User } else { t.role }));
+                    }
+                    Part::ToolResult(r) => texts.push((r.content.clone(), Role::Assistant)),
+                    _ => {}
+                }
+            }
+            for r in t.tool_results() {
+                texts.extend(r.queued.iter().map(|q| (q.clone(), Role::User)));
+            }
+            for (text, who) in texts {
+                let lower = kotlin::lowercase(&text);
+                let at: Vec<i32> = words.iter().map(|w| word_at(&lower, w)).collect();
+                let found = i32::try_from(at.iter().filter(|a| **a >= 0).count()).unwrap_or(i32::MAX);
+                if found == 0 || found < (i32::try_from(words.len()).unwrap_or(i32::MAX) + 1) / 2 {
+                    continue;
+                }
+                let first = at.iter().copied().filter(|a| *a >= 0).min().unwrap_or(0);
+                let units = super::units(&text);
+                let start = usize::try_from((first - 100).max(0)).unwrap_or(0);
+                let end = usize::try_from(first + 260).unwrap_or(0).min(units.len());
+                if start > end {
+                    return None;
+                }
+                let excerpt = super::text_of(&units[start..end]).replace('\n', " ");
+                hits.push(Hit {
+                    session: s.id.clone(),
+                    title: s.title.clone(),
+                    at: t.at,
+                    who: if mine.contains(&text) { Role::User } else { who },
+                    excerpt: kotlin::trim(&excerpt).to_string(),
+                    score: found,
+                });
+            }
+        }
+    }
+    hits.sort_by(|a, b| b.score.cmp(&a.score).then(b.at.cmp(&a.at)));
+    hits.truncate(limit);
+    Some(hits)
 }

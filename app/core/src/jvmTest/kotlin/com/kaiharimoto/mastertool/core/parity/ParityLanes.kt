@@ -105,7 +105,9 @@ internal object ParityLanes {
             ParityAiTrace.lanes() +
             ParityCrash.lanes() +
             ParityAiCatalogue.lanes() +
-            ParityAiSettings.lanes()
+            ParityAiSettings.lanes() +
+            ParityAiEvidence.lanes() +
+            ParityAiMemory.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
