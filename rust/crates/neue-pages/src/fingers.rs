@@ -33,6 +33,7 @@ use neue_core::model::deck::DeckSection;
 use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, SEARCH, section_word};
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
+use crate::menus;
 use crate::phone::PoolStop;
 
 /// Android's touch slop (`ViewConfiguration.getScaledTouchSlop`, `config_viewConfigurationTouchSlop`): 8 dp. Compose on
@@ -327,8 +328,19 @@ impl Fingers {
         // A finger on the deck or the side column lets go of the search (`releasesTypingOnFinger`).
         let over_pool = named(view, crate::builder::POOL).is_some_and(|pool| inside(pool, at));
         let mut outcome = Outcome::default();
-        // The search field, and an upright phone's dock's stops: answered as the finger lifts where it went down.
-        let chrome = [SEARCH, DOCK].into_iter().find_map(|prefix| {
+        // A menu open takes the finger: a row is answered as it lifts, and anywhere else closes the menu and is spent.
+        if state.menu.is_some() {
+            let row = view.page.targets(menus::MENU).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name);
+            if let Some(name) = row {
+                self.chrome = Some(Chrome { id: finger.id, name, at });
+            } else {
+                state.menu = None;
+            }
+            return handled();
+        }
+        // The search field, an upright phone's dock's stops and a bar's actions that open a menu: answered as the
+        // finger lifts where it went down.
+        let chrome = [SEARCH, DOCK, menus::ACTION].into_iter().find_map(|prefix| {
             view.page.targets(prefix).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name)
         });
         if let Some(name) = chrome {
@@ -500,6 +512,10 @@ impl Fingers {
                 // A deliberate stop wins over the usual return from a search.
                 state.let_go_of_search();
                 state.prefs.dock = PoolStop::of(stop);
+            } else if let Some(rect) = named(view, &chrome.name) {
+                // A bar's action or a menu's row: the menu it opens, or what it asks of the platform.
+                state.let_go_of_search();
+                menus::tap(state, &chrome.name, rect, view.frame.density);
             }
             return handled();
         }

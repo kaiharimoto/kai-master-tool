@@ -39,6 +39,7 @@ use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
+use crate::menus::{self, Ask, OpenMenu};
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::{inspector, panel};
 
@@ -245,6 +246,10 @@ pub struct BuilderState {
     pub form: Form,
     /// The part of the search that an input method is still composing, as byte offsets into it: drawn underlined.
     pub composing: Option<(usize, usize)>,
+    /// The menu a finger opened on a touch screen ([`crate::menus`]): Import, or a phone's More.
+    pub menu: Option<OpenMenu>,
+    /// What a finger asked of the platform from a menu, for the window to take ([`crate::menus::Ask`]).
+    pub asked: Option<Ask>,
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
     /// (`TallBuilder`'s `header`).
     pub pool_header: Cell<f32>,
@@ -290,6 +295,8 @@ impl BuilderState {
             toast: None,
             form: Form::Desk,
             composing: None,
+            menu: None,
+            asked: None,
             pool_header: Cell::new(0.0),
             found: RefCell::new(None),
         }
@@ -784,10 +791,13 @@ pub fn page(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, height: 
         ),
     };
     let page = Node::column(0, Bias::START, vec![bar, body.weighted(1.0, true)]).with(Modifier::FillMaxSize);
-    match carried(kit, state, faces) {
-        Some(card) => Node::stack((Bias::START, Bias::START), vec![page, card]).with(Modifier::FillMaxSize),
-        None => page,
+    // Over the page: a menu a finger opened, then a card it carries.
+    let over: Vec<Node> =
+        [menus::overlay(kit, state, width, height), carried(kit, state, faces)].into_iter().flatten().collect();
+    if over.is_empty() {
+        return page;
     }
+    Node::stack((Bias::START, Bias::START), std::iter::once(page).chain(over).collect()).with(Modifier::FillMaxSize)
 }
 
 /// The card a finger carries, over everything, above the finger where a drop lands (`CarryOffset.carried`). A mouse's
@@ -869,7 +879,14 @@ fn builder_bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
     if full {
         // A tablet has no picture of the deck yet (`NEUE.md` §1b, 1.3.2): Import and Export in words.
         let tools: &[&str] = if state.form.touch() { &["Import", "Export"] } else { &["Import", "Export", "Picture"] };
-        let tools = tools.iter().map(|tool| kit.action(tool, ActionStyle::default())).collect();
+        // On a touch screen Import is a menu (`importMenu`): named for a finger.
+        let tools = tools
+            .iter()
+            .map(|tool| match *tool {
+                "Import" if state.form.touch() => kit.action(tool, ActionStyle::default()).named(menus::IMPORT),
+                _ => kit.action(tool, ActionStyle::default()),
+            })
+            .collect();
         items.push(Node::row(0, Bias::CENTER, tools));
     }
     if !minimal {
@@ -889,7 +906,8 @@ fn builder_bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
         items.push(Node::row(0, Bias::CENTER, saving));
     }
     if !full {
-        items.push(kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() }));
+        let more = kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() });
+        items.push(if state.form.touch() { more.named(menus::MORE) } else { more });
     }
     Node::row(px(grid.gutter), Bias::CENTER, items).with(Modifier::FillMaxWidth)
 }
@@ -955,7 +973,7 @@ fn phone_bar(kit: &Kit, state: &BuilderState) -> Node {
         name,
         kit.label(&words, !stops),
         kit.action("Guide", ActionStyle::default()),
-        kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() }),
+        kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() }).named(menus::MORE),
     ];
     Node::row(px(grid.unit * 3), Bias::CENTER, items)
         .with(Modifier::FillMaxWidth)
