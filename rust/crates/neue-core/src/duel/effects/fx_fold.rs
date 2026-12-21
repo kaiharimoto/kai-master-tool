@@ -157,7 +157,7 @@ pub fn read(
         };
         fx = fx_chain::gather(&t, &events);
     }
-    Read { fx: fx.for_turn(after.turn), events }
+    Read { fx: fx.into_turn(after.turn), events }
 }
 
 /// A move that changes the table, by which a player moves on.
@@ -192,19 +192,26 @@ pub(crate) fn happening(a: &DuelAction, tag: Option<&FxTag>) -> bool {
 
 /// `settled(gone)`: every use, condition and deed that `gone` chain links counted no longer tied to a link.
 fn settled(fx: &mut FxState, gone: impl Fn(i32) -> bool) {
-    for u in &mut fx.uses {
-        if u.link.is_some_and(&gone) {
-            u.link = None;
+    // Each list is walked for change only when something in it is tied to one, so the rest stay shared.
+    if fx.uses.iter().any(|u| u.link.is_some_and(&gone)) {
+        for u in &mut fx.uses {
+            if u.link.is_some_and(&gone) {
+                u.link = None;
+            }
         }
     }
-    for r in &mut fx.restrictions {
-        if r.link.is_some_and(&gone) {
-            r.link = None;
+    if fx.restrictions.iter().any(|r| r.link.is_some_and(&gone)) {
+        for r in &mut fx.restrictions {
+            if r.link.is_some_and(&gone) {
+                r.link = None;
+            }
         }
     }
-    for d in &mut fx.deeds {
-        if d.link.is_some_and(&gone) {
-            d.link = None;
+    if fx.deeds.iter().any(|d| d.link.is_some_and(&gone)) {
+        for d in &mut fx.deeds {
+            if d.link.is_some_and(&gone) {
+                d.link = None;
+            }
         }
     }
 }

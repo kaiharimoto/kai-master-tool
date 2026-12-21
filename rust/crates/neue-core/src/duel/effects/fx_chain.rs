@@ -682,9 +682,9 @@ pub(crate) fn segoc(sc: &mut FxScribe) -> Result<(), FxStop> {
         return Ok(());
     }
     // Optional WHEN triggers whose event was not last miss the timing.
-    for p in sc.t.fx.pending.clone() {
-        if !p.mandatory && !p.last && timing(&sc.t, &p) == Some(Timing::When) {
-            skip(sc, &p, "missed the timing")?;
+    for p in &sc.t.fx.pending.clone() {
+        if !p.mandatory && !p.last && timing(&sc.t, p) == Some(Timing::When) {
+            skip(sc, p, "missed the timing")?;
         }
     }
     let tp = sc.t.state.active;

@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::duel::action::Place;
+use crate::duel::shared::Shared;
 use crate::duel::state::{CardInst, DuelState, PileKind, UNTIL_DUEL};
 
 use super::card_script::{
@@ -159,27 +160,27 @@ pub struct FxLink {
     pub life: i32,
 }
 
-/// `FxState`.
+/// `FxState`: a state made from another shares every list and map it does not change, as Kotlin's `copy()` does.
 #[derive(Debug, Clone, PartialEq, Default)]
 #[allow(missing_docs)]
 pub struct FxState {
     pub turn: i32,
-    pub normals: BTreeMap<i32, i32>,
-    pub grants: Vec<NormalGrant>,
-    pub uses: Vec<OptUse>,
-    pub summoned: BTreeMap<i32, ProcKind>,
-    pub sent: BTreeSet<i32>,
-    pub set_cards: BTreeSet<i32>,
-    pub specials: BTreeMap<i32, BTreeSet<i32>>,
-    pub restrictions: Vec<InForce>,
-    pub deeds: Vec<Deed>,
-    pub links: Vec<FxLink>,
-    pub pending: Vec<Pending>,
-    pub levels: Vec<LevelChange>,
-    pub negated: Vec<Negation>,
-    pub proper: BTreeSet<i32>,
-    pub lives: BTreeMap<i32, i32>,
-    pub tokens: BTreeMap<i32, Rc<FxCard>>,
+    pub normals: Shared<BTreeMap<i32, i32>>,
+    pub grants: Shared<Vec<NormalGrant>>,
+    pub uses: Shared<Vec<OptUse>>,
+    pub summoned: Shared<BTreeMap<i32, ProcKind>>,
+    pub sent: Shared<BTreeSet<i32>>,
+    pub set_cards: Shared<BTreeSet<i32>>,
+    pub specials: Shared<BTreeMap<i32, BTreeSet<i32>>>,
+    pub restrictions: Shared<Vec<InForce>>,
+    pub deeds: Shared<Vec<Deed>>,
+    pub links: Shared<Vec<FxLink>>,
+    pub pending: Shared<Vec<Pending>>,
+    pub levels: Shared<Vec<LevelChange>>,
+    pub negated: Shared<Vec<Negation>>,
+    pub proper: Shared<BTreeSet<i32>>,
+    pub lives: Shared<BTreeMap<i32, i32>>,
+    pub tokens: Shared<BTreeMap<i32, Rc<FxCard>>>,
     pub inferred: bool,
     pub rolls: i32,
     pub batch: i32,
@@ -217,28 +218,33 @@ impl FxState {
     /// `forTurn(turn)`: the same when it is already that turn's, else the per-turn parts dropped.
     #[must_use]
     pub fn for_turn(&self, turn: i32) -> Self {
+        self.clone().into_turn(turn)
+    }
+
+    /// [`FxState::for_turn`] of a state no one else needs.
+    pub(crate) fn into_turn(self, turn: i32) -> Self {
         if turn == self.turn {
-            return self.clone();
+            return self;
         }
         Self {
             turn,
-            normals: BTreeMap::new(),
-            grants: Vec::new(),
+            normals: Shared::default(),
+            grants: Shared::default(),
             uses: self.uses.iter().filter(|u| u.duel).cloned().collect(),
-            summoned: BTreeMap::new(),
-            sent: BTreeSet::new(),
-            set_cards: BTreeSet::new(),
-            specials: BTreeMap::new(),
+            summoned: Shared::default(),
+            sent: Shared::default(),
+            set_cards: Shared::default(),
+            specials: Shared::default(),
             restrictions: self.restrictions.iter().filter(|r| r.restriction.until == UNTIL_DUEL).cloned().collect(),
-            deeds: Vec::new(),
-            links: Vec::new(),
-            pending: Vec::new(),
+            deeds: Shared::default(),
+            links: Shared::default(),
+            pending: Shared::default(),
             levels: self.levels.iter().filter(|l| l.until == UNTIL_DUEL).cloned().collect(),
             negated: self.negated.iter().filter(|n| n.until == UNTIL_DUEL).cloned().collect(),
             priority: None,
             passes: 0,
             resolving: false,
-            ..self.clone()
+            ..self
         }
     }
 
@@ -257,7 +263,7 @@ impl FxState {
             matches!(to, Some(Place::Pile(p)) if matches!(p.kind, PileKind::Hand | PileKind::Deck | PileKind::Extra));
         let life = self.life(uid);
         self.lives.insert(uid, life.wrapping_add(1));
-        if hidden || matches!(to, None | Some(Place::Void)) {
+        if (hidden || matches!(to, None | Some(Place::Void))) && self.proper.contains(&uid) {
             self.proper.remove(&uid);
         }
     }

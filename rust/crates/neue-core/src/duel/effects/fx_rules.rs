@@ -404,7 +404,7 @@ pub fn closed_zones(t: &FxTable, seat: i32, open: &[Zone]) -> Vec<(Zone, String)
 /// apply while their condition holds.
 #[must_use]
 pub fn in_force(t: &FxTable) -> Vec<InForce> {
-    let mut out = t.fx.restrictions.clone();
+    let mut out = t.fx.restrictions.to_vec();
     out.extend(continuous(t));
     out
 }
@@ -419,7 +419,7 @@ fn continuous(t: &FxTable) -> Vec<InForce> {
         let Some(script) = t.script(uid) else { continue };
         let Some(owner) = filters::controller(uid, &t.state) else { continue };
         for e in &script.effects {
-            if e.kind != Kind::Continuous || t.book.unread(script.card, &e.id) {
+            if e.kind != Kind::Continuous || e.leaves.is_empty() || t.book.unread(script.card, &e.id) {
                 continue;
             }
             if e.condition.as_ref().is_some_and(|c| !filters::holds(c, &FxScope::new(t, owner, Some(uid)))) {
@@ -455,14 +455,16 @@ pub fn seats_of(rel: Rel, owner: i32) -> Vec<i32> {
 /// `restricted(t, seat, ban, uid)`: the restriction that forbids `seat` to `ban` with `uid`.
 #[must_use]
 pub fn restricted(t: &FxTable, seat: i32, ban: Ban, uid: i32) -> Option<InForce> {
-    in_force(t).into_iter().find(|r| {
+    let binds = |r: &InForce| {
         r.seat == seat
             && bans(r.restriction.ban, ban)
             && r.restriction
                 .except
                 .as_ref()
                 .is_none_or(|e| !filters::matches(e, uid, &FxScope::new(t, seat, Some(r.source))))
-    })
+    };
+    // `inForce(t)`'s order, without a list made of it: Kotlin keeps that list once a table, the port has nowhere to.
+    t.fx.restrictions.iter().find(|r| binds(r)).cloned().or_else(|| continuous(t).into_iter().find(binds))
 }
 
 /// `bans(held, asked)`: no Special Summons forbids those from the Extra Deck too.

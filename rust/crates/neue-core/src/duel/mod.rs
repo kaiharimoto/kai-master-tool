@@ -28,6 +28,7 @@ pub mod reach;
 pub mod rules;
 pub mod search;
 pub mod seats;
+pub mod shared;
 pub mod state;
 pub mod tally;
 pub mod text;

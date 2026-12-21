@@ -725,7 +725,8 @@ fn cut_fx(s: &DuelState, uids: &[i32]) -> FxState {
         lives: BTreeMap::new(),
         declared: Vec::new(),
         life: 0,
-    }];
+    }]
+    .into();
     fx.pending = uids
         .iter()
         .map(|u| Pending {

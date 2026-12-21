@@ -76,12 +76,12 @@ impl<'c> FxScribe<'c> {
                 Outcome::Ok(next) => next,
                 Outcome::Refused(reason) => return Err(FxStop::refuse(format!("The table refused it: {reason}"))),
             };
-        let entry =
-            DuelEntry { i: 0, at: 0, seat: self.by, group: 0, action: a.clone(), by: None, fx: Some(tag.clone()) };
+        let entry = DuelEntry { i: 0, at: 0, seat: self.by, group: 0, action: a, by: None, fx: Some(tag) };
         let r = fx_fold::read(&self.t.fx, &before, &entry, &after, &self.t.book, &self.t.facts);
-        self.t = FxTable { state: after, fx: std::rc::Rc::new(r.fx), ..self.t.clone() };
-        self.actions.push(a);
-        self.tags.push(tag);
+        self.t.state = after;
+        self.t.fx = std::rc::Rc::new(r.fx);
+        self.actions.push(entry.action);
+        self.tags.extend(entry.fx);
         self.events.extend(r.events);
         Ok(())
     }
