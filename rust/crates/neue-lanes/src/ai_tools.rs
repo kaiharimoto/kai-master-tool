@@ -943,6 +943,16 @@ pub fn ai_memory(input: &Value) -> Value {
                 "complete": shown.complete(), "lines": shown.lines(),
             })
         }
+        "pickTied" => {
+            let tied: Vec<String> = ["Lines", "Sources", "Card roles", "Sources"]
+                .iter()
+                .enumerate()
+                .map(|(i, l)| format!("{l}: tied {} {}", i + 1, "word ".repeat(20)))
+                .collect();
+            let focus = memory_budget::Focus::default();
+            let shown = memory_budget::pick(&tied, int(input, "budget"), &focus, MemoryKind::Guide, "guide");
+            json!({ "indices": shown.indices, "shownChars": shown.shown_chars })
+        }
         "indexLine" => {
             let kind = kind_of(text(input, "kind"));
             let guide = made_guide();

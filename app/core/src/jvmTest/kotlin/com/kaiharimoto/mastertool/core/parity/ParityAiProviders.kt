@@ -67,7 +67,7 @@ internal object ParityAiProviders {
     private val urls = listOf(
         "https://api.example.com/v1", "HTTPS://Api.Example.com/v1/", "http://localhost:11434/v1", "http://127.0.0.1:8000", "http://127.5.5.5/v1",
         "http://192.168.1.20:1234/v1", "http://10.0.0.5/v1", "http://172.16.0.1/v1", "http://172.32.0.1/v1", "http://100.64.1.1/v1", "http://100.128.0.1/v1",
-        "http://169.254.0.1/v1", "http://8.8.8.8/v1", "http://api.example.com/v1", "http://box.local:8080/v1", "http://box.lan/v1", "http://box.home.arpa/v1",
+        "http://169.254.0.1/v1", "http://169.254.7.9/v1", "http://192.168.1.1.example.com/v1", "http://8.8.8.8/v1", "http://api.example.com/v1", "http://box.local:8080/v1", "http://box.lan/v1", "http://box.home.arpa/v1",
         "http://[::1]:8080/v1", "http://[::1]/v1", "http://::1/v1", "http://LOCALHOST/v1", "  http://localhost/v1  ", "ftp://x", "", "   ", "https://",
         "http://", "http:///v1", "http://192.168.1/v1", "http://192.168.1.1.5/v1", "http://\u0661\u0669\u0662.\u0661\u0666\u0668.\u0661.\u0661/v1",
         "http://0192.168.1.1/v1", "http://192.168.-1.1/v1", "example.com", "https://[fe80::1]/v1", "http://[127.0.0.1]/v1", "localhost:8000",

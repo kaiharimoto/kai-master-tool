@@ -132,6 +132,14 @@ internal object ParityAiMemory {
                 }
             }
         }
+        // Two entries that weigh the same: Lines first of four (4.0 + 1/4) and Card roles third (3.5 + 3/4). One fits.
+        val tied = listOf("Lines", "Sources", "Card roles", "Sources").mapIndexed { i, l -> "$l: tied ${i + 1} " + "word ".repeat(20) }
+        for (budget in listOf(250, 400)) {
+            val shown = MemoryBudget.pick(tied, budget, MemoryBudget.Focus(), MemoryKind.GUIDE, "guide")
+            cases += ParityCase("pick tied $budget", buildJsonObject { put("op", "pickTied"); put("budget", budget) }, buildJsonObject {
+                put("indices", buildJsonArray { shown.indices.forEach { add(JsonPrimitive(it)) } }); put("shownChars", shown.shownChars)
+            })
+        }
         for (kind in MemoryKind.entries) {
             cases += ParityCase("indexLine $kind", buildJsonObject { put("op", "indexLine"); put("kind", kind.name) }, strs(listOf(
                 MemoryBudget.indexLine(guide.take(12), 40, kind, "deck"), MemoryBudget.indexLine(emptyList(), 0, kind, "web"),

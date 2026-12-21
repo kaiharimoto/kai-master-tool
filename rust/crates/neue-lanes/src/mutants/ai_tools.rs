@@ -1963,4 +1963,19 @@ pub const MUTANTS: &[Mutant] = &[
         to: "    format!(\"{data}.md\")",
         what: "the playbook's words named after its data file whole",
     },
+    // The lead's review: two of its probes the lanes missed, kept with the cases that now catch them.
+    Mutant {
+        lane: "ai-memory",
+        file: BUDGET,
+        from: "    order.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]).then(b.cmp(a)));",
+        to: "    order.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]).then(a.cmp(b)));",
+        what: "of two entries that weigh the same, the older read first",
+    },
+    Mutant {
+        lane: "ai-providers",
+        file: PROVIDERS,
+        from: "        || (a == 169 && b == 254)",
+        to: "        || (a == 169 && b == 254 && parts[2] == 0)",
+        what: "a link-local address refused past its first block",
+    },
 ];

@@ -1,12 +1,12 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"26d2ad294b28d83138d747c5680cf739dd4fe22b","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"540ed5d7acbf0f53e4102683b8e93a85cb640145","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
 "ai-evidence":{"file":"ai-evidence.json","kotlin":"com.kaiharimoto.mastertool.core.ai.evidence.Evidence, Numbers, Ledger","cases":591,"sha256":"d629c46a70cc6c447ca1b799f5a0679b8c4e95ba185d2ff500e9968937b40b18"},
 "ai-loop":{"file":"ai-loop.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AgentLoop","cases":72,"sha256":"8d90cfa5f72717a98d47535dd960e21012ff99fa9b5fe2a40064a641df6efe8f"},
-"ai-memory":{"file":"ai-memory.json","kotlin":"com.kaiharimoto.mastertool.core.ai.memory.*, Recall, TuneIntensity","cases":164,"sha256":"1f228e1c815a8faaff10f63dd0869756eb79421556fbd421ddf927d40590922e"},
+"ai-memory":{"file":"ai-memory.json","kotlin":"com.kaiharimoto.mastertool.core.ai.memory.*, Recall, TuneIntensity","cases":166,"sha256":"a3134f23e8cbc188308bd8b76a707790816cc715a19792602b416671b649f499"},
 "ai-prompt":{"file":"ai-prompt.json","kotlin":"com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder; rules.RulesPrimer.TEXT, skills.DeckSkills.DUEL_TABLE, style.WritingStyle.section","cases":160,"sha256":"51aca710716b43fcebbd1288f5d3798cf74f7a5e680db29a2c829f004bbbaaea"},
-"ai-providers":{"file":"ai-providers.json","kotlin":"com.kaiharimoto.mastertool.core.ai.providers.*, BlindWork","cases":66,"sha256":"3bec8ebc4c50838fc876f4f7e4878dc53ef5af38490504935bb062dc62115e3b"},
+"ai-providers":{"file":"ai-providers.json","kotlin":"com.kaiharimoto.mastertool.core.ai.providers.*, BlindWork","cases":68,"sha256":"c691bbcd7b7417c428740c040996efb2c19b34e54794a3f7347ab9724131531b"},
 "ai-session":{"file":"ai-session.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiSession, ChatTurn, Part, Usage, QueuedWords, OperatorWords (AiFiles' Json)","cases":555,"sha256":"9fffb2062437e9fdf2bf918fbed065a54d46f5d2ee1ff7518dc75a7ff8114660"},
 "ai-settings":{"file":"ai-settings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiSettings","cases":1218,"sha256":"b356192125e3cfab8ecb960af0d6c74aa67fd8910b61b55f93a6b4e059563f49"},
 "ai-text":{"file":"ai-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.text.*","cases":123,"sha256":"4861dcfb712da5a57fcd65b2a51b888fbd14c08e1a1be5d959ffb67f136b30ee"},
