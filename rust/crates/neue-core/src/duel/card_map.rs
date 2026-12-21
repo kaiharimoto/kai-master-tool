@@ -9,13 +9,13 @@
 //! `IntTable`, the index a plain map's table builds, answers as a full walk of the table does, so it is that walk
 //! here (`DuelState::walked`), not a type of its own.
 
-use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
 use crate::json::Element;
 use crate::kotlinx::{self, Config, Failure, Typed};
 
+use super::effects::fx_facts::{FxCard, FxFacts};
 use super::effects::script_book::ScriptBook;
 use super::quick::QuickMap;
 use super::state::CardInst;
@@ -29,8 +29,47 @@ struct Slots {
     /// Each low uid's position, [`Slots::NONE`] where the table holds no such card.
     low: Vec<u32>,
     rest: QuickMap<i32, usize>,
-    /// [`Cards::watchers`], and the book they watch by.
-    watchers: OnceCell<(Rc<ScriptBook>, Vec<i32>)>,
+    printed: OnceCell<Printed>,
+}
+
+/// What the cards of a table are as `book` and `facts` have them, by position: worked out once for all the tables that
+/// share their positions, since a card in its position is the same card on each, whatever has happened to it.
+#[derive(Debug)]
+pub(crate) struct Printed {
+    book: Rc<ScriptBook>,
+    facts: Rc<FxFacts>,
+    cards: Vec<Print>,
+    /// The cards whose scripts hold a trigger effect, no token, by uid.
+    pub(crate) watchers: Vec<i32>,
+}
+
+/// One card as it is printed.
+#[derive(Debug)]
+pub(crate) struct Print {
+    /// Its canonical passcode.
+    pub(crate) code: i32,
+    /// Its script's place in the book.
+    pub(crate) script: Option<usize>,
+    /// Its facts; a token's are its own, not these.
+    pub(crate) card: Option<Rc<FxCard>>,
+}
+
+impl Printed {
+    fn of(held: &[Rc<CardInst>], book: &Rc<ScriptBook>, facts: &Rc<FxFacts>) -> Self {
+        let print = |c: &Rc<CardInst>| Print {
+            code: book.canonical(c.code),
+            script: book.place(c.code),
+            card: if c.token { None } else { facts.get(c.code) },
+        };
+        let mut watchers: Vec<i32> = held.iter().filter(|c| !c.token && book.watches(c.code)).map(|c| c.uid).collect();
+        watchers.sort_unstable();
+        Self { book: book.clone(), facts: facts.clone(), cards: held.iter().map(print).collect(), watchers }
+    }
+
+    /// The card at a position.
+    pub(crate) fn at(&self, position: usize) -> &Print {
+        &self.cards[position]
+    }
 }
 
 impl Slots {
@@ -53,7 +92,7 @@ impl Slots {
                 }
             }
         }
-        Rc::new(Self { low, rest, watchers: OnceCell::new() })
+        Rc::new(Self { low, rest, printed: OnceCell::new() })
     }
 
     fn at(&self, uid: i32) -> Option<usize> {
@@ -149,17 +188,10 @@ impl Cards {
         self.held.iter()
     }
 
-    /// The cards whose scripts in `book` hold a trigger effect, no token, by uid: asked once for all the tables that
-    /// share these positions, since a card in its position is the same card on each, whatever has happened to it.
-    pub(crate) fn watchers(&self, book: &Rc<ScriptBook>) -> Cow<'_, [i32]> {
-        let found = || {
-            let watch = |c: &&Rc<CardInst>| !c.token && book.watches(c.code);
-            let mut out: Vec<i32> = self.held.iter().filter(watch).map(|c| c.uid).collect();
-            out.sort_unstable();
-            out
-        };
-        let (by, kept) = self.slots.watchers.get_or_init(|| (book.clone(), found()));
-        if Rc::ptr_eq(by, book) { Cow::Borrowed(kept) } else { Cow::Owned(found()) }
+    /// [`Printed`] by `book` and `facts`; none when these positions were first asked by others, as no search does.
+    pub(crate) fn printed(&self, book: &Rc<ScriptBook>, facts: &Rc<FxFacts>) -> Option<&Printed> {
+        let kept = self.slots.printed.get_or_init(|| Printed::of(&self.held, book, facts));
+        (Rc::ptr_eq(&kept.book, book) && Rc::ptr_eq(&kept.facts, facts)).then_some(kept)
     }
 
     /// `samePositions`: both `CardMap`s whose uids stand in the same places, shared.

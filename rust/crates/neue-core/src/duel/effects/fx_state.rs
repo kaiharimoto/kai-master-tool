@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::duel::action::Place;
+use crate::duel::card_map::Printed;
 use crate::duel::shared::Shared;
 use crate::duel::state::{CardInst, DuelState, PileKind, UNTIL_DUEL};
 
@@ -311,7 +312,13 @@ impl FxTable {
     /// `card(uid)`: a card's printed facts, a token's from what made it, before any Level change.
     #[must_use]
     pub fn card(&self, uid: i32) -> Option<Rc<FxCard>> {
-        let c = self.state.card(uid)?;
+        let p = self.state.cards.position(uid)?;
+        let c = self.state.cards.card_at(p);
+        if !c.token
+            && let Some(printed) = self.printed()
+        {
+            return printed.at(p).card.clone();
+        }
         let made = if c.token && !self.fx.tokens.is_empty() { self.fx.tokens.get(&uid).cloned() } else { None };
         made.or_else(|| self.facts.of_inst(c))
     }
@@ -319,15 +326,31 @@ impl FxTable {
     /// `code(uid)`: a card's canonical passcode.
     #[must_use]
     pub fn code(&self, uid: i32) -> Option<i32> {
-        let c = self.state.card(uid)?;
-        if c.token && c.code == 0 { None } else { Some(self.book.canonical(c.code)) }
+        let p = self.state.cards.position(uid)?;
+        let c = self.state.cards.card_at(p);
+        if c.token && c.code == 0 {
+            return None;
+        }
+        Some(self.printed().map_or_else(|| self.book.canonical(c.code), |printed| printed.at(p).code))
+    }
+
+    /// The table's cards as they are printed, by its book and facts.
+    fn printed(&self) -> Option<&Printed> {
+        self.state.cards.printed(&self.book, &self.facts)
     }
 
     /// `script(uid)`: the card's script, by any printing.
     #[must_use]
     pub fn script(&self, uid: i32) -> Option<&CardScript> {
-        let c = self.state.card(uid)?;
-        if c.token && c.code == 0 { None } else { self.book.script(c.code) }
+        let p = self.state.cards.position(uid)?;
+        let c = self.state.cards.card_at(p);
+        if c.token && c.code == 0 {
+            return None;
+        }
+        match self.printed() {
+            Some(printed) => printed.at(p).script.map(|i| self.book.script_at(i)),
+            None => self.book.script(c.code),
+        }
     }
 
     /// `level(uid)`: its printed Level with every change still in effect on this instance applied, in order.

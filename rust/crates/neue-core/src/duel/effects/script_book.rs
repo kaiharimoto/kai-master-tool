@@ -34,7 +34,6 @@ pub struct ScriptBook {
     unread_effects: QuickMap<i32, Vec<Word>>,
     unread_procs: QuickMap<i32, Vec<usize>>,
     triggers: Vec<i32>,
-    watching: RefCell<QuickMap<i32, bool>>,
     awaited: Vec<Event>,
 }
 
@@ -88,7 +87,6 @@ impl ScriptBook {
             unread_effects,
             unread_procs,
             triggers,
-            watching: RefCell::new(QuickMap::default()),
             awaited,
         }
     }
@@ -175,7 +173,17 @@ impl ScriptBook {
     /// `script(code)`: by any printing.
     #[must_use]
     pub fn script(&self, code: i32) -> Option<&CardScript> {
-        self.at.get(&self.canonical(code)).map(|i| &self.scripts[*i].1)
+        self.place(code).map(|i| self.script_at(i))
+    }
+
+    /// Where the script of a card printed `code` is among the book's.
+    pub(crate) fn place(&self, code: i32) -> Option<usize> {
+        self.at.get(&self.canonical(code)).copied()
+    }
+
+    /// The script at a place of [`ScriptBook::place`]'s.
+    pub(crate) fn script_at(&self, place: usize) -> &CardScript {
+        &self.scripts[place].1
     }
 
     /// `has(code)`.
@@ -214,15 +222,10 @@ impl ScriptBook {
         &self.triggers
     }
 
-    /// `watches(code)`: whether a card printed `code` holds a trigger effect, remembered.
+    /// `watches(code)`: whether a card printed `code` holds a trigger effect.
     #[must_use]
     pub fn watches(&self, code: i32) -> bool {
-        if let Some(w) = self.watching.borrow().get(&code) {
-            return *w;
-        }
-        let w = self.triggers.contains(&self.canonical(code));
-        self.watching.borrow_mut().insert(code, w);
-        w
+        self.triggers.contains(&self.canonical(code))
     }
 
     /// `awaited`: the events any trigger effect waits for.

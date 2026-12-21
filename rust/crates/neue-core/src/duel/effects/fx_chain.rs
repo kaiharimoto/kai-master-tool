@@ -5,6 +5,7 @@
 //!
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use crate::board::board_card::CardPosition;
@@ -579,7 +580,15 @@ pub fn gather(t: &FxTable, events: &[FxEvent]) -> FxState {
         return FxState::clone(&t.fx);
     }
     let s = &t.state;
-    let watchers = s.cards.watchers(&t.book);
+    let watchers: Cow<'_, [i32]> = match s.cards.printed(&t.book, &t.facts) {
+        Some(printed) => Cow::Borrowed(&printed.watchers),
+        None => {
+            let watch = s.cards.values().filter(|c| !c.token && t.book.watches(c.code));
+            let mut watchers: Vec<i32> = watch.map(|c| c.uid).collect();
+            watchers.sort_unstable();
+            Cow::Owned(watchers)
+        }
+    };
     if watchers.is_empty() {
         return FxState::clone(&t.fx);
     }
