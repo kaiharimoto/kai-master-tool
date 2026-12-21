@@ -28,8 +28,8 @@ them was ported in R2, so nothing kai saved is lost.
 | | Slice | Needs |
 | --- | --- | --- |
 | ☑ | R5.1 The builder on Android | |
-| ☐ | R5.2 The Java layer: crash reporter, scanning, documents and sharing, network | R5.1 |
-| ☐ | R5.3 The Duel Companion, the launcher shortcut, tilt, orientation and standby, a `.ydk` opened from another app; lanes for `neue_pages::phone` | R5.2 |
+| ☑ | R5.2 The Java layer: crash reporter, scanning, documents and sharing, network | R5.1 |
+| ☐ | R5.3 The Duel Companion, the launcher shortcut, tilt, orientation and standby, a `.ydk` opened from another app; crash reports that name their stack; lanes for `neue_pages::phone` | R5.2 |
 
 ## R6, Ai and the operator
 
