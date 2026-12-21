@@ -389,3 +389,12 @@ decisions are at the top of each section, each with its date (UTC).
   model the price table prices, and the wire's defaults and fallbacks are the app's own list, so `ai-trace` and
   `ai-wire` name models from `Prices` and `AnthropicModels`, as the Kotlin source already does. Every other model in a
   fixture is made up (`model-a`, `gpt-4.1-made-up`). No name is ever written as who made a commit or a file.
+- **Pull request 23 joins the rewrite through the Kotlin reference, as pull request 22 did** (R6, 2026-12-21, on
+  kai's word: "if there are any pull requests or new changes to it on github be sure to update those as well"). It
+  takes the 2,000-character limit off a guide's private writing style in the editor, the tool schema and the prompts,
+  pages it through `reader_guide`, and keeps its examples out of evidence and exports. Its commit was merged onto the
+  branch as it is, the plan keeping both its contract and pull request 22's. Kotlin's core tests passed in full, with
+  the parity fixtures unchanged, and so did the Neue tests the pull request names. R6.1b's worker, porting `AiTools`
+  and `Evidence` at the time, was told to build on the merge, so the Rust catalogue and evidence lanes hold the new
+  Kotlin; the guide's `report/` side is held when that slice is ported. No Kotlin release is made for it: like pull
+  request 22 it reaches `main` once CI passes on the branch, and ships with the Kotlin app's next release.
