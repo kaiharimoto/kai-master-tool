@@ -51,6 +51,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -916,6 +917,18 @@ class NeueSmokeTest {
                 }
                 return null
             }
+            // Every label in the window, as find reads them.
+            fun labels(): List<String> {
+                val root = instrumentation.uiAutomation.rootInActiveWindow ?: return listOf("(no window)")
+                val queue = ArrayDeque(listOf(root))
+                val held = mutableListOf<String>()
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    (node.text ?: node.contentDescription)?.toString()?.takeIf { it.isNotBlank() }?.let { held += it.take(80) }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+                }
+                return held
+            }
             answerSystemDialogs()
             var split: android.graphics.Rect? = null
             assertTrue("The phone builder dock never appeared", until { split = find("Split"); split != null })
@@ -1079,7 +1092,14 @@ class NeueSmokeTest {
             assertTrue("The card did not open on its cached face", until { find("English text") != null })
             shoot("10c-face.png")
             press("English text")
-            assertTrue("The viewer opened the wrong card", until { find(last) != null && find("Card") != null })
+            // IMPROVEMENTS 87: this fails about half the time with the right card open, its picture drawn. What the
+            // window holds then is said and photographed, so the next failure shows whether the press was lost, the
+            // picture was given up on ("Retry image") or the words are there and read otherwise.
+            if (!until { find(last) != null && find("Card") != null }) {
+                val held = labels()
+                shoot("10d-text-missing.png")
+                fail("English text did not come after its press: \"$last\" ${find(last)}, \"Card\" ${find("Card")}; the window held $held")
+            }
             back()
             assertTrue("Back did not restore the scrolled gallery", until { find("Deck") != null && find(last) != null })
             back()
