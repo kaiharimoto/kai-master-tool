@@ -20,6 +20,7 @@ use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane,
 use serde_json::Value;
 
 mod ai;
+mod crash;
 mod cursor;
 mod deck;
 mod duel;
@@ -74,6 +75,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
+    LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },

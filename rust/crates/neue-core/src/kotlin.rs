@@ -316,7 +316,7 @@ pub fn to_int_or_null(text: &str) -> Option<i32> {
 }
 
 /// `Char.equals(other, ignoreCase = true)`: the same unit, or the same in upper case, or the same lowered from upper.
-fn unit_equals_ignore_case(a: u16, b: u16) -> bool {
+pub(crate) fn unit_equals_ignore_case(a: u16, b: u16) -> bool {
     if a == b {
         return true;
     }

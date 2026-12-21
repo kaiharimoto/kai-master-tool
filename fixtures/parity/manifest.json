@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"759d720b5a54feea4072bd76f5a06453acd28618","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"26d2ad294b28d83138d747c5680cf739dd4fe22b","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
 "ai-loop":{"file":"ai-loop.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AgentLoop","cases":72,"sha256":"8d90cfa5f72717a98d47535dd960e21012ff99fa9b5fe2a40064a641df6efe8f"},
@@ -19,6 +19,8 @@
 "card-likeness":{"file":"card-likeness.json","kotlin":"com.kaiharimoto.mastertool.core.search.CardLikeness: profile, score, shingles, similar, Room.admits, KINDS, FORM, STATS, ARCHETYPE, TEXT","cases":123,"sha256":"fd173281b952300ea3d51bec96db73e61af78ba456cb7c504c92dd62129fa27b"},
 "cards":{"file":"cards.json","kotlin":"com.kaiharimoto.mastertool.core.remote.CardDto, read by YgoProDeckApi.json, toDomain","cases":96,"sha256":"e716e2dc8722880bda8e42ecba3c64e8d48971961ee613398476d41fc77d7d66"},
 "carry-offset":{"file":"carry-offset.json","kotlin":"com.kaiharimoto.mastertool.core.input.CarryOffset: carried, dropPoint, Drawn, and its constants","cases":37,"sha256":"b4796818a0b6284f60088050f4a6ac52dfa622d8a894a3e64213a2ef4b2b1b07"},
+"crash-journal":{"file":"crash-journal.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashJournal","cases":241,"sha256":"3c07de35f5390d42cf79284ea3f50ac4a51289a9254202ccdd5a35f576d6d690"},
+"crash-status":{"file":"crash-status.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashStatus","cases":65,"sha256":"50f3f208c35c31f4d7b69a432fb169012a58da0dd74dda70488e5b0d7b372cfb"},
 "deck-editor":{"file":"deck-editor.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckEditor: copyLimit, sectionAccepts, add, addAt, remove, removeAt, move, reorder, reorderTo, moveAt, setCount, removeAll, remainingCopies, isForbidden","cases":73,"sha256":"9adb51221a95c85757deb4858a45f6a48c1694cf8689b2b4e7f5571528fe2a1a"},
 "deck-fit":{"file":"deck-fit.json","kotlin":"com.kaiharimoto.mastertool.core.layout: DeckFitter (plan, stack, phoneColumns), DeckLabels (place, stack), DeckBox (plain, fitted), DeckZoom (wheel, approach, centring), DeckList (stacks, kindOf, split)","cases":104,"sha256":"4264860ce2a498aa54f001cd90685aefb54c6334707913de08f8f09e7745b6ef"},
 "deck-groups":{"file":"deck-groups.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec: read, write","cases":35,"sha256":"53c03daefe0784a481b8af1ea377af0a4557832cc70dacf684cb04c0d52d3202"},

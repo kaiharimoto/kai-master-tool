@@ -27,6 +27,7 @@ pub mod ai;
 pub mod backup;
 pub mod board;
 pub mod cards;
+pub mod crash;
 pub mod data;
 pub mod deck;
 pub mod duel;

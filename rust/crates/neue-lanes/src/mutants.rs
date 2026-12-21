@@ -13,6 +13,7 @@
 //! wrong port hangs on is held by its count alone.
 
 mod ai;
+mod crash;
 mod deck;
 mod duel;
 mod duel_search;
@@ -39,6 +40,7 @@ pub const SETS: &[&[Mutant]] = &[
     duel_search::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,
+    crash::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
