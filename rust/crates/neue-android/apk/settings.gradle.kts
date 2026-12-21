@@ -15,6 +15,17 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // The platform verifier's Java component (docs/rust/R5.md, R5.2), which rustls-platform-verifier publishes as a
+        // Maven repository on its own GitHub branch and nowhere else; for it alone. A machine that cannot reach GitHub
+        // passes a copy of that branch's folder: -PneueVerifierRepository=file:///…/android-release-support/maven/
+        maven {
+            url = uri(
+                providers.gradleProperty("neueVerifierRepository").getOrElse(
+                    "https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/",
+                ),
+            )
+            content { includeGroup("org.rustls") }
+        }
     }
 }
 

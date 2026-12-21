@@ -1,19 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No permissions: the preview reads nothing of anyone's, and this build asks the network for nothing. Its files
-         are its own internal storage alone, and are never backed up by the system. -->
+    <!-- The card pool and its pictures from YGOPRODeck, through the preview's one way out (neue-net), and nothing else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A deck's QR code read with the camera (ScanActivity), asked for the first time the scanner opens. The scanner's
+         library declares it too; a device without a camera still imports from a file or a picture. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
+    <!-- The preview reads nothing of anyone's. Its files are its own internal storage alone, and are never backed up by
+         the system. -->
     <application
+        android:name=".PreviewApplication"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:label="Neue (Rust preview)"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
+        <!-- The front door: a crash kept from last time is shown here, with the platform's plain views and its own
+             theme, never the app's, before anything of Rust's is loaded; else the builder opens at once. -->
+        <activity
+            android:name=".StartActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- configChanges as Neue's MainActivity lists them, so a turn, a keyboard or a density change is laid out
              rather than recreating the activity; fullUser as Kotlin's manifest says, the rotation lock respected. -->
         <activity
             android:name=".NeueActivity"
-            android:exported="true"
+            android:exported="false"
             android:launchMode="singleTask"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"
@@ -21,11 +41,24 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|fontScale|fontWeightAdjustment|locale|layoutDirection|colorMode|touchscreen|mcc|mnc">
 
             <meta-data android:name="android.app.lib_name" android:value="neue_android" />
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
         </activity>
+
+        <!-- The camera screen that scans a deck's QR code and every part of a split one, as Kotlin's ScanActivity. -->
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:screenOrientation="fullUser"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+
+        <!-- A deck handed to the share sheet as a file, from the cache's shared/ folder alone. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

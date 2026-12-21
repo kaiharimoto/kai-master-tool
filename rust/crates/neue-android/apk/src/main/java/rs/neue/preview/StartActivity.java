@@ -1,0 +1,218 @@
+package rs.neue.preview;
+
+import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The preview's front door, and its crash screen (docs/rust/R5.md, R5.2). It loads nothing of Rust's and draws with the
+ * platform's plain views and fixed colours, never the app's theme, its kit or Skia, so it stands when what crashed is
+ * the Rust side or its drawing (Kotlin's {@code CrashReportScreen}, "deliberately theme-free").
+ *
+ * <ul>
+ *   <li>A native crash Android reported since the last launch ({@code ApplicationExitInfo}, API 30 and up) is kept as
+ *       the crash to show, and left in the preview's folder for the journal to adopt. Below API 30 Android keeps no exit
+ *       reasons, and a native crash is not seen: the next launch opens the builder.
+ *   <li>A crash kept ({@code last-crash.txt}, by Rust's panic hook or Java's handler) is shown with its trace: Share
+ *       hands it to the system's share sheet, Continue clears it and opens the builder.
+ *   <li>With nothing to show, the builder ({@link NeueActivity}) opens at once, with the intent's extras.
+ * </ul>
+ */
+public final class StartActivity extends Activity {
+    static final String CRASH = "NeueCrash";
+
+    /** The preview's own folder, made and marked by Rust's data wall: {@code files/neue-rs-preview}. */
+    static File folder(Context context) {
+        return new File(context.getFilesDir(), "neue-rs-preview");
+    }
+
+    /** Where a crash is kept for the next launch to show ({@code MasterToolApplication.CRASH_FILE}). */
+    static File crashFile(Context context) {
+        return new File(folder(context), "last-crash.txt");
+    }
+
+    /** Whether a crash waits to be shown. */
+    static boolean pending(Context context) {
+        return crashFile(context).isFile();
+    }
+
+    private static int dp(Context context, float dp) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, context.getResources().getDisplayMetrics()));
+    }
+
+    static String read(File file) {
+        try (InputStream in = new FileInputStream(file)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        nativeExits();
+        String trace = read(crashFile(this));
+        if (trace == null) {
+            openBuilder();
+            return;
+        }
+        show(trace);
+    }
+
+    /** The builder, with whatever the launch carried (the walk's extras among them). */
+    private void openBuilder() {
+        Intent builder = new Intent(this, NeueActivity.class);
+        if (getIntent() != null && getIntent().getExtras() != null) {
+            builder.putExtras(getIntent().getExtras());
+        }
+        startActivity(builder);
+        finish();
+        overridePendingTransition(0, 0);
+    }
+
+    /**
+     * A native crash Android reported since the last look, kept as the crash to show and for the journal. The first
+     * launch only marks where the reasons stand, so a crash of an earlier install is never shown as this one's.
+     */
+    private void nativeExits() {
+        if (Build.VERSION.SDK_INT < 30) {
+            Say.line(CRASH, "Android " + Build.VERSION.SDK_INT + " keeps no exit reasons (API 30 and up): a native crash is not seen");
+            return;
+        }
+        try {
+            ActivityManager manager = getSystemService(ActivityManager.class);
+            SharedPreferences prefs = getSharedPreferences("neue.crash", MODE_PRIVATE);
+            long seen = prefs.getLong("exitSeen", -1);
+            List<ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(null, 0, 16);
+            long newest = Math.max(seen, 0);
+            ApplicationExitInfo found = null;
+            for (ApplicationExitInfo exit : exits) {
+                newest = Math.max(newest, exit.getTimestamp());
+                boolean fresh = seen >= 0 && exit.getTimestamp() > seen;
+                if (fresh && exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE
+                        && (found == null || exit.getTimestamp() > found.getTimestamp())) {
+                    found = exit;
+                }
+            }
+            prefs.edit().putLong("exitSeen", newest).apply();
+            Say.line(CRASH, "exit reasons read: " + exits.size() + (found == null ? ", no native crash since the last look" : ", a native crash"));
+            if (found == null || !folder(this).isDirectory()) {
+                return;
+            }
+            String description = found.getDescription() != null ? found.getDescription() : "";
+            String said = "The app ended in native code at "
+                    + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(found.getTimestamp()))
+                    + "\n\nreason: crash (native)\ndescription: " + description
+                    + "\nprocess: " + found.getProcessName() + " (pid " + found.getPid() + ")"
+                    + "\nstatus: " + found.getStatus()
+                    + "\npss: " + found.getPss() + " kB, rss: " + found.getRss() + " kB\n";
+            PreviewApplication.write(new File(folder(this), "native-exit.txt"), found.getTimestamp() + "\n" + description + "\n" + said);
+            File crash = crashFile(this);
+            if (!crash.isFile()) {
+                PreviewApplication.write(crash, PreviewApplication.systemLine() + "\n\n" + said);
+            }
+            Say.line(CRASH, "a native crash kept to show: " + description);
+        } catch (Throwable t) {
+            Say.line(CRASH, "the exit reasons could not be read: " + t);
+        }
+    }
+
+    private TextView words(String text, float sp, int colour) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        view.setTextColor(colour);
+        return view;
+    }
+
+    /** The crash screen: a title, a line, Share and Continue, and the trace to scroll and select. */
+    private void show(String trace) {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Color.WHITE);
+        page.setFitsSystemWindows(true);
+        int pad = dp(this, 24);
+        page.setPadding(pad, pad, pad, pad);
+
+        page.addView(words("Neue (Rust preview) crashed last time it ran", 22, Color.BLACK));
+        TextView line = words("Share this report so it can be fixed, then continue.", 14, Color.argb(178, 0, 0, 0));
+        line.setPadding(0, dp(this, 6), 0, dp(this, 16));
+        page.addView(line);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView share = words("SHARE REPORT", 16, Color.BLACK);
+        TextView proceed = words("CONTINUE", 16, Color.BLACK);
+        int ten = dp(this, 10);
+        share.setPadding(ten, ten, ten, ten);
+        proceed.setPadding(ten, ten, ten, ten);
+        share.setOnClickListener(v -> share(trace));
+        proceed.setOnClickListener(v -> dismiss());
+        row.addView(share);
+        View gap = new View(this);
+        row.addView(gap, new LinearLayout.LayoutParams(dp(this, 20), 1));
+        row.addView(proceed);
+        page.addView(row);
+
+        ScrollView scroll = new ScrollView(this);
+        TextView text = words(trace, 11, Color.BLACK);
+        text.setTextIsSelectable(true);
+        scroll.addView(text);
+        scroll.setPadding(0, dp(this, 12), 0, 0);
+        page.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setContentView(page);
+        String first = trace.contains("\n\n") ? trace.substring(trace.indexOf("\n\n") + 2) : trace;
+        int end = first.indexOf('\n');
+        Say.line(CRASH, "the crash screen shows: " + (end > 0 ? first.substring(0, end) : first));
+        // Where its two words stand on the screen, for the walk to touch.
+        row.post(() -> Say.line(CRASH, "the crash screen's places: share=" + place(share) + " continue=" + place(proceed)));
+    }
+
+    private static String place(View view) {
+        int[] at = new int[2];
+        view.getLocationOnScreen(at);
+        return at[0] + "," + at[1] + "," + (at[0] + view.getWidth()) + "," + (at[1] + view.getHeight());
+    }
+
+    private void share(String trace) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, trace);
+        startActivity(Intent.createChooser(send, "Share crash report"));
+        Say.line(CRASH, "the share sheet asked for, with the trace");
+    }
+
+    private void dismiss() {
+        boolean gone = crashFile(this).delete();
+        Say.line(CRASH, "dismissed: the crash " + (gone ? "cleared" : "could not be cleared") + "; the builder opens");
+        openBuilder();
+    }
+}

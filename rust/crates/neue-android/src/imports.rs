@@ -1,0 +1,157 @@
+//! What the builder makes of what the platform hands it (R5.2): a deck file opened (`DeckBuilderState.importFromFile`),
+//! and the codes read by the camera or out of pictures (`CardActions.readCode`, then `DeckBuilderState.importFrom`). Each
+//! returns the words Kotlin shows in its note or toast, which the shell says in its log. Pure, so the host's tests hold
+//! it.
+
+use neue_core::kotlin;
+use neue_core::web::web_codec;
+use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_qr::{DeckQrParts, Miniz, Offer};
+use neue_core::ydk::ydk_codec::{self, YdkParseResult};
+use neue_pages::builder::BuilderState;
+
+/// `importFrom`'s name for a scanned deck that carried none.
+pub const SCANNED: &str = "Scanned deck";
+/// `importFromFile`'s name for a file whose name is nothing before its extension.
+pub const IMPORTED: &str = "Imported Deck";
+/// `readCode`'s note for a picture with no code in it.
+pub const NOT_FOUND: &str = "No QR code found in that picture";
+/// `readCode`'s note for a camera that could not be opened.
+pub const NO_CAMERA: &str = "The camera could not be opened. Allow it in the app's settings";
+/// `importFrom`'s toast for a code with no deck in it.
+pub const NO_DECK: &str = "That code holds no deck.";
+
+/// `adopt`: the deck read put in place of the builder's, as one step undo takes back, and the toast it shows, the lines
+/// that were no card counted.
+fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String {
+    let skipped = parsed.warnings.len();
+    state.adopt(parsed.document.deck, name, parsed.document.extended);
+    let warning = match skipped {
+        0 => String::new(),
+        1 => " (1 line skipped)".to_string(),
+        n => format!(" ({n} lines skipped)"),
+    };
+    let said = format!("Imported {} cards{warning}.", state.deck.total_cards());
+    state.toast = Some(said.clone());
+    said
+}
+
+/// `importFromFile`: a file's words, named `name`, made the builder's deck; a web of decks is the Format page's, which
+/// is R7's, and is said so and left.
+pub fn document(state: &mut BuilderState, name: &str, text: &str) -> String {
+    if web_codec::is_web(text) {
+        let said = format!("{name} is a web of decks: the Format page that opens it is not in the preview yet");
+        state.toast = Some(said.clone());
+        return said;
+    }
+    // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
+    let base = name.rfind('.').map_or(name, |at| &name[..at]);
+    let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
+    adopt(state, ydk_codec::parse(text), deck_name)
+}
+
+/// `importFrom`'s reading: a code's whole text made the builder's deck, under the name it carried, else
+/// [`SCANNED`]; a code with no deck in it is said so.
+pub fn code(state: &mut BuilderState, text: &str) -> String {
+    match deck_exports::read_codes(text, &Miniz) {
+        None => {
+            state.toast = Some(NO_DECK.to_string());
+            NO_DECK.to_string()
+        }
+        Some(found) => {
+            let name = found.name.clone().unwrap_or_else(|| SCANNED.to_string());
+            adopt(state, found.parsed, &name)
+        }
+    }
+}
+
+/// `readCode`'s parts, across the pictures a split deck takes: how many are in, of how many.
+#[derive(Debug, Default)]
+pub struct Reading {
+    parts: DeckQrParts,
+    have: usize,
+    of: usize,
+}
+
+impl Reading {
+    /// The codes read from one picture or one scan, every one offered (`map { parts.offer(it) }`): the first whole
+    /// code among them, or none while a part is missing.
+    pub fn read(&mut self, texts: &[String]) -> Option<String> {
+        let mut whole = None;
+        for text in texts {
+            match self.parts.offer(text) {
+                Offer::Whole(joined) => {
+                    whole.get_or_insert(joined);
+                }
+                Offer::Part { have, of, .. } => (self.have, self.of) = (have, of),
+            }
+        }
+        whole
+    }
+
+    /// The note while parts are missing: another picture is asked for.
+    pub fn more(&self) -> String {
+        format!("{} of {} codes read. Pick a picture of the rest", self.have, self.of)
+    }
+
+    /// The note when the reading is put away with parts read; none when none were.
+    pub fn put_away(&self) -> Option<String> {
+        (self.have > 0).then(|| format!("The deck needs all {} codes: {} were read", self.of, self.have))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_core::ydk::deck_qr;
+
+    fn state() -> BuilderState {
+        BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21")
+    }
+
+    fn scene_deck() -> String {
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/ui/builder/deck.ydkx"))
+            .expect("the scene's deck")
+    }
+
+    #[test]
+    fn a_file_is_the_builders_deck_named_by_its_file() {
+        let mut s = state();
+        assert_eq!(
+            document(&mut s, "made-up.ydk", "#main\n900000001\n900000002\nnot a card\n"),
+            "Imported 2 cards (1 line skipped)."
+        );
+        assert_eq!(s.name, "made-up");
+        assert_eq!(s.deck.main.len(), 2);
+        assert!(s.history.can_undo());
+        assert_eq!(document(&mut s, ".ydk", "#main\n900000001\n"), "Imported 1 cards.");
+        assert_eq!(s.name, IMPORTED);
+        assert!(document(&mut s, "w.ydkw", "#ydkw\n").ends_with("not in the preview yet"));
+        assert_eq!(s.deck.main.len(), 1, "a web is left");
+    }
+
+    #[test]
+    fn a_split_deck_is_read_across_pictures_and_opened() {
+        let document = ydk_codec::parse(&scene_deck()).document;
+        let parts = deck_qr::write("Made-up scene", &document, &[], &Miniz, Some((24, 200, 200)))
+            .expect("writes")
+            .expect("fits")
+            .parts;
+        assert!(parts.len() > 2, "{} parts", parts.len());
+        let mut reading = Reading::default();
+        assert_eq!(reading.read(&parts[..1]), None);
+        assert_eq!(reading.more(), format!("1 of {} codes read. Pick a picture of the rest", parts.len()));
+        assert!(reading.put_away().is_some());
+        let whole = reading.read(&parts[1..]).expect("whole");
+        let mut s = state();
+        assert_eq!(code(&mut s, &whole), "Imported 70 cards.");
+        assert_eq!(
+            (s.name.as_str(), s.deck.main.len(), s.deck.extra.len(), s.deck.side.len()),
+            ("Made-up scene", 40, 15, 15)
+        );
+        assert_eq!(code(&mut s, "no deck here"), NO_DECK);
+        assert_eq!(Reading::default().put_away(), None);
+    }
+}

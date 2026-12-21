@@ -49,6 +49,17 @@ android {
     sourceSets["debug"].assets.srcDir(sceneAssets)
 }
 
+/**
+ * The platform verifier's Java component at the version the workspace's lock names for rustls-platform-verifier-android
+ * (its README: a version not the lock's can crash at run time). Read from Cargo.lock, never written here.
+ */
+val verifierVersion: String = run {
+    val lock = workspace.resolve("Cargo.lock").readLines()
+    val at = lock.indexOfFirst { it.trim() == "name = \"rustls-platform-verifier-android\"" }
+    require(at >= 0) { "Cargo.lock names no rustls-platform-verifier-android" }
+    lock.drop(at + 1).first { it.trim().startsWith("version = ") }.substringAfter('"').substringBefore('"')
+}
+
 dependencies {
     // The version android-activity 0.6.1 is written against (its README). Its POM names no dependencies, though
     // GameActivity is an AppCompatActivity, so AppCompat is named here.
@@ -56,6 +67,12 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.1")
     // AppCompat brings Kotlin's standard library at 1.8 and its old jdk8 module at 1.6; the BOM puts them at one version.
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
+    // QR codes read with the camera and out of pictures (R5.2), by Kotlin's own ZXing: the versions of
+    // app/gradle/libs.versions.toml (zxing, zxingAndroid), held there by neue-lanes/tests/crash_pins.rs. Apache 2.0.
+    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Android's certificate verifier for rustls (R5.2): the Java half of rustls-platform-verifier. MIT or Apache 2.0.
+    implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }
 
 val cargoNdk by tasks.registering(Exec::class) {

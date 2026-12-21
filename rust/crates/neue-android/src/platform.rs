@@ -1,9 +1,12 @@
 //! Every door only FFI opens, in one file (`Cargo.toml`'s lints deny unsafe code everywhere else): the entry
-//! `GameActivity` calls, the three JNI functions the app's Java activity calls (`apk/.../NeueActivity.java`), the device's
-//! log, EGL's display, context and surfaces through glutin, and GL's strings.
+//! `GameActivity` calls, the JNI functions the app's Java layer calls (`apk/.../NeueActivity.java` and `Rust.java`), the
+//! one call Rust makes into Java (`NeueActivity.ask`), the device's log, EGL's display, context and surfaces through
+//! glutin, and GL's strings.
 //!
-//! The JNI functions take and give primitives only, and never touch the `JNIEnv` they are handed: what Java says is kept
-//! in atomics the app's own thread reads, and the thread is woken.
+//! The activity's own functions take and give primitives only. The Java layer's (`Rust.java`, R5.2) hand words through
+//! the `jni` crate's safe API, each inside `EnvUnowned::with_env`, which catches a panic before it reaches Java: what
+//! Java says is handed to the module that keeps it, and the app's own thread is woken. The only unsafe acts are the
+//! names the linker finds, and the activity's reference taken as an object.
 #![allow(unsafe_code)]
 
 use std::ffi::{CStr, CString, c_char, c_void};
@@ -17,6 +20,9 @@ use glutin::config::{Config, ConfigTemplate};
 use glutin::context::{ContextAttributes, NotCurrentContext};
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
 use glutin::surface::{Surface, SurfaceAttributesBuilder, WindowSurface};
+use jni::errors::LogErrorAndDefault;
+use jni::objects::{JClass, JObject, JObjectArray, JString, JValue};
+use jni::{EnvUnowned, JavaVM, jni_sig, jni_str};
 use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplayHandle, RawWindowHandle};
 
 /// `GameActivity`'s entry, on a thread of its own; called again for an activity made anew in the same process.
@@ -46,7 +52,8 @@ pub fn set_waker(waker: AndroidAppWaker) {
     *WAKER.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
 }
 
-fn wake() {
+/// The app's thread woken, from any thread.
+pub fn wake() {
     if let Some(waker) = WAKER.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
         waker.wake();
     }
@@ -157,4 +164,156 @@ pub fn gl_string(display: &Display, name: u32) -> String {
     }
     // SAFETY: GL returns a static NUL-terminated string.
     unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
+}
+
+/// `Rust.started(version, system)`: the app's version and the device in a line, once a process, from the Application.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_started<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    version: JString<'local>,
+    system: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::crashes::started(&version.try_to_string(env)?, &system.try_to_string(env)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.initNet(context)`: Android's certificate verifier made ready for the preview's one way out, before a request.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_initNet<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    context: JObject<'local>,
+) -> u8 {
+    env.with_env(|env| -> jni::errors::Result<u8> {
+        Ok(match neue_net::init_android(env, context) {
+            Ok(()) => 1,
+            Err(why) => {
+                log(crate::log::NET, &format!("the platform verifier was not made ready: {why}"));
+                0
+            }
+        })
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.crashCaught(trace, thread, headline)`: an exception Java did not catch, kept in the crash journal as Kotlin's
+/// handler keeps it (`CrashJournalWriter.caught`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_crashCaught<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    trace: JString<'local>,
+    thread: JString<'local>,
+    headline: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let (trace, thread, headline) =
+            (trace.try_to_string(env)?, thread.try_to_string(env)?, headline.try_to_string(env)?);
+        crate::crashes::java(&trace, &thread, &headline);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+}
+
+/// `Rust.scanBegin()`: a camera's scan begins, with no part read.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_scanBegin<'local>(_env: EnvUnowned<'local>, _class: JClass<'local>) {
+    crate::asks::scan_begin();
+}
+
+/// `Rust.scanOffer(text)`: a code the camera met, offered to the scan's parts (`DeckQrParts.offer`); what it made of it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_scanOffer<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    text: JString<'local>,
+) -> JString<'local> {
+    env.with_env(|env| -> jni::errors::Result<JString<'local>> {
+        let said = crate::asks::scan_offer(&text.try_to_string(env)?);
+        JString::from_str(env, said)
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
+/// `Rust.answered(ask, outcome, name, text)`: how an ask of Rust's ended, with a document's name and words.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_answered<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    ask: i32,
+    outcome: i32,
+    name: JString<'local>,
+    text: JString<'local>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        crate::asks::answered(ask, outcome, name.try_to_string(env)?, text.try_to_string(env)?);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+    wake();
+}
+
+/// `Rust.codesRead(ask, texts)`: the codes read out of a picture or by the camera.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_codesRead<'local>(
+    mut env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    ask: i32,
+    texts: JObjectArray<'local, JString<'local>>,
+) {
+    env.with_env(|env| -> jni::errors::Result<()> {
+        let mut read = Vec::new();
+        for i in 0..texts.len(env)? {
+            read.push(texts.get_element(env, i)?.try_to_string(env)?);
+        }
+        crate::asks::codes_read(ask, read);
+        Ok(())
+    })
+    .resolve::<LogErrorAndDefault>();
+    wake();
+}
+
+/// `Rust.provoke(what)`: a debug build's walk asks for a crash, an export, a share or a request (`crashes::Provoked`).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_provoke<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    what: i32,
+) {
+    crate::crashes::PROVOKED.store(what, Ordering::SeqCst);
+    wake();
+}
+
+/// `Rust.hold(hold)`: a crash waits to be shown, and the builder must not start under it.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_Rust_hold<'local>(
+    _env: EnvUnowned<'local>,
+    _class: JClass<'local>,
+    hold: u8,
+) {
+    crate::crashes::HOLD.store(hold != 0, Ordering::SeqCst);
+}
+
+/// `NeueActivity.ask(what, first, second)` on the activity `app` is: a picker, the camera, a document to write or the
+/// share sheet, which Java answers through [`Java_rs_neue_preview_Rust_answered`] and the others.
+pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) -> Result<(), String> {
+    let vm = JavaVM::singleton().map_err(|why| format!("no Java VM: {why}"))?;
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: the activity's global reference, which android-activity keeps until the activity is destroyed, and the
+        // app's thread asks only while it runs.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let (first, second) = (JString::from_str(env, first)?, JString::from_str(env, second)?);
+        env.call_method(
+            &activity,
+            jni_str!("ask"),
+            jni_sig!("(ILjava/lang/String;Ljava/lang/String;)V"),
+            &[JValue::Int(what), JValue::Object(&first), JValue::Object(&second)],
+        )?;
+        Ok(())
+    })
+    .map_err(|why: jni::errors::Error| why.to_string())
 }

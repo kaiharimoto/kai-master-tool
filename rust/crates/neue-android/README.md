@@ -1,7 +1,8 @@
 # neue-android
 
-Neue (Rust preview) on Android, R5.1 (`docs/rust/R5.md`): the builder the desktop preview draws, hosted by GameActivity
-and drawn by Skia on OpenGL ES 3, built on the trial in `rust/trials/android/`. Nothing here is released.
+Neue (Rust preview) on Android, R5.1 and R5.2 (`docs/rust/R5.md`): the builder the desktop preview draws, hosted by
+GameActivity and drawn by Skia on OpenGL ES 3, built on the trial in `rust/trials/android/`, with a thin Java layer for
+what Rust cannot reach alone. Nothing here is released.
 
 - **The same builder.** The page, its hands and its saving are `neue-host` (moved out of `neue-app`), over `neue-pages`
   and `neue-kit`; the desktop's window and this activity are each a thin shell round it.
@@ -13,8 +14,22 @@ and drawn by Skia on OpenGL ES 3, built on the trial in `rust/trials/android/`. 
 - **Text** comes from GameTextInput's state, its composing span underlined; Back follows `BackChain`, and Java hands it
   over only while there is something to close.
 - **Its data** is the app's own internal folder, held by `neue-profile`'s Android rules (`DataRoot::open_android`), under
-  its own application id (`rs.neue.preview`), version codes from 60001 and the Android Gradle plugin's debug key. It asks
-  the network for nothing yet and has no permissions.
+  its own application id (`rs.neue.preview`), version codes from 60001 and the Android Gradle plugin's debug key.
+- **The crash reporter** (R5.2), as the Kotlin APK's: a Rust panic (`src/crashes.rs`, from the panic hook) and an
+  exception Java did not catch (`PreviewApplication`) are written to `last-crash.txt` and kept in the crash journal
+  (`neue_host::crash`, Kotlin's `CrashJournalWriter`); a native crash is read on the next launch from Android's
+  `ApplicationExitInfo` (API 30 and up; below that it is not seen). The next launch's front door, `StartActivity`, shows
+  it before anything of Rust's is loaded, with the platform's plain views and fixed colours, theme-free: Share to the
+  share sheet, Continue clears it and opens the builder.
+- **Import on a touch screen** is Kotlin's menu (`neue_pages::menus`): a `.ydk` or `.ydkx` file from the system's
+  picker, a deck's QR code with the camera (`ScanActivity`, ZXing's multi reader behind zxing-android-embedded, parts
+  collected by Rust's `DeckQrParts`), or a picture of one, every code in it read (`Codes`, Kotlin's `QrReader.readAll`).
+  ZXing is Kotlin's own version (`app/gradle/libs.versions.toml`, held by `neue-lanes/tests/crash_pins.rs`). What is
+  read goes to Rust as text (`src/imports.rs`), and the deck opens as Kotlin's import opens it. Export and sharing are
+  seams (`src/asks.rs`) R7's menus will call.
+- **The network**: the card pool and its pictures through `neue-net`, HTTPS with rustls and Android's own certificate
+  verifier (`rustls-platform-verifier`, its Java component `org.rustls:rustls-platform-verifier` at the version
+  `Cargo.lock` names, made ready by `Rust.initNet`). It asks for the network and the camera, and nothing else.
 
 ## Building
 
@@ -29,7 +44,13 @@ cargo run -p neue-android --example forms -- <folder>             # the three fo
 ```
 
 Skia comes from its prebuilt archive for each ABI. `SKIA_BINARIES_URL=file:///…/skia-binaries-{key}.tar.gz` points
-skia-bindings at archives already downloaded.
+skia-bindings at archives already downloaded. The platform verifier's Java component comes from the Maven repository
+rustls-platform-verifier keeps on its GitHub branch `maven-archive`; a machine that cannot reach it passes a copy of that
+branch's `android-release-support/maven/` folder: `-PneueVerifierRepository=file:///…/android-release-support/maven/`.
+
+```bash
+cargo run -p neue-android --example codes -- --part 200          # the made-up deck's split QR code, a part a line
+```
 
 ## The walk
 
@@ -38,5 +59,16 @@ debug APK's made-up scene (`fixtures/ui/builder/`) into the app's files for Rust
 frame read back from the GPU; a tap; a double-tap that adds a card; a card held and dragged onto the deck; the search
 typed into through the soft keyboard and the pool narrowing; Home and back; a card opened and closed with Back, then
 Back to the system; and the app opened afresh on the deck it saved. Every step is judged by the app's own log lines
-(`src/log.rs`), and where to touch is read from its `NeueLayout` lines. `workflow.yml` is the CI workflow that lints, builds
-and walks it on a tablet and a phone; it is meant to be copied to `.github/workflows/rust-android.yml`.
+(`src/log.rs`, and the Java layer's in the same shape), and where to touch is read from its `NeueLayout` lines.
+
+R5.2's steps follow (`walk.sh <apk> <folder> <codes.png> <main> <extra> <side>`): a request to the pool's host through the
+platform verifier, said with its status; Import's file and picture entries each reaching the system's document picker;
+a deck file and a picture of several codes handed in by the path the picker's answer takes (`--es neue.document`,
+`--es neue.picture`: the picker itself is the system's and cannot be driven reliably), each opened with its counts; the
+camera taken away, asked for by the scanner and granted on the system's dialog, frames analysed, Back with nothing read;
+the export written (`--es neue.export`) and the share sheet reached (`--es neue.share`); then a Rust panic, a Java
+exception and a native crash (`--es neue.crash rust|java|native`), each shown on the next launch, Share and Continue
+pressed, and each found in the crash journal. Every `neue.*` extra is read by a debug build alone.
+
+`workflow.yml` is the CI workflow that lints, builds, draws the picture of codes with qrencode and ImageMagick, and walks
+it on a tablet and a phone; it is meant to be copied to `.github/workflows/rust-android.yml`.

@@ -1,0 +1,141 @@
+//! The crash reporter's Rust half (R5.2, `docs/rust/R5.md`), as the Kotlin APK keeps a crash (`MasterToolApplication`'s
+//! handler, `CrashJournalWriter`): a panic anywhere is written to `last-crash.txt`, which the Java layer's theme-free
+//! screen shows on the next launch (`StartActivity`), and kept in the crash journal ([`neue_host::crash`]); an exception
+//! Java did not catch is journalled here as Java hands it over; and a native crash Android reported (`ApplicationExitInfo`,
+//! API 30 and up), which Java leaves in `native-exit.txt`, is adopted into the journal at the next launch.
+//!
+//! A panic in `android_main` is caught by `android-activity`, which finishes the activity and leaves the process; one on
+//! another thread ends that thread. Neither kills the process as Java's handler does: what crashed is kept, and the next
+//! launch shows it.
+//!
+//! **Safe from a crash's handler.** Nothing here waits without a bound: the journal's folder and what the app is are
+//! read with `try_lock` or from a cell set once, the scene through its bounded thread, and a panic on that thread is the
+//! scene's, never kept.
+
+use std::panic::PanicHookInfo;
+use std::sync::atomic::{AtomicBool, AtomicI32};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use neue_core::crash::CrashEntry;
+use neue_core::crash::crash_entry::{self, crash_fingerprint};
+use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_profile::DataRoot;
+
+use crate::log::{CRASH, say};
+use crate::panics;
+
+/// The file a crash is kept in for the next launch to show (`MasterToolApplication.CRASH_FILE`).
+pub const CRASH_FILE: &str = "last-crash.txt";
+
+/// The file the Java layer leaves a native crash in, from `ApplicationExitInfo`, for the journal to adopt.
+pub const NATIVE_EXIT: &str = "native-exit.txt";
+
+/// What a debug build's walk asked for (`Rust.provoke`), taken by the app's thread: one of
+/// [`crate::panics::Provoked`]'s numbers.
+pub static PROVOKED: AtomicI32 = AtomicI32::new(0);
+
+/// A crash waits to be shown: `android_main` starts nothing (`Rust.hold`).
+pub static HOLD: AtomicBool = AtomicBool::new(false);
+
+/// The preview's own folder, once `android_main` has opened it.
+static ROOT: OnceLock<Arc<DataRoot>> = OnceLock::new();
+
+/// The app's version and the device in a line (`systemLine()`), as the Application said them.
+static ABOUT: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// `Rust.started`: what the app is, for every crash after.
+pub fn started(version: &str, system: &str) {
+    if let Ok(mut about) = ABOUT.lock() {
+        *about = Some((version.to_string(), system.to_string()));
+    }
+}
+
+/// The preview's folder opened: crashes are kept there from now on, and a native end Java left is adopted.
+pub fn opened(root: &Arc<DataRoot>) {
+    let _ = ROOT.set(Arc::clone(root));
+    adopt_native_exit(root);
+}
+
+/// The version and the system line, without waiting: `0.0.0-dev` and Android's words when they cannot be had.
+fn about() -> (String, String) {
+    ABOUT
+        .try_lock()
+        .ok()
+        .and_then(|about| about.clone())
+        .unwrap_or_else(|| ("0.0.0-dev".to_string(), "Neue (Rust preview) \u{b7} Android".to_string()))
+}
+
+/// What the app was doing: the builder, the preview's one page.
+fn scene() -> CrashScene {
+    CrashScene { page: Arc::new(|| "Builder".to_string()), ..CrashScene::default() }
+}
+
+/// The panic hook's part: a panic kept for the next launch and in the journal. A panic on the scene's own thread is the
+/// scene's, and is not.
+pub fn panicked(info: &PanicHookInfo<'_>) {
+    let current = std::thread::current();
+    let thread = current.name().unwrap_or("a thread with no name").to_string();
+    if thread == SCENE_THREAD {
+        return;
+    }
+    let Some(root) = ROOT.get() else { return };
+    let message = info.payload_as_str().unwrap_or("a panic with no words");
+    let place = info.location().map(|l| (l.file(), l.line()));
+    let trace = panics::trace(message, place);
+    let (version, system) = about();
+    let _ = root.write(CRASH_FILE, format!("{system}\n\n{trace}").as_bytes());
+    let headline = format!("panic: {message}");
+    crash::caught(root, &Caught { trace, headline, thread }, &version, &system, "", &[], &scene());
+    say(CRASH, "a panic kept: last-crash.txt and the journal");
+}
+
+/// `Rust.crashCaught`: an exception Java did not catch, kept in the journal (Java wrote `last-crash.txt` itself).
+pub fn java(trace: &str, thread: &str, headline: &str) {
+    let Some(root) = ROOT.get() else { return };
+    let (version, system) = about();
+    let caught = Caught { trace: trace.to_string(), headline: headline.to_string(), thread: thread.to_string() };
+    crash::caught(root, &caught, &version, &system, "", &[], &scene());
+    say(CRASH, &format!("a Java exception kept in the journal: {headline}"));
+}
+
+/// A native end Android reported, which Java left in [`NATIVE_EXIT`] (its time on the first line, its description on
+/// the second, then what else Android said), adopted into the journal as a [`crash_entry::NATIVE`] entry and taken away.
+/// The Kotlin APK reads no `ApplicationExitInfo`: the entry is shaped as the desk's native entry is, its fingerprint the
+/// description where the desk's is the report's problematic frame.
+fn adopt_native_exit(root: &DataRoot) {
+    let Ok(bytes) = root.read(NATIVE_EXIT) else { return };
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let mut lines = text.lines();
+    let at = lines.next().and_then(|l| l.parse::<i64>().ok()).unwrap_or(0);
+    let description = lines.next().unwrap_or_default().to_string();
+    let frame = if description.is_empty() { "unknown frame" } else { &description };
+    let print = crash_fingerprint::of(&format!("native crash @ {frame}"));
+    let (version, system) = about();
+    crash::write(
+        root,
+        &CrashEntry {
+            kind: crash_entry::NATIVE.to_string(),
+            at,
+            version,
+            system,
+            headline: format!("The app ended in native code: {frame}"),
+            trace: text.clone(),
+            fingerprint: print.key,
+            id: print.id,
+            ..CrashEntry::default()
+        },
+    );
+    let _ = root.remove_file(NATIVE_EXIT);
+    say(CRASH, &format!("a native end adopted into the journal: {frame}"));
+}
+
+/// The journal as it stands, for the log: how many entries, and the newest's kind and fingerprint.
+pub fn journal_said() -> String {
+    let Some(root) = ROOT.get() else { return "the journal: no folder".to_string() };
+    let mut all = crash::entries(root);
+    all.sort_by_key(|e| e.at);
+    match all.last() {
+        Some(e) => format!("the journal: {} entries; the newest {} {} ({})", all.len(), e.kind, e.id, e.fingerprint),
+        None => "the journal: no entries".to_string(),
+    }
+}

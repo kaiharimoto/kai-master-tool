@@ -1,0 +1,235 @@
+//! The card pool and its pictures from the network on Android (R5.2), as the desktop preview fetches them (the twins of
+//! `neue-app`'s `pool.rs` and `pictures.rs`, which are a binary's and cannot be shared yet): the pool brought up to date
+//! at launch on a thread of its own, as the Kotlin app's `CardRepository.sync` does (a week old, or stored without its
+//! release data), and each picture on screen read from the preview's own folder or fetched through the preview's one way
+//! out, politely (`ArtLibrary`'s four workers 90 ms apart), and kept there. What the threads find waits here, and the
+//! app's thread is woken to take it.
+
+use std::collections::{HashSet, VecDeque};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use neue_core::data::pool_sync::{self, PoolProgress, PoolVersion};
+use neue_core::model::card::Card;
+use neue_host::kept::kept_as;
+use neue_pages::faces;
+use neue_profile::DataRoot;
+use neue_store::pool::{PoolSource, SyncResult};
+use skia_safe::Image;
+
+use crate::log::{NET, say};
+use crate::platform;
+
+/// How many pictures are asked for at once (`ArtLibrary.WORKERS`).
+const WORKERS: usize = 4;
+
+/// The least time between two requests' starts, across every worker (`ArtLibrary.MIN_INTERVAL_MS`).
+const PACE: Duration = Duration::from_millis(90);
+
+/// What the threads found, for the app's thread.
+pub enum Found {
+    /// A card's picture, decoded, or (`None`) none to be had.
+    Picture(i32, Option<Image>),
+    /// The pool is up to date in the preview's folder, said in words; whether it changed.
+    Pool(String, bool),
+}
+
+static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn tell(found: Found) {
+    lock(&FOUND).push(found);
+    platform::wake();
+}
+
+/// What the threads found since the last look.
+pub fn take() -> Vec<Found> {
+    std::mem::take(&mut *lock(&FOUND))
+}
+
+/// Now, in epoch milliseconds.
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// YGOPRODeck, through the preview's one way out.
+struct Ygoprodeck;
+
+impl PoolSource for Ygoprodeck {
+    fn version(&self) -> Result<PoolVersion, String> {
+        neue_net::pool_version().map_err(|why| why.to_string())
+    }
+
+    fn cards(&self, on_bytes: &mut dyn FnMut(i64)) -> Result<Vec<Card>, String> {
+        neue_net::card_pool(on_bytes).map_err(|why| why.to_string())
+    }
+}
+
+/// The pool brought up to date in `root` on a thread of its own, each step said as it changes and how it ended told.
+pub fn start_pool(root: Arc<DataRoot>) {
+    let spawned = thread::Builder::new().name("pool".to_string()).spawn(move || {
+        let mut connection = match neue_store::open(&root) {
+            Ok(connection) => connection,
+            Err(why) => return tell(Found::Pool(format!("the preview's database cannot be used: {why}"), false)),
+        };
+        let mut last = String::new();
+        let mut on_progress = |step: PoolProgress| {
+            let words = step.words();
+            if words != last {
+                say(NET, &format!("the card pool: {words}"));
+                last = words;
+            }
+        };
+        let result = neue_store::pool::sync(
+            &mut connection,
+            &Ygoprodeck,
+            now(),
+            false,
+            pool_sync::DEFAULT_MAX_AGE_MS,
+            &mut on_progress,
+        );
+        let (words, changed) = match result {
+            Ok(SyncResult::UpToDate(cards)) => (format!("up to date, {} cards", pool_sync::grouped(cards)), false),
+            Ok(SyncResult::Updated { cards, version }) => {
+                let cards = pool_sync::grouped(i64::try_from(cards).unwrap_or(i64::MAX));
+                (version.map_or_else(|| format!("{cards} cards"), |v| format!("{cards} cards, version {v}")), true)
+            }
+            Ok(SyncResult::Failed { why, cards }) => {
+                (format!("{why} {} cards kept.", pool_sync::grouped(cards)), false)
+            }
+            Err(why) => (why.to_string(), false),
+        };
+        tell(Found::Pool(words, changed));
+    });
+    if let Err(why) = spawned {
+        say(NET, &format!("the pool's thread did not start: {why}"));
+    }
+}
+
+/// One request to the pool's host, its status said: what the walk asks for (`neue.net=check`).
+pub fn check() {
+    let spawned = thread::Builder::new().name("net check".to_string()).spawn(|| {
+        let url = format!("{}/checkDBVer.php", neue_net::BASE_URL);
+        match neue_net::answered(&url, &mut |_| {}) {
+            Ok(answer) => match neue_net::version_of(&answer.bytes) {
+                Ok(version) => say(
+                    NET,
+                    &format!(
+                        "GET {url}: HTTP {} through the platform verifier, version {}",
+                        answer.status, version.database
+                    ),
+                ),
+                Err(why) => say(NET, &format!("GET {url}: HTTP {}, but {why}", answer.status)),
+            },
+            Err(why) => say(NET, &format!("GET {url} failed: {why}")),
+        }
+    });
+    if let Err(why) = spawned {
+        say(NET, &format!("the check's thread did not start: {why}"));
+    }
+}
+
+/// The pictures' threads and what they are to fetch.
+pub struct Pictures {
+    shared: Arc<Shared>,
+}
+
+struct Shared {
+    queue: Mutex<Queue>,
+    ready: Condvar,
+    pace: Mutex<Option<Instant>>,
+    root: Arc<DataRoot>,
+}
+
+#[derive(Default)]
+struct Queue {
+    waiting: VecDeque<(i32, String)>,
+    busy: HashSet<i32>,
+}
+
+impl Pictures {
+    /// The threads started, keeping what they fetch in `root`.
+    pub fn start(root: Arc<DataRoot>) -> Self {
+        let shared = Arc::new(Shared {
+            queue: Mutex::new(Queue::default()),
+            ready: Condvar::new(),
+            pace: Mutex::new(None),
+            root,
+        });
+        for i in 0..WORKERS {
+            let shared = Arc::clone(&shared);
+            if let Err(why) = thread::Builder::new().name(format!("pictures-{i}")).spawn(move || work(&shared)) {
+                say(NET, &format!("a pictures thread did not start: {why}"));
+            }
+        }
+        Pictures { shared }
+    }
+}
+
+impl neue_host::Pictures for Pictures {
+    fn may_ask(&self, url: &str) -> bool {
+        neue_net::allowed(url)
+    }
+
+    fn want(&mut self, cards: Vec<(i32, String)>) {
+        let mut queue = lock(&self.shared.queue);
+        let busy = queue.busy.clone();
+        queue.waiting = cards.into_iter().filter(|(passcode, _)| !busy.contains(passcode)).collect();
+        drop(queue);
+        self.shared.ready.notify_all();
+    }
+}
+
+fn work(shared: &Shared) {
+    loop {
+        let (passcode, url) = {
+            let mut queue = lock(&shared.queue);
+            loop {
+                if let Some(next) = queue.waiting.pop_front() {
+                    queue.busy.insert(next.0);
+                    break next;
+                }
+                queue = shared.ready.wait(queue).unwrap_or_else(PoisonError::into_inner);
+            }
+        };
+        let image = fetch(shared, passcode, &url);
+        lock(&shared.queue).busy.remove(&passcode);
+        tell(Found::Picture(passcode, image));
+    }
+}
+
+/// One card's picture: kept from before, else asked for in its turn and kept.
+fn fetch(shared: &Shared, passcode: i32, url: &str) -> Option<Image> {
+    let kept = kept_as(url);
+    if let Some((_, file)) = &kept
+        && let Ok(bytes) = shared.root.read(file)
+        && let Ok(image) = faces::decode(passcode, &bytes)
+    {
+        return Some(image);
+    }
+    pace(shared);
+    let bytes = neue_net::get(url).ok()?;
+    let image = faces::decode(passcode, &bytes).ok()?;
+    if let Some((folder, file)) = &kept
+        && let Err(why) = shared.root.create_dir(folder).and_then(|()| shared.root.write(file, &bytes))
+    {
+        say(NET, &format!("the picture of {passcode} was not kept: {why}"));
+    }
+    Some(image)
+}
+
+fn pace(shared: &Shared) {
+    let mut last = lock(&shared.pace);
+    if let Some(at) = *last {
+        let next = at + PACE;
+        let now = Instant::now();
+        if now < next {
+            thread::sleep(next - now);
+        }
+    }
+    *last = Some(Instant::now());
+}

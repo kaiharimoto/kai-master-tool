@@ -29,11 +29,18 @@ pub const BACK: &str = "NeueBack";
 pub const SAVE: &str = "NeueSave";
 /// A panic, said before the process ends.
 pub const PANIC: &str = "NeuePanic";
+/// The crash journal: a crash kept, a native end adopted, a crash the walk provoked.
+pub const CRASH: &str = "NeueCrash";
+/// What the builder asked of the platform (a picker, the camera, a document to write, the share sheet) and how it ended.
+pub const ASK: &str = "NeueAsk";
+/// The network: the platform verifier, the card pool, its pictures, a request and its status.
+pub const NET: &str = "NeueNet";
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static BEGAN: OnceLock<Instant> = OnceLock::new();
 
-/// Starts the clock and says every panic under [`PANIC`] before the default handler runs. Once a process.
+/// Starts the clock and says every panic under [`PANIC`], and keeps it as a crash ([`crate::crashes::panicked`]), before
+/// the default handler runs. Once a process.
 pub fn start() {
     static HOOKED: OnceLock<()> = OnceLock::new();
     BEGAN.get_or_init(Instant::now);
@@ -41,6 +48,7 @@ pub fn start() {
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             say(PANIC, &info.to_string());
+            crate::crashes::panicked(info);
             default(info);
         }));
     });

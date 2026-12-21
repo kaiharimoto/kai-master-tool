@@ -1,0 +1,235 @@
+//! What the builder asks of the platform through the Java layer, and what comes back (R5.2): the system's document
+//! picker for a deck file or a picture of a code, the camera's scanner, a document made to export into, and the share
+//! sheet, each one of `NeueActivity.ask`'s numbers; Java answers through `Rust.answered` and `Rust.codesRead`, kept here
+//! until the app's thread takes them. A camera's scan collects the parts of a split code here too (`Rust.scanOffer`), as
+//! Kotlin's `ScanActivity` does with `DeckQrParts`, so the scanner says "2 of 3" from the same rule.
+
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use android_activity::AndroidApp;
+use neue_core::deck::deck_groups_codec;
+use neue_core::ydk::deck_exports;
+use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
+use neue_core::ydk::ydk_codec;
+use neue_host::Host;
+use neue_pages::menus::Ask;
+
+use crate::imports::{self, Reading};
+use crate::log::{ASK, say};
+use crate::platform;
+
+/// `NeueActivity.ask`'s numbers: what Rust asks of Java.
+pub mod what {
+    /// A deck file, from the system's document picker.
+    pub const OPEN_DOCUMENT: i32 = 1;
+    /// A deck's code, with the camera's scanner.
+    pub const SCAN_CAMERA: i32 = 2;
+    /// A picture of a deck's code, from the system's document picker.
+    pub const SCAN_PICTURE: i32 = 3;
+    /// A document made to write the deck into (`CreateDocument`).
+    pub const CREATE_DOCUMENT: i32 = 4;
+    /// Words to the share sheet.
+    pub const SHARE_TEXT: i32 = 5;
+    /// A file to the share sheet.
+    pub const SHARE_FILE: i32 = 6;
+}
+
+/// How an ask ended, as `Rust.answered` numbers it.
+pub mod outcome {
+    /// Done: a document's name and words, or a document written.
+    pub const DONE: i32 = 0;
+    /// Put away: the picker or the scanner closed with nothing.
+    pub const CANCELLED: i32 = 1;
+    /// The camera could not be opened, or was refused.
+    pub const NO_CAMERA: i32 = 2;
+    /// A picture held no code.
+    pub const NOT_FOUND: i32 = 3;
+    /// It failed, said why in the words.
+    pub const FAILED: i32 = 4;
+}
+
+/// What Java said, waiting for the app's thread.
+#[derive(Debug)]
+enum Answer {
+    /// `Rust.answered`.
+    Ended { ask: i32, outcome: i32, name: String, text: String },
+    /// `Rust.codesRead`.
+    Codes { ask: i32, texts: Vec<String> },
+}
+
+static ANSWERS: Mutex<Vec<Answer>> = Mutex::new(Vec::new());
+
+/// A camera's scan's parts, between `Rust.scanBegin` and the scan's end.
+static SCAN: Mutex<Option<DeckQrParts>> = Mutex::new(None);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `Rust.answered`.
+pub fn answered(ask: i32, outcome: i32, name: String, text: String) {
+    lock(&ANSWERS).push(Answer::Ended { ask, outcome, name, text });
+}
+
+/// `Rust.codesRead`.
+pub fn codes_read(ask: i32, texts: Vec<String>) {
+    lock(&ANSWERS).push(Answer::Codes { ask, texts });
+}
+
+/// `Rust.scanBegin`: a scan with no part read.
+pub fn scan_begin() {
+    *lock(&SCAN) = Some(DeckQrParts::default());
+    say(ASK, "scan: the camera's scanner opened");
+}
+
+/// `Rust.scanOffer`: what the scan's parts made of a code the camera met: `whole`, then the code's whole text, on its
+/// own line; or `part <have> <of> <new>`.
+pub fn scan_offer(text: &str) -> String {
+    let mut scan = lock(&SCAN);
+    match scan.get_or_insert_with(DeckQrParts::default).offer(text) {
+        Offer::Whole(whole) => format!("whole\n{whole}"),
+        Offer::Part { have, of, new } => {
+            if new {
+                say(ASK, &format!("scan: part {have} of {of} read"));
+            }
+            format!("part {have} {of} {}", u8::from(new))
+        }
+    }
+}
+
+/// The asks in flight and the codes read so far.
+#[derive(Default)]
+pub struct Asks {
+    /// A picture's reading, across the pictures a split deck takes.
+    reading: Option<Reading>,
+}
+
+impl Asks {
+    /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
+    /// Whether the page changed.
+    pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
+        if let Some(asked) = host.state.asked.take() {
+            let what = match asked {
+                Ask::ImportFile => what::OPEN_DOCUMENT,
+                Ask::ScanCamera => what::SCAN_CAMERA,
+                Ask::ScanPicture => {
+                    self.reading = Some(Reading::default());
+                    what::SCAN_PICTURE
+                }
+            };
+            ask(app, what, "", "");
+        }
+        let answers = std::mem::take(&mut *lock(&ANSWERS));
+        let changed = !answers.is_empty();
+        for answer in answers {
+            self.take(app, host, answer);
+        }
+        changed
+    }
+
+    fn take(&mut self, app: &AndroidApp, host: &mut Host, answer: Answer) {
+        match answer {
+            Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text } => {
+                let said = imports::document(&mut host.state, &name, &text);
+                say(
+                    ASK,
+                    &format!("document: {name} read, {} characters: {said} {}", text.chars().count(), counts(host)),
+                );
+                host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+            }
+            Answer::Codes { ask: from, texts } => {
+                say(ASK, &format!("codes: {} read from the {}", texts.len(), source(from)));
+                let reading = self.reading.get_or_insert_with(Reading::default);
+                if let Some(whole) = reading.read(&texts) {
+                    self.reading = None;
+                    let said = imports::code(&mut host.state, &whole);
+                    say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
+                    host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+                } else {
+                    let more = reading.more();
+                    say(ASK, &format!("codes: {more}"));
+                    host.state.toast = Some(more);
+                    // A picture holds what a camera sweeps: another is asked for until the parts are whole.
+                    if from == what::SCAN_PICTURE {
+                        ask(app, what::SCAN_PICTURE, "", "");
+                    }
+                }
+            }
+            Answer::Ended { ask: from, outcome: ended, name, text } => {
+                let said = match ended {
+                    outcome::DONE => format!("done: {name} ({text})"),
+                    outcome::CANCELLED => match self.reading.take().and_then(|r| r.put_away()) {
+                        Some(note) => format!("put away: {note}"),
+                        None => "put away, nothing read".to_string(),
+                    },
+                    outcome::NO_CAMERA => imports::NO_CAMERA.to_string(),
+                    outcome::NOT_FOUND => {
+                        self.reading = None;
+                        imports::NOT_FOUND.to_string()
+                    }
+                    outcome::FAILED => format!("failed: {text}"),
+                    other => format!("ended as {other}: {text}"),
+                };
+                if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
+                    host.state.toast = Some(said.clone());
+                }
+                say(ASK, &format!("{}: {said}", source(from)));
+            }
+        }
+        host.invalidate();
+    }
+}
+
+/// What an ask is, in a word for the log.
+fn source(what: i32) -> &'static str {
+    match what {
+        what::OPEN_DOCUMENT => "document",
+        what::SCAN_CAMERA => "camera",
+        what::SCAN_PICTURE => "picture",
+        what::CREATE_DOCUMENT => "export",
+        what::SHARE_TEXT => "share text",
+        what::SHARE_FILE => "share file",
+        _ => "an ask",
+    }
+}
+
+/// The builder's deck, by its sections, for the log.
+fn counts(host: &Host) -> String {
+    let s = &host.state;
+    format!("deck {:?} main {} extra {} side {}", s.name, s.deck.main.len(), s.deck.extra.len(), s.deck.side.len())
+}
+
+/// `what` asked of Java, said in the log.
+fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
+    match platform::ask(app, what, first, second) {
+        Ok(()) => say(ASK, &format!("{}: asked", source(what))),
+        Err(why) => say(ASK, &format!("{}: not asked: {why}", source(what))),
+    }
+}
+
+/// The deck as its `.ydkx` (`exportFile(withGroups = true)`): its cards and every key of its payload, and its name.
+fn ydkx(host: &Host) -> (String, String) {
+    let s = &host.state;
+    let payload = deck_groups_codec::write(s.extended.as_ref(), &s.stored_groups());
+    let text = ydk_codec::write(&s.deck, Some("kai's master tool"), payload.as_ref()).unwrap_or_default();
+    let base = if neue_core::kotlin::is_blank(&s.name) { "deck" } else { s.name.as_str() };
+    let extension = if payload.is_some() { "ydkx" } else { "ydk" };
+    (format!("{base}.{extension}"), text)
+}
+
+/// Export's seam (R7's menu calls it): the deck written to a document the platform makes.
+pub fn export(app: &AndroidApp, host: &Host) {
+    let (name, text) = ydkx(host);
+    ask(app, what::CREATE_DOCUMENT, &name, &text);
+}
+
+/// Sharing's seams (`shareEntries`): the deck's `ydke://` code, or its `.ydkx` file, to the share sheet.
+pub fn share(app: &AndroidApp, host: &Host, file: bool) {
+    if file {
+        let (name, text) = ydkx(host);
+        ask(app, what::SHARE_FILE, &name, &text);
+    } else {
+        let name = if neue_core::kotlin::is_blank(&host.state.name) { "Deck" } else { host.state.name.as_str() };
+        ask(app, what::SHARE_TEXT, &deck_exports::ydke_encode(&host.state.deck), name);
+    }
+}

@@ -5,11 +5,10 @@
 //! with Skia on GLES when something drawn changed, and saves a changed deck as the activity leaves the screen, as
 //! Kotlin's `MainActivity.onStop` does.
 
-use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
-use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -20,12 +19,10 @@ use android_activity::input::{
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::input::back_chain::{self, BackFlags, Unwind};
 use neue_core::model::deck::DeckSection;
-use neue_host::kept::kept_as;
-use neue_host::{Host, Pictures, builder, seed};
+use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::builder::Form;
 use neue_pages::desk::{self, Input};
-use neue_pages::faces;
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, Color, ColorType, ImageInfo};
@@ -35,9 +32,12 @@ fn bytes(colour: Color) -> [u8; 4] {
     [colour.r(), colour.g(), colour.b(), colour.a()]
 }
 
+use crate::asks::{self, Asks};
+use crate::fetch::{self, Found};
 use crate::gl::{Gl, Target};
-use crate::log::{self, BACK, FRAME, IME, KEY, LAYOUT, LIFE, SAVE, START, SURFACE, TOUCH, say};
-use crate::{keys, platform, text};
+use crate::log::{self, BACK, CRASH, FRAME, IME, KEY, LAYOUT, LIFE, NET, SAVE, START, SURFACE, TOUCH, say};
+use crate::panics::Provoked;
+use crate::{crashes, keys, platform, text};
 
 /// The folder in the app's own files that the Java activity puts the made-up scene in when the walk asks
 /// (`NeueActivity.seedScene`): outside the preview's data folder, read once and taken away.
@@ -48,22 +48,6 @@ const IDLE: Duration = Duration::from_secs(1);
 
 /// The most characters a layout's line holds: well under where the device's log cuts a line.
 const LAYOUT_LINE: usize = 700;
-
-/// The pictures of the preview's own pool on Android: no network yet (`docs/rust/R5.md`), so a card's picture is the
-/// one kept in the preview's folder, or none. What the host asks for is kept here and read between frames.
-struct KeptPictures {
-    wanted: Rc<RefCell<Vec<(i32, String)>>>,
-}
-
-impl Pictures for KeptPictures {
-    fn may_ask(&self, url: &str) -> bool {
-        kept_as(url).is_some()
-    }
-
-    fn want(&mut self, cards: Vec<(i32, String)>) {
-        *self.wanted.borrow_mut() = cards;
-    }
-}
 
 /// The insets the page keeps clear of: the system bars and the cutout, left, top, right and bottom, in pixels.
 fn insets() -> (i32, i32, i32, i32) {
@@ -81,10 +65,10 @@ fn now() -> i64 {
 struct Shell {
     app: AndroidApp,
     host: Host,
-    /// The preview's own folder, for the pictures kept in it.
-    root: Option<Rc<DataRoot>>,
-    /// What the host last asked pictures for.
-    wanted: Rc<RefCell<Vec<(i32, String)>>>,
+    /// The preview's own folder.
+    root: Option<Arc<DataRoot>>,
+    /// What the builder asked of the platform, and the codes read so far.
+    asks: Asks,
     gl: Option<Gl>,
     target: Option<Target>,
     /// Surfaces made so far, and frames drawn on this one.
@@ -114,6 +98,11 @@ pub fn run(app: &AndroidApp) {
     log::start();
     platform::set_waker(app.create_waker());
     say(START, &format!("android_main: GameActivity, Android API {}", AndroidApp::sdk_version()));
+    // A crash waits to be shown (`StartActivity`): nothing of the builder's starts under it.
+    if crashes::HOLD.load(Ordering::SeqCst) {
+        say(START, "a crash from last time waits to be shown: the builder does not start");
+        return;
+    }
     let files = app.internal_data_path();
     // The preview's own folder, inside the app's own files: checked by the data wall's Android rules.
     let root = match &files {
@@ -127,6 +116,11 @@ pub fn run(app: &AndroidApp) {
     if let (Some(files), Ok(root)) = (&files, &root) {
         seed_if_asked(files, root);
     }
+    let root = root.map(Arc::new);
+    if let Ok(root) = &root {
+        crashes::opened(root);
+        say(CRASH, &crashes::journal_said());
+    }
     let fonts = match Fonts::new() {
         Ok(fonts) => fonts,
         Err(why) => {
@@ -134,7 +128,7 @@ pub fn run(app: &AndroidApp) {
             return;
         }
     };
-    let loaded = builder::own(root.as_ref());
+    let loaded = builder::own(root.as_deref());
     if let Some(said) = &loaded.said {
         say(START, said);
     }
@@ -152,17 +146,20 @@ pub fn run(app: &AndroidApp) {
         ),
     );
     if state.cards.size() == 0 {
-        say(START, "the pool is empty: this build fetches nothing; the walk seeds the made-up scene (neue.seed)");
+        say(START, "the pool is empty: it is fetched from YGOPRODeck (the walk seeds the made-up scene instead)");
     }
-    let wanted = Rc::new(RefCell::new(Vec::new()));
-    let pictures = Box::new(KeptPictures { wanted: Rc::clone(&wanted) });
-    let host = Host::new(fonts, loaded, Some(pictures), Box::new(|words: &str| say(SAVE, words)));
-    let root = root.ok().map(Rc::new);
+    let root = root.ok();
+    // The pictures read from the preview's folder or fetched, and the pool brought up to date, off this thread.
+    let pictures = root.as_ref().map(|root| {
+        fetch::start_pool(Arc::clone(root));
+        Box::new(fetch::Pictures::start(Arc::clone(root))) as Box<dyn neue_host::Pictures>
+    });
+    let host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     let mut shell = Shell {
         app: app.clone(),
         host,
         root,
-        wanted,
+        asks: Asks::default(),
         gl: None,
         target: None,
         surfaces: 0,
@@ -566,6 +563,11 @@ impl Shell {
                 say(IME, "keyboard put away: the search let go");
             }
         }
+        if self.asks.after_events(&self.app, &mut self.host) {
+            self.owed = true;
+        }
+        self.found();
+        self.provoked();
         platform::WANTS_BACK.store(back_chain::back(&self.back_flags()).is_some(), Ordering::SeqCst);
         self.saved("auto save");
         if self.host.take_redraw() {
@@ -576,17 +578,36 @@ impl Shell {
         }
     }
 
-    /// The pictures the host asked for, read from where they are kept: each is a picture, or the card shows its name.
-    fn read_pictures(&mut self) {
-        let wanted = std::mem::take(&mut *self.wanted.borrow_mut());
-        for (passcode, url) in wanted {
-            let image = self
-                .root
-                .as_ref()
-                .zip(kept_as(&url))
-                .and_then(|(root, (_, file))| root.read(&file).ok())
-                .and_then(|bytes| faces::decode(passcode, &bytes).ok());
-            self.host.picture(passcode, image);
+    /// What the network's threads found: pictures for the page, and the pool brought up to date, read again.
+    fn found(&mut self) {
+        for found in fetch::take() {
+            match found {
+                Found::Picture(passcode, image) => self.host.picture(passcode, image),
+                Found::Pool(words, changed) => {
+                    say(NET, &format!("the card pool: {words}"));
+                    if changed && let Some(root) = &self.root {
+                        match builder::reload_pool_in(&mut self.host.state, root) {
+                            Ok(()) => say(NET, &format!("the pool read again: {} cards", self.host.state.cards.size())),
+                            Err(why) => say(NET, &format!("the pool was not read again: {why}")),
+                        }
+                        self.host.invalidate();
+                    }
+                }
+            }
+        }
+    }
+
+    /// What a debug build's walk provoked (`Rust.provoke`): a crash, an export, a share or a request.
+    fn provoked(&mut self) {
+        let Some(provoked) = Provoked::of(crashes::PROVOKED.swap(0, Ordering::SeqCst)) else { return };
+        say(CRASH, &format!("the walk provoked {provoked:?}"));
+        match provoked {
+            Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
+            Provoked::Abort => std::process::abort(),
+            Provoked::Export => asks::export(&self.app, &self.host),
+            Provoked::ShareText => asks::share(&self.app, &self.host, false),
+            Provoked::ShareFile => asks::share(&self.app, &self.host, true),
+            Provoked::NetCheck => fetch::check(),
         }
     }
 
@@ -596,13 +617,6 @@ impl Shell {
         let Some((left, top)) = self.measure() else { return };
         if self.host.lay_out().is_none() {
             return;
-        }
-        // The pictures of the cards just drawn, read now, and the page laid out again with them.
-        if !self.wanted.borrow().is_empty() {
-            self.read_pictures();
-            if self.host.lay_out().is_none() {
-                return;
-            }
         }
         self.say_layout(left, top);
         let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
@@ -626,7 +640,7 @@ impl Shell {
         say(
             FRAME,
             &format!(
-                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}{read}",
+                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}{read}",
                 self.surfaces,
                 self.frames,
                 target.size.0,
@@ -644,6 +658,7 @@ impl Shell {
                 s.selection,
                 self.host.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
                 self.host.laid().and_then(|l| l.frame.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
+                s.menu.map_or("none", |m| m.kind.name()),
             ),
         );
     }
@@ -657,7 +672,7 @@ impl Shell {
         let page = &laid.placed;
         let mut names: BTreeSet<String> = BTreeSet::new();
         let mut parts = Vec::new();
-        for prefix in ["field:", "dock:", "pool", "wheel:", "pane:", "card:"] {
+        for prefix in ["field:", "dock:", "action:", "menu:", "pool", "wheel:", "pane:", "card:"] {
             for (name, r) in page.targets(prefix) {
                 if names.insert(name.clone()) {
                     parts.push(format!(
