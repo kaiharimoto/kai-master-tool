@@ -251,8 +251,7 @@ impl Reader<'_> {
     fn read(&mut self) {
         match &self.e.action {
             DuelAction::Move(m) => {
-                let (before, after) = (self.before.clone(), self.after.clone());
-                self.move_card(m.uid, &m.to, m.how.as_deref(), m.over, &before, &after);
+                self.move_card(m.uid, &m.to, m.how.as_deref(), m.over, self.before, self.after);
             }
             DuelAction::Draw(d) => {
                 let Some(side) = usize::try_from(d.seat).ok().and_then(|i| self.before.seats.get(i)) else { return };
@@ -406,8 +405,7 @@ impl Reader<'_> {
         let seat = fx_filters::controller_at(uid, from.as_ref(), b).unwrap_or(inst.owner);
         let t = self.table(b);
         let card = t.card(uid);
-        let part = self.part().map(str::to_string);
-        let part = part.as_deref();
+        let part = self.tag.map(|t| t.part.as_str());
         let from_hand = matches!(from, Some(Place::Pile(p)) if p.kind == PileKind::Hand);
         let to_monster = matches!(dest, Some(Place::Zone(z)) if matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz));
         let from_extra = matches!(from, Some(Place::Pile(p)) if p.kind == PileKind::Extra);

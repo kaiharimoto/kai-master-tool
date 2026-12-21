@@ -61,7 +61,15 @@ pub(crate) struct FxScribe<'c> {
 
 impl<'c> FxScribe<'c> {
     pub(crate) fn new(start: FxTable, chooser: &'c mut dyn Chooser, by: Option<i32>) -> Self {
-        Self { t: start, chooser, by, actions: Vec::new(), tags: Vec::new(), events: Vec::new() }
+        Self {
+            t: start,
+            chooser,
+            by,
+            // Most moves make a few actions.
+            actions: Vec::with_capacity(4),
+            tags: Vec::with_capacity(4),
+            events: Vec::with_capacity(4),
+        }
     }
 
     /// `emit(action, tag)`: refused, with the table's words, when the table cannot hold it.

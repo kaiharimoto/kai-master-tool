@@ -412,7 +412,7 @@ pub(crate) fn tribute_pick(p: &Pick) -> Pick {
 pub(crate) fn summonable(t: &FxTable, seat: i32, uid: i32) -> bool {
     t.card(uid).is_some_and(|c| c.monster())
         && t.inst(uid).is_none_or(|i| !i.token)
-        && fx_rules::special_refusal(t, seat, uid, ProcKind::Special).is_none()
+        && !fx_rules::special_barred(t, seat, uid, ProcKind::Special)
 }
 
 /// `host(t, scope, ref)`: the first card bound to `ref` that is on the field in a Monster Zone.
@@ -468,7 +468,7 @@ pub(crate) fn fusions(t: &FxTable, act: &FxAct, op: &op::FusionSummon, any: bool
         if !c.frames.contains(&CardFrame::Fusion) || !filters::matches(&op.fusion, u, &scope) {
             continue;
         }
-        if fx_rules::special_refusal(t, seat, u, ProcKind::Fusion).is_some() {
+        if fx_rules::special_barred(t, seat, u, ProcKind::Fusion) {
             continue;
         }
         let Some(proc) = t.script(u).and_then(|s| s.summon.as_ref()).and_then(|r| {
@@ -503,7 +503,7 @@ pub(crate) fn rituals(t: &FxTable, act: &FxAct, op: &op::RitualSummon, any: bool
         if !c.monster() || !c.frames.contains(&CardFrame::Ritual) || !filters::matches(&op.ritual, u, &scope) {
             continue;
         }
-        if fx_rules::special_refusal(t, seat, u, ProcKind::Ritual).is_some() {
+        if fx_rules::special_barred(t, seat, u, ProcKind::Ritual) {
             continue;
         }
         let zoned = |set: &[i32]| !fx_rules::summon_zones(t, seat, u, set).is_empty();

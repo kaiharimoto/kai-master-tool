@@ -45,6 +45,25 @@ fn opt_text(n: Option<i32>) -> String {
     n.map_or_else(|| "null".to_string(), |n| n.to_string())
 }
 
+/// `append(Int)`: the digits written straight into the text, a card's token being written for every move there is.
+pub(crate) fn push_int(out: &mut String, n: i32) {
+    let mut digits = [0_u8; 10];
+    let mut left = n.unsigned_abs();
+    let mut from = digits.len();
+    loop {
+        from -= 1;
+        digits[from] = b'0' + u8::try_from(left % 10).expect("a digit");
+        left /= 10;
+        if left == 0 {
+            break;
+        }
+    }
+    if n < 0 {
+        out.push('-');
+    }
+    out.push_str(std::str::from_utf8(&digits[from..]).expect("digits"));
+}
+
 fn span_text(s: Span) -> String {
     format!("Span(min={}, max={})", opt_text(s.min), opt_text(s.max))
 }
@@ -214,29 +233,56 @@ impl<'a> TableKey<'a> {
     /// `token(uid)`: a card as identity and place, `900000001z0.0.2+0`.
     #[must_use]
     pub fn token(&self, uid: i32) -> String {
+        let mut out = String::with_capacity(32);
+        self.write_token(uid, &mut out);
+        out
+    }
+
+    /// [`TableKey::token`], written after what `out` holds.
+    pub(crate) fn write_token(&self, uid: i32, out: &mut String) {
         let s = &self.t.state;
-        let Some(c) = s.card(uid) else { return "gone".to_string() };
-        let code = if c.token {
-            let level = self.t.fx.tokens.get(&uid).and_then(|f| f.level).map(|l| l.to_string()).unwrap_or_default();
-            format!("T{}{}", c.name.clone().unwrap_or_default(), level)
-        } else {
-            self.t.book.canonical(c.code).to_string()
+        let Some(c) = s.card(uid) else {
+            out.push_str("gone");
+            return;
         };
-        let place = match s.place_of(uid) {
+        if c.token {
+            out.push('T');
+            out.push_str(c.name.as_deref().unwrap_or_default());
+            if let Some(level) = self.t.fx.tokens.get(&uid).and_then(|f| f.level) {
+                push_int(out, level);
+            }
+        } else {
+            push_int(out, self.t.book.canonical(c.code));
+        }
+        match s.place_of(uid) {
             Some(Place::Zone(z)) => {
-                format!("z{}.{}.{}", z.seat, ordinal(crate::duel::state::ZoneKind::ENTRIES, &z.kind), z.index)
+                out.push('z');
+                push_int(out, z.seat);
+                out.push('.');
+                push_int(out, ordinal(crate::duel::state::ZoneKind::ENTRIES, &z.kind));
+                out.push('.');
+                push_int(out, z.index);
             }
             Some(Place::Pile(p)) => {
+                out.push('p');
+                push_int(out, p.seat);
+                out.push('.');
+                push_int(out, ordinal(PileKind::ENTRIES, &p.kind));
                 if p.kind == PileKind::Deck && self.ordered {
-                    format!("p{}.{}@{}", p.seat, ordinal(PileKind::ENTRIES, &p.kind), opt_text(p.at))
-                } else {
-                    format!("p{}.{}", p.seat, ordinal(PileKind::ENTRIES, &p.kind))
+                    out.push('@');
+                    out.push_str(&opt_text(p.at));
                 }
             }
-            Some(Place::Under(u)) => format!("u({}){}", self.token(u.host), u.index),
-            Some(Place::Void) | None => "v".to_string(),
-        };
-        format!("{code}{place}{}{}", if c.face_up() { "+" } else { "-" }, ordinal(CardPosition::ENTRIES, &c.pos))
+            Some(Place::Under(u)) => {
+                out.push_str("u(");
+                self.write_token(u.host, out);
+                out.push(')');
+                push_int(out, u.index);
+            }
+            Some(Place::Void) | None => out.push('v'),
+        }
+        out.push(if c.face_up() { '+' } else { '-' });
+        push_int(out, ordinal(CardPosition::ENTRIES, &c.pos));
     }
 
     /// What the token of a card that is no token and lies under no other is written from: two such cards have the same

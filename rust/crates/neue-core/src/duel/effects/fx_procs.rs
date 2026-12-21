@@ -175,7 +175,7 @@ pub fn open(t: &FxTable, seat: i32, uid: i32) -> Vec<i32> {
     let Some(c) = t.card(uid) else { return Vec::new() };
     let extra = in_extra(t, seat, uid);
     let any = |kind: ProcKind, each: Search| -> bool {
-        if fx_rules::special_refusal(t, seat, uid, kind).is_some() {
+        if fx_rules::special_barred(t, seat, uid, kind) {
             return false;
         }
         let (mut seen, mut found) = (0, false);
@@ -220,7 +220,7 @@ fn build(
     kind: ProcKind,
     sets: Vec<Vec<i32>>,
 ) -> Option<ProcOption> {
-    if fx_rules::special_refusal(t, seat, uid, kind).is_some() {
+    if fx_rules::special_barred(t, seat, uid, kind) {
         return None;
     }
     let kept: Vec<(Vec<i32>, Vec<Zone>)> = sets
@@ -249,7 +249,7 @@ fn inherent(t: &FxTable, seat: i32, uid: i32, index: i32, proc: &proc_::Inherent
     if fx_rules::opt_refusal(t, seat, uid, FxTag::PROC, proc.opt.as_ref()).is_some() {
         return None;
     }
-    if fx_rules::special_refusal(t, seat, uid, ProcKind::Inherent).is_some() {
+    if fx_rules::special_barred(t, seat, uid, ProcKind::Inherent) {
         return None;
     }
     let zones = fx_rules::summon_zones(t, seat, uid, &[]);

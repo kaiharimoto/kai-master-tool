@@ -940,7 +940,8 @@ fn seen_with(map: &mut Rc<Map<i32, Rc<Set<i32>>>>, uid: i32, seats: &[i32]) {
     if known.is_some_and(|v| !v.is_empty() && seats.iter().all(|s| v.contains(s))) {
         return;
     }
-    let mut all: Vec<i32> = known.unwrap_or_default().to_vec();
+    let mut all = Vec::with_capacity(known.map_or(0, <[i32]>::len) + seats.len());
+    all.extend_from_slice(known.unwrap_or_default());
     for s in seats {
         if !all.contains(s) {
             all.push(*s);

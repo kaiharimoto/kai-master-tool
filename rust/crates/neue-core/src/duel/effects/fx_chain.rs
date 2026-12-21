@@ -103,7 +103,7 @@ pub fn activations(t0: &FxTable, seat: i32) -> Vec<FxMove> {
                 if e.kind == Kind::Continuous {
                     continue;
                 }
-                if work(&t, seat, uid, &e.id).is_none() {
+                if work(&t, seat, uid, &e.id, false).is_none() {
                     out.push(FxMove::Activate { uid, effect: e.id.clone() });
                 }
             }
@@ -115,18 +115,19 @@ pub fn activations(t0: &FxTable, seat: i32) -> Vec<FxMove> {
 /// `refusal(t, seat, uid, effect)`: why `seat` may not activate `uid`'s effect now, in words.
 #[must_use]
 pub fn refusal(t0: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
-    work(&t0.current(), seat, uid, effect)
+    work(&t0.current(), seat, uid, effect, true).map(Cow::into_owned)
 }
 
+/// [`refusal`] on a table already current; its words are made only when `told`.
 #[allow(clippy::too_many_lines)]
 #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, the effect.
-fn work(t: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
+fn work(t: &FxTable, seat: i32, uid: i32, effect: &str, told: bool) -> Option<Cow<'static, str>> {
     let s = &t.state;
-    let Some(inst) = t.inst(uid) else { return Some("No such card.".to_string()) };
+    let Some(inst) = t.inst(uid) else { return Some("No such card.".into()) };
     let Some(script) = t.script(uid) else {
-        return Some("The engine has no written effect for this card: use it by hand.".to_string());
+        return Some("The engine has no written effect for this card: use it by hand.".into());
     };
-    let Some(e) = script.effect(effect) else { return Some(format!("It has no effect {effect}.")) };
+    let Some(e) = script.effect(effect) else { return fx_rules::why(told, || format!("It has no effect {effect}.")) };
     if t.book.unread(inst.code, effect) {
         return Some(
             if fx_walk::too_deep(e) {
@@ -134,53 +135,53 @@ fn work(t: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
             } else {
                 "This effect is written in a newer build's words."
             }
-            .to_string(),
+            .into(),
         );
     }
     if e.kind == Kind::Continuous {
-        return Some("A continuous effect is never activated: it applies while the card is face-up.".to_string());
+        return Some("A continuous effect is never activated: it applies while the card is face-up.".into());
     }
-    let Some(place) = s.place_of(uid) else { return Some("That card has left the duel.".to_string()) };
+    let Some(place) = s.place_of(uid) else { return Some("That card has left the duel.".into()) };
     if filters::controller_at(uid, Some(&place), s) != Some(seat) {
-        return Some("Only its controller uses it.".to_string());
+        return Some("Only its controller uses it.".into());
     }
     if !e.from.0.iter().any(|w| fx_procs::at(Some(&place), *w, seat)) {
-        return Some(format!("Not from where it is: {}.", where_words(&e.from.0)));
+        return fx_rules::why(told, || format!("Not from where it is: {}.", where_words(&e.from.0)));
     }
     let c = t.card(uid);
     match place {
         Place::Zone(_) if e.kind == Kind::Activation => {
             if inst.face_up() {
-                return Some("It is face-up already: a card is activated once.".to_string());
+                return Some("It is face-up already: a card is activated once.".into());
             }
         }
         Place::Zone(_) => {
             if !inst.face_up() {
-                return Some("A face-down card's effect is not used.".to_string());
+                return Some("A face-down card's effect is not used.".into());
             }
             if t.negated(uid) {
-                return Some(NEGATED.to_string());
+                return Some(NEGATED.into());
             }
         }
         Place::Pile(p) if p.kind == PileKind::Banished && !inst.face_up() => {
-            return Some("A face-down banished card's effect is not used.".to_string());
+            return Some("A face-down banished card's effect is not used.".into());
         }
         _ => {}
     }
     if matches!(place, Place::Pile(p) if p.kind == PileKind::Hand) && e.kind == Kind::Activation {
         if c.as_ref().is_some_and(|c| c.type_ == CardType::Trap) && !e.from.0.contains(&Where::Hand) {
-            return Some("A Trap is Set first, then activated.".to_string());
+            return Some("A Trap is Set first, then activated.".into());
         }
         if fx_rules::spell_zones(t, seat, uid).is_empty() {
-            return Some(fx_rules::NO_SPELL_ZONE.to_string());
+            return Some(fx_rules::NO_SPELL_ZONE.into());
         }
     }
     if t.fx.resolving {
-        return Some("The chain is resolving: nothing is added to it now.".to_string());
+        return Some("The chain is resolving: nothing is added to it now.".into());
     }
     let size = count(s.chain.len());
     if size >= MOST_LINKS {
-        return Some(format!("A chain holds at most {MOST_LINKS} links."));
+        return fx_rules::why(told, || format!("A chain holds at most {MOST_LINKS} links."));
     }
     let speed = fx_rules::speed(e, c.as_deref());
     let waiting = t.fx.pending.iter().any(|p| p.uid == uid && p.effect == effect);
@@ -188,81 +189,83 @@ fn work(t: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
     if e.kind == Kind::Trigger {
         // Spell speed 1, a trigger on an activation too: it never answers a link.
         if !waiting {
-            return Some(format!(
-                "A trigger effect is used when its event happens: nothing set it off now{}",
-                if t.fx.inferred { " (as far as a log made by hand tells)." } else { "." }
-            ));
+            return fx_rules::why(told, || {
+                format!(
+                    "A trigger effect is used when its event happens: nothing set it off now{}",
+                    if t.fx.inferred { " (as far as a log made by hand tells)." } else { "." }
+                )
+            });
         }
         if !s.chain.is_empty() {
-            return Some("It waits for the chain to be over, then goes on a new chain.".to_string());
+            return Some("It waits for the chain to be over, then goes on a new chain.".into());
         }
     } else if speed <= 1 {
         if !mine {
-            return Some(fx_rules::NOT_TURN.to_string());
+            return Some(fx_rules::NOT_TURN.into());
         }
         if !fx_rules::main(s.phase) {
-            return Some("Spell speed 1: only in your Main Phase.".to_string());
+            return Some("Spell speed 1: only in your Main Phase.".into());
         }
         if !s.chain.is_empty() {
-            return Some("Spell speed 1 starts a chain, never answers one.".to_string());
+            return Some("Spell speed 1 starts a chain, never answers one.".into());
         }
         if !t.fx.pending.is_empty() {
-            return Some("Triggers wait to go on a chain first.".to_string());
+            return Some("Triggers wait to go on a chain first.".into());
         }
     } else if s.chain.is_empty() {
         if !t.fx.pending.is_empty() {
-            return Some("Triggers wait to go on a chain first.".to_string());
+            return Some("Triggers wait to go on a chain first.".into());
         }
     } else {
         if t.fx.priority.is_some_and(|p| p != seat) {
-            return Some("Your opponent may respond first.".to_string());
+            return Some("Your opponent may respond first.".into());
         }
         let top = t.fx.links.iter().rev().find(|l| l.link == size).map_or(2, |l| l.speed);
         if speed < top {
-            return Some(format!("Spell speed {speed} cannot answer spell speed {top}."));
+            return fx_rules::why(told, || format!("Spell speed {speed} cannot answer spell speed {top}."));
         }
     }
     if let Some(r) = &e.respond
         && let Some(why) = respond_refusal(t, seat, uid, r)
     {
-        return Some(why);
+        return Some(why.into());
     }
     if let Some(why) = fx_rules::set_turn_refusal(t, uid, e) {
-        return Some(why.to_string());
+        return Some(why.into());
     }
     if let Some(why) = fx_rules::quick_play_refusal(t, seat, uid) {
-        return Some(why.to_string());
+        return Some(why.into());
     }
     if e.condition.as_ref().is_some_and(|c| !filters::holds(c, &FxScope::new(t, seat, Some(uid)))) {
-        return Some("Its condition does not hold now.".to_string());
+        return Some("Its condition does not hold now.".into());
     }
     if let Some(why) = fx_rules::opt_refusal(t, seat, uid, effect, e.opt.as_ref()) {
-        return Some(why.to_string());
+        return Some(why.into());
     }
     if let Some(r) = fx_rules::restricted(t, seat, Ban::Activate, uid) {
-        return Some(fx_rules::words(&r));
+        return fx_rules::why(told, || fx_rules::words(&r));
     }
     if let Some(why) = fx_rules::condition_refusal(t, seat, uid, e) {
-        return Some(why);
+        return Some(why.into());
     }
-    feasible(t, seat, uid, e)
+    feasible(t, seat, uid, e).map(Cow::Borrowed)
 }
 
 /// Why `uid`'s `e` could not be activated now for what it pays and does.
-fn feasible(t: &FxTable, seat: i32, uid: i32, e: &Effect) -> Option<String> {
+fn feasible(t: &FxTable, seat: i32, uid: i32, e: &Effect) -> Option<&'static str> {
     let act = FxAct {
         link: Some(count(t.state.chain.len()) + 1),
         bound: bound_to(uid),
         ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), e.id.clone(), FxTag::COST)
     };
     if !fx_steps::able(t, &act, &e.cost) {
-        return Some("Its cost cannot be paid now.".to_string());
+        return Some("Its cost cannot be paid now.");
     }
     if !fx_steps::able_targets(t, &act, &e.targets) {
-        return Some("It has no legal target now.".to_string());
+        return Some("It has no legal target now.");
     }
     if !fx_steps::able(t, &act, fx_steps::first_part(&e.does)) {
-        return Some("It would do nothing now.".to_string());
+        return Some("It would do nothing now.");
     }
     None
 }

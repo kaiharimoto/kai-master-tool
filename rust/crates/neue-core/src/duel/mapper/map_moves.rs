@@ -37,8 +37,18 @@ pub fn distinct(t: &FxTable, seat: i32, open: bool, ordered: bool) -> Vec<FxMove
     let mut out: Vec<(String, FxMove)> = Vec::new();
     for m in fx_engine::moves(t, seat) {
         let k = match &m {
-            FxMove::Activate { uid, effect } => format!("4a{}:{effect}", key.token(*uid)),
-            FxMove::NormalSummon { uid, set } => format!("{}{}", if *set { "5n" } else { "3n" }, key.token(*uid)),
+            FxMove::Activate { uid, effect } => {
+                let mut k = "4a".to_string();
+                key.write_token(*uid, &mut k);
+                k.push(':');
+                k.push_str(effect);
+                k
+            }
+            FxMove::NormalSummon { uid, set } => {
+                let mut k = if *set { "5n" } else { "3n" }.to_string();
+                key.write_token(*uid, &mut k);
+                k
+            }
             FxMove::Procedure { uid, proc } => format!("2p{}:{proc}", key.token(*uid)),
             FxMove::Phase(to) => {
                 if *to == DuelPhase::End {
