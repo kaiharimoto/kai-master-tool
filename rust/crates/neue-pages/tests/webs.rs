@@ -1,0 +1,547 @@
+//! The Format page and the web on the builder's bar, pressed as a window presses them, over a library of their own: every
+//! action, menu row, key and gesture they have does what Kotlin's does (`FormatPage.kt`, `Matchups.kt`, `Webs.kt`,
+//! `WebSwitch.kt`).
+
+mod common;
+
+use common::window::{Window, field};
+use neue_core::deck::deck_groups_codec;
+use neue_core::model::card::CardId;
+use neue_core::siding::deck_siding::{self, Turn};
+use neue_core::web::web_codec;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::menus::{Ask, From};
+use neue_pages::shell::PageId;
+use neue_pages::webs::{self, View, Webs};
+
+const NAMES: [&str; 5] = [
+    "Lantern Parade",
+    "Marsh Choir",
+    "Glass Heron",
+    "Tin Orchard, the list from the winter regional and a name long enough to wrap",
+    "Quiet Harbour",
+];
+
+fn format() -> Window {
+    Window::desk(PageId::Format)
+}
+
+fn tile(window: &Window, at: usize) -> String {
+    format!("format:tile:{}", window.ids()[at])
+}
+
+/// A press on a row of the menu called `menu`.
+fn choose(window: &mut Window, menu: &str, key: &str) {
+    window.click(&format!("menu:{menu}:{key}"));
+    window.settled();
+}
+
+fn says(window: &Window, words: &str) {
+    assert!(window.mentions(words), "{words:?} is not in {:?}", window.said());
+}
+
+#[test]
+fn an_empty_page_offers_the_first_web_and_a_second_is_new_web() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.go(PageId::Format);
+    says(&window, "No webs yet.");
+    assert!(window.says("0 webs"), "{:?}", window.said());
+    window.click("format:first");
+    window.settled();
+    assert_eq!((window.web().name.as_str(), window.web().entries.len()), ("Spring Regional", 0));
+    says(&window, "Spring Regional \u{b7} 0 decks \u{b7} 0 yours");
+    says(&window, "No decks in this web yet.");
+    window.click("format:new");
+    window.settled();
+    assert_eq!(window.web().name, "New web", "and it is the one open");
+    let names = window.hands.app.held::<Webs>().map(|w| w.library().webs.iter().map(|w| w.name.clone()).collect());
+    assert_eq!(names, Some(vec!["Spring Regional".to_string(), "New web".to_string()]));
+    // The other is a press away, and its page is its own.
+    let first = window.hands.app.held::<Webs>().expect("webs").library().webs[0].id.clone();
+    window.click(&format!("format:web:{first}"));
+    assert_eq!(window.web().name, "Spring Regional");
+}
+
+#[test]
+fn the_page_lists_the_web_s_decks_with_whose_they_are_and_their_shares() {
+    let window = format();
+    assert_eq!(window.names(), NAMES);
+    says(&window, "Winter Regional \u{b7} 5 decks \u{b7} 2 yours");
+    for words in ["20%", "30%", "15%", "Shares written down add up to 65%."] {
+        says(&window, words);
+    }
+    let said = window.said();
+    let shown: Vec<&String> = said.iter().filter(|s| NAMES.contains(&s.as_str())).collect();
+    assert_eq!(shown, NAMES.iter().collect::<Vec<_>>(), "in the web's order");
+    assert_eq!(said.iter().filter(|s| *s == "Mine").count(), 5);
+    let deck = &window.deck(&window.ids()[0]).entry.deck;
+    let counts = format!("{} \u{b7} {} \u{b7} {}", deck.main.len(), deck.extra.len(), deck.side.len());
+    says(&window, &counts);
+}
+
+#[test]
+fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_typed() {
+    let mut window = format();
+    window.click("format:name");
+    window.typed(" 2027");
+    assert_eq!(window.web().name, "Winter Regional 2027");
+    // Enter ends a name, and the keys are the page's again.
+    window.key("enter");
+    window.typed("x");
+    assert_eq!(window.web().name, "Winter Regional 2027");
+    window.click("format:notes");
+    window.key("enter");
+    window.typed("Bring dice.");
+    assert!(window.web().notes.ends_with("full of Saddles.\nBring dice."), "{}", window.web().notes);
+    // Escape lets go of the field and nothing else.
+    window.key("escape");
+    window.typed("x");
+    assert!(window.web().notes.ends_with("dice."));
+    // And a press elsewhere.
+    window.click("format:name");
+    window.click_at((1_900.0, 1_070.0), Button::Primary);
+    window.typed("x");
+    assert_eq!(window.web().name, "Winter Regional 2027");
+    // Kept: another app over the same library reads them.
+    let library = window.hands.app.library.as_ref().expect("a library");
+    let kept = neue_store::prefs::webs(library).expect("read").value;
+    assert_eq!(kept.webs[0].name, "Winter Regional 2027");
+    assert!(kept.webs[0].updated_at_epoch_ms > 0);
+}
+
+#[test]
+fn a_tile_opens_its_deck_on_the_builder_and_a_right_click_its_menu_there() {
+    let mut window = format();
+    window.point(window.at(&tile(&window, 1)));
+    window.right_click(&tile(&window, 1));
+    let at = window.at(&tile(&window, 1));
+    assert_eq!(window.hands.app.menu.as_ref().map(|m| m.at), Some(at));
+    let rows = [
+        "Open in the builder",
+        "Side this deck | Matchups",
+        "\u{2605} One of mine",
+        "Share of the field\u{2026} | 30%",
+        "Earlier in the web",
+        "Later in the web",
+        "Copy to my library",
+        "Remove from the web",
+    ];
+    assert_eq!(window.menu(), rows);
+    choose(&mut window, "tile", "open");
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+    assert_eq!(window.hands.app.builder.name, NAMES[1]);
+    window.go(PageId::Format);
+    says(&window, "\u{b7} on the builder");
+    window.click(&tile(&window, 2));
+    window.settled();
+    assert_eq!((window.hands.shell.page(), window.hands.app.builder.name.as_str()), (PageId::Builder, NAMES[2]));
+}
+
+#[test]
+fn the_first_deck_goes_no_earlier_the_last_no_later_and_one_unknown_says_so() {
+    let mut window = format();
+    window.right_click(&tile(&window, 0));
+    let menu = window.menu();
+    assert_eq!((menu[2].as_str(), menu[4].as_str()), ("Not one of mine", "[Earlier in the web]"));
+    // A row that is off does nothing and leaves the menu where it is.
+    window.click("menu:tile:earlier");
+    assert_eq!(window.names(), NAMES);
+    choose(&mut window, "tile", "later");
+    assert_eq!(window.names()[..2], [NAMES[1], NAMES[0]]);
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "earlier");
+    assert_eq!(window.names(), NAMES);
+    window.right_click(&tile(&window, 4));
+    let menu = window.menu();
+    assert_eq!((menu[3].as_str(), menu[5].as_str()), ("Share of the field\u{2026} | \u{2014}", "[Later in the web]"));
+}
+
+#[test]
+fn a_deck_is_marked_as_the_person_s_from_its_tile_and_from_its_menu() {
+    let mut window = format();
+    let mine = |window: &Window| window.web().entries.iter().map(|e| e.mine).collect::<Vec<_>>();
+    assert_eq!(mine(&window), [true, false, false, true, false]);
+    let second = window.ids()[1].clone();
+    window.click(&format!("format:mine:{second}"));
+    assert_eq!(mine(&window), [true, true, false, true, false]);
+    assert_eq!(window.hands.shell.page(), PageId::Format, "the tile under it is not opened");
+    says(&window, "3 yours");
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "mine");
+    assert_eq!(mine(&window), [true, false, false, true, false]);
+}
+
+#[test]
+fn a_share_is_chosen_from_the_menu_where_the_tile_s_stood() {
+    let mut window = format();
+    window.right_click(&tile(&window, 4));
+    let at = window.hands.app.menu.as_ref().map(|m| m.at);
+    choose(&mut window, "tile", "share");
+    assert_eq!(window.hands.app.menu.as_ref().map(|m| m.at), at);
+    let shares = ["Unknown", "5%", "10%", "15%", "20%", "25%", "30%", "35%", "40%", "50%"];
+    assert_eq!(window.menu(), shares);
+    assert_eq!(window.chosen(), ["Unknown"]);
+    choose(&mut window, "share", "35");
+    assert_eq!(window.web().entries[4].share, Some(35));
+    assert_eq!(window.web().entries[4].share_source.as_deref(), Some("hand"));
+    says(&window, "Shares written down add up to 100%.");
+    window.right_click(&tile(&window, 4));
+    choose(&mut window, "tile", "share");
+    assert_eq!(window.chosen(), ["35%"]);
+    choose(&mut window, "share", "unknown");
+    assert_eq!(window.web().entries[4].share, None);
+    // With none written down, the line says what the page is for.
+    for at in 0..3 {
+        window.right_click(&tile(&window, at));
+        choose(&mut window, "tile", "share");
+        choose(&mut window, "share", "unknown");
+    }
+    says(&window, "Star the decks you play; click one to open it in the builder.");
+}
+
+#[test]
+fn a_deck_is_copied_out_and_removing_one_asks_first() {
+    let mut window = format();
+    let (id, before) = (window.ids()[1].clone(), window.kept().len());
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "copy");
+    says(&window, "\u{201c}Marsh Choir\u{201d} copied to your library");
+    let copies: Vec<_> = window.kept().into_iter().filter(|d| d.entry.name == NAMES[1]).collect();
+    assert_eq!((window.kept().len(), copies.len()), (before + 1, 2));
+    assert_eq!(copies[0].entry.deck, copies[1].entry.deck);
+    assert_eq!(window.names(), NAMES, "the web keeps its own");
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "remove");
+    says(&window, "Remove \u{201c}Marsh Choir\u{201d}");
+    says(&window, "The deck leaves Winter Regional and is deleted");
+    window.click("confirm:cancel");
+    assert_eq!(window.names(), NAMES);
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "remove");
+    window.click("confirm:do");
+    window.settled();
+    says(&window, "Removed \u{201c}Marsh Choir\u{201d}");
+    assert_eq!(window.names().len(), 4);
+    assert!(!window.kept().iter().any(|d| d.entry.id == id), "a web's decks are nowhere else");
+    assert!(window.kept().iter().any(|d| d.entry.name == NAMES[1]), "and the copy stays");
+}
+
+#[test]
+fn a_library_deck_is_copied_in_with_everything_it_has() {
+    let mut window = format();
+    window.click("format:library");
+    assert_eq!(window.menu(), ["[Your library has no decks yet]"], "a web's decks are not the library's");
+    window.key("escape");
+    window.keep("mine", "River Clock", &[0, 0, 1], Some(r#"{"notes":"kept"}"#));
+    window.click("format:library");
+    let said = "[A copy comes into the web; the library keeps its own]";
+    assert_eq!(window.menu(), [said, "River Clock | 3"]);
+    window.click("menu:weblibrary:said");
+    assert_eq!(window.names(), NAMES);
+    choose(&mut window, "weblibrary", "mine");
+    says(&window, "Copied \u{201c}River Clock\u{201d} into Winter Regional");
+    assert_eq!(window.names()[5], "River Clock");
+    let copy = window.deck(&window.ids()[5]);
+    let own = window.deck("mine");
+    assert_ne!(copy.entry.id, "mine");
+    assert_eq!((copy.entry.deck, copy.extended), (own.entry.deck, own.extended));
+    assert!(!window.web().entries[5].mine);
+}
+
+#[test]
+fn a_file_is_asked_for_and_read_into_the_web_or_as_one() {
+    let mut window = format();
+    let web = window.web().id;
+    window.click("format:import");
+    window.click("format:open");
+    let into = |into: Option<String>| Ask::Web { into, from: From::File };
+    assert_eq!(window.asked(), [into(Some(web.clone())), into(None)]);
+    let deck = "#main\n900000003\n900000003\n!side\n900000004\n";
+    webs::file(&mut window.hands.app, Some(&web), "Reed.Boat.ydk", deck);
+    window.settled();
+    says(&window, "Added \u{201c}Reed.Boat\u{201d} to Winter Regional");
+    assert_eq!(window.deck(&window.ids()[5]).entry.deck.main, [CardId(900_000_003); 2]);
+    // A deck opened as a web is not one; a web opened anywhere is a new web, even over another.
+    webs::file(&mut window.hands.app, None, "Reed.ydk", deck);
+    window.settled();
+    says(&window, "That is a deck, not a web: open a web first, then Import deck");
+    webs::file(&mut window.hands.app, Some(&web), "field.ydkw", &field());
+    window.settled();
+    says(&window, "Opened \u{201c}Winter Regional\u{201d}: 5 decks");
+    assert_eq!(window.names(), NAMES);
+    assert_ne!(window.web().id, web);
+}
+
+#[test]
+fn a_web_opened_twice_is_two_and_its_plans_follow_its_decks_to_their_new_ids() {
+    let window = format();
+    let ids = window.ids();
+    let siding = deck_siding::read(window.deck(&ids[0]).extended.as_ref());
+    let against: Vec<&str> = siding.matchups.iter().filter_map(|m| m.deck_id.as_deref()).collect();
+    assert!(!against.is_empty() && against.iter().all(|id| ids.iter().any(|own| own == id)), "{against:?} in {ids:?}");
+    assert!(ids.iter().all(|id| !id.starts_with("w-")), "none keeps the file's own");
+}
+
+#[test]
+fn export_hands_over_a_file_that_opens_as_the_same_web() {
+    let mut window = format();
+    window.click("format:export");
+    let asked = window.asked();
+    let [Ask::Keep { name, text }] = asked.as_slice() else { panic!("{asked:?}") };
+    assert_eq!(name, "Winter Regional.ydkw");
+    let (file, was) = (web_codec::read(text).expect("a web"), web_codec::read(&field()).expect("a web"));
+    assert_eq!((&file.name, &file.notes, file.decks.len()), (&was.name, &was.notes, 5));
+    for (deck, was) in file.decks.iter().zip(&was.decks) {
+        assert_eq!((&deck.name, deck.mine, deck.share), (&was.name, was.mine, was.share));
+        assert_eq!(deck.document.deck, was.document.deck);
+        let groups = |d: &web_codec::WebFileDeck| deck_groups_codec::read(d.document.extended.as_ref()).groups;
+        assert_eq!(groups(deck), groups(was), "groups and all");
+    }
+    // Where there is a share sheet, it is asked which.
+    window.hands.app.shares = true;
+    window.hands.lay_out();
+    window.click("format:export");
+    assert_eq!(window.menu(), ["Save the .ydkw file", "Share the .ydkw file\u{2026}"]);
+    choose(&mut window, "webexport", "share");
+    let shared = window.asked();
+    assert!(matches!(shared.as_slice(), [Ask::ShareFile { name: n, text: t }] if n == name && t == text));
+    window.click("format:export");
+    choose(&mut window, "webexport", "save");
+    assert!(matches!(window.asked().as_slice(), [Ask::Keep { .. }]));
+}
+
+#[test]
+fn a_web_with_no_decks_cannot_be_exported_and_says_why() {
+    let mut window = format();
+    window.click("format:new");
+    window.settled();
+    window.click("format:export");
+    assert_eq!(window.asked(), []);
+    assert_eq!(window.why_not("format:export").as_deref(), Some("The web has no decks"));
+}
+
+#[test]
+fn deleting_a_web_asks_first_and_takes_its_decks_with_it() {
+    let mut window = format();
+    window.keep("mine", "River Clock", &[0], None);
+    window.click("format:delete");
+    says(&window, "Delete \u{201c}Winter Regional\u{201d}");
+    says(&window, "The web and its 5 decks will be removed from this computer.");
+    window.click("confirm:cancel");
+    assert_eq!(window.names().len(), 5);
+    window.click("format:delete");
+    window.click("confirm:do");
+    window.settled();
+    says(&window, "Deleted \u{201c}Winter Regional\u{201d}");
+    says(&window, "No webs yet.");
+    let left: Vec<String> = window.kept().into_iter().map(|d| d.entry.id).collect();
+    assert_eq!(left, ["mine"]);
+}
+
+#[test]
+fn the_matchups_say_what_is_written_and_open_the_siding_editor_on_one() {
+    let mut window = format();
+    window.click("format:view:2");
+    assert_eq!(window.hands.app.held::<Webs>().map(|w| w.view), Some(View::Matchups));
+    says(&window, "How each of your decks sides against the field.");
+    let ids = window.ids();
+    let siding = deck_siding::read(window.deck(&ids[0]).extended.as_ref());
+    let ours = siding.matchups.iter().filter(|m| m.deck_id.is_some());
+    let written = ours.flat_map(|m| Turn::ENTRIES.map(|t| m.plan(t).sided())).filter(|sided| *sided).count();
+    assert!(written > 0);
+    says(&window, &format!("{written} of 8 plans written"));
+    says(&window, "Not sided yet");
+    says(&window, "30% of the field");
+    // The other of the person's decks has a matchups' table of its own.
+    window.click(&format!("format:own:{}", ids[3]));
+    says(&window, "0 of 8 plans written");
+    assert!(!window.has(&format!("format:side:{}", ids[3])), "not against itself");
+    window.click(&format!("format:side:{}", ids[1]));
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    says(&window, "Marsh Choir");
+    assert!(window.mentions("Tin Orchard"), "sided as the deck chosen");
+}
+
+#[test]
+fn matchups_with_no_deck_marked_say_how_to_mark_one() {
+    let mut window = format();
+    for at in [0, 3] {
+        let id = window.ids()[at].clone();
+        window.click(&format!("format:mine:{id}"));
+    }
+    window.click("format:view:2");
+    says(&window, "None of these decks is marked as yours.");
+    window.click("format:view:1");
+    says(&window, "The event is not in this version yet.");
+    window.click("format:view:0");
+    assert!(window.has(&tile(&window, 0)));
+}
+
+#[test]
+fn siding_a_deck_from_its_menu_opens_the_editor_as_it() {
+    let mut window = format();
+    window.right_click(&tile(&window, 3));
+    choose(&mut window, "tile", "side");
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    assert!(window.mentions("Tin Orchard"));
+}
+
+#[test]
+fn the_builder_steps_through_the_web_of_its_deck_and_past_its_end_to_its_start() {
+    let mut window = format();
+    window.click(&tile(&window, 3));
+    window.settled();
+    says(&window, "Winter Regional \u{b7} 4/5");
+    window.click("action:web-next");
+    window.settled();
+    assert_eq!(window.hands.app.builder.name, NAMES[4]);
+    window.alt("right");
+    window.settled();
+    assert_eq!(window.hands.app.builder.name, NAMES[0], "round to the first");
+    window.alt("left");
+    window.settled();
+    assert_eq!(window.hands.app.builder.name, NAMES[4]);
+    window.click("action:web-previous");
+    window.settled();
+    assert_eq!(window.hands.app.builder.name, NAMES[3]);
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+}
+
+#[test]
+fn stepping_saves_the_deck_it_leaves() {
+    let mut window = format();
+    window.click(&tile(&window, 1));
+    window.settled();
+    let card = window.hands.app.builder.cards.cards()[7].clone();
+    let before = window.hands.app.builder.deck.side.len();
+    assert!(window.hands.app.builder.add_card(&card, neue_core::model::deck::DeckSection::Side) || before == 15);
+    window.hands.app.builder.dirty = true;
+    let now = window.hands.app.builder.deck.clone();
+    window.alt("right");
+    window.settled();
+    assert_eq!(window.deck(&window.ids()[1]).entry.deck, now);
+}
+
+#[test]
+fn the_web_s_menu_on_the_builder_opens_any_deck_its_matchups_and_its_page() {
+    let mut window = format();
+    window.click(&tile(&window, 0));
+    window.settled();
+    window.click("action:web");
+    let rows = window.menu();
+    assert_eq!(rows[..2], ["Lantern Parade \u{b7} yours | 1", "Marsh Choir | 2"]);
+    assert_eq!(rows[5..], ["Side this deck | Matchups", "Open the web in Format"]);
+    assert_eq!(window.chosen(), ["Lantern Parade \u{b7} yours"]);
+    let third = window.ids()[2].clone();
+    choose(&mut window, "web", &third);
+    assert_eq!(window.hands.app.builder.name, NAMES[2]);
+    window.click("action:web");
+    choose(&mut window, "web", "side");
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    says(&window, "Glass Heron");
+    window.go(PageId::Builder);
+    window.click("action:web");
+    choose(&mut window, "web", "format");
+    assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+#[test]
+fn a_deck_in_no_web_has_no_switch_and_one_alone_says_so() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    assert!(!window.has("action:web"));
+    window.alt("right");
+    let web = window.hands.app.with(|webs: &mut Webs, app| webs.create(app, ""));
+    let deck = "#main\n900000003\n";
+    webs::file(&mut window.hands.app, Some(&web), "Alone.ydk", deck);
+    window.go(PageId::Format);
+    window.click(&tile(&window, 0));
+    window.settled();
+    says(&window, "Web \u{b7} 1/1");
+    for step in ["action:web-next", "action:web-previous"] {
+        assert_eq!(window.why_not(step).as_deref(), Some("The only deck in the web"));
+    }
+}
+
+#[test]
+fn a_finger_has_more_on_a_tile_a_hold_for_its_menu_and_three_ways_to_import() {
+    let mut window = Window::phone(PageId::Format);
+    window.tap("format:import");
+    assert_eq!(window.menu(), ["A .ydk or .ydkx file", "Scan a QR code | Camera", "A picture of a QR code"]);
+    window.key("escape");
+    let web = window.web().id;
+    for (key, from) in [("camera", From::Camera), ("picture", From::Picture), ("file", From::File)] {
+        window.tap("format:import");
+        window.tap(&format!("menu:webimport:{key}"));
+        assert_eq!(window.asked(), [Ask::Web { into: Some(web.clone()), from }]);
+    }
+    let first = window.ids()[0].clone();
+    window.tap(&format!("format:more:{first}"));
+    assert_eq!(window.menu()[0], "Open in the builder");
+    window.key("escape");
+    assert!(window.menu().is_empty());
+    let at = window.at(&tile(&window, 0));
+    window.hands.finger(0, FingerPhase::Down, at);
+    window.hands.wait(700);
+    assert_eq!(window.menu().len(), 8, "a finger held is the right-click");
+    window.hands.finger(0, FingerPhase::Up, at);
+    window.key("escape");
+    window.tap(&tile(&window, 0));
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+}
+
+#[test]
+fn a_long_web_scrolls_to_its_last_deck_and_a_drag_opens_none() {
+    let mut window = format();
+    let web = window.web().id;
+    for n in 0..60 {
+        webs::file(&mut window.hands.app, Some(&web), &format!("Deck {n}.ydk"), "#main\n900000003\n");
+    }
+    window.settled();
+    let last = tile(&window, 64);
+    assert!(!window.says("Deck 59"));
+    window.point((1_200.0, 700.0));
+    for _ in 0..80 {
+        window.hands.dispatch(Input::Wheel(neue_pages::desk::Wheel {
+            notches: 1.0,
+            shift: false,
+            system: neue_pages::desk::WheelSystem::Linux,
+            lines: 3.0,
+        }));
+        window.hands.wait(16);
+    }
+    window.hands.wait(1_000);
+    window.hands.lay_out();
+    assert!(window.says("Deck 59") && window.at(&last).1 < 1080.0);
+    // Another web starts at its top.
+    window.click("format:new");
+    window.settled();
+    assert_eq!(window.hands.app.held::<Webs>().expect("webs").library().webs.len(), 2);
+}
+
+#[test]
+fn everything_on_a_narrow_phone_stands_inside_it() {
+    let mut window = Window::over(Form::Phone { tall: true }, (720, 1560), 2.0, PageId::Format);
+    for view in 0..3 {
+        window.tap(&format!("format:view:{view}"));
+        window.settled();
+        for r in window.hands.page.readings() {
+            let b = r.exact;
+            assert!(b[0] >= 0.0 && b[2] <= 720.0, "view {view}: {:?} at {b:?}", r.value);
+        }
+    }
+}
+
+#[test]
+fn a_still_page_asks_for_nothing() {
+    let mut window = format();
+    window.hands.wait(20_000);
+    for view in 0..3 {
+        window.click(&format!("format:view:{view}"));
+        window.hands.wait(20_000);
+        assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "view {view}");
+    }
+}

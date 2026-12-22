@@ -9,8 +9,9 @@ use neue_host::system::{Answer, Opens, Pasted, Saves, System, named_png};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
-use neue_pages::menus::Ask;
+use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
+use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
 
 /// What the system was asked, in order, and what is on its clipboard.
@@ -175,4 +176,27 @@ fn with_no_dialogs_what_is_written_out_is_kept_in_the_previews_own_folder() {
     assert_eq!(root.read("exports/p.png").expect("the file"), [7]);
     ask(&mut host, Ask::ImportFile);
     assert!(says(&mut host, "Drop the file on the window"));
+}
+
+#[test]
+fn a_web_s_file_is_opened_for_the_web_that_asked_or_as_a_web_of_its_own() {
+    let (mut host, asked) = scene();
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    host.app.library = Some(neue_store::open(&root).expect("the database"));
+    ask(&mut host, Ask::Web { into: None, from: From::File });
+    let field = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/format/field.ydkw");
+    let field = std::fs::read(field).expect("the web");
+    host.answered(Answer::Opened(Opens::Web(None), "field.ydkw".into(), Ok(field)));
+    let web = host.app.held::<Webs>().and_then(|w| w.selected().cloned()).expect("a web");
+    assert_eq!((web.name.as_str(), web.entries.len()), ("Winter Regional", 5));
+    let into = Some(web.id.clone());
+    ask(&mut host, Ask::Web { into: into.clone(), from: From::File });
+    let kinds = r#"Import deck ["ydk", "ydkx", "ydkw"]"#;
+    let said = [format!("open Web(None): {kinds}"), format!("open Web(Some({:?})): {kinds}", web.id)];
+    assert_eq!(asked.borrow().said, said);
+    let deck = b"#main\n900000003\n".to_vec();
+    host.answered(Answer::Opened(Opens::Web(into), "Reed Boat.ydk".into(), Ok(deck)));
+    assert!(says(&mut host, "Added \u{201c}Reed Boat\u{201d} to Winter Regional"));
+    assert_eq!(host.app.held::<Webs>().and_then(|w| w.selected()).map(|w| w.entries.len()), Some(6));
 }

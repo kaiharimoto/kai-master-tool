@@ -1,0 +1,203 @@
+//! A window over a library of its own in a folder of its own, pressed as a person presses it.
+
+use neue_core::json;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::{Deck, DeckEntry};
+use neue_core::stored::generated::DeckWeb;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::menus::Ask;
+use neue_pages::shell::PageId;
+use neue_pages::webs::{self, Webs};
+use neue_profile::DataRoot;
+use neue_store::decks::{self, StoredDeck};
+use tempfile::TempDir;
+
+use super::hands::Hands;
+
+pub struct Window {
+    pub hands: Hands,
+    /// Kept while the test runs.
+    pub dir: TempDir,
+}
+
+/// The made-up field of `fixtures/ui/format/`: a web of five decks, the first and the fourth the person's.
+pub fn field() -> String {
+    let file = super::decks::folder_of("format").join("field.ydkw");
+    std::fs::read_to_string(file).expect("the web")
+}
+
+impl Window {
+    /// The scene's window with an empty library.
+    pub fn bare(form: Form, (width, height): (i32, i32), density: f32) -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let db = neue_store::open(&root).expect("the database");
+        let mut hands = Hands::new(form, width, height, density);
+        hands.app.library = Some(db);
+        hands.app.folder = Some(root);
+        hands.app.builder.dirty = false;
+        webs::start(&mut hands.app);
+        Window { hands, dir }
+    }
+
+    /// The same with the made-up field opened, on `page`.
+    pub fn over(form: Form, size: (i32, i32), density: f32, page: PageId) -> Self {
+        let mut window = Self::bare(form, size, density);
+        window.hands.app.with(|webs: &mut Webs, app| webs.open(app, &field()).expect("kept").expect("a web"));
+        window.go(page);
+        window
+    }
+
+    pub fn desk(page: PageId) -> Self {
+        Self::over(Form::Desk, (1920, 1080), 1.0, page)
+    }
+
+    pub fn phone(page: PageId) -> Self {
+        Self::over(Form::Phone { tall: true }, (1080, 2400), 2.625, page)
+    }
+
+    pub fn go(&mut self, page: PageId) {
+        self.hands.app.go(page, None);
+        self.settled();
+        assert_eq!(self.hands.shell.page(), page);
+    }
+
+    /// What was asked for done, and the window laid out again.
+    pub fn settled(&mut self) {
+        self.hands.dispatch(Input::Tick);
+        self.hands.lay_out();
+    }
+
+    /// The middle of what is called `name`.
+    pub fn at(&self, name: &str) -> (f32, f32) {
+        let r = self.hands.page.press_at(name).unwrap_or_else(|| panic!("nothing called {name} to press"));
+        (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.hands.page.press_at(name).is_some()
+    }
+
+    /// Why what is called `name` cannot be pressed now; none for one that can.
+    pub fn why_not(&self, name: &str) -> Option<String> {
+        let found = self.hands.page.presses().into_iter().find(|(press, _)| press.name == name);
+        let press = found.unwrap_or_else(|| panic!("nothing called {name} to press")).0;
+        press.off.then(|| press.reason.clone().unwrap_or_default())
+    }
+
+    pub fn point(&mut self, at: (f32, f32)) {
+        self.hands.dispatch(Input::Moved(at.0, at.1));
+    }
+
+    pub fn click_at(&mut self, at: (f32, f32), button: Button) {
+        self.point(at);
+        self.hands.dispatch(Input::Pressed(at.0, at.1, button, false));
+        self.hands.clock += 40;
+        self.hands.dispatch(Input::Released(at.0, at.1, button));
+        // Two clicks a moment apart are a double-click.
+        self.hands.clock += 1_000;
+    }
+
+    pub fn click(&mut self, name: &str) {
+        self.click_at(self.at(name), Button::Primary);
+    }
+
+    pub fn right_click(&mut self, name: &str) {
+        self.click_at(self.at(name), Button::Secondary);
+    }
+
+    pub fn tap(&mut self, name: &str) {
+        self.hands.tap(self.at(name));
+        self.hands.clock += 1_000;
+    }
+
+    pub fn typed(&mut self, words: &str) {
+        self.hands.dispatch(Input::Typed(words));
+    }
+
+    pub fn key(&mut self, key: &str) {
+        self.hands.dispatch(Input::Key(key, false, false, false));
+    }
+
+    pub fn alt(&mut self, key: &str) {
+        self.hands.dispatch(Input::Key(key, false, false, true));
+    }
+
+    /// Every word in sight.
+    pub fn said(&self) -> Vec<String> {
+        let shows = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+        self.hands.page.readings().into_iter().filter(shows).map(|r| r.value).collect()
+    }
+
+    pub fn says(&self, words: &str) -> bool {
+        self.said().iter().any(|said| said == words)
+    }
+
+    /// Whether something in sight holds `words`.
+    pub fn mentions(&self, words: &str) -> bool {
+        self.said().iter().any(|said| said.contains(words))
+    }
+
+    /// The menu open: its rows' words, a hint after a bar, and an off row in brackets.
+    pub fn menu(&self) -> Vec<String> {
+        let row = |row: &neue_pages::shell::Row| {
+            let entry = &row.entry;
+            let words = match &entry.hint {
+                Some(hint) => format!("{} | {hint}", entry.label),
+                None => entry.label.clone(),
+            };
+            if entry.disabled { format!("[{words}]") } else { words }
+        };
+        self.hands.app.menu.as_ref().map(|menu| menu.rows.iter().map(row).collect()).unwrap_or_default()
+    }
+
+    /// The menu row in medium ink.
+    pub fn chosen(&self) -> Vec<String> {
+        let rows = self.hands.app.menu.iter().flat_map(|menu| &menu.rows);
+        rows.filter(|row| row.entry.chosen).map(|row| row.entry.label.clone()).collect()
+    }
+
+    pub fn asked(&mut self) -> Vec<Ask> {
+        std::mem::take(&mut self.hands.app.asked)
+    }
+
+    /// The web on the Format page.
+    pub fn web(&self) -> DeckWeb {
+        self.hands.app.held::<Webs>().and_then(|webs| webs.selected().cloned()).expect("a web")
+    }
+
+    /// The ids of its decks in its order.
+    pub fn ids(&self) -> Vec<String> {
+        self.web().entries.into_iter().map(|e| e.deck_id).collect()
+    }
+
+    /// The names of its decks in its order.
+    pub fn names(&self) -> Vec<String> {
+        self.ids().iter().map(|id| self.deck(id).entry.name).collect()
+    }
+
+    pub fn kept(&self) -> Vec<StoredDeck> {
+        decks::all(self.hands.app.library.as_ref().expect("a library")).expect("the decks")
+    }
+
+    /// A deck as the library keeps it.
+    pub fn deck(&self, id: &str) -> StoredDeck {
+        self.kept().into_iter().find(|d| d.entry.id == id).unwrap_or_else(|| panic!("no deck {id}"))
+    }
+
+    /// Puts a deck of the scene's cards, by their places in its pool, in the library.
+    pub fn keep(&mut self, id: &str, name: &str, main: &[usize], extended: Option<&str>) {
+        let cards = self.hands.app.builder.cards.cards();
+        let main: Vec<CardId> = main.iter().map(|i| cards[*i].id).collect();
+        let deck = Deck { main, ..Deck::default() };
+        let (id, name, notes) = (id.to_string(), name.to_string(), String::new());
+        let entry = DeckEntry { id, name, deck, created_at: 1, updated_at: 1, notes };
+        let extended = extended.map(|text| json::parse_strict(text).expect("a payload"));
+        let extended = extended.and_then(|value| value.as_object().cloned());
+        let library = self.hands.app.library.as_ref().expect("a library");
+        decks::put(library, &StoredDeck { entry, extended }).expect("a deck kept");
+        webs::reread(&mut self.hands.app);
+        self.settled();
+    }
+}

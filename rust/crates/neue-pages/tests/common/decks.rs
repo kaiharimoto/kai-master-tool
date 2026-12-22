@@ -31,6 +31,8 @@ pub const DAY: i64 = 1_797_300_000_000;
 
 /// One shot: what the studio is asked for, read from the list itself so the two cannot part.
 pub struct Shot {
+    /// The page's folder of `fixtures/ui`.
+    pub page: String,
     pub name: String,
     pub args: Vec<String>,
 }
@@ -39,10 +41,6 @@ pub struct Shot {
 pub struct Scene {
     pub framed: Framed,
     _dir: TempDir,
-}
-
-pub fn folder() -> PathBuf {
-    folder_of("decks")
 }
 
 /// The fixtures of the page called `page`.
@@ -61,6 +59,7 @@ pub fn shots_of(page: &str) -> Vec<Shot> {
     let list: serde_json::Value = serde_json::from_str(&list).expect("a list");
     let words = |v: &serde_json::Value| v.as_str().expect("words").to_string();
     let one = |shot: &serde_json::Value| Shot {
+        page: page.to_string(),
         name: words(&shot["name"]),
         args: shot["args"].as_array().expect("arguments").iter().map(words).collect(),
     };
@@ -79,6 +78,12 @@ impl Shot {
 
     fn number(&self, name: &str, or: f32) -> f32 {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
+    }
+
+    /// The studio's picture called `name`, once the lead has drawn it.
+    pub fn studio(&self, name: &str) -> Option<Picture> {
+        let png = fs::read(folder_of(&self.page).join(format!("{name}.png"))).ok()?;
+        Some(Picture::decode(&png).expect("a picture"))
     }
 
     /// Whether what is judged is the picture of the deck, in both its shapes, and not the window.
@@ -299,10 +304,4 @@ fn settle(framed: &mut Framed) {
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
         framed.shell.settle(&mut framed.app, &drawn);
     }
-}
-
-/// The studio's picture of `name`, once the lead has drawn it.
-pub fn studio(name: &str) -> Option<Picture> {
-    let png = fs::read(folder().join(format!("{name}.png"))).ok()?;
-    Some(Picture::decode(&png).expect("a picture"))
 }

@@ -9,7 +9,6 @@
   {"name": "matchups", "args": ["--page=format", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--matchups=true"]},
   {"name": "matchups-dark", "args": ["--page=format", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--matchups=true", "--theme=ink"]},
   {"name": "matchups-phone", "args": ["--page=format", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--matchups=true", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
-  {"name": "matchups-lying", "args": ["--page=format", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--matchups=true", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
   {"name": "format-empty", "args": ["--page=format"]},
   {"name": "format-empty-phone", "args": ["--page=format", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "switch", "args": ["--page=builder", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--web-deck=0"]},

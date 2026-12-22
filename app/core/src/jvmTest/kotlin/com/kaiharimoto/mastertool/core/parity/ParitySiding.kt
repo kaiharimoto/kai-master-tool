@@ -328,11 +328,12 @@ internal object ParitySiding {
             c(10, "Tin Orchard", "Spell Card", "spell", null, "For cards of tin."), c(11, "Orchard Hand", "Effect Monster", "effect", null, "You can send 1 \"Tin Orchard\"."), c(12, "Orchard Cart", "Effect Monster", "effect", null, "If \"Tin Orchard\" is on the field."), c(13, "Orchard Token", "Token", "token", "Lantern", "\"Tin Orchard\""),
             c(14, "Glass-Heron's Nest", "Effect Monster", "effect", "Glass-Heron"), c(15, "Glass Heron", "Effect Monster", "effect", "Glass-Heron"), c(16, "marsh Reed", "Effect Monster", "effect", "marsh"), c(17, "\u00c9tude", "Effect Monster", "effect", "\u00c9tude"), c(18, "Skill Lamp", "Skill Card", "skill", "Lantern"),
             c(19, "Ox", "Effect Monster", "effect", "Ox"), c(20, "Box Ox", "Effect Monster", "effect", "Ox"), c(21, "Solo", "Effect Monster", "effect", null, "Alone."), c(22, "Solo Song", "Spell Card", "spell", null, "Read \"Solo\"."),
+            c(23, "Quiet Kite", "Effect Monster", "effect", null, "It flies."), c(24, "Kite", "Spell Card", "spell", null, "Let go."),
         )
         val index = CardIndex.build(pool)
         val names = listOf(
             "Lantern", "lantern deck", "Marsh Lantern", "Lantern Marsh", "marsh and lantern", "Marsh", "Tin Orchard", "tin orchard", "\"Tin Orchard\"", "Tin", "Orchard", "Glass Heron", "Glass-Heron", "glassheron", "Glass Heron's nest", "Glass-Heron\u2019s Nest", "\u00e9tude", "ETUDE", "Ox", "box", "Boxes",
-            "Solo", "Solo Song", "nobody", "", "  ", "\"\"", "Lanterns", "Lantern Lantern", "alone", "Lantern Road", "\ud83d\ude00 Ox", "Ox\ud83d\ude00Marsh", "road",
+            "Solo", "Solo Song", "nobody", "", "  ", "\"\"", "Lanterns", "Lantern Lantern", "alone", "Lantern Road", "Kite", "quiet", "\ud83d\ude00 Ox", "Ox\ud83d\ude00Marsh", "road",
         )
         add(ParityCase("the archetypes a name spells", ask("archetypes") { put("names", strings(names)); put("archetypes", strings(index.archetypes)) }, buildJsonArray { names.forEach { add(strings(OpponentGuess.archetypesIn(it, index.archetypes))) } }))
         add(ParityCase("archetypes with nothing in them", ask("archetypes") { put("names", strings(listOf("a b", "-", "", "mos mo\u017f"))); put("archetypes", strings(listOf("", "-", "b", "A", "a", "A B", "Mos", "Mo\u017f"))) }, buildJsonArray { listOf("a b", "-", "", "mos mo\u017f").forEach { add(strings(OpponentGuess.archetypesIn(it, listOf("", "-", "b", "A", "a", "A B", "Mos", "Mo\u017f")))) } }))

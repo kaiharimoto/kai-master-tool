@@ -1,0 +1,384 @@
+//! What a deck is judged by, chosen as a person chooses it (`LegalityRules.kt`, `PlayChoice`, `CardMarks`): TCG, OCG or
+//! Genesys from the bar, the palette and the Legality drawer, Genesys's cap, a chosen day's list, and the marks cards wear.
+
+mod common;
+
+use common::window::Window;
+use neue_core::cards::banlist_store::BanlistDoc;
+use neue_core::cards::banlists::LimitationList;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlinx;
+use neue_core::model::card::{BanStatus, Card, CardId, Format};
+use neue_core::model::deck::{Deck, DeckSection};
+use neue_core::search::card_index::CardIndex;
+use neue_core::stored::generated::{PrepDoc, PrepEvent};
+use neue_pages::banlists::{self, Banlists};
+use neue_pages::builder::{Form, Selection};
+use neue_pages::shell::PageId;
+
+/// The builder on a deck of its own over the scene's pool, some of whose cards cost Genesys points and one of which is
+/// Limited today.
+fn judged(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = Window::bare(form, size, density);
+    let mut cards: Vec<Card> = window.hands.app.builder.cards.cards().to_vec();
+    let main = |c: &Card| !c.is_extra_deck();
+    let picked: Vec<usize> = (0..cards.len()).filter(|i| main(&cards[*i])).take(15).collect();
+    for (n, i) in picked.iter().enumerate() {
+        cards[*i].genesys_points = Some([20, 7, 0, 1, 33, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0][n]);
+    }
+    cards[picked[2]].tcg_ban_status = BanStatus::Limited;
+    let ids: Vec<CardId> = picked.iter().map(|i| cards[*i].id).collect();
+    let state = &mut window.hands.app.builder;
+    state.renew_pool(CardIndex::build(cards));
+    // Three of the first two, one of the third, and so on to forty.
+    let main = ids.iter().enumerate().flat_map(|(n, id)| std::iter::repeat_n(*id, if n == 2 { 1 } else { 3 }));
+    state.deck = Deck { main: main.take(40).collect(), ..Deck::default() };
+    window.go(PageId::Builder);
+    window
+}
+
+fn desk() -> Window {
+    judged(Form::Desk, (1920, 1080), 1.0)
+}
+
+fn drawer(window: &mut Window) {
+    window.click("action:legality");
+    window.settled();
+    says(window, "What the deck is checked against, and what fails it.");
+}
+
+fn says(window: &Window, words: &str) {
+    assert!(window.mentions(words), "{words:?} is not in {:?}", window.said());
+}
+
+fn choose(window: &mut Window, menu: &str, key: &str) {
+    window.click(&format!("menu:{menu}:{key}"));
+    window.settled();
+}
+
+/// The card at `place` of the Main Deck.
+fn card(window: &Window, place: usize) -> Card {
+    let state = &window.hands.app.builder;
+    state.cards.by_id(state.deck.main[place]).expect("a card").clone()
+}
+
+fn list(title: &str, start: &str, statuses: Vec<(String, BanStatus)>) -> LimitationList {
+    LimitationList::new(Format::Tcg, title, start, None, statuses)
+}
+
+/// Two lists: one of January 2025 with nothing on it, one of June with the deck's first card Forbidden.
+fn lists(window: &mut Window) {
+    let first = card(window, 0).name;
+    let doc = BanlistDoc {
+        lists: vec![
+            list("January 2025 Lists (TCG)", "2025-01-01", Vec::new()),
+            list("June 2025 Lists (TCG)", "2025-06-01", vec![(first, BanStatus::Forbidden)]),
+        ],
+        ..BanlistDoc::default()
+    };
+    window.hands.app.with(|lists: &mut Banlists, _| lists.hold(Format::Tcg, doc));
+}
+
+#[test]
+fn what_is_played_is_chosen_in_the_bar_and_genesys_is_tcg_cards_by_points() {
+    let mut window = desk();
+    says(&window, "Legal in TCG");
+    window.click("action:play");
+    assert_eq!(
+        (window.menu(), window.chosen()),
+        (vec!["TCG".into(), "OCG".into(), "Genesys".into()], vec!["TCG".into()])
+    );
+    choose(&mut window, "play", "ocg");
+    assert_eq!(window.hands.app.builder.format, Format::Ocg);
+    says(&window, "OCG\u{2026}");
+    window.click("action:play");
+    choose(&mut window, "play", "genesys");
+    let app = &window.hands.app;
+    assert_eq!((app.builder.format, app.settings().genesys), (Format::Tcg, true), "never the OCG beside it");
+    assert_eq!(app.builder.rules().genesys_cap, Some(100));
+    says(&window, "Genesys\u{2026}");
+    says(&window, "1 issue");
+    window.click("action:play");
+    assert_eq!(window.chosen(), ["Genesys"]);
+    choose(&mut window, "play", "tcg");
+    assert!(!window.hands.app.settings().genesys && window.hands.app.builder.rules().is_default());
+}
+
+#[test]
+fn genesys_set_elsewhere_settles_the_region_to_the_tcg() {
+    let mut window = desk();
+    window.hands.app.builder.format = Format::Ocg;
+    window.hands.app.update_settings(|s| s.genesys = true);
+    assert_eq!(window.hands.app.builder.format, Format::Tcg);
+}
+
+#[test]
+fn the_palette_offers_the_two_not_played() {
+    let mut window = desk();
+    let offered = |window: &mut Window, words: &str| {
+        let placed = &window.hands.page;
+        let drawn = neue_pages::shell::Drawn { placed, size: window.hands.size, density: 1.0 };
+        window.hands.shell.run(&mut window.hands.app, &drawn, DeskAction::Palette);
+        window.settled();
+        window.typed(words);
+        window.settled();
+        let said = window.said();
+        window.key("escape");
+        said
+    };
+    let said = offered(&mut window, "play");
+    assert!(said.iter().any(|w| w == "Play OCG") && said.iter().any(|w| w == "Play Genesys"), "{said:?}");
+    assert!(!said.iter().any(|w| w == "Play TCG"));
+    let placed = &window.hands.page;
+    let drawn = neue_pages::shell::Drawn { placed, size: window.hands.size, density: 1.0 };
+    window.hands.shell.run(&mut window.hands.app, &drawn, DeskAction::Palette);
+    window.settled();
+    window.typed("play genesys");
+    window.key("enter");
+    window.settled();
+    assert!(window.hands.app.settings().genesys);
+}
+
+#[test]
+fn the_drawer_checks_against_genesys_and_says_the_points_and_the_dearest() {
+    let mut window = desk();
+    drawer(&mut window);
+    says(&window, "Legal.");
+    says(&window, "The current Forbidden & Limited List, and the cards released so far.");
+    assert!(!window.has("rules:cap"));
+    window.click("rules:genesys");
+    // 3 × 20 + 3 × 7 + 0 + 3 × 1 + 3 × 33 + 3 × 5.
+    says(&window, "198 / 100 \u{b7} 98 over");
+    says(&window, "3 \u{d7} 33 = 99");
+    says(&window, "3 \u{d7} 20 = 60");
+    says(&window, "The deck costs 198 Genesys points; the cap is 100.");
+    says(&window, "No Forbidden & Limited list; TCG cards released by then; no Link or Pendulum monsters.");
+    let costs: Vec<String> = window.said().into_iter().filter(|w| w.contains(" = ")).collect();
+    assert_eq!(
+        costs,
+        ["99", "60", "21", "15", "3"].map(|end| costs
+            .iter()
+            .find(|c| c.ends_with(&format!("= {end}")))
+            .expect("a cost")
+            .clone())
+    );
+    // Show closes the drawer on the card.
+    let dearest = card(&window, 10).id.0;
+    window.click(&format!("show:main:{dearest}"));
+    window.settled();
+    assert!(!window.has("rules:genesys"));
+    assert_eq!(window.hands.app.builder.inspected().map(|c| c.id.0), Some(dearest));
+    drawer(&mut window);
+    window.click("rules:list");
+    says(&window, "Legal.");
+}
+
+#[test]
+fn the_cap_is_kept_once_it_is_a_number_in_range() {
+    let mut window = desk();
+    drawer(&mut window);
+    window.click("rules:genesys");
+    window.click("rules:cap");
+    // Its digits taken away one by one, a cap in range is kept on the way, as Kotlin's field keeps it: 100, 10.
+    let clear = |window: &mut Window| (0..4).for_each(|_| window.key("backspace"));
+    clear(&mut window);
+    window.typed("2x");
+    assert_eq!(window.hands.app.settings().genesys_cap, 10, "2 is no cap");
+    window.typed("00");
+    assert_eq!(window.hands.app.settings().genesys_cap, 200);
+    says(&window, "198 / 200 \u{b7} 2 left");
+    window.typed("55");
+    says(&window, "2005");
+    assert_eq!(
+        window.hands.app.settings().genesys_cap,
+        200,
+        "past a thousand is no cap, and four digits are all there are"
+    );
+    clear(&mut window);
+    window.typed("9");
+    window.key("enter");
+    assert_eq!(window.hands.app.settings().genesys_cap, 20);
+}
+
+#[test]
+fn a_day_is_typed_and_its_list_is_the_one_checked() {
+    let mut window = desk();
+    lists(&mut window);
+    drawer(&mut window);
+    assert!(!window.has("rules:day"));
+    window.click("rules:on:day");
+    says(&window, "Type a day: 2025-05-01, or 20250501.");
+    window.click("rules:day");
+    window.typed("2025031");
+    says(&window, "Not a day yet: 2025-05-01, or 20250501.");
+    assert_eq!(window.hands.app.settings().legal_as_of, "");
+    window.typed("5");
+    assert_eq!(window.hands.app.settings().legal_as_of, "2025-03-15");
+    says(&window, "15 Mar 2025");
+    says(&window, "The January 2025 Lists (TCG), from Yugipedia (CC BY-SA), and the cards released by then.");
+    // The Limited card is not on that day's list, so three of it may be played.
+    let third = card(&window, 6);
+    assert_eq!(window.hands.app.builder.rules().copy_limit(&third), 3);
+    assert!(window.hands.app.builder.add_card(&third, DeckSection::Main));
+    (0..8).for_each(|_| window.key("backspace"));
+    window.typed("2025-07-04");
+    says(&window, "is Forbidden");
+    let first = card(&window, 0);
+    assert!(!window.hands.app.builder.add_card(&first, DeckSection::Side));
+    let toast = window.hands.app.builder.toast.clone().expect("said");
+    assert_eq!(toast, format!("{} is Forbidden in TCG \u{b7} 4 Jul 2025.", first.name));
+    window.click("rules:on:today");
+    assert_eq!(window.hands.app.settings().legal_as_of, "");
+    assert!(window.hands.app.builder.rules().is_default());
+    assert_eq!(window.hands.app.builder.rules().copy_limit(&third), 1);
+}
+
+#[test]
+fn a_day_before_every_list_and_lists_that_cannot_be_read_are_said_and_never_todays_in_silence() {
+    let mut window = desk();
+    lists(&mut window);
+    window.hands.app.update_settings(|s| s.legal_as_of = "2024-01-01".into());
+    let note = window.hands.app.builder.rules().note.expect("a note");
+    let held = "so copies are held to the pool's current list.";
+    assert_eq!(note, format!("No TCG list was in force on 1 Jan 2024, {held}"));
+    drawer(&mut window);
+    says(&window, &note);
+    says(&window, "The cards released by then.");
+    // The OCG's were never read, and nothing can fetch them here.
+    window.hands.app.builder.format = Format::Ocg;
+    window.settled();
+    let note = window.hands.app.builder.rules().note.expect("a note");
+    assert!(
+        note.starts_with(&format!("The OCG lists could not be read, {held} Could not read Yugipedia's list")),
+        "{note}"
+    );
+}
+
+#[test]
+fn the_day_of_the_event_prepared_for_is_a_press_away() {
+    let mut window = desk();
+    lists(&mut window);
+    let event = |id: &str, date: &str| -> PrepEvent {
+        kotlinx::constant(&format!(r#"{{"id":"{id}","name":"An event","date":"{date}"}}"#))
+    };
+    let mut doc: PrepDoc = kotlinx::constant("{}");
+    doc.events = vec![event("late", "2027-03-06"), event("past", "2025-06-14"), event("next", "2027-01-09")];
+    let keep = |window: &Window, doc: &PrepDoc| {
+        neue_store::prefs::save_prep(window.hands.app.library.as_ref().expect("a library"), doc).expect("kept");
+    };
+    keep(&window, &doc);
+    drawer(&mut window);
+    says(&window, "Event \u{b7} 9 Jan 2027");
+    window.click("rules:on:event");
+    assert_eq!(window.hands.app.settings().legal_as_of, "2027-01-09");
+    assert!(!window.has("rules:day"), "the day is not said twice");
+    says(&window, "The June 2025 Lists (TCG), from Yugipedia");
+    // A day of the person's own begins at it.
+    window.click("rules:on:day");
+    assert!(window.has("rules:day") && window.says("9 Jan 2027"));
+    window.key("escape");
+    // The one being prepared for is before the next.
+    doc.active = Some("past".into());
+    keep(&window, &doc);
+    drawer(&mut window);
+    says(&window, "Event \u{b7} 14 Jun 2025");
+}
+
+#[test]
+fn a_card_wears_its_points_its_limit_or_the_cross_of_one_that_fails() {
+    let mut window = desk();
+    let worn = |window: &Window, words: &str| window.said().iter().filter(|w| *w == words).count();
+    assert_eq!((worn(&window, "\u{2715}"), worn(&window, "1")), (0, 0), "a Limited card says so only when asked");
+    window.hands.app.update_settings(|s| s.limit_marks = true);
+    window.hands.lay_out();
+    assert!(worn(&window, "1") >= 1);
+    window.hands.app.update_settings(|s| s.genesys = true);
+    window.hands.lay_out();
+    assert!(worn(&window, "33") >= 3 && worn(&window, "20") >= 3);
+    window.hands.app.update_settings(|s| s.genesys = false);
+    // One copy too many of it, and every copy in the deck is crossed; the pool's is not.
+    let third = window.hands.app.builder.deck.main[6];
+    window.hands.app.builder.deck.main.push(third);
+    window.hands.lay_out();
+    assert_eq!(worn(&window, "\u{2715}"), 2);
+}
+
+#[test]
+fn the_deck_s_picture_says_the_limits_of_the_rules_in_force() {
+    use neue_pages::shot::Model;
+    let mut window = desk();
+    lists(&mut window);
+    let (first, third) = (card(&window, 0), card(&window, 6));
+    let status = |window: &Window, card: &Card| Model::of(&window.hands.app, 0).rules.status_of(card);
+    assert_eq!((status(&window, &first), status(&window, &third)), (BanStatus::Unlimited, BanStatus::Limited));
+    window.hands.app.update_settings(|s| s.legal_as_of = "2025-07-04".into());
+    assert_eq!((status(&window, &first), status(&window, &third)), (BanStatus::Forbidden, BanStatus::Unlimited));
+}
+
+#[test]
+fn a_card_s_history_on_the_lists_kept_here_is_beside_it() {
+    let mut window = desk();
+    lists(&mut window);
+    window.settled();
+    let first = card(&window, 0);
+    window.hands.app.builder.selection = Some(Selection::InDeck(first.id, DeckSection::Main, 0));
+    window.hands.app.follow_rules();
+    window.hands.lay_out();
+    says(&window, "On the lists: Forbidden 2025\u{2013}now");
+    window.hands.app.builder.selection = Some(Selection::InDeck(card(&window, 3).id, DeckSection::Main, 3));
+    window.hands.lay_out();
+    assert!(!window.mentions("On the lists"));
+}
+
+#[test]
+fn the_lists_a_window_fetches_wake_it_and_are_checked_as_they_come() {
+    let mut window = desk();
+    window.hands.app.update_settings(|s| s.legal_as_of = "2025-07-04".into());
+    let name = card(&window, 0).name;
+    let page =
+        format!(r"{{{{Limitation list\n| medium = TCG\n| start_date = June 1, 2025\n| forbidden =\n{name}\n}}}}");
+    let (woken, wakes) = std::sync::mpsc::channel();
+    window.hands.app.waker.bind(move || {
+        let _ = woken.send(());
+    });
+    banlists::fetched_by(
+        &mut window.hands.app,
+        std::sync::Arc::new(move |url: &str| {
+            Ok(if url.contains("categorymembers") {
+                r#"{"query":{"categorymembers":[{"ns":0,"title":"June 2025 Lists (TCG)"}]}}"#.to_string()
+            } else {
+                format!(
+                    r#"{{"query":{{"pages":[{{"title":"June 2025 Lists (TCG)","revisions":[{{"*":"{page}"}}]}}]}}}}"#
+                )
+            })
+        }),
+    );
+    window.hands.app.waker.take();
+    window.hands.app.follow_rules();
+    assert!(window.hands.app.builder.rules().list_name.is_none(), "as it was, until they are here");
+    while window.hands.app.builder.rules().list_name.is_none() {
+        wakes.recv_timeout(std::time::Duration::from_secs(20)).expect("the window is woken");
+        window.hands.app.waker.take();
+        window.hands.app.follow_rules();
+    }
+    let rules = window.hands.app.builder.rules();
+    assert_eq!(rules.list_name.as_deref(), Some("June 2025 Lists (TCG)"));
+    assert_eq!(rules.copy_limit(&card(&window, 0)), 0);
+    let folder = window.hands.app.folder.as_ref().expect("a folder");
+    assert!(folder.read("banlists/tcg.json").is_ok(), "kept on this device");
+}
+
+#[test]
+fn a_phone_s_drawer_is_reached_from_its_menu_and_stands_inside_it() {
+    let mut window = judged(Form::Phone { tall: true }, (720, 1560), 2.0);
+    window.hands.app.update_settings(|s| s.genesys = true);
+    window.settled();
+    window.tap("action:legality");
+    window.settled();
+    says(&window, "Points cap");
+    for r in window.hands.page.readings() {
+        assert!(r.exact[2] <= 720.5, "{:?} at {:?}", r.value, r.exact);
+    }
+    window.hands.wait(20_000);
+    assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
+}

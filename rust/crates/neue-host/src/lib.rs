@@ -656,13 +656,15 @@ impl Host {
             self.follow();
             self.invalidate();
         }
-        if self.app.follow_rules() {
-            self.invalidate();
-        }
         // Under the companion nothing of the window's own is looked at.
         let open = self.companion.is_none();
         let now = self.now();
-        if open && (self.app.waker.take() || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
+        // The wake is taken before what a thread sent is read, so what is sent meanwhile wakes the window again.
+        let woken = open && self.app.waker.take();
+        if open && self.app.follow_rules() {
+            self.invalidate();
+        }
+        if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
         }
         if self.save_at.is_some_and(|at| Instant::now() >= at) {

@@ -10,6 +10,7 @@
 
 use std::rc::Rc;
 
+use neue_core::deck::deck_rules::DeckRules;
 use neue_core::kotlin;
 use neue_core::layout::art_frame::{self, ArtFrame};
 use neue_core::layout::deck_list::{self, Kind, Stack};
@@ -65,8 +66,10 @@ pub struct Section {
 pub struct Model {
     /// The deck's name.
     pub name: String,
-    /// The rules it is played by.
+    /// The region it is played in.
     pub format: Format,
+    /// The rules in force, by whose list a card says its limit.
+    pub rules: DeckRules,
     /// The day, `yyyy-mm-dd`.
     pub date: String,
     /// The deck's three sections.
@@ -102,6 +105,7 @@ impl Model {
         Model {
             name: state.name.clone(),
             format: state.format,
+            rules: state.rules(),
             date: format!("{year:04}-{month:02}-{day:02}"),
             sections: sections.collect(),
             dark: settings.theme == NeueTheme::Ink,
@@ -487,7 +491,7 @@ fn column(w: &mut Writer<'_>, (x, mut y, wide): (f32, f32, f32), blocks: &[Block
         for (card, stack) in &block.stacks {
             w.items.push((At(x, y, ROW, ROW), Item::Art(card.clone())));
             w.words(At(x + ROW + 12.0, y, 44.0, ROW), stack.count.to_string(), Face::Text, 26.0, ink);
-            let limit = card.as_ref().map(|c| c.ban_status(w.model.format)).filter(|b| *b != BanStatus::Unlimited);
+            let limit = card.as_ref().map(|c| w.model.rules.status_of(c)).filter(|b| *b != BanStatus::Unlimited);
             let name = card.as_ref().map_or("Unknown card", |c| c.name.as_str());
             let room = wide - ROW - 56.0 - if limit.is_some() { 40.0 } else { 0.0 };
             w.words(At(x + ROW + 56.0, y, room, ROW), name, Face::Text, 22.0, ink);
@@ -663,7 +667,7 @@ fn face(kit: &Kit, model: &Model, faces: &Faces, card: &Card, at: At) -> Node {
         }
         None => on.push(nameless(kit, &card.name, at.2)),
     }
-    let limit = card.ban_status(model.format);
+    let limit = model.rules.status_of(card);
     if limit != BanStatus::Unlimited {
         let least = kit.px(16.0);
         let count =
