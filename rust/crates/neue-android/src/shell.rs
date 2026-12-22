@@ -26,7 +26,7 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::Look;
 use neue_pages::builder::Form;
-use neue_pages::companion::{Ask, Field};
+use neue_pages::companion::{Ask, Companion, Field, Page};
 use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_profile::DataRoot;
@@ -703,7 +703,7 @@ impl Shell {
                 Ask::Decks => {}
             }
         }
-        let tilts = self.host.companion.as_ref().is_some_and(neue_pages::companion::Companion::wants_tilt);
+        let tilts = self.host.companion.as_ref().is_some_and(Companion::wants_tilt);
         if tilts != self.tilting {
             self.tilting = tilts;
             if !tilts {
@@ -736,17 +736,19 @@ impl Shell {
             None if open.clearing => "Clear".to_string(),
             None => "none".to_string(),
         };
-        let cards = match (open.reading, open.shown(&self.host.state).0) {
-            (Some(id), _) => format!(
+        let cards = match open.reading {
+            Some(id) => format!(
                 "; reading {} {}{}",
                 id.0,
                 if open.words { "words" } else { "face" },
                 if open.unavailable { " unavailable" } else { "" }
             ),
-            (None, Some(cards)) if open.page == neue_pages::companion::Page::Cards => {
-                format!("; {} cards for {:?}", cards.len(), open.needle())
-            }
-            _ => String::new(),
+            // Counted only where they are on show: a whole pool is thirteen thousand cards, and this is said every frame.
+            None if open.page == Page::Cards => open
+                .shown(&self.host.state)
+                .0
+                .map_or(String::new(), |cards| format!("; {} cards for {:?}", cards.len(), open.needle())),
+            None => String::new(),
         };
         format!(
             "companion {} clock {} {} you {} opponent {} game {} changes {}; dialog {dialog}{cards}; leaning {:.2},{:.2}",
