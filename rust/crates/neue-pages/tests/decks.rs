@@ -564,6 +564,7 @@ fn a_share_sheet_is_offered_only_where_there_is_one_and_takes_the_live_deck() {
                 assert_eq!(deck.main, [more]);
             }
             [Ask::ShareFile { name, text }] => {
+                assert!(text.contains("\"notes\":\"kept\""), "with what the deck carries: {text}");
                 assert!(name == "Renamed.ydkx" && text.contains(&more.0.to_string()), "{name}: {text}");
             }
             [Ask::Keep { name, .. }] => assert!(!live && name == "Lantern Parade.ydk", "as it is saved: {name}"),
@@ -889,6 +890,20 @@ fn black(shelf: &mut Shelf) -> impl Fn(i32, i32) -> bool + use<> {
     move |x, y| pixels[((y * width + x) * 4) as usize..][..3] == [0, 0, 0]
 }
 
+/// The page's pixels, by their place.
+fn colours(shelf: &Shelf) -> impl Fn(i32, i32) -> [u8; 3] + use<> {
+    let (width, height) = shelf.hands.size;
+    let info =
+        skia_safe::ImageInfo::new((width, height), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
+    let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    shelf.hands.shell.lay_out(&shelf.hands.kit, &shelf.hands.app, width, height).paint(surface.canvas());
+    let pixels = surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec();
+    move |x, y| {
+        let at = ((y * width + x) * 4) as usize;
+        [pixels[at], pixels[at + 1], pixels[at + 2]]
+    }
+}
+
 #[test]
 fn a_deck_that_fits_one_code_shows_it_whole_and_copies_its_line() {
     let mut shelf = Shelf::desk();
@@ -942,6 +957,9 @@ fn a_deck_past_one_code_shows_them_all_at_once_numbered_in_the_grid_that_fits() 
     assert!(one[1] == two[1] && two[1] == three[1], "one line of them on a wide window");
     // (1520 − 2 × 16) ÷ 3 = 496 each, 16 between.
     assert_eq!((two[0] - one[0], three[0] - two[0]), (512, 512));
+    // The dialog is the grid's width and 48 dp more, its actions ending there.
+    let done = shelf.hands.page.press_at("qr:done").expect("Done").map(|v| v as i32);
+    assert_eq!(done[2] - one[0], 3 * 496 + 2 * 16 + 48);
     // A phone's grid is two across with each held to the least a code is, 200 dp, as Kotlin's is: wider than the dialog.
     let mut shelf = Shelf::with(Form::Phone { tall: true }, (720, 1560), 2.0, noisy);
     shelf.hands.tap(shelf.at("decks:more:n"));
@@ -1136,6 +1154,15 @@ fn a_key_or_the_arrows_step_a_cards_artwork_round_and_its_own_is_no_choice() {
 }
 
 #[test]
+fn a_window_with_an_artwork_chosen_settles_and_asks_for_nothing_more() {
+    let (mut shelf, _) = reading();
+    shelf.key("a");
+    let placed = shelf.hands.shell.lay_out(&shelf.hands.kit, &shelf.hands.app, 1920, 1080);
+    let drawn = neue_pages::shell::Drawn { placed: &placed, size: (1920, 1080), density: 1.0 };
+    assert!(!shelf.hands.shell.settle(&mut shelf.hands.app, &drawn), "it is as it stands");
+}
+
+#[test]
 fn a_card_with_one_artwork_says_so() {
     let (mut shelf, _) = reading();
     let other = shelf.hands.app.builder.cards.cards()[1].clone();
@@ -1169,6 +1196,12 @@ fn a_picture_dropped_is_cropped_into_the_cards_art_box_and_kept_as_its_own() {
     assert!(shelf.has("crop:replace") && kept_art(&shelf).is_empty(), "it does nothing yet");
     shelf.hands.app.faces.put_whole(card.id.0, original);
     shelf.hands.lay_out();
+    // The card as it will look stands beside it: its frame, and the middle of the picture in its art box.
+    let under = stands(&shelf, "As it will look");
+    let seen = colours(&shelf);
+    let (left, foot) = (under[0], under[1] - 8);
+    assert_eq!(seen(left + 4, foot - 4), [0, 255, 0]);
+    assert_eq!((seen(left + 60, foot - 190), seen(left + 160, foot - 190)), ([255, 0, 0], [0, 0, 255]));
     // The box dragged to the picture's right edge: all blue.
     let r = shelf.hands.page.press_at("grip:crop").expect("the picture");
     let middle = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
