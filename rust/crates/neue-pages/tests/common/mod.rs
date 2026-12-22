@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod decks;
 pub mod frame;
 pub mod gestures;
 pub mod hands;

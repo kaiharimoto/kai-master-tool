@@ -64,6 +64,13 @@ const NAMED: &[(&str, &[&str])] = &[
     // The deck's own markers (`GroupMarkers.kt`, `Pieces.kt`, content on kai's word): the groups' palettes and the
     // lettering on a tab, black or white; the outlines round a group's pieces, its name tab and its square.
     ("../neue-pages/src/markers.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // A QR code (`QrCode.kt`, content): black modules on white in every look, since a scanner reads black on white.
+    ("../neue-pages/src/qr.rs", &["no boxes or lines", "no colour but the tokens"]),
+    // The picture a deck is shared as (`ShotDesigns.kt`, `NeueMark.kt`, content): its paper, its rule, its groups' bars and
+    // the app's mark, in the look's own ink and paper and the groups' colours.
+    ("../neue-pages/src/shot.rs", &["no boxes or lines", "no fills but the grounds"]),
+    // The crop box over a person's picture (`CropMarks.kt`, content): its veil, its edge and its handles.
+    ("../neue-pages/src/crop_marks.rs", &["no boxes or lines"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
     // where the platform cannot show it as its own pointer.
     ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),

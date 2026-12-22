@@ -9,7 +9,7 @@ use neue_core::layout::group_pieces::PieceLayout;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Painter, Rect};
 use neue_kit::text::Words;
-use neue_kit::tokens::tokens;
+use neue_kit::tokens::TypeRole;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{Color, Paint};
 
@@ -149,9 +149,13 @@ pub struct Outlines<'a> {
     pub palette: &'a Palette,
     /// The tab a name is written on: its height (`nameTab`), or none to write no names.
     pub tab: Option<f32>,
+    /// How wide the line round a piece is.
+    pub frame: f32,
+    /// How the names are set.
+    pub role: &'a TypeRole,
 }
 
-/// `drawPieces`: a `FRAME`-wide line in each group's colour round every piece of it, in the gap outside, and the group's
+/// `drawPieces`: a line in each group's colour round every piece of it, in the gap outside, and the group's
 /// name once on a tab of the same colour rising from the longest top edge of its pieces (`drawGroupLabel`). Drawn as a
 /// painter behind the section's cards, each group opaque into a layer of its own; nothing when no card is grouped.
 pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
@@ -159,7 +163,7 @@ pub fn outlines(kit: &Kit, o: &Outlines<'_>) -> Option<Painter> {
     if keys.iter().all(Option::is_none) || o.pieces.piece.len() != keys.len() {
         return None;
     }
-    let frame = kit.density * FRAME;
+    let frame = o.frame;
     let mut order: Vec<&str> = Vec::new();
     for key in keys.iter().flatten() {
         if !order.contains(&key.as_str()) {
@@ -235,7 +239,7 @@ fn label(
     let pad = tab * 0.4;
     let words = Words {
         fonts: kit.fonts.clone(),
-        role: tokens().types.label.clone(),
+        role: o.role.clone(),
         colour: lettering(colour),
         density: kit.density,
         raster: kit.raster,

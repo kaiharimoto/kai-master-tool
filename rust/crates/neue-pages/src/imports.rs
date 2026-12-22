@@ -8,7 +8,8 @@ use neue_core::web::web_codec;
 use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Miniz, Offer};
 use neue_core::ydk::ydk_codec::{self, YdkParseResult};
-use neue_pages::builder::BuilderState;
+
+use crate::builder::BuilderState;
 
 /// `importFrom`'s name for a scanned deck that carried none.
 pub const SCANNED: &str = "Scanned deck";
@@ -34,6 +35,12 @@ fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String
     let said = format!("Imported {} cards{warning}.", state.deck.total_cards());
     state.toast = Some(said.clone());
     said
+}
+
+/// Whether a file called `name` is one a deck, or a web of them, is kept in.
+pub fn is_deck(name: &str) -> bool {
+    let kind = name.rsplit_once('.').map(|(_, kind)| kind.to_lowercase());
+    kind.is_some_and(|kind| ["ydk", "ydkx", "ydkw"].contains(&&*kind))
 }
 
 /// `importFromFile`: a file's words, named `name`, made the builder's deck; a web of decks is the Format page's, which
@@ -128,6 +135,7 @@ mod tests {
         assert!(s.history.can_undo());
         assert_eq!(document(&mut s, ".ydk", "#main\n900000001\n"), "Imported 1 cards.");
         assert_eq!(s.name, IMPORTED);
+        assert!(is_deck("a.b.YDKX") && !is_deck("ydk") && !is_deck("a.txt"));
         assert!(document(&mut s, "w.ydkw", "#ydkw\n").ends_with("not in the preview yet"));
         assert_eq!(s.deck.main.len(), 1, "a web is left");
     }

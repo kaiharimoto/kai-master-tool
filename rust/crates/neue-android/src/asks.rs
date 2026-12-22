@@ -12,9 +12,9 @@ use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
 use neue_core::ydk::ydk_codec;
 use neue_host::Host;
+use neue_pages::imports::{self, Reading};
 use neue_pages::menus::Ask;
 
-use crate::imports::{self, Reading};
 use crate::log::{ASK, say};
 use crate::platform;
 
@@ -130,6 +130,14 @@ impl Asks {
                 // The clipboard is Java's, and nothing there is asked for it yet.
                 Ask::Copy { .. } => {
                     host.app.missing("Copying a deck");
+                    host.invalidate();
+                }
+                // A picture's bytes have no way through Java yet: words alone do.
+                Ask::ChoosePicture | Ask::PastePicture | Ask::KeepPicture { .. } => {
+                    host.app.missing(match asked {
+                        Ask::KeepPicture { .. } => "Sharing the deck's picture",
+                        _ => "Choosing a picture",
+                    });
                     host.invalidate();
                 }
                 // The host's own, done as they were asked.
