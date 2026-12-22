@@ -20,6 +20,7 @@ mod deck;
 mod duel;
 mod duel_search;
 mod duel_shortcuts;
+mod duel_talk;
 mod duel_verbs;
 mod duel_words;
 mod effects;
@@ -75,6 +76,7 @@ pub const SETS: &[&[Mutant]] = &[
     seminar::MUTANTS,
     phone::MUTANTS,
     duel_words::MUTANTS,
+    duel_talk::MUTANTS,
     duel_verbs::MUTANTS,
     duel_shortcuts::MUTANTS,
     learn_playbook::MUTANTS,

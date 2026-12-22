@@ -29,6 +29,7 @@ mod duel;
 mod duel_search;
 mod duel_shortcuts;
 mod duel_tables;
+mod duel_talk;
 mod duel_verbs;
 mod duel_words;
 mod effects;
@@ -151,6 +152,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
+    LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
     LaneRunner { name: "duel-lookup", at_least: 8, answer: |i| effects::packed(duel_words::duel_lookup(i)) },
     LaneRunner { name: "duel-names", at_least: 16, answer: |i| effects::packed(duel_words::duel_names(i)) },
@@ -164,6 +166,9 @@ pub const LANES: &[LaneRunner] = &[
         answer: |i| effects::packed(duel_shortcuts::duel_shortcut_window(i)),
     },
     LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
+    LaneRunner { name: "duel-speech", at_least: 14, answer: |i| effects::packed(duel_talk::duel_speech(i)) },
+    LaneRunner { name: "duel-spotlight", at_least: 33, answer: |i| effects::packed(duel_talk::duel_spotlight(i)) },
+    LaneRunner { name: "duel-typed", at_least: 8, answer: |i| effects::packed(duel_talk::duel_typed(i)) },
     LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
     LaneRunner { name: "duel-vocabulary", at_least: 5, answer: |i| effects::packed(duel_words::duel_vocabulary(i)) },

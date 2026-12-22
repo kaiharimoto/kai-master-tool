@@ -142,6 +142,12 @@ pub(crate) fn actions_in(line: &Value) -> Vec<DuelAction> {
     line.as_array().expect("actions").iter().map(read).collect()
 }
 
+/// A line, and where its caret stands.
+pub(crate) fn typed(line: &Value) -> (&str, i32) {
+    let at = line.get(1).and_then(Value::as_i64).expect("a caret");
+    (line.get(0).and_then(Value::as_str).expect("a line"), i32::try_from(at).expect("an Int"))
+}
+
 /// The words under `key`.
 pub(crate) fn words(input: &Value, key: &str) -> Vec<String> {
     field(input, key).as_array().expect("words").iter().map(|w| w.as_str().expect("a word").to_string()).collect()

@@ -10,6 +10,9 @@ internal object ParityFound {
     /** [lines] typed at [table] by [seat]. */
     class At(val table: ParityTables.Table, val seat: Int, val lines: List<String>)
 
+    /** Lines whose caret stands where it says, at [table], by [seat]. */
+    class Caret(val table: ParityTables.Table, val seat: Int, val lines: List<Pair<String, Int>>)
+
     /** Every several-card word of the line, asked of a card the seat may not see beside one it may: a refusal must not name it. */
     private val several = listOf("g", "b", "bd", "h", "k", "kb", "ks", "x", "t", "o", "f", "r", "p", "c", "attach", "s", "ss", "e").flatMap { v -> listOf("$v oh1 oh2", "$v oh1 m1", "$v oh1 om1", "$v os1 oh1", "$v h1 oh1 m1", "$v oh1 to m1", "$v oh1") }
     private val matrix = listOf("activate", "set", "summon", "special", "place", "move").flatMap { v -> (1..6).flatMap { h -> listOf("m1", "s1", "fz", "e1", "emz left").map { z -> "$v h$h to $z" } } }
@@ -46,12 +49,41 @@ internal object ParityFound {
         At(T.crowd, 0, listOf("stow my dice and", "om5 hey ai #99999999999", "wirm to gy", "target fluffbt")), At(T.crowd, 1, listOf("look at ogy", "unlock ")), At(T.leak, 0, listOf("flip oban1 to emz left") + several.filterIndexed { i, _ -> i % 3 == 0 }), At(T.leak, 1, several.filterIndexed { i, _ -> i % 3 == 1 }), At(T.bare, 0, listOf("Redo", "opponent ice")), At(T.opening, 0, listOf("drollop to emz left")),
     )
 
+    val completed: List<Caret> = listOf(
+        Caret(T.main, 0, ends("do s", "place w", "kb w", "bd w", "ks w", "k w", "h w", "b w", "x w", "read w", "? w", "look g", "h1 in ", "h1 into ", "h1 on ", "h1 onto ", "m1 in ", "activate fens to ", "set cavern ", "activate cavern to ", "h9 to ", "summon wyrm to m", "a m1 e", "counter ", "counter m1 ", "lp o ", "attach h1 to ", "attach h1 t", "target om1 w", "with ", "to ", "ruling w", "token t")),
+        Caret(T.crowd, 0, ends("activate cavern to ", "set riddle ", "attack s1 direct", "summon oex2 to e2", "attack m1 e", "a m1 e", "a m1 ", "a e2 ", "a om1 ", "k gy", "h ban", "counter s5 ", "counter s5 -", "do gy", "ss ban") + listOf("s h1 m3" to 4)),
+        Caret(T.crowd, 1, ends("a s1 ", "a m1 ", "a m1 e", "a m1 oe")), Caret(T.leak, 1, ends("ks E", "look to", "s ", "kb ", "h os")), Caret(T.bareLink, 0, ends("place w")), Caret(T.chain, 0, ends("h1 on os", "ogy4 in a", "negate ", "resolve ")), Caret(T.opening, 1, listOf("board" to 2, "roll" to 1, "f" to 1)),
+        Caret(T.odd, 0, ends("counter m1 -", "counter m1 ", "counter e1 ")), Caret(T.hands, 0, ends("activate cavern to ", "set cavern ", "cavern to ", "place cavern in ") + (1..8).flatMap { ends("e h$it ", "s h$it to ", "set h$it ") }), Caret(T.wordy, 0, ends("s p", "g pl", "plain", "u wren", "attack", "att", "mill", "rand", "s m", "s w")), Caret(T.wordyBattle, 0, ends("a ", "a m1 ", "a m2 ", "a m3 ")),
+    )
+
+    val viewed: List<Caret> = listOf(
+        Caret(T.leak, 0, listOf("change ashened ?" to 0, "o" to 1, "a m1 m" to 6, "oex2 to field" to 1)), Caret(T.bare, 0, listOf("?out of" to 7, "np " to 0)), Caret(T.full, 1, listOf("battle to emz left" to 10, "their the hand; ?their ene" to 26, "EP om2" to 2)),
+        Caret(T.crowd, 0, listOf("d" to 1, "counter m1 -" to 12, "top M3" to 4) + ends("wirm", "summon wyrm", "fluff", "s zz", "wyrm to gy; sheep to gy; goat to gy", "coin; dice; draw", "draw; draw banana", "a m1 om5", "a m3 om1", "a m1 om2", "a m1 om3")), Caret(T.chain, 0, listOf("ep; end" to 7)), Caret(T.solo, 1, listOf(" " to 1, "ep" to 2, "attack monster om" to 17)), Caret(T.leakBattle, 1, listOf("the how many cards are" to 9)),
+        Caret(T.standby, 0, ends("", "m")), Caret(T.standby, 1, ends("")), Caret(T.ended, 0, ends("", "e")), Caret(T.ended, 1, ends("")), Caret(T.wordy, 0, ends("", "plain", "summon plain")), Caret(T.wordyBattle, 0, ends("", "plain", "a m1 om1", "a m3 om1", "a m2 om1")), Caret(T.odd, 0, ends("counter e1 -5")),
+    )
+
+    val pressed: List<Pair<String, Int>> = ends("?s", "?h", "?m", "?gy", "?ban", "?ex", "?dk", "?e", "?fz", "?oh", "?os", "?oe", "h", "s", "m", "gy", "ban", "ex", "dk", "e", "oe", "fz", "ofz", "ofh", "xh", "hx", "mm", "S", "GY", "sh", "s1", "s-", "wirm", "draw?", "\u00e9", "\u4e16", "\ud83d\ude00", "m\u0301")
+
     val cleaned = listOf("the  ofield? ", "hand ?", " hand", "hand .", "hand  ", "HAND ?", "\thand", "the hand ?", "their  field ?", "\u201chand\u201d", "'hand'", "hand!", "hand,", "hand;", "hand:", "...hand", "s h1  m3", "s  h1 m3.", "S H1 M3?")
     val zones = listOf("s1;", "?os1", "lp opp /2", "xs3", "s33", "xm3", "m33", "xp1", "p12", "xemz1", "emz12", "xemz left", "emz leftx", "xfz", "fzx", "emz  left", "left  emz", "monster zone 3", "spell zone 2", "spell/trap zone 2", "st zone 1", "m", "s", "p", "pendulum zone 1", "pendulum left", "left pendulum", "el1", "er1", "m 3", " m3", "m3 ", "emz1 ", "s0", "s6", "p0", "emz0", "3", "33")
 
     val heardNames = listOf("!!", "&", "a&b", "&&", "tth", "thh", "th", "ch", "ck", "ph", "sh", "dg", "gh", "wh", "kn", "gn", "wr", "pn", "ps", "tch", "thx", "thth", "chch", "shsh", "phph", "ghgh", "dgdg", "ckck", "signed", "signe", "gne", "gned", "gn", "agn", "agne", "agned", "kq", "kqa", "ka", "qa", "qua", "kwa", "q", "k", "ks", "x", "xx", "cks", "cc", "cca", "cci", "sce", "sci", "sch", "mb", "mba", "bmb", "tle", "stle", "sten", "tio", "sio", "dge", "dgi", "dgy", "gg", "gge", "ggi", "wyrm!!", "m!!")
     val shownNames = listOf("!!", "& & &", "Signed Gneiss", "Quark Kiosk", "Thth Chch", "Succinct Scion")
 
+    /** What is heard, asked of the whole ear: what it writes, then what that is taken for. */
+    val heard = listOf(
+        "random their gy to ban", "their s5", "their ban1", "opponent's fz", "opponents ex2", "the life points", "let's we'll go second", "fifth four ninety ten seventeen", "?? ", "their h", "their dk", "their ex", "HA0ND ONE", "think a.i.", "?second main phase", "their we'll go second",
+        "their hand 3", "their field zone", "their third monster", "their monster 3", "their m 3", "go second", "i'll go second", "i will go second", "we'll go second", "let me go second", "go 2nd", "go 2", "draw one card", "minus 1000", "plus 500", "summon hand for with wyrm", "hand for attacks", "hand for; draw", "hand for,", "hand for", "monster zone won with wyrm", "monster zone won attacks", "monster zone won; draw", "monster zone won,", "set hand one to spell zone for and then draw", "summon hand one to monster zone won then draw", "their ban", "their gy", "their ex deck", "move to the draw phase", "move to the standby phase", "move to the end phase", "enter the standby phase", "enter standby",
+    ) + ParitySaid.ways("{enter|move to|go to|go into|proceed to|to} {|the |my }{draw|standby|main|main two|battle|end|second main|first main}{ phase|}")
+
+    /** Lines read as they are, the ear's own spelling left out. */
+    val classified = listOf(
+        "hey ai draw", "ok ai draw", "okay ai draw", "ai draw", "ai, draw", "hey ai hey ai draw", "xai draw", "ai", "hey ai", "ai,", "aid draw", "ai  draw", "OM2 oex1", "Ai: Don't wait", "Undo", " ;", "hey  ai draw", "ai: draw", "hey ai, what is m1", "okay", "ok", "hey",
+        "their hand 3", "go second", "i'll go second", "i will go second", "we'll go second", "let me go second", "go 2nd", "go 2", "2nd", "second", "2", "first", "1st", "1", "go first", "i'll go 1st", "?m1", "hand", "s h1 m3", "s h1 m3; draw", "no response", "don't wait", "wait", "wyrm", "what", "undo that", "redo",
+    )
+
     /** What is looked for, beside the lane's own words. */
     val lookedFor = listOf("opponent mage", "their  mage", "my  wyrm", "My wyrm", " wyrm ", "#1x", "x#1", "# 1", "#1 ", "#", "##1", "their #1", "my #1", "theirmage", "my", "opp", "opponent", "the mage", "their the mage", "mage mage", "wyrm mage", "blue white", "white blue", "plums of pot", "m1 m1", "!!", "&", "a", "e", "o", "th", "sheeps", "tokens")
+
+    private fun ends(vararg lines: String): List<Pair<String, Int>> = lines.map { it to it.length }
 }

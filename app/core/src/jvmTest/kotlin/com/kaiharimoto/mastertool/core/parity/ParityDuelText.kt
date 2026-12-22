@@ -5,10 +5,15 @@ import com.kaiharimoto.mastertool.core.ai.voice.Hints
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.Attack
+import com.kaiharimoto.mastertool.core.duel.BattleOutcome
+import com.kaiharimoto.mastertool.core.duel.CardInst
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelBattle
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelEntry
+import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
@@ -21,12 +26,14 @@ import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.effects.CardScript
 import com.kaiharimoto.mastertool.core.duel.effects.Effect
 import com.kaiharimoto.mastertool.core.duel.effects.FxCodec
+import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
 import com.kaiharimoto.mastertool.core.duel.effects.Kind
 import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
 import com.kaiharimoto.mastertool.core.duel.text.DuelAnswer
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand.Parsed
+import com.kaiharimoto.mastertool.core.duel.text.DuelComplete
 import com.kaiharimoto.mastertool.core.duel.text.DuelCoverage
 import com.kaiharimoto.mastertool.core.duel.text.DuelLetters
 import com.kaiharimoto.mastertool.core.duel.text.DuelNotation
@@ -38,6 +45,7 @@ import com.kaiharimoto.mastertool.core.duel.text.PileWords
 import com.kaiharimoto.mastertool.core.duel.text.PositionGlyphs
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAnswers
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAsk
+import com.kaiharimoto.mastertool.core.duel.text.Spotlight
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -54,11 +62,14 @@ import kotlinx.serialization.json.put
  * back. Tables from `ParityTables`, lines from `ParityLines`; every card is made up. Kotlin's own words that name a real
  * card (its examples, some refusals) are held by their SHA-256 and length.
  *
- * Nothing hidden is ever named: the lanes `duel-command` and `duel-preview` ask each line at a table laid to leak and at its twin, whose cards the seat cannot see are dealt
+ * Nothing hidden is ever named: the lanes `duel-command`, `duel-preview`, `duel-complete`, `duel-spotlight` and
+ * `duel-speech` ask each line at a table laid to leak and at its twin, whose cards the seat cannot see are dealt
  * otherwise, from both seats. What the twin answers otherwise is written under `twin`; an empty one is the rule kept.
  */
 internal object ParityDuelText {
-    fun lanes(): List<ParityLane> = listOf(vocabulary(), notation(), names(), lookup(), command(), preview(), wordsLane())
+    fun lanes(): List<ParityLane> = listOf(
+        vocabulary(), notation(), names(), lookup(), command(), preview(), wordsLane(), complete(), spotlight(), speech(), typed(),
+    )
 
     private val T = ParityTables
     private val L = ParityLines
@@ -684,4 +695,239 @@ internal object ParityDuelText {
             put("op", "twin"); t.json(this); put("catalog", T.catalogJson()); put("seat", viewer); put("actions", actionTexts(list)); put("twin", headerText(twin.header))
         }, buildJsonObject { list.forEachIndexed { i, a -> val b = ask(twin.state, a); if (b != same[i]) put(i.toString(), JsonArray(listOf(same[i], b))) } })
     }
+
+    // ---- duel-complete --------------------------------------------------------------------------------------------
+
+    private fun suggestionJson(x: DuelComplete.Suggestion): JsonElement = JsonPrimitive("${x.kind.name} ${x.from} ${x.insert} | ${x.label}")
+
+    private val histories = listOf("Summon wyrm", "ab", "s h1 m3; bp", "draw", "s h1 m3", "S H2 M4", "draw", "  ", "attack m1 om1", "b gy1", "s h1", "summon wyrm to m3", "zz top", "g om1")
+
+    private fun complete(): ParityLane = ParityLane(
+        "duel-complete",
+        "DuelComplete.suggest, apply, reach",
+        buildList {
+            val attacks = L.starts.filter { it.startsWith("a") || it.startsWith("m1") || it.startsWith("t") || it.length < 2 }
+            for ((n, t) in listOf(T.battle, T.chain, T.bare, T.solo, T.full, T.opening, T.stranger).withIndex()) add(completeCase(t, listOf(0 to L.starts.filterIndexed { i, _ -> i % 5 == n % 5 } + (if (t === T.battle) attacks else listOf("", "s ", "e ")))))
+            add(completeCase(T.main, listOf(0 to L.starts, 1 to L.starts.filterIndexed { i, _ -> i % 4 == 0 })))
+            add(completeCase(T.crowd, listOf(0 to L.starts, 1 to L.starts.filterIndexed { i, _ -> i % 4 == 2 })))
+            add(completeCase(T.leak, listOf(0 to L.starts, 1 to L.starts), twin = true))
+            add(completeCase(T.leakBattle, listOf(0 to attacks), twin = true))
+            add(completeCase(T.leakTheirs, listOf(1 to attacks), twin = true))
+            for ((t, list) in ParityFound.completed.groupBy { it.table }) add(completeCase(t, list.map { it.seat to emptyList() }, twin = t === T.leak, "completed where a mistake turned on it", list.map { it.lines }))
+            for (t in listOf(T.leak, T.crowd, T.bare, T.solo, T.full)) add(atTable("every card in reach at ${t.name}", t, (0..1).map { seat -> Ask("reach", seat, listOf(JsonNull)) { s, _ -> T.ints(DuelComplete.reach(s, seat, T.catalog, t.secret)) } }, twin = t === T.leak))
+            val taken = listOf(
+                DuelComplete.Suggestion("m3", "M3", DuelComplete.Kind.ZONE, 5), DuelComplete.Suggestion("draw 2", "draw 2", DuelComplete.Kind.HISTORY), DuelComplete.Suggestion("bp", "Battle Phase", DuelComplete.Kind.PHASE, 0), DuelComplete.Suggestion("om1", "x", DuelComplete.Kind.CARD, 2),
+                DuelComplete.Suggestion("no response", "x", DuelComplete.Kind.CUE, 0), DuelComplete.Suggestion("ogy", "x", DuelComplete.Kind.QUERY, 99), DuelComplete.Suggestion("s", "x", DuelComplete.Kind.VERB, -1), DuelComplete.Suggestion("s", "x", DuelComplete.Kind.VERB, 7),
+            )
+            val lines = L.carets + listOf("" to 0, "s h1 m" to 6, "s h1 m rest" to 6, "a b" to 1, "s h1 m3" to 6, "\ud83d\ude00 m" to 4, "s h1  m3" to 5)
+            add(ParityCase("a suggestion taken", buildJsonObject { put("op", "apply"); put("lines", JsonArray(lines.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) })); put("taken", JsonArray(taken.map { JsonArray(listOf(JsonPrimitive(it.insert), JsonPrimitive(it.label), JsonPrimitive(it.kind.name), JsonPrimitive(it.from))) })) }, JsonArray(lines.map { (l, c) -> JsonArray(taken.map { x -> T.or { DuelComplete.apply(l, c, x).let { JsonPrimitive("${it.second} ${it.first}") } } }) })))
+        },
+    )
+
+    private fun completeCase(t: ParityTables.Table, asks: List<Pair<Int, List<String>>>, twin: Boolean = false, what: String = "completed", carets: List<List<Pair<String, Int>>> = emptyList()): ParityCase =
+        atTable("${t.name}, $what", t, asks.mapIndexed { i, (seat, starts) ->
+            val lines = starts.distinct().map { it to it.length } + (if (starts.size > 60) L.carets else emptyList()) + carets.getOrElse(i) { emptyList() }
+            Ask("complete", seat, lines.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) }, buildJsonObject { put("history", T.words(histories)) }) { s, line ->
+                val (l, c) = (line as JsonArray).let { it[0].string to it[1].string.toInt() }
+                val all = DuelComplete.suggest(l, c, s, seat, T.catalog, histories, t.secret, 60)
+                // The rest are the same list cut: held as its length, unless it is no cut of it.
+                val cuts = listOf(8, 2).map { DuelComplete.suggest(l, c, s, seat, T.catalog, histories, t.secret, it) }
+                check(cuts.all { it == all.take(it.size) }) { l }
+                JsonArray(listOf(JsonArray(all.map { suggestionJson(it) }), T.ints(cuts.map { it.size }), T.ints(listOf(DuelComplete.suggest(l, c, s, seat, T.catalog, emptyList(), t.secret).size))))
+            }
+        }, twin)
+
+    // ---- duel-spotlight -------------------------------------------------------------------------------------------
+
+    private fun rowJson(r: Spotlight.Row): JsonElement = buildJsonObject {
+        put("kind", r.kind.name); put("words", why(r.words)); r.consequence?.let { put("consequence", why(it)) }; if (r.coords.isNotEmpty()) put("coords", r.coords); put("line", r.line)
+        if (r.cursor != r.line.length) put("cursor", r.cursor); r.uid?.let { put("uid", it) }; r.number?.let { put("number", it) }; if (!r.makes) put("makes", false)
+    }
+
+    private fun viewJson(v: Spotlight.View): JsonElement = buildJsonObject {
+        put("label", v.label); put("rows", JsonArray(v.rows.map { rowJson(it) })); v.answer?.let { put("answer", why(it)) }; v.problem?.let { put("problem", why(it)) }; put("preview", v.preview?.let { JsonPrimitive(it.ok) } ?: JsonNull)
+        if (v.recent.isNotEmpty()) put("recent", T.words(v.recent)); if (v.tries.isNotEmpty()) put("tries", JsonArray(v.tries.map { rowJson(it) }))
+        put("counts", T.ints(listOf(v.fixes.size, v.choosable.size, if (v.asks) 1 else 0)))
+    }
+
+    private val spotLines = listOf(
+        "", "  ", "s h1 m3", "s h1 ", "s h1", "s ", "a m1 om1", "a m1 direct", "a e1 om1", "a e1 om2", "a m1 om2", "summon bloom joy", "summon ashen", "their field", "?m1", "?", "hand", "draw", "draw 2", "mill 2", "mill 2; draw", "s h1 m3; e h3 s2", "e h3 s2; bp; end", "s h1 m3; s h2 m3", "g os1", "t os1", "move os1 to os3", "bp", "end", "lp o -500", "lp -500; lp o =3", "undo", "read om1",
+        "read os1", "open ogy", "no response", "u h1", "u h1; draw", "say hi", "lock no Tricks", "ruling pot: agreed", "o h1 m1", "g m1", "k h1 h2", "random oh to gy", "resolve", "counter m1 +2", "token m3", "coin", "dice", "f os1", "a s1", "a h4", "b ogy1", "attack", "attack mage", "attack mage with wyrm", "wyrm to", "qq", "zz zz", "?zz", "read zz", "p m1", "x e1", "h om1", "m1 to m5", "detach m1", "look 2", "excavate 1", "ss gy1 m4", "e h1 m2", "e h1 m2; a m1 om1", "stow", "concede", "note x", "shuffle", "negate", "clear", "swap",
+    )
+
+    private fun spotlight(): ParityLane = ParityLane(
+        "duel-spotlight",
+        "Spotlight view, asks, recent, remember, up, down, digitPicks, tries, battleLine, coords, consequence, sentence, seen; State typed; View fixes, choosable, asks",
+        buildList {
+            for ((n, t) in listOf(T.main, T.chain, T.bareLink, T.solo, T.full, T.bare, T.opening, T.stranger).withIndex()) add(viewCase(t, listOf(0 to if (n == 0) spotLines else spotLines.filterIndexed { i, _ -> i < 4 || i % 7 == n - 1 })))
+            for (t in listOf(T.battle, T.crowd)) add(viewCase(t, listOf(0 to spotLines, 1 to spotLines.filterIndexed { i, _ -> i % 3 == 0 })))
+            add(viewCase(T.leak, listOf(0 to spotLines, 1 to spotLines), twin = true))
+            add(viewCase(T.leakBattle, listOf(0 to spotLines.filter { it.startsWith("a") || it.length < 3 }, 1 to listOf("", "s ")), twin = true))
+            add(viewCase(T.leakTheirs, listOf(1 to spotLines.filter { it.startsWith("a") || it.length < 3 }), twin = true))
+            for ((t, list) in ParityFound.viewed.groupBy { it.table }) add(viewCase(t, list.map { it.seat to emptyList() }, twin = t === T.leak || t === T.leakBattle, "shown where a mistake turned on it", list.map { it.lines }))
+            // What moves come to, asked of actions the line would never write too.
+            for (t in listOf(T.battle, T.leakBattle, T.crowd, T.stranger)) {
+                val lists = actionLists(t)
+                add(atTable("${t.name}, its moves read", t, (0..1).map { seat ->
+                    Ask("moves", seat, lists.map { actionTexts(it) }) { s, line ->
+                        val list = (line as JsonArray).map { DuelCodec.json.decodeFromString(DuelAction.serializer(), it.string) }
+                        JsonArray(listOf(JsonPrimitive(Spotlight.coords(list, s, seat, t.secret)), T.or { text(Spotlight.consequence(list, s, seat, T.catalog)) }, JsonPrimitive(Spotlight.sentence(list, "=", s, seat, T.catalog))))
+                    }
+                }, twin = t === T.leakBattle))
+            }
+            add(battles())
+            add(boxes())
+            val asksOf = listOf("", "?", " ? ", "?x", "hand", "their hand", "draw", "m1", "hand;", "lp", "chain", "what", "read m1", "the turn", "zz?", "draw?", "draw? ", "zz", "s h1 m3?", "?draw", "bp; end?")
+            add(atTable("whether a line asks", T.main, listOf(Ask("asks", 0, strings(asksOf)) { s, line -> JsonArray(listOf(JsonPrimitive(Spotlight.asks(line.string)), JsonPrimitive(Spotlight.asks(line.string, DuelCommand.preview(line.string, s, 0, T.catalog))))) })))
+            val pressed = listOf("summon ashen" to 12, "s h1 m" to 6, "s oh" to 4, "s oh " to 5, "lp -" to 4, "lp -1" to 5, "lp o" to 4, "" to 0, "summon bloom joy" to 3, "summon m" to 8, "summon mm" to 9, "s e" to 3, "s fz" to 4, "s gy" to 4, "s ogy" to 5, "x ex" to 4, "x dk" to 4, "x ban" to 5, "draw " to 5, "draw 1" to 6, "look" to 4, "#" to 1, "g #" to 3, "summon h" to -1, "summon h" to 99, "counter wyrm +" to 14, "lp =" to 4, "lp /" to 4, "wyrm 1" to 6, "O" to 1, "M" to 1, "s h1;m" to 6, "token" to 5, "mill" to 4, "lp" to 2, "life" to 4) + ParityFound.pressed
+            add(ParityCase("a digit picks", buildJsonObject { put("op", "digits"); put("lines", JsonArray(pressed.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) })) }, JsonArray(pressed.map { (l, c) -> JsonPrimitive((0..3).flatMap { fixes -> (0..4).map { d -> if (Spotlight.digitPicks(l, c, d, fixes)) '1' else '0' } }.joinToString("")) })))
+        },
+    )
+
+    private fun viewCase(t: ParityTables.Table, asks: List<Pair<Int, List<String>>>, twin: Boolean = false, what: String = "shown", carets: List<List<Pair<String, Int>>> = emptyList()): ParityCase {
+        val battle = if (t === T.battle || t === T.crowd || t === T.leakBattle || t === T.leakTheirs) fought(1, 500, listOf(ParityTables.uid(1, 5))) else null
+        return atTable("${t.name}, $what", t, asks.mapIndexed { i, (seat, typed) ->
+            val lines = typed.map { it to it.length } + (if (typed.size > 60) L.carets.take(6) else emptyList()) + carets.getOrElse(i) { emptyList() }
+            Ask("view", seat, lines.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) }, buildJsonObject { put("history", T.words(histories)); battle?.let { put("battle", battleJson(it)) } }) { s, line ->
+                val (l, c) = (line as JsonArray).let { it[0].string to it[1].string.toInt() }
+                JsonArray(listOf(viewJson(Spotlight.view(l, c, s, seat, T.catalog, histories, t.secret, battle = battle)), T.ints(listOf(1, 9).map { Spotlight.view(l, c, s, seat, T.catalog, emptyList(), t.secret, it).rows.size })))
+            }
+        }, twin)
+    }
+
+    /** What a battle came to: who was hurt, by how much, and what died. The attack itself says nothing here. */
+    private fun fought(damaged: Int?, damage: Int, destroyed: List<Int>) = BattleOutcome(Attack(0, ParityTables.uid(0, 5), ParityTables.uid(1, 5)), damaged, damage, destroyed)
+
+    private fun battleJson(o: BattleOutcome): JsonElement = JsonArray(listOf(int(o.damaged), JsonPrimitive(o.damage), T.ints(o.destroyed), T.ints(listOf(o.attack.seat, o.attack.attacker, o.attack.target ?: 0))))
+
+    private fun actionLists(t: ParityTables.Table): List<List<DuelAction>> {
+        val s = t.state
+        val field = s.onField()
+        return buildList {
+            for (a in field) { for (b in field.filter { s.cards.getValue(it).controller != s.cards.getValue(a).controller && s.placeOf(it).let { p -> p is Place.Zone && p.kind != ZoneKind.SPELL } }) add(listOf(DuelAction.Attack(s.cards.getValue(a).controller, a, b))); add(listOf(DuelAction.Attack(s.cards.getValue(a).controller, a, null))) }
+            for (u in (field + s.seats.flatMap { it.hand.take(2) + it.gy.take(1) + it.banished.take(2) + it.deck.take(1) + it.extra.take(1) }).distinct().filterIndexed { i, _ -> t !== T.crowd || i % 3 == 0 }) {
+                add(listOf(DuelAction.Move(u, Place.Zone(s.cards.getValue(u).owner, ZoneKind.MONSTER, 4), CardPosition.FACE_UP_ATK, "special"))); add(listOf(DuelAction.Move(u, Place.Pile(s.cards.getValue(u).owner, PileKind.GY), how = "send"), DuelAction.Move(u, Place.Pile(s.cards.getValue(u).owner, PileKind.DECK, Place.TOP))))
+                add(listOf(DuelAction.Position(u, CardPosition.FACE_UP_ATK))); add(listOf(DuelAction.ChainAdd(0, u))); add(listOf(DuelAction.Target(0, u, listOf(field.first())))); add(listOf(DuelAction.Target(1, null, listOf(u)))); add(listOf(DuelAction.Target(1, u, listOf(field.last(), u)))); add(listOf(DuelAction.Attack(s.cards.getValue(u).controller, u, null))); add(listOf(DuelAction.Move(u, Place.Under(field.first())))); add(listOf(DuelAction.Counter(u, 1)))
+            }
+            // A monster just come attacks: weighed on the table it stands on.
+            val foe = field.firstOrNull { s.cards.getValue(it).controller == 1 && s.placeOf(it).let { p -> p is Place.Zone && p.kind == ZoneKind.MONSTER } }
+            for (u in s.seats[0].hand.take(3)) for (i in 0..4) if (s.at(Place.Zone(0, ZoneKind.MONSTER, i)) == null) add(listOf(DuelAction.Move(u, Place.Zone(0, ZoneKind.MONSTER, i), CardPosition.FACE_UP_ATK, "special"), DuelAction.Attack(0, u, foe)))
+            add(emptyList()); add(listOf(DuelAction.Draw(0))); add(listOf(DuelAction.EndTurn, DuelAction.Draw(0))); add(listOf(DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 3)))); add(listOf(DuelAction.Phase(DuelPhase.MAIN2))); add(listOf(DuelAction.Pick(0, Place.Pile(0, PileKind.GY), Place.Pile(1, PileKind.HAND)))); add(listOf(DuelAction.Pick(0, Place.Pile(0, PileKind.DECK, Place.BOTTOM), null, field.take(2), 2)))
+            add(listOf(DuelAction.Reveal(0, field.take(2)))); add(listOf(DuelAction.Lp(1, -500))); add(listOf(DuelAction.Move(field.first(), Place.Void))); add(listOf(DuelAction.ChainAdd(0, null))); add(listOf(DuelAction.Target(0, null, emptyList()))); add(listOf(DuelAction.Attack(0, 77_777, null))); add(listOf(DuelAction.Move(77_777, Place.Void))); add(listOf(DuelAction.ChainResolve)); add(listOf(DuelAction.Draw(0), DuelAction.Move(field.last(), Place.Pile(0, PileKind.HAND))))
+        }
+    }
+
+    private fun battles(): ParityCase {
+        val t = T.crowd
+        val field = t.state.onField()
+        val list = listOf(fought(1, 500, listOf(ParityTables.uid(1, 5))), fought(0, 700, emptyList()), fought(null, 0, field.take(2)), fought(null, 0, emptyList()), fought(1, 0, listOf(ParityTables.uid(0, 5))), fought(0, 3, field), fought(1, 9, listOf(77_777)), fought(1, 9, listOf(ParityTables.uid(0, 0), ParityTables.uid(0, 5))))
+        return atTable("a battle as typed words", t, listOf(Ask("battle", 0, list.map { battleJson(it) }) { s, line ->
+            val o = (line as JsonArray).let { l -> fought(l[0].let { if (it is JsonNull) null else it.string.toInt() }, l[1].string.toInt(), (l[2] as JsonArray).map { it.string.toInt() }) }
+            JsonArray((0..1).map { seat -> JsonArray(listOf(text(Spotlight.battleLine(s, o, seat, t.secret)), JsonArray(Spotlight.tries(s, seat, T.catalog, t.secret, battle = o).map { rowJson(it) }), T.ints(listOf(0, 1, 9).map { Spotlight.tries(s, seat, T.catalog, t.secret, it, o).size }))) })
+        }))
+    }
+
+    /** The box walked by keys: what is typed, up, down, each with so many rows, from each kind of box. */
+    private fun boxes(): ParityCase {
+        val history = listOf("draw", "bp", "s h2 m3", "bp", "  ")
+        val steps = listOf("up 0", "up 1", "up 1", "up 1", "up 1", "up 1", "down 1", "down 1", "down 1", "down 1", "down 1", "down 1", "down 3", "down 3", "down 3", "down 3", "up 3", "up 3", "up 3", "type 3 s h1", "down 3", "down 3", "down 3", "down 2", "up 2", "up 2", "up 0", "down 0", "type 99 ab", "type -1 ab", "type 0 ", "type 2   ", "up 0", "type 4 draw", "up 0", "up 5", "down 5")
+        val starts = listOf(Spotlight.State(), Spotlight.State("s h1"), Spotlight.State("x", 0, 2, Spotlight.Mode.HEARD, "ex", "an answer", null, "a problem", 4), Spotlight.State(mode = Spotlight.Mode.LISTENING), Spotlight.State("draw", 4, 0, Spotlight.Mode.ANSWER, null, "Your hand: nothing."), Spotlight.State("", 0, -1, Spotlight.Mode.HEARD, "um"), Spotlight.State("bp", 2, 0, Spotlight.Mode.TYPING, null, null, 1))
+        fun state(s: Spotlight.State): JsonElement = JsonArray(listOf(JsonPrimitive(s.text), JsonPrimitive(s.cursor), JsonPrimitive(s.chosen), JsonPrimitive(s.mode.name), text(s.heard), text(s.answer), int(s.historyAt), text(s.problem), int(s.shownAt)))
+        val lines = listOf("a", " a ", "", "  ", "draw", "a", "b") + List(60) { "line ${it % 57}" }
+        return ParityCase("the box by keys", buildJsonObject { put("op", "box"); put("history", T.words(history)); put("steps", T.words(steps)); put("starts", JsonArray(starts.map { state(it) })); put("lines", T.words(lines)) }, buildJsonObject {
+            for ((name, past) in listOf("walked" to history, "with no history" to emptyList())) put(name, JsonArray(starts.map { start ->
+                var s = start
+                JsonArray(steps.map { step ->
+                    val (what, n) = step.split(' ', limit = 3)
+                    s = when (what) { "up" -> Spotlight.up(s, n.toInt(), past); "down" -> Spotlight.down(s, n.toInt(), past); else -> s.typed(step.split(' ', limit = 3)[2], n.toInt()) }
+                    state(s)
+                })
+            }))
+            var kept = emptyList<String>()
+            put("kept", JsonArray(lines.map { kept = Spotlight.remember(kept, it); T.ints(listOf(kept.size)) } + listOf(T.words(kept))))
+            put("recent", JsonArray(listOf(0, 1, 3, 99).map { T.words(Spotlight.recent(history, it)) })); put("recent of three", T.words(Spotlight.recent(kept)))
+            put("words", T.words(listOf(Spotlight.DO, Spotlight.ASK))); put("sizes", T.ints(listOf(Spotlight.MOST, Spotlight.HISTORY)))
+            put("fresh", JsonArray(listOf("", "s h1", " ").map { state(Spotlight.State(it)) }))
+        })
+    }
+
+    // ---- duel-speech ----------------------------------------------------------------------------------------------
+
+    private fun spokenJson(p: DuelSpeech.Spoken): JsonElement = when (p) {
+        is DuelSpeech.Spoken.Command -> JsonPrimitive("does ${p.line}")
+        DuelSpeech.Spoken.Confirm -> JsonPrimitive("confirms")
+        DuelSpeech.Spoken.Cancel -> JsonPrimitive("cancels")
+        DuelSpeech.Spoken.Undo -> JsonPrimitive("undoes")
+        is DuelSpeech.Spoken.Cue -> JsonPrimitive("cues ${p.cue.name}")
+        is DuelSpeech.Spoken.Query -> buildJsonObject { put("kind", p.kind.name); queryJson(p.query).forEach { (k, v) -> put(k, v) } }
+        is DuelSpeech.Spoken.ToAi -> JsonPrimitive("tells Ai ${p.text}")
+        is DuelSpeech.Spoken.Unknown -> JsonPrimitive("is unknown ${p.text}")
+    }
+
+    private fun speech(): ParityLane = ParityLane(
+        "duel-speech",
+        "DuelSpeech normalize, classify, hints, COMMANDS, WORDS",
+        buildList {
+            val said = (L.said + ParitySaid.all + DuelSpeech.WORDS + ParityFound.heard + L.names.take(60) + L.coordinates.filterIndexed { i, _ -> i % 5 == 0 }).distinct()
+            add(ParityCase("heard, in the line's language", buildJsonObject { put("op", "normalize"); put("heard", T.words(said)) }, T.words(said.map { DuelSpeech.normalize(it) })))
+            add(ParityCase("the words a voice begins a line with", buildJsonObject { put("op", "words") }, buildJsonObject { put("commands", T.words(DuelSpeech.COMMAND_HEADS)); put("words", T.words(DuelSpeech.WORDS)) }))
+            fun sorted(t: ParityTables.Table, seat: Int, lines: List<String>) = Ask("classify", seat, strings(lines)) { s, line ->
+                val alone = spokenJson(DuelSpeech.classify(line.string, s, seat, T.catalog, false, t.secret))
+                val ai = spokenJson(DuelSpeech.classify(line.string, s, seat, T.catalog, true, t.secret))
+                if (alone == ai) alone else JsonArray(listOf(alone, ai))
+            }
+            // The transcriber's hint ends in the game's own list of words, real cards' among them: held by its digest, and
+            // the part before that list as it is.
+            fun hinted(t: ParityTables.Table, seat: Int) = Ask("hints", seat, hintSizes.map { JsonPrimitive(it) }) { s, line -> held(DuelSpeech.hints(s, seat, T.catalog, line.string.toInt())) }
+            val sayable = said.map { DuelSpeech.normalize(it) }.distinct()
+            for ((n, t) in listOf(T.main, T.crowd, T.chain, T.solo, T.opening, T.bare, T.stranger).withIndex()) add(atTable("${t.name}, spoken at", t, listOf(sorted(t, 0, if (n == 0) sayable else sayable.filterIndexed { i, _ -> i % 6 == n - 1 }), hinted(t, 0), hinted(t, 1)) + (if (n == 0) listOf(sorted(t, 1, sayable.filterIndexed { i, _ -> i % 3 == 0 })) else emptyList())))
+            for ((t, seat) in listOf(T.main to 0, T.leak to 1, T.crowd to 0, T.solo to 0)) add(atTable("${t.name}, read as it is", t, listOf(sorted(t, seat, ParityFound.classified + (if (t === T.main) ParityFound.heard else emptyList()))), twin = t === T.leak))
+            add(atTable("${T.leak.name}, spoken at", T.leak, listOf(sorted(T.leak, 0, L.prying.filterIndexed { i, _ -> i % 2 == 0 }), sorted(T.leak, 1, L.prying.filterIndexed { i, _ -> i % 2 == 1 }), hinted(T.leak, 0), hinted(T.leak, 1)), twin = true))
+        },
+    )
+
+    // ---- duel-typed -----------------------------------------------------------------------------------------------
+
+    private val whole: List<Pair<String, Int>> = listOf(
+        "draw 5" to 0, "d 5" to 1, "m1" to 0, "s h1 m3" to 0, "e h3 s2" to 0, "a h2" to 0, "chain ashen" to 1, "resolve" to 0, "res" to 0, "say ready; are you" to 1, "ep; end" to 0,
+        "draw" to 1, "m1" to 1, "e h1 m1" to 1, "bp" to 0, "accept" to 1, "decline" to 0, "end" to 1,
+        "draw" to 0, "m1; s h1 m2; bp; a m2 direct" to 0, "lp o -3000" to 0, "a m3 om1" to 0, "g om1" to 0, "coin" to 0, "dice" to 1, "end" to 0,
+        "draw" to 1, "m1" to 1, "summon dusk mage to m1" to 1, "set fens" to 1, "token sheep atk 5 their m5" to 1, "lock Made-up only until chain" to 1, "counter m1 +2 lap" to 1, "t om3 with m1" to 1, "end" to 1,
+        "draw" to 0, "m1" to 0, "s h2 m1" to 0, "random h1 to gy" to 0, "bp" to 0, "a m3 om1" to 0, "lp o -500; g om1" to 0, "a m2 direct; lp o -3000" to 0, "m1 attacks directly" to 0, "lp o -3000" to 0, "note a made-up win" to 0,
+    )
+
+    private fun typed(): ParityLane = ParityLane(
+        "duel-typed",
+        "DuelCommand.preview and parse, DuelGame.act and DuelWords.say, line by line through a whole duel; every row of DuelCoverage typed; Spotlight.view of the same lines",
+        buildList {
+            for ((name, header, lines) in listOf(
+                Triple("a duel won by typing alone", T.header(), whole),
+                Triple("a duel from the roll", T.header(opening = true, hand = 5), listOf("roll" to 0, "roll" to 1, "roll" to 0, "roll" to 1, "first" to 0, "first" to 1, "go second" to 0, "sp" to 0, "m1" to 0, "sp" to 1, "accept" to 0, "accept" to 1, "random oh to gy" to 0, "discard random" to 1, "mill 2" to 0, "excavate 3" to 1, "k h1 h2" to 0, "ks h1" to 0, "concede" to 1)),
+            )) {
+                var g = DuelGame.of(DuelRecord(header))
+                val answers = lines.map { (line, seat) ->
+                    val shown = previewJson(DuelCommand.preview(line, g.state, seat, T.catalog, header.seed))
+                    val p = DuelCommand.parse(line, g.state, seat, T.catalog, header.seed)
+                    val parts = when (p) { is Parsed.Actions -> listOf(p.actions); is Parsed.Many -> p.parts.map { it.actions }; else -> emptyList() }
+                    val from = g.entries.size
+                    val problems = parts.map { actions -> g.act(actions, seat, at = from.toLong()).let { r -> g = r.game; text(r.problem) } }
+                    buildJsonObject {
+                        put("shown", shown); put("problems", JsonArray(problems))
+                        put("entries", JsonArray(g.entries.drop(minOf(from, g.entries.size)).map { ParityDuel.out(kotlinx.serialization.json.Json.parseToJsonElement(DuelCodec.json.encodeToString(DuelEntry.serializer(), it))) }))
+                        put("said", JsonArray((minOf(from, g.entries.size) until g.entries.size).map { k -> JsonPrimitive(DuelWords.say(g.stateAt(k), g.stateAt(k + 1), g.entries[k], 1 - seat, T.catalog)) }))
+                    }
+                }
+                add(ParityCase(name, buildJsonObject { put("op", "duel"); put("header", headerText(header)); put("catalog", T.catalogJson()); put("lines", JsonArray(lines.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) })) }, buildJsonObject {
+                    put("answers", JsonArray(answers)); put("record", ParityJson.sha256(DuelCodec.encode(g.record()).encodeToByteArray())); put("lp", T.ints(g.state.seats.map { it.lp }))
+                }))
+            }
+            // Every gesture's typed form, on a table that has what it needs.
+            val rows = DuelCoverage.ROWS.groupBy { it.needs }
+            for ((needs, list) in rows) {
+                val t = when (needs) { DuelCoverage.NEEDS_CHAIN -> T.chain; DuelCoverage.NEEDS_PROPOSAL -> T.proposal; DuelCoverage.NEEDS_OPENING -> T.opening; DuelCoverage.NEEDS_CHOICE -> T.rolled; else -> T.battle }
+                val seat = if (needs == DuelCoverage.NEEDS_CHOICE) 1 else 0
+                add(atTable("every gesture typed${if (needs.isEmpty()) "" else ", needing a $needs"}", t, listOf(Ask("parse", seat, strings(list.map { it.typed })) { s, line -> parsedJson(DuelCommand.parse(line.string, s, seat, T.catalog, t.secret)) })))
+            }
+        },
+    )
 }
