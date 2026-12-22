@@ -950,8 +950,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "shootout-trust",
         file: TRUST,
         from: "double_to_string(double(double_to_int(x * 10.0)) / 10.0)",
-        to: "double_to_string(x)",
-        what: "a share of hands with all its places",
+        to: "whole.to_string()",
+        what: "half a hand dropped",
     },
     Mutant {
         lane: "shootout-trust",

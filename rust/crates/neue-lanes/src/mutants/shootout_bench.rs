@@ -127,7 +127,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "shootout-bench",
         file: BENCH,
         from: "kotlin::equals_ignore_case(kotlin::trim(&l.role), name)",
-        to: "l.role == name",
+        to: "l.role == *name",
         what: "a lean told in small letters lost",
     },
     Mutant {
@@ -239,8 +239,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "shootout-bench",
         file: BENCH,
         from: "None => Some(turn).filter(|c| holds(*c)),",
-        to: "None => Some(turn),",
-        what: "a turn's draw the hand never held",
+        to: "None => None,",
+        what: "an old hand's turn's draw lost",
     },
     Mutant {
         lane: "shootout-bench",
@@ -666,7 +666,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "shootout-results",
         file: RESULTS,
         from: "fold(0.0, |sum, c| sum + c * c)",
-        to: "fold(0.0, |sum, c| sum.max(*c))",
+        to: "fold(0.0, |sum: f64, c| sum.max(*c))",
         what: "steadiness the likeliest answer's chance",
     },
     Mutant {

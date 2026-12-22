@@ -17,20 +17,21 @@ use neue_core::shootout::bench::shootout_results::{
     self, Behind, CALL_ALPHA, Call, CardCell, Roll, ShootoutResults, Sorting,
 };
 use neue_core::shootout::bench::shootout_run::ShootoutRun;
+use neue_core::shootout::bench::shootout_trust::{Moved, TrustReport};
 use neue_core::shootout::bench::shootout_write_up::{self, About};
 use neue_core::shootout::bench::trial_draws::{self, MINE, MY_DRAWS, Ordered, SeenDraws, THEIR_DRAWS, THEIRS};
 use neue_core::shootout::bench::{
     shootout_pin, shootout_results_words, shootout_trust, shootout_trust_words, shootout_words,
 };
-use neue_core::shootout::model::decks::Decks;
+use neue_core::shootout::model::decks::{Decks, Pool};
 use neue_core::shootout::model::fitter::Fit;
 use neue_core::shootout::model::hand::Hand;
-use neue_core::shootout::model::ratings::Estimate;
+use neue_core::shootout::model::ratings::{CardRating, Estimate, Ratings};
 use neue_core::shootout::model::trial::{Answer, Stratum, Trial};
 use neue_core::shootout::select::picker::Picker;
-use neue_core::shootout::select::proposal::{PickerSettings, Proposal, Rate};
+use neue_core::shootout::select::proposal::{Compare, PickerSettings, Proposal, Rate, Reason};
 use neue_core::shootout::select::real_world::Check;
-use neue_core::shootout::select::stop_rule::Settled;
+use neue_core::shootout::select::stop_rule::{Settled, StopRule};
 use neue_core::shootout::sim::sim_judge::{Judging, SimJudge};
 use neue_core::shootout::sim::study;
 use neue_core::shootout::sim::synthetic_deck::{Matchup, PAIR_EFFECTS, SyntheticDeck};
@@ -41,7 +42,7 @@ use neue_core::shootout::teach::example_bank::Example;
 use neue_core::shootout::teach::hand_kinds::HandKind;
 use neue_core::shootout::teach::judge_brief::{self, Answered, Handed, Prediction};
 use neue_core::shootout::teach::{calibration_set, priors_brief, teach_steps, trust};
-use neue_core::shootout::versus::versus_results::{self, VersusPartner, VersusResults};
+use neue_core::shootout::versus::versus_results::{self, VersusPartner, VersusResults, VersusSide};
 use neue_core::shootout::versus::versus_run::{FOCUS, VersusRun};
 use neue_core::shootout::versus::versus_words;
 use neue_core::siding::deck_siding::SidePlan;
@@ -570,7 +571,48 @@ fn predicted(p: &Prediction) -> Value {
 }
 
 pub fn shootout_run(input: &Value) -> Value {
-    Setup::read(input).bench(|b| session(input, b))
+    match text(input, "op") {
+        "session" => Setup::read(input).bench(|b| session(input, b)),
+        "asked" => Setup::read(input).bench(|b| asked(input, b)),
+        "stop" => stop(input),
+        op => panic!("shootout-run does not know {op:?}"),
+    }
+}
+
+/// One kept hand answered again by a run of its own.
+fn asked(input: &Value, b: &Bench<'_>) -> Value {
+    let mut run = ShootoutRun::new(b, log(input), None, 5, true).expect("a run");
+    let read = run.trials_read();
+    let shown = run.log().trials.iter().find(|t| t.id == text(input, "trial")).expect("a kept hand").clone();
+    let Some(Proposal::Rate(p)) = b.proposal(&shown) else { panic!("a hand rated") };
+    let answer = Answer::ENTRIES.into_iter().find(|a| a.name() == text(input, "given")).expect("an answer");
+    let given = Given {
+        id: "n",
+        at: 9000,
+        ms: Some(700),
+        session: Some("s"),
+        saw_ai: flag(input, "seen"),
+        mode: None,
+        draws: SeenDraws::default(),
+        marks: TrialMarks::default(),
+    };
+    json!({ "read": read, "kept": kept(&run.answer(&p, answer, &given).expect("a fit")) })
+}
+
+fn stop(input: &Value) -> Value {
+    let cards = list(input, "ratings")
+        .iter()
+        .map(|r| CardRating {
+            card: usize::try_from(r[0].as_u64().expect("a card")).expect("small"),
+            stratum: stratum(r[1].as_str().expect("a stratum")),
+            estimate: Estimate { value: dbl_of(&r[2]), sd: dbl_of(&r[3]) },
+            draw_share: dbl_of(&r[4]),
+        })
+        .collect();
+    let ratings = Ratings { cards, pairs: Vec::new(), win_rates: Vec::new(), drawn: Vec::new() };
+    let strata: Vec<Stratum> = texts(input, "strata").iter().map(|s| stratum(s)).collect();
+    let settled = StopRule { half_width: dbl(input, "half"), share: dbl(input, "share") }.read(&ratings, &strata);
+    json!({ "words": settled.to_text(), "enough": settled.enough })
 }
 
 fn session(input: &Value, b: &Bench<'_>) -> Value {
@@ -908,6 +950,13 @@ fn to_classify(hands: &[(String, Vec<i32>)]) -> Value {
 
 fn trust_report(b: &Bench<'_>, run: &ShootoutRun<'_, '_>) -> Value {
     let t = shootout_trust::read(run).expect("a report");
+    let made = (1..).zip([9.0, -8.0, 7.0, 6.0, -5.0, 4.0, 3.0, 2.5, 2.0, 1.9, 0.0]).map(|(k, by)| Moved {
+        card: BASE + k,
+        stratum: b.strata[0],
+        with: Estimate { value: 1.0 + by, sd: 1.0 },
+        without: Estimate { value: 1.0, sd: if k == 8 { 3.0 } else { 1.0 } },
+    });
+    let much = TrustReport { moved: made.collect(), ..t.clone() };
     json!({
         "share": bits(t.ai_share),
         "weighted": near(t.ai_weighted),
@@ -922,6 +971,8 @@ fn trust_report(b: &Bench<'_>, run: &ShootoutRun<'_, '_>) -> Value {
         "said": shootout_trust_words::share(&t),
         "described":
             shootout_trust_words::describe("Made-up Deck", b, run.log(), Some("- One rule."), &t, &name),
+        "muchFlagged": each(much.flagged(), |m| json!(m.card)),
+        "muchDescribed": shootout_trust_words::describe("Made-up Deck", b, run.log(), None, &much, &name),
     })
 }
 
@@ -969,7 +1020,50 @@ fn count(n: usize) -> i32 {
     i32::try_from(n).expect("a few")
 }
 
+fn telling(input: &Value) -> Value {
+    let none = Estimate { value: 0.0, sd: 1.0 };
+    let mut by = 0.0;
+    let sides = [Stratum::G1First, Stratum::G1Second].map(|stratum| {
+        let partners = (1..)
+            .zip(list(input, "synergy"))
+            .map(|(k, x)| VersusPartner {
+                partner: BASE + k,
+                both: none,
+                synergy: Estimate { value: dbl_of(x) + by, sd: 1.0 },
+                hands: 3,
+            })
+            .collect();
+        by += 0.25;
+        VersusSide {
+            stratum,
+            alone: none,
+            alone_hands: 0,
+            drawn: None,
+            drawn_hands: 0,
+            partners,
+            overall: none,
+            with_card: none,
+            with_substitute: none,
+            held_share: 0.5,
+        }
+    });
+    let r = VersusResults {
+        card: BASE + 1,
+        substitute: BASE + 2,
+        sides: sides.into(),
+        alone: none,
+        overall: none,
+        with_card: 0,
+        with_substitute: 0,
+        answered: 0,
+    };
+    each(r.telling(), |(s, p)| json!(format!("{} {}", s.name(), p.partner)))
+}
+
 pub fn shootout_versus(input: &Value) -> Value {
+    if text(input, "op") == "telling" {
+        return telling(input);
+    }
     Setup::read(input).bench(|b| {
         let seed = long(input, "seed");
         let mut run = VersusRun::new(b, log(input), pin(input), seed, FOCUS).expect("a run");
@@ -1246,27 +1340,52 @@ pub fn shootout_sim(input: &Value) -> Value {
         }
         "study" => studied(input, seed),
         "trust" => trusted(input, seed),
+        "judge" => judged(seed),
         op => panic!("shootout-sim does not know {op:?}"),
     }
 }
 
+/// The judge the studies call the odd one.
+fn odd_judge() -> Judging {
+    Judging {
+        context_noise: 0.2,
+        hand_noise: 0.1,
+        slips: 0.4,
+        fatigue: 0.9,
+        lean: 0.5,
+        fatigue_over: 20,
+        offset: 0.6,
+        favour: vec![(0, 1.5), (9, -1.0)],
+        judge: 0,
+    }
+}
+
+fn judged(seed: i64) -> Value {
+    let world = SyntheticDeck::matchup(seed, Matchup::default()).expect("a matchup");
+    let mut judge = SimJudge::new(&world, seed, odd_judge());
+    let pool = Pool::deal(&world.decks, Stratum::G1Second, 80, seed).expect("hands");
+    let asked = each(pool.hands.chunks(2).zip(pool.opponents.chunks(2)).enumerate(), |(i, (hands, theirs))| {
+        let (stratum, opponent) = (Stratum::G1Second, theirs[0].clone());
+        let p = if i % 2 == 0 {
+            Proposal::Compare(Compare {
+                left: hands[0].clone(),
+                right: hands[1].clone(),
+                opponent,
+                stratum,
+                reason: Reason::Chosen,
+            })
+        } else {
+            Proposal::Rate(Rate { hand: hands[0].clone(), opponent, stratum, reason: Reason::Chosen })
+        };
+        let t = judge.answer(&p, i * 7);
+        json!([tell_trial(&t), near(judge.last_read())])
+    });
+    json!({ "asked": asked })
+}
+
 fn studied(input: &Value, seed: i64) -> Value {
     let world = SyntheticDeck::matchup(seed, Matchup::default()).expect("a matchup");
-    let how = if int(input, "judge") == 0 {
-        Judging::default()
-    } else {
-        Judging {
-            context_noise: 0.2,
-            hand_noise: 0.1,
-            slips: 0.4,
-            fatigue: 0.9,
-            lean: 0.5,
-            fatigue_over: 20,
-            offset: 0.6,
-            favour: vec![(0, 1.5), (9, -1.0)],
-            judge: 0,
-        }
-    };
+    let how = if int(input, "judge") == 0 { Judging::default() } else { odd_judge() };
     let mut judge = SimJudge::new(&world, seed * 101 + 3, how);
     let given = settings(field(input, "settings"));
     let (trials, every) = (size(input, "trials"), size(input, "every"));

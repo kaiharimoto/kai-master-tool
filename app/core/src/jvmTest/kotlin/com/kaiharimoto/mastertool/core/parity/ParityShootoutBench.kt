@@ -32,7 +32,9 @@ import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutTrust
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutTrustWords
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWriteUp
+import com.kaiharimoto.mastertool.core.shootout.bench.Moved
 import com.kaiharimoto.mastertool.core.shootout.bench.Surprise
+import com.kaiharimoto.mastertool.core.shootout.bench.TrustReport
 import com.kaiharimoto.mastertool.core.shootout.bench.TrialDraws
 import com.kaiharimoto.mastertool.core.shootout.bench.TrialMarks
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
@@ -43,7 +45,9 @@ import com.kaiharimoto.mastertool.core.shootout.model.Fit
 import com.kaiharimoto.mastertool.core.shootout.model.Fitter
 import com.kaiharimoto.mastertool.core.shootout.model.Hand
 import com.kaiharimoto.mastertool.core.shootout.model.ModelSpec
+import com.kaiharimoto.mastertool.core.shootout.model.CardRating
 import com.kaiharimoto.mastertool.core.shootout.model.Pool
+import com.kaiharimoto.mastertool.core.shootout.model.Ratings
 import com.kaiharimoto.mastertool.core.shootout.model.Rated
 import com.kaiharimoto.mastertool.core.shootout.model.Stratum
 import com.kaiharimoto.mastertool.core.shootout.model.Trial
@@ -79,6 +83,7 @@ import com.kaiharimoto.mastertool.core.shootout.teach.TeachSteps
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusPartner
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusResults
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusRun
+import com.kaiharimoto.mastertool.core.shootout.versus.VersusSide
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusWords
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
@@ -114,7 +119,7 @@ internal object ParityShootoutBench {
         ParityLane("shootout-bench", "com.kaiharimoto.mastertool.core.shootout.bench.Bench", benches()),
         ParityLane("shootout-run", "com.kaiharimoto.mastertool.core.shootout.bench.ShootoutRun", runs()),
         ParityLane("shootout-results", "com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults", results()),
-        ParityLane("shootout-versus", "com.kaiharimoto.mastertool.core.shootout.versus", versus()),
+        ParityLane("shootout-versus", "com.kaiharimoto.mastertool.core.shootout.versus", versus() + telling()),
         ParityLane("shootout-words", "com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords", words()),
         ParityLane("shootout-sim", "com.kaiharimoto.mastertool.core.shootout.sim", sims()),
     )
@@ -226,6 +231,8 @@ internal object ParityShootoutBench {
     )
     private val BOTH = Setup("both plans", MINE, GROUPS, THEIRS, mapOf(Turn.FIRST to FIRST, Turn.SECOND to SECOND), mapOf(Turn.FIRST to THEIR_FIRST, Turn.SECOND to THEIR_SECOND))
 
+    private val STARTERS = Setup("starters", MINE, GROUPS.copy(assignments = MINE.main.distinct().filter { it != CardId(c(13)) }.associateWith { "g-s" }))
+
     private val SETUPS = listOf(
         Setup("alone", MINE), Setup("alone in groups", MINE, GROUPS), Setup("alone, read by Ai", MINE, priors = READING), Setup("in groups, read by Ai", MINE, GROUPS, priors = READING.copy(roles = READING.roles.take(2))),
         Setup("every card a role", Deck(copies(1 to 3, 2 to 3)), priors = ShootoutPriors(roles = listOf(RolePick(c(2), "B"), RolePick(c(1), "A"), RolePick(c(2), "C")))),
@@ -236,6 +243,9 @@ internal object ParityShootoutBench {
         Setup("few cards", Deck(copies(1 to 3, 2 to 3)), theirs = Deck(copies(41 to 3, 42 to 3))),
         Setup("five cards", Deck(copies(1 to 3, 2 to 2))), Setup("their five", MINE, theirs = Deck(copies(41 to 3, 42 to 2))), Setup("swap not held", MINE, swap = CardSwap(CardId(c(30)), CardId(c(2)))), Setup("swap unknown", MINE, swap = CardSwap(CardId(c(199)), CardId(c(2)))),
         Setup("swap itself", MINE, swap = CardSwap(CardId(c(1)), CardId(c(101)))), Setup("swap extra", MINE, swap = CardSwap(CardId(c(1)), CardId(c(90)))),
+        // Two pictures of one card in two groups, one group gone, a substitute with a group of its own, Ai's roles where no group is.
+        Setup("two groups", MINE, GROUPS.copy(assignments = mapOf(CardId(c(101)) to "g-t", CardId(c(1)) to "g-s", CardId(c(2)) to "g-s"))), Setup("a group gone", MINE, GROUPS.copy(assignments = mapOf(CardId(c(101)) to "g-gone", CardId(c(1)) to "g-s", CardId(c(4)) to "g-t"))),
+        Setup("swap between groups", MINE, GROUPS, swap = CardSwap(CardId(c(4)), CardId(c(2)))), Setup("swap read by Ai", MINE, swap = CardSwap(CardId(c(4)), CardId(c(21))), priors = READING),
     )
 
     /** Trials as a log may hold them: whole, half, of another day, or not this deck's at all. */
@@ -253,6 +263,7 @@ internal object ParityShootoutBench {
             t("drew first", second, six6).copy(turnDraw = c(9), drew = cs(5, 1)), t("drew other", second, six6).copy(turnDraw = c(5), drew = cs(9)), t("drew both", second, six6).copy(turnDraw = c(5), drew = cs(4)), t("drew neither", second, six6).copy(turnDraw = c(11), drew = cs(9)), t("five and a draw", second, cs(1, 2, 3, 4, 5)).copy(turnDraw = c(4)),
             c0, c0.copy(id = "c drawn", leftSixth = c(6), rightSixth = c(7)), c0.copy(id = "c left", prefer = "left", ai = AiVerdict(prefer = "right")), c0.copy(id = "c odd", prefer = "both"), c0.copy(id = "c none", prefer = null), c0.copy(id = "c half", right = emptyList()),
             t("their draw").copy(theirTurnDraw = c(43)), t("they drew").copy(theirTurnDraw = c(42), theyDrew = cs(141, 43)),
+            t("their new card", o = cs(41, 42, 43, 44, 45, 72)), t("they drew the one", o = cs(41, 42, 44, 45, 46, 47)).copy(theirTurnDraw = c(42), theyDrew = cs(141)),
             t("sided", Stratum.SIDED_FIRST).copy(plans = PlanPrints("-${c(4)}x2 -${c(9)} +${c(21)}x2 +${c(22)}", "-${c(41)} -${c(44)}x2 +${c(61)}x2 +${c(62)}")), t("sided before", Stratum.SIDED_FIRST).copy(plans = PlanPrints("-${c(4)} +${c(22)}", "=")),
             t("sided before again", Stratum.SIDED_FIRST, cs(4, 4, 5, 21, 22)).copy(plans = PlanPrints("-${c(4)} +${c(22)}", "=")), t("sided otherwise", Stratum.SIDED_FIRST).copy(plans = PlanPrints("-${c(101)} +${c(22)}", "=")), t("sided unstamped", Stratum.SIDED_FIRST), t("sided second", Stratum.SIDED_SECOND).copy(plans = PlanPrints("=", "=")), t("unsided stamped").copy(plans = PlanPrints("=", "=")),
         )
@@ -379,7 +390,7 @@ internal object ParityShootoutBench {
     private fun answerOf(x: Double): Answer = Answer.entries[when { x < -1.0 -> 0; x < -0.2 -> 1; x < 0.5 -> 2; x < 1.3 -> 3; else -> 4 }.let { if (Answer.entries.first() == Answer.CLEAR_LOSS) it else 4 - it }]
 
     /** A log of [n] hands dealt in turn from every situation, answered by [opinion], some by Ai too. */
-    private fun logOf(s: Setup, seed: Long, n: Int, ai: Boolean = false, older: Boolean = false): ShootoutLog {
+    private fun logOf(s: Setup, seed: Long, n: Int, ai: Boolean = false, older: Boolean = false, against: Boolean = false): ShootoutLog {
         val b = s.bench
         val mix = SplitMix(seed)
         val out = ArrayList<StoredTrial>()
@@ -396,8 +407,8 @@ internal object ParityShootoutBench {
             if (older && st.sided && i % 2 == 0) t = t.copy(plans = PlanPrints("-${c(4)} +${c(22)}", "="))
             if (ai && i % 11 == 3) t = t.copy(sawAi = true)
             out += t
-            if (ai && i % 2 == 0) {
-                val v = AiVerdict(t.answer?.let { a -> Answer.entries[(Answer.entries.indexOfFirst { it.name == a } + (if (i % 4 == 0) 1 else 0)).coerceAtMost(4)].name }, t.prefer, listOf(0.6, 0.85, 0.95)[mix.below(3)], print = b.print, asked = t.at - 5, kind = b.kindOf(t)?.key)
+            if (ai && (against || i % 2 == 0)) {
+                val v = AiVerdict(t.answer?.let { a -> Answer.entries[Answer.entries.indexOfFirst { it.name == a }.let { if (against) 4 - it else (it + (if (i % 4 == 0) 1 else 0)).coerceAtMost(4) }].name }, t.prefer, listOf(0.6, 0.85, 0.95)[mix.below(3)], print = b.print, asked = t.at - 5, kind = b.kindOf(t)?.key)
                 out += t.copy(id = "a$i", at = t.at + 1, judge = "ai", of = t.id, sawAi = false, ai = v, answer = v.answer, mode = if (i % 8 == 0) "audit" else "apprentice", tags = emptyList(), decisive = null)
                 if (i % 8 == 0) out[out.size - 2] = t.copy(mode = "audit")
             }
@@ -460,6 +471,28 @@ internal object ParityShootoutBench {
                 put("rewritten", digest(run.fit)); put("readLast", run.trialsRead); put("ids", strings(run.log.trials.map { it.id }))
             }))
         }
+        // An answer the model gave little chance, blind and after Ai's; and with too few blind answers before it.
+        val thirty = logOf(SETUPS[1], 0x5E99L, 30)
+        val fewBlind = thirty.copy(trials = thirty.trials.mapIndexed { i, t -> if (i < 14) t else t.copy(sawAi = true) })
+        val beside = thirty.copy(trials = thirty.trials.mapIndexed { i, t -> if (i % 3 == 0) t.copy(ai = AiVerdict("CLEAR_LOSS", "left", 0.7)) else t })
+        for ((name, log) in listOf("thirty" to thirty, "few blind" to fewBlind, "beside" to beside)) {
+            val s = SETUPS[1].with(log.trials)
+            fun run() = ShootoutRun(s.bench, log, null, 5)
+            val asked = run()
+            val (trial, given) = log.trials.filter { it.kind == StoredTrial.RATE }.firstNotNullOf { t ->
+                val p = s.bench.proposal(t)!!
+                Answer.entries.firstOrNull { a -> (Surprise.of(listOf(-1.0, 0.0, 1.0).map { asked.predict(p, it) }, a.name, 30) ?: 1.0) < 0.06 }?.let { t to it }
+            }
+            for (seen in listOf(false, true)) add(case("asked/$name/$seen", "asked", { put("setup", s.json(whole = false)); put("log", logJson(log)); put("trial", trial.id); put("given", given.name); put("seen", seen) }, buildJsonObject {
+                val r = run()
+                put("read", r.trialsRead); put("kept", kept(r.answer(s.bench.proposal(trial)!! as Proposal.Rate, given, "n", 9000, 700, "s", seen, null)))
+            }))
+        }
+        // The rule on ratings made up: what a pinned session reads, and the line it stops at.
+        val rated = (0 until 8).flatMap { k -> listOf(Stratum.G1_FIRST, Stratum.G1_SECOND).map { st -> CardRating(k, st, Estimate(1.0, if (k < 6 && st == Stratum.G1_FIRST) 1.0 else 2.0 + k), if (k == 7 && st == Stratum.G1_FIRST) 0.0 else 0.25) } }
+        for (share in listOf(0.5, 0.75, 0.875, 1.0)) for (half in listOf(1.0, 3.0, 5.0, 20.0)) for (strata in listOf(listOf(Stratum.G1_FIRST), listOf(Stratum.G1_FIRST, Stratum.G1_SECOND), listOf(Stratum.SIDED_FIRST))) add(case("stop/$share/$half/${strata.joinToString("+")}", "stop", {
+            put("ratings", list(rated) { r -> buildJsonArray { add(r.card); add(r.stratum.name); add(bits(r.estimate.value)); add(bits(r.estimate.sd)); add(bits(r.drawShare)) } }); put("share", bits(share)); put("half", bits(half)); put("strata", strings(strata.map { it.name }))
+        }, StopRule(half, share).read(Ratings(rated, emptyList(), emptyMap()), strata).let { x -> buildJsonObject { put("words", x.toString()); put("enough", x.enough) } }))
     }
 
     // ---- results ----------------------------------------------------------------------------------------------------
@@ -472,12 +505,14 @@ internal object ParityShootoutBench {
     } }
 
     private fun results(): List<ParityCase> = buildList {
-        class Read(val setup: Setup, val n: Int, val seed: Long, val pin: Stratum? = null, val ai: Boolean = false, val older: Boolean = false, val classes: Boolean = false)
+        class Read(val setup: Setup, val n: Int, val seed: Long, val pin: Stratum? = null, val ai: Boolean = false, val older: Boolean = false, val classes: Boolean = false, val against: Boolean = false)
         val reads = listOf(
             Read(SETUPS[1], 0, 1), Read(SETUPS[1], 90, 2, classes = true), Read(SETUPS[0], 40, 3, Stratum.ALONE_FIRST), Read(SETUPS[5], 100, 4, ai = true), Read(BOTH, 120, 5, older = true, classes = true), Read(SETUPS[8], 60, 7, ai = true),
+            // Nearly every hand with a starter; and an Ai that answers everything the other way about.
+            Read(STARTERS, 30, 8), Read(SETUPS[1], 80, 9, ai = true, against = true),
         )
         reads.forEachIndexed { n, x ->
-            val log = logOf(x.setup, 0xE5A1L * x.seed, x.n, x.ai, x.older)
+            val log = logOf(x.setup, 0xE5A1L * x.seed, x.n, x.ai, x.older, x.against)
             val s = x.setup.with(log.trials)
             val b = s.bench
             val run = ShootoutRun(b, log, x.pin)
@@ -530,6 +565,10 @@ internal object ParityShootoutBench {
                     put("share", bits(trust.aiShare)); put("weighted", near(trust.aiWeighted)); put("weight", near(trust.aiWeight)); put("lean", near(trust.aiLean)); put("noise", near(trust.aiNoise)); put("seenWeight", nearOrNull(trust.seenWeight)); put("seenLean", nearOrNull(trust.seenLean))
                     put("moved", list(trust.moved) { m -> buildJsonArray { add(m.card); add(m.stratum.name); add(est(m.with)); add(est(m.without)) } }); put("flagged", strings(trust.flagged.map { "${it.card} ${it.stratum}" }))
                     put("words", ShootoutTrustWords.shareWords(trust, "Ai")); put("said", ShootoutTrustWords.share(trust)); put("described", ShootoutTrustWords.describe("Made-up Deck", b, log, "- One rule.", trust, ::name))
+                    // Numbers made up: eight cards moved past the line, one on it and two short of it.
+                    val made = listOf(9.0, -8.0, 7.0, 6.0, -5.0, 4.0, 3.0, 2.5, 2.0, 1.9, 0.0).mapIndexed { k, by -> Moved(c(k + 1), b.strata.first(), Estimate(1.0 + by, 1.0), Estimate(1.0, if (k == 7) 3.0 else 1.0)) }
+                    val much = TrustReport(trust.state, trust.aiShare, trust.aiWeighted, trust.aiWeight, trust.aiLean, trust.aiNoise, trust.seenWeight, trust.seenLean, made)
+                    put("muchFlagged", ints(much.flagged.map { it.card })); put("muchDescribed", ShootoutTrustWords.describe("Made-up Deck", b, log, null, much, ::name))
                 })
                 put("steps", list(TeachSteps.of(b, log, "Ai").steps) { t -> strings(listOf("${t.number}", t.name, t.state.name, t.status, t.words, t.action.name, t.label)) })
             }))
@@ -584,9 +623,16 @@ internal object ParityShootoutBench {
         }
     }
 
+    /** The partners that tell two cards apart, the most telling first whichever of the two they stand for. */
+    private fun telling(): List<ParityCase> = listOf(listOf(3.0, -9.0, 5.0, -4.0, 0.5), listOf(-9.0, -3.0, -5.0, 4.0, 8.0)).mapIndexed { n, xs ->
+        val none = Estimate(0.0, 1.0)
+        val sides = listOf(Stratum.G1_FIRST, Stratum.G1_SECOND).mapIndexed { i, st -> VersusSide(st, none, 0, null, 0, xs.mapIndexed { k, x -> VersusPartner(c(k + 1), none, Estimate(x + i / 4.0, 1.0), 3) }, none, none, none, 0.5) }
+        case("telling/$n", "telling", { put("synergy", list(xs, ::bits)) }, strings(VersusResults(c(1), c(2), sides, none, none, 0, 0, 0).telling.map { (st, p) -> "$st ${p.partner}" }))
+    }
+
     // ---- words round given numbers ----------------------------------------------------------------------------------
 
-    private fun estimates() = listOf(0.0 to 0.0, 6.25 to 2.0, -6.25 to 2.0, 0.04 to 0.01, -0.04 to 3.0, 12.5 to 6.0, 1.0 to 0.4, 1.5 to 0.5, 2.5 to 1.5, -0.75 to 0.6, 33.349 to 20.0, 0.5 to 1.0, 0.45 to 8.0, 9.96 to 0.1, -100.0 to 1.0, 3.0 to 2.0).map { (a, b) -> Estimate(a, b) }
+    private fun estimates() = listOf(0.0 to 0.0, 6.25 to 2.0, -6.25 to 2.0, 0.04 to 0.01, -0.04 to 3.0, 12.5 to 6.0, 1.0 to 0.4, 1.5 to 0.5, 2.5 to 1.5, -0.75 to 0.6, 33.349 to 20.0, 0.5 to 1.0, 0.45 to 8.0, 9.96 to 0.1, -100.0 to 1.0, 3.0 to 2.0, 0.5 to 8.0, -0.5 to 8.0, 0.49 to 8.0).map { (a, b) -> Estimate(a, b) }
 
     private fun words(): List<ParityCase> = buildList {
         // The numbers and words themselves, some of which only a screen reads.
@@ -719,7 +765,7 @@ internal object ParityShootoutBench {
         val how: List<(SyntheticDeck, Long) -> SimJudge> = listOf({ w, s -> SimJudge(w, s) }, { w, s -> SimJudge(w, s, 0.2, 0.1, 0.4, 0.9, 0.5, 20, 0.6, mapOf(0 to 1.5, 9 to -1.0), 0) })
         val asked = listOf(
             Asked(1, 24, 8, PickerSettings(), how[0], 0), Asked(2, 18, 5, PickerSettings(plainShare = 0.1, repeatShare = 0.3, repeatAge = 3, compareShare = 0.4, handCandidates = 30, compareCandidates = 25, climb = 2, pairWeight = 0.5, winRateWeight = 1.0, targetPool = 60, skipCertainty = 0.5, skipSd = 1.2, balanceSlack = 0), how[1], 1),
-            Asked(3, 30, 10, Study.PLAIN, how[1], 1), Asked(4, 16, 4, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareShare = 1.0, climb = 0, targetPool = 60), how[0], 0), Asked(5, 14, 7, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareCandidates = 0, handCandidates = 12, pinned = Stratum.G1_SECOND), how[0], 0),
+            Asked(3, 30, 10, Study.PLAIN, how[1], 1), Asked(4, 16, 4, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareShare = 1.0, climb = 0, targetPool = 60), how[0], 0), Asked(6, 14, 7, PickerSettings(plainShare = 0.0, repeatShare = 0.0, pairWeight = 0.0, winRateWeight = 0.0), how[0], 0), Asked(7, 14, 7, PickerSettings(plainShare = 0.0, repeatShare = 0.0, pairWeight = 40.0), how[0], 0), Asked(5, 14, 7, PickerSettings(plainShare = 0.0, repeatShare = 0.0, compareCandidates = 0, handCandidates = 12, pinned = Stratum.G1_SECOND), how[0], 0),
         )
         for ((n, x) in asked.withIndex()) {
             val w = SyntheticDeck.matchup(x.seed)
@@ -744,6 +790,19 @@ internal object ParityShootoutBench {
                 put("rates", list(r.winRates()) { k -> list(listOf(k.truth, k.model, k.sd, k.naive, k.residual), ::near) })
             }))
         }
+        // One judge asked hand after hand, long past where its tiring stops, of hands holding a favoured card once and more.
+        for (seed in listOf(3L, 4L)) add(case("judge/$seed", "judge", { put("seed", seed) }, buildJsonObject {
+            val w = SyntheticDeck.matchup(seed)
+            val judge = how[1](w, seed)
+            val pool = Pool.deal(w.decks, Stratum.G1_SECOND, 80, seed)
+            require(pool.hands.any { it[0] > 1 || it[9] > 1 }) { "no hand holds a favoured card twice" }
+            put("asked", list(0 until 40) { i ->
+                val (a, b) = pool.hands[2 * i] to pool.hands[2 * i + 1]
+                val p = if (i % 2 == 0) Proposal.Compare(a, b, pool.opponents[2 * i], Stratum.G1_SECOND) else Proposal.Rate(a, pool.opponents[2 * i], Stratum.G1_SECOND, Reason.CHOSEN)
+                val t = judge.answer(p, i * 7)
+                buildJsonArray { add(tell(t)); add(near(judge.lastRead)) }
+            })
+        }))
         for ((n, set) in listOf(TrustSettings(solo = true), TrustSettings(0.5, 0.7, true), TrustSettings(0.5, 0.7)).withIndex()) for (alike in listOf(true, false)) {
             val w = SyntheticDeck.matchup(40L + n)
             val quiet = { s: Long, judge: Int, offset: Double -> SimJudge(w, s, 0.05, 0.05, 0.0, 0.0, 0.0, 300, offset, judge = judge) }
