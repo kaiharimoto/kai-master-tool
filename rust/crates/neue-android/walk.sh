@@ -479,9 +479,9 @@ companion_action=rs.neue.preview.OPEN_COMPANION
 # The shortcut's own intent, as the launcher sends it: its action to the front door, with NEW_TASK, which `am start` adds.
 shortcut() { adb shell am start -W -n "$activity" -a "$companion_action" > "$out/shortcut.txt" 2>&1; }
 said() { frame | sed -n 's/.*; \(companion .*\)/\1/p'; }
-# The round clock in seconds, from the last frame (`-0:05` is five past the end).
+# The round clock in seconds, from the last frame (`−0:05` is five past the end).
 clock() {
-  said | sed -n 's/^companion [a-z]* clock \(-*\)\([0-9]*\):\([0-9]*\) .*/\1 \2 \3/p' | awk '{
+  said | sed -n 's/^companion [a-z]* clock \([^0-9]*\)\([0-9]*\):\([0-9]*\) .*/\1 \2 \3/p' | awk '{
     if (NF == 3) printf "%d", -($2 * 60 + $3); else printf "%d", $1 * 60 + $2 }'
 }
 frames() { count NeueFrame; }
