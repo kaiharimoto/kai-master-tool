@@ -88,3 +88,4 @@ Then the pages.
 3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
 4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.
 5. kai's week with every page in use, and kai's devices for what an emulator cannot show ([R5](R5.md)).
+6. The [bug list](BUGS.md), most serious first. kai asked to start on it as soon as the rewrite is done.

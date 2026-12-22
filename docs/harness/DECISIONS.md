@@ -462,3 +462,21 @@ decisions are at the top of each section, each with its date (UTC).
 - **`main` may take in a stage that a green run covers, though the branch has gone on** (R5, 2026-12-22). R5's exit
   commit is `0c2387f5`. The record of it was written after, so `main` holds the commit CI passed, and the record
   reaches `main` with the next stage.
+- **Three cloud sessions take slice after slice** (kai, 2026-12-22: "have all three cloud sessions take the next slices
+  now, and keep giving them new ones as they finish"). They are the three that did R6.2, R6.4b and R7.7a. Each gets its
+  next slice when it reports, without asking kai again. A fourth session, or a new one in place of these, still needs
+  kai's word. Nothing of theirs merges until the lead has read it, run Kotlin's parity and the whole gate.
+- **A wrong port may not lean on a platform's maths library** (2026-12-22). One swapped in the platform's `hypot`, which
+  glibc computes another way on another processor, and CI's machine drew the same pixels with it (run 50991769015). It is
+  now a plain square root, the same on every machine. The same run failed one timing test, whose bound was finer than the
+  clock it read: it now asks for more than 64 of the 65 milliseconds, which is exact for a clock of whole milliseconds.
+- **Questions that come up overnight are the lead's to decide** (kai, 2026-12-22: "I'm going to sleep. Have all questions
+  be autonomously decided by you"). Each answer is written here. It does not loosen what kai set before: nothing of Rust is
+  released until the rewrite is finished, nothing merges without the review and Kotlin's parity checks, kai's data stays on
+  kai's computer, and a fourth cloud session still waits for kai's word.
+- **A cloud session keeps to the branches its own setup allows** (2026-12-22). R6.3's session may push to
+  `rust-work/r62-book` alone and stopped to ask. It goes on there: one merge commit whose files are the merged branch's,
+  then the slice, pushed normally. The other two opened a branch for the new slice.
+- **Every bug the rewrite finds goes on one list** (kai, 2026-12-22: "compile them into one list so we can start fixing
+  them as soon as the rewrite is done"). It is `docs/rust/BUGS.md`, most serious first. Each review adds what the slice
+  found before it merges. A Kotlin fault stays copied in Rust until it is fixed in both, with its fixture.
