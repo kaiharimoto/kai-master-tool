@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"29fb94ef40ba0211903c808b5c04f23cc4ae23a4","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"28e589984d8d7b0df308784e3206067ec00bbbe9","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -133,7 +133,7 @@
 "mapper-stress":{"file":"mapper-stress.json","kotlin":"core/duel/mapper/stress/StressSuite.kt, StressDeal.kt, StressSearch.kt, StressRun.kt (with StressWords); core/duel/mapper/MapperWords.kt (head, step)","cases":33,"sha256":"303d6efcb22c065fe7e833aaf8e519d80605a40929c9b9567195dbc0e6892967"},
 "mapper-view":{"file":"mapper-view.json","kotlin":"core/duel/mapper/MapperView.kt, MapperReport.kt, MapperLines.kt (ref, draft); core/duel/mapper/MapperWords.kt","cases":12,"sha256":"5cc20ff0d1f43df70e48e85893e9bd8fa9268371af664ad28535694d0052666b"},
 "material-ground":{"file":"material-ground.json","kotlin":"com.kaiharimoto.mastertool.core.look.material: MaterialTile, MaterialField, MaterialTables","cases":82,"sha256":"47eb3fc5e2cdb8af79fa93fa46201da77aa6c779a74327437081a82447487f01"},
-"opponent-guess":{"file":"opponent-guess.json","kotlin":"com.kaiharimoto.mastertool.core.siding.OpponentGuess","cases":6,"sha256":"0224b2ca33651b97d6ea3fa2f708100942afcbe27caa8fc8bf47be422c544755"},
+"opponent-guess":{"file":"opponent-guess.json","kotlin":"com.kaiharimoto.mastertool.core.siding.OpponentGuess","cases":6,"sha256":"7a89b4c12c24959be05f96f158b0786fda3609db19c022bbdbd4d0039295ae83"},
 "page-gestures":{"file":"page-gestures.json","kotlin":"com.kaiharimoto.mastertool.core.input: DuelMouse, DuelTouch, PresentMouse, PresentTouch, ShootoutMouse, ShootoutTouch, MapperMouse, MapperTouch","cases":200,"sha256":"1f764c975925d99f61bc7a3606664e28fb61b6fc688803e1e66ee7db3c00f394"},
 "panes":{"file":"panes.json","kotlin":"com.kaiharimoto.mastertool.core.layout: EdgeReveal (next, onTap; Revealed), PaneBudget (solve, phone, tall, modules; Holds), FormFactor, ScreenOrientation","cases":27,"sha256":"d01b6d6ce9b1501d494de5b0f25725197c07b69c9b959965409dfbdd5e7f3382"},
 "phone-deck":{"file":"phone-deck.json","kotlin":"com.kaiharimoto.mastertool.core.layout: PhoneCardSize (columns, poolColumns, pinch), PhoneDeck (gapRoom, sectionTop, reflow, dock)","cases":52,"sha256":"b13e91634ad5f04bcec376f9b38888ae296801343f63d4b67cd8522b00c4a9bb"},
