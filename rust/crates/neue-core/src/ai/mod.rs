@@ -9,9 +9,11 @@
 //! charts and tables ([`text`]), and cards as a player writes them, the phone's notice and a deck's files of what Ai
 //! learned ([`card_words`], [`work_notice`], [`deck_learning`]).
 //!
+//! R6.2 ports the reader's guide without its drawing ([`report`]), with the writing style it is measured by ([`style`])
+//! and the one-line rule ([`web`]) that keeps a writer's words from reading as the person's.
+//!
 //! Each borrows the least of the rest of `core/ai` it needs, said where it is: a fact-check's stored shape
-//! ([`check`]), the reader's guide's words the ledger reads ([`report`]), the rules primer, the duel table's skill and
-//! the writing style the prompt writes in ([`rules`], [`skills`], [`style`]), and the constants the catalogue names.
+//! ([`check`]), the rules primer and the duel table's skill ([`rules`], [`skills`]), and the constants the catalogue names.
 
 pub mod agent_loop;
 pub mod ai_modes;

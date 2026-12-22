@@ -245,8 +245,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-catalogue",
         file: GUIDE_HOME,
-        from: "pub(crate) const CSS_LIMIT: i32 = 6000;",
-        to: "pub(crate) const CSS_LIMIT: i32 = 6144;",
+        from: "pub const CSS_LIMIT: i32 = 6000;",
+        to: "pub const CSS_LIMIT: i32 = 6144;",
         what: "the home's CSS limit borrowed wrong",
     },
     Mutant {

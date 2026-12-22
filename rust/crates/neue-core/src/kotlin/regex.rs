@@ -665,6 +665,28 @@ impl Regex {
         run.go(&self.node, 0, &mut caps, &mut |p, _| p == chars.len())
     }
 
+    /// `matchEntire(text)`: the whole text as one match, with its groups.
+    pub(crate) fn match_entire(&self, text: &str) -> Option<Found> {
+        let chars: Vec<char> = text.chars().collect();
+        let run = Run { text: &chars, icase: self.icase, multiline: self.multiline };
+        let mut caps: Caps = vec![None; self.groups + 1];
+        let mut taken: Caps = Vec::new();
+        if !run.go(&self.node, 0, &mut caps, &mut |p, c| {
+            taken.clone_from(c);
+            p == chars.len()
+        }) {
+            return None;
+        }
+        *taken.first_mut()? = Some((0, chars.len()));
+        let groups = taken.iter().map(|g| g.map_or_else(String::new, |(a, b)| chars[a..b].iter().collect())).collect();
+        Some(Found { start: 0, end: chars.len(), groups })
+    }
+
+    /// `matchAt(text, at) != null`: whether a match starts at code point `at`.
+    pub(crate) fn matches_at(&self, text: &[char], at: usize) -> bool {
+        self.at(text, at).is_some()
+    }
+
     /// `replace(text, replacement)`: every match replaced, `$n` in `replacement` its group's text.
     pub(crate) fn replace(&self, text: &str, replacement: &str) -> String {
         let chars: Vec<char> = text.chars().collect();
@@ -689,6 +711,20 @@ impl Regex {
                     out.push(c);
                 }
             }
+            last = f.end;
+        }
+        out.extend(&chars[last..]);
+        out
+    }
+
+    /// `replace(text) { … }`: every match replaced by what `with` makes of it.
+    pub(crate) fn replace_with(&self, text: &str, with: impl Fn(&Found) -> String) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let mut out = String::new();
+        let mut last = 0;
+        for f in self.find_all(text) {
+            out.extend(&chars[last..f.start]);
+            out.push_str(&with(&f));
             last = f.end;
         }
         out.extend(&chars[last..]);
