@@ -57,6 +57,7 @@ mod learn_proposals;
 mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
+mod library;
 mod mapper;
 pub mod mutants;
 mod phone;
@@ -119,6 +120,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-wire", at_least: 152, answer: ai::ai_wire },
     LaneRunner { name: "ai-words", at_least: 27, answer: ai_tools::ai_words },
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
+    LaneRunner { name: "art-crop", at_least: 60, answer: library::art_crop },
     LaneRunner { name: "art-frame", at_least: 33, answer: phone::art_frame },
     LaneRunner { name: "author-exam", at_least: 444, answer: exam::author_exam },
     LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
@@ -126,6 +128,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-art", at_least: 7, answer: library::card_art },
     LaneRunner { name: "card-filter", at_least: 146, answer: search::card_filter },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
     LaneRunner { name: "card-index", at_least: 84, answer: search::card_index },
@@ -143,12 +146,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-history", at_least: 48, answer: deck::deck_history },
+    LaneRunner { name: "deck-library", at_least: 28, answer: library::deck_library },
     LaneRunner { name: "deck-marks", at_least: 50, answer: deck::deck_marks },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
     LaneRunner { name: "deck-reorder", at_least: 37, answer: layout::deck_reorder },
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
+    LaneRunner { name: "deck-versions", at_least: 58, answer: library::deck_versions },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },

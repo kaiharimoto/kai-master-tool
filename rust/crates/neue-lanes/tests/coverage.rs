@@ -13,6 +13,16 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.2a, the Decks page.
+    ("library/deck_library.rs", "deck_library"),
+    ("library/deck_library.rs", "deck_covers"),
+    ("library/deck_tags.rs", "deck_tags"),
+    ("model/card_art.rs", "card_art"),
+    ("deck/deck_versions.rs", "deck_versions"),
+    ("layout/art_crop.rs", "art_crop"),
+    ("layout/art_crop.rs", "ArtWindow"),
+    ("layout/art_crop.rs", "CropBox"),
+    ("layout/art_crop.rs", "CropCorner"),
     ("ai/rules/yugipedia.rs", "yugipedia"),
     ("cards/banlist_store.rs", "banlist_store"),
     ("cards/banlist_words.rs", "banlist_words"),

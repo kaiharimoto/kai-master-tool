@@ -15,6 +15,7 @@
 
 use std::cmp::Ordering;
 
+pub mod art_crop;
 pub mod art_frame;
 pub mod deck_box;
 pub mod deck_fit;

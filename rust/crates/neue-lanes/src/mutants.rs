@@ -42,6 +42,7 @@ mod learn_proposals;
 mod learn_rules;
 mod learn_skills;
 mod learn_sleep;
+mod library;
 mod mapper;
 mod phone;
 mod pool;
@@ -58,6 +59,7 @@ pub const SETS: &[&[Mutant]] = &[
     MUTANTS,
     input::MUTANTS,
     layout::MUTANTS,
+    library::MUTANTS,
     pool::MUTANTS,
     search::MUTANTS,
     deck::MUTANTS,
