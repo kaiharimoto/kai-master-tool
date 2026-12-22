@@ -1003,7 +1003,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-writer",
         file: CHECKS,
-        from: "            && said(&now, a) <= said(&before, a)\n",
+        from: "            && said(&now, a) <= said(&before, a)\n            && said(&now, b) <= said(&before, b)",
         to: "",
         what: "an old repeat said a third time",
     },
