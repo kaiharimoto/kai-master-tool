@@ -525,6 +525,26 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val temp = File(dir, target.name + \".tmp\")",
         ],
     ),
+    (
+        "tournaments",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/YgoProDeckDecks.kt",
+        &[
+            "TournamentDecks.parse(fetch(\"$base?tournament=tier-$tier&offset=${page * PAGE}\"), tier)",
+            "val todayDay = floorDiv(clock(), DAY_MS)",
+            "for (tier in minTier.coerceIn(1, 4)..4) {",
+            "problems += \"Tier $tier, page ${p + 1}: ${Unreachable.of(base, it)}\"",
+            "val inside = got.filter { age(it) in end..start }",
+            "out += inside.filter { format == null || it.format == format }",
+            "val past = got.count { age(it) > start }",
+            "if (last == null || past * 2 > got.size || (age(last) > start && last.daysAgo > start)) break",
+            "if (p == first + maxPages - 1 && age(last) <= start && inside.isNotEmpty()) {",
+            "reached[tier] = inside.maxOf(::age)",
+            "val window = reached.values.minOrNull()?.let { (it - 1).coerceAtLeast(end) }",
+            "val kept = out.distinctBy { it.number }.filter { window == null || age(it) <= window }",
+            "const val PAGE = 20",
+            "deck.day?.let { IsoDate.epochDay(it) }?.let { (todayDay - it).toInt().coerceAtLeast(0) } ?: deck.daysAgo",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -546,5 +566,5 @@ fn the_kotlin_lines_the_format_and_siding_pages_are_read_from_are_still_there() 
             held += 1;
         }
     }
-    assert!(held >= 441, "pinned lines were lost: {held}");
+    assert!(held >= 455, "pinned lines were lost: {held}");
 }

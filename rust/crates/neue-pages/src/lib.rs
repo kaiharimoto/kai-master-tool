@@ -68,5 +68,6 @@ pub(crate) mod rules;
 pub mod scene;
 pub mod shell;
 pub mod shot;
+pub mod tournaments;
 pub mod versions;
 pub mod webs;
