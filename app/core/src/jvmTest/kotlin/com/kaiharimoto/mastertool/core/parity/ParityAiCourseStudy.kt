@@ -264,11 +264,16 @@ internal object ParityAiCourseStudy {
             val xs = shots(n, gap, same)
             for ((th, g, m) in listOf(Triple(0.08, KeyFrames.MIN_GAP_MS, KeyFrames.MAX), Triple(0.3, 5_000L, 5), Triple(0.0, 0L, 1), Triple(0.08, 1_000L, 0), Triple(0.08, 1_000L, 7))) c.ask("frames", { put("frames", buildJsonArray { xs.forEach { (at, b) -> add(buildJsonArray { add(JsonPrimitive(at)); add(JsonPrimitive(ParityJson.hex(b))) }) } }); put("threshold", ParityJson.double(th)); put("gap", g); put("max", m) }, ints(KeyFrames.pick(xs, th, g, m)))
         }
+        // Scenes at chosen times: just different enough, two as near a time wanted, and one the nearest to two of them.
+        for ((ts, m) in listOf(listOf(0L, 10L, 20L) to 9, listOf(0L, 400L, 600L, 1_000L) to 3, listOf(0L, 9_996L, 9_997L, 9_998L, 9_999L, 10_000L) to 5)) for (th in listOf(0.2, 0.21)) {
+            val xs = ts.mapIndexed { i, at -> at to byteArrayOf(if (i % 2 == 0) 0 else 51) }
+            c.ask("frames", { put("frames", buildJsonArray { xs.forEach { (at, b) -> add(buildJsonArray { add(JsonPrimitive(at)); add(JsonPrimitive(ParityJson.hex(b))) }) } }); put("threshold", ParityJson.double(th)); put("gap", 1L); put("max", m) }, ints(KeyFrames.pick(xs, th, 1L, m)))
+        }
         for ((a, b) in listOf("" to "", "00" to "0000", "00ff" to "ff00", "7f80" to "807f", "010203" to "010203", "00000a" to "000005")) c.ask("difference", { put("a", a); put("b", b) }, ParityJson.double(KeyFrames.difference(ParityJson.unhex(a), ParityJson.unhex(b))))
         // Each step's words.
         val left = listOf(Sections.Section(2, "The line", words(44)), Sections.Section(5, "Part 5", "a b"))
         val short = full.copy(chapters = full.chapters.take(2), replays = full.replays.take(2))
-        for (x in listOf(short, bare, short.copy(author = " ", title = "", deckName = ""))) {
+        for (x in listOf(short, bare, short.copy(replays = short.replays.map { it.copy(games = 0) }), short.copy(author = " ", title = "", deckName = ""))) {
             c.ask("system", { put("course", text(x)); put("soul", "\n A soul. \n"); put("name", "Ai") }, JsonPrimitive(CourseBrief.system("Ai", "\n A soul. \n", x)))
             c.ask("briefs", { put("course", text(x)) }, strs(listOf(CourseBrief.list(x), CourseBrief.read(x, x.chapters[0], "No words."), CourseBrief.notes(x, x.chapters[0]), CourseBrief.consolidate(x), CourseBrief.distil(x), CourseBrief.replayNotes(x, x.replays[0]), CourseBrief.notes(x, x.chapters[0].copy(depth = 2)))))
             for (b in listOf(false, true)) {
