@@ -16,6 +16,7 @@ use super::page::{Page, PageId};
 use super::palette::Command;
 use super::rail::turns;
 use crate::builder::{BuilderState, Selection};
+use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
 
 /// What Legality, a deck's sets of groups and Genesys are also called (`LEGALITY_WORDS`, `SET_WORDS`, `GENESYS_WORDS`).
@@ -99,16 +100,19 @@ fn rest(app: &App) -> Vec<Command> {
     let (settings, state) = (app.settings(), &app.builder);
     let act = Command::action;
     let touch = state.form.touch();
+    let writes = |label: &str, format: Format| {
+        Command::new("Deck", label, move |app: &mut App| deck_files::export(app, &Which::Builder, format))
+    };
     let hide = |shown: bool, what: &str| format!("{} the {what} deck", if shown { "Hide" } else { "Show" });
     let mut rows = vec![
         act("Deck", "Save", DeskAction::Save),
         act("Deck", "New deck", DeskAction::NewDeck),
         act("Deck", "Import a .ydk or .ydkx", DeskAction::Import),
         act("Deck", "Export", DeskAction::Export),
-        missing("Deck", "Export as a .ydk file"),
-        missing("Deck", "Export as a .ydkx file, with groups"),
-        missing("Deck", "Copy the YDKe code"),
-        missing("Deck", "Copy the decklist as text"),
+        writes("Export as a .ydk file", Format::Ydk),
+        writes("Export as a .ydkx file, with groups", Format::Ydkx),
+        writes("Copy the YDKe code", Format::Ydke),
+        writes("Copy the decklist as text", Format::Text),
         missing("Deck", "Read this deck's guide").also(GUIDE),
         missing("Deck", "Show the deck as a QR code to scan"),
         Command::new("Deck", hide(settings.extra_visible, "extra"), |app: &mut App| {
@@ -167,7 +171,7 @@ fn rest(app: &App) -> Vec<Command> {
     ]);
     if touch {
         let next = orientation(state).next().label();
-        let ask = |label: &str, ask: Ask| Command::new("Deck", label, move |app: &mut App| app.asked.push(ask));
+        let ask = |label: &str, ask: Ask| Command::new("Deck", label, move |app: &mut App| app.asked.push(ask.clone()));
         let mut rotate = ask(&format!("Rotate the screen: {next}"), Ask::Rotate);
         rotate.group = "App".to_string();
         rows.extend([

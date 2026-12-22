@@ -10,6 +10,7 @@ use neue_core::input::desk_words;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_kit::tokens::Look;
+use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
@@ -70,6 +71,10 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
+    /// The preview's own folder, for what a page keeps in files; none for a scene.
+    pub folder: Option<DataRoot>,
+    /// Whether the system has a share sheet (`Platform.canShare`).
+    pub shares: bool,
     /// The app's version, as the index says it.
     pub version: String,
     /// Whether the card pool is being brought up to date.
@@ -118,6 +123,8 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            folder: None,
+            shares: false,
             version: String::new(),
             syncing: false,
             work: None,

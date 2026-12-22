@@ -15,7 +15,7 @@ use super::page::{Drawn, PageId};
 use super::{FULL, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette, turn};
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
-use crate::fingers::{Finger, FingerPhase, SLOP_DP};
+use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
@@ -49,6 +49,8 @@ struct Down {
     name: String,
     /// The finger, if it is one, and the list it may run along.
     run: Option<Run>,
+    /// What opens a menu under a finger held still: its name, and when it does.
+    menu: Option<(String, i64)>,
 }
 
 /// A finger that may run along a list.
@@ -187,8 +189,12 @@ impl Shell {
         if press.name == VEIL && app.menu.take().is_some() {
             // The press that closes a menu is spent on it.
             outcome.redraw = true;
+        } else if button == Button::Secondary {
+            if let Some(name) = menu_at(app, drawn, at) {
+                outcome.with(self.shown_mut().menu(app, drawn, &name, at));
+            }
         } else if button == Button::Primary && !press.off {
-            self.hands.down = Some(Down { name: press.name.clone(), run: None });
+            self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
         }
         outcome
     }
@@ -251,7 +257,7 @@ impl Shell {
                 self.hands.on.push(finger.id);
                 self.hands.tap.downs.push((finger.id, finger.time, at));
                 if self.hands.on.len() == 1 {
-                    outcome = self.touch(app, drawn, finger);
+                    outcome = self.touch(app, drawn, finger, time);
                     if !self.hands.page {
                         return outcome;
                     }
@@ -259,7 +265,7 @@ impl Shell {
                     // A second finger: what the first was on is not tapped, and no list runs.
                     self.hands.list = None;
                     if self.hands.down.take().is_some() {
-                        self.hands.down = Some(Down { name: String::new(), run: None });
+                        self.hands.down = Some(Down { name: String::new(), run: None, menu: None });
                     }
                 }
             }
@@ -297,7 +303,7 @@ impl Shell {
     }
 
     /// The first finger down: on the window's chrome, or the page's.
-    fn touch(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger) -> Outcome {
+    fn touch(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, time: i64) -> Outcome {
         let at = (finger.x, finger.y);
         let list = list_at(app, drawn, at);
         let run = Run { finger: finger.id, list, from: at, last: at.1, running: false, strayed: false };
@@ -308,7 +314,9 @@ impl Shell {
         };
         let closed = press.name == VEIL && app.menu.take().is_some();
         let name = if closed || press.off { String::new() } else { press.name.clone() };
-        self.hands.down = Some(Down { name, run: Some(run) });
+        let opens = menu_at(app, drawn, at).filter(|_| !closed);
+        let menu = opens.map(|name| (name, time + desk_touch::hold_ms(LONG_PRESS_MS)));
+        self.hands.down = Some(Down { name, run: Some(run), menu });
         if closed { Outcome::done() } else { Outcome::taken() }
     }
 
@@ -331,6 +339,15 @@ impl Shell {
         let Some(run) = run.filter(|run| run.finger == finger.id) else { return chrome };
         let (across, down) = (finger.x - run.from.0, finger.y - run.from.1);
         run.strayed |= across.hypot(down) > slop;
+        let strayed = run.strayed;
+        if let Some(down) = self.hands.down.as_mut().filter(|_| strayed) {
+            down.menu = None;
+        }
+        let run = match &mut self.hands.down {
+            Some(down) => down.run.as_mut(),
+            None => self.hands.list.as_mut(),
+        };
+        let Some(run) = run else { return chrome };
         let first = !run.running && run.list.is_some() && down.abs() > slop && down.abs() >= across.abs();
         run.running |= first;
         if !run.running {
@@ -344,11 +361,26 @@ impl Shell {
             let gone = Finger { phase: FingerPhase::Cancelled, ..finger };
             outcome.with(self.shown_mut().input(app, drawn, Input::Finger(gone), time));
             self.hands.page = false;
-            self.hands.down = Some(Down { name: String::new(), run: self.hands.list.take() });
+            self.hands.down = Some(Down { name: String::new(), run: self.hands.list.take(), menu: None });
         }
         outcome.redraw |= scroll(app, drawn, &list, by);
         outcome.handled = true;
         true
+    }
+
+    /// When a finger held still on what has a menu opens it.
+    pub(super) fn holds_until(&self) -> Option<i64> {
+        self.hands.down.as_ref()?.menu.as_ref().map(|(_, at)| *at)
+    }
+
+    /// Time passed under a finger held still: the menu it opens, once it is time. What the finger is on is not tapped as it
+    /// lifts.
+    pub(super) fn held_still(&mut self, app: &mut App, drawn: &Drawn<'_>, time: i64) -> Outcome {
+        let Some(down) = &mut self.hands.down else { return Outcome::default() };
+        let Some((name, _)) = down.menu.take_if(|(_, at)| time >= *at) else { return Outcome::default() };
+        down.name = String::new();
+        let at = down.run.as_ref().map_or((0.0, 0.0), |run| run.from);
+        self.shown_mut().menu(app, drawn, &name, at)
     }
 
     /// A finger up: what it tapped, and what the fingers tapped together do (`DeskTouch.window`).
@@ -441,6 +473,18 @@ impl Shell {
     pub fn take_chosen(&mut self) -> Option<String> {
         self.hands.chose.take()
     }
+}
+
+/// What at `at` opens a menu of its own: the topmost that has one, through what stands on it; none past what is in the way,
+/// or under what is open over the page.
+fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
+    if app.overlaid() {
+        return None;
+    }
+    let presses = drawn.placed.presses();
+    let under = |r: &[f32; 4]| at.0 >= r[0] && at.0 < r[2] && at.1 >= r[1] && at.1 < r[3];
+    let on = presses.iter().rev().filter(|(_, r)| under(r)).map(|(press, _)| press);
+    on.take_while(|press| !press.holds()).find(|press| press.menu).map(|press| press.name.clone())
 }
 
 /// The scrolling box at `at` the window moves: of what is open over the page, its own alone.

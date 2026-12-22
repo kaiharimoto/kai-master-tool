@@ -117,18 +117,23 @@ impl Asks {
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
         for asked in host.take_window_asks() {
-            let what = match asked {
-                Ask::ImportFile => Some(what::OPEN_DOCUMENT),
-                Ask::ScanCamera => Some(what::SCAN_CAMERA),
+            match asked {
+                Ask::ImportFile => ask(app, what::OPEN_DOCUMENT, "", ""),
+                Ask::ScanCamera => ask(app, what::SCAN_CAMERA, "", ""),
                 Ask::ScanPicture => {
                     self.reading = Some(Reading::default());
-                    Some(what::SCAN_PICTURE)
+                    ask(app, what::SCAN_PICTURE, "", "");
+                }
+                Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
+                Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
+                Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
+                // The clipboard is Java's, and nothing there is asked for it yet.
+                Ask::Copy { .. } => {
+                    host.app.missing("Copying a deck");
+                    host.invalidate();
                 }
                 // The host's own, done as they were asked.
-                Ask::Companion | Ask::Rotate => None,
-            };
-            if let Some(what) = what {
-                ask(app, what, "", "");
+                Ask::Companion | Ask::Rotate => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));

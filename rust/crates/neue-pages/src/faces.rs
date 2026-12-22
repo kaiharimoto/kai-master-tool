@@ -67,6 +67,10 @@ pub enum Slot {
     Gallery(i32),
     /// The companion's one card, shown to the other player.
     Reader,
+    /// A deck's cover in the library's list, by passcode.
+    Cover(i32),
+    /// A card of the cover picker, by passcode.
+    Picker(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's

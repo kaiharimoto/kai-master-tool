@@ -3,6 +3,7 @@
 //! of [`all`]; nothing else in the window changes.
 
 mod builder;
+mod decks;
 mod unported;
 
 use crate::shell::{Page, PageId};
@@ -13,7 +14,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
     vec![
         Box::new(builder::Builder),
         //
-        Box::new(Unported(PageId::Decks)),
+        Box::new(decks::Decks),
         //
         Box::new(Unported(PageId::Siding)),
         //

@@ -11,6 +11,7 @@ use neue_core::deck::deck_validator;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_store::decks::StoredDeck;
 
 use crate::builder::BuilderState;
 
@@ -109,6 +110,28 @@ impl BuilderState {
         self.extended = extended;
         self.apply_groups(groups);
         self.toast = Some(format!("Imported {} cards.", self.deck.total_cards()));
+    }
+
+    /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
+    pub fn load(&mut self, stored: StoredDeck) {
+        self.deck = stored.entry.deck;
+        self.name = stored.entry.name;
+        self.deck_id = Some(stored.entry.id);
+        self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
+        self.extended = stored.extended;
+        self.history = History::default();
+        self.dirty = false;
+    }
+
+    /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
+    /// are nothing at all.
+    pub fn set_cards(&mut self, next: Deck, said: &str) {
+        if next == self.deck {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.deck, next);
+        self.push_undo(previous, None, None);
+        self.toast = Some(said.to_string());
     }
 
     /// `newDeck`: an empty deck begun, as one step that undo takes back whole.

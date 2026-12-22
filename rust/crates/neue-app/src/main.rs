@@ -258,9 +258,11 @@ impl ApplicationHandler<AppEvent> for App {
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed.
         let next = if self.measure() { self.host.tick() } else { None };
         for asked in self.host.take_window_asks() {
-            // The files' dialogs of a desk are R7.2's.
+            // A desk's file dialogs and its clipboard need a library that is not one of ours yet.
             self.host.app.missing(match asked {
                 Ask::ImportFile => "Opening a deck from a file",
+                Ask::Keep { .. } => "Keeping a deck as a file",
+                Ask::Copy { .. } => "Copying a deck",
                 _ => "Reading a deck's code",
             });
             self.host.invalidate();
