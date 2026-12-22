@@ -25,7 +25,7 @@ internal object ParityGuideNames {
 
     private val ids: Map<String, Int> = STATS.keys.withIndex().associate { (i, n) -> guideNameKey(n) to 900000001 + i } + ("nought" to 0) + ("below" to -5) + ("\u00e9clair" to 900000101) + ("wisp a" to 900000102) + ("alpha" to 900000103)
 
-    private val head = """"cardAliases":{"wisp":"Alpha Wisp","Imp":"charlie imp","imp":"Charlie Imp","Ox":"Delta Ox","OX":"Bravo Wisp","shades":"Shade","lost":"A card nobody has","#fig":"Alpha Wisp","second":"wisp","Alpha Wisp":"Bravo Wisp","w":"Alpha Wisp","w.":"Alpha Wisp"},"archetypes":{"Shade":"They hide.","Alpha Wisp":"no","Echo":"[[Kilo Fused]]"},"""
+    private val head = """"cardAliases":{"wisp":"Alpha Wisp","Imp":"charlie imp","imp":"Charlie Imp","Ox":"Delta Ox","OX":"Bravo Wisp","shades":"Shade","lost":"A card nobody has","#fig":"Alpha Wisp","second":"wisp","Alpha Wisp":"Bravo Wisp","w":"Alpha Wisp","w.":"Alpha Wisp","x [[November Rank]]":"Alpha Wisp"},"archetypes":{"Shade":"They hide.","Alpha Wisp":"no","Echo":"[[Kilo Fused]]"},"""
 
     private val book = """{"title":"Made-up [[Golf Myth]]","methodology":"[[Oscar Rank]]","writingStyle":"[[Papa Link]]",$head
         "roles":[{"name":"Starters","cards":[{"card":"Alpha Wisp","copies":3},{"card":"ALPHA wisp"}]},{"name":"Traps","cards":[{"card":"Foxtrot Snare","copies":2}]}],
@@ -35,7 +35,7 @@ internal object ParityGuideNames {
             {"type":"callout","id":"b3","text":"Shades hide.","kind":"wisp","card":"Alpha Wisp"},
             {"type":"later","id":"b4","text":"Alpha Wisp"},
             {"type":"text","id":"b5","text":"Hold it.","label":"Then","representativeCard":"  Delta Ox ","links":[{"label":"A wisp","url":"https://example.com"},{"label":"An imp","url":"http://example.com"}]},
-            {"type":"text","id":"b6","text":"A wisp.","representativeCard":"Alpha Wisp"},{"type":"text","id":"b7","text":"No.","representativeCard":"Shade"},{"type":"text","id":"b8","text":"No.","representativeCard":"Nobody"},
+            {"type":"text","id":"b6","text":"A wisp.","representativeCard":"Alpha Wisp"},{"type":"text","id":"b7","text":"No.","representativeCard":"Shade"},{"type":"text","id":"b8","text":"No [[Romeo's Keep]].","representativeCard":"Nobody"},
             {"type":"text","id":"b9","text":"No.","representativeCard":"Delta Ox","imageAsset":"a.png","imageAlt":"A wisp"},{"type":"text","id":"b10","text":"No.","imageAsset":"a.png","imageAlt":"A wisp"},{"type":"text","id":"b10a","text":"No.","representativeCard":"Delta Ox","imageAsset":"a.gif","imageAlt":"A wisp"},
             {"type":"cells","id":"b11"},{"type":"cells","id":"b12","layout":"fitted"},{"type":"cells","id":"b13","overview":true,"captions":{"Starters":" They are wisps, a wisp. ","Side Deck":"Bring the imp.","Gone":"No wisp."}},{"type":"cells","id":"b14","captions":{"Extra Deck":"A shade."}}]}]},
           {"id":"d","title":"${"x".repeat(50)} wisp ${"y".repeat(70)}","sections":[{"id":"t","title":"wisp ${"y ".repeat(40)}","blocks":[{"type":"text","id":"q","text":"${"z".repeat(45)} wisp ${"y".repeat(63)}"}]}]}]}"""
@@ -49,7 +49,7 @@ internal object ParityGuideNames {
 
     private fun names(): ParityLane {
         val cases = ArrayList<ParityCase>()
-        val asked = listOf("Alpha Wisp", "WISP ", "imp", "ox", "shade", "Shades", "second", "lost", "", "#fig", "Golf Myth", "Oscar Rank", "Papa Link", "Kilo Fused", "nought", "Echo", "romeo's keep", "Bravo Wisp", "w.")
+        val asked = listOf("Alpha Wisp", "WISP ", "imp", "ox", "shade", "Shades", "second", "lost", "", "#fig", "Golf Myth", "Oscar Rank", "Papa Link", "Kilo Fused", "November Rank", "nought", "Echo", "romeo's keep", "Bravo Wisp", "w.")
         val texts = listOf(
             "", "wisp", "Wisps wisp_ _wisp wisp-wisp", "ALPHA WISP and Alpha  Wisp", "alpha wisp a", "wisp's", "Romeo\u2019s Keep, Romeo\u2018s keep", "[[Alpha Wisp]] [[wisp]] [[ wisp", "[[wisp [[imp]]", "[[]]wisp", "[wisp]", "\ud83d\ude00wisp \ud83d\ude00 imp", "\u00e9wisp \u0660wisp", "\u00c9clair", "w. w, w.w", "echo Echoes ECHO", "Shade shades", "[[wisp]]imp", "x[[wisp]]", "ox imp",
         )

@@ -151,7 +151,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "guide-review", at_least: 80, answer: guide_review::guide_review },
     LaneRunner { name: "guide-style", at_least: 60, answer: guide_style::guide_style },
     LaneRunner { name: "guide-suggestions", at_least: 53, answer: guide_suggestions::guide_suggestions },
-    LaneRunner { name: "guide-writer", at_least: 98, answer: guide_writer::guide_writer },
+    LaneRunner { name: "guide-writer", at_least: 99, answer: guide_writer::guide_writer },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
     LaneRunner { name: "keyboard-let-go", at_least: 28, answer: cursor::keyboard_let_go },
