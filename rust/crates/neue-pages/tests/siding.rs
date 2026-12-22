@@ -345,6 +345,17 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
     let mut window = siding(1);
     window.click("siding:new");
     says(&window, "New opponent");
+    window.is_set(&[("l", "Its cards, 0 of 3"), ("tmq", "Add the opponent")]);
+    silent(&window, "No archetype in that name");
+    silent(&window, "No card by that name.");
+    silent(&window, "Nothing picked");
+    window.click("opponent:name");
+    window.typed("zz");
+    window.is_set(&[("tq", "No archetype in that name: search the pool below.")]);
+    silent(&window, "Nothing picked");
+    window.key("backspace");
+    window.key("backspace");
+    window.key("enter");
     assert_eq!(window.why_not("opponent:done").as_deref(), Some("Name the deck first"));
     window.click("opponent:name");
     window.typed("Made-up Lantern");
@@ -366,7 +377,7 @@ fn an_opponent_is_made_from_a_name_and_three_cards() {
         window.key("backspace");
     }
     window.typed("qqqqqq");
-    says(&window, "No card by that name.");
+    window.is_set(&[("tq", "No card by that name.")]);
     for _ in 0..6 {
         window.key("backspace");
     }
@@ -408,7 +419,7 @@ fn an_opponent_with_nothing_picked_takes_what_its_name_suggests_and_cancel_makes
     window.click("siding:new");
     window.click("opponent:name");
     window.typed("Made-up Lantern");
-    says(&window, "Nothing picked: Add the opponent takes the first three suggestions.");
+    window.is_set(&[("tq", "Nothing picked: Add the opponent takes the first three suggestions.")]);
     window.click("opponent:done");
     window.settled();
     let made = kept(&window).matchups.last().cloned().expect("a matchup");
@@ -425,6 +436,8 @@ fn an_opponent_made_here_is_renamed_linked_to_a_deck_and_removed() {
     let was = kept(&window).by_id(Some("m-river")).cloned().expect("the matchup");
     window.click("siding:edit");
     says(&window, "Edit opponent");
+    window.is_set(&[("tm", "Save")]);
+    silent(&window, "Add the opponent");
     window.click("opponent:name");
     window.typed(" 2");
     window.click("opponent:done");
@@ -461,6 +474,17 @@ fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
     says(&window, &format!("{} dead", coverage.dead_copies));
     window.click("siding:to:coverage");
     says(&window, "By each opponent\u{2019}s share of the field");
+    // Each side card's row: its name, who it comes in against, its counts and each turn's share, from the left.
+    let left = |words: &str| {
+        let all = window.hands.page.readings();
+        let found = all.into_iter().find(|r| r.value.starts_with(words));
+        found.unwrap_or_else(|| panic!("no {words} in {:?}", window.said())).exact[0]
+    };
+    let heads = ["Side card", "Held \u{b7} asked", "Going first", "Going second"].map(left);
+    assert!(heads[0] < 800.0 && heads[1] > heads[0] + 400.0, "{heads:?}");
+    assert!(heads.is_sorted() && heads[3] < 1900.0, "{heads:?}");
+    let asked = coverage.cards.iter().find(|c| !c.against.is_empty()).expect("a card asked for");
+    window.is_set(&[("tq", &asked.against.join(" \u{b7} "))]);
     window.click("siding:plan:0");
     says(&window, &format!("vs {}", coverage.unplanned[0].split(',').next().expect("a name")));
 }
@@ -655,4 +679,95 @@ fn the_plans_take_what_they_need_up_to_half_the_room() {
     let short = over(Form::Desk, (1400, 600), 1.0, 1);
     let at = top(&short);
     assert!((300.0..460.0).contains(&at), "{at}");
+}
+
+#[test]
+fn their_plan_shows_what_they_bring_in_and_take_out_and_their_deck_by_its_groups() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let as_if = |window: &mut Window, me: usize, them: usize| {
+        window.hands.app.with(|webs: &mut Webs, app| {
+            webs.side(app, &ids[me], Some(&ids[them]));
+            webs.begin(app);
+        });
+        window.settled();
+    };
+    let marsh = window.deck(&ids[1]).entry.deck;
+    // Their own side of it: going second, two for one, and why.
+    as_if(&mut window, 1, 0);
+    window.click("siding:turn:1");
+    window.click("siding:card:main:0");
+    window.click("siding:card:side:0");
+    window.click("siding:card:side:1");
+    as_if(&mut window, 0, 1);
+    if !window.hands.app.settings().siding_theirs {
+        window.click("siding:theirs");
+    }
+    window.is_set(&[
+        ("tm", "You go first"),
+        ("t", "They go second"),
+        ("l", "They bring in"),
+        ("tq", "what you will face"),
+        ("l", "They take out"),
+        ("tq", "less to play around"),
+    ]);
+    silent(&window, "has no plan against you");
+    silent(&window, "\u{201c}");
+    let name = |id: CardId| window.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+    let (gone, come) = (name(marsh.main[0]), [name(marsh.side[0]), name(marsh.side[1])]);
+    let counted = |name: &str, n: usize| format!("\u{d7}{n} {name}");
+    let (out, into) = (counted(&gone, 1), if come[0] == come[1] { counted(&come[0], 2) } else { counted(&come[0], 1) });
+    silent(&window, &out);
+    let mut window = window;
+    window.click("siding:view:list");
+    // Three to a row, a name is two lines.
+    window.is_set(&[("tq", &out), ("t", &into)]);
+    silent(&window, "Marsh Choir, by its groups");
+    // From the other seat: theirs is sorted into groups, and said by them.
+    as_if(&mut window, 1, 0);
+    let lantern = window.deck(&ids[0]);
+    let groups = neue_core::deck::deck_groups_codec::read(lantern.extended.as_ref()).groups;
+    let first = groups.ordered()[0].clone();
+    window.is_set(&[("l", "Lantern Parade, by its groups")]);
+    let line = window.said().into_iter().find(|s| s.starts_with(&format!("{} \u{b7} ", first.name))).expect("its line");
+    let cards = &window.hands.app.builder.cards;
+    let own = |id: &CardId| groups.group_of(*id) == Some(first.id.as_str());
+    let named = |id: &CardId| line.contains(&cards.by_id(*id).expect("a card").name);
+    let deck = &lantern.entry.deck;
+    assert!(deck.main.iter().any(own) && deck.main.iter().all(|id| own(id) == named(id)), "{line}");
+    // A plan of a reason alone brings in nothing.
+    as_if(&mut window, 1, 0);
+    window.click("siding:why:0");
+    window.typed("Keep it");
+    window.key("escape");
+    as_if(&mut window, 0, 1);
+    window.click("siding:turn:1");
+    window.is_set(&[("t", "\u{201c}Keep it\u{201d}"), ("tq", "Nothing")]);
+}
+
+#[test]
+fn a_phone_s_board_is_its_sections_one_under_another() {
+    let mut window = over(Form::Phone { tall: true }, (1080, 6000), 2.625, 3);
+    if !window.has("siding:card:extra:0") {
+        window.tap("siding:extra");
+    }
+    let place = |window: &Window, name: &str| window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+    for (section, last) in [("main", 39), ("extra", 14), ("side", 14)] {
+        let first = place(&window, &format!("siding:card:{section}:0"));
+        let end = place(&window, &format!("siding:card:{section}:{last}"));
+        assert!(first[0] >= 0.0 && end[2] <= 1080.0 && end[1] > first[1], "{section}: {first:?} to {end:?}");
+        if section != "main" {
+            // Ten across, the whole width of the page between its margins.
+            let tenth = place(&window, &format!("siding:card:{section}:9"));
+            assert!((tenth[1] - first[1]).abs() < 1.0 && tenth[2] > 1080.0 - 16.0 * 2.625 - 12.0, "{tenth:?}");
+        }
+    }
+    let tops = ["main", "extra", "side"].map(|s| place(&window, &format!("siding:card:{s}:0"))[1]);
+    assert!(tops.is_sorted() && tops[1] > place(&window, "siding:card:main:39")[1], "{tops:?}");
+    silent(&window, "The Side Deck is empty.");
+    // What is moved says which way.
+    let gap = |window: &Window| window.said().iter().filter(|s| *s == "Out" || *s == "In").count();
+    let before = gap(&window);
+    window.tap("siding:card:main:0");
+    assert_eq!(gap(&window), before + 1);
 }
