@@ -1344,3 +1344,73 @@ fn a_deck_file_dropped_is_the_builders_next_deck_and_anything_else_says_why_not(
     shelf.hands.lay_out();
     assert!(shelf.noted("Point at a card, then drop the picture"), "{:?}", shelf.said());
 }
+
+#[test]
+fn a_deck_past_every_code_leaves_its_notes_behind_and_says_so() {
+    let mut r = 7_u64;
+    let mut word = || {
+        r = r.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        format!("{:x}", r >> 8)
+    };
+    let words = (0..4_000).map(|_| word()).collect::<String>();
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
+        let mut deck = stored("n", "Long", Deck { main: ids(hands, &[0]), ..Deck::default() }, NOW);
+        let payload = json::parse_strict(&format!(r#"{{"notes":"{words}"}}"#)).expect("a payload");
+        deck.extended = payload.as_object().cloned();
+        vec![deck]
+    });
+    shelf.act("export", "n");
+    shelf.click("menu:export:qr");
+    assert!(shelf.noted("Too much even for 24 codes: ") && shelf.noted(" stayed behind."), "{:?}", shelf.said());
+}
+
+#[test]
+fn the_tag_kept_to_is_the_one_in_medium_over_the_list() {
+    let mut shelf = Shelf::desk();
+    let (all, one) = (weight(&mut shelf, "All"), weight(&mut shelf, "Monster-heavy"));
+    shelf.click("decks:strip:0");
+    shelf.point((5.0, 1000.0));
+    shelf.hands.lay_out();
+    assert!(weight(&mut shelf, "All") < all && weight(&mut shelf, "Monster-heavy") > one);
+}
+
+#[test]
+fn a_phones_tags_are_one_line_a_finger_runs_along_and_a_tap_still_keeps_to_one() {
+    // Archetypes enough that the tags are wider than the phone.
+    let archetypes = |hands: &Hands| {
+        let deck = |i: usize| {
+            let main = vec![ids(hands, &[i])[0]; 3];
+            stored(&format!("d{i}"), &format!("Deck {i}"), Deck { main, ..Deck::default() }, NOW)
+        };
+        (0..8).map(deck).collect()
+    };
+    let mut shelf = Shelf::with(Form::Phone { tall: true }, (720, 1560), 2.0, archetypes);
+    let mut pool = shelf.hands.app.builder.cards.cards().to_vec();
+    for (i, card) in pool.iter_mut().enumerate() {
+        card.archetype = Some(format!("Archetype {i}"));
+    }
+    shelf.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    shelf.hands.app.with(|library: &mut Library, app| library.read(app));
+    shelf.hands.lay_out();
+    let tags = |shelf: &Shelf| shelf.hands.app.held::<Library>().expect("the library").all_tags().len();
+    assert!(tags(&shelf) > 5, "{} tags", tags(&shelf));
+    let line = shelf.at("decks:all").1;
+    let last = format!("decks:strip:{}", tags(&shelf) - 1);
+    let shown = |shelf: &Shelf, name: &str| {
+        let r = shelf.hands.page.press_at(name);
+        r.is_some_and(|r| r[0] < r[2] && (f32::midpoint(r[1], r[3]) - line).abs() < 1.0)
+    };
+    assert!(!shown(&shelf, &last), "it is past the edge");
+    // Down the line does nothing to it; along it, it follows the finger to its end and no further.
+    shelf.hands.drag((600.0, line), (600.0, line + 200.0), 5);
+    assert!(!shown(&shelf, &last));
+    for _ in 0..6 {
+        shelf.hands.drag((700.0, line), (20.0, line), 8);
+    }
+    assert!(shown(&shelf, &last) && !shown(&shelf, "decks:all"));
+    let r = shelf.hands.page.press_at(&last).expect("the last");
+    assert!(r[2] <= 720.0 - 31.0, "its end is the margin's: {r:?}");
+    assert!(shelf.hands.app.held::<Library>().expect("the library").tag.is_none(), "a run is not a tap");
+    shelf.hands.tap(shelf.at(&last));
+    assert!(shelf.hands.app.held::<Library>().expect("the library").tag.is_some());
+}

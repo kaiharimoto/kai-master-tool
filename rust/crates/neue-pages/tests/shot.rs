@@ -244,3 +244,47 @@ fn the_name_the_files_name_and_the_groups_colours_are_the_builders() {
     app.update_settings(|s| s.shot_style = "list".into());
     assert_eq!(Model::of(&app, DAY).style, Style::List);
 }
+
+#[test]
+fn the_groups_pieces_stand_a_gap_apart_and_fill_the_room_kept_for_them() {
+    let mut app = common::scene();
+    app.builder.groups_on = true;
+    app.builder.prefs.arrangement = Arrangement::AsIs;
+    let u = 1600.0 / 1080.0;
+    let plan = shot::plan(&model(&app, Style::Picture));
+    let faces = cards(&plan);
+    let heading = |name: &str| words(&plan).into_iter().find(|w| w.0 == name).expect("the heading").1[1] as f32 / 10.0;
+    let gap = (1600.0 - 80.0 * u) / 10.0 * 0.24;
+    for (cards, from, to) in [
+        (0..40, "Main deck", Some("Extra deck")),
+        (40..55, "Extra deck", Some("Side deck")),
+        (55..70, "Side deck", None),
+    ] {
+        let cards: Vec<At> = faces[cards].iter().map(|c| c.0).collect();
+        let (top, foot) = cards.iter().fold((f32::MAX, 0.0_f32), |(t, f), at| (t.min(at.1), f.max(at.1 + at.3)));
+        // The heading's 44, and the room over the first row for a name tab.
+        assert!(near(top, heading(from) + 44.0 * u + gap * 0.8), "{from}: {top}");
+        let end = to.map_or(plan.height - (72.0 + 9.0) * u, heading);
+        assert!(near(foot, end - 36.0 * u), "{from}: {foot}");
+        let right = cards.iter().map(|at| at.0 + at.2).fold(0.0, f32::max);
+        assert!(near(right, 1600.0 - 40.0 * u), "{from}: {right}");
+        let steps = cards.windows(2).filter(|two| near(two[0].1, two[1].1)).map(|two| two[1].0 - two[0].0 - two[0].2);
+        assert!(steps.into_iter().all(|step| near(step, 0.0) || near(step, gap)), "{from}");
+    }
+}
+
+#[test]
+fn a_lists_art_is_the_window_of_the_card_alone() {
+    let app = app();
+    let plan = shot::plan(&model(&app, Style::List));
+    let at = drawn(&app, Style::List);
+    for (place, item) in &plan.items {
+        let Item::Art(Some(card)) = item else { continue };
+        let image = app.faces.best(card.id.0).expect("its picture");
+        // The card's own frame, at its foot.
+        let frame = image.peek_pixels().expect("its pixels").get_color((1, image.height() - 2));
+        for (x, y) in [(3.0, 3.0), (59.0, 3.0), (3.0, 59.0), (59.0, 59.0)] {
+            assert_ne!(at(place.0 + x, place.1 + y), frame, "{} at {x}, {y}", card.name);
+        }
+    }
+}
