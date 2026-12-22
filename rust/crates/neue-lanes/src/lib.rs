@@ -21,12 +21,14 @@ use serde_json::Value;
 
 mod ai;
 mod ai_tools;
+mod course;
 mod crash;
 mod cursor;
 mod deck;
 mod duel;
 mod duel_search;
 mod effects;
+mod exam;
 mod frame;
 mod guide;
 mod guide_names;
@@ -35,6 +37,7 @@ mod guide_style;
 mod guide_suggestions;
 mod guide_writer;
 mod input;
+mod lab;
 mod layout;
 mod mapper;
 pub mod mutants;
@@ -42,6 +45,7 @@ mod phone;
 mod pool;
 mod runners;
 mod search;
+mod seminar;
 mod shootout;
 mod store;
 mod stored;
@@ -82,6 +86,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-words", at_least: 27, answer: ai_tools::ai_words },
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
     LaneRunner { name: "art-frame", at_least: 33, answer: phone::art_frame },
+    LaneRunner { name: "author-exam", at_least: 406, answer: exam::author_exam },
     LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "banlist-plan", at_least: 77, answer: runners::banlist_plan },
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
@@ -94,6 +99,10 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
+    LaneRunner { name: "course-guard", at_least: 1270, answer: course::course_guard },
+    LaneRunner { name: "course-kept", at_least: 322, answer: course::course_kept },
+    LaneRunner { name: "course-replays", at_least: 270, answer: course::course_replays },
+    LaneRunner { name: "course-study", at_least: 1617, answer: course::course_study },
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
@@ -125,6 +134,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
+    LaneRunner { name: "replay-convert", at_least: 55, answer: exam::replay_convert },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -170,6 +180,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
+    LaneRunner { name: "harness-lab", at_least: 610, answer: lab::harness_lab },
+    LaneRunner { name: "seminars", at_least: 226, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "shootout-fit", at_least: 263, answer: shootout::shootout_fit },

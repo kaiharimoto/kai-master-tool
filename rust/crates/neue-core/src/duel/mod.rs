@@ -27,6 +27,7 @@ pub mod opening;
 pub mod provenance;
 pub(crate) mod quick;
 pub mod reach;
+pub mod replay;
 pub mod rules;
 pub mod search;
 pub mod seats;

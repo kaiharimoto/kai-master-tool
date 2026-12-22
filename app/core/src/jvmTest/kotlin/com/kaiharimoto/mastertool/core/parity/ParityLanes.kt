@@ -120,7 +120,12 @@ internal object ParityLanes {
             ParityGuideWriter.lanes() +
             ParityGuideReview.lanes() +
             ParityGuideSuggestions.lanes() +
-            ParityGuideNames.lanes()
+            ParityGuideNames.lanes() +
+            ParityAiCourse.lanes() +
+            ParityAiCourseStudy.lanes() +
+            ParityAiExam.lanes() +
+            ParityAiSeminar.lanes() +
+            ParityAiLab.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.

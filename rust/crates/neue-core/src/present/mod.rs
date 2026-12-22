@@ -3,3 +3,4 @@
 //! Parity lane: `ai-catalogue`.
 
 pub mod ai;
+pub mod record;
