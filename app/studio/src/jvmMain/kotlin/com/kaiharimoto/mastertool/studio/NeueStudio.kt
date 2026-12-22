@@ -143,6 +143,7 @@ import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.deck.Lens
 import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.remote.YgoProDeckApi
@@ -238,6 +239,8 @@ fun neueMain(args: Array<String>) {
                     // --look=material: Material's ground (docs/neue-ui/MATERIAL.md), written as the app writes it (theme Dark).
                     theme = if (map["theme"] == "ink" || map["look"] == "material") NeueTheme.INK else NeueTheme.PAPER,
                     look = map["look"]?.takeIf { it == "material" },
+                    // --contrast=high: any look in High contrast (NEUE-UI §9).
+                    contrast = if (map["contrast"] == "high") NeuePreferences.CONTRAST_HIGH else it.contrast,
                     // --material-motion=false: Material's first step held still (time 0, no pointer), which is material.js's
                     // first step for the same window: laid beside `tools/neue-ui-material/still.js`'s picture of it.
                     materialMotion = map["material-motion"] != "false",
@@ -1147,6 +1150,8 @@ fun neueMain(args: Array<String>) {
                 h.neue.revealed = Revealed(left = "left" in parts, top = "top" in parts, bottom = "bottom" in parts)
             }
             if (map["palette"] == "true") h.neue.paletteOpen = true
+            // --confirm-delete=true: the question before a deck is deleted, a dialog of words and two actions.
+            if (map["confirm-delete"] == "true") h.neue.confirmDelete = "studio" to h.builder.deckName
             // --updatedialog: the update dialog on a made-up release, as a phone must be able to reach its Install.
             if (map["updatedialog"] == "true") h.updates.offer(h.updates.sample())
             // --phonemenu: the phone's overflow menu, open.

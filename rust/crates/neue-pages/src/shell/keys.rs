@@ -1,0 +1,220 @@
+//! The window's keys (`NeueKeys.kt`): one table, one place it is read, and one way every action goes, whether a key asked
+//! for it, a menu, the palette or two fingers. What the window answers itself is here; the rest is asked of the page on
+//! show, then of the others.
+
+use neue_core::input::back_chain::{self, BackFlags, Unwind};
+use neue_core::input::desk_shortcuts::{self, DeskAction, DeskContext};
+use neue_core::input::key_chord::KeyChord;
+
+use super::app::App;
+use super::commands;
+use super::dialog::{After, Dialog};
+use super::help::Help;
+use super::page::{Drawn, PageId};
+use super::palette::{self, Palette};
+use super::rail::turned_by;
+use super::{Shell, not_here};
+use crate::desk::{Input, Outcome};
+
+impl Shell {
+    /// A key: what the shortcut table says it does where it was pressed, else the field's that has the keys.
+    pub(super) fn key(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
+        let (Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt)) = input else {
+            return Outcome::default();
+        };
+        // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
+        let chord = KeyChord { key, ctrl, shift: shift && key != "equals", alt };
+        if let Some(row) = desk_shortcuts::resolve_shortcut(&chord, &self.context(app)) {
+            // The key's own repeats are nothing but where a row says they are.
+            if matches!(input, Input::Again(..)) && !row.repeatable {
+                return Outcome::taken();
+            }
+            return self.run(app, drawn, row.action);
+        }
+        if app.palette.is_some() {
+            return self.palette_key(app, &chord);
+        }
+        if app.menu.is_none()
+            && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.key(app, key)))
+        {
+            return if took { Outcome::done() } else { Outcome::default() };
+        }
+        if app.overlaid() {
+            return Outcome::default();
+        }
+        self.shown_mut().input(app, drawn, input, time)
+    }
+
+    /// What is on screen, as the shortcut table reads it (`deskContext`). Ai has no keys until it is brought over (R7.8).
+    fn context(&self, app: &App) -> DeskContext {
+        let mut context = DeskContext {
+            text_input_focused: self.field(app).is_some(),
+            on_builder: self.on == PageId::Builder,
+            ai: false,
+            ..DeskContext::default()
+        };
+        self.shown().scope(app, &mut context);
+        context.overlay_open |= app.covered();
+        context
+    }
+
+    /// The palette's own keys: its list's, and its field's.
+    fn palette_key(&mut self, app: &mut App, chord: &KeyChord<'_>) -> Outcome {
+        let touch = app.builder.form.touch();
+        let Some(open) = &mut app.palette else { return Outcome::default() };
+        match chord.key {
+            "up" | "down" => {
+                let by = if chord.key == "up" { -1 } else { 1 };
+                if let Some(down) = open.step(by, touch) {
+                    app.scrolls.insert(palette::LIST.to_string(), down * self.hands.density);
+                }
+            }
+            "enter" => {
+                let at = open.at;
+                choose_command(app, at, chord.shift);
+            }
+            key => {
+                let was = open.field.text().to_string();
+                if chord.ctrl || chord.alt || !open.field.key(key) {
+                    return Outcome::default();
+                }
+                if open.field.text() != was {
+                    self.search_again(app);
+                }
+            }
+        }
+        Outcome::done()
+    }
+
+    /// Words typed: the palette's, the newest dialog's, or the page's.
+    pub(super) fn typed(&mut self, app: &mut App, drawn: &Drawn<'_>, words: &str, time: i64) -> Outcome {
+        if let Some(open) = &mut app.palette {
+            if !open.field.typed(words) {
+                return Outcome::default();
+            }
+            self.search_again(app);
+            return Outcome::done();
+        }
+        if let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.typed(app, words))) {
+            return if took { Outcome::done() } else { Outcome::default() };
+        }
+        self.shown_mut().input(app, drawn, Input::Typed(words), time)
+    }
+
+    /// The whole of what the field that has the keys says, as an input method holds it.
+    pub(super) fn said(&mut self, app: &mut App, drawn: &Drawn<'_>, words: &str, time: i64) -> Outcome {
+        if let Some(open) = &mut app.palette {
+            if open.field.text() == words {
+                return Outcome::default();
+            }
+            open.field = super::Field::new(words);
+            self.search_again(app);
+            return Outcome::done();
+        }
+        if let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.said(app, words))) {
+            return if took { Outcome::done() } else { Outcome::default() };
+        }
+        self.shown_mut().input(app, drawn, Input::Query(words), time)
+    }
+
+    /// The palette's rows for what its field says now, the keys on the first of them.
+    fn search_again(&self, app: &mut App) {
+        let query = app.palette.as_ref().map(|open| open.field.text().to_string()).unwrap_or_default();
+        let rows = commands::commands(app, &self.pages, self.on, &query);
+        app.scrolls.remove(palette::LIST);
+        if let Some(open) = &mut app.palette {
+            (open.rows, open.at) = (rows, 0);
+        }
+    }
+
+    /// One of the desk's actions done (`run(action)`), however it was asked for.
+    pub fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        if let Some(page) = turned_by(action) {
+            self.go(app, page, None);
+            return Outcome::done();
+        }
+        match action {
+            DeskAction::Palette => {
+                app.scrolls.remove(palette::LIST);
+                app.palette = match app.palette {
+                    Some(_) => None,
+                    None => Some(Palette::new(commands::commands(app, &self.pages, self.on, ""))),
+                };
+            }
+            DeskAction::Help => {
+                // Open already (`helpOpen = true`), it stays the one it is.
+                let title = Help.title(app);
+                if !app.dialogs.iter().any(|dialog| dialog.title(app) == title) {
+                    app.scrolls.remove(super::help::SCROLL);
+                    app.open_dialog(Help);
+                }
+            }
+            DeskAction::Dismiss => {
+                let mut flags = BackFlags { top: app.covered(), ..BackFlags::default() };
+                self.shown().unwinds(app, &mut flags);
+                if let Some(what) = back_chain::esc(&flags) {
+                    self.unwind(app, what);
+                }
+            }
+            DeskAction::ZoomIn => app.update_settings(|s| *s = s.clone().zoomed_in()),
+            DeskAction::ZoomOut => app.update_settings(|s| *s = s.clone().zoomed_out()),
+            DeskAction::ZoomReset => app.update_settings(|s| s.scale = 1.0),
+            DeskAction::ToggleTheme => app.toggle_theme(),
+            _ => return self.asked(app, drawn, action),
+        }
+        Outcome::done()
+    }
+
+    /// An action that is a page's: the one on show is asked first, then the others in the index's order.
+    fn asked(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
+        let shown = self.at(self.on);
+        let others = (0..self.pages.len()).filter(|at| *at != shown);
+        for at in std::iter::once(shown).chain(others) {
+            let outcome = self.pages[at].run(app, drawn, action);
+            if outcome.handled {
+                return outcome;
+            }
+        }
+        let does = desk_shortcuts::ALL.iter().find(|row| row.action == action).map_or(action.name(), |r| r.description);
+        app.note(not_here(&format!("\u{201c}{does}\u{201d}")));
+        Outcome::done()
+    }
+
+    /// Back, a phone's: one thing put away, or the builder turned to from another page. Whether there was anything; the
+    /// system goes home when there was not.
+    pub fn back(&mut self, app: &mut App) -> bool {
+        let mut flags =
+            BackFlags { top: app.covered(), off_builder: self.on != PageId::Builder, ..BackFlags::default() };
+        self.shown().unwinds(app, &mut flags);
+        let Some(what) = back_chain::back(&flags) else { return false };
+        self.unwind(app, what);
+        app.follow_builder();
+        true
+    }
+
+    /// Whether Back has anything to put away.
+    pub fn may_go_back(&self, app: &App) -> bool {
+        let mut flags =
+            BackFlags { top: app.covered(), off_builder: self.on != PageId::Builder, ..BackFlags::default() };
+        self.shown().unwinds(app, &mut flags);
+        back_chain::back(&flags).is_some()
+    }
+
+    fn unwind(&mut self, app: &mut App, what: Unwind) {
+        match what {
+            Unwind::Top => {
+                app.dismiss_top();
+            }
+            Unwind::ToBuilder => self.go(app, PageId::Builder, None),
+            what => self.shown_mut().unwind(app, what),
+        }
+    }
+}
+
+/// The palette's row `at` done, or its other when `alt` and it has one; the palette closes first.
+pub(super) fn choose_command(app: &mut App, at: usize, alt: bool) {
+    let Some(row) = app.palette.as_ref().and_then(|open| open.rows.get(at)).cloned() else { return };
+    app.palette = None;
+    let does = row.alt.filter(|_| alt).unwrap_or(row.does);
+    does(app);
+}

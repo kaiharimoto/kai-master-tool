@@ -19,6 +19,7 @@ mod deck;
 mod duel;
 mod duel_search;
 mod effects;
+mod frame;
 mod guide;
 mod input;
 mod layout;
@@ -47,6 +48,7 @@ pub const SETS: &[&[Mutant]] = &[
     crash::MUTANTS,
     guide::MUTANTS,
     phone::MUTANTS,
+    frame::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

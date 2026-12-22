@@ -86,15 +86,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-rules",
         file: RULES,
-        from: "let placed = insert_in_pile(&next, mat.owner, PileKind::Gy, *m, Some(0));",
-        to: "let placed = insert_in_pile(&next, mat.owner, PileKind::Gy, *m, Some(-1));",
+        from: "insert_in_pile(&mut next, mat.owner, PileKind::Gy, *m, Some(0));",
+        to: "insert_in_pile(&mut next, mat.owner, PileKind::Gy, *m, Some(-1));",
         what: "materials sent under the GY, not on top of it",
     },
     Mutant {
         lane: "duel-rules",
         file: RULES,
-        from: "counters: if stays { it.counters.clone() } else { Map::default() },",
-        to: "counters: Map::default(),",
+        from: "        if !stays {\n            it.counters = Map::default();\n        }\n",
+        to: "        it.counters = Map::default();\n",
         what: "counters lost as a card moves along the field",
     },
     Mutant {
@@ -107,8 +107,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-rules",
         file: RULES,
-        from: "ok(DuelState { seen: Rc::new(map_minus_all(&next.seen, drawn)), ..next })",
-        to: "ok(next)",
+        from: "    map_minus_all(&mut next.seen, drawn);\n",
+        to: "",
         what: "a card drawn still known to who saw it on the deck",
     },
     Mutant {

@@ -10,13 +10,14 @@ use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Place, Under, Zone};
 use crate::duel::rules;
 use crate::duel::state::{PileKind, ZoneKind};
+use crate::duel::word::Word;
 
-use super::card_script::{Area, Cause, Dest, Event, FxTag, Pick, Pos, Proc, ProcKind};
+use super::card_script::{Area, Cause, Dest, Event, FxTag, Pos, Proc, ProcKind};
 use super::fx_engine::{Cards, Chooser, Decision, Done, FxMove, FxPlay, FxSource, Landing, Purpose, legal};
 use super::fx_filters as filters;
 use super::fx_procs;
 use super::fx_rules;
-use super::fx_state::{FxEvent, FxState, FxTable};
+use super::fx_state::{FxEvent, FxState, FxTable, bound_to};
 use super::fx_steps::{self, FxAct, FxRun};
 
 /// `HOW_NORMAL`.
@@ -83,11 +84,11 @@ pub fn play(t: &FxTable, seat: i32, m: &FxMove, chooser: &mut dyn Chooser) -> Fx
     }
 }
 
-fn tag(t: &FxTable, uid: i32, effect: &str, part: &str) -> FxTag {
+fn tag(t: &FxTable, uid: i32, effect: &'static str, part: &'static str) -> FxTag {
     FxTag {
         script: t.inst(uid).map(|c| t.book.hash(c.code)).unwrap_or_default(),
         verified: t.book.verified_only,
-        ..FxTag::of(uid, effect, part)
+        ..FxTag::of(uid, Word::Known(effect), part)
     }
 }
 
@@ -102,8 +103,8 @@ fn phase(t: &FxTable, seat: i32, to: crate::board::board_card::DuelPhase) -> FxP
     commit(t, vec![a], vec![FxTag::of(0, FxTag::RULE, FxTag::RULE)], FxState::clone(&t.fx), Vec::new())
 }
 
-fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> DuelAction {
-    DuelAction::Move(action::Move { uid, to, pos, how: Some(how.to_string()), over: false })
+fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &'static str) -> DuelAction {
+    DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false })
 }
 
 #[allow(clippy::too_many_lines)]
@@ -130,16 +131,22 @@ fn normal(t: &FxTable, seat: i32, uid: i32, as_set: bool, chooser: &mut dyn Choo
                     .unwrap_or_else(|| "Not enough Tributes.".to_string()),
             );
         }
+        let words = chooser.reads_words();
         let d = Decision::Cards(Cards {
             purpose: Purpose::Tribute,
             to: Some(Landing { dest: Dest::Gy, seat, positions: Vec::new() }),
-            from: among.iter().map(|u| s.place_of(*u)).collect(),
+            from: if words { among.iter().map(|u| s.place_of(*u)).collect() } else { Vec::new() },
             effect: Some(FxSource {
                 uid,
-                effect: FxTag::RULE.to_string(),
-                label: if as_set { "Set" } else { "Tribute Summon" }.to_string(),
+                effect: Word::Known(FxTag::RULE),
+                label: Word::Known(if as_set { "Set" } else { "Tribute Summon" }),
             }),
-            ..Cards::new(&format!("Tribute for {}", c.name), among.clone(), need, need)
+            ..Cards::new(
+                &if words { format!("Tribute for {}", c.name) } else { String::new() },
+                among.clone(),
+                need,
+                need,
+            )
         });
         let Some(answer) = ask(chooser, &d) else { return FxPlay::Cancelled };
         answer.into_iter().map(|i| among[usize::try_from(i).expect("a legal answer")]).collect()
@@ -151,10 +158,10 @@ fn normal(t: &FxTable, seat: i32, uid: i32, as_set: bool, chooser: &mut dyn Choo
     let pos = if as_set { CardPosition::FaceDownDef } else { CardPosition::FaceUpAtk };
     let source = FxSource {
         uid,
-        effect: FxTag::RULE.to_string(),
-        label: if as_set { "Set" } else { "Normal Summon" }.to_string(),
+        effect: Word::Known(FxTag::RULE),
+        label: Word::Known(if as_set { "Set" } else { "Normal Summon" }),
     };
-    let closed = fx_rules::closed_zones(t, seat, &zones);
+    let closed = if chooser.reads_words() { fx_rules::closed_zones(t, seat, &zones) } else { Vec::new() };
     let Some(zone) = pick_zone(&zones, chooser, uid, vec![pos], source, closed) else {
         return if zones.is_empty() {
             FxPlay::Refused("No Monster Zone is free.".to_string())
@@ -245,7 +252,7 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
     };
     let Some(c) = t.card(uid) else { return FxPlay::Refused("That card is not known.".to_string()) };
     let word = fx_rules::proc_word(option.kind);
-    let source = FxSource { uid, effect: FxTag::PROC.to_string(), label: format!("{word} Summon") };
+    let source = FxSource { uid, effect: Word::Known(FxTag::PROC), label: format!("{word} Summon").into() };
     // The materials: one set of the legal ones.
     let k = if option.sets.len() == 1 {
         0
@@ -254,6 +261,7 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
         let among: Vec<i32> = filters::area(Area::Monsters, seat, s).into_iter().filter(|u| all.contains(u)).collect();
         let least = option.sets.iter().map(|x| i32::try_from(x.len()).expect("a few")).min().expect("a set");
         let most = option.sets.iter().map(|x| i32::try_from(x.len()).expect("a few")).max().expect("a set");
+        let words = chooser.reads_words();
         let d = Decision::Cards(Cards {
             purpose: Purpose::Material,
             to: if option.kind == ProcKind::Xyz {
@@ -261,9 +269,14 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
             } else {
                 Some(Landing { dest: Dest::Gy, seat, positions: Vec::new() })
             },
-            from: among.iter().map(|u| s.place_of(*u)).collect(),
+            from: if words { among.iter().map(|u| s.place_of(*u)).collect() } else { Vec::new() },
             effect: Some(source.clone()),
-            ..Cards::new(&format!("Materials for {}", c.name), among.clone(), least, most)
+            ..Cards::new(
+                &if words { format!("Materials for {}", c.name) } else { String::new() },
+                among.clone(),
+                least,
+                most,
+            )
         });
         let Some(answer) = ask(chooser, &d) else { return FxPlay::Cancelled };
         let mut chosen: Vec<i32> =
@@ -292,11 +305,11 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
         _ => None,
     };
     if let Some(proc) = &inherent {
-        fx = fx_rules::use_(t, seat, uid, FxTag::PROC, proc.opt.as_ref(), None);
+        fx = fx_rules::use_(t, seat, uid, &Word::Known(FxTag::PROC), proc.opt.as_ref(), None);
         now = t.with_fx(fx.clone());
         if !proc.cost.is_empty() {
             let act = FxAct {
-                bound: vec![(Pick::SELF.to_string(), vec![uid])],
+                bound: bound_to(uid),
                 script: t.inst(uid).map(|c| t.book.hash(c.code)).unwrap_or_default(),
                 verified: t.book.verified_only,
                 ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), FxTag::PROC, FxTag::COST)
@@ -324,7 +337,7 @@ fn procedure(t: &FxTable, seat: i32, uid: i32, index: i32, chooser: &mut dyn Cho
     };
     // Its zone and its position are the player's, each asked when there is more than one.
     let allowed = fx_steps::positions(wanted, option.kind == ProcKind::Link);
-    let closed = fx_rules::closed_zones(&now, seat, &zones);
+    let closed = if chooser.reads_words() { fx_rules::closed_zones(&now, seat, &zones) } else { Vec::new() };
     let Some(zone) = pick_zone(&zones, chooser, uid, allowed.clone(), source.clone(), closed) else {
         return if zones.is_empty() {
             FxPlay::Refused("No zone is free for it.".to_string())
@@ -429,10 +442,15 @@ fn ask(chooser: &mut dyn Chooser, d: &Decision) -> Option<Vec<i32>> {
     legal(d, &answer).then_some(answer)
 }
 
-/// `actions` applied to the table: the play, or the table's refusal, which a correct engine never meets.
+/// `commit(t, actions, tags, fx, events)`: the play. Kotlin applies `actions` to the table here, and again one by one as
+/// the play is carried on ([`super::fx_chain::after`]), which alone answers for the table; the port applies them there
+/// only, so `state` is still the table before them.
 fn commit(t: &FxTable, actions: Vec<DuelAction>, tags: Vec<FxTag>, fx: FxState, events: Vec<FxEvent>) -> FxPlay {
-    match rules::apply_all(&t.state, &actions, None).expect("the physics throws only on a table no engine makes") {
-        Ok(next) => FxPlay::Done(Done { actions, tags, state: next, fx, events }),
-        Err(problem) => FxPlay::Refused(format!("The table refused it: {problem}")),
-    }
+    FxPlay::Done(Done { actions, tags, state: t.state.clone(), fx, events })
+}
+
+/// The table's refusal of `actions`, in the words Kotlin's `commit` gives it; a correct engine never meets one.
+pub(crate) fn refused(t: &FxTable, actions: &[DuelAction]) -> Option<FxPlay> {
+    let made = rules::apply_all(&t.state, actions, None).expect("the physics throws only on a table no engine makes");
+    made.err().map(|problem| FxPlay::Refused(format!("The table refused it: {problem}")))
 }

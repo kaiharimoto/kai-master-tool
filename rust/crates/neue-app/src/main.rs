@@ -20,6 +20,7 @@ use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Input, Outcome, Wheel, WheelSystem};
+use neue_pages::menus::Ask;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -47,6 +48,8 @@ enum AppEvent {
     Pool(pool::PoolEvent),
     /// The pictures'.
     Picture(pictures::PictureEvent),
+    /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
+    Woken,
 }
 
 /// The window and what draws into it, once the system has given one.
@@ -58,8 +61,8 @@ struct Shown {
 struct App {
     fonts: Fonts,
     shown: Option<Shown>,
-    /// The pool's last words, said in the title until the builder has a place for them.
-    pool: String,
+    /// The look and the scale the triangle was last drawn in.
+    worn: Option<(Look, bool, f32)>,
     /// Where the builder's cards come from.
     source: builder::Source,
     /// The builder, hosted.
@@ -131,10 +134,15 @@ impl App {
     /// The triangle, at the window's scale, as the system's own pointer over the window (`CursorImages`): the page
     /// draws only its caption, so a pointer crossing a still page asks for no frame. Where the system cannot take one,
     /// its own arrow stays.
-    fn wear_triangle(&self, event_loop: &ActiveEventLoop) {
+    fn wear_triangle(&mut self, event_loop: &ActiveEventLoop) {
         let Some(shown) = &self.shown else { return };
-        let kit =
-            Kit::new(self.fonts.clone(), *tokens().colors(Look::Light, false), shown.window.scale_factor() as f32);
+        let (look, high) = self.host.app.look();
+        let scale = shown.window.scale_factor() as f32 * self.host.app.settings().scale;
+        if self.worn == Some((look, high, scale)) {
+            return;
+        }
+        self.worn = Some((look, high, scale));
+        let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), scale);
         if let Some(image) = cursor::triangle_image(&kit) {
             pointer::wear(&shown.window, event_loop, image);
         }
@@ -142,7 +150,7 @@ impl App {
 
     /// The pointer's place now, for a button that went down or up.
     fn pointer(&self) -> Option<(f32, f32)> {
-        self.host.desk.pointer()
+        self.host.shell.pointer()
     }
 }
 
@@ -151,9 +159,8 @@ impl ApplicationHandler<AppEvent> for App {
         if self.shown.is_some() {
             return;
         }
-        let attributes = Window::default_attributes()
-            .with_title(self.title())
-            .with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0));
+        let attributes =
+            Window::default_attributes().with_title(TITLE).with_inner_size(winit::dpi::LogicalSize::new(1600.0, 900.0));
         let Ok(window) = event_loop.create_window(attributes) else {
             event_loop.exit();
             return;
@@ -178,15 +185,14 @@ impl ApplicationHandler<AppEvent> for App {
                 // Prep page, the duel, the slides and the seminar, and not the deck. A change made within Auto save's
                 // second and a half of the close is not saved, there as here; only the APK saves a changed deck as it
                 // leaves the screen (`MainActivity.kt:472`).
+                self.host.keep_settings();
                 event_loop.exit();
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                if matches!(event, WindowEvent::ScaleFactorChanged { .. }) {
-                    self.wear_triangle(event_loop);
-                }
                 self.host.invalidate();
                 self.ask_frame();
             }
+            WindowEvent::Focused(focused) => self.host.set_focused(focused),
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::CursorMoved { position, .. } => {
@@ -232,8 +238,11 @@ impl ApplicationHandler<AppEvent> for App {
                 // `DeskKeys.chord` reads a key (`ctrl = event.isCtrlPressed || event.isMetaPressed`, `DeskKeys.kt:96`):
                 // only the shortcuts' labels and the Mac's menu bar say Command.
                 let ctrl = m.control_key() || m.super_key();
-                let handled = keys::name(event.physical_key)
-                    .is_some_and(|name| self.dispatch(Input::Key(name, ctrl, m.shift_key(), m.alt_key())).handled);
+                let (shift, alt) = (m.shift_key(), m.alt_key());
+                let pressed = |name| {
+                    if event.repeat { Input::Again(name, ctrl, shift, alt) } else { Input::Key(name, ctrl, shift, alt) }
+                };
+                let handled = keys::name(event.physical_key).is_some_and(|name| self.dispatch(pressed(name)).handled);
                 if !handled
                     && !ctrl
                     && let Some(text) = &event.text
@@ -246,8 +255,18 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        // Asleep until something happens, but for a press held for a hold or a save that is owed.
+        // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed.
         let next = if self.measure() { self.host.tick() } else { None };
+        for asked in self.host.take_window_asks() {
+            // The files' dialogs of a desk are R7.2's.
+            self.host.app.missing(match asked {
+                Ask::ImportFile => "Opening a deck from a file",
+                _ => "Reading a deck's code",
+            });
+            self.host.invalidate();
+        }
+        // The look or the size may be another since the last event.
+        self.wear_triangle(event_loop);
         self.ask_frame();
         match next {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
@@ -257,6 +276,7 @@ impl ApplicationHandler<AppEvent> for App {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
         let event = match event {
+            AppEvent::Woken => return,
             AppEvent::Pool(event) => event,
             AppEvent::Picture(picture) => {
                 // A picture landed, or failed: the page is laid out again with it, and drawn.
@@ -268,28 +288,20 @@ impl ApplicationHandler<AppEvent> for App {
                 return;
             }
         };
-        let done = matches!(event, pool::PoolEvent::Done(_));
-        let (pool::PoolEvent::Step(words) | pool::PoolEvent::Done(words)) = event;
-        self.pool = words;
-        // The pool brought up to date is the builder's, unless it shows a scene.
-        if done
-            && matches!(self.source, builder::Source::Own)
-            && let Err(why) = builder::reload_pool(&mut self.host.state)
-        {
-            eprintln!("{TITLE}: the card pool: {why}");
-        }
-        self.host.invalidate();
-        if let Some(shown) = &self.shown {
-            shown.window.set_title(&self.title());
+        match event {
+            pool::PoolEvent::Step(step) => self.host.pool_step(&step),
+            pool::PoolEvent::Done(ended) => {
+                // The pool brought up to date is the builder's, unless it shows a scene.
+                if ended.changed
+                    && matches!(self.source, builder::Source::Own)
+                    && let Err(why) = builder::reload_pool(&mut self.host.app.builder)
+                {
+                    eprintln!("{TITLE}: the card pool: {why}");
+                }
+                self.host.pool_ended(&ended);
+            }
         }
         self.ask_frame();
-    }
-}
-
-impl App {
-    /// The window's title, with the pool's words beside the name while there are any.
-    fn title(&self) -> String {
-        if self.pool.is_empty() { TITLE.to_string() } else { format!("{TITLE} \u{b7} {}", self.pool) }
     }
 }
 
@@ -332,6 +344,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     };
     let proxy: EventLoopProxy<AppEvent> = event_loop.create_proxy();
+    let waking = std::sync::Mutex::new(proxy.clone());
     // A scene is drawn from its own files: the network is not asked.
     let own = matches!(source, builder::Source::Own);
     let pictures = own.then(|| {
@@ -346,11 +359,16 @@ fn main() -> std::process::ExitCode {
         start_pool(proxy);
     }
     let say = Box::new(|words: &str| eprintln!("{TITLE}: {words}"));
-    let host = Host::new(fonts.clone(), loaded, pictures, say);
+    let mut host = Host::new(fonts.clone(), loaded, pictures, say);
+    host.app.version = env!("CARGO_PKG_VERSION").to_string();
+    host.app.waker.bind(move || {
+        // The window may have closed; then there is no one to wake.
+        let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
+    });
     let mut app = App {
         fonts,
         shown: None,
-        pool: String::new(),
+        worn: None,
         source,
         host,
         modifiers: ModifiersState::empty(),
@@ -386,8 +404,8 @@ fn copy_check(folder: &str) -> std::process::ExitCode {
 /// The pool brought up to date on a thread of its own, each step told to the window.
 fn start_pool(proxy: EventLoopProxy<AppEvent>) {
     pool::start(move |event| {
-        if let pool::PoolEvent::Done(words) = &event {
-            eprintln!("{TITLE}: the card pool: {words}");
+        if let pool::PoolEvent::Done(ended) = &event {
+            eprintln!("{TITLE}: the card pool: {}", ended.said);
         }
         // The window may have closed; then there is no one to tell.
         let _ = proxy.send_event(AppEvent::Pool(event));

@@ -27,6 +27,7 @@ mod deck;
 mod duel;
 mod duel_search;
 mod effects;
+mod frame;
 mod guide;
 mod guide_names;
 mod guide_review;
@@ -92,6 +93,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
+    LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
@@ -109,6 +111,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
+    LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
@@ -160,11 +163,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
+    LaneRunner { name: "material-ground", at_least: 82, answer: frame::material_ground },
+    LaneRunner { name: "page-gestures", at_least: 200, answer: frame::page_gestures },
     LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
+    LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "shootout-fit", at_least: 263, answer: shootout::shootout_fit },
     LaneRunner { name: "shootout-hands", at_least: 143, answer: shootout::shootout_hands },

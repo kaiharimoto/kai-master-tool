@@ -4,6 +4,8 @@
 //! never from numbers written here; what is placed by hand is what Kotlin's own composables place, modifier for
 //! modifier.
 //!
+//! - [`shell`]: the frame every page stands in, and what a page is to it ([`shell::Page`]).
+//! - [`pages`]: the pages, listed once.
 //! - [`scene`]: a pool and a deck read from their files with the ported codecs, as the studio's `--scene` reads them.
 //! - [`faces`]: a card's face, its picture decoded and drawn as Coil and Compose draw it, and its copy count.
 //! - [`decode`]: the sizes a picture is decoded at and drawn in (`DecodeSize`, Coil's own steps).
@@ -16,10 +18,13 @@
 //! - [`companion`]: the Duel Companion, over the builder on a phone or a tablet (`neue/companion/`).
 //! - [`cursor`]: the triangle cursor and its caption, drawn over the page (`NeueCursor.kt`'s `CursorLayer`).
 //! - [`foil`]: a card's face alone, foiled and leaning with the phone (`Holo.kt`, `NeueCard`'s layer).
+//! - [`ground`]: what the window stands on, a flat look's paper or Material's ground (`MaterialGround.kt`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
-//! - [`menus`]: the builder's menus on a touch screen: Import and a phone's More (`CardActions.importMenu`).
+//! - [`legality`]: what fails the deck, in the drawer the bar's words open (`Drawers.kt`).
+//! - [`menus`]: the builder's menus: Import, what is played, and a narrow bar's More (`CardActions.importMenu`,
+//!   `NeuePalette.kt`).
 //! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
@@ -34,10 +39,14 @@ pub mod edits;
 pub mod faces;
 pub mod fingers;
 pub mod foil;
+pub mod ground;
 pub mod groups;
 pub mod inspector;
+pub mod legality;
 pub mod markers;
 pub mod menus;
+pub mod pages;
 pub mod panel;
 pub mod phone;
 pub mod scene;
+pub mod shell;

@@ -1,0 +1,117 @@
+//! The card pool brought up to date, as the window says it (`DeckBuilderState.refreshCardPool`): how far it has got in the
+//! bar, and how it ended in a passing note. Fetching it is each window's own, on a thread of its own.
+
+use neue_core::data::pool_sync::{PoolProgress, grouped};
+use neue_pages::shell::Work;
+use neue_store::pool::{PoolError, SyncResult};
+
+use crate::Host;
+
+/// How an update of the pool ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ended {
+    /// In a few words, for a window's log.
+    pub said: String,
+    /// What the person is told, when there is something to tell.
+    pub note: Option<String>,
+    /// Whether the pool is another one now.
+    pub changed: bool,
+}
+
+impl Ended {
+    /// How `result` is said; `asked` when a person asked for the update, who is told of a pool that was fresh already.
+    pub fn of(result: Result<SyncResult, PoolError>, asked: bool) -> Self {
+        match result {
+            Ok(SyncResult::UpToDate(cards)) => Ended {
+                said: format!("up to date, {} cards", grouped(cards)),
+                note: asked.then(|| "Card database is up to date.".into()),
+                changed: false,
+            },
+            Ok(SyncResult::Updated { cards, version }) => Ended {
+                said: format!(
+                    "{} cards{}",
+                    grouped(i64::try_from(cards).unwrap_or(i64::MAX)),
+                    version.map_or_else(String::new, |version| format!(", version {version}"))
+                ),
+                note: Some(format!("Card database updated \u{2014} {cards} cards.")),
+                changed: true,
+            },
+            Ok(SyncResult::Failed { why, cards }) => {
+                let kept = if cards > 0 {
+                    format!("Using the {cards} cards already on this device.")
+                } else {
+                    "No cards are cached yet \u{2014} connect to the internet and try again.".into()
+                };
+                Ended {
+                    said: format!("{why} {} cards kept.", grouped(cards)),
+                    note: Some(format!("Couldn't reach the card database. {kept}")),
+                    changed: false,
+                }
+            }
+            Err(why) => Ended::failed(why.to_string()),
+        }
+    }
+
+    /// An update that could not begin, `why`.
+    pub fn failed(why: String) -> Self {
+        Ended { note: Some(why.clone()), said: why, changed: false }
+    }
+}
+
+/// Which steps are worth a frame: those that move the bar (`refreshCardPool`'s two hundredths).
+#[derive(Debug, Default)]
+pub struct Steps(Option<i32>);
+
+impl Steps {
+    /// Whether `step` moves the bar from where the last one that did left it.
+    pub fn moves(&mut self, step: &PoolProgress) -> bool {
+        let at = (step.fraction() * 200.0) as i32;
+        self.0.replace(at) != Some(at)
+    }
+}
+
+impl Host {
+    /// The pool is being brought up to date, `step` how far.
+    pub fn pool_step(&mut self, step: &PoolProgress) {
+        self.app.syncing = true;
+        self.app.work = Some(Work::pool(step));
+        self.invalidate();
+    }
+
+    /// The update is over, and said.
+    pub fn pool_ended(&mut self, ended: &Ended) {
+        self.app.syncing = false;
+        self.app.work = None;
+        if ended.note.is_some() {
+            self.app.builder.toast.clone_from(&ended.note);
+        }
+        self.invalidate();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_update_is_said_as_the_app_says_it() {
+        let ended = |result, asked| Ended::of(Ok(result), asked).note;
+        let updated = SyncResult::Updated { cards: 1_234, version: Some("1.2".into()) };
+        assert_eq!(ended(updated.clone(), false).as_deref(), Some("Card database updated \u{2014} 1234 cards."));
+        assert_eq!(Ended::of(Ok(updated), false).said, "1,234 cards, version 1.2");
+        assert_eq!(ended(SyncResult::UpToDate(3), true).as_deref(), Some("Card database is up to date."));
+        assert_eq!(ended(SyncResult::UpToDate(3), false), None, "nobody asked");
+        let failed = |cards| ended(SyncResult::Failed { why: "No way out.".into(), cards }, false).expect("said");
+        assert_eq!(failed(12), "Couldn't reach the card database. Using the 12 cards already on this device.");
+        assert!(failed(0).ends_with("No cards are cached yet \u{2014} connect to the internet and try again."));
+    }
+
+    #[test]
+    fn a_step_is_drawn_only_when_the_bar_moves() {
+        let mut steps = Steps::default();
+        let at = |bytes| PoolProgress::Downloading { bytes, expected: 1_000_000 };
+        assert!(steps.moves(&PoolProgress::Asking) && steps.moves(&at(0)));
+        assert!(!steps.moves(&at(10)) && steps.moves(&at(100_000)));
+        assert_eq!(Work::pool(&at(500_000)).figure, "42%");
+    }
+}

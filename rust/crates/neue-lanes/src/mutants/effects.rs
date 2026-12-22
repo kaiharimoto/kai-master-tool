@@ -105,8 +105,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "fx-filters",
         file: FILTERS,
-        from: "Filter::Not(n) => !matches!(*n.not, Filter::Unknown(_)) && !matches(&n.not, uid, scope),",
-        to: "Filter::Not(n) => !matches(&n.not, uid, scope),",
+        from: "Filter::Not(n) => !matches!(*n.not, Filter::Unknown(_)) && !self.matches(&n.not, scope),",
+        to: "Filter::Not(n) => !self.matches(&n.not, scope),",
         what: "not over a filter a newer build wrote matched by every card",
     },
     Mutant {

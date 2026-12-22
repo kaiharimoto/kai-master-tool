@@ -11,6 +11,7 @@ use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::log::{DuelGame, DuelHeader, DuelSetup, SeatSetup};
 use crate::duel::rules;
 use crate::duel::state::{PileKind, ZoneKind};
+use crate::duel::word::Word;
 use crate::model::card::{Attribute, Card, CardId};
 
 use super::card_script::{
@@ -344,7 +345,7 @@ fn picked(pick: Pick) -> op::Picked {
 }
 
 fn effect(id: &str, label: &str, kind: Kind) -> Effect {
-    Effect { label: label.to_string(), ..Effect::of(id, kind) }
+    Effect { label: label.into(), ..Effect::of(id, kind) }
 }
 
 fn script(card: i32, name: &str) -> CardScript {
@@ -416,7 +417,7 @@ pub fn scripts() -> Vec<CardScript> {
                     condition: Some(Cond::Turn(cond::Turn { whose: Rel::Them })),
                     cost: steps(vec![Op::Banish(op::Banish { pick: Pick::of_ref(Pick::SELF), face_down: false })]),
                     targets: vec![Pick {
-                        bind: Some("t".to_string()),
+                        bind: Some(Word::Known("t")),
                         ..pick_from(vec![them(Area::Monsters)], Filter::FaceUp)
                     }],
                     does: steps(vec![Op::Return(op::Return { pick: Pick::of_ref("t"), to: Dest::Hand })]),
@@ -477,7 +478,7 @@ pub fn scripts() -> Vec<CardScript> {
                 from: from(&[Where::MonsterZone]),
                 opt: Some(Opt::PerCopy),
                 targets: vec![Pick {
-                    bind: Some("t".to_string()),
+                    bind: Some(Word::Known("t")),
                     ..pick_from(vec![you(Area::Monsters)], all(vec![Filter::FaceUp, level(Some(1), None)]))
                 }],
                 does: steps(vec![Op::ChangeLevel(op::ChangeLevel {
@@ -595,7 +596,7 @@ pub fn scripts() -> Vec<CardScript> {
             vec![Effect {
                 from: spell_or_hand(),
                 targets: vec![Pick {
-                    bind: Some("t".to_string()),
+                    bind: Some(Word::Known("t")),
                     ..pick_from(vec![Spot::new(Rel::Any, Area::Monsters)], all(vec![Filter::FaceUp, monster_kind()]))
                 }],
                 does: steps(vec![Op::Destroy(picked(Pick::of_ref("t")))]),
@@ -615,7 +616,7 @@ pub fn scripts() -> Vec<CardScript> {
                         Op::Negate(op::Negate {
                             what: NegWhat::Activation,
                             link: super::card_script::LinkRef::Answered,
-                            bind: Some("n".to_string()),
+                            bind: Some(Word::Known("n")),
                         }),
                         Join::And,
                     ),
@@ -724,7 +725,7 @@ pub fn scripts() -> Vec<CardScript> {
             vec![Effect {
                 from: from(&[Where::SpellZone]),
                 targets: vec![Pick {
-                    bind: Some("t".to_string()),
+                    bind: Some(Word::Known("t")),
                     ..pick_from(vec![them(Area::Monsters)], Filter::Any)
                 }],
                 does: steps(vec![Op::Banish(op::Banish { pick: Pick::of_ref("t"), face_down: false })]),
@@ -887,7 +888,7 @@ fn chain_scripts() -> Vec<CardScript> {
                 condition: Some(Cond::Turn(cond::Turn { whose: Rel::Them })),
                 cost: steps(vec![Op::Discard(picked(Pick::of_ref(Pick::SELF)))]),
                 targets: vec![Pick {
-                    bind: Some("t".to_string()),
+                    bind: Some(Word::Known("t")),
                     ..pick_from(vec![them(Area::Monsters)], Filter::FaceUp)
                 }],
                 does: steps(vec![Op::NegateEffects(op::NegateEffects {
@@ -906,7 +907,7 @@ fn chain_scripts() -> Vec<CardScript> {
                 from: spell_or_hand(),
                 does: vec![
                     Step::new(
-                        Op::Declare(op::Declare { kind: DeclareKind::Attribute, among: None, bind: "a".to_string() }),
+                        Op::Declare(op::Declare { kind: DeclareKind::Attribute, among: None, bind: Word::Known("a") }),
                         Join::And,
                     ),
                     Step::new(
@@ -1164,7 +1165,7 @@ fn lay_out(layout: &Layout, facts: &Rc<FxFacts>) -> (DuelHeader, Vec<DuelAction>
         lay.push(DuelAction::EndTurn);
     }
     let place = |uid: i32, to: Place, pos: Option<CardPosition>| {
-        DuelAction::Move(action::Move { uid, to, pos, how: Some("place".to_string()), over: false })
+        DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known("place")), over: false })
     };
     for (seat, s) in sides.iter().enumerate() {
         let seat = i32::try_from(seat).expect("0 or 1");

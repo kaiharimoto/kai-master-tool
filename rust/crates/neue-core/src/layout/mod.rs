@@ -23,6 +23,7 @@ pub mod deck_list;
 pub mod deck_reorder;
 pub mod deck_zoom;
 pub mod edge_reveal;
+pub mod follow_scroll;
 pub mod form_factor;
 pub mod grid_drop_resolver;
 pub mod grid_fit;

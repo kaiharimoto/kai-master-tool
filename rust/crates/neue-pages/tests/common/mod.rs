@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod frame;
 pub mod gestures;
 pub mod hands;
 
@@ -12,11 +13,10 @@ use std::path::PathBuf;
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, Placed, Property, measure};
+use neue_kit::layout::{Placed, Property};
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::builder::{self, BuilderState};
-use neue_pages::faces::Faces;
 use neue_pages::scene::{self, Shot};
+use neue_pages::shell::{App, Shell};
 
 /// The day the scene is opened on: its cards have no release dates, so any day reads them the same.
 pub const TODAY: &str = "2026-12-15";
@@ -30,7 +30,7 @@ pub fn folder() -> PathBuf {
 }
 
 /// The builder as the studio opens it on the scene.
-pub fn scene() -> (BuilderState, Faces) {
+pub fn scene() -> App {
     let dir = folder();
     let pool = fs::read_to_string(dir.join("pool.json")).expect("the pool");
     let deck = fs::read_to_string(dir.join("deck.ydkx")).expect("the deck");
@@ -48,27 +48,26 @@ pub fn kit_in(look: Look) -> Kit {
 }
 
 /// The builder as the studio shoots it for `shot`: settled as it opens, then set.
-pub fn shot(shot: Shot) -> (BuilderState, Faces) {
-    let (mut state, faces) = scene();
-    shot.settle(&kit_in(shot.look()), &mut state, &faces, WIDTH, HEIGHT);
-    (state, faces)
+pub fn shot(shot: Shot) -> App {
+    let mut app = scene();
+    shot.settle(&kit_in(shot.look()), &mut app, WIDTH, HEIGHT);
+    app
 }
 
 /// The page laid out.
-pub fn laid_out(state: &BuilderState, faces: &Faces) -> Placed {
-    laid_out_in(Look::Light, state, faces)
+pub fn laid_out(app: &App) -> Placed {
+    laid_out_in(Look::Light, app)
 }
 
 /// The page laid out in `look`.
-pub fn laid_out_in(look: Look, state: &BuilderState, faces: &Faces) -> Placed {
-    let kit = kit_in(look);
-    measure(&builder::page(&kit, state, faces, WIDTH, HEIGHT), Constraints::fixed(WIDTH, HEIGHT))
+pub fn laid_out_in(look: Look, app: &App) -> Placed {
+    Shell::new().lay_out(&kit_in(look), app, WIDTH, HEIGHT)
 }
 
 /// The page laid out in a window `width` × `height` pixels at `density`.
-pub fn laid_out_at(state: &BuilderState, faces: &Faces, width: i32, height: i32, density: f32) -> Placed {
+pub fn laid_out_at(app: &App, width: i32, height: i32, density: f32) -> Placed {
     let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
-    measure(&builder::page(&kit, state, faces, width, height), Constraints::fixed(width, height))
+    Shell::new().lay_out(&kit, app, width, height)
 }
 
 /// One thing read of a box: its property's name, its words and its bounds, left, top, right and bottom, in thousandths of

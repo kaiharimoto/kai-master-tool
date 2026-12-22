@@ -11,6 +11,7 @@ use crate::duel::action::{self, DuelAction, Pile, Place, Under};
 use crate::duel::log::{DuelEntry, DuelGame, DuelHeader, DuelSetup};
 use crate::duel::rules::{self, DuelRandom, Outcome};
 use crate::duel::state::{DuelState, PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Ban, CardFrame, CardType, Cause, Event, FxMemo, FxTag, Kind, Pick, Proc, ProcKind};
 use super::fx_chain;
@@ -102,7 +103,7 @@ pub fn read(
     let mut fx = fx0.for_turn(before.turn);
     let a = &e.action;
     let tag = e.fx.as_ref();
-    let memo = tag.and_then(|t| t.memo.as_ref());
+    let memo = tag.and_then(|t| t.memo.as_deref());
     if DuelRandom::rolls(a) {
         fx.rolls = fx.rolls.wrapping_add(1);
     }
@@ -157,7 +158,7 @@ pub fn read(
         };
         fx = fx_chain::gather(&t, &events);
     }
-    Read { fx: fx.for_turn(after.turn), events }
+    Read { fx: fx.into_turn(after.turn), events }
 }
 
 /// A move that changes the table, by which a player moves on.
@@ -192,19 +193,26 @@ pub(crate) fn happening(a: &DuelAction, tag: Option<&FxTag>) -> bool {
 
 /// `settled(gone)`: every use, condition and deed that `gone` chain links counted no longer tied to a link.
 fn settled(fx: &mut FxState, gone: impl Fn(i32) -> bool) {
-    for u in &mut fx.uses {
-        if u.link.is_some_and(&gone) {
-            u.link = None;
+    // Each list is walked for change only when something in it is tied to one, so the rest stay shared.
+    if fx.uses.iter().any(|u| u.link.is_some_and(&gone)) {
+        for u in &mut fx.uses {
+            if u.link.is_some_and(&gone) {
+                u.link = None;
+            }
         }
     }
-    for r in &mut fx.restrictions {
-        if r.link.is_some_and(&gone) {
-            r.link = None;
+    if fx.restrictions.iter().any(|r| r.link.is_some_and(&gone)) {
+        for r in &mut fx.restrictions {
+            if r.link.is_some_and(&gone) {
+                r.link = None;
+            }
         }
     }
-    for d in &mut fx.deeds {
-        if d.link.is_some_and(&gone) {
-            d.link = None;
+    if fx.deeds.iter().any(|d| d.link.is_some_and(&gone)) {
+        for d in &mut fx.deeds {
+            if d.link.is_some_and(&gone) {
+                d.link = None;
+            }
         }
     }
 }
@@ -243,8 +251,7 @@ impl Reader<'_> {
     fn read(&mut self) {
         match &self.e.action {
             DuelAction::Move(m) => {
-                let (before, after) = (self.before.clone(), self.after.clone());
-                self.move_card(m.uid, &m.to, m.how.as_deref(), m.over, &before, &after);
+                self.move_card(m.uid, &m.to, m.how.as_deref(), m.over, self.before, self.after);
             }
             DuelAction::Draw(d) => {
                 let Some(side) = usize::try_from(d.seat).ok().and_then(|i| self.before.seats.get(i)) else { return };
@@ -398,8 +405,7 @@ impl Reader<'_> {
         let seat = fx_filters::controller_at(uid, from.as_ref(), b).unwrap_or(inst.owner);
         let t = self.table(b);
         let card = t.card(uid);
-        let part = self.part().map(str::to_string);
-        let part = part.as_deref();
+        let part = self.tag.map(|t| t.part.as_str());
         let from_hand = matches!(from, Some(Place::Pile(p)) if p.kind == PileKind::Hand);
         let to_monster = matches!(dest, Some(Place::Zone(z)) if matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz));
         let from_extra = matches!(from, Some(Place::Pile(p)) if p.kind == PileKind::Extra);
@@ -463,7 +469,7 @@ impl Reader<'_> {
                         &t.with_fx(self.fx.clone()),
                         zone_seat,
                         uid,
-                        FxTag::PROC,
+                        &Word::Known(FxTag::PROC),
                         proc.opt.as_ref(),
                         None,
                     );
@@ -637,7 +643,7 @@ impl Reader<'_> {
         let t = self.table(&before);
         let code = uid.and_then(|u| t.code(u)).unwrap_or(0);
         let effect = match (uid, self.tag) {
-            (None, _) => String::new(),
+            (None, _) => Word::default(),
             (Some(_), Some(tag)) => tag.effect.clone(),
             (Some(u), None) => self.infer(&t, u),
         };
@@ -659,9 +665,9 @@ impl Reader<'_> {
             let at = self.after.place_of(u);
             self.event(Event::Activated, u, a.seat, at, at, None, None);
         }
-        let bound: Vec<(String, Vec<i32>)> = match self.memo {
+        let bound: Vec<(Word, Vec<i32>)> = match self.memo {
             Some(m) => m.bound.0.clone(),
-            None if !a.targets.is_empty() => vec![(Pick::TARGETS.to_string(), a.targets.clone())],
+            None if !a.targets.is_empty() => vec![(Word::Known(Pick::TARGETS), a.targets.clone())],
             None => Vec::new(),
         };
         let mut lives = std::collections::BTreeMap::new();
@@ -676,12 +682,12 @@ impl Reader<'_> {
             card: code,
             effect,
             speed,
-            bound,
+            bound: bound.into(),
             effect_negated: false,
             script: self.tag.map(|t| t.script.clone()).unwrap_or_default(),
             verified: self.tag.is_some_and(|t| t.verified),
             lives,
-            declared: self.memo.map(|m| m.declared.0.clone()).unwrap_or_default(),
+            declared: self.memo.map(|m| m.declared.0.clone().into()).unwrap_or_default(),
             life: uid.map_or(0, |u| self.fx.life(u)),
         };
         self.fx.links.retain(|x| x.link != link);
@@ -692,13 +698,13 @@ impl Reader<'_> {
     }
 
     /// Which effect a link made by hand is: the trigger waiting for it, or its one effect that fits where it is.
-    fn infer(&self, t: &FxTable, uid: i32) -> String {
+    fn infer(&self, t: &FxTable, uid: i32) -> Word {
         if let Some(p) = self.fx.pending.iter().find(|p| p.uid == uid) {
             return p.effect.clone();
         }
-        let Some(script) = t.script(uid) else { return String::new() };
+        let Some(script) = t.script(uid) else { return Word::default() };
         let p = self.after.place_of(uid);
-        let Some(seat) = fx_filters::controller(uid, self.after) else { return String::new() };
+        let Some(seat) = fx_filters::controller(uid, self.after) else { return Word::default() };
         let fits: Vec<&super::card_script::Effect> = script
             .effects
             .iter()
@@ -712,7 +718,7 @@ impl Reader<'_> {
                             && matches!(p, Some(Place::Zone(_)))))
             })
             .collect();
-        if fits.len() == 1 { fits[0].id.clone() } else { String::new() }
+        if fits.len() == 1 { fits[0].id.clone() } else { Word::default() }
     }
 
     fn note(&mut self, seat: Option<i32>) {

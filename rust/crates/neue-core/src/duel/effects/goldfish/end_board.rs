@@ -5,6 +5,7 @@
 //! Parity lane: `search-value`.
 
 use crate::duel::state::DuelState;
+use crate::duel::word::Word;
 
 use super::super::card_script::{Area, CardType, Dest, Effect, Event, Kind, Op, Opt, Pick, Rel, Step, Where};
 use super::super::fx_state::FxTable;
@@ -53,12 +54,12 @@ pub fn groups(t: &FxTable, seat: i32) -> Vec<(String, (i32, String))> {
                 continue;
             }
             let key = match &e.opt {
-                Some(Opt::ByName(o)) => format!("name:{code}:{}", o.group.clone().unwrap_or_else(|| e.id.clone())),
+                Some(Opt::ByName(o)) => format!("name:{code}:{}", o.group.as_deref().unwrap_or(&e.id)),
                 Some(Opt::PerDuel) => format!("duel:{code}:{}", e.id),
                 _ => format!("copy:{uid}:{}", e.id),
             };
             if !out.iter().any(|(k, _)| *k == key) {
-                out.push((key, (uid, e.id.clone())));
+                out.push((key, (uid, e.id.to_string())));
             }
         }
     };
@@ -94,14 +95,15 @@ fn quick_or_trap(t: &FxTable, uid: i32) -> bool {
 /// `Interruptions.answers(e)`: its steps negate, or destroy, banish or return a card the other player may hold.
 #[must_use]
 pub fn answers(e: &Effect) -> bool {
-    let mut theirs: Vec<String> = e.targets.iter().filter(|p| reaches_them(p)).filter_map(|p| p.bind.clone()).collect();
-    theirs.push(Pick::TARGETS.to_string());
+    let mut theirs: Vec<Word> = e.targets.iter().filter(|p| reaches_them(p)).filter_map(|p| p.bind.clone()).collect();
+    theirs.push(Word::Known(Pick::TARGETS));
     let any_target = e.targets.iter().any(reaches_them);
     e.does.iter().any(|s| answers_step(s, &theirs, any_target))
 }
 
-fn answers_step(step: &Step, theirs: &[String], any_target: bool) -> bool {
-    let hits = |p: &Pick| reaches_them(p) || (p.ref_.as_ref().is_some_and(|r| theirs.contains(r)) && any_target);
+fn answers_step(step: &Step, theirs: &[Word], any_target: bool) -> bool {
+    let hits =
+        |p: &Pick| reaches_them(p) || (p.ref_.as_ref().is_some_and(|r| theirs.iter().any(|t| t == r)) && any_target);
     match &step.op {
         Op::Negate(_) => true,
         Op::NegateEffects(o) => hits(&o.pick),

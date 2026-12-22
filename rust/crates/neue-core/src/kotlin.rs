@@ -168,6 +168,9 @@ pub fn uppercase_code_point(code_point: u32) -> u32 {
 /// `kotlin-strings` lane asks; a sigma beside rarer punctuation may differ.
 #[must_use]
 pub fn lowercase(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     for (at, c) in chars.iter().enumerate() {
@@ -285,6 +288,10 @@ pub fn trim_indent(text: &str) -> String {
 /// first unit, 0xD83D) and before it in Rust.
 #[must_use]
 pub fn compare(left: &str, right: &str) -> Ordering {
+    // ASCII on both sides: a unit is a byte.
+    if left.is_ascii() && right.is_ascii() {
+        return left.as_bytes().cmp(right.as_bytes());
+    }
     left.encode_utf16().cmp(right.encode_utf16())
 }
 
@@ -381,6 +388,10 @@ pub(crate) fn unit_equals_ignore_case(a: u16, b: u16) -> bool {
 /// `String.equals(other, ignoreCase = true)`: unit by unit, Java's way. `dıvıne` is `DIVINE`; `straße` is not `STRASSE`.
 #[must_use]
 pub fn equals_ignore_case(a: &str, b: &str) -> bool {
+    // ASCII on both sides, as nearly every word is: the same answer without the units written out.
+    if a.is_ascii() && b.is_ascii() {
+        return a.eq_ignore_ascii_case(b);
+    }
     let (a, b): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), b.encode_utf16().collect());
     a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| unit_equals_ignore_case(*x, *y))
 }

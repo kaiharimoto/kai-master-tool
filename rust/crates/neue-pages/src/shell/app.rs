@@ -1,0 +1,422 @@
+//! What outlives a page (`NeueHolders` and `NeueState`): the settings, the library, the builder's deck and hands, the cards'
+//! pictures, what stands over the page, and what one page keeps for another to read.
+
+use std::any::{Any, TypeId};
+use std::collections::{HashMap, HashSet};
+
+use neue_core::data::pool_sync::PoolProgress;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
+use neue_core::stored::documents;
+use neue_core::stored::generated::{NeuePreferences, NeueTheme};
+use neue_kit::tokens::Look;
+use neue_store::Database;
+
+use super::ambient::Ambient;
+use super::dialog::{self, After, Dialog};
+use super::menu::{self, Menu};
+use super::notes::{Note, Notes};
+use super::page::PageId;
+use super::palette::Palette;
+use super::waker::Waker;
+use crate::builder::{BuilderState, Preferences};
+use crate::desk::Desk;
+use crate::faces::Faces;
+use crate::menus::Ask;
+
+/// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
+/// the first time a page asks for it, and lives as long as the app.
+pub trait Held: Any {
+    /// Made, from the app as it stands.
+    fn make(app: &App) -> Self
+    where
+        Self: Sized;
+}
+
+/// Something the app is fetching, as the bar and the index say it (`Offline.readout`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Work {
+    /// What it is.
+    pub label: String,
+    /// How far it has got.
+    pub figure: String,
+    /// The same in a sentence, for the pointer.
+    pub detail: String,
+}
+
+impl Work {
+    /// The card pool brought up to date, `step` how far it is (`Offline.readout`, whose other half is the art library's).
+    pub fn pool(step: &PoolProgress) -> Self {
+        Work {
+            label: "Card pool".into(),
+            figure: format!("{}%", (step.fraction() * 100.0) as i32),
+            detail: format!("Updating the card pool: {}", step.words()),
+        }
+    }
+}
+
+/// The words for something of the Kotlin app's that is not here yet.
+pub(crate) fn not_here(what: &str) -> String {
+    format!("{what} is not in this version yet. The app you have now has it.")
+}
+
+/// The app as every page sees it. Drawing reads it; a page's hands change it.
+pub struct App {
+    /// The deck being built and the card pool.
+    pub builder: BuilderState,
+    /// The pointer, what it is doing to a card, and the card opened large.
+    pub desk: Desk,
+    /// The cards' pictures.
+    pub faces: Faces,
+    /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
+    pub library: Option<Database>,
+    /// The app's version, as the index says it.
+    pub version: String,
+    /// Whether the card pool is being brought up to date.
+    pub syncing: bool,
+    /// What is being fetched, when the bar should say so.
+    pub work: Option<Work>,
+    /// A newer version that is ready.
+    pub update: Option<String>,
+    /// The menu open, over everything but the notes.
+    pub menu: Option<Menu>,
+    /// The command palette, while it is open.
+    pub palette: Option<Palette>,
+    /// The passing notes.
+    pub notes: Notes,
+    /// Where each scrolling box called `scroll:…` is scrolled to, in pixels.
+    pub scrolls: HashMap<String, f32>,
+    /// What only the window can answer, for it to take.
+    pub asked: Vec<Ask>,
+    /// Whether what moves by itself may move now.
+    pub ambient: Ambient,
+    /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
+    pub waker: Waker,
+    /// The dialogs, the newest last.
+    pub(super) dialogs: Vec<Box<dyn Dialog>>,
+    /// The settings, as they are kept.
+    settings: NeuePreferences,
+    /// Whether they changed since they were last kept.
+    unsaved: bool,
+    /// What pages share, by its type.
+    held: HashMap<TypeId, Box<dyn Any>>,
+    /// What of it is being changed now, off its shelf.
+    out: HashSet<TypeId>,
+    /// The page asked for, and what it is asked to open.
+    going: Option<(PageId, Option<String>)>,
+    /// The desk's actions asked for from a menu, a dialog or the palette, in order.
+    doing: Vec<DeskAction>,
+}
+
+impl App {
+    /// The app opened on a builder and its cards' pictures, its settings Kotlin's own but for what the builder says.
+    pub fn new(builder: BuilderState, faces: Faces) -> Self {
+        let mut settings = documents::default_preferences();
+        builder.prefs.write(&mut settings);
+        App {
+            builder,
+            desk: Desk::new(),
+            faces,
+            library: None,
+            version: String::new(),
+            syncing: false,
+            work: None,
+            update: None,
+            menu: None,
+            palette: None,
+            notes: Notes::default(),
+            scrolls: HashMap::new(),
+            asked: Vec::new(),
+            ambient: Ambient::default(),
+            waker: Waker::default(),
+            dialogs: Vec::new(),
+            settings,
+            unsaved: false,
+            held: HashMap::new(),
+            out: HashSet::new(),
+            going: None,
+            doing: Vec::new(),
+        }
+    }
+
+    /// The same app with the settings its library keeps, which the builder follows from now on.
+    #[must_use]
+    pub fn with_settings(mut self, settings: NeuePreferences) -> Self {
+        self.settings = settings;
+        self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self
+    }
+
+    /// The settings (`NeueState.prefs`).
+    pub fn settings(&self) -> &NeuePreferences {
+        &self.settings
+    }
+
+    /// The settings changed, made sound as Kotlin makes them, and kept a moment later (`NeueState.update`).
+    pub fn update_settings(&mut self, change: impl FnOnce(&mut NeuePreferences)) {
+        let mut next = self.settings.clone();
+        change(&mut next);
+        self.settings = next.sanitised();
+        self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
+        self.unsaved = true;
+    }
+
+    /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
+    /// changed any.
+    pub(super) fn follow_builder(&mut self) -> bool {
+        if self.builder.prefs == Preferences::of(&self.settings, self.builder.prefs.search_effects) {
+            return false;
+        }
+        let mine = self.builder.prefs.clone();
+        self.update_settings(|settings| mine.write(settings));
+        true
+    }
+
+    /// Whether the settings changed since this was last asked: whoever asks keeps them.
+    pub fn take_unsaved(&mut self) -> bool {
+        std::mem::take(&mut self.unsaved)
+    }
+
+    /// Whether the settings changed since they were last kept.
+    pub fn unsaved(&self) -> bool {
+        self.unsaved
+    }
+
+    /// The look in force, and whether it is drawn at High contrast (`lookInForce`, `NuLook.of`).
+    pub fn look(&self) -> (Look, bool) {
+        let look = match self.settings.look_in_force(|look| look == "material") {
+            "dark" => Look::Dark,
+            "material" => Look::Material,
+            _ => Look::Light,
+        };
+        (look, self.settings.contrast == "high")
+    }
+
+    /// How many times their size words are set (`textScaleOn`).
+    pub fn text_scale(&self) -> f32 {
+        let form = self.builder.form;
+        self.settings.text_scale_on(form.touch(), form.phone())
+    }
+
+    /// Whether the index stands beside the page: pinned, or for a finger, which cannot reach an edge for it
+    /// (`NeueState.railPinned`). A phone has tabs in its place.
+    pub fn index_stands(&self) -> bool {
+        let form = self.builder.form;
+        !form.phone() && (self.settings.rail_pinned || form.touch())
+    }
+
+    /// Paper to ink and back; from another look, to paper (`NeueState.toggleTheme`).
+    pub fn toggle_theme(&mut self) {
+        self.update_settings(|s| {
+            s.theme =
+                if s.look.take().is_some() || s.theme == NeueTheme::Ink { NeueTheme::Paper } else { NeueTheme::Ink };
+        });
+    }
+
+    /// What pages share of type `T`, with the app beside it, made now if no page asked for it before.
+    ///
+    /// # Panics
+    ///
+    /// Asked for `T` again from inside `change`: there is one of it, and the second would be lost without a word.
+    pub fn with<T: Held, R>(&mut self, change: impl FnOnce(&mut T, &mut App) -> R) -> R {
+        let of = TypeId::of::<T>();
+        assert!(self.out.insert(of), "{} is asked for inside itself", std::any::type_name::<T>());
+        // Out of the shelf while it is changed, so the app beside it is whole.
+        let kept = self.held.remove(&of).and_then(|kept| kept.downcast::<T>().ok());
+        let mut kept = kept.unwrap_or_else(|| Box::new(T::make(self)));
+        let done = change(&mut kept, self);
+        self.held.insert(of, kept);
+        self.out.remove(&of);
+        done
+    }
+
+    /// What pages share of type `T`, to be read; none until a page has asked for it with [`App::with`], and none from inside
+    /// that.
+    pub fn held<T: Held>(&self) -> Option<&T> {
+        self.held.get(&TypeId::of::<T>())?.downcast_ref()
+    }
+
+    /// Turn to `page` once what is being done is done, `about` what it should open (`neue.go`).
+    pub fn go(&mut self, page: PageId, about: Option<String>) {
+        self.going = Some((page, about));
+    }
+
+    /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
+    pub fn run(&mut self, action: DeskAction) {
+        self.doing.push(action);
+    }
+
+    /// Says `words` in a passing note (`neue.note`).
+    pub fn note(&mut self, words: impl Into<String>) {
+        self.notes.say(Note::new(words));
+    }
+
+    /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
+    /// the rest (`touchIntroSeen`). Whether it was said now.
+    pub fn introduce(&mut self) -> bool {
+        let first = self.library.is_some() && self.builder.form.touch() && !self.settings.touch_intro_seen;
+        if first {
+            let note = Note::new(desk_words::TOUCH_INTRO).with("All gestures", |app| app.run(DeskAction::Help));
+            self.notes.say(note.lasting(12_000));
+            self.update_settings(|settings| settings.touch_intro_seen = true);
+        }
+        first
+    }
+
+    /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
+    pub fn missing(&mut self, what: &str) {
+        self.note(not_here(what));
+    }
+
+    /// Opens a dialog over what is open.
+    pub fn open_dialog(&mut self, dialog: impl Dialog + 'static) {
+        self.dialogs.push(Box::new(dialog));
+    }
+
+    /// Closes the newest dialog. Whether there was one.
+    pub fn close_dialog(&mut self) -> bool {
+        let closed = self.dialogs.pop().is_some();
+        self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+        closed
+    }
+
+    /// Where a menu was scrolled to, forgotten once it is not the one open: the next opens at its top.
+    pub(super) fn forget_menus(&mut self) {
+        let open = self.menu.as_ref().map(Menu::scroll);
+        self.scrolls.retain(|name, _| !name.starts_with(menu::SCROLL) || open.as_ref() == Some(name));
+    }
+
+    /// The newest dialog, changed with the app beside it; it closes when `change` says so. None when no dialog is open.
+    pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
+        let mut dialog = self.dialogs.pop()?;
+        let at = self.dialogs.len();
+        let (after, said) = change(dialog.as_mut(), self);
+        if after == After::Stays {
+            // Under any it opened itself.
+            self.dialogs.insert(at.min(self.dialogs.len()), dialog);
+        } else {
+            self.scrolls.remove(&dialog::scroll(at));
+        }
+        Some(said)
+    }
+
+    /// The newest dialog, while one is open.
+    pub fn top_dialog(&self) -> Option<&dyn Dialog> {
+        self.dialogs.last().map(AsRef::as_ref)
+    }
+
+    /// Whether a dialog is open.
+    pub fn dialog_open(&self) -> bool {
+        !self.dialogs.is_empty()
+    }
+
+    /// How far down the box called `name` is scrolled, in whole pixels.
+    pub fn scrolled(&self, name: &str) -> i32 {
+        self.scrolls.get(name).map_or(0, |by| by.round() as i32)
+    }
+
+    /// Whether the window has something of its own over the page: a menu, the palette or a dialog.
+    pub(super) fn overlaid(&self) -> bool {
+        self.menu.is_some() || self.palette.is_some() || self.dialog_open()
+    }
+
+    /// Whether anything stands over the page that takes the keys from it (`NeueState.overlayOpen`).
+    pub fn covered(&self) -> bool {
+        self.overlaid() || self.desk.viewing.is_some()
+    }
+
+    /// Closes what is on top (`NeueState.dismissTop`): a menu, the card opened large, the palette, then the newest dialog.
+    /// Whether there was anything.
+    pub(super) fn dismiss_top(&mut self) -> bool {
+        self.menu.take().is_some()
+            || self.desk.viewing.take().is_some()
+            || self.palette.take().is_some()
+            || self.close_dialog()
+    }
+
+    /// The page asked for since this was last asked.
+    pub(super) fn take_going(&mut self) -> Option<(PageId, Option<String>)> {
+        self.going.take()
+    }
+
+    /// The actions asked for since this was last asked.
+    pub(super) fn take_doing(&mut self) -> Vec<DeskAction> {
+        std::mem::take(&mut self.doing)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+
+    struct Tally(usize);
+
+    impl Held for Tally {
+        fn make(app: &App) -> Self {
+            Tally(app.builder.name.len())
+        }
+    }
+
+    fn app() -> App {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "abc", StoredGroups::default(), "2026-12-15");
+        App::new(builder, Faces::new())
+    }
+
+    #[test]
+    fn what_pages_share_is_made_once_and_kept() {
+        let mut app = app();
+        assert!(app.held::<Tally>().is_none(), "nothing asked for it yet");
+        app.with(|tally: &mut Tally, app| {
+            tally.0 += 1;
+            app.builder.name.push('d');
+        });
+        assert_eq!(app.held::<Tally>().map(|t| t.0), Some(4));
+        assert_eq!(app.with(|tally: &mut Tally, _| tally.0), 4, "made once");
+    }
+
+    #[test]
+    #[should_panic(expected = "Tally is asked for inside itself")]
+    fn what_pages_share_is_never_asked_for_inside_itself() {
+        app().with(|_: &mut Tally, app| app.with(|tally: &mut Tally, _| tally.0 += 1));
+    }
+
+    #[test]
+    fn the_builder_and_the_settings_keep_in_step_both_ways() {
+        let mut app = app();
+        assert!(!app.follow_builder() && !app.unsaved(), "as they open they agree");
+        app.builder.prefs.deck_zoom = 0.8;
+        app.builder.prefs.pool_visible = false;
+        assert!(app.follow_builder());
+        assert!(app.take_unsaved() && !app.take_unsaved());
+        assert_eq!((app.settings().deck_zoom, app.settings().pool_visible), (0.8, false));
+        app.update_settings(|s| {
+            s.pool_visible = true;
+            s.deck_zoom = 0.1;
+        });
+        assert_eq!(
+            (app.builder.prefs.pool_visible, app.builder.prefs.deck_zoom),
+            (true, 0.4),
+            "made sound, and followed"
+        );
+    }
+
+    #[test]
+    fn the_look_goes_from_paper_to_ink_and_back_and_from_material_to_paper() {
+        let mut app = app();
+        assert_eq!(app.look(), (Look::Light, false));
+        app.toggle_theme();
+        assert_eq!(app.look(), (Look::Dark, false));
+        app.update_settings(|s| {
+            s.look = Some("material".into());
+            s.contrast = "high".into();
+        });
+        assert_eq!(app.look(), (Look::Material, true));
+        // A look this build has not got reads as the theme.
+        app.update_settings(|s| s.look = Some("chalk".into()));
+        assert_eq!(app.look(), (Look::Dark, true));
+        app.toggle_theme();
+        assert_eq!((app.look(), app.settings().look.clone()), ((Look::Light, true), None));
+    }
+}

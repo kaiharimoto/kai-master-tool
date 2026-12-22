@@ -33,6 +33,7 @@ use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelSetup};
 use neue_core::duel::rules::{self, Outcome};
 use neue_core::duel::state::{CardInst, PileKind, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
+use neue_core::duel::word::Word;
 use neue_core::json::Element;
 use neue_core::kotlinx::{self, Typed};
 use neue_core::model::card::{Attribute, Card, CardId};
@@ -212,15 +213,15 @@ fn event_el(e: &FxEvent) -> Value {
 }
 
 fn pending_el(p: &Pending) -> Value {
-    json!({ "uid": p.uid, "card": p.card, "effect": p.effect, "seat": p.seat, "mandatory": p.mandatory, "event": event_el(&p.event), "last": p.last })
+    json!({ "uid": p.uid, "card": p.card, "effect": p.effect.as_str(), "seat": p.seat, "mandatory": p.mandatory, "event": event_el(&p.event), "last": p.last })
 }
 
 fn declared_el(d: &Declared) -> Value {
     json!({ "kind": d.kind.serial_name(), "value": d.value, "word": d.word })
 }
 
-fn pairs(bound: &[(String, Vec<i32>)]) -> Value {
-    Value::Array(bound.iter().map(|(k, v)| json!([k, v])).collect())
+fn pairs(bound: &[(Word, Vec<i32>)]) -> Value {
+    Value::Array(bound.iter().map(|(k, v)| json!([k.as_str(), v])).collect())
 }
 
 /// `ParityEffects.fxEl`.
@@ -233,7 +234,7 @@ pub(crate) fn fx_el(fx: &FxState) -> Map<String, Value> {
         "normals": sorted(&fx.normals),
         "grants": fx.grants.iter().map(|g| json!({ "seat": g.seat, "source": g.source, "filter": filter_el(Some(&g.filter)), "used": g.used })).collect::<Vec<_>>(),
         "uses": fx.uses.iter().map(|u| json!({
-            "seat": u.seat, "card": u.card, "effect": u.effect, "key": u.key, "uid": u.uid, "life": u.life, "turn": u.turn,
+            "seat": u.seat, "card": u.card, "effect": u.effect.as_str(), "key": u.key, "uid": u.uid, "life": u.life, "turn": u.turn,
             "duel": u.duel, "link": u.link, "refunds": u.refunds,
         })).collect::<Vec<_>>(),
         "summoned": Value::Object(fx.summoned.iter().map(|(k, v)| (k.to_string(), json!(v.serial_name()))).collect()),
@@ -245,10 +246,10 @@ pub(crate) fn fx_el(fx: &FxState) -> Map<String, Value> {
         })).collect::<Vec<_>>(),
         "deeds": fx.deeds.iter().map(|d| json!({ "seat": d.seat, "uid": d.uid, "ban": d.ban.serial_name(), "extra": d.extra, "link": d.link })).collect::<Vec<_>>(),
         "links": fx.links.iter().map(|l| json!({
-            "link": l.link, "seat": l.seat, "uid": l.uid, "card": l.card, "effect": l.effect, "speed": l.speed,
-            "bound": pairs(&l.bound), "effectNegated": l.effect_negated, "script": l.script, "verified": l.verified,
+            "link": l.link, "seat": l.seat, "uid": l.uid, "card": l.card, "effect": l.effect.as_str(), "speed": l.speed,
+            "bound": pairs(&l.bound), "effectNegated": l.effect_negated, "script": l.script.as_str(), "verified": l.verified,
             "lives": sorted(&l.lives),
-            "declared": l.declared.iter().map(|(k, d)| json!([k, declared_el(d)])).collect::<Vec<_>>(),
+            "declared": l.declared.iter().map(|(k, d)| json!([k.as_str(), declared_el(d)])).collect::<Vec<_>>(),
             "life": l.life,
         })).collect::<Vec<_>>(),
         "pending": fx.pending.iter().map(pending_el).collect::<Vec<_>>(),
@@ -263,7 +264,7 @@ pub(crate) fn fx_el(fx: &FxState) -> Map<String, Value> {
 }
 
 fn source_el(s: Option<&FxSource>) -> Value {
-    s.map_or(Value::Null, |s| json!({ "uid": s.uid, "effect": s.effect, "label": s.label }))
+    s.map_or(Value::Null, |s| json!({ "uid": s.uid, "effect": s.effect.as_str(), "label": s.label.as_str() }))
 }
 
 fn landing_el(l: Option<&Landing>) -> Value {
@@ -309,7 +310,7 @@ fn decision_el(d: &Decision) -> Value {
 
 pub(crate) fn move_el(m: &FxMove) -> Value {
     match m {
-        FxMove::Activate { uid, effect } => json!({ "t": "activate", "uid": uid, "effect": effect }),
+        FxMove::Activate { uid, effect } => json!({ "t": "activate", "uid": uid, "effect": effect.as_str() }),
         FxMove::NormalSummon { uid, set } => json!({ "t": "normal", "uid": uid, "set": set }),
         FxMove::Procedure { uid, proc } => json!({ "t": "proc", "uid": uid, "proc": proc }),
         FxMove::Phase(to) => json!({ "t": "phase", "to": to.serial_name() }),
@@ -417,10 +418,10 @@ fn book_el(b: &ScriptBook, codes: &[i32]) -> Value {
             let effects: Vec<&str> = s.map(|s| s.effects.iter().map(|e| e.id.as_str()).collect()).unwrap_or_default();
             let procs = s.and_then(|s| s.summon.as_ref()).map_or(0, |r| r.procs.len());
             json!({
-                "code": code, "canonical": b.canonical(*code), "has": b.has(*code), "hash": b.hash(*code), "name": s.map(|s| s.name.clone()),
+                "code": code, "canonical": b.canonical(*code), "has": b.has(*code), "hash": b.hash(*code).as_str(), "name": s.map(|s| s.name.clone()),
                 "effects": effects, "unread": effects.iter().filter(|id| b.unread(*code, id)).collect::<Vec<_>>(),
                 "unreadProcs": (0..procs).filter(|i| b.unread_proc(*code, *i)).collect::<Vec<_>>(), "procs": procs,
-                "watches": b.watches(*code), "e1": b.effect(*code, "e1").map(|e| e.label.clone()),
+                "watches": b.watches(*code), "e1": b.effect(*code, "e1").map(|e| e.label.as_str()),
             })
         }).collect::<Vec<_>>(),
     })
@@ -632,9 +633,9 @@ fn probes<T: Typed>(input: &Value, key: &str) -> Vec<T> {
 fn target_el(r: &FxRun) -> Value {
     match r {
         FxRun::Done { bound, whole, declared, .. } => json!({
-            "bound": bound.iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>(),
+            "bound": bound.iter().map(|(k, v)| json!([k.as_str(), v])).collect::<Vec<_>>(),
             "whole": whole,
-            "declared": declared.iter().map(|(k, _)| k).collect::<Vec<_>>(),
+            "declared": declared.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(),
         }),
         FxRun::Refused(why) => json!({ "r": why }),
         FxRun::Cancelled => json!("c"),
@@ -647,14 +648,11 @@ fn scopes(t: &FxTable) -> Vec<(Value, FxScope<'_>)> {
     uids.sort_unstable();
     let bound: Vec<i32> =
         uids.iter().copied().filter(|u| matches!(s.place_of(*u), Some(Place::Zone(_)))).take(2).collect();
-    let declared = vec![
-        ("a".to_string(), Declared { kind: DeclareKind::Attribute, value: 0, word: "light".to_string() }),
-        (
-            "n".to_string(),
-            Declared { kind: DeclareKind::Name, value: fx_ref::SCOUT_ALT, word: "Example Scout".to_string() },
-        ),
-        ("lv".to_string(), Declared { kind: DeclareKind::Level, value: 4, word: "4".to_string() }),
-        ("ty".to_string(), Declared { kind: DeclareKind::Type, value: 0, word: "WARRIOR".to_string() }),
+    let declared: Vec<(Word, Declared)> = vec![
+        ("a".into(), Declared { kind: DeclareKind::Attribute, value: 0, word: "light".to_string() }),
+        ("n".into(), Declared { kind: DeclareKind::Name, value: fx_ref::SCOUT_ALT, word: "Example Scout".to_string() }),
+        ("lv".into(), Declared { kind: DeclareKind::Level, value: 4, word: "4".to_string() }),
+        ("ty".into(), Declared { kind: DeclareKind::Type, value: 0, word: "WARRIOR".to_string() }),
     ];
     [(0, true), (1, false), (1, true)]
         .into_iter()
@@ -668,8 +666,8 @@ fn scopes(t: &FxTable) -> Vec<(Value, FxScope<'_>)> {
                     t,
                     seat,
                     self_: me,
-                    bound: vec![("b".to_string(), bound.clone())],
-                    declared: declared.clone(),
+                    bound: vec![("b".into(), bound.clone())].into(),
+                    declared: declared.clone().into(),
                 }
             } else {
                 FxScope::new(t, seat, me)
@@ -796,7 +794,7 @@ fn rules_case(input: &Value) -> Value {
         "phaseWords": DuelPhase::ENTRIES.iter().flat_map(|p| [fx_rules::phase_refusal(s, *p, s.chain.is_empty()), fx_rules::phase_refusal(s, *p, false)]).collect::<Vec<_>>(),
         "inForce": in_force.iter().map(|r| json!([el(&r.restriction), r.seat, r.source, r.turn, r.lock, r.link, fx_rules::words(r)])).collect::<Vec<_>>(),
         "activate": seats.iter().flat_map(|seat| outside.iter().filter(|u| t.script(**u).is_some()).flat_map(|u| {
-            let mut ids: Vec<String> = t.script(*u).expect("a script").effects.iter().map(|e| e.id.clone()).collect();
+            let mut ids: Vec<String> = t.script(*u).expect("a script").effects.iter().map(|e| e.id.to_string()).collect();
             ids.push("e9".to_string());
             ids.into_iter().map(|e| json!([seat, u, e, fx_engine::refusal(&t, *seat, *u, &e)])).collect::<Vec<_>>()
         }).collect::<Vec<_>>()).collect::<Vec<_>>(),
@@ -873,12 +871,12 @@ fn rules_case(input: &Value) -> Value {
             t.script(*u).expect("a script").effects.iter().map(|e| {
                 let act = FxAct {
                     link: Some(i32::try_from(s.chain.len()).expect("a few") + 1),
-                    bound: vec![(Pick::SELF.to_string(), vec![*u])],
+                    bound: vec![(Pick::SELF.into(), vec![*u])].into(),
                     ..FxAct::new(*seat, *u, t.code(*u).unwrap_or(0), &e.id, FxTag::COST)
                 };
                 let all = fx_walk::effect_steps(e);
                 json!([
-                    seat, u, e.id,
+                    seat, u, e.id.as_str(),
                     fx_steps::able(&t, &act, &e.cost), fx_steps::able_targets(&t, &act, &e.targets), fx_steps::able(&t, &act, fx_steps::first_part(&e.does)),
                     (0..all.len()).filter(|i| fx_steps::able_op(&t, &act, &all[*i].op)).collect::<Vec<_>>(),
                 ])
@@ -891,7 +889,7 @@ fn pend(uid: i32) -> Pending {
     Pending {
         uid,
         card: fx_ref::ECHO,
-        effect: "e1".to_string(),
+        effect: "e1".into(),
         seat: 0,
         mandatory: false,
         event: FxEvent::of(Event::SentToGy, uid, 0),

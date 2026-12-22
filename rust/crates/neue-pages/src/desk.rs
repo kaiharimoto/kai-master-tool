@@ -53,6 +53,8 @@ pub enum Input<'a> {
     /// A key went down: its name as the shortcut table names keys (`z`, `slash`, `delete`, `left`), and Ctrl (or
     /// Command), Shift and Alt.
     Key(&'a str, bool, bool, bool),
+    /// The same, for a key held down that says itself again: only a row that repeats, or a field, hears it.
+    Again(&'a str, bool, bool, bool),
     /// Words typed, for a field that has the keys.
     Typed(&'a str),
     /// The search's whole text as an input method holds it now (Android's `GameTextInput`), for a field that has the
@@ -132,6 +134,26 @@ pub struct Outcome {
     pub save: bool,
     /// The input was the builder's, and nothing else should take it.
     pub handled: bool,
+}
+
+impl Outcome {
+    /// With what something else did too.
+    pub fn with(&mut self, other: Outcome) {
+        self.redraw |= other.redraw;
+        self.edited |= other.edited;
+        self.save |= other.save;
+        self.handled |= other.handled;
+    }
+
+    /// Taken, and drawn again.
+    pub fn done() -> Self {
+        Outcome { redraw: true, handled: true, ..Outcome::default() }
+    }
+
+    /// Taken, with nothing to draw.
+    pub fn taken() -> Self {
+        Outcome { handled: true, ..Outcome::default() }
+    }
 }
 
 /// What a card under the pointer is.
@@ -237,7 +259,7 @@ impl Desk {
                     Some((name, t)) => (name.as_str(), Some(t)),
                     None => ("", None),
                 };
-                cursor::caption(self.caption.as_ref(), (hook, target), at, view.frame.density)
+                cursor::caption(self.caption.as_ref(), (hook, target), None, at, view.frame.density)
             }
         };
         let changed = next != self.caption;
@@ -245,10 +267,11 @@ impl Desk {
         changed
     }
 
-    /// Whether a card is being pressed or carried: the window keeps time for a hold while it is, and for a finger's
-    /// tap that opens a card on a phone once no second tap follows.
-    pub fn pressing(&self) -> bool {
-        self.press.as_ref().is_some_and(|p| p.waiting) || self.fingers.waiting()
+    /// When a card being pressed is held, on the clock [`Desk::dispatch`] is given: [`Input::Tick`] is wanted then. The same
+    /// for a finger's tap, which opens a card on a phone once no second tap follows. None while neither is on its way.
+    pub fn wakes(&self) -> Option<i64> {
+        let press = self.press.as_ref().filter(|p| p.waiting).map(|p| p.time + desk_mouse::HOLD_MS);
+        press.into_iter().chain(self.fingers.wakes()).min()
     }
 
     /// Whether a finger is on the glass.
@@ -270,7 +293,7 @@ impl Desk {
                 Outcome { redraw: state.hovered.take().is_some() || caption || pointed, ..Outcome::default() }
             }
             // `+` is Shift and `=` on most layouts; zoom means the same either way (`DeskKeys.chord`).
-            Input::Key(key, ctrl, shift, alt) => {
+            Input::Key(key, ctrl, shift, alt) | Input::Again(key, ctrl, shift, alt) => {
                 self.key(state, view, KeyChord { key, ctrl, shift: shift && key != "equals", alt })
             }
             Input::Typed(words) => typed(state, view, words),

@@ -9,6 +9,8 @@ use std::rc::Rc;
 use skia_safe::textlayout::Paragraph;
 use skia_safe::{Canvas, ClipOp, Color};
 
+use crate::grounds::{Ground, Tile};
+use crate::press::Press;
 use crate::text::Words;
 
 /// Compose's unbounded length.
@@ -175,8 +177,8 @@ pub enum Modifier {
     FillMaxSize,
     /// A name for the box at this point of the chain, as a test or a screen reader finds it.
     Named(String),
-    /// A ground of this colour behind the box at this point of the chain (`holdOver`, `Grounds.kt`).
-    Ground(Color),
+    /// A ground behind the box at this point of the chain (`Grounds.kt`).
+    Ground(Ground),
     /// `clipToBounds()`: what is inside is drawn, and read, only within this box.
     Clip,
     /// `alpha(…)`: what is inside drawn in a layer at this opacity.
@@ -206,6 +208,9 @@ pub enum Modifier {
     /// `flushStart()`: laid out this many pixels narrower than it is and placed that far to the start, so a word control's
     /// words stand at the edge and its own padding reaches past it.
     FlushStart(i32),
+    /// `cursorPointer(…).muClickable(…)`: something to press, or in the way of a press. What shows no words of its own is
+    /// read as its name.
+    Press(Press),
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -443,6 +448,12 @@ impl Node {
         self
     }
 
+    /// The same node, pressed as `press` says, over all of it as it is so far.
+    #[must_use]
+    pub fn pressing(self, press: Press) -> Self {
+        self.outside(vec![Modifier::Press(press)])
+    }
+
     /// Named, outside everything it has.
     #[must_use]
     pub fn named(self, name: impl Into<String>) -> Self {
@@ -457,7 +468,7 @@ pub struct Placed {
     /// Its name, if this box of a chain was named.
     pub name: Option<String>,
     /// A ground drawn behind it.
-    pub ground: Option<Color>,
+    pub ground: Option<Ground>,
     /// Its words, laid out, with where they are drawn from.
     pub paragraph: Option<(Paragraph, f32, f32)>,
     /// The caret in its words, from where they are drawn from: left, top, width and height, and its colour.
@@ -480,6 +491,8 @@ pub struct Placed {
     pub scale: Option<f32>,
     /// How far a scrolling box is scrolled, and how far it may be, in pixels.
     pub scrolled: Option<(i32, i32)>,
+    /// What a press on it is.
+    pub press: Option<Press>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -543,6 +556,7 @@ impl Placed {
             reads: Vec::new(),
             scale: None,
             scrolled: None,
+            press: None,
             children: Vec::new(),
         }
     }
@@ -599,6 +613,36 @@ impl Placed {
             .rev()
             .find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
             .map(|(name, _)| name)
+    }
+
+    /// Everything to press on the page, or in the way of a press, where it is drawn and within the clips round it (left,
+    /// top, right and bottom), in the order they are painted: of two that hold a point, the later is on top.
+    pub fn presses(&self) -> Vec<(&Press, [f32; 4])> {
+        let mut out = Vec::new();
+        self.presses_within(None, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    fn presses_within<'a>(&'a self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(&'a Press, [f32; 4])>) {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let own = drawn.rect(self.bounds);
+        if let Some(press) = &self.press {
+            out.push((press, clipped(own, clip)));
+        }
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        for child in &self.children {
+            child.presses_within(inner, drawn, out);
+        }
+    }
+
+    /// What a pointer at `x`, `y` would press, or what is in its way there, and where that is drawn.
+    pub fn pressed(&self, x: f32, y: f32) -> Option<(&Press, [f32; 4])> {
+        self.presses().into_iter().rev().find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
+    }
+
+    /// Where the thing to press called `name` is drawn.
+    pub fn press_at(&self, name: &str) -> Option<[f32; 4]> {
+        self.presses().into_iter().find(|(press, _)| press.name == name).map(|(_, r)| r)
     }
 
     /// What a screen reader is told of the page, in the order the tree holds it: each text node's words, each box's
@@ -659,8 +703,33 @@ impl Placed {
         self.scrolled.or_else(|| self.children.iter().find_map(Placed::first_scroll))
     }
 
-    /// Draws every ground, every box's own drawing and every node's words, the outside first.
+    /// Draws every ground, every box's own drawing and every node's words, the outside first, on a flat look.
     pub fn paint(&mut self, canvas: &Canvas) {
+        self.paint_on(canvas, None);
+    }
+
+    /// The boxes of the tree held over the page, and whether anything veils it: what Material's ground is drawn for.
+    #[must_use]
+    pub fn stands(&self) -> (Vec<Rect>, bool) {
+        let mut held = Vec::new();
+        let mut veiled = false;
+        self.stand(&mut held, &mut veiled);
+        (held, veiled)
+    }
+
+    fn stand(&self, held: &mut Vec<Rect>, veiled: &mut bool) {
+        match self.ground {
+            Some(Ground::Over(_)) => held.push(self.bounds),
+            Some(Ground::Veil(_)) => *veiled = true,
+            Some(Ground::Paper(_)) | None => {}
+        }
+        for child in &self.children {
+            child.stand(held, veiled);
+        }
+    }
+
+    /// [`Self::paint`], over `tile` where the look is Material's.
+    pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
         let scaled = self.scale.map(|s| {
             let saved = canvas.save();
             let r = self.bounds;
@@ -675,8 +744,8 @@ impl Placed {
             let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
             canvas.save_layer_alpha_f(bounds, alpha)
         });
-        if let Some(colour) = self.ground {
-            crate::grounds::ground(canvas, self.bounds, colour);
+        if let Some(ground) = self.ground {
+            crate::grounds::ground(canvas, self.bounds, ground, tile);
         }
         if let Some(Painter(draw)) = &self.drawn {
             draw(canvas, self.bounds);
@@ -697,7 +766,7 @@ impl Placed {
             }
         }
         for child in &mut self.children {
-            child.paint(canvas);
+            child.paint_on(canvas, tile);
         }
         if let Some(saved) = clipped {
             canvas.restore_to_count(saved);
@@ -769,10 +838,10 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let (w, h) = (inner.bounds.width, inner.bounds.height);
             Placed { name: Some(name.clone()), ..Placed::around(inner, w, h) }
         }
-        Modifier::Ground(colour) => {
+        Modifier::Ground(ground) => {
             let inner = chain(node, rest, constraints);
             let (w, h) = (inner.bounds.width, inner.bounds.height);
-            Placed { ground: Some(*colour), ..Placed::around(inner, w, h) }
+            Placed { ground: Some(*ground), ..Placed::around(inner, w, h) }
         }
         Modifier::Clip => wrapped(node, rest, constraints, |p| p.clip = true),
         Modifier::ScrollClip(out) => wrapped(node, rest, constraints, |p| {
@@ -793,6 +862,14 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
+        Modifier::Press(press) => wrapped(node, rest, constraints, |p| {
+            if !press.shows_words
+                && let Some(label) = &press.label
+            {
+                p.reads.push((Property::ContentDescription, label.clone()));
+            }
+            p.press = Some(press.clone());
+        }),
         Modifier::VerticalScroll(out) => {
             // `ScrollingLayoutNode`: the child measured with no most height, the box held within what came in.
             let inner = chain(node, rest, Constraints { max_height: INFINITY, ..constraints });
@@ -933,11 +1010,10 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     };
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
-    let size_h = constraints.constrain_height(paragraph.height().ceil() as i32);
-    let (across, down) = words.nudge();
+    let size_h = constraints.constrain_height(words.tall(&paragraph));
     Placed {
         caret: crate::text::caret(words, &paragraph),
-        paragraph: Some((paragraph, across, down)),
+        paragraph: Some((paragraph, words.nudge(), 0.0)),
         text: Some(words.text.clone()),
         ..Placed::leaf(size_w, size_h)
     }

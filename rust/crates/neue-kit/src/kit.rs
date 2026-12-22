@@ -6,7 +6,9 @@
 use skia_safe::textlayout::TextAlign;
 
 use crate::fonts::Fonts;
+use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use crate::press::Press;
 use crate::text::{Raster, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
 
@@ -37,6 +39,8 @@ pub struct Kit {
     /// Whether a finger is what it is used with (`LocalTouchFirst`): a control's line is then two lines high, and an
     /// action at least as wide.
     pub touch: bool,
+    /// How many times their size words are set (`Density.fontScale`): a tablet's are a little larger, and Settings' own.
+    pub text_scale: f32,
 }
 
 /// The type role a piece of words is set in.
@@ -111,7 +115,7 @@ pub fn action_words(label: &str, opens: bool, goes: bool) -> String {
 impl Kit {
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
-        Kit { fonts, colors, density, raster: Raster::compose(), touch: false }
+        Kit { fonts, colors, density, raster: Raster::compose(), touch: false, text_scale: 1.0 }
     }
 
     /// The same kit for a finger, or for a mouse.
@@ -119,6 +123,18 @@ impl Kit {
     pub fn for_touch(mut self, touch: bool) -> Self {
         self.touch = touch;
         self
+    }
+
+    /// The same kit with its words set `scale` times their size.
+    #[must_use]
+    pub fn with_text(mut self, scale: f32) -> Self {
+        self.text_scale = scale;
+        self
+    }
+
+    /// Pixels an sp: what words are set at.
+    pub fn sp(&self) -> f32 {
+        self.density * self.text_scale
     }
 
     /// A length in dp as whole pixels, as `Dp.roundToPx`.
@@ -153,7 +169,7 @@ impl Kit {
             fonts: self.fonts.clone(),
             role: role.of().clone(),
             colour,
-            density: self.density,
+            density: self.sp(),
             raster: self.raster,
             text: text.to_string(),
             align,
@@ -169,7 +185,7 @@ impl Kit {
             fonts: self.fonts.clone(),
             role: role.of().clone(),
             colour: self.colors.ink,
-            density: self.density,
+            density: self.sp(),
             raster: self.raster,
             text: text.to_string(),
             align: TextAlign::Left,
@@ -435,31 +451,45 @@ impl Kit {
     /// A menu on a ground: its rows, half a line apart where a separator stands (`Menu`). `inside` is the caller's
     /// modifier, which Kotlin applies inside the menu's ground and padding.
     pub fn menu(&self, entries: &[MenuEntry], inside: Vec<Modifier>) -> Node {
+        let gaps: Vec<bool> = entries.iter().enumerate().map(|(i, e)| i > 0 && e.separator_before).collect();
+        self.menu_of(entries.iter().map(|entry| self.menu_row(entry)).collect(), &gaps, inside)
+    }
+
+    /// A menu of rows made already, half a line apart where `gaps` says one starts a group.
+    pub fn menu_of(&self, lines: Vec<Node>, gaps: &[bool], inside: Vec<Modifier>) -> Node {
         let mut rows = Vec::new();
-        for (i, entry) in entries.iter().enumerate() {
-            if entry.separator_before && i > 0 {
+        for (i, line) in lines.into_iter().enumerate() {
+            if gaps.get(i).copied().unwrap_or(false) {
                 rows.push(Node::space().with(Modifier::Height(self.px(LINE / 2.0))));
             }
-            rows.push(self.menu_row(entry));
+            rows.push(line);
         }
         let pad = self.px(MENU_INSET - WORD_PAD);
-        let mut chain =
-            vec![Modifier::Ground(self.colors.paper), Modifier::Padding(pad, self.px(8.0), pad, self.px(8.0))];
+        let mut chain = vec![
+            Modifier::Ground(Ground::Over(self.colors.paper)),
+            Modifier::Padding(pad, self.px(8.0), pad, self.px(8.0)),
+        ];
         chain.extend(inside);
         Node::column(0, Bias::START, rows).outside(chain)
     }
 
     /// A note: its words and an action beside them, on a ground (`Notice`).
     pub fn notice(&self, message: &str, action: Option<&str>) -> Node {
+        self.notice_pressed(message, action, Press::hold())
+    }
+
+    /// A note whose action is `press`.
+    pub fn notice_pressed(&self, message: &str, action: Option<&str>, press: Press) -> Node {
         let mut children =
             vec![self.nu_text(message, Role::Text, self.colors.ink, Some(3), TextAlign::Left).weighted(1.0, false)];
         if let Some(action) = action {
-            children.push(self.action(action, ActionStyle { primary: true, ..ActionStyle::default() }));
+            let action = self.action(action, ActionStyle { primary: true, ..ActionStyle::default() });
+            children.push(action.outside(vec![Modifier::Press(press)]));
         }
         let (gutter, unit2) = (self.px(16.0), self.px(8.0));
         Node::row(gutter, Bias::CENTER, children).outside(vec![
             Modifier::WidthIn(0, self.px(480.0)),
-            Modifier::Ground(self.colors.paper),
+            Modifier::Ground(Ground::Over(self.colors.paper)),
             Modifier::Padding(gutter, unit2, gutter, unit2),
         ])
     }

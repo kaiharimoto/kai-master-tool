@@ -91,7 +91,9 @@ alive() { [ -n "$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')" ]; }
 # and the middle of the box <name> in it, in pixels of the screen: `x y`, or nothing where it is not on the page.
 layout() {
   local all n
-  all=$(lines | grep -E '^[A-Z]/NeueLayout *: ')
+  # Since the page was last begun: Android may make the activity again in the same process, as it does its own launcher's
+  # just after a new emulator boots, and the layouts are then numbered from one again.
+  all=$(lines | awk '/^[A-Z]\/NeueStart *: .*android_main:/ { since = "" } /^[A-Z]\/NeueLayout *: / { since = since $0 "\n" } END { printf "%s", since }')
   n=$(echo "$all" | sed -n 's/.* layout \([0-9]*\) ends: .*/\1/p' | tail -1)
   [ -n "$n" ] && echo "$all" | grep -E " layout $n(:| ends:) "
 }
@@ -99,6 +101,8 @@ centre() {
   layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' |
     awk -F, '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
 }
+# The form the page is laid out as now.
+form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
@@ -155,6 +159,24 @@ tap_name() {
   if [ -z "${x:-}" ]; then fail "no $1 on the page to tap (layout: $(layout | tr ' ' '\n' | grep -E '^(action|menu):' | tr '\n' ' '))"; return 1; fi
   adb shell input tap "$x" "$y"
 }
+# The bar's More opened, and its row <name> tapped. More is taller than a phone: a row not on show has no height in the
+# layout, one at the foot only a part of its own, so a finger draws the menu up until the row stands whole.
+more() {
+  local x y
+  read -r x y <<< "$(centre action:more)"
+  tap_name action:more || return 1
+  sleep 2
+  for _ in 1 2 3 4 5 6; do
+    if [ "$(tall "menu:more:$1")" -ge 80 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 4)" 600
+    sleep 1
+  done
+  tap_name "menu:more:$1"
+}
+# How tall the box <name> is on show, in pixels.
+tall() { layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' | awk -F, '{ h = $4 - $2 } END { print h + 0 }'; }
+# How far down the screen <n> parts in <of> of the page's height are.
+page_at() { layout | sed -n 's/.* ends: form .* page [0-9]*x\([0-9]*\) at [0-9]*,\([0-9]*\);.*/\1 \2/p' | awk -v n="$1" -v of="$2" '{ printf "%d", $2 + $1 * n / of }'; }
 # A file into the app's own files, as the app's own user writes it: pushed, then copied by run-as.
 into_files() {
   adb push "$1" "/data/local/tmp/$2" > /dev/null 2>&1 && adb shell run-as "$pkg" cp "/data/local/tmp/$2" "files/$2"
@@ -172,7 +194,7 @@ open_import() {
   if [ -n "$(centre action:import)" ]; then
     tap_name action:import
   else
-    tap_name action:more && sleep 2 && tap_name menu:more:import
+    more import
   fi
   sleep 2
 }
@@ -332,7 +354,7 @@ expect "$m" NeueFrame 'viewing [0-9]+' 10 "a card held at $x,$y opens large"
 sleep 1
 m=$(mark)
 adb shell input keyevent KEYCODE_BACK
-expect "$m" NeueBack 'closed the card opened large' 10 "Back closed the card"
+expect "$m" NeueBack 'put away what was on top' 10 "Back closed the card"
 expect "$m" NeueFrame 'viewing nothing' 10 "the card no longer open"
 sleep 2
 if after "$m" NeueLife | grep -q 'stopped'; then fail "the first Back left the app"; else pass "the app stayed for the first Back"; fi
@@ -506,7 +528,7 @@ back_says() {
 # clock started and run on across Home; a total changed and undone; the match kept by a new process, opened from nothing.
 if [ -n "$(centre action:more)" ] && [ "$form" != tablet ]; then
   n=$(count NeueFrame)
-  tap_name action:more && sleep 2 && tap_name menu:more:companion
+  more companion
   cexpect "$n" NeueFrame 'companion match clock 50:00 paused you 8000 opponent 8000 game 1 changes 0; dialog none' 15 "the companion opened from More on a match just begun"
   sleep 1
   back_says 'closed the companion' "Back closes the companion"
@@ -584,11 +606,26 @@ sleep 2
 leaned=$(cafter "$n" NeueFrame | sed -n 's/.*leaning \([-0-9.]*,[-0-9.]*\).*/\1/p' | sort -u | grep -v -x -- "${level:-none}" | wc -l)
 if [ "$leaned" -ge 2 ]; then pass "the face leaned $leaned ways as the sensors moved: $(cafter "$n" NeueFrame | sed -n 's/.*leaning \([-0-9.]*,[-0-9.]*\).*/\1/p' | sort -u | head -4 | tr '\n' ' ')"; else fail "the face did not lean as the sensors moved (level at ${level:-nothing}; $(tr '\n' ' ' < "$out/sensors.txt" | cut -c1-200))"; fi
 shot 25-companion-leaning
-# Held still, it settles, and a steady hand draws nothing.
-sleep 12
+# Held still, it settles, and a steady hand draws nothing. The emulator hands a movement on 5 to 12 seconds after it is
+# asked, so the stillness is counted from the last frame that leaned further than the one before it: by 14 seconds on, the
+# filter's 2.5 have brought 8 degrees back to 0.03, less than a frame is drawn for.
+last_push() {
+  cafter "$at_rest" NeueFrame | sed -n 's/.* +\([0-9]*\)ms .*leaning \([-0-9.]*\),\([-0-9.]*\).*/\1 \2 \3/p' | awk '
+    function size(v) { return v < 0 ? -v : v }
+    { if (NR > 1 && (size($2) > size(x) + 0.2 || size($3) > size(y) + 0.2)) at = $1; x = $2; y = $3 } END { print at + 0 }'
+}
+at_rest=$n
+pushed=$(last_push)
+still=$SECONDS
+end=$((SECONDS + 60))
+while [ $((SECONDS - still)) -lt 14 ] && [ "$SECONDS" -lt "$end" ]; do
+  sleep 1
+  if [ "$(last_push)" != "$pushed" ]; then pushed=$(last_push); still=$SECONDS; fi
+done
 n=$(frames)
 sleep 4
 drew=$(( $(frames) - n ))
+[ "$(last_push)" = "$pushed" ] || note "- the emulator moved the phone again while it was held still, at ${pushed} ms and then $(last_push) ms"
 if [ "$drew" -le 1 ]; then pass "held still, the face draws nothing: $drew frames in four seconds"; else fail "held still, the face still drew $drew frames in four seconds"; fi
 adb emu sensor set acceleration 0:9.81:0 > /dev/null 2>&1
 nt=$(count NeueTilt)
@@ -613,7 +650,7 @@ cexpect "$ns" NeueScreen "the bars' ink is light" 5 "the bars' ink light over th
 press c:wake 'companion match ' "a tap brings the board back"
 
 # 18. The shortcut asked of the launcher, whose own dialog asks the person. A launcher that pins none is not offered it.
-press c:more 'dialog More' "the companion's More"
+press c:more 'dialog Options' "the companion's More"
 shot 28-companion-more
 if [ -n "$(centre c:pin)" ]; then
   n=$(count NeueAsk)
@@ -635,7 +672,6 @@ back_says 'closed the companion' "Back closes the companion"
 # by itself, Auto follows the system, Portrait stands it up. A tablet lies down whichever way it is held.
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
 wait_form() {
   local end=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$end" ]; do
@@ -647,7 +683,7 @@ wait_form() {
 rotate() {
   local n
   n=$(count NeueScreen)
-  tap_name action:more && sleep 2 && tap_name menu:more:rotate
+  more rotate
   cexpect "$n" NeueScreen "asked for: $1 " 10 "More's Rotate asks for $1"
 }
 turned() { if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi; }
@@ -670,6 +706,9 @@ else
   turned "phone lying down" "Landscape lays it down"
   sleep 2
   shot 30-turned
+  # Under the camera's cutout too, as Kotlin's edge to edge lies: a window beside it is narrower than the screen.
+  across=$(frame | sed -n 's/.* drawn: \([0-9]*x[0-9]*\) .*/\1/p')
+  if [ "$across" = "${size#*x}x${size%x*}" ]; then pass "lying down, the window covers the whole screen: $across"; else fail "lying down, the window is $across on a screen of $size"; fi
   rotate auto
   turned "phone upright" "Auto follows the system back upright"
   adb shell settings put system user_rotation 1

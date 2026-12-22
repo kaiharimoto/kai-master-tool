@@ -6,4 +6,5 @@
 
 pub mod documents;
 pub mod generated;
+pub mod in_force;
 pub mod sanitise;

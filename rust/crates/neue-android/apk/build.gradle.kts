@@ -69,6 +69,10 @@ dependencies {
     // GameActivity is an AppCompatActivity, so AppCompat is named here.
     implementation("androidx.games:games-activity:4.4.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
+    // Edge to edge by Kotlin's own androidx.activity (androidxActivity in app/gradle/libs.versions.toml), held there by
+    // neue-lanes/tests/crash_pins.rs. AppCompat alone brings 1.8.0, whose edge to edge leaves the window beside the
+    // camera's cutout on a phone lying down: a black strip where Kotlin's app has paper.
+    implementation("androidx.activity:activity:1.10.1")
     // AppCompat brings Kotlin's standard library at 1.8 and its old jdk8 module at 1.6; the BOM puts them at one version.
     implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
     // QR codes read with the camera and out of pictures (R5.2), by Kotlin's own ZXing: the versions of

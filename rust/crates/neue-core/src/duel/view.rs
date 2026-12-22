@@ -72,7 +72,9 @@ impl DuelSight {
 
     /// `knowers`, with the card's place already asked.
     pub(crate) fn knowers_at(s: &DuelState, uid: i32, at: Option<&Place>) -> Vec<i32> {
-        (0..s.seats.len()).map(index_of).filter(|seat| Self::sees_at(s, uid, Some(*seat), at)).collect()
+        let mut out = Vec::with_capacity(s.seats.len());
+        out.extend((0..s.seats.len()).map(index_of).filter(|seat| Self::sees_at(s, uid, Some(*seat), at)));
+        out
     }
 }
 

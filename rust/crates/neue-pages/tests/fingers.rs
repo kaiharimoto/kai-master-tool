@@ -21,15 +21,15 @@ fn a_tap_selects_and_adds_nothing() {
     let before = hands.total();
     let at = hands.middle("card:pool:2");
     hands.tap(at);
-    let id = hands.state.results().0[2].id;
-    assert_eq!(hands.state.selection, Some(Selection::InPool(id, 2)));
+    let id = hands.app.builder.results().0[2].id;
+    assert_eq!(hands.app.builder.selection, Some(Selection::InPool(id, 2)));
     assert_eq!(hands.total(), before);
     // On the deck, the same.
     let at = hands.middle("card:main:5");
     hands.clock += 1_000;
     hands.tap(at);
-    let id = hands.state.deck.main[5];
-    assert_eq!(hands.state.selection, Some(Selection::InDeck(id, DeckSection::Main, 5)));
+    let id = hands.app.builder.deck.main[5];
+    assert_eq!(hands.app.builder.selection, Some(Selection::InDeck(id, DeckSection::Main, 5)));
     assert_eq!(hands.total(), before);
 }
 
@@ -37,13 +37,13 @@ fn a_tap_selects_and_adds_nothing() {
 fn a_double_tap_on_the_pool_adds_and_each_further_tap_adds_again() {
     let mut hands = tablet();
     // A card of which the deck holds none: the scene's first cards are in it three times.
-    let row = (0..hands.state.results().0.len())
+    let row = (0..hands.app.builder.results().0.len())
         .find(|&row| {
-            let card = hands.state.results().0[row].clone();
-            hands.state.copies_in_deck(&card) == 0 && hands.page.targets(&format!("card:pool:{row}")).len() == 1
+            let card = hands.app.builder.results().0[row].clone();
+            hands.app.builder.copies_in_deck(&card) == 0 && hands.page.targets(&format!("card:pool:{row}")).len() == 1
         })
         .expect("a card the deck does not hold, in view");
-    let card = hands.state.results().0[row].clone();
+    let card = hands.app.builder.results().0[row].clone();
     let name = format!("card:pool:{row}");
     let at = hands.middle(&name);
     let before = hands.total();
@@ -52,13 +52,13 @@ fn a_double_tap_on_the_pool_adds_and_each_further_tap_adds_again() {
     hands.clock += 120;
     hands.tap(at);
     assert_eq!(hands.total(), before + 2, "a third tap soon after adds again, to the first card");
-    assert_eq!(hands.state.copies_in_deck(&card), 2);
+    assert_eq!(hands.app.builder.copies_in_deck(&card), 2);
     // The deck grew, so its cards and the pool's are smaller now: the card is found again where it is drawn. A second
     // tap 20 px off its first is still the first card's.
     hands.clock += 1_000;
     let at = hands.middle(&name);
     hands.double_tap(at, (at.0 - 20.0, at.1));
-    assert_eq!(hands.state.copies_in_deck(&card), 3, "the first card's double-tap, 20 px off");
+    assert_eq!(hands.app.builder.copies_in_deck(&card), 3, "the first card's double-tap, 20 px off");
 }
 
 #[test]
@@ -66,11 +66,11 @@ fn a_double_tap_on_the_deck_removes_that_copy_and_a_second_tap_in_a_gap_is_still
     let mut hands = tablet();
     let before = hands.main();
     let at = hands.middle("card:main:12");
-    let id = hands.state.deck.main[12];
-    let copies = hands.state.deck.main.iter().filter(|c| **c == id).count();
+    let id = hands.app.builder.deck.main[12];
+    let copies = hands.app.builder.deck.main.iter().filter(|c| **c == id).count();
     hands.double_tap(at, at);
     assert_eq!(hands.main(), before - 1);
-    assert_eq!(hands.state.deck.main.iter().filter(|c| **c == id).count(), copies - 1);
+    assert_eq!(hands.app.builder.deck.main.iter().filter(|c| **c == id).count(), copies - 1);
     // The second tap in the paper beside a card, 8 px from the first tap near the card's edge: the first card's
     // double-tap (`gapTaps`). The section's cards stand a hair apart, or flush with paper over and under them.
     hands.clock += 1_000;
@@ -113,16 +113,20 @@ fn a_hold_opens_the_card_and_on_a_phone_only_as_the_finger_lifts() {
     let at = hands.middle("card:main:0");
     hands.finger(0, FingerPhase::Down, at);
     hands.wait(desk_touch::hold_ms(400) + 50);
-    assert_eq!(hands.desk.viewing, Some(hands.state.deck.main[0]), "held, the card opens at once on a tablet");
+    assert_eq!(
+        hands.app.desk.viewing,
+        Some(hands.app.builder.deck.main[0]),
+        "held, the card opens at once on a tablet"
+    );
     hands.finger(0, FingerPhase::Up, at);
 
     let mut phone = Hands::new(Form::Phone { tall: false }, common::WIDTH, common::HEIGHT, 1.0);
     let at = phone.middle("card:main:0");
     phone.finger(0, FingerPhase::Down, at);
     phone.wait(desk_touch::hold_ms(400) + 50);
-    assert_eq!(phone.desk.viewing, None, "a phone waits for the lift");
+    assert_eq!(phone.app.desk.viewing, None, "a phone waits for the lift");
     phone.finger(0, FingerPhase::Up, at);
-    assert_eq!(phone.desk.viewing, Some(phone.state.deck.main[0]));
+    assert_eq!(phone.app.desk.viewing, Some(phone.app.builder.deck.main[0]));
 }
 
 #[test]
@@ -130,25 +134,25 @@ fn on_a_phone_a_tap_opens_the_card_once_no_second_tap_follows() {
     let mut phone = Hands::new(Form::Phone { tall: false }, common::WIDTH, common::HEIGHT, 1.0);
     let at = phone.middle("card:main:0");
     phone.tap(at);
-    assert_eq!(phone.desk.viewing, None);
+    assert_eq!(phone.app.desk.viewing, None);
     phone.wait(desk_touch::PHONE_VIEW_MS + 50);
-    assert_eq!(phone.desk.viewing, Some(phone.state.deck.main[0]));
+    assert_eq!(phone.app.desk.viewing, Some(phone.app.builder.deck.main[0]));
     // A double-tap removes, and opens nothing.
-    phone.desk.viewing = None;
+    phone.app.desk.viewing = None;
     phone.clock += 1_000;
     let before = phone.main();
     phone.double_tap(at, at);
     phone.wait(desk_touch::PHONE_VIEW_MS * 3);
-    assert_eq!((phone.main(), phone.desk.viewing), (before - 1, None));
+    assert_eq!((phone.main(), phone.app.desk.viewing), (before - 1, None));
 }
 
 #[test]
 fn a_drag_across_carries_a_pool_card_above_the_finger_onto_the_deck() {
     let mut hands = tablet();
     let row = 5;
-    let card = hands.state.results().0[row].clone();
-    let copies = hands.state.copies_in_deck(&card);
-    assert!(hands.state.remaining(&card) > 0);
+    let card = hands.app.builder.results().0[row].clone();
+    let copies = hands.app.builder.copies_in_deck(&card);
+    assert!(hands.app.builder.remaining(&card) > 0);
     let from = hands.middle(&format!("card:pool:{row}"));
     let to = hands.middle("card:main:15");
     // Down, then across, and held over the deck: the card is in the air, drawn above the finger.
@@ -158,28 +162,28 @@ fn a_drag_across_carries_a_pool_card_above_the_finger_onto_the_deck() {
         let t = i as f32 / 10.0;
         hands.finger(0, FingerPhase::Moved, (from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t));
     }
-    let carry = hands.state.carry.as_ref().expect("the card is carried");
+    let carry = hands.app.builder.carry.as_ref().expect("the card is carried");
     assert!(carry.finger);
     let drawn = carry.drawn(to, hands.kit.density);
     assert!(drawn.top + drawn.height <= to.1 - 12.0 + 0.01, "its bottom 12 dp over the fingertip");
     assert!(drawn.width >= 64.0, "at least 64 dp wide");
     hands.clock += 16;
     hands.finger(0, FingerPhase::Up, to);
-    assert!(hands.state.carry.is_none());
-    assert_eq!(hands.state.copies_in_deck(&card), copies + 1, "it lands where it is drawn, in the deck");
+    assert!(hands.app.builder.carry.is_none());
+    assert_eq!(hands.app.builder.copies_in_deck(&card), copies + 1, "it lands where it is drawn, in the deck");
 }
 
 #[test]
 fn a_drag_along_the_pool_scrolls_it_and_picks_nothing_up() {
     let mut hands = tablet();
     let from = hands.middle("card:pool:6");
-    let before = hands.state.pool_scroll;
+    let before = hands.app.builder.pool_scroll;
     let total = hands.total();
     hands.drag(from, (from.0, from.1 - 300.0), 12);
-    assert!(hands.state.carry.is_none());
+    assert!(hands.app.builder.carry.is_none());
     assert_eq!(hands.total(), total);
     assert!(
-        hands.state.pool_scroll.first > before.first || hands.state.pool_scroll.offset > before.offset,
+        hands.app.builder.pool_scroll.first > before.first || hands.app.builder.pool_scroll.offset > before.offset,
         "it scrolled"
     );
 }
@@ -200,9 +204,9 @@ fn a_deck_card_dragged_onto_the_pool_leaves_the_deck_and_a_second_finger_sends_i
         hands.clock += 16;
         hands.finger(0, FingerPhase::Moved, (from.0 + 20.0 * i as f32, from.1 + 20.0 * i as f32));
     }
-    assert!(hands.state.carry.is_some());
+    assert!(hands.app.builder.carry.is_some());
     hands.finger(1, FingerPhase::Down, (from.0, from.1 + 200.0));
-    assert!(hands.state.carry.is_none(), "a second finger lets it go home");
+    assert!(hands.app.builder.carry.is_none(), "a second finger lets it go home");
     hands.finger(1, FingerPhase::Up, (from.0, from.1 + 200.0));
     hands.finger(0, FingerPhase::Up, from);
     assert_eq!(hands.total(), before);
@@ -221,11 +225,11 @@ fn two_fingers_apart_or_together_size_the_deck() {
         hands.finger(0, FingerPhase::Moved, (a.0 + d, a.1));
         hands.finger(1, FingerPhase::Moved, (b.0 - d, b.1));
     }
-    let zoom = hands.state.prefs.deck_zoom;
+    let zoom = hands.app.builder.prefs.deck_zoom;
     assert!((zoom - 200.0 / 300.0).abs() < 0.02, "the deck at the fingers' ratio: {zoom}");
     hands.finger(1, FingerPhase::Up, (b.0 - 50.0, b.1));
     hands.finger(0, FingerPhase::Up, (a.0 + 50.0, a.1));
-    assert!((hands.state.prefs.deck_zoom - zoom).abs() < 1e-6, "held as they lift");
+    assert!((hands.app.builder.prefs.deck_zoom - zoom).abs() < 1e-6, "held as they lift");
 }
 
 #[test]
@@ -250,5 +254,5 @@ fn two_fingers_tapped_undo_and_three_redo() {
     assert_eq!(hands.main(), before, "two fingers undo");
     tap_with(&mut hands, 3);
     assert_eq!(hands.main(), before - 1, "three redo");
-    assert_eq!(hands.state.deck.main.iter().filter(|c| **c == CardId(0)).count(), 0);
+    assert_eq!(hands.app.builder.deck.main.iter().filter(|c| **c == CardId(0)).count(), 0);
 }

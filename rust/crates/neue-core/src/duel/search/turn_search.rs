@@ -10,7 +10,6 @@
 //!
 //! Parity lane: `search-turn`.
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::board::board_card::DuelPhase;
@@ -25,10 +24,11 @@ use crate::duel::log::DuelEntry;
 use crate::duel::mapper::map_moves;
 use crate::duel::mapper::map_search::{self, MovePrior};
 use crate::duel::mapper::puzzle::board_goal::{self, BoardGoal};
+use crate::duel::quick::{QuickMap, QuickSet};
 use crate::duel::rules::{self, Outcome};
 use crate::duel::state::DuelState;
 
-use super::battle_plan::{self, Field, StateMap};
+use super::battle_plan::{self, Field, StateMap, Steps};
 use super::deciders;
 use super::turn_value::{Parts, TurnValue};
 
@@ -111,19 +111,16 @@ pub const DEFAULT_BUDGET: i32 = 50_000;
 /// `DEFAULT_DEPTH`.
 pub const DEFAULT_DEPTH: i32 = 160;
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct Best {
     value: f64,
-    steps: Vec<TurnStep>,
+    steps: Steps<TurnStep>,
     end: Option<FxTable>,
 }
 
 impl Best {
     fn after(step: TurnStep, b: Self) -> Self {
-        let mut steps = Vec::with_capacity(b.steps.len() + 1);
-        steps.push(step);
-        steps.extend(b.steps);
-        Self { value: b.value, steps, end: b.end }
+        Self { value: b.value, steps: b.steps.after(step), end: b.end }
     }
 }
 
@@ -212,8 +209,8 @@ pub struct TurnSearch<'k> {
     cut: bool,
     limit: i32,
     options: Options,
-    memo: HashMap<(Key, bool), Best>,
-    on_path: HashSet<(Key, bool)>,
+    memo: QuickMap<(Key, bool), Best>,
+    on_path: QuickSet<(Key, bool)>,
     seat: i32,
     fodder: Vec<i32>,
     active: Rc<dyn MovePrior>,
@@ -232,8 +229,8 @@ impl<'k> TurnSearch<'k> {
             cut: false,
             limit,
             options: Options::new(false),
-            memo: HashMap::new(),
-            on_path: HashSet::new(),
+            memo: QuickMap::default(),
+            on_path: QuickSet::default(),
             seat: 0,
             fodder: Vec::new(),
             active: map_search::none(),
@@ -274,7 +271,7 @@ impl<'k> TurnSearch<'k> {
         let end = best.as_ref().and_then(|b| b.end.clone());
         let parts = end.as_ref().map(|e| self.set.value.parts(e, seat, &self.fodder));
         TurnResult {
-            steps: best.as_ref().map(|b| b.steps.clone()).unwrap_or_default(),
+            steps: best.as_ref().map(|b| b.steps.to_vec()).unwrap_or_default(),
             value: best.as_ref().map_or(f64::NEG_INFINITY, |b| b.value),
             end,
             parts,
@@ -337,7 +334,7 @@ impl<'k> TurnSearch<'k> {
                 self.limit = self.spent + share;
             }
             if let Some(b) = self.way(t, way, 0)? {
-                out.push(TurnOption { root, value: b.value, steps: b.steps });
+                out.push(TurnOption { root, value: b.value, steps: b.steps.to_vec() });
             }
         }
         Ok(())
@@ -369,7 +366,7 @@ impl<'k> TurnSearch<'k> {
         if open && phase == DuelPhase::End {
             return Ok(Some(Best {
                 value: self.set.value_of(t, self.seat, &self.fodder),
-                steps: Vec::new(),
+                steps: Steps::none(),
                 end: Some(t.clone()),
             }));
         }
@@ -378,7 +375,7 @@ impl<'k> TurnSearch<'k> {
             self.cut = true;
             return Ok(Some(Best {
                 value: self.set.value_of(t, self.seat, &self.fodder),
-                steps: Vec::new(),
+                steps: Steps::none(),
                 end: Some(t.clone()),
             }));
         }
@@ -619,12 +616,13 @@ impl<'k> TurnSearch<'k> {
         impl Fight<'_, '_> {
             /// `rest(f)`: `after.getOrPut(f.state) { finish(f, d) }`, a null result never kept.
             fn rest(&mut self, f: &FxTable) -> Found {
-                if let Some(Some(b)) = self.after.get(&f.state, &()) {
+                let hash = battle_plan::state_hash(&f.state);
+                if let Some(Some(b)) = self.after.get(hash, &f.state, &()) {
                     return Ok(Some(b));
                 }
                 let got = self.search.finish(f, self.d)?;
                 if got.is_some() {
-                    self.after.put(&f.state, (), got.clone());
+                    self.after.put(hash, &f.state, (), got.clone());
                 }
                 Ok(got)
             }
@@ -645,8 +643,7 @@ impl<'k> TurnSearch<'k> {
         let mut fight = Fight { search: self, after: StateMap::new(), d };
         let plan = battle_plan::best_on(b.clone(), &mut fight, seat, &kit.catalog, battle_plan::MOST_POSITIONS)?;
         let Some(rest) = fight.rest(&plan.end)? else { return Ok(None) };
-        let mut steps: Vec<TurnStep> = plan.steps.into_iter().map(TurnStep::Attack).collect();
-        steps.extend(rest.steps);
+        let steps = plan.steps.into_iter().rev().fold(rest.steps, |on, step| on.after(TurnStep::Attack(step)));
         Ok(Some(Best { value: rest.value, steps, end: rest.end }))
     }
 
@@ -766,6 +763,10 @@ impl Chooser for Queue<'_> {
         self.i += 1;
         a
     }
+
+    fn reads_words(&self) -> bool {
+        false
+    }
 }
 
 /// `Tape`: a move made with the answers of `prefix`, then each choice's first answer, every choice noted.
@@ -809,6 +810,10 @@ impl Chooser for Tape<'_, '_> {
             self.refuse(at);
         }
         a
+    }
+
+    fn reads_words(&self) -> bool {
+        false
     }
 
     fn told(&mut self, d: &Decision, answer: &[i32]) {

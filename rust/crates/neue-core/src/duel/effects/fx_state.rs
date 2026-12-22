@@ -14,39 +14,48 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::duel::action::Place;
+use crate::duel::card_map::Printed;
+use crate::duel::shared::Shared;
 use crate::duel::state::{CardInst, DuelState, PileKind, UNTIL_DUEL};
+use crate::duel::word::Word;
 
 use super::card_script::{
-    Ban, CardScript, Cause, Declared, Event, Filter, LevelChange, Negation, ProcKind, Restriction,
+    Ban, CardScript, Cause, Declared, Event, Filter, LevelChange, Negation, Pick, ProcKind, Restriction,
 };
 use super::fx_facts::{FxCard, FxFacts};
 use super::script_book::ScriptBook;
 
 /// Names bound to cards, in the order first bound: a map whose order a tag's memo writes.
-pub type Bound = Vec<(String, Vec<i32>)>;
+pub type Bound = Shared<Vec<(Word, Vec<i32>)>>;
 
 /// What was declared, by the name each declaration bound it under, in the order first bound.
-pub type Declarations = Vec<(String, Declared)>;
+pub type Declarations = Shared<Vec<(Word, Declared)>>;
+
+/// `mapOf(Pick.SELF to listOf(uid))`: nothing bound but the card itself.
+#[must_use]
+pub(crate) fn bound_to(uid: i32) -> Bound {
+    vec![(Word::Known(Pick::SELF), vec![uid])].into()
+}
 
 /// `bound[name]`.
 #[must_use]
 pub(crate) fn bound_get<'a>(bound: &'a Bound, name: &str) -> Option<&'a Vec<i32>> {
-    bound.iter().find(|(k, _)| k == name).map(|(_, v)| v)
+    bound.iter().find(|(k, _)| *k == *name).map(|(_, v)| v)
 }
 
 /// `bound[name] = v`: in its place when it is there, else at the end.
-pub(crate) fn bound_put(bound: &mut Bound, name: &str, v: Vec<i32>) {
+pub(crate) fn bound_put(bound: &mut Bound, name: &Word, v: Vec<i32>) {
     match bound.iter_mut().find(|(k, _)| k == name) {
         Some(entry) => entry.1 = v,
-        None => bound.push((name.to_string(), v)),
+        None => bound.push((name.clone(), v)),
     }
 }
 
 /// `declared[name] = d`.
-pub(crate) fn declared_put(declared: &mut Declarations, name: &str, d: Declared) {
+pub(crate) fn declared_put(declared: &mut Declarations, name: &Word, d: Declared) {
     match declared.iter_mut().find(|(k, _)| k == name) {
         Some(entry) => entry.1 = d,
-        None => declared.push((name.to_string(), d)),
+        None => declared.push((name.clone(), d)),
     }
 }
 
@@ -56,7 +65,7 @@ pub(crate) fn declared_put(declared: &mut Declarations, name: &str, d: Declared)
 pub struct OptUse {
     pub seat: i32,
     pub card: i32,
-    pub effect: String,
+    pub effect: Word,
     pub key: String,
     pub uid: i32,
     /// The card's instance when used.
@@ -130,7 +139,7 @@ impl FxEvent {
 pub struct Pending {
     pub uid: i32,
     pub card: i32,
-    pub effect: String,
+    pub effect: Word,
     pub seat: i32,
     pub mandatory: bool,
     pub event: FxEvent,
@@ -146,11 +155,11 @@ pub struct FxLink {
     pub seat: i32,
     pub uid: i32,
     pub card: i32,
-    pub effect: String,
+    pub effect: Word,
     pub speed: i32,
     pub bound: Bound,
     pub effect_negated: bool,
-    pub script: String,
+    pub script: Word,
     pub verified: bool,
     /// Each bound card's instance as it was bound.
     pub lives: BTreeMap<i32, i32>,
@@ -159,27 +168,27 @@ pub struct FxLink {
     pub life: i32,
 }
 
-/// `FxState`.
+/// `FxState`: a state made from another shares every list and map it does not change, as Kotlin's `copy()` does.
 #[derive(Debug, Clone, PartialEq, Default)]
 #[allow(missing_docs)]
 pub struct FxState {
     pub turn: i32,
-    pub normals: BTreeMap<i32, i32>,
-    pub grants: Vec<NormalGrant>,
-    pub uses: Vec<OptUse>,
-    pub summoned: BTreeMap<i32, ProcKind>,
-    pub sent: BTreeSet<i32>,
-    pub set_cards: BTreeSet<i32>,
-    pub specials: BTreeMap<i32, BTreeSet<i32>>,
-    pub restrictions: Vec<InForce>,
-    pub deeds: Vec<Deed>,
-    pub links: Vec<FxLink>,
-    pub pending: Vec<Pending>,
-    pub levels: Vec<LevelChange>,
-    pub negated: Vec<Negation>,
-    pub proper: BTreeSet<i32>,
-    pub lives: BTreeMap<i32, i32>,
-    pub tokens: BTreeMap<i32, Rc<FxCard>>,
+    pub normals: Shared<BTreeMap<i32, i32>>,
+    pub grants: Shared<Vec<NormalGrant>>,
+    pub uses: Shared<Vec<OptUse>>,
+    pub summoned: Shared<BTreeMap<i32, ProcKind>>,
+    pub sent: Shared<BTreeSet<i32>>,
+    pub set_cards: Shared<BTreeSet<i32>>,
+    pub specials: Shared<BTreeMap<i32, BTreeSet<i32>>>,
+    pub restrictions: Shared<Vec<InForce>>,
+    pub deeds: Shared<Vec<Deed>>,
+    pub links: Shared<Vec<FxLink>>,
+    pub pending: Shared<Vec<Pending>>,
+    pub levels: Shared<Vec<LevelChange>>,
+    pub negated: Shared<Vec<Negation>>,
+    pub proper: Shared<BTreeSet<i32>>,
+    pub lives: Shared<BTreeMap<i32, i32>>,
+    pub tokens: Shared<BTreeMap<i32, Rc<FxCard>>>,
     pub inferred: bool,
     pub rolls: i32,
     pub batch: i32,
@@ -217,28 +226,33 @@ impl FxState {
     /// `forTurn(turn)`: the same when it is already that turn's, else the per-turn parts dropped.
     #[must_use]
     pub fn for_turn(&self, turn: i32) -> Self {
+        self.clone().into_turn(turn)
+    }
+
+    /// [`FxState::for_turn`] of a state no one else needs.
+    pub(crate) fn into_turn(self, turn: i32) -> Self {
         if turn == self.turn {
-            return self.clone();
+            return self;
         }
         Self {
             turn,
-            normals: BTreeMap::new(),
-            grants: Vec::new(),
+            normals: Shared::default(),
+            grants: Shared::default(),
             uses: self.uses.iter().filter(|u| u.duel).cloned().collect(),
-            summoned: BTreeMap::new(),
-            sent: BTreeSet::new(),
-            set_cards: BTreeSet::new(),
-            specials: BTreeMap::new(),
+            summoned: Shared::default(),
+            sent: Shared::default(),
+            set_cards: Shared::default(),
+            specials: Shared::default(),
             restrictions: self.restrictions.iter().filter(|r| r.restriction.until == UNTIL_DUEL).cloned().collect(),
-            deeds: Vec::new(),
-            links: Vec::new(),
-            pending: Vec::new(),
+            deeds: Shared::default(),
+            links: Shared::default(),
+            pending: Shared::default(),
             levels: self.levels.iter().filter(|l| l.until == UNTIL_DUEL).cloned().collect(),
             negated: self.negated.iter().filter(|n| n.until == UNTIL_DUEL).cloned().collect(),
             priority: None,
             passes: 0,
             resolving: false,
-            ..self.clone()
+            ..self
         }
     }
 
@@ -257,7 +271,7 @@ impl FxState {
             matches!(to, Some(Place::Pile(p)) if matches!(p.kind, PileKind::Hand | PileKind::Deck | PileKind::Extra));
         let life = self.life(uid);
         self.lives.insert(uid, life.wrapping_add(1));
-        if hidden || matches!(to, None | Some(Place::Void)) {
+        if (hidden || matches!(to, None | Some(Place::Void))) && self.proper.contains(&uid) {
             self.proper.remove(&uid);
         }
     }
@@ -298,7 +312,13 @@ impl FxTable {
     /// `card(uid)`: a card's printed facts, a token's from what made it, before any Level change.
     #[must_use]
     pub fn card(&self, uid: i32) -> Option<Rc<FxCard>> {
-        let c = self.state.card(uid)?;
+        let p = self.state.cards.position(uid)?;
+        let c = self.state.cards.card_at(p);
+        if !c.token
+            && let Some(printed) = self.printed()
+        {
+            return printed.at(p).card.clone();
+        }
         let made = if c.token && !self.fx.tokens.is_empty() { self.fx.tokens.get(&uid).cloned() } else { None };
         made.or_else(|| self.facts.of_inst(c))
     }
@@ -306,15 +326,37 @@ impl FxTable {
     /// `code(uid)`: a card's canonical passcode.
     #[must_use]
     pub fn code(&self, uid: i32) -> Option<i32> {
-        let c = self.state.card(uid)?;
-        if c.token && c.code == 0 { None } else { Some(self.book.canonical(c.code)) }
+        let p = self.state.cards.position(uid)?;
+        let c = self.state.cards.card_at(p);
+        if c.token && c.code == 0 {
+            return None;
+        }
+        Some(self.canonical_at(p))
+    }
+
+    /// `book.canonical(code)` of the card at a position among the table's cards.
+    pub(crate) fn canonical_at(&self, p: usize) -> i32 {
+        self.printed()
+            .map_or_else(|| self.book.canonical(self.state.cards.card_at(p).code), |printed| printed.at(p).code)
+    }
+
+    /// The table's cards as they are printed, by its book and facts.
+    fn printed(&self) -> Option<&Printed> {
+        self.state.cards.printed(&self.book, &self.facts)
     }
 
     /// `script(uid)`: the card's script, by any printing.
     #[must_use]
     pub fn script(&self, uid: i32) -> Option<&CardScript> {
-        let c = self.state.card(uid)?;
-        if c.token && c.code == 0 { None } else { self.book.script(c.code) }
+        let p = self.state.cards.position(uid)?;
+        let c = self.state.cards.card_at(p);
+        if c.token && c.code == 0 {
+            return None;
+        }
+        match self.printed() {
+            Some(printed) => printed.at(p).script.map(|i| self.book.script_at(i)),
+            None => self.book.script(c.code),
+        }
     }
 
     /// `level(uid)`: its printed Level with every change still in effect on this instance applied, in order.

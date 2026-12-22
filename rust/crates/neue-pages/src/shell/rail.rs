@@ -1,0 +1,273 @@
+//! The index: the rail that folds away (`Shell.kt`'s `Rail`), its strip for a finger (`IndexStrip`), and a phone's tabs
+//! (`PhoneShell.kt`'s `TabBar`), upright along the bottom and lying down along the left.
+
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::layout::pane_budget;
+use neue_core::stored::generated::NeueTheme;
+use neue_kit::grounds::Ground;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use super::app::App;
+use super::page::{Page, PageId};
+use super::palette::keys;
+use super::{HELP, PIN, SEARCH, THEME, turn};
+
+/// `TouchMetrics.MIN_PITCH`: a finger's least row, in dp.
+const LEAST_ROW: f32 = 44.0;
+/// A phone's strip's rows, in dp (`Tab`'s height lying down).
+const PHONE_ROW: f32 = 48.0;
+/// The strip's own scrolling box.
+const STRIP: &str = "scroll:strip";
+
+/// The key that turns to `page`.
+pub(super) fn turns(page: PageId) -> DeskAction {
+    match page {
+        PageId::Builder => DeskAction::GoBuilder,
+        PageId::Decks => DeskAction::GoDecks,
+        PageId::Siding => DeskAction::GoSiding,
+        PageId::Format => DeskAction::GoFormat,
+        PageId::Prep => DeskAction::GoPrep,
+        PageId::Present => DeskAction::GoPresent,
+        PageId::Duel => DeskAction::GoDuel,
+        PageId::World => DeskAction::GoWorld,
+        PageId::Shootout => DeskAction::GoShootout,
+        PageId::Mapper => DeskAction::GoMapper,
+        PageId::Settings => DeskAction::GoSettings,
+    }
+}
+
+/// The page `action` turns to.
+pub(super) fn turned_by(action: DeskAction) -> Option<PageId> {
+    PageId::ALL.into_iter().find(|page| turns(*page) == action)
+}
+
+/// What a press on a page's place in the index is called, and what the pointer hears of it.
+fn place(page: PageId, active: bool) -> Press {
+    let press = Press::new(turn(page));
+    if active { press } else { press.caption(format!("{} \u{2192}", page.title())) }
+}
+
+/// The index on a ground of its own, out over the page or pinned beside it.
+pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    let row = |page: PageId, count: Option<String>| {
+        let active = page == on;
+        let mut cells = Vec::new();
+        if let Some(numeral) = page.numeral() {
+            let held = vec![kit.label(numeral, !active)];
+            cells
+                .push(Node::stack((Bias::START, Bias::START), held).with(Modifier::Width(px(grid.gutter + grid.unit))));
+        }
+        cells.push(kit.words(page.title(), active, false).weighted(1.0, true));
+        cells.extend(count.map(|count| kit.label(&count, true)));
+        Node::row(px(grid.unit * 3), Bias::CENTER, cells).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Height(px(grid.line + grid.unit * 2)),
+            Modifier::Press(place(page, active).tip(page.title(), keys(turns(page)).as_deref())),
+            Modifier::Padding(px(grid.margin), 0, px(grid.margin), 0),
+        ])
+    };
+    let mut parts: Vec<Node> =
+        pages.iter().filter(|p| p.id().numeral().is_some()).map(|p| row(p.id(), p.count(app))).collect();
+    parts.push(Node::space().weighted(1.0, true));
+    // What the app is fetching, when it is.
+    if let Some(status) = status(app) {
+        parts.push(Node::column(px(grid.unit), Bias::START, vec![kit.working(status, None)]).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Padding(px(grid.margin), px(grid.unit * 3), px(grid.margin), px(grid.unit * 3)),
+        ]));
+    }
+    let side = px(grid.margin - grid.unit * 2);
+    let end = |node: Node| node.with(Modifier::Padding(0, 0, px(grid.unit * 2), 0));
+    let act = |words: &str, name: &str, tip: Option<(&str, DeskAction)>| {
+        let mut press = Press::new(name);
+        if let Some((words, action)) = tip {
+            press = press.tip(words, keys(action).as_deref());
+        }
+        kit.action(words, ActionStyle::default()).pressing(press)
+    };
+    parts.push(
+        Node::row(
+            0,
+            Bias::CENTER,
+            vec![
+                act("Search", SEARCH, Some(("Search cards, decks and every action", DeskAction::Palette))),
+                Node::space().weighted(1.0, true),
+                end(kit.keys(keys(DeskAction::Palette).as_deref().unwrap_or("Ctrl K"))),
+            ],
+        )
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(side, 0, side, 0)]),
+    );
+    parts.push(row(PageId::Settings, None));
+    let paper = app.settings().theme == NeueTheme::Paper;
+    let (look, to) = if paper { ("Dark", "Switch to Dark") } else { ("Light", "Switch to Light") };
+    let pinned = app.settings().rail_pinned;
+    let pin = Press::new(PIN).tip(
+        if pinned { "Fold the index away until the pointer reaches the left edge" } else { "Keep the index out" },
+        None,
+    );
+    parts.push(
+        Node::row(
+            0,
+            Bias::CENTER,
+            vec![
+                act(look, THEME, Some((to, DeskAction::ToggleTheme))),
+                act("Keys", HELP, None),
+                kit.action(if pinned { "Unpin" } else { "Pin" }, ActionStyle::default()).pressing(pin),
+                Node::space().weighted(1.0, true),
+                end(kit.label(&format!("v{}", app.version), true)),
+            ],
+        )
+        .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(side, px(grid.unit * 2), side, px(grid.unit * 2))]),
+    );
+    let inset = px(grid.unit * 3);
+    Node::column(0, Bias::START, parts).outside(vec![
+        Modifier::Width(px(grid.rail)),
+        Modifier::FillMaxHeight,
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+        Modifier::Padding(0, inset, 0, inset),
+    ])
+}
+
+/// What the index says of the card pool, when there is something to say (`ShellStatus`).
+fn status(app: &App) -> Option<&'static str> {
+    if app.syncing {
+        Some("Syncing card pool")
+    } else if app.builder.cards.size() == 0 {
+        Some("No card pool")
+    } else {
+        None
+    }
+}
+
+/// The index for a finger, `height` pixels tall: the numerals, and the foot under them.
+pub(super) fn strip(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId, height: i32) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    // The strip is as wide as it was at every size of words: its own words keep theirs.
+    let small = kit.clone().with_text(kit.text_scale / app.text_scale());
+    let word =
+        |words: &str, active: bool| small.nu_text(words, Role::Label, tone(kit, active), Some(1), TextAlign::Left);
+    let cell = |name: &str, does: &str, words: &str, active: bool, tall: i32| {
+        Node::stack((Bias::CENTER, Bias::CENTER), vec![word(words, active)]).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Height(tall),
+            Modifier::Press(Press::labelled(does, name).caption(name)),
+            Modifier::Padding(px(grid.unit), 0, px(grid.unit), 0),
+        ])
+    };
+    let paper = app.settings().theme == NeueTheme::Paper;
+    let (look, to) = if paper { ("Dark", "Switch to Dark") } else { ("Light", "Switch to Light") };
+    let tall = px(grid.rail_row);
+    let settings = PageId::Settings;
+    let mut foot = Vec::new();
+    if app.syncing {
+        let inset = px(grid.unit * 3);
+        foot.push(
+            Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label("Sync", true)])
+                .with(Modifier::FillMaxWidth)
+                .with(Modifier::Padding(0, inset, 0, inset)),
+        );
+    }
+    let help = app.dialogs.last().is_some_and(|dialog| dialog.title(app) == super::help::TITLE_TOUCH);
+    foot.push(cell("Gestures", HELP, "?", help, tall));
+    foot.push(cell("Search", SEARCH, "Search", false, tall));
+    foot.push(cell(settings.title(), &turn(settings), settings.title(), on == settings, tall));
+    foot.push(cell(to, THEME, look, false, tall));
+    let least = foot.len() as i32 * tall;
+    let listed: Vec<PageId> = pages.iter().map(|p| p.id()).filter(|p| p.numeral().is_some()).collect();
+    // The pages share what the foot leaves, and give way to a finger's least row before they scroll.
+    let share = (height - least) as f32 / kit.density / listed.len() as f32;
+    let each = kit.px(share.clamp(LEAST_ROW, grid.rail_row as f32));
+    let cells = listed
+        .into_iter()
+        .map(|page| cell(page.title(), &turn(page), page.numeral().unwrap_or_default(), page == on, each))
+        .collect();
+    let scroll = vec![Modifier::FillMaxWidth, Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(STRIP))];
+    let pages = Node::column(0, Bias::START, cells).outside(scroll).named(STRIP).weighted(1.0, true);
+    Node::column(0, Bias::START, std::iter::once(pages).chain(foot).collect()).outside(vec![
+        Modifier::Width(px(grid.strip)),
+        Modifier::FillMaxHeight,
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+    ])
+}
+
+fn tone(kit: &Kit, active: bool) -> skia_safe::Color {
+    if active { kit.colors.ink } else { kit.colors.quiet }
+}
+
+/// The pages a phone's tabs hold, in the index's order (`TABS`): Present, Duel, the World and the Mapper are in More.
+const TABS: [PageId; 7] =
+    [PageId::Builder, PageId::Decks, PageId::Siding, PageId::Format, PageId::Prep, PageId::Shootout, PageId::Settings];
+
+/// How tall a phone's tabs are along its bottom, in dp.
+pub(super) const TABS_DP: i32 = pane_budget::PHONE_TABS;
+
+/// One tab: its numeral over its name, or lying down its numeral alone.
+fn tab(kit: &Kit, page: PageId, active: bool, compact: bool) -> Node {
+    let mut said = Vec::new();
+    match page.numeral() {
+        Some(numeral) => said.push(kit.label(numeral, !active)),
+        // An empty line in its place keeps every name on one line along the bottom.
+        None if !compact => said.push(Node::space().with(Modifier::Height(kit.px(16.0)))),
+        None => {}
+    }
+    if !compact || page.numeral().is_none() {
+        said.push(kit.label(page.title(), !active));
+    }
+    Node::column_along(0, Along::At(Bias::CENTER), Bias::CENTER, said)
+}
+
+/// What a press on a tab is; its name is said for it, over its own words.
+fn tabbed(page: PageId, active: bool) -> Press {
+    Press { label: Some(page.title().into()), shows_words: false, ..place(page, active) }
+}
+
+/// A phone's index along the bottom, under the thumbs: each tab as wide as its name and an even share of what is left.
+pub(super) fn tabs(kit: &Kit, on: PageId) -> Node {
+    let grid = tokens().grid;
+    let cells = TABS
+        .into_iter()
+        .map(|page| {
+            let words = kit.width_of(page.title(), Role::Label) as f32 / kit.density;
+            tab(kit, page, page == on, false)
+                .outside(vec![Modifier::Press(tabbed(page, page == on)), Modifier::FillMaxHeight])
+                .weighted(words + grid.gutter as f32, true)
+        })
+        .collect();
+    Node::row(0, Bias::START, cells).outside(vec![
+        Modifier::FillMaxWidth,
+        Modifier::Height(kit.px(TABS_DP as f32)),
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+        Modifier::Padding(kit.px((grid.unit * 2) as f32), 0, kit.px((grid.unit * 2) as f32), 0),
+    ])
+}
+
+/// The same lying down, along the left: the numerals, which scroll, and Search, which stays put.
+pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
+    let grid = tokens().grid;
+    let row = |node: Node, press: Press| {
+        node.outside(vec![Modifier::FillMaxWidth, Modifier::Height(kit.px(PHONE_ROW)), Modifier::Press(press)])
+    };
+    let cells = TABS.into_iter().map(|page| row(tab(kit, page, page == on, true), tabbed(page, page == on))).collect();
+    let pages = Node::column(0, Bias::START, cells)
+        .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(STRIP))])
+        .named(STRIP)
+        .weighted(1.0, true);
+    let search = Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label("Search", false)]);
+    let search = row(search, Press::labelled(SEARCH, "Search").caption("Search"));
+    Node::column(0, Bias::START, vec![pages, search]).outside(vec![
+        Modifier::Width(kit.px(grid.strip as f32)),
+        Modifier::FillMaxHeight,
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+    ])
+}

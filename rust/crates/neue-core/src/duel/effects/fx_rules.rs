@@ -7,9 +7,12 @@
 //!
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
+use std::borrow::Cow;
+
 use crate::board::board_card::DuelPhase;
 use crate::duel::action::{Place, Zone};
 use crate::duel::state::{DuelState, PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Ban, CardFrame, CardType, Effect, Kind, Opt, ProcKind, Rel, SummonRule};
 use super::fx_facts::FxCard;
@@ -404,7 +407,7 @@ pub fn closed_zones(t: &FxTable, seat: i32, open: &[Zone]) -> Vec<(Zone, String)
 /// apply while their condition holds.
 #[must_use]
 pub fn in_force(t: &FxTable) -> Vec<InForce> {
-    let mut out = t.fx.restrictions.clone();
+    let mut out = t.fx.restrictions.to_vec();
     out.extend(continuous(t));
     out
 }
@@ -419,7 +422,7 @@ fn continuous(t: &FxTable) -> Vec<InForce> {
         let Some(script) = t.script(uid) else { continue };
         let Some(owner) = filters::controller(uid, &t.state) else { continue };
         for e in &script.effects {
-            if e.kind != Kind::Continuous || t.book.unread(script.card, &e.id) {
+            if e.kind != Kind::Continuous || e.leaves.is_empty() || t.book.unread(script.card, &e.id) {
                 continue;
             }
             if e.condition.as_ref().is_some_and(|c| !filters::holds(c, &FxScope::new(t, owner, Some(uid)))) {
@@ -455,14 +458,16 @@ pub fn seats_of(rel: Rel, owner: i32) -> Vec<i32> {
 /// `restricted(t, seat, ban, uid)`: the restriction that forbids `seat` to `ban` with `uid`.
 #[must_use]
 pub fn restricted(t: &FxTable, seat: i32, ban: Ban, uid: i32) -> Option<InForce> {
-    in_force(t).into_iter().find(|r| {
+    let binds = |r: &InForce| {
         r.seat == seat
             && bans(r.restriction.ban, ban)
             && r.restriction
                 .except
                 .as_ref()
                 .is_none_or(|e| !filters::matches(e, uid, &FxScope::new(t, seat, Some(r.source))))
-    })
+    };
+    // `inForce(t)`'s order, without a list made of it: Kotlin keeps that list once a table, the port has nowhere to.
+    t.fx.restrictions.iter().find(|r| binds(r)).cloned().or_else(|| continuous(t).into_iter().find(binds))
 }
 
 /// `bans(held, asked)`: no Special Summons forbids those from the Extra Deck too.
@@ -488,15 +493,30 @@ pub fn words(r: &InForce) -> String {
 /// `specialRefusal(t, seat, uid, kind)`: why `seat` may not Special Summon `uid` now as a `kind` Summon.
 #[must_use]
 pub fn special_refusal(t: &FxTable, seat: i32, uid: i32, kind: ProcKind) -> Option<String> {
-    let Some(c) = t.card(uid) else { return Some("That card is not known.".to_string()) };
+    special_refused(t, seat, uid, kind, true).map(Cow::into_owned)
+}
+
+/// Whether [`special_refusal`] refuses, its words left unwritten.
+pub(crate) fn special_barred(t: &FxTable, seat: i32, uid: i32, kind: ProcKind) -> bool {
+    special_refused(t, seat, uid, kind, false).is_some()
+}
+
+/// A reason in words when `told`, else empty: most are asked only whether there is one.
+#[allow(clippy::unnecessary_wraps)] // A reason is always a refusal's, which is a reason or none.
+pub(crate) fn why(told: bool, words: impl FnOnce() -> String) -> Option<Cow<'static, str>> {
+    Some(if told { Cow::Owned(words()) } else { Cow::Borrowed("") })
+}
+
+fn special_refused(t: &FxTable, seat: i32, uid: i32, kind: ProcKind, told: bool) -> Option<Cow<'static, str>> {
+    let Some(c) = t.card(uid) else { return Some("That card is not known.".into()) };
     if !c.monster() {
-        return Some("Only a monster is Special Summoned.".to_string());
+        return Some("Only a monster is Special Summoned.".into());
     }
     let p = t.state.place_of(uid);
     let from_extra = matches!(p, Some(Place::Pile(x)) if x.kind == PileKind::Extra);
     if let Some(r) = restricted(t, seat, if from_extra { Ban::SpecialSummonFromExtra } else { Ban::SpecialSummon }, uid)
     {
-        return Some(words(&r));
+        return why(told, || words(&r));
     }
     let rule = t.script(uid).and_then(|s| s.summon.as_ref());
     let code = t.code(uid);
@@ -504,18 +524,18 @@ pub fn special_refusal(t: &FxTable, seat: i32, uid: i32, kind: ProcKind) -> Opti
         && let Some(code) = code
         && t.fx.specials.get(&seat).is_some_and(|s| s.contains(&code))
     {
-        return Some(ONCE_SPECIAL.to_string());
+        return Some(ONCE_SPECIAL.into());
     }
     let proper = t.fx.proper.contains(&uid);
     if let Some(first) = rule.and_then(|r| r.must_first_be)
         && kind != first
         && !proper
     {
-        return Some(format!("It must first be {} Summoned.", proc_word(first)));
+        return why(told, || format!("It must first be {} Summoned.", proc_word(first)));
     }
     let revived = matches!(p, Some(Place::Pile(x)) if matches!(x.kind, PileKind::Gy | PileKind::Banished));
     if revived && !proper && (c.extra_deck() || c.frames.contains(&CardFrame::Ritual)) {
-        return Some("It was not properly summoned, so it is not Special Summoned from there.".to_string());
+        return Some("It was not properly summoned, so it is not Special Summoned from there.".into());
     }
     if let Some(own) = c.frame_proc()
         && from_extra
@@ -524,7 +544,7 @@ pub fn special_refusal(t: &FxTable, seat: i32, uid: i32, kind: ProcKind) -> Opti
         && kind != own
         && rule.is_none_or(|r| r.must_first_be.is_none())
     {
-        return Some(format!("A {} Monster comes from the Extra Deck by its own summon.", proc_word(own)));
+        return why(told, || format!("A {} Monster comes from the Extra Deck by its own summon.", proc_word(own)));
     }
     None
 }
@@ -579,7 +599,7 @@ pub fn opt_refusal(t: &FxTable, seat: i32, uid: i32, effect: &str, opt: Option<&
 
 /// `use(t, seat, uid, effect, opt, link)`: the state with the use counted (nothing when there is no rule).
 #[must_use]
-pub fn use_(t: &FxTable, seat: i32, uid: i32, effect: &str, opt: Option<&Opt>, link: Option<i32>) -> FxState {
+pub fn use_(t: &FxTable, seat: i32, uid: i32, effect: &Word, opt: Option<&Opt>, link: Option<i32>) -> FxState {
     let mut fx = FxState::clone(&t.fx);
     let Some(opt) = opt else { return fx };
     let Some(card) = t.code(uid) else { return fx };
@@ -589,7 +609,7 @@ pub fn use_(t: &FxTable, seat: i32, uid: i32, effect: &str, opt: Option<&Opt>, l
     fx.uses.push(OptUse {
         seat,
         card,
-        effect: effect.to_string(),
+        effect: effect.clone(),
         key,
         uid,
         life,

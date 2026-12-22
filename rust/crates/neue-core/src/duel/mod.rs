@@ -19,20 +19,25 @@ pub mod effects;
 pub mod folds;
 pub mod fork;
 pub mod ids;
+#[cfg(test)]
+mod kept;
 pub mod log;
 pub mod mapper;
 pub mod opening;
 pub mod provenance;
+pub(crate) mod quick;
 pub mod reach;
 pub mod rules;
 pub mod search;
 pub mod seats;
+pub mod shared;
 pub mod state;
 pub mod tally;
 pub mod text;
 pub mod turn_start;
 pub mod verbs;
 pub mod view;
+pub mod word;
 
 /// What Kotlin threw where the port returns an error: an index past a list's end, a card `getValue` did not find, or
 /// a card that is its own material, which recursed until the stack ran out.

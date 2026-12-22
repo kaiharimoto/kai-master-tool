@@ -113,6 +113,7 @@ internal object ParityLanes {
             ParityAiPrompt.lanes() +
             ParityAiWords.lanes() +
             ParityPhone.lanes() +
+            ParityFrame.lanes() +
             ParityGuide.lanes() +
             ParityGuideFacts.lanes() +
             ParityGuideStyle.lanes() +

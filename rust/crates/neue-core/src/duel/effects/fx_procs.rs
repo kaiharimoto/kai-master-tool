@@ -14,6 +14,7 @@ use std::rc::Rc;
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Place, Under, Zone};
 use crate::duel::state::{PileKind, ZoneKind};
+use crate::duel::word::Word;
 
 use super::card_script::{Area, CardFrame, Cause, Event, FxTag, LevelRule, Pos, Proc, ProcKind, Where, proc_};
 use super::fx_filters::{self as filters, FxScope};
@@ -142,7 +143,8 @@ pub fn options(t: &FxTable, seat: i32, uid: i32) -> Vec<ProcOption> {
     let Some(c) = t.card(uid) else { return Vec::new() };
     let extra = in_extra(t, seat, uid);
     let procs = script.summon.as_ref().map(|r| r.procs.as_slice()).unwrap_or_default();
-    let mut out = Vec::new();
+    // Nearly every card has one.
+    let mut out = Vec::with_capacity(1);
     for (i, proc) in procs.iter().enumerate() {
         if t.book.unread_proc(script.card, i) {
             continue;
@@ -174,7 +176,7 @@ pub fn open(t: &FxTable, seat: i32, uid: i32) -> Vec<i32> {
     let Some(c) = t.card(uid) else { return Vec::new() };
     let extra = in_extra(t, seat, uid);
     let any = |kind: ProcKind, each: Search| -> bool {
-        if fx_rules::special_refusal(t, seat, uid, kind).is_some() {
+        if fx_rules::special_barred(t, seat, uid, kind) {
             return false;
         }
         let (mut seen, mut found) = (0, false);
@@ -219,7 +221,7 @@ fn build(
     kind: ProcKind,
     sets: Vec<Vec<i32>>,
 ) -> Option<ProcOption> {
-    if fx_rules::special_refusal(t, seat, uid, kind).is_some() {
+    if fx_rules::special_barred(t, seat, uid, kind) {
         return None;
     }
     let kept: Vec<(Vec<i32>, Vec<Zone>)> = sets
@@ -248,7 +250,7 @@ fn inherent(t: &FxTable, seat: i32, uid: i32, index: i32, proc: &proc_::Inherent
     if fx_rules::opt_refusal(t, seat, uid, FxTag::PROC, proc.opt.as_ref()).is_some() {
         return None;
     }
-    if fx_rules::special_refusal(t, seat, uid, ProcKind::Inherent).is_some() {
+    if fx_rules::special_barred(t, seat, uid, ProcKind::Inherent) {
         return None;
     }
     let zones = fx_rules::summon_zones(t, seat, uid, &[]);
@@ -545,8 +547,8 @@ pub fn position(pos: Pos, defense: bool) -> CardPosition {
     }
 }
 
-fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> action::Move {
-    action::Move { uid, to, pos, how: Some(how.to_string()), over: false }
+fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &'static str) -> action::Move {
+    action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false }
 }
 
 /// `actions(t, kind, uid, materials, zone, pos)`: the ordinary actions of a procedure.

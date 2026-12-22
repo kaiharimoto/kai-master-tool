@@ -167,6 +167,17 @@ fn kotlin_version(name: &str) -> String {
 }
 
 #[test]
+fn the_preview_lies_edge_to_edge_by_kotlins_own_library() {
+    let wanted = format!("\"androidx.activity:activity:{}\"", kotlin_version("androidxActivity"));
+    assert!(
+        read("rust/crates/neue-android/apk/build.gradle.kts").contains(&wanted),
+        "the preview's APK must use {wanted}, Kotlin's own (app/gradle/libs.versions.toml): what edge to edge covers is the library's"
+    );
+    let kotlin = read("app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt");
+    assert!(kotlin.contains("        enableEdgeToEdge("), "the Kotlin APK lies edge to edge by androidx.activity");
+}
+
+#[test]
 fn the_preview_reads_codes_with_kotlins_own_zxing() {
     let apk = read("rust/crates/neue-android/apk/build.gradle.kts");
     for (version, module) in
