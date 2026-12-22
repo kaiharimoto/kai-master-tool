@@ -1,59 +1,23 @@
-//! The builder's menus on a touch screen (R5.2, `docs/rust/R5.md`): Import as Kotlin's `CardActions.importMenu` offers
-//! it on a phone or a tablet, a file, the camera or a picture of a code, opened at the bottom-left corner of what
-//! opened it (`importAt`, `boundsInWindow().bottomLeft + Offset(0, 4)`); and a phone's More, whose file entries hold
-//! Import (`NeuePalette`'s `fileEntries`, "File, QR code"), opening the Import menu where More opened.
+//! The builder's menus and what they ask of the window: Import, a file or a deck's QR code (`CardActions.importMenu`); what
+//! is played (`playMenu`); and the rows a narrower bar gives up to its More (`builderMore`), which a phone's More holds too
+//! (`phoneMenu`, [`crate::shell`]).
 //!
-//! What a finger chose is [`Ask`], left on the state for the window, which alone can reach the platform's pickers and
-//! the camera. A phone's More also holds the Duel Companion and the
-//! screen's way (R5.3), which the host does itself. The rest of a phone's overflow, and Export, are R7's.
+//! What only the window can do is an [`Ask`], left on the app for it: a system's pickers and its camera, the Duel
+//! Companion, and the way the screen turns.
 
-use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
-use neue_kit::kit::{Kit, MENU_MIN, MenuEntry, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::model::card::Format;
 
-use crate::builder::BuilderState;
+use crate::shell::{App, Menu, Row};
 
-/// A bar's action a finger can tap, by what it does: `action:import`, `action:more`.
+/// The builder's things to press, by what they do: `action:import`, `action:more`.
 pub const ACTION: &str = "action:";
 /// The Import action.
 pub const IMPORT: &str = "action:import";
-/// The More action.
+/// The More action, a narrower bar's and a phone's.
 pub const MORE: &str = "action:more";
-/// A row of the menu open: `menu:<menu>:<row>`.
-pub const MENU: &str = "menu:";
 
-/// How far under what opened it a menu opens (`Offset(0f, 4f)`), in dp.
-const BELOW_DP: f32 = 4.0;
-
-/// The menus a finger opens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuKind {
-    /// A phone's More (`phoneMenu`), and a tablet's when its bar is narrow (`builderMore`): its file entries.
-    More,
-    /// Import (`importMenu`).
-    Import,
-}
-
-impl MenuKind {
-    /// Its name on the page.
-    pub fn name(self) -> &'static str {
-        match self {
-            MenuKind::More => "more",
-            MenuKind::Import => "import",
-        }
-    }
-}
-
-/// A menu open, and where its top-left corner stands, in pixels of the page.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct OpenMenu {
-    /// Which.
-    pub kind: MenuKind,
-    /// Where.
-    pub at: (f32, f32),
-}
-
-/// What a finger asked of the platform.
+/// What was asked of the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
     /// A `.ydk` or `.ydkx` file, from the system's picker (`importFile`).
@@ -68,149 +32,197 @@ pub enum Ask {
     Rotate,
 }
 
-/// A menu's rows for the builder as it stands: each its name on the page and its entry, in Kotlin's order.
-pub fn entries(kind: MenuKind, state: &BuilderState) -> Vec<(&'static str, MenuEntry)> {
-    let entry = |label: &str, hint: Option<&str>| MenuEntry {
-        label: label.to_string(),
-        hint: hint.map(str::to_string),
-        ..MenuEntry::default()
-    };
-    match kind {
-        // A phone's (`phoneMenu`): the companion, the file entries and the screen's way. A tablet's bar's holds its file
-        // entries alone.
-        MenuKind::More if state.form.phone() => {
-            let now = ScreenOrientation::resolve(state.prefs.orientation.as_deref(), FormFactor::Phone, false);
-            let rotate = entry(&format!("Rotate: {}", now.next().label()), Some(&format!("Now {}", now.label())));
-            vec![
-                ("companion", entry("Duel Companion", Some("Life points, timer and cards"))),
-                ("import", entry("Import", Some("File, QR code"))),
-                ("rotate", MenuEntry { separator_before: true, ..rotate }),
-            ]
-        }
-        MenuKind::More => vec![("import", entry("Import", Some("File, QR code")))],
-        MenuKind::Import => vec![
-            ("file", entry("A .ydk or .ydkx file", None)),
-            ("camera", MenuEntry { separator_before: true, ..entry("Scan a QR code", Some("Camera")) }),
-            ("picture", entry("A picture of a QR code", None)),
-        ],
+/// What a person may play (`PlayChoice`), and the format each is; Genesys, which is TCG cards by points, is not here yet.
+pub(crate) const PLAY: [(&str, Option<Format>); 3] =
+    [("TCG", Some(Format::Tcg)), ("OCG", Some(Format::Ocg)), ("Genesys", None)];
+
+/// Plays `format` from now on (`setPlay`).
+pub(crate) fn play(app: &mut App, label: &str, format: Option<Format>) {
+    match format {
+        Some(format) => app.builder.format = format,
+        None => app.missing(label),
     }
 }
 
-/// The menu open, over the page `width` × `height` pixels: its rows on the menu's ground, each named for a finger, its
-/// corner where it opened, kept on the page.
-pub fn overlay(kit: &Kit, state: &BuilderState, width: i32, height: i32) -> Option<Node> {
-    let open = state.menu?;
-    let rows = entries(open.kind, state);
-    // As wide as its widest row asks, and no narrower than a menu is: where the page keeps it whole.
-    let widest = rows
-        .iter()
-        .map(|(_, e)| {
-            let hint = e.hint.as_deref().map_or(0, |h| kit.width_of(h, Role::Label) + kit.px(16.0));
-            kit.width_of(&e.label, Role::Text) + hint
-        })
-        .max()
-        .unwrap_or(0)
-        + kit.px(2.0 * 16.0);
-    let wide = widest.max(kit.px(MENU_MIN));
-    let left = (open.at.0.round() as i32).min(width - wide).max(0);
-    let top = (open.at.1.round() as i32).clamp(0, height.max(0));
-    let mut named = Vec::new();
-    for (i, (row, entry)) in rows.iter().enumerate() {
-        if entry.separator_before && i > 0 {
-            named.push(Node::space().with(Modifier::Height(kit.px(12.0))));
-        }
-        named.push(kit.menu_row(entry).named(format!("{MENU}{}:{row}", open.kind.name())));
-    }
-    let pad = kit.px(8.0);
-    let menu = Node::column(0, Bias::START, named).outside(vec![
-        Modifier::Ground(kit.colors.paper),
-        Modifier::Padding(pad, pad, pad, pad),
-        Modifier::WidthIn(wide, wide),
-    ]);
-    Some(
-        Node::stack((Bias::START, Bias::START), vec![menu.outside(vec![Modifier::Padding(left, top, 0, 0)])])
-            .with(Modifier::FillMaxSize),
+/// What is played, the one in force in medium, each with what it is when `hints` says so (`playMenu`; the bar's own choices
+/// are the words alone).
+pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
+    let rows = PLAY.into_iter().map(|(label, format)| {
+        let row = Row::new(label.to_lowercase(), label, move |app: &mut App| play(app, label, format))
+            .chosen(format == Some(app.builder.format));
+        if hints && format.is_none() { row.hint("Points, no list") } else { row }
+    });
+    Menu::new("play", at, rows.collect())
+}
+
+/// Import on a touch screen: a file, the camera, or a picture of a code (`importMenu`).
+pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
+    let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask));
+    Menu::new(
+        "import",
+        at,
+        vec![
+            ask("file", "A .ydk or .ydkx file", Ask::ImportFile),
+            ask("camera", "Scan a QR code", Ask::ScanCamera).hint("Camera").apart(true),
+            ask("picture", "A picture of a QR code", Ask::ScanPicture),
+        ],
     )
 }
 
-/// A finger lifted on `name`, a bar's action or a menu's row, whose box is `rect` on the page at `density`: the menu it
-/// opens, or what it asks of the platform. Whether it was one of these.
-pub fn tap(state: &mut BuilderState, name: &str, rect: [f32; 4], density: f32) -> bool {
-    let below = (rect[0], rect[3] + BELOW_DP * density);
-    let opened = |kind| Some(OpenMenu { kind, at: below });
-    match name {
-        IMPORT => state.menu = opened(MenuKind::Import),
-        MORE => state.menu = opened(MenuKind::More),
-        _ => {
-            let Some(row) = name.strip_prefix(MENU) else { return false };
-            let at = state.menu.map_or(below, |m| m.at);
-            state.menu = None;
-            match row {
-                // A second menu opens where the first did.
-                "more:import" => state.menu = Some(OpenMenu { kind: MenuKind::Import, at }),
-                "more:companion" => state.asked = Some(Ask::Companion),
-                "more:rotate" => state.asked = Some(Ask::Rotate),
-                "import:file" => state.asked = Some(Ask::ImportFile),
-                "import:camera" => state.asked = Some(Ask::ScanCamera),
-                "import:picture" => state.asked = Some(Ask::ScanPicture),
-                _ => return false,
-            }
-        }
+/// Undo and Redo (`undoRedoEntries`).
+pub(crate) fn undo_redo(app: &App) -> [Row; 2] {
+    let history = &app.builder.history;
+    [
+        Row::new("undo", "Undo", |app: &mut App| app.builder.undo()).unless(!history.can_undo(), "Nothing to undo"),
+        Row::new("redo", "Redo", |app: &mut App| app.builder.redo()).unless(!history.can_redo(), "Nothing to redo"),
+    ]
+}
+
+/// Whether the deck has a history to show (`historyEntry`).
+pub(crate) fn changed(app: &App) -> bool {
+    let state = &app.builder;
+    state.history.can_undo() || state.history.can_redo() || state.deck_id.is_some()
+}
+
+/// Every change made, once it is brought over.
+pub(crate) fn history(app: &App) -> Row {
+    Row::new("history", "History\u{2026}", |app: &mut App| app.missing("The deck's history"))
+        .unless(!changed(app), "Nothing changed yet")
+}
+
+/// What is played, opening its choices `at` the same place (`playEntry`).
+pub(crate) fn played(app: &App, at: (f32, f32)) -> Row {
+    Row::new("play", format!("Play: {}", app.builder.format.name()), move |app: &mut App| {
+        app.menu = Some(play_menu(app, at, true));
+    })
+    .hint("The region, or Genesys")
+}
+
+/// Whether the deck may be played, and the way to the reasons (`legalityEntry`).
+pub(crate) fn legality(app: &App) -> Row {
+    let state = &app.builder;
+    let hint = match state.failing() {
+        (1, _) => "1 issue".to_string(),
+        (0, 0) => state.rules().short(None),
+        (0, 1) => "1 note".to_string(),
+        (0, notes) => format!("{notes} notes"),
+        (issues, _) => format!("{issues} issues"),
+    };
+    Row::new("legality", "Legality", |app: &mut App| app.run(DeskAction::Issues)).hint(hint)
+}
+
+/// Save, or that it is saved (`saveEntry`).
+pub(crate) fn save(app: &App) -> Row {
+    let state = &app.builder;
+    Row::new("save", if state.dirty { "Save" } else { "Saved" }, |app: &mut App| app.run(DeskAction::Save))
+        .unless(!state.dirty && state.prefs.auto_save, "")
+        .apart(true)
+}
+
+/// Whether every change saves itself (`autoSaveEntry`).
+pub(crate) fn auto_save(app: &App) -> Row {
+    let on = app.builder.prefs.auto_save;
+    let (now, turn) = if on { ("on", "off") } else { ("off", "on") };
+    Row::new("auto-save", format!("Auto save: {now}"), |app: &mut App| {
+        app.update_settings(|s| s.auto_save_on = !s.auto_save_on);
+    })
+    .hint(format!("Turn {turn}"))
+}
+
+/// Import and Export, and the deck's picture on a desk (`fileEntries`), a second menu opening `at` the same place.
+pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
+    let touch = app.builder.form.touch();
+    let import = if touch {
+        Row::new("import", "Import", move |app: &mut App| app.menu = Some(import_menu(at))).hint("File, QR code")
+    } else {
+        Row::new("import", "Import", |app: &mut App| app.asked.push(Ask::ImportFile)).hint(".ydk or .ydkx")
+    };
+    let export = Row::new("export", "Export", |app: &mut App| app.run(DeskAction::Export)).hint("File, code, text, QR");
+    let mut rows = vec![import, export];
+    if !touch {
+        rows.push(
+            Row::new("picture", "Picture", |app: &mut App| app.run(DeskAction::Screenshot))
+                .hint("A picture of the deck"),
+        );
     }
-    true
+    rows
+}
+
+/// What a bar without the room for it all says under More, `minimal` below 540 dp (`builderMore`).
+pub(crate) fn builder_more(app: &App, at: (f32, f32), minimal: bool) -> Menu {
+    let mut rows = Vec::new();
+    if minimal {
+        rows.extend(undo_redo(app));
+    }
+    rows.push(history(app));
+    if minimal {
+        rows.push(played(app, at));
+        rows.push(legality(app));
+    }
+    rows.extend(files(app, at));
+    if minimal {
+        rows.push(save(app));
+    }
+    rows.push(auto_save(app));
+    Menu::new("more", at, rows)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::builder::{BuilderState, Form};
+    use crate::faces::Faces;
     use neue_core::deck::deck_groups_codec::StoredGroups;
     use neue_core::model::deck::Deck;
 
-    fn state() -> BuilderState {
-        BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21")
+    fn app(form: Form) -> App {
+        let mut builder = BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21");
+        builder.form = form;
+        App::new(builder, Faces::new())
+    }
+
+    fn words(menu: &Menu) -> Vec<&str> {
+        menu.rows.iter().map(|row| row.entry.label.as_str()).collect()
+    }
+
+    /// The row called `key` of the menu open, chosen as the window chooses it.
+    fn choose(app: &mut App, menu: &Menu, key: &str) {
+        let does = menu.rows.iter().find(|row| row.key == key).and_then(|row| row.does.clone()).expect("the row");
+        app.menu = None;
+        does(app);
     }
 
     #[test]
-    fn import_opens_its_menu_under_it_and_a_row_asks_the_platform() {
-        let mut s = state();
-        assert!(tap(&mut s, IMPORT, [100.0, 10.0, 180.0, 58.0], 2.0));
-        assert_eq!(s.menu, Some(OpenMenu { kind: MenuKind::Import, at: (100.0, 66.0) }));
-        assert!(tap(&mut s, "menu:import:picture", [0.0; 4], 2.0));
-        assert_eq!((s.menu, s.asked), (None, Some(Ask::ScanPicture)));
-        let rows = entries(MenuKind::Import, &s);
-        let names: Vec<&str> = rows.iter().map(|(_, e)| e.label.as_str()).collect();
-        assert_eq!(names, ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
-    }
-
-    #[test]
-    fn a_phones_more_holds_import_which_opens_where_more_did() {
-        let mut s = state();
-        assert!(tap(&mut s, MORE, [900.0, 0.0, 1000.0, 40.0], 1.0));
-        assert!(tap(&mut s, "menu:more:import", [880.0, 44.0, 1000.0, 92.0], 1.0));
-        assert_eq!(s.menu, Some(OpenMenu { kind: MenuKind::Import, at: (900.0, 44.0) }));
-        assert!(tap(&mut s, "menu:import:camera", [0.0; 4], 1.0));
-        assert_eq!(s.asked, Some(Ask::ScanCamera));
-        assert!(!tap(&mut s, "field:search", [0.0; 4], 1.0), "not a menu's");
-    }
-
-    #[test]
-    fn a_phones_more_holds_the_companion_and_the_screens_way_and_a_tablets_only_its_files() {
-        let mut s = state();
-        let words = |s: &BuilderState| -> Vec<(String, String)> {
-            let rows = entries(MenuKind::More, s);
-            rows.into_iter().map(|(_, e)| (e.label, e.hint.unwrap_or_default())).collect()
-        };
-        s.form = crate::builder::Form::Tablet;
-        assert_eq!(words(&s), [("Import".into(), "File, QR code".into())]);
-        s.form = crate::builder::Form::Phone { tall: true };
-        let companion = ("Duel Companion".to_string(), "Life points, timer and cards".to_string());
-        assert_eq!(words(&s)[0], companion);
-        assert_eq!(words(&s)[2], ("Rotate: Landscape".into(), "Now Portrait".into()));
-        s.prefs.orientation = Some("landscape".into());
-        assert_eq!(words(&s)[2], ("Rotate: Auto".into(), "Now Landscape".into()));
-        for (row, asked) in [("menu:more:companion", Ask::Companion), ("menu:more:rotate", Ask::Rotate)] {
-            assert!(tap(&mut s, MORE, [0.0; 4], 1.0) && tap(&mut s, row, [0.0; 4], 1.0));
-            assert_eq!((s.menu, s.asked.take()), (None, Some(asked)));
+    fn import_offers_a_file_the_camera_and_a_picture_and_asks_the_window() {
+        let mut app = app(Form::Tablet);
+        let menu = import_menu((100.0, 66.0));
+        assert_eq!(words(&menu), ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
+        for (key, asked) in [("file", Ask::ImportFile), ("camera", Ask::ScanCamera), ("picture", Ask::ScanPicture)] {
+            choose(&mut app, &menu, key);
+            assert_eq!(app.asked, [asked]);
+            app.asked.clear();
         }
+    }
+
+    #[test]
+    fn a_narrow_bar_s_more_holds_what_the_bar_gave_up_and_a_second_menu_opens_where_it_stood() {
+        let mut app = app(Form::Tablet);
+        let at = (12.0, 34.0);
+        assert_eq!(words(&builder_more(&app, at, false)), ["History\u{2026}", "Import", "Export", "Auto save: on"]);
+        let menu = builder_more(&app, at, true);
+        let all =
+            ["Undo", "Redo", "History\u{2026}", "Play: TCG", "Legality", "Import", "Export", "Saved", "Auto save: on"];
+        assert_eq!(words(&menu), all);
+        choose(&mut app, &menu, "import");
+        assert_eq!(app.menu.as_ref().map(|m| (m.name.as_str(), m.at)), Some(("import", at)));
+        choose(&mut app, &menu, "play");
+        let play = app.menu.take().expect("what is played");
+        assert_eq!((play.name.as_str(), play.at, play.rows[0].entry.chosen), ("play", at, true));
+        choose(&mut app, &play, "ocg");
+        assert_eq!(app.builder.format, Format::Ocg);
+        choose(&mut app, &menu, "auto-save");
+        assert!(!app.settings().auto_save_on && !app.builder.prefs.auto_save);
+        app.builder.form = Form::Desk;
+        assert_eq!(words(&builder_more(&app, at, false))[1..4], ["Import", "Export", "Picture"]);
     }
 }

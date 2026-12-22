@@ -14,6 +14,9 @@ use neue_pages::phone::PoolStop;
 const TABLET: (i32, i32, f32) = (2560, 1600, 2.0);
 const PHONE_UPRIGHT: (i32, i32, f32) = (1080, 2400, 2.625);
 const PHONE_LYING: (i32, i32, f32) = (2400, 1080, 2.625);
+/// What the window keeps of itself on a finger's screen, in dp: a tablet's strip and a phone's tabs, beside the page or
+/// under it (`IndexStrip`, `SideTabs`, `TabBar`).
+const TABS: f32 = 56.0;
 
 fn hands((width, height, density): (i32, i32, f32)) -> Hands {
     Hands::new(Form::of(width as f32 / density, height as f32 / density, true), width, height, density)
@@ -39,7 +42,7 @@ fn a_tablet_shares_its_page_by_pane_budget_s_touch_rules() {
     let (width, height, density) = TABLET;
     let under = height - (48.0 * density) as i32;
     let want = pane_budget::solve(
-        (width as f32 / density) as i32,
+        (width as f32 / density - TABS) as i32,
         (under as f32 / density) as i32,
         pane_budget::Choices {
             touch: true,
@@ -55,8 +58,13 @@ fn a_tablet_shares_its_page_by_pane_budget_s_touch_rules() {
     let deck = hands.rect("wheel:deck");
     let main = hands.rect("pane:main");
     assert!(main[1] - deck[1] >= pane_budget::TOUCH_ROW as f32 * density - 1.0, "{deck:?} {main:?}");
-    // No picture of the deck on a tablet yet: Import and Export in words.
-    let words: Vec<String> = common::ours(&hands.page).into_iter().map(|(_, words, _)| words).collect();
+    // Its bar has the middle's room, its words set a size up; one wide enough for every action has no picture of the deck
+    // yet (`NEUE.md` §1b).
+    let said =
+        |hands: &Hands| -> Vec<String> { common::ours(&hands.page).into_iter().map(|(_, words, _)| words).collect() };
+    let words = said(&hands);
+    assert!(words.iter().any(|w| w == "More") && !words.iter().any(|w| w == "Export"), "{words:?}");
+    let words = said(&self::hands((3400, 1600, 2.0)));
     assert!(words.iter().any(|w| w == "Export") && !words.iter().any(|w| w == "Picture"), "{words:?}");
 }
 
@@ -64,7 +72,7 @@ fn a_tablet_shares_its_page_by_pane_budget_s_touch_rules() {
 fn a_phone_lying_down_is_its_pool_a_rule_and_the_deck_with_no_column() {
     let hands = hands(PHONE_LYING);
     let (width, _, density) = PHONE_LYING;
-    let panes = pane_budget::phone(width as f32 / density, false, true);
+    let panes = pane_budget::phone(width as f32 / density - TABS, false, true);
     let pool = hands.rect("pool");
     assert!((pool[2] - pool[0] - panes.pool * density).abs() <= 1.0, "{pool:?} {panes:?}");
     let deck = hands.rect("wheel:deck");
@@ -79,11 +87,12 @@ fn a_phone_lying_down_is_its_pool_a_rule_and_the_deck_with_no_column() {
 #[test]
 fn an_upright_phone_s_dock_stops_where_a_finger_taps_and_typing_takes_the_screen() {
     let mut hands = hands(PHONE_UPRIGHT);
-    let (_, height, _) = PHONE_UPRIGHT;
+    let (_, height, density) = PHONE_UPRIGHT;
     let split = hands.frame().dock.expect("an upright phone's dock");
     assert_eq!(split.stop, PoolStop::Half);
     let deck = hands.rect("wheel:deck");
-    assert!((deck[3] + split.height as f32 - height as f32).abs() <= 1.0, "the deck over the dock: {deck:?}");
+    let above = height as f32 - TABS * density;
+    assert!((deck[3] + split.height as f32 - above).abs() <= 1.0, "the deck over the dock, over the tabs: {deck:?}");
     assert!(!hands.page.targets("card:pool:").is_empty(), "Split shows the pool's cards");
     // A tap on Deck brings the dock down to its stops alone; the deck takes the room.
     let at = hands.middle(&format!("{DOCK}PEEK"));

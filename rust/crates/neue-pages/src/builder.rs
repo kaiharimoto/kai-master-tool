@@ -12,7 +12,7 @@ use std::rc::Rc;
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::deck::deck_rules::DeckRules;
-use neue_core::deck::deck_validator::{self, IssueSeverity};
+use neue_core::deck::deck_validator::{self, DeckIssue, IssueSeverity};
 use neue_core::json::Object;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
@@ -39,7 +39,6 @@ use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
-use crate::menus::{self, Ask, OpenMenu};
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::{inspector, panel};
 
@@ -88,6 +87,8 @@ pub struct Preferences {
     pub foil_tilt: bool,
     /// How the screen may turn, by its stored word; none is the form's own way (`ScreenOrientation`).
     pub orientation: Option<String>,
+    /// The index kept out beside the page.
+    pub rail_pinned: bool,
     /// The pool beside the deck.
     pub pool_visible: bool,
     /// The side column beside the deck.
@@ -119,6 +120,7 @@ impl Preferences {
             foil: stored.foil != "off",
             foil_tilt: stored.foil_tilt,
             orientation: stored.orientation.clone(),
+            rail_pinned: stored.rail_pinned,
             pool_visible: stored.pool_visible,
             inspector_visible: stored.inspector_visible,
             arrangement: match stored.group_arrangement.as_str() {
@@ -131,6 +133,40 @@ impl Preferences {
             group_palette: stored.group_palette.clone(),
             group_gap: stored.group_gap,
             dock: phone::stop_of(&stored.phone_dock_stop),
+        }
+    }
+
+    /// These put into the stored settings, each only where it says something else than what is stored, so a word of
+    /// another build's stays as it came.
+    pub fn write(&self, stored: &mut NeuePreferences) {
+        let was = Preferences::of(stored, self.search_effects);
+        stored.extra_visible = self.extra_visible;
+        stored.side_visible = self.side_visible;
+        stored.auto_save_on = self.auto_save;
+        stored.pool_to_side = self.pool_to_side;
+        if self.foil != was.foil {
+            // `toggleFoil`: off, and on again as Holo.
+            stored.foil = if self.foil { "holo" } else { "off" }.to_string();
+        }
+        stored.foil_tilt = self.foil_tilt;
+        stored.orientation.clone_from(&self.orientation);
+        stored.rail_pinned = self.rail_pinned;
+        stored.pool_visible = self.pool_visible;
+        stored.inspector_visible = self.inspector_visible;
+        if self.arrangement != was.arrangement {
+            stored.group_arrangement = match self.arrangement {
+                Arrangement::AsIs => "AS_IS",
+                Arrangement::Fitted => "FITTED",
+                Arrangement::Separate => "SEPARATE",
+            }
+            .to_string();
+        }
+        stored.deck_zoom = self.deck_zoom;
+        stored.pool_columns = self.pool_columns;
+        stored.group_palette.clone_from(&self.group_palette);
+        stored.group_gap = self.group_gap;
+        if self.dock != was.dock {
+            stored.phone_dock_stop = self.dock.name().to_string();
         }
     }
 }
@@ -252,10 +288,6 @@ pub struct BuilderState {
     pub form: Form,
     /// The part of the search that an input method is still composing, as byte offsets into it: drawn underlined.
     pub composing: Option<(usize, usize)>,
-    /// The menu a finger opened on a touch screen ([`crate::menus`]): Import, or a phone's More.
-    pub menu: Option<OpenMenu>,
-    /// What a finger asked of the platform from a menu, for the window to take ([`crate::menus::Ask`]).
-    pub asked: Option<Ask>,
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
     /// (`TallBuilder`'s `header`).
     pub pool_header: Cell<f32>,
@@ -303,8 +335,6 @@ impl BuilderState {
             toast: None,
             form: Form::Desk,
             composing: None,
-            menu: None,
-            asked: None,
             pool_header: Cell::new(0.0),
             frame: RefCell::new(None),
             found: RefCell::new(None),
@@ -377,16 +407,28 @@ impl BuilderState {
         limit.saturating_sub(card_identity::copies_of_card(&self.deck, card))
     }
 
+    /// The rules the deck is checked against (`rulesInForce`): today's, by the format it is built for.
+    pub fn rules(&self) -> DeckRules {
+        DeckRules { format: self.format, ..DeckRules::default() }
+    }
+
+    /// What fails the deck, and what is worth a look (`validation`).
+    pub fn issues(&self) -> Vec<DeckIssue> {
+        self.rules().validate(&self.deck, |id: CardId| self.cards.by_id(id), &self.today).issues
+    }
+
+    /// How many issues stop the deck, and how many are notes.
+    pub fn failing(&self) -> (usize, usize) {
+        let issues = self.issues();
+        let stops = issues.iter().filter(|i| i.severity == IssueSeverity::Error).count();
+        (stops, issues.len() - stops)
+    }
+
     /// Whether the deck may be played, in the bar's words (`Standing`, compact).
     pub fn standing(&self) -> String {
-        let rules = DeckRules { format: self.format, ..DeckRules::default() };
-        let validation = rules.validate(&self.deck, |id: CardId| self.cards.by_id(id), &self.today);
-        let issues = validation.issues.iter().filter(|i| i.severity == IssueSeverity::Error).count();
-        let notes = validation.issues.len() - issues;
-        let short = rules.short(None);
-        match (issues, notes) {
+        match self.failing() {
             (1, _) => "1 issue".to_string(),
-            (0, 0) => format!("Legal in {short}"),
+            (0, 0) => format!("Legal in {}", self.rules().short(None)),
             (0, 1) => "Legal \u{b7} 1 note".to_string(),
             (0, n) => format!("Legal \u{b7} {n} notes"),
             (n, _) => format!("{n} issues"),
@@ -802,14 +844,9 @@ pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, heigh
     }
 }
 
-/// Over the page, in a window of `window` pixels: a menu a finger opened, then a card it carries.
-pub(crate) fn over(kit: &Kit, state: &BuilderState, faces: &Faces, window: (i32, i32)) -> Vec<Node> {
-    [menus::overlay(kit, state, window.0, window.1), carried(kit, state, faces)].into_iter().flatten().collect()
-}
-
 /// The card a finger carries, over everything, above the finger where a drop lands (`CarryOffset.carried`). A mouse's
 /// card in the air is not drawn yet (`docs/rust/R3.md`), so no desk page changes.
-fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
+pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
     let carry = state.carry.as_ref().filter(|c| c.finger)?;
     let card = state.cards.by_id(carry.card)?;
     let drawn = carry.drawn(carry.pointer, kit.density);
@@ -817,78 +854,6 @@ fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
     let face = faces::face(kit, faces, Slot::Carried, card, width, height, Shown::default());
     let at = (kotlin_round(drawn.left), kotlin_round(drawn.top));
     Some(Node::place(vec![at], vec![face]).with(Modifier::FillMaxSize))
-}
-
-/// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
-pub(crate) fn bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
-    let grid = tokens().grid;
-    let px = |dp: i32| kit.px(dp as f32);
-    let full = room >= 900.0;
-    let minimal = room < 540.0;
-    // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
-    let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))
-        .clamp(px(48), px(560));
-    let name = Node::stack((Bias::START, Bias::START), vec![kit.title(&state.name, false).with(Modifier::Silent)])
-        .with(Modifier::Width(hugged))
-        .with(Modifier::Editable(state.name.clone()))
-        .weighted(1.0, false);
-    let mut named = vec![name];
-    if !minimal {
-        // `Mark`: the standing in Label beside the name, quiet while the deck is legal.
-        let words = state.standing();
-        let stops = !words.starts_with("Legal");
-        named.push(Node::row(px(grid.unit), Bias::CENTER, vec![kit.label(&words, !stops)]));
-    }
-    let mut items = vec![Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true)];
-    items.push(kit.action("Guide", ActionStyle::default()));
-    if !minimal {
-        let mut history = vec![
-            kit.action("Undo", ActionStyle { disabled: !state.history.can_undo(), ..ActionStyle::default() }),
-            kit.action("Redo", ActionStyle { disabled: !state.history.can_redo(), ..ActionStyle::default() }),
-        ];
-        if full {
-            history.push(kit.action("History", ActionStyle::default()));
-        }
-        items.push(Node::row(0, Bias::CENTER, history));
-        items.push(
-            kit.choice_menu(state.format.name())
-                .outside(vec![Modifier::WidthIn(px(48), INFINITY), Modifier::Describes("format".into())]),
-        );
-    }
-    if full {
-        // A tablet has no picture of the deck yet (`NEUE.md` §1b, 1.3.2): Import and Export in words.
-        let tools: &[&str] = if state.form.touch() { &["Import", "Export"] } else { &["Import", "Export", "Picture"] };
-        // On a touch screen Import is a menu (`importMenu`): named for a finger.
-        let tools = tools
-            .iter()
-            .map(|tool| match *tool {
-                "Import" if state.form.touch() => kit.action(tool, ActionStyle::default()).named(menus::IMPORT),
-                _ => kit.action(tool, ActionStyle::default()),
-            })
-            .collect();
-        items.push(Node::row(0, Bias::CENTER, tools));
-    }
-    if !minimal {
-        let mut saving = Vec::new();
-        if full {
-            saving.push(kit.toggle(state.prefs.auto_save, "Auto save", true));
-        }
-        let saved = state.prefs.auto_save && !state.dirty;
-        saving.push(kit.action(
-            if saved { "Saved" } else { "Save" },
-            ActionStyle {
-                primary: state.dirty,
-                disabled: !state.dirty && state.prefs.auto_save,
-                ..ActionStyle::default()
-            },
-        ));
-        items.push(Node::row(0, Bias::CENTER, saving));
-    }
-    if !full {
-        let more = kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() });
-        items.push(if state.form.touch() { more.named(menus::MORE) } else { more });
-    }
-    Node::row(px(grid.gutter), Bias::CENTER, items).with(Modifier::FillMaxWidth)
 }
 
 /// The desk's page: the pool, the deck and the side column, a pane's gap apart.
@@ -936,22 +901,6 @@ fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node 
         px(pane_budget::MARGIN),
         0,
     ))
-}
-
-/// The builder's items in a phone's bar (`PhoneBar`): the deck's name and its standing, Guide and More. Undo and Redo are at
-/// the start of More, which the preview does not open yet.
-pub(crate) fn phone_bar(kit: &Kit, state: &BuilderState) -> Vec<Node> {
-    let name = Node::stack((Bias::START, Bias::CENTER), vec![kit.title(&state.name, false).with(Modifier::Silent)])
-        .with(Modifier::Editable(state.name.clone()))
-        .weighted(1.0, true);
-    let words = state.standing();
-    let stops = !words.starts_with("Legal");
-    vec![
-        name,
-        kit.label(&words, !stops),
-        kit.action("Guide", ActionStyle::default()),
-        kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() }).named(menus::MORE),
-    ]
 }
 
 /// A row of tabs a finger's height (`DockTab`), each sharing the row: the one in use in Medium ink, the others quiet,
@@ -1061,9 +1010,10 @@ fn pool(
     let px = |dp: f32| kit.px(dp);
     let (results, _) = state.results();
     let phone = frame.form.phone();
-    // A phone's pool has no rail's gutter, and a little less paper round it (`PoolPane`'s `gutter`, its padding).
-    let gutter = if phone { 0 } else { px(RAIL_GUTTER) };
-    let header = pool_header(kit, state, width, phone);
+    // Paper for the rail to come out over, where it does not stand beside the page; a phone has a little less paper round
+    // its pool too (`PoolPane`'s `gutter`, its padding).
+    let gutter = px(gutter(state, frame.form));
+    let header = pool_header(kit, state, width - gutter, phone);
     // The grid has what the header leaves: its rows are composed against that height.
     let header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
     let grid_width = width - gutter - px(12.0);
@@ -1081,7 +1031,12 @@ fn pool(
         .with(Modifier::Padding(gutter, 0, 0, 0))
 }
 
-/// The pool's header (`PoolPane`), in a pool `width` pixels wide: its search, its lists and switches, and its count.
+/// The paper before the pool, in dp ([`RAIL_GUTTER`]).
+fn gutter(state: &BuilderState, form: Form) -> f32 {
+    if form.touch() || state.prefs.rail_pinned { 0.0 } else { RAIL_GUTTER }
+}
+
+/// The pool's header (`PoolPane`), `width` pixels wide: its search, its lists and switches, and its count.
 fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node {
     let grid = tokens().grid;
     let px = |dp: f32| kit.px(dp);
@@ -1095,9 +1050,9 @@ fn pool_header(kit: &Kit, state: &BuilderState, width: i32, phone: bool) -> Node
     } else {
         pool_sync::grouped(matched as i64)
     };
-    let (gutter, across, top) = if phone { (0.0, 12.0, 4.0) } else { (RAIL_GUTTER, 16.0, 12.0) };
-    // The header's room: the pool less the rail's gutter and its own padding either side.
-    let room = width - px(gutter) - 2 * px(across);
+    let (across, top) = if phone { (12.0, 4.0) } else { (16.0, 12.0) };
+    // The header's room: the pool less its own padding either side.
+    let room = width - 2 * px(across);
     Node::column(
         px(grid.unit as f32),
         Bias::START,

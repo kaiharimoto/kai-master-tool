@@ -9,6 +9,7 @@ use std::rc::Rc;
 use skia_safe::textlayout::Paragraph;
 use skia_safe::{Canvas, ClipOp, Color};
 
+use crate::press::Press;
 use crate::text::Words;
 
 /// Compose's unbounded length.
@@ -206,6 +207,9 @@ pub enum Modifier {
     /// `flushStart()`: laid out this many pixels narrower than it is and placed that far to the start, so a word control's
     /// words stand at the edge and its own padding reaches past it.
     FlushStart(i32),
+    /// `cursorPointer(…).muClickable(…)`: something to press, or in the way of a press. What shows no words of its own is
+    /// read as its name.
+    Press(Press),
 }
 
 /// What a screen reader is told of a box, as Compose's semantics properties name it.
@@ -443,6 +447,12 @@ impl Node {
         self
     }
 
+    /// The same node, pressed as `press` says, over all of it as it is so far.
+    #[must_use]
+    pub fn pressing(self, press: Press) -> Self {
+        self.outside(vec![Modifier::Press(press)])
+    }
+
     /// Named, outside everything it has.
     #[must_use]
     pub fn named(self, name: impl Into<String>) -> Self {
@@ -480,6 +490,8 @@ pub struct Placed {
     pub scale: Option<f32>,
     /// How far a scrolling box is scrolled, and how far it may be, in pixels.
     pub scrolled: Option<(i32, i32)>,
+    /// What a press on it is.
+    pub press: Option<Press>,
     /// What is inside it.
     pub children: Vec<Placed>,
 }
@@ -543,6 +555,7 @@ impl Placed {
             reads: Vec::new(),
             scale: None,
             scrolled: None,
+            press: None,
             children: Vec::new(),
         }
     }
@@ -599,6 +612,36 @@ impl Placed {
             .rev()
             .find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
             .map(|(name, _)| name)
+    }
+
+    /// Everything to press on the page, or in the way of a press, where it is drawn and within the clips round it (left,
+    /// top, right and bottom), in the order they are painted: of two that hold a point, the later is on top.
+    pub fn presses(&self) -> Vec<(&Press, [f32; 4])> {
+        let mut out = Vec::new();
+        self.presses_within(None, Drawn::AS_LAID, &mut out);
+        out
+    }
+
+    fn presses_within<'a>(&'a self, clip: Option<[f32; 4]>, drawn: Drawn, out: &mut Vec<(&'a Press, [f32; 4])>) {
+        let drawn = self.scale.map_or(drawn, |s| drawn.scaled(s, self.bounds));
+        let own = drawn.rect(self.bounds);
+        if let Some(press) = &self.press {
+            out.push((press, clipped(own, clip)));
+        }
+        let inner = if self.clip { Some(clipped(self.reach(own, drawn.a), clip)) } else { clip };
+        for child in &self.children {
+            child.presses_within(inner, drawn, out);
+        }
+    }
+
+    /// What a pointer at `x`, `y` would press, or what is in its way there, and where that is drawn.
+    pub fn pressed(&self, x: f32, y: f32) -> Option<(&Press, [f32; 4])> {
+        self.presses().into_iter().rev().find(|(_, r)| x >= r[0] && y >= r[1] && x < r[2] && y < r[3])
+    }
+
+    /// Where the thing to press called `name` is drawn.
+    pub fn press_at(&self, name: &str) -> Option<[f32; 4]> {
+        self.presses().into_iter().find(|(press, _)| press.name == name).map(|(_, r)| r)
     }
 
     /// What a screen reader is told of the page, in the order the tree holds it: each text node's words, each box's
@@ -793,6 +836,14 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             wrapped(node, rest, constraints, |p| p.reads.push((Property::EditableText, value.clone())))
         }
         Modifier::Scale(s) => wrapped(node, rest, constraints, |p| p.scale = Some(*s)),
+        Modifier::Press(press) => wrapped(node, rest, constraints, |p| {
+            if !press.shows_words
+                && let Some(label) = &press.label
+            {
+                p.reads.push((Property::ContentDescription, label.clone()));
+            }
+            p.press = Some(press.clone());
+        }),
         Modifier::VerticalScroll(out) => {
             // `ScrollingLayoutNode`: the child measured with no most height, the box held within what came in.
             let inner = chain(node, rest, Constraints { max_height: INFINITY, ..constraints });
@@ -933,11 +984,10 @@ fn text(words: &Words, constraints: Constraints) -> Placed {
     };
     paragraph.layout(width as f32);
     let size_w = constraints.constrain_width(paragraph.max_width().ceil() as i32);
-    let size_h = constraints.constrain_height(paragraph.height().ceil() as i32);
-    let (across, down) = words.nudge();
+    let size_h = constraints.constrain_height(words.tall(&paragraph));
     Placed {
         caret: crate::text::caret(words, &paragraph),
-        paragraph: Some((paragraph, across, down)),
+        paragraph: Some((paragraph, words.nudge(), 0.0)),
         text: Some(words.text.clone()),
         ..Placed::leaf(size_w, size_h)
     }

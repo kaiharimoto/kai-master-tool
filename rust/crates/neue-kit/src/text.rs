@@ -173,32 +173,47 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
 }
 
 impl Words {
-    /// How far from their box's top left the paragraph is painted, so their glyphs stand where Compose's do: two
-    /// places where Compose's own build of Skia and the one here put a line's glyphs apart (measured by drawing the same
-    /// lines with both, `docs/rust/R5.md`, R5.3).
-    ///
-    /// - **Across:** this Skia puts half of a letter's tracking before it, and Compose's puts it all after, so tracked words
-    ///   (Title) begin half a tracking to the side.
-    /// - **Down:** Compose's Skia shares the line's room over and under a font whose height it rounds to whole pixels, where
-    ///   that makes it less, and this one shares it by the height itself, so the baseline is up to a quarter of a pixel
-    ///   lower there: enough to stand on the next row at some densities, a Label at 2.625 among them.
-    pub fn nudge(&self) -> (f32, f32) {
+    /// How far right of their box's left edge the paragraph is painted, so their glyphs stand where Compose's do: this Skia puts
+    /// half of a letter's tracking before it, and Compose's own build puts it all after, so tracked words (Title) begin half
+    /// a tracking to the side (measured by drawing the same lines with both, `docs/rust/R5.md`, R5.3).
+    pub fn nudge(&self) -> f32 {
+        let tracking = self.role.letter_spacing_thousandths_of_em / 1000.0 * self.role.size * self.density;
+        -tracking / 2.0
+    }
+
+    /// How tall their box is, laid out in `paragraph`: the paragraph's own height, in whole pixels already. A field with
+    /// nothing in it yet has a line whose height Compose's Skia leaves as it comes, a little over the role's, so its box is
+    /// a pixel taller there (the palette's own field, 21 pixels at one a dp).
+    pub(crate) fn tall(&self, paragraph: &Paragraph) -> i32 {
+        let line = self.role.line_height * self.density + self.taller();
+        (if self.text.is_empty() { line } else { paragraph.height() }).ceil() as i32
+    }
+
+    /// How much taller than its role says a line comes out of Compose's Skia, in pixels: it shares the line's room over and
+    /// under a font whose height it rounds to whole pixels, where that makes it less, and this one shares it by the height
+    /// itself. A line is whole pixels tall, so at most sizes nothing shows of it but a baseline on the next row (a Label at
+    /// 2.625 a dp), and at some the line is a pixel taller (a Title on a tablet, whose words are set at 1.15 their size).
+    fn taller(&self) -> f32 {
         let size = self.role.size * self.density;
-        let tracking = self.role.letter_spacing_thousandths_of_em / 1000.0 * size;
-        let down = self.fonts.face(&self.role.font).map_or(0.0, |face| {
+        self.fonts.face(&self.role.font).map_or(0.0, |face| {
             let (_, metrics) = Font::new(face, size).metrics();
             let tall = metrics.descent - metrics.ascent;
-            let baseline = (self.role.line_height * self.density - tall) / 2.0 - metrics.ascent;
-            // A line's glyphs stand on a whole row, its baseline rounded: only a baseline that crosses to the next moves them.
-            (baseline + (tall - tall.round()).max(0.0) / 2.0).round() - baseline.round()
-        });
-        (-tracking / 2.0, down)
+            (tall - tall.round()).max(0.0)
+        })
+    }
+
+    /// Their text style.
+    fn style(&self) -> TextStyle {
+        let mut text = style(&self.role, self.colour, self.density, self.raster);
+        let size = self.role.size * self.density;
+        text.set_height((self.role.line_height * self.density + self.taller()) / size);
+        text
     }
 
     /// Their paragraph, built but not laid out.
     pub fn paragraph(&self) -> Paragraph {
         let mut paragraph_style = ParagraphStyle::new();
-        paragraph_style.set_text_style(&style(&self.role, self.colour, self.density, self.raster));
+        paragraph_style.set_text_style(&self.style());
         paragraph_style.set_text_height_behavior(TextHeightBehavior::All);
         paragraph_style.set_fake_missing_font_styles(false);
         paragraph_style.set_text_align(self.align);
@@ -216,7 +231,7 @@ impl Words {
         match span {
             Some((start, end)) => {
                 builder.add_text(&self.text[..start]);
-                let mut underlined = style(&self.role, self.colour, self.density, self.raster);
+                let mut underlined = self.style();
                 underlined.set_decoration_type(TextDecoration::UNDERLINE);
                 underlined.set_decoration_color(self.colour);
                 builder.push_style(&underlined);
@@ -336,34 +351,39 @@ mod tests {
     fn words_stand_where_compose_s_skia_puts_them() {
         let fonts = Fonts::new().expect("the fonts");
         let roles = &tokens().types;
-        let nudge = |role: &TypeRole, density: f32| {
-            Words {
-                fonts: fonts.clone(),
-                role: role.clone(),
-                colour: Color::BLACK,
-                density,
-                raster: Raster::compose(),
-                text: "Main 40".to_string(),
-                align: TextAlign::Left,
-                max_lines: None,
-                composing: None,
-                caret: None,
-            }
-            .nudge()
+        let words = |role: &TypeRole, density: f32| Words {
+            fonts: fonts.clone(),
+            role: role.clone(),
+            colour: Color::BLACK,
+            density,
+            raster: Raster::compose(),
+            text: "Main 40".to_string(),
+            align: TextAlign::Left,
+            max_lines: None,
+            composing: None,
+            caret: None,
         };
-        // Skiko 0.144.6's own baselines (`alphabeticBaseline`), on the rows they are drawn on: at 1, 2, 2.625 and 3 pixels a
-        // dp, Label's are 12.32, 24.78, 32.555 and 36.96, Text's 15.08, 30.16, 39.48 and 45.24, and Title's 21.4, 42.4,
-        // 55.675 and 63.7. Only Label's at 2.625 is on another row than this Skia's 32.34.
-        for density in [1.0f32, 2.0, 2.625, 3.0] {
-            let label = if density.to_bits() == 2.625f32.to_bits() { 1.0 } else { 0.0 };
-            assert!((nudge(&roles.label, density).1 - label).abs() < 0.01, "Label at {density}");
-            for role in [&roles.text, &roles.text_medium, &roles.title] {
-                assert!(nudge(role, density).1.abs() < 0.01, "{role:?} at {density}");
+        // Skiko 0.144.6's own baselines (`alphabeticBaseline`), at 1, 2, 2.625 and 3 pixels a dp.
+        for (role, theirs) in [
+            (&roles.label, [12.32, 24.78, 32.555, 36.96]),
+            (&roles.text, [15.08, 30.16, 39.48, 45.24]),
+            (&roles.text_medium, [15.08, 30.16, 39.48, 45.24]),
+            (&roles.title, [21.4, 42.4, 55.675, 63.7]),
+        ] {
+            for (density, baseline) in [1.0f32, 2.0, 2.625, 3.0].into_iter().zip(theirs) {
+                let mut paragraph = words(role, density).paragraph();
+                paragraph.layout(f32::INFINITY);
+                let ours = paragraph.alphabetic_baseline();
+                assert!((ours - baseline).abs() < 0.011, "{role:?} at {density}: {ours}, and Compose's {baseline}");
             }
         }
+        // A tablet's title, its words at 1.15 their size: a line of 64.4 pixels is 65 there (`tablet-help`'s own title).
+        let mut title = words(&roles.title, 2.3).paragraph();
+        title.layout(f32::INFINITY);
+        assert_eq!(title.height().to_bits(), 65f32.to_bits());
         // Title's tracking, a hundredth of its size tighter: half of it, which this Skia puts before the first letter.
-        assert!((nudge(&roles.title, 2.0).0 - 0.2).abs() < 1e-4);
-        assert!(nudge(&roles.text, 2.0).0.abs() < 1e-6);
+        assert!((words(&roles.title, 2.0).nudge() - 0.2).abs() < 1e-4);
+        assert!(words(&roles.text, 2.0).nudge().abs() < 1e-6);
     }
 
     #[test]

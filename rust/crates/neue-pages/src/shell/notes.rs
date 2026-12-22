@@ -1,0 +1,140 @@
+//! The passing notes at the window's bottom right (`NeueState.note`, `Toasts`): what was done, or why something was not,
+//! with one action beside it at most. Two may stand at once: the window's own, and the builder's
+//! ([`crate::builder::BuilderState::toast`]).
+
+use neue_kit::kit::Kit;
+use neue_kit::layout::{Bias, Modifier, Node};
+
+use super::app::App;
+use super::menu::Deed;
+use neue_kit::press::Press;
+
+/// How long a note of the window's own stands (`Note.lastsMs`), and the builder's, in milliseconds.
+pub const LASTS_MS: i64 = 6_000;
+const TOAST_MS: i64 = 4_000;
+
+/// The note's action pressed, and the builder's.
+pub(super) const NOTE: &str = "shell:note";
+/// The toast's Undo.
+pub(super) const UNDO: &str = "shell:toast";
+
+/// A passing note (`Note`).
+#[derive(Clone)]
+pub struct Note {
+    words: String,
+    action: Option<(String, Deed)>,
+    lasts: i64,
+}
+
+impl Note {
+    /// A note that says `words` for six seconds.
+    pub fn new(words: impl Into<String>) -> Self {
+        Note { words: words.into(), action: None, lasts: LASTS_MS }
+    }
+
+    /// With an action beside it, which does `does` and puts the note away.
+    #[must_use]
+    pub fn with(mut self, action: &str, does: impl Fn(&mut App) + 'static) -> Self {
+        self.action = Some((action.to_string(), std::rc::Rc::new(does)));
+        self
+    }
+
+    /// Standing for `milliseconds`.
+    #[must_use]
+    pub fn lasting(mut self, milliseconds: i64) -> Self {
+        self.lasts = milliseconds;
+        self
+    }
+
+    /// Its words.
+    pub fn words(&self) -> &str {
+        &self.words
+    }
+}
+
+/// The notes standing, and when each goes, on the window's clock.
+#[derive(Default)]
+pub struct Notes {
+    own: Option<Note>,
+    own_until: Option<i64>,
+    toast_until: Option<(String, i64)>,
+}
+
+impl Notes {
+    /// Says `note` in place of the window's own last one.
+    pub fn say(&mut self, note: Note) {
+        self.own = Some(note);
+        self.own_until = None;
+    }
+
+    /// The window's own note, while it stands.
+    pub fn said(&self) -> Option<&Note> {
+        self.own.as_ref()
+    }
+
+    /// Takes the window's own note away, handing back what its action does.
+    pub(super) fn answer(&mut self) -> Option<Deed> {
+        self.own_until = None;
+        self.own.take()?.action.map(|(_, does)| does)
+    }
+
+    /// Whether a note stands.
+    fn standing(&self, toast: Option<&String>) -> bool {
+        self.own.is_some() || toast.is_some()
+    }
+
+    /// When the next one goes.
+    pub(super) fn next(&self) -> Option<i64> {
+        self.own_until.into_iter().chain(self.toast_until.as_ref().map(|(_, at)| *at)).min()
+    }
+}
+
+/// Time passed: a note whose time is up goes, and one just said is given its time. Whether one went.
+pub(super) fn tick(app: &mut App, time: i64) -> bool {
+    let mut went = false;
+    if let Some(note) = &app.notes.own {
+        let until = *app.notes.own_until.get_or_insert(time + note.lasts);
+        if time >= until {
+            app.notes.own = None;
+            app.notes.own_until = None;
+            went = true;
+        }
+    }
+    match (&app.builder.toast, &app.notes.toast_until) {
+        (None, _) => app.notes.toast_until = None,
+        (Some(said), Some((words, until))) if said == words => {
+            if time >= *until {
+                app.builder.toast = None;
+                app.notes.toast_until = None;
+                went = true;
+            }
+        }
+        (Some(said), _) => app.notes.toast_until = Some((said.clone(), time + TOAST_MS)),
+    }
+    went
+}
+
+/// The notes over a window whose bottom `under` dp are the tabs' (`Toasts`).
+pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
+    if !app.notes.standing(app.builder.toast.as_ref()) {
+        return None;
+    }
+    let mut column = Vec::new();
+    if let Some(note) = &app.notes.own {
+        column.push(notice(kit, &note.words, note.action.as_ref().map(|(words, _)| words.as_str()), NOTE));
+    }
+    if let Some(words) = &app.builder.toast {
+        column.push(notice(kit, words, None, UNDO));
+    }
+    let phone = app.builder.form.phone();
+    let (end, bottom) = if phone { (12.0, under + 12.0) } else { (24.0, 24.0) };
+    Some(
+        Node::stack((Bias::END, Bias::END), vec![Node::column(kit.px(8.0), Bias::END, column)])
+            .with(Modifier::FillMaxSize)
+            .with(Modifier::Padding(0, 0, kit.px(end), kit.px(bottom))),
+    )
+}
+
+fn notice(kit: &Kit, words: &str, action: Option<&str>, name: &str) -> Node {
+    kit.notice_pressed(words, action, Press::new(name))
+}

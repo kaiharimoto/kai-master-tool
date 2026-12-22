@@ -111,6 +111,18 @@ impl BuilderState {
         self.toast = Some(format!("Imported {} cards.", self.deck.total_cards()));
     }
 
+    /// `newDeck`: an empty deck begun, as one step that undo takes back whole.
+    pub fn new_deck(&mut self) {
+        let previous = std::mem::take(&mut self.deck);
+        let (identity, stored) = (self.identity(), self.stored_groups());
+        self.push_undo(previous, Some(identity), Some(stored));
+        self.name = "Untitled Deck".to_string();
+        self.deck_id = None;
+        self.extended = None;
+        self.apply_groups(StoredGroups::default());
+        self.toast = Some("Started a new deck.".to_string());
+    }
+
     /// `applyEdit`: an edit made, onto the history when it changed the deck; refused, said why.
     pub fn apply(&mut self, edit: DeckEdit) -> bool {
         match edit {

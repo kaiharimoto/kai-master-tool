@@ -11,9 +11,13 @@
 //!
 //! Neue UI's law names this file for the triangle's lines.
 
+use std::rc::Rc;
+
 use neue_core::input::cursor_target::{CursorBox, CursorMode, CursorTarget};
 use neue_core::input::triangle_cursor::{self, Pointer};
 use neue_kit::kit::Kit;
+use neue_kit::layout::{Modifier, Node, Painter};
+use neue_kit::press::Press;
 use neue_kit::text;
 use neue_kit::tokens::tokens;
 use skia_safe::{AlphaType, Canvas, ColorType, ImageInfo, Paint, PaintStyle, Path, PathBuilder, surfaces};
@@ -31,6 +35,50 @@ pub struct Caption {
     pub quiet: bool,
     /// Over a card's art: paper edged in ink.
     pub over_art: bool,
+    /// The target it stands at the foot of, left, top, right and bottom in pixels; none for one placed by the pointer.
+    pub foot: Option<[f32; 4]>,
+}
+
+/// Something to press as the cursor knows it (`cursorPointer`, `cursorTip`), at `bounds` in pixels.
+pub fn press_target(press: &Press, bounds: [f32; 4]) -> CursorTarget {
+    let bounds = CursorBox { x: bounds[0], y: bounds[1], w: bounds[2] - bounds[0], h: bounds[3] - bounds[1] };
+    let mode = match (press.off, press.text) {
+        (true, _) => CursorMode::No,
+        (false, true) => CursorMode::Text,
+        (false, false) => CursorMode::Pointer,
+    };
+    CursorTarget {
+        caption: press.caption.clone(),
+        label: press.label.clone(),
+        shows_words: press.shows_words,
+        emphasis: press.emphasis,
+        reason: press.reason.clone(),
+        ..CursorTarget::new(mode, bounds)
+    }
+}
+
+/// The keyboard's place in a list the keys walk (`FocusMark`): the cursor's small triangle in ink, its room kept whether it
+/// is drawn or not.
+pub fn focus_mark(kit: &Kit, shown: bool) -> Node {
+    let mut mark = Node::space();
+    if shown {
+        let (ink, density) = (kit.colors.ink, kit.density);
+        mark = mark.with(Modifier::Draw(Painter(Rc::new(move |canvas: &Canvas, at: neue_kit::layout::Rect| {
+            let p = triangle_cursor::focus_mark();
+            let mut path = PathBuilder::new();
+            let place = |i: usize| (at.x as f32 + p[i] * density, at.y as f32 + p[i + 1] * density);
+            path.move_to(place(0));
+            path.line_to(place(2));
+            path.line_to(place(4));
+            path.close();
+            let mut paint = Paint::default();
+            paint.set_anti_alias(true);
+            paint.set_color(ink);
+            canvas.draw_path(&path.detach(), &paint);
+        }))));
+    }
+    mark.with(Modifier::Width(kit.px(triangle_cursor::FOCUS_W)))
+        .with(Modifier::Height(kit.px(triangle_cursor::FOCUS_H)))
 }
 
 /// A card under the pointer as the cursor knows it (`cursorPointer(caption = "Select", label = name, emphasis =
@@ -50,6 +98,7 @@ pub fn card_target(name: &str, bounds: [f32; 4]) -> CursorTarget {
 pub fn caption(
     last: Option<&Caption>,
     (hook, target): (&str, Option<&CursorTarget>),
+    tip: Option<&str>,
     at: (f32, f32),
     density: f32,
 ) -> Option<Caption> {
@@ -62,7 +111,7 @@ pub fn caption(
             ..t.clone()
         }
     });
-    let words = triangle_cursor::caption(mode, dp.as_ref(), None, None).ok().flatten()?.shown();
+    let words = triangle_cursor::caption(mode, dp.as_ref(), None, tip).ok().flatten()?.shown();
     let by_pointer = triangle_cursor::by_pointer(mode, dp.as_ref());
     if let Some(last) = last.filter(|l| l.words == words && l.hook == hook)
         && !(by_pointer
@@ -71,7 +120,8 @@ pub fn caption(
         return Some(last.clone());
     }
     let over_art = target.is_some_and(|t| t.emphasis);
-    Some(Caption { hook: hook.to_string(), words, at, quiet: mode == CursorMode::No, over_art })
+    let foot = target.filter(|_| !by_pointer).map(|t| t.bounds).map(|b| [b.x, b.y, b.x + b.w, b.y + b.h]);
+    Some(Caption { hook: hook.to_string(), words, at, quiet: mode == CursorMode::No, over_art, foot })
 }
 
 /// The caption drawn on a page `size` pixels: Label, beside the triangle's base and kept inside the window; over art
@@ -85,12 +135,13 @@ pub fn draw_caption(canvas: &Canvas, kit: &Kit, caption: &Caption, size: (i32, i
         (kit.colors.paper, if caption.quiet { kit.colors.quiet } else { kit.colors.ink })
     };
     let width = 2.0 * s * if caption.over_art { triangle_cursor::EDGE } else { triangle_cursor::HALO };
-    let stroked = text::outlined(&kit.fonts, role, edge, s, kit.raster, (&caption.words, width));
-    let filled = text::words(&kit.fonts, role, fill, s, kit.raster, &caption.words);
+    let stroked = text::outlined(&kit.fonts, role, edge, kit.sp(), kit.raster, (&caption.words, width));
+    let filled = text::words(&kit.fonts, role, fill, kit.sp(), kit.raster, &caption.words);
     let (cap_w, cap_h) = (filled.max_width().ceil(), filled.height().ceil());
+    let foot = caption.foot.map(|b| CursorBox { x: b[0] / s, y: b[1] / s, w: (b[2] - b[0]) / s, h: (b[3] - b[1]) / s });
     let Ok((left, top)) = triangle_cursor::caption_at(
-        None,
-        true,
+        foot.as_ref(),
+        foot.is_none(),
         caption.at.0 / s,
         caption.at.1 / s,
         cap_w / s,
@@ -164,15 +215,24 @@ mod tests {
     #[test]
     fn a_card_s_caption_stays_until_the_pointer_has_gone_a_line() {
         let card = card_target("Made-up Lantern", [400.0, 80.0, 512.0, 243.0]);
-        let first = caption(None, ("a", Some(&card)), (450.0, 150.0), 1.0).expect("a caption");
+        let first = caption(None, ("a", Some(&card)), None, (450.0, 150.0), 1.0).expect("a caption");
         assert_eq!((first.words.as_str(), first.at, first.over_art), ("Select", (450.0, 150.0), true));
         // Less than a line away it stays where it was placed; a whole line, and it moves.
-        assert_eq!(caption(Some(&first), ("a", Some(&card)), (470.0, 170.0), 1.0).expect("kept").at, (450.0, 150.0));
-        assert_eq!(caption(Some(&first), ("a", Some(&card)), (474.0, 150.0), 1.0).expect("moved").at, (474.0, 150.0));
+        assert_eq!(
+            caption(Some(&first), ("a", Some(&card)), None, (470.0, 170.0), 1.0).expect("kept").at,
+            (450.0, 150.0)
+        );
+        assert_eq!(
+            caption(Some(&first), ("a", Some(&card)), None, (474.0, 150.0), 1.0).expect("moved").at,
+            (474.0, 150.0)
+        );
         // Onto another card, however near, it is placed anew.
-        assert_eq!(caption(Some(&first), ("b", Some(&card)), (452.0, 150.0), 1.0).expect("anew").at, (452.0, 150.0));
+        assert_eq!(
+            caption(Some(&first), ("b", Some(&card)), None, (452.0, 150.0), 1.0).expect("anew").at,
+            (452.0, 150.0)
+        );
         // Over nothing to press, nothing is said.
-        assert!(caption(Some(&first), ("", None), (10.0, 10.0), 1.0).is_none());
+        assert!(caption(Some(&first), ("", None), None, (10.0, 10.0), 1.0).is_none());
     }
 
     #[test]

@@ -21,7 +21,9 @@
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
-//! - [`menus`]: the builder's menus on a touch screen: Import and a phone's More (`CardActions.importMenu`).
+//! - [`legality`]: what fails the deck, in the drawer the bar's words open (`Drawers.kt`).
+//! - [`menus`]: the builder's menus: Import, what is played, and a narrow bar's More (`CardActions.importMenu`,
+//!   `NeuePalette.kt`).
 //! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
@@ -38,6 +40,7 @@ pub mod fingers;
 pub mod foil;
 pub mod groups;
 pub mod inspector;
+pub mod legality;
 pub mod markers;
 pub mod menus;
 pub mod pages;

@@ -1,0 +1,168 @@
+//! The window's one bar (`Shell.kt`'s `TitleBar`) and a phone's (`PhoneShell.kt`'s `PhoneBar`): where you are, what the page
+//! puts there, what the window is doing, and its own switches.
+
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::layout::pane_budget;
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use super::app::App;
+use super::page::{Bar, Claim, Page, PageId, Room};
+use super::palette::keys;
+use super::{FULL, MORE, PLACE, UPDATE, WORK};
+
+/// The window's widths, in dp, under which the bar says less (`narrow`), and stands closer (`tight`).
+const NARROW: f32 = 1500.0;
+const TIGHT: f32 = 900.0;
+/// The builder's actions at their full words, for which the deck's edge gives way (`edgeLimit`).
+const ACTIONS: f32 = 1136.0;
+
+/// How the index stands: out and pinned, or opened by hand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Index {
+    pub pinned: bool,
+    pub held: bool,
+}
+
+/// Where you are (`Place`): the page's numeral and name, which open the index.
+fn place(kit: &Kit, page: PageId, index: Index) -> Node {
+    let grid = tokens().grid;
+    let mut said = Vec::new();
+    said.extend(page.numeral().map(|numeral| kit.label(numeral, false)));
+    said.push(kit.words_line(page.title(), false, TextAlign::Left));
+    let (caption, does) = match index {
+        Index { pinned: true, .. } => ("Builder \u{2192}", "Go to the Builder"),
+        Index { held: true, .. } => ("Fold the index", "Fold the index"),
+        Index { .. } => ("The index", "Open the index"),
+    };
+    let label = format!("{}: {does}", page.title());
+    Node::row(kit.px((grid.unit * 3) as f32), Bias::CENTER, said)
+        .pressing(Press::labelled(PLACE, label).caption(caption))
+}
+
+/// The window's bar over `page`, `width` pixels wide.
+pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width: i32, index: Index) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    let window = width as f32 / kit.density;
+    let bar = page.bar(kit, app, room);
+    let own = matches!(bar, Bar::Own { .. });
+    let narrow = window < NARROW;
+    let (edge, switches) = match &bar {
+        Bar::Own { edge, switches, .. } => (*edge, *switches),
+        // The deck's pane is where the page's own would be (`toEdge`'s fallback): the margin, three modules and a gap.
+        Bar::Claim(claim) => {
+            let fallback = kit.px((grid.margin + 3 * grid.module + 2 * grid.gutter + grid.pane) as f32);
+            (claim.subject.as_ref().map(|_| room.left + fallback), true)
+        }
+    };
+    let tight = own && edge.is_some() && window < TIGHT;
+    let (margin, between) = if tight { (grid.phone_margin, grid.phone_gutter) } else { (grid.margin, grid.gutter) };
+    // `toEdge`: widened so the page's subject starts on the page's edge, capped to keep the actions in view.
+    let limit = if own { (window / 3.0).min(window - ACTIONS) } else { window / 3.0 };
+    let place = place(kit, page.id(), index);
+    let place = match edge.map(|edge| (edge - px(grid.margin) - px(grid.gutter)).min(kit.px(limit)).max(0)) {
+        Some(want) => Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY)),
+        None => place,
+    };
+    // `BarGap`: the bar's own switches are two gutters from the page's actions.
+    let mut after = Vec::new();
+    let gap = |after: &mut Vec<Node>| {
+        if !tight {
+            after.push(Node::space());
+        }
+    };
+    if let Some(work) = &app.work {
+        gap(&mut after);
+        let press = Press::new(WORK).caption("Settings \u{2192}").tip(&work.detail, None);
+        after.push(kit.working(if narrow { "" } else { &work.label }, Some(&work.figure)).pressing(press));
+    }
+    if let Some(version) = &app.update {
+        gap(&mut after);
+        let words = if own && narrow { "Update".to_string() } else { format!("Update {version}") };
+        let press = Press::new(UPDATE).caption(format!("Update to {version}"));
+        after.push(kit.action(&words, UPDATES).pressing(press));
+    }
+    gap(&mut after);
+    // Ai's badge stands here once it is brought over (R7.8).
+    if switches {
+        let words = "Full screen";
+        let press = Press::labelled(FULL, words).tip(words, keys(DeskAction::Immersive).as_deref());
+        after.push(kit.glyph("\u{2197}", false, false).pressing(press));
+    }
+    let mut row = vec![place];
+    match bar {
+        Bar::Own { items, .. } => {
+            // What is left for the page's own items, once the rest of the bar has what it takes.
+            let most = Constraints::up_to(width, px(grid.bar));
+            let taken: i32 = row.iter().chain(&after).map(|node| measure(node, most).bounds.width).sum();
+            let room = width - 2 * px(margin) - taken - px(between) * (row.len() + after.len()) as i32;
+            row.push(items(room.max(0) as f32 / kit.density).weighted(1.0, true));
+        }
+        Bar::Claim(claim) => row.extend(claimed(kit, claim)),
+    }
+    row.extend(after);
+    Node::row(px(between), Bias::CENTER, row)
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Height(px(grid.bar)))
+        .with(Modifier::Padding(px(margin), 0, px(margin), 0))
+}
+
+/// How the newer version is offered: the one action in medium, and it asks first.
+const UPDATES: ActionStyle = ActionStyle { primary: true, toggled: None, opens: true, goes: false, disabled: false };
+
+/// A page's claim on the bar: its subject, its detail and what stands after them, taking what its actions leave.
+fn claimed(kit: &Kit, claim: Claim) -> Vec<Node> {
+    let grid = tokens().grid;
+    let mut said = Vec::new();
+    said.extend(claim.subject.map(|subject| kit.title(&subject, false)));
+    said.extend(claim.detail.map(|detail| kit.label(&detail, true)));
+    said.extend(claim.after);
+    let mut row = vec![Node::row(kit.px((grid.unit * 3) as f32), Bias::CENTER, said).weighted(1.0, true)];
+    if !claim.actions.is_empty() {
+        row.push(Node::row(kit.px(grid.gutter as f32), Bias::CENTER, claim.actions));
+    }
+    row
+}
+
+/// A phone's bar over `page`, `width` pixels wide: one line of where you are, or the page's own items; then what is never
+/// in the overflow, and the overflow.
+pub(super) fn phone_bar(kit: &Kit, app: &App, page: &dyn Page, width: i32) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    let (start, end, between) = (px(grid.phone_margin), px(grid.phone_margin - grid.unit * 2), px(grid.phone_gutter));
+    let own = page.id() == PageId::Builder;
+    let mut after = Vec::new();
+    if app.syncing && !own {
+        after.push(kit.label("Sync", true));
+    }
+    if app.update.is_some() {
+        let press =
+            Press::new(UPDATE).tip("A newer build is ready: read what changed and install it", None).caption("Update");
+        after.push(kit.action("Update", UPDATES).pressing(press));
+    }
+    // Ai's badge stands here once it is brought over (R7.8).
+    let tip = "Everything else: import, export, save, search, rotate, updates";
+    after.push(
+        kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() })
+            .pressing(Press::new(MORE).tip(tip, None)),
+    );
+    let most = Constraints::up_to(width, INFINITY);
+    let taken: i32 = after.iter().map(|node| measure(node, most).bounds.width).sum();
+    let room = (width - start - end - taken - between * after.len() as i32).max(0);
+    let said = page.phone_bar(kit, app, room as f32 / kit.density).unwrap_or_else(|| {
+        let mut place = Vec::new();
+        place.extend(page.id().numeral().map(|numeral| kit.label(numeral, true)));
+        place.push(kit.nu_text(page.id().title(), Role::Title, kit.colors.ink, Some(1), TextAlign::Left));
+        Node::row(px(grid.unit * 2), Bias::CENTER, place)
+    });
+    let row = std::iter::once(said.weighted(1.0, true)).chain(after).collect();
+    Node::row(between, Bias::CENTER, row).outside(vec![
+        Modifier::FillMaxWidth,
+        Modifier::HeightIn(px(pane_budget::PHONE_BAR), INFINITY),
+        Modifier::Padding(start, px(grid.unit), end, px(grid.unit)),
+    ])
+}

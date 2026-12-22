@@ -1,26 +1,74 @@
-//! The frame every page stands in (`shell/Shell.kt`, `shell/PhoneShell.kt`, `NeueApp.kt`): the window's bar, the page under
-//! it, and what stands over both. A page is a [`Page`]; the pages are listed once, in [`crate::pages::all`], and nothing here
-//! names one of them but home.
+//! The frame every page stands in (`shell/Shell.kt`, `shell/PhoneShell.kt`, `NeueApp.kt`): the window's bar, the index, the
+//! page under and beside them, and what stands over them all. A page is a [`Page`]; the pages are listed once, in
+//! [`crate::pages::all`], and nothing here names one of them but home.
+//!
+//! What a hand does to the window is in `pointer`, what a key does in `keys`, and everything the window can be told by name
+//! in `commands`. What is open over the page is [`App`]'s, so any page opens a menu, a dialog or a note from its own file.
 
 mod app;
+mod bar;
+mod commands;
+mod dialog;
+mod field;
+mod help;
+mod keys;
+mod menu;
+mod notes;
 mod page;
+mod palette;
+mod pointer;
+mod rail;
 
-use neue_core::layout::pane_budget;
-use neue_kit::kit::{Kit, Role};
+use neue_core::layout::edge_reveal::Revealed;
+use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
 use neue_kit::tokens::tokens;
-use skia_safe::textlayout::TextAlign;
 
-pub use app::{App, Held};
-pub use page::{Bar, Claim, Drawn, Items, Page, PageId, Room};
+pub(crate) use app::not_here;
+pub use app::{App, Held, Work};
+pub use dialog::{After, Confirm, Dialog, Stands};
+pub use field::Field;
+pub use menu::{Deed, MENU, Menu, Row};
+pub use notes::Note;
+pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
+pub use palette::{Command, keys};
 
+use crate::builder::Form;
 use crate::desk::{Input, Outcome};
-use crate::{pages, phone};
+use crate::pages;
+use pointer::Hands;
 
-/// The window's own state (`NeueState`): the page on show and every page there is.
+/// The window's own things to press: a veil, which closes what is over it; where you are, in the bar; Full screen; a newer
+/// version; what is being fetched; the help; the index pinned or let go; the palette; and the other theme.
+const VEIL: &str = "shell:veil";
+const PLACE: &str = "shell:place";
+const FULL: &str = "shell:full";
+const UPDATE: &str = "shell:update";
+const WORK: &str = "shell:work";
+const HELP: &str = "shell:help";
+const PIN: &str = "shell:pin";
+const SEARCH: &str = "shell:search";
+const THEME: &str = "shell:theme";
+/// A phone's More, which is the window's there and a narrow builder's own on a tablet.
+const MORE: &str = crate::menus::MORE;
+/// What a page's place in the index starts with.
+const TURN: &str = "shell:go:";
+
+/// What a press on `page`'s place in the index is called.
+fn turn(page: PageId) -> String {
+    format!("{TURN}{}", page.title().to_lowercase())
+}
+
+/// The window's own state (`NeueState`): the page on show and every page there is, whether the index is out, and what the
+/// hands are doing to the window's own chrome.
 pub struct Shell {
     pages: Vec<Box<dyn Page>>,
     on: PageId,
+    /// The bars the pointer brought out by reaching for an edge.
+    revealed: Revealed,
+    /// The index held out by its place in the bar (`railHeld`).
+    held: bool,
+    hands: Hands,
 }
 
 impl Default for Shell {
@@ -32,7 +80,13 @@ impl Default for Shell {
 impl Shell {
     /// Every page, open on the builder.
     pub fn new() -> Self {
-        Shell { pages: pages::all(), on: PageId::Builder }
+        Shell {
+            pages: pages::all(),
+            on: PageId::Builder,
+            revealed: Revealed::NONE,
+            held: false,
+            hands: Hands::default(),
+        }
     }
 
     /// The page on show.
@@ -49,8 +103,16 @@ impl Shell {
         self.pages[self.at(self.on)].as_ref()
     }
 
-    /// Turns to `page`, `about` what it is to open: the page on show closes, and the other opens.
+    fn shown_mut(&mut self) -> &mut dyn Page {
+        let at = self.at(self.on);
+        self.pages[at].as_mut()
+    }
+
+    /// Turns to `page`, `about` what it is to open (`neue.go`): what is on top closes, the index folds, the page on show
+    /// closes, and the other opens.
     pub fn go(&mut self, app: &mut App, page: PageId, about: Option<&str>) {
+        app.dismiss_top();
+        self.held = false;
         let (from, to) = (self.at(self.on), self.at(page));
         if from != to {
             self.pages[from].close(app);
@@ -61,23 +123,90 @@ impl Shell {
         }
     }
 
+    /// What the field that has the keys says: the palette's, the newest dialog's, or the page's. None while none has them:
+    /// a phone puts its keyboard away then.
+    pub fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        match (&app.palette, app.dialogs.last()) {
+            (Some(palette), _) => Some(palette.field.text()),
+            (None, Some(dialog)) => dialog.field(),
+            (None, None) => self.shown().field(app),
+        }
+    }
+
+    /// Whether the index is out over the page.
+    fn index_out(&self, app: &App) -> bool {
+        !app.builder.form.phone() && !app.index_stands() && (self.revealed.left || self.held)
+    }
+
     /// The whole window, `width` × `height` pixels at the kit's density.
     pub fn draw(&self, kit: &Kit, app: &App, width: i32, height: i32) -> Node {
         // A frame: the pictures' requests made in the frames before are in Coil's memory cache now.
         app.faces.frame();
         let form = app.builder.form;
+        let kit = &kit.clone().for_touch(form.touch()).with_text(app.text_scale());
+        let grid = tokens().grid;
         let page = self.shown();
-        let top = kit.px(if form.phone() { pane_budget::PHONE_BAR } else { tokens().grid.bar } as f32);
-        let room = Room { left: 0, top, width, height: height - top };
+        // A phone's bar is as tall as its two lines of words.
+        let phone = form.phone().then(|| bar::phone_bar(kit, app, page, width));
+        let top = match &phone {
+            Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
+            None => kit.px(grid.bar as f32),
+        };
+        let below = if form == (Form::Phone { tall: true }) && self.field(app).is_none() {
+            kit.px(rail::TABS_DP as f32)
+        } else {
+            0
+        };
+        // What stands beside the page: a phone's tabs lying down, a finger's strip, or the index pinned.
+        let beside = match form {
+            Form::Phone { tall: false } | Form::Tablet => kit.px(grid.strip as f32),
+            Form::Desk if app.index_stands() => kit.px(grid.rail as f32),
+            Form::Phone { tall: true } | Form::Desk => 0,
+        };
+        let room = Room { left: beside, top, width: width - beside, height: height - top - below };
+        let index = |tall: i32| match form {
+            Form::Phone { .. } => rail::side_tabs(kit, app, self.on),
+            Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
+            Form::Desk => rail::rail(kit, app, &self.pages, self.on),
+        };
         let body = page.body(kit, app, room);
-        let bar = if form.phone() { phone_bar(kit, app, page) } else { title_bar(kit, app, page, room, width) };
-        let under = Node::column(0, Bias::START, vec![bar, body.weighted(1.0, true)]).with(Modifier::FillMaxSize);
-        let over = page.over(kit, app, (width, height));
-        if over.is_empty() {
-            return under;
+        let stands = bar::Index { pinned: app.index_stands(), held: self.held };
+        let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
+        let middle = if beside > 0 {
+            let row = Node::row(0, Bias::START, vec![index(room.height), body.weighted(1.0, true)]);
+            row.with(Modifier::FillMaxWidth)
+        } else {
+            body
+        };
+        let mut column = vec![bar, middle.weighted(1.0, true)];
+        if below > 0 {
+            column.push(rail::tabs(kit, self.on));
         }
-        Node::stack((Bias::START, Bias::START), std::iter::once(under).chain(over).collect())
-            .with(Modifier::FillMaxSize)
+        let mut layers = vec![Node::column(0, Bias::START, column).with(Modifier::FillMaxSize)];
+        let standing =
+            |stands: Stands| app.dialogs.iter().enumerate().filter(move |(_, dialog)| dialog.stands() == stands);
+        // A drawer is the page's own: the bar and the index stand clear of its veil.
+        for (at, dialog) in standing(Stands::Right) {
+            let size = (room.width, room.height);
+            let drawer = dialog::draw(kit, app, dialog.as_ref(), at, size)
+                .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
+            layers.push(over_all((room.left, room.top), drawer));
+        }
+        if self.index_out(app) {
+            let tall = height - top;
+            layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
+        }
+        layers.extend(page.over(kit, app, (width, height)));
+        for (at, dialog) in standing(Stands::Middle) {
+            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+        }
+        layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
+        layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
+        layers.extend(notes::draw(kit, app, below as f32 / kit.density));
+        if layers.len() == 1 {
+            return layers.remove(0);
+        }
+        Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize)
     }
 
     /// The window laid out.
@@ -87,103 +216,70 @@ impl Shell {
 
     /// One input at `time` (milliseconds on any steady clock), against the window as it was last laid out.
     pub fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
-        let at = self.at(self.on);
-        let mut outcome = self.pages[at].input(app, drawn, input, time);
-        if let Some((page, about)) = app.take_going() {
-            self.go(app, page, about.as_deref());
+        // What the window itself changes of the deck (the palette's rows, Undo from a menu) is an edit like any other.
+        let quiet = matches!(input, Input::Moved(..) | Input::Left | Input::Tick | Input::Wheel(_));
+        let deck = |app: &App| (app.builder.deck.clone(), app.builder.groups.clone(), app.builder.groups_on);
+        let before = (!quiet).then(|| deck(app));
+        let mut outcome = match input {
+            Input::Moved(x, y) => self.moved(app, drawn, (x, y), time),
+            Input::Pressed(x, y, button, shift) => self.pressed(app, drawn, ((x, y), button, shift), time),
+            Input::Released(x, y, button) => self.released(app, drawn, ((x, y), button), time),
+            Input::Left => self.left(app, drawn, time),
+            Input::Wheel(wheel) => self.wheel(app, drawn, wheel, time),
+            Input::Finger(finger) => self.finger(app, drawn, finger, time),
+            Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
+            Input::Typed(words) => self.typed(app, drawn, words, time),
+            Input::Query(words) => self.said(app, drawn, words, time),
+            Input::Tick => self.shown_mut().input(app, drawn, input, time),
+        };
+        self.follow(app, drawn, &mut outcome);
+        outcome.redraw |= notes::tick(app, time);
+        if before.is_some_and(|before| before != deck(app)) {
+            outcome.edited = true;
             outcome.redraw = true;
         }
         outcome
     }
 
+    /// Does what was asked for while something else was being done: the actions, in order, then the page turned to.
+    fn follow(&mut self, app: &mut App, drawn: &Drawn<'_>, outcome: &mut Outcome) {
+        // An action may ask for another; one that asks for itself stops here.
+        for _ in 0..8 {
+            let doing = app.take_doing();
+            if doing.is_empty() {
+                break;
+            }
+            for action in doing {
+                outcome.with(self.run(app, drawn, action));
+            }
+        }
+        if let Some((page, about)) = app.take_going() {
+            self.go(app, page, about.as_deref());
+            outcome.redraw = true;
+        }
+        app.follow_builder();
+    }
+
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let at = self.at(self.on);
-        self.pages[at].settle(app, drawn)
+        let caption = self.rest(app, drawn);
+        self.shown_mut().settle(app, drawn) || caption
     }
 
     /// Whether the page on show needs ticks now.
     pub fn waits(&self, app: &App) -> bool {
         self.shown().waits(app)
     }
+
+    /// When a note that stands is next to go, on the clock the inputs are on: a tick is wanted then.
+    pub fn wakes(&self, app: &App) -> Option<i64> {
+        app.notes.next()
+    }
 }
 
-/// The window's one bar (`TitleBar`): where you are, the page's subject from its own edge, its actions, and Full screen.
-fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width: i32) -> Node {
-    let grid = tokens().grid;
-    let px = |dp: i32| kit.px(dp as f32);
-    let window = width as f32 / kit.density;
-    // Where you are (`Place`): the page's numeral and name, which open the index.
-    let mut place = Vec::new();
-    if let Some(numeral) = page.id().numeral() {
-        place.push(kit.label(numeral, false));
-    }
-    place.push(kit.words_line(page.id().title(), false, TextAlign::Left));
-    let place = Node::row(px(grid.unit * 3), Bias::CENTER, place)
-        .with(Modifier::Describes(format!("{}: Open the index", page.id().title())));
-    let bar = page.bar(kit, app, room);
-    // `toEdge`: widened so the page's subject starts on the page's edge, capped to keep the actions in view.
-    let (edge, limit, switches) = match &bar {
-        Bar::Own { edge, switches, .. } => (*edge, (window / 3.0).min(window - 1136.0), *switches),
-        Bar::Claim(claim) => {
-            let fallback = kit.px((grid.margin + 3 * grid.module + 2 * grid.gutter + grid.pane) as f32);
-            (claim.subject.as_ref().map(|_| room.left + fallback), window / 3.0, true)
-        }
-    };
-    let want = edge.map(|edge| (edge - px(grid.margin) - px(grid.gutter)).min(kit.px(limit)));
-    let place = match want {
-        Some(want) => Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY)),
-        None => place,
-    };
-    let mut row = vec![place];
-    match bar {
-        Bar::Own { items, .. } => {
-            let room = width - 2 * px(grid.margin) - want.unwrap_or(0).max(0) - 3 * px(grid.gutter) - px(grid.line);
-            row.push(items(room as f32 / kit.density).weighted(1.0, true));
-        }
-        Bar::Claim(claim) => row.extend(claimed(kit, claim)),
-    }
-    // `BarGap`: the bar's own switches are two gutters from the page's actions.
-    row.push(Node::space());
-    if switches {
-        row.push(kit.glyph("\u{2197}", false, false).with(Modifier::Describes("Full screen".into())));
-    }
-    Node::row(px(grid.gutter), Bias::CENTER, row)
-        .with(Modifier::FillMaxWidth)
-        .with(Modifier::Height(px(grid.bar)))
-        .with(Modifier::Padding(px(grid.margin), 0, px(grid.margin), 0))
-}
-
-/// A page's claim on the bar: its subject, its detail and what stands after them, taking what its actions leave.
-fn claimed(kit: &Kit, claim: Claim) -> Vec<Node> {
-    let grid = tokens().grid;
-    let mut said = Vec::new();
-    said.extend(claim.subject.map(|subject| kit.title(&subject, false)));
-    said.extend(claim.detail.map(|detail| kit.label(&detail, true)));
-    said.extend(claim.after);
-    let mut row = vec![Node::row(kit.px((grid.unit * 3) as f32), Bias::CENTER, said).weighted(1.0, true)];
-    if !claim.actions.is_empty() {
-        row.push(Node::row(kit.px(grid.gutter as f32), Bias::CENTER, claim.actions));
-    }
-    row
-}
-
-/// A phone's bar (`PhoneBar`): one line of where you are, or the page's own items.
-fn phone_bar(kit: &Kit, app: &App, page: &dyn Page) -> Node {
-    let grid = tokens().grid;
-    let px = |dp: i32| kit.px(dp as f32);
-    let items = page.phone_bar(kit, app).unwrap_or_else(|| {
-        let mut place = Vec::new();
-        if let Some(numeral) = page.id().numeral() {
-            place.push(kit.label(numeral, true));
-        }
-        place.push(kit.nu_text(page.id().title(), Role::Title, kit.colors.ink, Some(1), TextAlign::Left));
-        vec![Node::row(px(grid.unit * 2), Bias::CENTER, place).weighted(1.0, true)]
-    });
-    Node::row(px(grid.unit * 3), Bias::CENTER, items)
-        .with(Modifier::FillMaxWidth)
-        .with(Modifier::Height(px(pane_budget::PHONE_BAR)))
-        .with(Modifier::Padding(px(phone::MARGIN_DP), 0, px(phone::MARGIN_DP), 0))
+/// `node` with its corner at `at`, over the whole window.
+fn over_all(at: (i32, i32), node: Node) -> Node {
+    Node::place(vec![at], vec![node]).with(Modifier::FillMaxSize)
 }
 
 #[cfg(test)]

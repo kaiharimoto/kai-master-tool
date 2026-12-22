@@ -1,11 +1,14 @@
 //! What a page is to the window (`NeueApp.kt`'s `when (page)`, `BarSlot.kt`): one value the shell knows, and nothing the
 //! shell knows about it but what is here. The list of them is [`crate::pages::all`].
 
+use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Node, Placed};
 
 use super::app::App;
+use super::menu::Row;
+use super::palette::Command;
 use crate::desk::{Input, Outcome};
 
 /// The pages, in the index's order (`Page`).
@@ -109,6 +112,23 @@ pub struct Drawn<'a> {
     pub density: f32,
 }
 
+/// How far under what opened it a menu stands (`Offset(0f, 4f)`), in pixels whatever the density.
+const BELOW: f32 = 4.0;
+
+impl Drawn<'_> {
+    /// Where a menu opened from the thing to press called `name` stands: under it, at its start.
+    pub fn below(&self, name: &str) -> (f32, f32) {
+        let at = self.placed.press_at(name).unwrap_or_default();
+        (at[0], at[3] + BELOW)
+    }
+
+    /// Where a value's own choices stand (`Choice.menu`): a line under it, their words under its words.
+    pub fn under_choice(&self, name: &str) -> (f32, f32) {
+        let at = self.placed.press_at(name).unwrap_or_default();
+        (at[0] - 16.0 * self.density, at[3])
+    }
+}
+
 /// The bar's content as a page draws it itself, given how much room there is for it, in dp.
 pub type Items<'a> = Box<dyn FnOnce(f32) -> Node + 'a>;
 
@@ -141,10 +161,25 @@ pub struct Claim {
     pub actions: Vec<Node>,
 }
 
+/// A page's own rows in a phone's More (`phoneMenu`).
+#[derive(Default)]
+pub struct More {
+    /// Before everything else.
+    pub first: Vec<Row>,
+    /// Whether what follows them stands apart.
+    pub apart: bool,
+    /// After the other pages and before the deck's.
+    pub then: Vec<Row>,
+}
+
 /// A page. All of it is optional but what it is and how it is drawn; a page says only what it needs.
 ///
 /// Drawing reads the app and changes nothing. What a press, a key or a wheel changes is changed in [`Page::input`],
 /// [`Page::run`] and [`Page::chose`], and what is drawn follows from it.
+///
+/// What is pressed is a name: a node says it with [`neue_kit::press::Press`], and [`Page::chose`] is told when the press
+/// comes up on it, whatever pressed it. The window keeps the names that start `shell:` and `menu:`, scrolls every box
+/// called `scroll:…`, and says the captions and the tips; a page's own names start with whatever it likes.
 pub trait Page {
     /// Which page it is.
     fn id(&self) -> PageId;
@@ -157,14 +192,35 @@ pub trait Page {
         Bar::Claim(Claim::default())
     }
 
-    /// Its own items in a phone's bar, in place of its numeral and its name.
-    fn phone_bar(&self, _kit: &Kit, _app: &App) -> Option<Vec<Node>> {
+    /// Its own part of a phone's bar, `room` dp wide, in place of its numeral and its name.
+    fn phone_bar(&self, _kit: &Kit, _app: &App, _room: f32) -> Option<Node> {
+        None
+    }
+
+    /// Its own rows in a phone's More; a menu one of them opens stands `at` the same place.
+    fn more(&self, _app: &App, _at: (f32, f32)) -> More {
+        More::default()
+    }
+
+    /// Its own rows in the palette, `here` while it is the page on show. Elsewhere the window says the page's name where
+    /// a row says its keys.
+    fn commands(&self, _app: &App, _here: bool) -> Vec<Command> {
+        Vec::new()
+    }
+
+    /// How many it holds, in the index beside its name.
+    fn count(&self, _app: &App) -> Option<String> {
         None
     }
 
     /// What it draws over the whole window, `window` pixels: a card in the air.
     fn over(&self, _kit: &Kit, _app: &App, _window: (i32, i32)) -> Vec<Node> {
         Vec::new()
+    }
+
+    /// Something of its own was pressed, by its name.
+    fn chose(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str) -> Outcome {
+        Outcome::default()
     }
 
     /// A pointer, a finger, the wheel, typing or a tick the window's own chrome did not take, `time` in milliseconds on any
@@ -183,10 +239,23 @@ pub trait Page {
         false
     }
 
+    /// What its field that has the keys says; none while none has them, and its unmodified keys are then its own.
+    fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
+        None
+    }
+
     /// The scope its keys are read in (`deskContext`).
     fn scope(&self, _app: &App, _context: &mut DeskContext) {}
 
-    /// One of the desk's actions the window does not answer itself (`run(action)`).
+    /// What of it Esc and Back may put away ([`BackFlags`]).
+    fn unwinds(&self, _app: &App, _flags: &mut BackFlags) {}
+
+    /// Puts away `what`, which it said was there to put away.
+    fn unwind(&mut self, _app: &mut App, _what: Unwind) {}
+
+    /// One of the desk's actions the window does not answer itself (`run(action)`), and whether it was its
+    /// ([`Outcome::handled`]). The page on show is asked first, then the others in the index's order; one that answers from
+    /// elsewhere and wants to be seen turns to itself with [`App::go`].
     fn run(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _action: DeskAction) -> Outcome {
         Outcome::default()
     }
