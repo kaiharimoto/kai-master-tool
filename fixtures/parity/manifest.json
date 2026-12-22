@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"97186563cc61c1570ee11e4bd23881f9182fe702","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"64df58b75eebdaeb49106ec765191227a6b1c172","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -50,11 +50,11 @@
 "crash-journal":{"file":"crash-journal.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashJournal","cases":241,"sha256":"3c07de35f5390d42cf79284ea3f50ac4a51289a9254202ccdd5a35f576d6d690"},
 "crash-status":{"file":"crash-status.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashStatus","cases":65,"sha256":"50f3f208c35c31f4d7b69a432fb169012a58da0dd74dda70488e5b0d7b372cfb"},
 "crew-claims":{"file":"crew-claims.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Claim, ClaimBoard, Claims, ClaimScope, ScopeTargets, StudyClaims, AgentRole, Roles","cases":1410,"sha256":"d29d1e4213adec6680054eb8c6c82e2b43cd4153d903cc271ef1380ceecb1497"},
-"crew-engine":{"file":"crew-engine.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget","cases":163,"sha256":"8ac705a42e39f211e8f071b3d2f6d916362d40d3b783f7da9c7538abd8cbf5b9"},
-"crew-log":{"file":"crew-log.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewLog, CrewFold, CrewView, CrewClock, CrewHistory, CrewEnds","cases":186,"sha256":"1719f30c7dd0e30769a6241443986b7e980f371b0ace182dacc640f93bcc3df6"},
+"crew-engine":{"file":"crew-engine.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget","cases":166,"sha256":"afc20f0704ae9e2e6d988e3caf9452cc2b4536a29a59f25f1dbab6093d3e1e1b"},
+"crew-log":{"file":"crew-log.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewLog, CrewFold, CrewView, CrewClock, CrewHistory, CrewEnds","cases":188,"sha256":"426f6bb6d9cdcbc7ef4824fab2954baea86b532d88b454e035f369b5aa7a2da4"},
 "crew-profile":{"file":"crew-profile.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.RunProfile, RunBudget, CrewBudget, CrewForm","cases":233,"sha256":"8d54f599ba2bdce11de16a3c96dfec14bfd932bad569f9ea11c0046f2bb02094"},
 "crew-review":{"file":"crew-review.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewReview, CrewWrite","cases":105,"sha256":"1a6cf27113c3d910367619883bb76c970f132487f7abac78ac5b7c7d1c4edd00"},
-"crew-routes":{"file":"crew-routes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Routes, RoutePrefs","cases":194,"sha256":"a773c80350d8c6015a477cbe6ea5ee2f98c21d4a34ee387c682e27afcff0d63f"},
+"crew-routes":{"file":"crew-routes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Routes, RoutePrefs","cases":194,"sha256":"b1a1aa8fa3e4bfa2ad43858fc536b1b79859c9966727a3261d56cfb493ab187c"},
 "crew-schedules":{"file":"crew-schedules.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Schedules, Schedule","cases":59,"sha256":"f3317da5648a69392d73972fd6d0d97c5c083e5c6a34e5c7daae502d1bb03d64"},
 "crew-words":{"file":"crew-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Assumptions, ConsultBrief, CrewFailure, CrewCarryOn, Taint, Unwatched, CrewRules, CrewEnds","cases":374,"sha256":"d09d38a412239b85d477424e7d704c9943f581893d03ca2a5ca1a57cf5d1aac8"},
 "deck-editor":{"file":"deck-editor.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckEditor: copyLimit, sectionAccepts, add, addAt, remove, removeAt, move, reorder, reorderTo, moveAt, setCount, removeAll, remainingCopies, isForbidden","cases":73,"sha256":"9adb51221a95c85757deb4858a45f6a48c1694cf8689b2b4e7f5571528fe2a1a"},

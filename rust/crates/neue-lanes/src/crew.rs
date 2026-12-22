@@ -646,7 +646,7 @@ pub fn crew_routes(input: &Value) -> Value {
         }
         "budgetable" => {
             let connections = connections(input);
-            let listed = |_: &AiConnection| Some(vec!["claude-opus-4-5".to_string()]);
+            let listed = |_: &AiConnection| Some(vec!["claude-opus-4-6".to_string()]);
             let to: Vec<Resolved> = list(input, "routes")
                 .iter()
                 .map(|r| routes::resolve(&route(r), &connections, connections.first(), &listed))

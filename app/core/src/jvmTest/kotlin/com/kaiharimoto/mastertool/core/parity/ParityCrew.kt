@@ -465,14 +465,14 @@ internal object ParityCrew {
         )
         for (l in lists) for (f in listOf("opus", "HAIKU", "sonnet", "fable", "")) c.ask("newest", { put("models", strs(l)); put("family", f) }, opt(Routes.newest(l, f)))
         val connections = listOf(AiConnection("c1", "anthropic", model = "claude-haiku-4-5"), AiConnection("c2", "made-up", label = "Paper"), AiConnection("c3", "claude-code", label = " "), AiConnection("c4", "compatible", model = "deepseek-chat", baseUrl = "https://api.deepseek.com/v1"), AiConnection("c5", "openai", label = "Heron", model = "gpt-5"), AiConnection("c6", "codex"))
-        val routes = listOf(Route(), Route("c1"), Route("c2", "opus", effort = "high"), Route("c1", "opus"), Route("c1", "sonnet"), Route("gone", "haiku"), Route("gone"), Route(model = "claude-sonnet-4-5"), Route("c3", "fable"), Route("c4", "opus"), Route(" ", "opus", effort = "low"), Route("c5", model = "nobody-knows"))
+        val routes = listOf(Route(), Route("c1"), Route("c2", "opus", effort = "high"), Route("c1", "opus"), Route("c1", "sonnet"), Route("gone", "haiku"), Route("gone"), Route(model = "claude-sonnet-4-6"), Route("c3", "fable"), Route("c4", "opus"), Route(" ", "opus", effort = "low"), Route("c5", model = "nobody-knows"))
         val live = { k: AiConnection -> when (k.id) { "c1" -> listOf("made-opus-5", "made-haiku-4"); "c4", "c2" -> listOf("x"); else -> null } }
         for (r in routes) for (panel in listOf(null, connections[0], connections[1], connections[3], connections[4])) c.ask("resolve", { put("route", of(r)); put("connections", JsonArray(connections.map(::connText))); put("panel", connText(panel)) }, when (val x = Routes.resolve(r, connections, panel, live)) {
             is Routes.Resolved.Not -> JsonPrimitive(x.why)
             is Routes.Resolved.To -> strs(listOf(x.connection.id, x.model, x.effort, x.note, x.words))
         })
         for (panel in connections) for (k in listOf(emptyList(), listOf(1), listOf(3, 5), listOf(4), listOf(7), listOf(8, 6))) {
-            val to = k.map { Routes.resolve(routes[it], connections, connections[0], { listOf("claude-opus-4-5") }) }
+            val to = k.map { Routes.resolve(routes[it], connections, connections[0], { listOf("claude-opus-4-6") }) }
             c.ask("budgetable", { put("panel", connText(panel)); put("connections", JsonArray(connections.map(::connText))); put("routes", JsonArray(k.map { of(routes[it]) })) }, Routes.budgetable(panel, to).let { flags(it.first, it.second) })
         }
         for (r in routes.take(8)) for (pin in listOf("", " ", "pinned-1")) c.ask("campaign", { put("route", of(r)); put("step", connText(connections[1])); put("pinned", pin) }, JsonArray(listOf(of(Routes.inCampaign(r, connections[1], pin)), of(Routes.onDevice(r, "scout", mapOf("worker" to "c5"))), of(Routes.onDevice(r, "worker", mapOf("worker" to "c5"))))))

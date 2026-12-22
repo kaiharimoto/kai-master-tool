@@ -273,7 +273,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crew-schedules", at_least: 59, answer: crew::crew_schedules },
     LaneRunner { name: "crew-review", at_least: 105, answer: crew::crew_review },
     LaneRunner { name: "lab-book", at_least: 335, answer: lab_book::lab_book },
-    LaneRunner { name: "crew-engine", at_least: 163, answer: crew_engine::crew_engine },
+    LaneRunner { name: "crew-engine", at_least: 166, answer: crew_engine::crew_engine },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
