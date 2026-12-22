@@ -26,6 +26,9 @@ import kotlinx.serialization.json.put
  */
 internal object ParityFonts {
     val NAMES = listOf("guide_instrumentsans_regular", "guide_instrumentsans_medium", "inter_regular", "inter_medium", "jetbrainsmono_regular", "jetbrainsmono_medium")
+
+    /** Every file the lanes are handed: the PDF's six, and the bold the plain sheets are set in. */
+    val FILES = NAMES + "inter_bold"
     var bytes: Map<String, ByteArray> = emptyMap()
     private val read = HashMap<String, TrueType>()
 

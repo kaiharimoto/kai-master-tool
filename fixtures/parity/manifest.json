@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"dc2edcf1318672f795633356a5eafdb6bbd2022a","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"28554f862e2a79d328b06190cb5d01f748f588a3","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -66,7 +66,7 @@
 "group-bands":{"file":"group-bands.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupBands.layout (and BandSolves), BandLayout (memory, setOrder, pieces), BandMemory, GroupArrangement, GroupRows.layout","cases":71,"sha256":"d1a0d7fe9f7375d6922b7f17110ad7cf8b8c78bf10de2e6ad2b48f7e8498e28c"},
 "group-pieces":{"file":"group-pieces.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupPieces.of, StragglerSlide.columns, PieceLayout (col, row, rowCount, at, spanX, spanY, pieces, outerSides, labelEdge, EMPTY)","cases":40,"sha256":"d3430d785a981df508d3422353cbb62f536012a617d9cb21438d1118aa70e5b3"},
 "guide-book":{"file":"guide-book.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideBook, Block, BlockList, GuideLink; core.ai.report.ReaderGuide","cases":118,"sha256":"b90108d4f3d990a0d9d65f50950f36ea00278471f7e48aa6c858e0dd5bd0c9b1"},
-"guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":62,"sha256":"bb77e2ea59cb6d3657054ac855ac8a8d3b434aed8b71a262dda93e7cb7adb95c"},
+"guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":63,"sha256":"8b688f3e75b4f177acd1a6dddfe46cbd3e5777b5ce1ed788a62305fc87c533a8"},
 "guide-export":{"file":"guide-export.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookPdf, BookSlides, BookHtml, SvgInk, PdfInk, GuideCardLinks, GuideMethodologyHtml","cases":41,"sha256":"20eb55993a10b68292f1dea5ef1522cf010da9365e19ab871bfe20f88c36f3b7"},
 "guide-facts":{"file":"guide-facts.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts, Lookups, KeyTagline","cases":237,"sha256":"bcadc178a5a51bec862d77273f3dc8bdb20a522ac99db24b8ea65c66d22b06a9"},
 "guide-flow":{"file":"guide-flow.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookFlow","cases":64,"sha256":"2a6c0be57598e5ba7ca5648a06156f7ea74b06b93d5367ffd963494b47bb78e6"},
@@ -111,8 +111,10 @@
 "search-value":{"file":"search-value.json","kotlin":"core/duel/search/TurnValue.kt, core/duel/mapper/BoardRead.kt (BoardTraits), core/duel/effects/goldfish/EndBoard.kt (Interruptions)","cases":88,"sha256":"780c11ea277dc999b679aaea89db9957512e59f2a7da3ebeb69559654b396083"},
 "search-versions":{"file":"search-versions.json","kotlin":"core/duel/search/SearchVersion.kt (SearchVersions, ValueTuning), SearchPlayer.kt (Strength, names)","cases":19,"sha256":"789b9fd87da317a6baad1e0f7856daf111cfe4dc549e770f121dc65eddb1af70"},
 "search-worlds":{"file":"search-worlds.json","kotlin":"core/duel/search/Seen.kt, Worlds.kt, Regret.kt","cases":148,"sha256":"fdf998a3f7d0a378d54d9e126d27e01cadf53e24151e3dd260a2dcc2f097bb01"},
+"session-report":{"file":"session-report.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.SessionReport, ReportLog, GuideDoc, SessionQuestions, ReportPdf","cases":28,"sha256":"5e1dd4e10daa7a0e66d3b5fe4047a32ce574054ec47b918f88fdebecab7c7c34"},
 "settings-in-force":{"file":"settings-in-force.json","kotlin":"com.kaiharimoto.mastertool.core.prefs.NeuePreferences: lookInForce, textScaleOn, zoomedIn, zoomedOut, SCALES, TABLET_TEXT_SCALE","cases":76,"sha256":"3e88f009b5aeb205a153ed95a674b28f4a1f42762aa2eba0283f4ffd8a6d0039"},
 "sha256":{"file":"sha256.json","kotlin":"com.kaiharimoto.mastertool.core.sync.Sha256","cases":38,"sha256":"6e6aa351ad973abf6c3aeb023cbf4beb3e12d517b4c21b7750e842fce0e89d1b"},
+"sheet-pages":{"file":"sheet-pages.json","kotlin":"com.kaiharimoto.mastertool.core.prep.DecklistSheet","cases":6,"sha256":"c8597748f93843686c0584064d1116f7471d505235987a5ed727edeaa713bbfe"},
 "shootout-fit":{"file":"shootout-fit.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model.Fitter","cases":263,"sha256":"e3766cf998af61aa402dc54e5b04274922f1bbc25e1bc3ddfbfe23bdf6e91fc3"},
 "shootout-hands":{"file":"shootout-hands.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model","cases":143,"sha256":"28a57afd845b6fbc1bb3b61196cd3bcbc2d13a58077841f87de14b5fc0e6b7be"},
 "shootout-math":{"file":"shootout-math.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.math","cases":127,"sha256":"0be1007acc991bed56ac7fabd9e973ea088dc68bb24ad14faf1523ffa7a9319b"},
