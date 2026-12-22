@@ -81,7 +81,7 @@ Then the pages.
 
 ## R8, the switch
 
-1. The speed pass on the engine and search ([R4](R4.md)), under way.
+1. ☑ The speed pass on the engine and search ([R4](R4.md)). Whether to add the allocator it tried is still to be decided.
 2. Every item each stage's page leaves "for later", closed or decided.
 3. The copy check of the plan's §3 on a copy of kai's data, run by kai.
 4. The installers, the APK under the app's own identity, and a way back to the Kotlin app.
