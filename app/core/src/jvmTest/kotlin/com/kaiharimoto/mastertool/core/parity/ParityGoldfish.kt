@@ -273,7 +273,7 @@ internal object ParityGoldfish {
         // Targets the editor did not write: what one section cannot show stays as it is.
         val scout = Filter.Name(FxRef.SCOUT); val lamp = Filter.Name(FxRef.LAMP)
         for ((i, c) in listOf(
-            listOf(BoardCond.SetCards(2), BoardCond.SetCards(3), BoardCond.Interruptions(1), BoardCond.Interruptions(2)), listOf(BoardCond.SetCards(6), BoardCond.SetCards(5), BoardCond.Interruptions(0), BoardCond.Interruptions(6)), listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout)))), listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout), BoardCond.Holds(lamp)))), listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout), BoardCond.Controls(scout, 2)))),
+            listOf(BoardCond.SetCards(2), BoardCond.SetCards(3), BoardCond.Interruptions(1), BoardCond.Interruptions(2)), listOf(BoardCond.SetCards(0), BoardCond.SetCards(6), BoardCond.SetCards(5), BoardCond.Interruptions(0), BoardCond.Interruptions(6)), listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout)))), listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout), BoardCond.Holds(lamp)))), listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout), BoardCond.Controls(scout, 2)))),
             listOf(BoardCond.AnyOf(listOf(BoardCond.Controls(scout), BoardCond.Controls(lamp))), BoardCond.Controls(Filter.Any)), listOf(BoardCond.Controls(Filter.Any), BoardCond.AnyOf(listOf(BoardCond.Controls(scout), BoardCond.Controls(lamp)))), listOf(BoardCond.AnyOf(listOf(BoardCond.InGy(scout), BoardCond.InGy(lamp))), BoardCond.AnyOf(listOf(BoardCond.InGy(scout), BoardCond.InGy(Filter.Any)))), listOf(BoardCond.AnyOf(listOf(BoardCond.Holds(scout), BoardCond.Holds(Filter.FaceUp)))), listOf(BoardCond.Holds(scout, 5), BoardCond.Holds(lamp, 6), BoardCond.Holds(lamp, 0), BoardCond.Holds(scout)),
         ).withIndex()) { val b = EndBoard("k$i", "kept $i", "deck", c); add(case("kept/$i", "draft", { put("target", GoldfishCodec.encodeTarget(b)) }, buildJsonObject { val d = TargetDraft.of(b); put("draft", draftText(d)); put("board", GoldfishCodec.encodeTarget(d.board(b.id, b.deck, b.by, b.at, ::named))); put("suggested", d.suggestedName(::named)); put("problem", d.problem()); put("conditions", d.conditions) })) }
         for (n in 0..4) for (any in listOf(false, true)) for (kept in 0..1) {
@@ -282,8 +282,8 @@ internal object ParityGoldfish {
         }
         val r = SplitMix(67)
         val whats = listOf(Needed.Card(FxRef.SCOUT), Needed.Card(FxRef.LAMP), Needed.Word("Example"), Needed.Kind(NeedKind.LINK), Needed.Kind(NeedKind.ANY))
-        repeat(62) { i ->
-            val edits = if (i >= 60) listOf("add FIELD 0 0", "add FIELD 1 0", "any FIELD 0 0", if (i == 60) "remove FIELD 1 0" else "count FIELD 0 0", "add FIELD 2 0", "any FIELD 0 0", "count FIELD 0 9") else List(3 + r.below(9)) { listOf("add", "add", "count", "remove", "any", "any off")[r.below(6)] + " " + BoardPlace.entries[if (r.below(3) > 0) 0 else r.below(4)].name + " " + r.below(whats.size) + " " + (r.below(9) - 1) }
+        repeat(63) { i ->
+            val edits = if (i == 62) listOf("add HAND 0 0", "add HAND 1 0", "count HAND 0 1", "count HAND 1 0", "count HAND 0 -1") else if (i >= 60) listOf("add FIELD 0 0", "add FIELD 1 0", "any FIELD 0 0", if (i == 60) "remove FIELD 1 0" else "count FIELD 0 0", "add FIELD 2 0", "any FIELD 0 0", "count FIELD 0 9") else List(3 + r.below(9)) { listOf("add", "add", "count", "remove", "any", "any off")[r.below(6)] + " " + BoardPlace.entries[if (r.below(3) > 0) 0 else r.below(4)].name + " " + r.below(whats.size) + " " + (r.below(9) - 1) }
             var d = TargetDraft()
             val seen = edits.map { e ->
                 val (op, place, what, n) = e.replace("any off", "off").split(" ")
@@ -312,7 +312,7 @@ internal object ParityGoldfish {
         val hands = listOf(listOf(FROG, CALLER, NET, STONE, SAGE), listOf(FROG, FROG, CALLER, WELL, ELDER))
         val asks = listOf(
             listOf("summon Pond Frog to m1", "u Pond Caller e1"), listOf("summon Pond Frog; u Pond Caller e1"), listOf("s Pond Frog m2", "Pond Caller to gy"), listOf("summon Pond Sage", "u Pond Caller e1", "set Pond Net; draw"), listOf("draw 2", "shuffle"), listOf("nonsense"), listOf("summon Pond Frog", "?gy"), listOf("summon Pond Frog", "ruling Pond Frog: it may"), listOf("u Dry Stone e1"),
-            listOf("u Pond Caller e9"), listOf("u Pond Net e1", "u Pond Caller e1"), listOf("u Pond Net e1: Pond Sage"), listOf("summon Pond Frog", "summon Pond Frog to m1"), listOf("summon Pond Frog; summon Pond Frog"), listOf("summon Pond Frog", "Pond Frog to gy; Pond Caller to gy; Nobody to gy"), emptyList(), listOf(""), listOf("lp -500", "note done", "end"), listOf("activate Pond Caller", "resolve"), listOf("table"), listOf("summon Pond Frog", "tribute Pond Frog", "u Pond Caller e1", "u Pond Net e1"),
+            listOf("u Pond Caller e9"), listOf("u Pond Net e1", "u Pond Caller e1"), listOf("u Pond Net e1: Pond Sage"), listOf("summon Pond Frog", "summon Pond Frog to m1"), listOf("summon Pond Frog; summon Pond Frog"), listOf("summon Pond Frog", "Pond Frog to gy; Pond Caller to gy; Nobody to gy"), emptyList(), listOf(""), listOf("lp -500", "note done", "end"), listOf("u Pond Caller e1", "dance"), listOf("summon Pond Frog to m1; set Pond Net", "m1 to gy", "Pond Net to gy"), listOf("activate Pond Caller", "resolve"), listOf("table"), listOf("summon Pond Frog", "tribute Pond Frog", "u Pond Caller e1", "u Pond Net e1"),
         )
         // The engine's memory of the turn, two copies of a name, and a line of several moves before a Shortcut.
         val tried = deck(REED to 3, SAGE to 4, FROG to 3, CALLER to 3, FxRef.TINKER to 2, STONE to 20)
@@ -327,7 +327,7 @@ internal object ParityGoldfish {
         for ((h, hand) in hands.withIndex()) {
             val g = MapDealt.game(hand, main, shelf.kit)
             val t = GoldfishHands.table(g, shelf.kit)
-            for ((n, needs) in listOf(listOf("Pond Frog", "Pond Caller"), listOf("frog", "frog"), listOf("Pond Frog", "Pond Frog", "Pond Frog"), emptyList(), listOf(""), listOf("Nobody", "stone"), listOf("pond", "pond", "pond", "pond", "pond")).withIndex())
+            for ((n, needs) in listOf(listOf("Pond Frog", "Pond Caller"), listOf("frog", "frog"), listOf("Pond Frog", "Pond Frog", "Pond Frog"), emptyList(), listOf(""), listOf("Nobody", "stone"), listOf("pond", "Pond Frog", "Pond Caller"), listOf("Pond Caller", "pond", "Pond Frog"), listOf("pond", "pond", "pond", "pond", "pond")).withIndex())
                 add(case("missing/$h/$n", "missing", { put("kit", shelf.json); put("game", DuelCodec.encode(g.record())); put("needs", strings(needs)) }, strings(ComboRunner.missing(t.state, 0, Combo("a", "a", needs = needs), shelf.kit.catalog))))
             for ((i, steps) in asks.withIndex()) for (mode in listOf("none", "written", "first")) add(planCase("plan/$h/$i/$mode", shelf, g, t, steps, mode))
         }
@@ -383,7 +383,8 @@ internal object ParityGoldfish {
         add(pondRun("an inert card the only choice", deck(REED to 5, ELDER to 6, STONE to 10), target("four", BoardCond.Controls(Filter.Level(Span(4, 4)))), hands = 14)); add(pondRun("a Set monster", deck(SAGE to 6, FROG to 3, STONE to 12), target("any", BoardCond.Holds(pond))) { it.copy(combo = combo("set Pond Sage", needs = listOf("Pond Sage")), hands = 8) })
         // Recorded lines, on a deck that holds little else.
         val lean = deck(FROG to 5, CALLER to 5, WALL to 3, NET to 3, STONE to 8, SAGE to 2)
-        fun played(name: String, c: Combo, t: EndBoard = two, main: List<Int> = lean, hands: Int = 16, stands: Map<Int, String> = emptyMap(), budget: Int = 2_000) = add(pondRun("combo, $name", main, t, hands = hands, seed = 9, stands = stands) { it.copy(combo = c, budget = budget) })
+        fun played(name: String, c: Combo, t: EndBoard = two, main: List<Int> = lean, hands: Int = 16, stands: Map<Int, String> = emptyMap(), budget: Int = 2_000, extra: List<Int> = emptyList()) = add(Run("combo, $name", GoldfishSetup(GoldfishDeck(main, extra, id = "pond", fingerprint = "print", name = "Pond"), t, hands = hands, seed = 9, combo = c, budget = budget), shelfFor(main + extra, stands)))
+        val scoutsAndCalls = deck(FxRef.SCOUT to 8, FxRef.CALL to 8, FxRef.LAMP to 4)
         played("two steps", combo("summon Pond Frog to m1", "u Pond Caller e1")); played("by hand", combo("summon Pond Frog", "activate Pond Caller", "special Pond Sage from deck to m2")); played("moved again", combo("summon Pond Frog to m1; Pond Frog to m3", "u Pond Caller e1")); played("one line", combo("summon Pond Frog to m1; set Pond Wall", needs = listOf("Pond Frog", "Pond Wall")), target("set", BoardCond.SetCards(1))); played("set at the end", combo("summon Pond Frog", needs = listOf("Pond Frog", "Pond Wall")), target("frog", BoardCond.Controls(Filter.Name(FROG)), BoardCond.Interruptions(1)))
         for (budget in listOf(1, 3, 4, 5, 6, 7, 8, 10, 14)) played("budget $budget", combo("summon Pond Frog to m1", "u Pond Caller e1"), hands = 8, budget = budget)
         val reeds = deck(REED to 8, SAGE to 6, FROG to 4, STONE to 3)
@@ -391,6 +392,9 @@ internal object ParityGoldfish {
         val tides = deck(TIDE to 8, SAGE to 4, STONE to 8)
         for (budget in 1..9) played("the End Phase, budget $budget", combo("summon Pond Tide", needs = listOf("Pond Tide")), main = tides, t = target("sage", BoardCond.Controls(Filter.Name(SAGE))), hands = 5, budget = budget)
         played("used twice", combo("summon Example Tinker", "u Example Tinker e1", "u Example Tinker e1", needs = listOf("Example Tinker")), main = deck(FxRef.TINKER to 8, CALLER to 6, FROG to 4, STONE to 2), t = target("tinker", BoardCond.Controls(Filter.Name(FxRef.TINKER))))
+        played("sent twice", combo("summon Example Lamp", "u Example Lamp e1", "u Example Lamp e1", needs = listOf("Example Lamp")), main = deck(FxRef.LAMP to 8, FxRef.SCOUT to 4, CALLER to 4, FROG to 3), t = target("lamp", BoardCond.Controls(Filter.Name(FxRef.LAMP)))); played("sent once", combo("summon Example Lamp", "u Example Lamp e1", needs = listOf("Example Lamp")), main = deck(FxRef.LAMP to 8, FxRef.SCOUT to 4, CALLER to 4, FROG to 3), t = target("lamp", BoardCond.Controls(Filter.Name(FxRef.LAMP))))
+        played("an inert card not in every hand", combo("summon Pond Elder", needs = listOf("Pond Elder")), main = deck(ELDER to 2, FROG to 8, CALLER to 6, STONE to 14)); played("an Extra Deck monster", combo("summon Example Scout", "u Example Call e1", "link Example Bridge with Example Scout and Example Lamp", needs = listOf("Example Scout", "Example Call")), main = scoutsAndCalls, t = target("bridge", BoardCond.Controls(Filter.Name(FxRef.BRIDGE))), extra = listOf(FxRef.BRIDGE, FxRef.SPIDER))
+        add(pondRun("combo, a cost of any card", lean, two, hands = 12, seed = 9, instead = arrayOf(discarding(Filter.Any))) { it.copy(combo = combo("summon Pond Frog", "u Pond Caller e1")) })
         val scouts = deck(FxRef.SCOUT to 6, FxRef.LAMP to 4, FxRef.CALL to 4, STONE to 8)
         played("an effect owed at the turn's end", combo("summon Example Scout", needs = listOf("Example Scout")), main = scouts, t = target("lamp", BoardCond.Holds(Filter.Name(FxRef.LAMP), 2))); played("not made by the engine", combo("Pond Frog to gy")); played("not read", combo("dance")); played("a question", combo("?hand")); played("nothing", combo()); played("never held", combo("summon Pond Frog", needs = listOf("Nobody"))); played("out of budget", combo("summon Pond Frog to m1", "u Pond Caller e1"), budget = 2); played("board not met", combo("summon Pond Frog"))
         played("an inert card summoned", combo("summon Dry Stone", needs = listOf("Dry Stone"))); played("an inert card activated", combo("activate Pond Net", needs = listOf("Pond Net")), stands = mapOf(NET to "broken")); played("inert cards moved", combo("Dry Stone to gy", needs = listOf("Dry Stone"))); played("inert, tributed", combo("tribute Dry Stone", needs = listOf("Dry Stone"))); played("the order read", combo("u Pond Well e1", needs = listOf("Pond Well")), main = deck(FROG to 3, WELL to 6, STONE to 31), t = target("a frog", BoardCond.Holds(Filter.Name(FROG))))
@@ -506,13 +510,13 @@ internal object ParityGoldfish {
     private fun line(needs: String, board: String, vararg steps: String, going: Play.Going = Play.Going.EITHER, id: String = "line-1", title: String = "a line") = Play(
         id, Play.Kind.LINE, title, needs = needs.split(", ").filter { it.isNotEmpty() }, steps = steps.map { s -> LineStepOf(s.substringBefore(": "), s.substringAfter(": ", "")) }, endBoard = board, going = going,
     )
-    private class Followed(val name: String, val play: Play, val deck: GoldfishDeck, val shelf: Shelf, val seed: Long = 1, val budget: Int = 20_000)
+    private class Followed(val name: String, val play: Play, val deck: GoldfishDeck, val shelf: Shelf, val seed: Long = 1, val budget: Int = 20_000, val depth: Int = 60)
 
     private fun written(): List<Followed> = buildList {
         val main = deck(CALLER to 3, NET to 3, SAGE to 3, FROG to 3, WALL to 3, STONE to 25)
         val pondDeck = GoldfishDeck(main, id = "pond")
         val plain = shelfFor(main)
-        fun on(name: String, p: Play, shelf: Shelf = plain, d: GoldfishDeck = pondDeck, seed: Long = 1, budget: Int = 20_000) = add(Followed(name, p, d, shelf, seed, budget))
+        fun on(name: String, p: Play, shelf: Shelf = plain, d: GoldfishDeck = pondDeck, seed: Long = 1, budget: Int = 20_000, depth: Int = 60) = add(Followed(name, p, d, shelf, seed, budget, depth))
         val net = "Pond Net: activate: add Pond Caller from the Deck"; val call = "Pond Caller: activate: Special Summon Pond Sage from the Deck"
         val sage = "Pond Sage on the field"
         val good = line("Pond Net", sage, net, call)
@@ -541,6 +545,22 @@ internal object ParityGoldfish {
         for (s in listOf(1L, 5L, 9L)) on("a draw/$s", line("Pond Well", sage, "Pond Well: activate: draw 1", call), shelfFor(callers), GoldfishDeck(callers), seed = s)
         val few = deck(NET to 3, CALLER to 3, SAGE to 3, FROG to 27, STONE to 4)
         on("any card added", good, shelfFor(few, instead = arrayOf(one(NET, "Pond Net", Effect("e1", "Net", Kind.ACTIVATION, from = cast, does = steps(Op.Add(Pick(from = listOf(you(Area.DECK))))))))), GoldfishDeck(few))
+        for (n in listOf(0, 1, 2, 3, 4, 5)) on("depth $n", good, depth = n)
+        // Choices with more answers than are tried, in the line and at the turn's end.
+        val wideMain = pondCards.map { it.id.value }.filter { it != STONE && it != WELL }.flatMap { listOf(it, it) } + deck(STONE to 8)
+        val three = one(NET, "Pond Net", Effect("e1", "Net", Kind.ACTIVATION, from = cast, does = steps(Op.Add(Pick(n = 3, from = listOf(you(Area.DECK)), where = pond)))))
+        val flood = one(TIDE, "Pond Tide", Effect("e1", "Tide", Kind.TRIGGER, from = setOf(Where.MONSTER_ZONE), trigger = Trigger(On(Event.END_PHASE), self = false), opt = Opt.PerCopy, does = steps(Op.Add(Pick(n = 3, from = listOf(you(Area.DECK)), where = pond)))))
+        on("more answers than are tried", line("Pond Net", "Pond Sage on the field", net), shelfFor(wideMain, instead = arrayOf(three)), GoldfishDeck(wideMain)); on("more at the turn's end than are tried", line("Pond Tide", "Pond Sage on the field", "Pond Tide: Normal Summon"), shelfFor(wideMain, instead = arrayOf(flood)), GoldfishDeck(wideMain))
+        // A monster with no text is no script; an effect no step names is said; two cards short, the first said.
+        on("a Normal Monster", line("Pond Frog, Pond Caller", "Pond Frog, Pond Sage on the field", "Pond Frog: Normal Summon", call)); on("too many of two", line("Pond Caller, Pond Net, Pond Net, Pond Net, Pond Net, Pond Caller, Pond Caller, Pond Caller", sage, net)); on("seven cards, second", line("Pond Net, Pond Net, Pond Net, Pond Caller, Pond Caller, Pond Caller, Pond Sage", sage, net, going = Play.Going.SECOND)); val calledTide = deck(CALLER to 3, TIDE to 3, SAGE to 3, STONE to 31); on("an effect no step names", line("Pond Caller", "Pond Tide, Pond Sage on the field", "Pond Caller: activate: Special Summon Pond Tide"), shelfFor(calledTide), GoldfishDeck(calledTide))
+        // The only legal answer, told and not asked: an inert card summoned, and a card beside the needs spent.
+        on("an inert card the only choice", line("Pond Reed", "Pond Reed in GY", "Pond Reed: activate"), shelfFor(reeds), GoldfishDeck(reeds))
+        val ref = deck(CALLER to 3, SAGE to 3, FxRef.LAMP to 3, FxRef.CALL to 3, ELDER to 1, FROG to 27)
+        on("told, beside its needs", line("Pond Caller, Example Lamp, Example Lamp, Example Call", sage, "Pond Caller: activate"), shelfFor(ref, instead = arrayOf(discarding(pond))), GoldfishDeck(ref))
+        // What an effect asks of the hand, over all it asks.
+        val twoPicks = one(CALLER, "Pond Caller", Effect("e1", "Call", Kind.ACTIVATION, from = cast, cost = steps(Op.Discard(Pick(from = listOf(you(Area.HAND))))), does = steps(callOut, Op.Send(Pick(upTo = true, from = listOf(you(Area.HAND)), where = pondMonster)))))
+        val byItself = one(SAGE, "Pond Sage", summon = SummonRule(procs = listOf(Proc.Inherent(Where.HAND, cost = steps(Op.Discard(Pick(from = listOf(you(Area.HAND)))))))))
+        on("beside its needs, two picks", spend, shelfFor(elder, instead = arrayOf(twoPicks)), GoldfishDeck(elder)); on("beside its needs, a summon's cost", line("Pond Sage", sage, "Pond Sage: Special Summon by its own procedure"), shelfFor(elder, instead = arrayOf(byItself)), GoldfishDeck(elder)); on("beside its needs, all of any and a kind", spend, shelfFor(elder, instead = arrayOf(discarding(Filter.All(listOf(Filter.Any, pond))))), GoldfishDeck(elder))
         // A deck whose order is read must follow on three.
         val wells = deck(WELL to 3, CALLER to 3, SAGE to 3, STONE to 31)
         val well = line("Pond Well, Pond Caller", sage, "Pond Well: activate: draw 1", call)
@@ -555,7 +575,7 @@ internal object ParityGoldfish {
         val shelf = shelfFor(example + d.extra)
         val board = "Example Paladin on the field; Example Lamp in hand"; val lamp = "Example Call: activate: Special Summon Example Lamp from the Deck"; val synchro = "Example Paladin: Synchro Summon, using Scout and Lamp"
         on("a trigger in its step", line("Example Scout, Example Call", board, "Example Scout: Normal Summon it; its effect adds Example Lamp", lamp, synchro), shelf, d); on("a trigger of its own", line("Example Scout, Example Call", board, "Example Scout: Normal Summon", "Example Scout: activate its effect: add Example Lamp", lamp, synchro), shelf, d); on("a trigger not named", line("Example Scout, Example Call", "Example Paladin on the field", "Example Scout: Normal Summon", lamp, synchro), shelf, d)
-        on("the wrong procedure", line("Example Scout, Example Call", board, "Example Scout: Normal Summon", lamp, "Example Paladin: Link Summon"), shelf, d); on("a Link Monster", line("Example Scout, Example Call", "Example Bridge on the field", "Example Scout: Normal Summon", lamp, "Example Bridge: Link Summon"), shelf, d); on("an Extra Deck card needed", line("Example Paladin", board, synchro), shelf, d); on("an Xyz Monster", line("Example Scout, Example Scout", "Example Regent on the field", "Example Regent: Xyz Summon"), shelf, d); on("another printing", line("Example Scout, Example Call", board, "Example Scout: Normal Summon", lamp, synchro), shelf, d.copy(main = d.main.map { if (it == r.SCOUT) r.SCOUT_ALT else it }))
+        on("a trigger with no verb", line("Example Scout", "Example Scout on the field; Example Lamp in hand", "Example Scout: Normal Summon", "Example Scout: its effect adds Example Lamp"), shelf, d); on("the wrong procedure", line("Example Scout, Example Call", board, "Example Scout: Normal Summon", lamp, "Example Paladin: Link Summon"), shelf, d); on("a Link Monster", line("Example Scout, Example Call", "Example Bridge on the field", "Example Scout: Normal Summon", lamp, "Example Bridge: Link Summon"), shelf, d); on("an Extra Deck card needed", line("Example Paladin", board, synchro), shelf, d); on("an Xyz Monster", line("Example Scout, Example Scout", "Example Regent on the field", "Example Regent: Xyz Summon"), shelf, d); on("another printing", line("Example Scout, Example Call", board, "Example Scout: Normal Summon", lamp, synchro), shelf, d.copy(main = d.main.map { if (it == r.SCOUT) r.SCOUT_ALT else it }))
         val twice = "Example Scout, Example Call"; val spring = "Example Call: activate: Special Summon from the Deck"
         on("its trigger before its next step", line(twice, "2 Example Scout on the field; Example Lamp in hand", "Example Scout: Normal Summon", spring, "Example Scout: Special Summoned"), shelf, d); on("its effect after another step", line("$twice, Example Lamp", "Example Scout on the field", "Example Call: activate: Special Summon Example Scout", "Example Lamp: Normal Summon", "Example Scout: activate its effect"), shelf, d)
         on("many moves between", line("Pond Net, Pond Net, Pond Net", "Pond Sage on the field", net, net, net, call, call, call), budget = 3_000); on("no Fusion Summon", line("Pond Caller", sage, "Pond Caller: Fusion Summon Pond Sage")); on("a Fusion Summon of what comes", line("Pond Caller", sage, "Pond Sage: Fusion Summon"))
@@ -595,11 +615,11 @@ internal object ParityGoldfish {
         val sets = read.board.filter { it.where == LineRead.Where.SET }
         val deal = MapDeal(hand, true, f.seed, StarterTable.fodder(hand, main, kit, true))
         val dealt = deal.table(main, extra, kit)
-        fun found(t: FxTable, fodder: Set<Int>) = LineFollow(kit, read.steps, goal, sets, minOf(f.budget, 3_000), 60, plan.ordered, plan.zones, { false }, fodder).follow(t)
+        fun found(t: FxTable, fodder: Set<Int>) = LineFollow(kit, read.steps, goal, sets, minOf(f.budget, 3_000), f.depth, plan.ordered, plan.zones, { false }, fodder).follow(t)
             .let { o -> strings(listOf("${o.reached} ${o.furthest} ${o.complete} ${o.moves} ${o.spare} ${o.leaned}", "${o.used.sorted()} ${o.warned.sorted()}", o.cut) + foundText(GoldfishSearch.Found(HandEnd.REACHED, o.line)).map { (it as JsonPrimitive).content }) }
         return case("follow/${f.name}", "follow", {
             put("kit", f.shelf.json); put("deck", deckEl(f.deck)); put("steps", buildJsonArray { read.steps.forEach { add(strings(listOf("${it.card}", it.verb?.name))) } }); put("target", GoldfishCodec.encodeTarget(goal)); put("sets", buildJsonArray { sets.forEach { add(ints(listOf(it.card, it.n))) } })
-            put("hand", ints(hand)); put("fodder", ints(deal.fodder)); put("seed", f.seed); put("budget", minOf(f.budget, 3_000)); put("ordered", plan.ordered); put("zones", plan.zones)
+            put("hand", ints(hand)); put("fodder", ints(deal.fodder)); put("seed", f.seed); put("budget", minOf(f.budget, 3_000)); put("depth", f.depth); put("ordered", plan.ordered); put("zones", plan.zones)
         }, buildJsonObject { put("dealt", found(dealt, deal.fodderUids(dealt))); put("bare", found(deal.bare(main, extra, kit), emptySet())) })
     }
     private fun byName(n: String): Int? = pool.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) }?.id?.value

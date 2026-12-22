@@ -197,6 +197,19 @@ fn uses(input: &Value) -> Vec<FxPlayedUse> {
     list(input, "uses").iter().map(of).collect()
 }
 
+/// Marks of two scripts of one card, and of one script's hash under two cards.
+fn near(input: &Value) -> Value {
+    let played = FxPlayed::decode(Some(text(input, "played")));
+    let uses = uses(input);
+    let all = [(1, "aa"), (2, "bb"), (1, "bb"), (2, "aa"), (3, "aa")];
+    let of = all.map(|(c, s)| played.of(900_000_000 + c, s).map(|m| m.at.to_string()));
+    json!({
+        "marked": played.mark(&uses, 99).encode(),
+        "unmarked": played.unmark(&uses).encode(),
+        "of": of,
+    })
+}
+
 fn samples(input: &Value) -> Value {
     let hash = sha256::hex_text;
     let written = fx_samples::written(None);
@@ -330,6 +343,7 @@ pub fn fx_library(input: &Value) -> Value {
                 "of": all,
             })
         }
+        "near" => near(input),
         "uses" => {
             let tag = |t: &Value| FxTag {
                 uid: text_of(&t[0]).parse().expect("a uid"),

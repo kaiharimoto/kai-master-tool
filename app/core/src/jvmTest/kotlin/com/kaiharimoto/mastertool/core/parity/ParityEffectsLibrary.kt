@@ -200,6 +200,11 @@ internal object ParityEffectsLibrary {
     }
 
     private fun MutableList<ParityCase>.references() {
+        // What only one way of a choice binds is not bound after it.
+        val binds = Op.Send(Pick(from = deck, bind = "a")); val reads = Op.Banish(Pick(ref = "a"))
+        for ((n, ways) in listOf("both" to listOf(steps(binds), steps(binds)), "the first" to listOf(steps(binds), steps(Op.Draw(1))), "the last" to listOf(steps(Op.Draw(1)), steps(binds)), "none" to listOf(steps(Op.Draw(1)), steps(Op.Draw(2))), "no ways" to emptyList())) { add(checked("bound by a choice/$n", does(Op.Choose(ways), reads), own)); if (ways.size == 2) add(checked("bound by a condition/$n", does(Op.If(Cond.ChainEmpty, ways[0], ways[1]), reads), own)) }
+        add(checked("attached from nowhere", does(Op.Attach(Pick(ref = "q"), Pick.SELF)), own)); add(checked("attached to nothing", does(Op.Attach(Pick(), "q")), own)); for (n in listOf(102_400, 1_047_552, 66_559, 66_560)) add(checked("so many bytes/$n", SCOUT, own, bytes = n))
+
         val used = Op.Return(Pick(ref = "s"), Dest.HAND)
         val bind = Op.Send(Pick(from = deck, bind = "s"))
         val same = Filter.Same(Stat.NAME, "s")
@@ -250,6 +255,19 @@ internal object ParityEffectsLibrary {
             "levels" to does(level(null, 4), level(5, null), level(null, 12), level(123, null)), "names" to does(Op.Add(Pick(where = Filter.Name(FxRef.LAMP))), Op.Add(Pick(where = Filter.Attribute(setOf(CardAttribute.LIGHT, CardAttribute.EARTH)))), Op.Add(Pick(where = Filter.Race(setOf("dragon", "Beast"))))), "also named" to SCOUT.copy(alsoNamed = listOf("Gatekeeper", "x"), effects = listOf(E1.copy(does = emptyList()))),
             "unsupported" to SCOUT.copy(unsupported = listOf("the rest"), text = "0123456789ab"), "nothing" to SCOUT.copy(effects = emptyList(), text = " "),
         )
+        // A name the text quotes, held by a filter wherever a script may hold one, and nowhere.
+        val z = Filter.NameHas("Zephyr"); val quoted = "Add 1 \"Zephyr\" card from your Deck to your hand. \"Example Scout\" too."
+        val count = Num.Count(deck, z)
+        val places = linkedMapOf(
+            "nowhere" to does(Op.Draw(1)), "a pick" to does(Op.Add(Pick(from = deck, where = z))), "one of two" to does(Op.Add(Pick(from = deck, where = Filter.AnyOf(listOf(Filter.Any, z))))), "not" to does(Op.Add(Pick(from = deck, where = Filter.Not(Filter.All(listOf(z)))))), "a target" to scout(E1.copy(targets = listOf(Pick(where = z)))), "a cost" to scout(E1.copy(cost = steps(Op.Send(Pick(where = z))))), "what is attached" to does(Op.Attach(Pick(where = z), Pick.SELF)),
+            "a trigger" to scout(E1.copy(trigger = E1.trigger!!.copy(about = z))), "an answer" to scout(E2.copy(respond = Respond(about = z))), "fusion" to does(Op.FusionSummon(z, deck)), "ritual" to does(Op.RitualSummon(z, deck, LevelRule.EQUAL, deck)), "synchro" to does(Op.SynchroSummon(z)), "xyz" to does(Op.XyzSummon(z)), "link" to does(Op.LinkSummon(z)), "again" to does(Op.NormalSummonAgain(z)), "a ban" to does(Op.Restrict(Restriction(Ban.ACTIVATE, z))), "a ban left" to scout(E1.copy(leaves = listOf(Restriction(Ban.ACTIVATE, z)))), "declared" to does(Op.Declare(DeclareKind.NAME, z)),
+            "a level to" to does(Op.ChangeLevel(Pick(), to = count)), "a level by" to does(Op.ChangeLevel(Pick(), by = count)), "materials" to SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Fusion(listOf(Mat(1), Mat(1, z)))))), "a tuner" to SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Synchro(Mat(1, z), Mat(1))))), "others" to SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Synchro(Mat(1), Mat(1, z))))), "overlaid" to SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Xyz(2, z)))), "linked" to SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Link(1, 2, z)))), "one of the linked" to SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Link(1, 2, Filter.Any, z)))),
+        )
+        val conds = linkedMapOf("controls" to Cond.Controls(z), "controls as many" to Cond.Controls(n = count), "a count" to Cond.Count(deck, z), "a count of" to Cond.Count(deck, Filter.Any, Cmp.GE, count), "the newest" to Cond.Newest(about = z), "all" to Cond.All(listOf(Cond.ChainEmpty, Cond.Controls(z))), "any" to Cond.AnyOf(listOf(Cond.ChainEmpty, Cond.Controls(z))), "not" to Cond.Not(Cond.Controls(z)))
+        for ((n, c) in conds) { places["if $n"] = does(Op.If(c, steps(Op.Draw(1)))); places["only if $n"] = scout(E1.copy(condition = c)) }
+        for ((n, s) in places) add(lint("quoted/$n", s, Asked(FxRef.SCOUT, quoted)))
+        add(lint("the text it was written for", SCOUT.copy(text = FxCodec.textOf(quoted)), Asked(FxRef.SCOUT, quoted))); add(lint("never Normal Summoned, from the Extra Deck", FxRef.script(FxRef.PALADIN), Asked(FxRef.PALADIN, "Cannot be Normal Summoned/Set.")))
+        for ((n, e) in listOf("the hand first" to listOf(E2.copy(from = setOf(Where.HAND)), E2.copy(id = "e3")), "the hand last" to listOf(E2.copy(id = "e3"), E2.copy(from = setOf(Where.HAND))))) add(lint("quick/$n", scout(*e.toTypedArray()), Asked(FxRef.SCOUT, "Add 1 card.")))
         for ((name, s) in scripts) TEXTS.forEachIndexed { i, t -> add(lint("$name/$i", s, Asked(FxRef.SCOUT, t))) }
         for (c in listOf(FxRef.CALL, FxRef.SNARE, FxRef.BRIDGE)) TEXTS.forEachIndexed { i, t -> add(lint("$c/$i", FxRef.script(c), Asked(c, t))) }
         for (t in ParityStir.texts("effect texts", TEXTS.filter { it.isNotBlank() }, TEXTS.filter { it.length in 1..60 } + listOf(": ", "; ", ". ", "\"", "Once per turn", "When ", "If ", "target ", "Level ", " or lower", "LIGHT", "Dragon monster", "(Quick Effect)", "you can", "Example"))) add(lint("shaken/${t.hashCode()}", SCOUT, Asked(FxRef.SCOUT, t)))
@@ -374,13 +392,19 @@ internal object ParityEffectsLibrary {
         for (n in 0..uses.size) add(case("mark/$n", "mark", { put("played", FxMarks.encode(PLAYED)); put("uses", buildJsonArray { uses.take(n).forEach { add(strings(listOf("${it.card}", it.script, it.effect))) } }) }, buildJsonObject {
             val m = FxMarks.mark(PLAYED, uses.take(n), 99); put("marked", FxMarks.encode(m)); put("unmarked", FxMarks.encode(FxMarks.unmark(m, uses.take(n)))); put("below", FxMarks.encode(FxMarks.unmark(PLAYED, uses.take(n)))); put("of", strings(uses.map { u -> PLAYED.of(u.card, u.script)?.uses?.toString() }))
         }))
+        // Two scripts of one card, and one script's hash under two cards: each its own mark.
+        val near = FxPlayed(marks = listOf(FxPlayed.Mark(900_000_001, "aa", 0, 1, listOf("e1")), FxPlayed.Mark(900_000_001, "bb", 1, 2, listOf("e2")), FxPlayed.Mark(900_000_002, "aa", 1, 3), FxPlayed.Mark(900_000_002, "bb", 3, 4), FxPlayed.Mark(900_000_001, "aa", 2, 5)))
+        val more = listOf(FxPlayedUse(900_000_001, "aa", "e9"), FxPlayedUse(900_000_002, "bb", "e8"), FxPlayedUse(900_000_001, "bb", "e7"), FxPlayedUse(900_000_002, "aa", "e6"), FxPlayedUse(900_000_003, "aa", "e5"))
+        for (n in 1..more.size) add(case("near/$n", "near", { put("played", FxMarks.encode(near)); put("uses", buildJsonArray { more.drop(n - 1).take(2).forEach { add(strings(listOf("${it.card}", it.script, it.effect))) } }) }, buildJsonObject {
+            val u = more.drop(n - 1).take(2); put("marked", FxMarks.encode(FxMarks.mark(near, u, 99))); put("unmarked", FxMarks.encode(FxMarks.unmark(near, u))); put("of", strings(more.map { near.of(it.card, it.script)?.at?.toString() }))
+        }))
         val tags = listOf(FxTag(1, "e1", FxTag.ACTIVATE, script = "a"), null, FxTag(1, "e1", FxTag.ACTIVATE, script = "a"), FxTag(2, "x", FxTag.PROC, script = "b"), FxTag(3, "e1", "other", script = "c"), FxTag(9, "e1", FxTag.ACTIVATE, script = "d"), FxTag(2, "e2", FxTag.ACTIVATE, script = "b"))
         add(case("uses", "uses", { put("tags", buildJsonArray { tags.forEach { t -> add(t?.let { strings(listOf("${it.uid}", it.effect, it.part, it.script)) } ?: JsonNull) } }) }, strings(FxMarks.uses(tags) { if (it < 9) 900_000_000 + it else null }.map { "${it.card} ${it.script} ${it.effect}" })))
     }
 
     private fun MutableList<ParityCase>.asks() {
         for ((i, t) in (ASKEDS + null + ParityStir.documents("fx asks", ASKEDS)).withIndex()) add(case("asked/$i", "asked", { put("text", t) }, buildJsonObject { put("written", FxAsks.encode(FxAsks.decode(t))) }))
-        for ((d, doc) in listOf("full" to ASKED, "empty" to FxAsked()).toMap()) {
+        for ((d, doc) in listOf("full" to ASKED, "empty" to FxAsked(), "a newer build's" to ASKED.copy(version = 9)).toMap()) {
             for (card in listOf(null, 900_000_001, 900_000_005, 900_000_009)) for (by in listOf("ai", "person", "AI", "")) add(case("gate/$d/$card/$by", "gate", { put("doc", FxAsks.encode(doc)); put("card", card); put("by", by) }, buildJsonObject { put("gate", FxAsks.gate(doc, card, by)); put("asked", card != null && FxAsks.asked(doc, card)) }))
             val requests = listOf(FxRequest("r9", 50, FxFrom.PANE, "these", "d2", listOf(900_000_001, 900_000_002, 900_000_009, 900_000_009), 5, 0.5), FxRequest("r1", 51, FxFrom.INSPECTOR, cards = listOf(900_000_010)), FxRequest("r8"), FxRequest("r7", 52, cards = listOf(900_000_005, 900_000_006)))
             requests.forEachIndexed { i, r ->
@@ -420,10 +444,10 @@ internal object ParityEffectsLibrary {
     }
 
     private fun MutableList<ParityCase>.suggestions() {
-        for ((c, s) in listOf(3 to 40, 1 to 40, 0 to 40, 3 to 0, -1 to 5, 40 to 40, 3 to 4, 38 to 40, 2 to 41)) for (h in listOf(0, 5, 6)) add(case("opens/$c/$s/$h", "opens", { put("copies", c); put("size", s); put("hand", h) }, buildJsonObject { put("opens", bits(FxSuggest.opens(c, s, h))) }))
+        for ((c, s) in listOf(3 to 40, 1 to 40, 0 to 40, 3 to 0, -1 to 5, 40 to 40, 3 to 4, 38 to 40, 2 to 41, 0 to 0, 5 to -1, 1 to 1)) for (h in listOf(0, 5, 6)) add(case("opens/$c/$s/$h", "opens", { put("copies", c); put("size", s); put("hand", h) }, buildJsonObject { put("opens", bits(FxSuggest.opens(c, s, h))) }))
         val groups = DeckGroups(listOf(DeckGroup("a", "My STARTERS", 0, 0), DeckGroup("b", "Bricks", 1, 1), DeckGroup("c", "Extender line", 2, 2)), linkedMapOf(CardId(900_000_103) to "c", CardId(900_000_001) to "a", CardId(900_000_002) to "b", CardId(900_000_003) to "a", CardId(900_000_004) to "gone"))
         for ((i, g) in listOf(groups, DeckGroups.EMPTY, groups.copy(groups = groups.groups.drop(1).take(1))).withIndex()) add(case("engine/$i", "engine", { put("groups", buildJsonArray { g.groups.forEach { add(strings(listOf(it.id, it.name))) } }); put("assigned", buildJsonArray { g.assignments.forEach { (k, v) -> add(strings(listOf("${k.value}", v))) } }) }, ints(FxSuggest.engine(g, ::canon))))
-        val combos = listOf(Combo("c", "c", null, listOf("Example Lamp", "example sc", "ES", "EW", "nobody"), listOf("Summon example colossus", "then PAWN")), Combo("d", "d"), Combo("e", "e", null, listOf("Example"), listOf("Example Knight attacks; Example\nSprite")))
+        val combos = listOf(Combo("c", "c", null, listOf("Example Lamp", "example sc", "ES", "EW", "nobody"), listOf("Summon example colossus", "then PAWN")), Combo("d", "d"), Combo("e", "e", null, listOf("Example"), listOf("Example Knight attacks; Example\nSprite")), Combo("f", "f", null, listOf("Example Scout", "example scout", "Example Lamp"), listOf("Example Scout attacks", "Example Lamp")), Combo("g", "g", null, listOf("Exmple Scout", "Examplescout", "Scout", "scuot"), listOf("e", "xa")))
         combos.forEachIndexed { i, c -> add(case("combo/$i", "combo", { put("needs", strings(c.needs)); put("steps", strings(c.steps)) }, ints(FxSuggest.comboCards(c, FxRef.cards)))) }
         val status = { c: Int -> FxStatus.entries[(c / 3 + c) % FxStatus.entries.size] }
         val mix = SplitMix(0x5D6E57L)

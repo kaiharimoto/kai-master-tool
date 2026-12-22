@@ -707,7 +707,7 @@ fn once(input: &Value) -> Value {
             target: &target,
             sets: &sets,
             budget: int(input, "budget"),
-            depth: 60,
+            depth: int(input, "depth"),
             ordered: flag(input, "ordered"),
             zones_matter: flag(input, "zones"),
             cancelled: &|| false,
