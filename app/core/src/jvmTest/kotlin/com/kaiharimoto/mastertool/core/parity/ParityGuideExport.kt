@@ -118,38 +118,48 @@ internal object ParityGuideExport {
         val books = listOf("words" to dressed(ParityGuideFlow.WORDS), "play" to dressed(ParityGuideFlow.PLAY), "tables" to ParityGuideFlow.TABLES, "study" to dressed(ParityGuideFlow.STUDY), "many" to MANY, "tall" to TALL, "strips" to STRIPS, "nothing" to """{"title":"Nothing yet"}""", "a glyph no font has" to """{"title":"\u00bd and \u00bd \u4e00","bigIdea":"\u00b9 and \u30fb","chapters":[{"id":"a","title":"A","sections":[{"id":"a/1","title":"\u00bd **b\u00bd** \u00bd","blocks":[]}]}]}""")
         val notes = BookNotes.read(NOTES)
         val marks = ParityGuideInk.marks("all")
+        val printed = mapOf(true to "1 October", false to " ")
+        fun drawn(book: GuideBook, source: String, pictured: Boolean, op: String): ParityCase {
+            val given = mapOf("notes" to JsonPrimitive(NOTES), "updated" to JsonPrimitive(printed[pictured]), "pictured" to JsonPrimitive(pictured))
+            val art: (String) -> PdfImage? = { if (pictured) images[it] else null }
+            val larger: (String) -> PdfImage? = { if (pictured) large[it] else null }
+            val back = if (pictured) cardBack else null
+            return ParityCase("", input(op, source, given), buildJsonObject {
+                if (op == "pdf") {
+                    put("file", digest(BookPdf.render(book, ParityGuideInk.type, art, null, printed.getValue(pictured), MAIN, kind, larger, notes, marks, back, extra = EXTRA, side = SIDE)))
+                    if (pictured) put("pages", pages(BookPdf.recorded(book, ParityGuideInk.type, notes, marks, EXTRA, MAIN)))
+                    put("hero", ParityGuide.opt(BookPdf.hero(book)))
+                } else {
+                    put("file", digest(BookSlides.render(book, ParityGuideInk.type, art, null, printed.getValue(pictured), MAIN, kind, larger, marks, back = back, extra = EXTRA, side = SIDE)))
+                    if (pictured) put("pages", pages(BookSlides.recorded(book, ParityGuideInk.type, marks, EXTRA, MAIN)))
+                }
+            })
+        }
+        fun written(book: GuideBook, source: String, linked: Boolean, whole: Boolean): ParityCase {
+            val fonts = mapOf(Weight.REGULAR to byteArrayOf(1, 2, 3, 4), Weight.MEDIUM to byteArrayOf(5), Weight.MONO to byteArrayOf(6))
+            val html = BookHtml.render(
+                book, fonts, ParityGuideInk.faces, { if (linked) href(it) else null }, if (linked) "1 October" else "", MAIN, kind, { if (linked) hero(it) else null }, notes, marks, BACK.takeIf { linked },
+                fallback = mapOf(Weight.REGULAR to byteArrayOf(7, 8), Weight.MEDIUM to byteArrayOf(9)), extra = EXTRA, side = SIDE, links = if (linked) links(book) else null, cardCss = ".card{}", cardJs = "go()",
+            )
+            return ParityCase("", input("html", source, mapOf("notes" to JsonPrimitive(NOTES), "linked" to JsonPrimitive(linked), "whole" to JsonPrimitive(whole)) + if (linked) mapOf("cards" to cardsJson()) else emptyMap()), buildJsonObject {
+                put("page", digest(html.encodeToByteArray()))
+                if (whole) put("text", buildJsonArray { html.split("<figure").forEach { add(ParityGuide.said(it)) } })
+            })
+        }
+        fun add(name: String, case: ParityCase) { cases += ParityCase(name, case.input, case.expect) }
         for ((name, source) in books) {
             val book = GuideBook.read(source)!!
             for (pictured in listOf(true, false)) {
                 if (!pictured && name !in listOf("play", "words")) continue
-                val given = mapOf("notes" to JsonPrimitive(NOTES), "updated" to JsonPrimitive(if (pictured) "1 October" else " "), "pictured" to JsonPrimitive(pictured))
-                val art: (String) -> PdfImage? = { if (pictured) images[it] else null }
-                val larger: (String) -> PdfImage? = { if (pictured) large[it] else null }
-                val back = if (pictured) cardBack else null
                 val suffix = if (pictured) "" else ", no pictures"
-                cases += ParityCase("$name as a PDF$suffix", input("pdf", source, given), buildJsonObject {
-                    put("file", digest(BookPdf.render(book, ParityGuideInk.type, art, null, if (pictured) "1 October" else " ", MAIN, kind, larger, notes, marks, back, extra = EXTRA, side = SIDE)))
-                    if (pictured) put("pages", pages(BookPdf.recorded(book, ParityGuideInk.type, notes, marks, EXTRA, MAIN)))
-                    put("hero", ParityGuide.opt(BookPdf.hero(book)))
-                })
-                cases += ParityCase("$name as slides$suffix", input("slides", source, given), buildJsonObject {
-                    put("file", digest(BookSlides.render(book, ParityGuideInk.type, art, null, if (pictured) "1 October" else " ", MAIN, kind, larger, marks, back = back, extra = EXTRA, side = SIDE)))
-                    if (pictured) put("pages", pages(BookSlides.recorded(book, ParityGuideInk.type, marks, EXTRA, MAIN)))
-                })
+                add("$name as a PDF$suffix", drawn(book, source, pictured, "pdf"))
+                add("$name as slides$suffix", drawn(book, source, pictured, "slides"))
             }
-            for (linked in listOf(false, true)) {
-                val whole = name in listOf("nothing", "a glyph no font has") || name == "words" && linked
-                val fonts = mapOf(Weight.REGULAR to byteArrayOf(1, 2, 3, 4), Weight.MEDIUM to byteArrayOf(5), Weight.MONO to byteArrayOf(6))
-                val html = BookHtml.render(
-                    book, fonts, ParityGuideInk.faces, { if (linked) href(it) else null }, if (linked) "1 October" else "", MAIN, kind, { if (linked) hero(it) else null }, notes, marks, BACK.takeIf { linked },
-                    fallback = mapOf(Weight.REGULAR to byteArrayOf(7, 8), Weight.MEDIUM to byteArrayOf(9)), extra = EXTRA, side = SIDE, links = if (linked) links(book) else null, cardCss = ".card{}", cardJs = "go()",
-                )
-                cases += ParityCase("$name as a page${if (linked) ", its cards linked" else ""}", input("html", source, mapOf("notes" to JsonPrimitive(NOTES), "linked" to JsonPrimitive(linked), "whole" to JsonPrimitive(whole)) + if (linked) mapOf("cards" to cardsJson()) else emptyMap()), buildJsonObject {
-                    put("page", digest(html.encodeToByteArray()))
-                    if (whole) put("text", buildJsonArray { html.split("<figure").forEach { add(ParityGuide.said(it)) } })
-                })
-            }
+            for (linked in listOf(false, true)) add("$name as a page${if (linked) ", its cards linked" else ""}", written(book, source, linked, name in listOf("nothing", "a glyph no font has") || name == "words" && linked))
         }
+        cases += ParityGuideFlow.shaken("guides printed", "shaken, a PDF") { i, source -> drawn(GuideBook.read(source)!!, source, i % 4 > 0, "pdf") }
+        cases += ParityGuideFlow.shaken("guides as slides", "shaken, slides") { i, source -> drawn(GuideBook.read(source)!!, source, i % 4 > 0, "slides") }
+        cases += ParityGuideFlow.shaken("guides as a page", "shaken, a page") { i, source -> written(GuideBook.read(source)!!, source, i % 4 > 0, true) }
         val numbers = listOf(0f, -0f, 0.004f, 0.005f, -0.005f, -0.006f, 1f, 1.5f, -1.25f, 0.1f, 12.345f, 100000.5f, 9.999f, 3e8f, -3e8f, 0.07f)
         cases += ParityCase("numbers and greys", buildJsonObject { put("op", "numbers"); put("xs", buildJsonArray { numbers.forEach { add(ParityFonts.bits(it)) } }) }, buildJsonObject {
             put("n", strs(numbers.map { SvgInk.n(it) })); put("gray", strs(numbers.map { SvgInk.gray(it) } + listOf(0.5f, 0.2f, 0.95f, 0.35f).map { SvgInk.gray(it) }))
@@ -163,9 +173,12 @@ internal object ParityGuideExport {
         {"type":"text","id":"r/1","text":"**Their plan:** Set it, then Set again. A wisp and a Shade.\nSecond *line*.\n\n- One\n- Two [[#gone]]\n1. First\n12. Second\n\n**Yours:**\nReset, Sets, Set.","links":[{"label":"A <video>","url":"https://youtu.be/x?a=1&b=2"},{"label":"Plain","url":"https://example.com/"},{"label":"Not","url":"http://example.com/"}]},
         {"type":"text","id":"r/2","label":"A label","text":"**No cue:** here [[Nobody]] <b> [[Golf Myth]]","imageAsset":"plate.JPG","imageAlt":"A \"plate\"","representativeCard":"Alpha Wisp"},{"type":"text","id":"r/3","text":"  \n ","imageAsset":"plate two.webp","representativeCard":" Bravo Wisp "},{"type":"text","id":"r/4","text":"x","representativeCard":"Nobody"},
         {"type":"text","id":"r/4b","text":"Set [[Alpha Wisp]], then Set *it*, and Set."},{"type":"callout","id":"r/5","kind":" ","text":"Bare."},{"type":"callout","id":"r/6","kind":"","card":"Alpha Wisp","text":"With its card."}]},
-        {"id":"a/b","title":"Beside","blocks":[{"type":"note","id":"r/7","ref":"n","text":"First, though it is a note."},{"type":"callout","id":"r/8","text":"In the margin."},{"type":"text","id":"r/9","text":"Words[[^n]] and [[#fig]]."},{"type":"callout","id":"r/10","text":"Not this one."}]},
+        {"id":"a/b","title":"Beside","blocks":[{"type":"note","id":"r/7","ref":"n","text":"First, though it is a note, of [[Papa Link]], [[Lima Rank]] and [[Kilo Fused]]."},{"type":"callout","id":"r/8","text":"In the margin."},{"type":"text","id":"r/9","text":"Words[[^n]] and [[#fig]]."},{"type":"callout","id":"r/10","text":"Not this one."}]},
         {"id":"a/c","title":"Compared","blocks":[{"type":"table","id":"r/11","header":["A","B"],"rows":[["1","2"]],"comparison":true},{"type":"table","id":"r/12","header":["A","B"],"rows":[["1","2","3"]],"comparison":true},{"type":"cards","id":"r/13","comparison":true,"cards":[{"card":"Alpha Wisp","copies":2},{"card":"Echo Gem","note":"n"}]},{"type":"cards","id":"r/14","comparison":true,"cards":[{"card":"Alpha Wisp"}]},{"type":"table","id":"r/15","header":["Copies","Hand","Chance"],"rows":[["1","5","12%"],["12","-6","x"]],"mobileCards":{"1":["Alpha Wisp"]}},{"type":"table","id":"r/16","header":["Copies","Hand","Chance"],"rows":[["1","5.0","12%"]]},{"type":"table","id":"r/16b","header":["Copies","Hand","Chance"],"rows":[["1000","5","12%"]]},{"type":"table","id":"r/16c","header":["A seventeen-char k","Hand","Chance"],"rows":[["1","5","12%"]]},{"type":"table","id":"r/17","header":[],"rows":[]}]}]},
         {"id":"b","title":"Two","part":"One","sections":[]},{"id":"c","title":"Three","part":"Two","sections":[{"title":"No ids","blocks":[{"type":"text","text":"x"},{"type":"chart","kind":"copies","cards":["Alpha Wisp","alpha wisp"]},{"type":"worked","compute":"at-least-one","cards":["Alpha Wisp"],"hand":99},{"type":"lookup","of":"small-world","cards":["Nobody"]}]}]}]}"""
+
+    /** The books of these lanes whose blocks a shaken guide may take. */
+    val OTHERS: List<String> get() = listOf(PROSE, STRIPS)
 
     private val GROUPS = DeckGroups(
         listOf(DeckGroup("s", "Starters", 0, 1), DeckGroup("h", "Hand <traps>", 3, 0), DeckGroup("e", "Ex", 9, 2), DeckGroup("o", "One", 1, 3)),
@@ -173,6 +186,9 @@ internal object ParityGuideExport {
         listOf(CardId(IDS.getValue("Bravo Wisp")), CardId(IDS.getValue("Alpha Wisp"))),
     )
     private val IDS: Map<String, Int> get() = (MAIN + EXTRA + SIDE).distinct().withIndex().associate { (i, n) -> n to 900000001 + i }
+    /** Colours in pairs, each the darkest that takes black lettering and the one just darker, on every side of the sum. */
+    private val EDGES = listOf(0x00d900, 0x00da00, 0xffa900, 0xffaa00, 0x00cbff, 0x00ccff, 0xff95ff, 0xff96ff, 0x8cce1e, 0x8ccf1e, 0x3ccfc8, 0x3cd0c8, 0xbcbbbc, 0xbcbcbc)
+
     private val PALETTE = mapOf(0 to 0xd04040, 1 to 0xf0f0a0, 3 to 0x204080)
 
     private fun fit(which: String): GuideDeckFit? = when (which) {
@@ -183,6 +199,10 @@ internal object ParityGuideExport {
             GuideDeckFit(GROUPS, IDS, PALETTE, GroupBands.layout(codes, cells, GROUPS.ordered().map { it.id }, 500f to 900f), if (which == "shown") codes else codes.drop(1))
         }
         "a card unknown" -> GuideDeckFit(GROUPS, IDS - "Echo Gem", PALETTE)
+        "a group a card" -> MAIN.distinct().let { names ->
+            val groups = names.mapIndexed { i, n -> DeckGroup("g$i", if (i % 3 == 0) n else n.take(2 + i % 4), i, i) }
+            GuideDeckFit(DeckGroups(groups, names.withIndex().associateTo(LinkedHashMap()) { (i, n) -> CardId(IDS.getValue(n)) to "g$i" }), IDS, EDGES.withIndex().associate { (i, c) -> i to c })
+        }
         "no groups" -> GuideDeckFit(GROUPS.copy(groups = emptyList(), assignments = emptyMap()), IDS, PALETTE)
         else -> GuideDeckFit(GROUPS, IDS, PALETTE)
     }
@@ -190,15 +210,16 @@ internal object ParityGuideExport {
     private fun reading(): ParityLane {
         val cases = ArrayList<ParityCase>()
         val notes = BookNotes.read(NOTES)
-        fun add(name: String, source: String, full: Boolean, fit: String = "none", deck: Boolean = true) {
+        fun read(source: String, full: Boolean, fit: String, deck: Boolean): ParityCase {
             val book = GuideBook.read(source)!!
             val given = buildMap<String, JsonElement> { put("notes", JsonPrimitive(NOTES)); put("full", JsonPrimitive(full)); put("fit", JsonPrimitive(fit)); put("deck", JsonPrimitive(deck)); if (full) put("cards", cardsJson()) }
             val html = GuideReadingHtml.render(
                 book, MAIN.takeIf { deck }, notes, { if (full) href(it) ?: if (it == "Hotel Shade") "https://example.com/x.png" else if (it == "Delta Ox") "data:image/png;base64," else null else null }, EXTRA.takeIf { deck }, ParityGuideInk.marks(if (full) "all" else "none"),
                 SIDE.takeIf { deck }, kind.takeIf { full }, BACK.takeIf { full }, if (full) links(book) else null, { n -> if (n.startsWith("plate")) n.encodeToByteArray() else null }, fit(fit),
             )
-            cases += ParityCase(name, input("reading", source, given), buildJsonArray { html.split("<div class=\"cg-block\"", "<span class=\"cg-fit-cell\"").forEach { add(ParityGuide.said(it)) } })
+            return ParityCase("", input("reading", source, given), buildJsonArray { html.split("<div class=\"cg-block\"", "<span class=\"cg-fit-cell\"").forEach { add(ParityGuide.said(it)) } })
         }
+        fun add(name: String, source: String, full: Boolean, fit: String = "none", deck: Boolean = true) { cases += read(source, full, fit, deck).let { ParityCase(name, it.input, it.expect) } }
         add("prose", PROSE, true)
         add("prose, nobody known", PROSE, false)
         for ((name, book) in listOf("words" to ParityGuideFlow.WORDS, "play" to ParityGuideFlow.PLAY, "tables" to ParityGuideFlow.TABLES, "study" to ParityGuideFlow.STUDY)) {
@@ -206,8 +227,9 @@ internal object ParityGuideExport {
             add("$name, no deck and nobody known", book, false, deck = false)
         }
         val overview = ParityGuide.one(listOf("""{"type":"cells","id":"o/1","overview":true}"""))
-        for (which in listOf("fitted", "shown", "another deck shown", "a card unknown", "no groups")) add("the deck, $which", overview, true, which)
+        for (which in listOf("fitted", "shown", "another deck shown", "a card unknown", "no groups", "a group a card")) add("the deck, $which", overview, true, which)
         add("every kind", ParityGuide.one(ParityGuide.BLOCKS), true)
+        cases += ParityGuideFlow.shaken("guides read", "shaken") { i, source -> read(source, i % 4 > 0, if (i % 3 == 0) "fitted" else "none", i % 5 > 0) }
         return ParityLane("guide-reading", "com.kaiharimoto.mastertool.core.ai.report.book.GuideReadingHtml, GuideCardArt, GuideCardLinks, GuideDeckFit, GuideMethodologyHtml", cases)
     }
 }

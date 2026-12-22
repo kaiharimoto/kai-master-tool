@@ -195,10 +195,27 @@ pub fn write_dir(target: &Path, lanes: &[Lane]) -> Result<Manifest, FixtureError
 /// Copies `source` to `target` with the expectation of one case of `lane` changed ([`mutated`]) and the manifest's
 /// hash for that lane made right again. Returns the changed case's name. `case` counts round the lane's cases.
 ///
-/// Only the changed lane is read and written again. Every other lane's file is the source's own bytes, linked where the
-/// file system allows and copied where it does not, so the folder is whole and every hash in it still holds, at the cost
-/// of one lane rather than all of them.
+/// Only the changed lane is read and written again ([`changed_lane`]). Every other lane's file is the source's own
+/// bytes, linked where the file system allows and copied where it does not, so the folder is whole and every hash in it
+/// still holds.
 pub fn corrupted_copy(source: &Path, target: &Path, lane: &str, case: usize) -> Result<String, FixtureError> {
+    let changed = changed_lane(source, target, lane, case)?;
+    for (name, entry) in &read_manifest(source)?.lanes {
+        if name == lane {
+            continue;
+        }
+        let (from, to) = (source.join(&entry.file), target.join(&entry.file));
+        fresh(&to)?;
+        if fs::hard_link(&from, &to).is_err() {
+            fs::copy(&from, &to).map_err(|e| FixtureError::Io { path: to.clone(), error: e.to_string() })?;
+        }
+    }
+    Ok(changed)
+}
+
+/// [`corrupted_copy`] without the other lanes' files: the changed lane and the manifest, which is all that a run of that
+/// lane reads. The folder is not whole, and the cost is one lane's however many there are.
+pub fn changed_lane(source: &Path, target: &Path, lane: &str, case: usize) -> Result<String, FixtureError> {
     let mut manifest = read_manifest(source)?;
     let mut loaded = load_lane(source, &manifest, lane)?;
     let at = case % loaded.cases.len();
@@ -206,30 +223,22 @@ pub fn corrupted_copy(source: &Path, target: &Path, lane: &str, case: usize) -> 
     let changed = loaded.cases[at].name.clone();
 
     fs::create_dir_all(target).map_err(|e| FixtureError::Io { path: target.to_path_buf(), error: e.to_string() })?;
-    for (name, entry) in &manifest.lanes {
-        if name == lane {
-            continue;
-        }
-        let (from, to) = (source.join(&entry.file), target.join(&entry.file));
-        if to.exists() {
-            fs::remove_file(&to).map_err(|e| FixtureError::Io { path: to.clone(), error: e.to_string() })?;
-        }
-        if fs::hard_link(&from, &to).is_err() {
-            fs::copy(&from, &to).map_err(|e| FixtureError::Io { path: to.clone(), error: e.to_string() })?;
-        }
-    }
     let entry = manifest.lanes.get_mut(lane).ok_or_else(|| FixtureError::UnknownLane { lane: lane.to_string() })?;
     let bytes = serde_json::to_vec(&loaded).expect("a lane is JSON");
     // A folder used before may hold this file as a link to the source's: written through, it would change the source.
-    let changed_file = target.join(&entry.file);
-    if changed_file.exists() {
-        fs::remove_file(&changed_file)
-            .map_err(|e| FixtureError::Io { path: changed_file.clone(), error: e.to_string() })?;
-    }
-    write(&changed_file, &bytes)?;
+    fresh(&target.join(&entry.file))?;
+    write(&target.join(&entry.file), &bytes)?;
     entry.sha256 = sha256_hex(&bytes);
     write(&target.join(MANIFEST), &serde_json::to_vec(&manifest).expect("a manifest is JSON"))?;
     Ok(changed)
+}
+
+/// No file at `path`.
+fn fresh(path: &Path) -> Result<(), FixtureError> {
+    if path.exists() {
+        fs::remove_file(path).map_err(|e| FixtureError::Io { path: path.to_path_buf(), error: e.to_string() })?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

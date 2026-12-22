@@ -41,6 +41,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-book",
         file: BOOK,
+        from: "Some(kotlinx::from_tree(e, config).unwrap_or_else(|_| Block::Unknown(o.clone())))",
+        to: "Some(Block::read(e, config).unwrap_or_else(|_| Block::Unknown(o.clone())))",
+        what: "a block read as the text it was, not from the tree Kotlin has made of it",
+    },
+    Mutant {
+        lane: "guide-book",
+        file: BOOK,
         from: "const PRETTY: Config = Config { pretty_print: true, ..JSON };",
         to: "const PRETTY: Config = Config { pretty_print: true, encode_defaults: true, ..JSON };",
         what: "every field written at its default",
@@ -48,8 +55,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-book",
         file: BOOK,
-        from: "            Some(Block::read(e, config).unwrap_or_else(|_| Block::Unknown(o.clone())))",
-        to: "            Block::read(e, config).ok()",
+        from: "            Some(kotlinx::from_tree(e, config).unwrap_or_else(|_| Block::Unknown(o.clone())))",
+        to: "            kotlinx::from_tree(e, config).ok()",
         what: "a block this build cannot read dropped from the person's book",
     },
     Mutant {

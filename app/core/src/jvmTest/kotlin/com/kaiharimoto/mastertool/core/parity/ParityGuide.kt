@@ -159,6 +159,7 @@ internal object ParityGuide {
         ),
         "every field at its default" to """{"title":"T","subtitle":"","bigIdea":"","roles":[],"chapters":[],"sources":[],"updatedAt":0,"notesHash":"","deckPrint":"","keyTagline":{"template":"starter_first","text":"","value":""},"home":{"enabled":false,"artwork":"cover","desktopSize":"large","mobileSize":"medium","css":"","elements":"","finish":null,"assetId":"","component":""},"cardAliases":{},"archetypes":{},"writingStyle":"","readerTheme":"","methodology":""}""",
         "unquoted" to """{title:T,bigIdea:words here,updatedAt:"7",chapters:[{title:C,sections:[{title:S,blocks:[{type:text,text:plain},{type:future,x:NaN2}]}]}]}""",
+        "a number between spaces" to one(listOf("""{"type":"worked","compute":"both","role":"Starters","k":" 2 ","hand":"6\n","id":"q"}""", """{"type":"odds","rows":[],"hand":" 6 ","id":"r"}""")),
         "a number not finite" to one(listOf("""{"type":"future","x":NaN}""")),
         "a key given twice" to """{"title":"A","title":"B","chapters":[{"title":"C","sections":[{"title":"S","title":"S2","blocks":[{"type":"text","text":"one"}],"blocks":[{"type":"text","text":"two","text":"three"},{"type":"later","a":1,"b":2,"a":3}]}]}]}""",
         "unknown keys" to """{"title":"T","later":{"a":1},"chapters":[{"title":"C","later":1,"sections":[{"title":"S","later":[],"blocks":[{"type":"text","text":"x","later":2}]}]}]}""",

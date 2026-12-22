@@ -197,6 +197,12 @@ pub fn guide_export(input: &Value) -> Value {
     }
 }
 
+/// Colours in pairs, each the darkest that takes black lettering and the one just darker, on every side of the sum.
+const EDGES: [i32; 14] = [
+    0x00_d900, 0x00_da00, 0xff_a900, 0xff_aa00, 0x00_cbff, 0x00_ccff, 0xff_95ff, 0xff_96ff, 0x8c_ce1e, 0x8c_cf1e,
+    0x3c_cfc8, 0x3c_d0c8, 0xbc_bbbc, 0xbc_bcbc,
+];
+
 fn fit(which: &str, decks: Decks) -> Option<GuideDeckFit> {
     if which == "none" {
         return None;
@@ -248,6 +254,23 @@ fn fit(which: &str, decks: Decks) -> Option<GuideDeckFit> {
             fit.shown_ids = if which == "shown" { codes } else { codes[1..].to_vec() };
         }
         "a card unknown" => fit.ids.retain(|(n, _)| n != "Echo Gem"),
+        "a group a card" => {
+            let mut names: Vec<&String> = Vec::new();
+            for name in zones[0] {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            fit.groups = DeckGroups::default();
+            for (at, name) in (0_usize..).zip(names) {
+                let short: String =
+                    name.chars().take(if at.is_multiple_of(3) { usize::MAX } else { 2 + at % 4 }).collect();
+                let place = i32::try_from(at).expect("few cards");
+                fit.groups.groups.push(group(&format!("g{at}"), &short, place, place));
+                fit.groups.assignments.push((CardId(id(name)), format!("g{at}")));
+            }
+            fit.palette = (0..).zip(EDGES).collect();
+        }
         "no groups" => fit.groups = DeckGroups { fitted: fit.groups.fitted, ..DeckGroups::default() },
         _ => {}
     }

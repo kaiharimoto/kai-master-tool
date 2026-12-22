@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane, verify};
+use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, read_manifest, run_lane, verify};
 use serde_json::Value;
 
 mod ai;
@@ -200,8 +200,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
-    LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
+    LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -265,15 +265,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "present-themes", at_least: 36, answer: present::present_themes },
     LaneRunner { name: "present-writer", at_least: 187, answer: present_made::present_writer },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
-    LaneRunner { name: "crew-log", at_least: 182, answer: crew::crew_log },
+    LaneRunner { name: "crew-log", at_least: 186, answer: crew::crew_log },
     LaneRunner { name: "crew-words", at_least: 374, answer: crew::crew_words },
     LaneRunner { name: "crew-claims", at_least: 1410, answer: crew::crew_claims },
     LaneRunner { name: "crew-profile", at_least: 233, answer: crew::crew_profile },
-    LaneRunner { name: "crew-routes", at_least: 189, answer: crew::crew_routes },
-    LaneRunner { name: "crew-schedules", at_least: 57, answer: crew::crew_schedules },
+    LaneRunner { name: "crew-routes", at_least: 194, answer: crew::crew_routes },
+    LaneRunner { name: "crew-schedules", at_least: 59, answer: crew::crew_schedules },
     LaneRunner { name: "crew-review", at_least: 105, answer: crew::crew_review },
-    LaneRunner { name: "lab-book", at_least: 320, answer: lab_book::lab_book },
-    LaneRunner { name: "crew-engine", at_least: 149, answer: crew_engine::crew_engine },
+    LaneRunner { name: "lab-book", at_least: 335, answer: lab_book::lab_book },
+    LaneRunner { name: "crew-engine", at_least: 163, answer: crew_engine::crew_engine },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
@@ -449,8 +449,13 @@ pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureErro
         picks.dedup();
         for pick in picks {
             let copy = scratch.join(format!("{}-{pick}", lane.name));
-            let changed = control::corrupted_copy(dir, &copy, lane.name, pick)?;
-            let copied = verify(&copy)?;
+            // The first folder is whole and held to be. The others hold the changed lane alone, which is all its run
+            // reads: whole ones cost every lane's file to be read again for each of them.
+            let (changed, copied) = if report.folders == 0 {
+                (control::corrupted_copy(dir, &copy, lane.name, pick)?, verify(&copy)?)
+            } else {
+                (control::changed_lane(dir, &copy, lane.name, pick)?, read_manifest(&copy)?)
+            };
             let outcome = run_lane(&copy, &copied, lane.name, &lane.answer)?;
             report.folders += 1;
             let named: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();

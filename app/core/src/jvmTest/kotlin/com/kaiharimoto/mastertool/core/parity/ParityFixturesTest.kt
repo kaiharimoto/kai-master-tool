@@ -55,7 +55,7 @@ class ParityFixturesTest {
 
     private fun export(): Export {
         // The app's own fonts, which a layout is measured with: committed files, handed in here because no lane reads one.
-        ParityFonts.bytes = ParityFonts.FILES.associateWith { File(root, "app/table/src/commonMain/composeResources/font/$it.ttf").readBytes() }
+        fonts()
         val lanes = ParityLanes.all()
         assertEquals(lanes.size, lanes.map { it.name }.toSet().size, "two lanes share a name")
         for (lane in lanes) {
@@ -99,9 +99,14 @@ class ParityFixturesTest {
         }
     }
 
+    private fun fonts() {
+        ParityFonts.bytes = ParityFonts.FILES.associateWith { File(root, "app/table/src/commonMain/composeResources/font/$it.ttf").readBytes() }
+    }
+
     /** The shaken inputs' answers, a lane at a time: all of them together do not fit the test's memory. */
     private fun stir(target: File) {
         target.mkdirs()
+        fonts()
         val listed = ParityStir.lanes().map { lane ->
             val bytes = ParityJson.lane(lane)
             File(target, ParityJson.file(lane)).writeBytes(bytes)
