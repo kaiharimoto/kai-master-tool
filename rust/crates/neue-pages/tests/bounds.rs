@@ -97,7 +97,7 @@ fn differences(theirs: &BTreeSet<Read>, ours: &[Read], waiting: &Waiting) -> Vec
 
 #[test]
 fn every_card_and_word_stands_where_the_studio_put_it() {
-    let within = NOT_YET_DRAWN.len() <= NOT_YET_MOST;
+    let within = NOT_YET_DRAWN.len() == NOT_YET_MOST;
     assert!(within, "the list of what is not drawn yet grew: {}", NOT_YET_DRAWN.len());
     let mut report = Vec::new();
     for shot in Shot::ALL {

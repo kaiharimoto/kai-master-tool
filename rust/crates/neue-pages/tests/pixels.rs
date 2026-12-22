@@ -389,7 +389,7 @@ const GESTURES_MOST: usize = 0;
 
 #[test]
 fn every_gesture_script_ends_within_the_bound() {
-    assert!(GESTURES_NOT_YET.len() + GESTURES_STRIPS.len() <= GESTURES_MOST, "the lists grew");
+    assert_eq!(GESTURES_NOT_YET.len() + GESTURES_STRIPS.len(), GESTURES_MOST, "the lists grew");
     let mut failed = Vec::new();
     for script in common::gestures::scripts() {
         let (driver, _) = common::gestures::played(&script);

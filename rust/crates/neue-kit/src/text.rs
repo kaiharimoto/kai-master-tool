@@ -395,13 +395,15 @@ mod tests {
     #[test]
     fn a_sliver_past_a_whole_pixel_asks_for_the_next() {
         let fonts = Fonts::new().expect("the fonts");
-        let wide =
-            |said: &str| words(&fonts, &tokens().types.text, Color::BLACK, 1.0, Raster::compose(), said).max_width();
+        let wide = |said: &str| {
+            words(&fonts, &tokens().types.text, Color::BLACK, 1.0, Raster::compose(), said).max_width().to_bits()
+        };
         // As the studio's pictures of Prep have them.
-        assert_eq!(
-            ["2\u{2013}0", "0\u{2013}2", "Or another deck, by name", "Draw"].map(wide),
-            [26.0, 26.0, 166.0, 34.0]
-        );
+        let theirs =
+            [("2\u{2013}0", 26.0f32), ("0\u{2013}2", 26.0), ("Or another deck, by name", 166.0), ("Draw", 34.0)];
+        for (said, width) in theirs {
+            assert_eq!(wide(said), width.to_bits(), "{said}");
+        }
     }
 
     #[test]
