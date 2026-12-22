@@ -62,6 +62,10 @@ impl Thrown {
     pub const COUNT: Self = Self { what: "a count below nought" };
     /// `StackOverflowError`.
     pub const STACK: Self = Self { what: "the stack overflowed" };
+    /// `IllegalArgumentException`: fewer than none taken of a list.
+    pub const NEGATIVE: Self = Self { what: "a count below 0" };
+    /// `NumberFormatException`.
+    pub const NUMBER: Self = Self { what: "a number past an Int" };
 }
 
 impl std::fmt::Display for Thrown {

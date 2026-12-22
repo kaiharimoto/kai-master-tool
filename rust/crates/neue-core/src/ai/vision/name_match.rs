@@ -1,7 +1,7 @@
 //! `core/ai/vision/NameMatch.kt`: a card name as read, matched to the card it means: each known name scored by the edit
 //! distance of the two normalised, a prefix counting as nearly whole.
 //!
-//! Parity lane: `ai-playbook`.
+//! Parity lanes: `ai-playbook`, `duel-names`.
 
 use crate::ai::{count, text_of, units};
 use crate::kotlin;

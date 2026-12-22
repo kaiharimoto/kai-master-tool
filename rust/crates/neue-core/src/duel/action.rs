@@ -527,6 +527,12 @@ kotlinx_class! {
 
 /// `PING_LOOK`: "look at this".
 pub const PING_LOOK: &str = "look";
+/// `PING_OK`.
+pub const PING_OK: &str = "ok";
+/// `PING_NO`.
+pub const PING_NO: &str = "no";
+/// `PING_WAIT`.
+pub const PING_WAIT: &str = "wait";
 
 /// `DuelAction`: everything that can be done to the table.
 #[derive(Debug, Clone, PartialEq)]

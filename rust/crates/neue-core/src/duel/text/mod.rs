@@ -1,13 +1,26 @@
-//! `core/duel/text`: a duel's language (R7.3a). Table notation ([`notation`]), how well a name is typed ([`name_score`])
-//! and the positions' words ([`position_glyphs`]); a Shortcut's line and its answers ([`shortcut_line`]) and its window
-//! ([`shortcut_window`]). A seat's name and a lock's span ([`words`]); the command line and the log's sentences follow.
+//! `core/duel/text`: a duel's language (R7.3a): what a person types at the table, and what the table says back.
+//!
+//! The words: the verb letters ([`letters`]), the piles' words ([`pile_words`]), table notation ([`notation`]) and the
+//! position glyphs ([`position_glyphs`]). The line: a command read ([`command`], [`reader`], [`lookup`]), its dry run
+//! ([`preview`]), a question answered ([`answer`]), how a name sounds ([`phonetic`]) and every mouse gesture's typed form
+//! ([`coverage`]). The log in words ([`words`]). A Shortcut's line and its answers ([`shortcut_line`]) and its window
+//! ([`shortcut_window`]).
 //!
 //! **Nothing hidden is ever named**: every name passes [`super::view::DuelSight`] first.
 
+pub mod answer;
+pub mod command;
 pub mod command_help;
+pub mod coverage;
+pub mod letters;
+pub mod lookup;
 pub mod name_score;
 pub mod notation;
+pub mod phonetic;
+pub mod pile_words;
 pub mod position_glyphs;
+pub mod preview;
+pub mod reader;
 pub mod shortcut_line;
 pub mod shortcut_window;
 pub mod words;
@@ -28,6 +41,11 @@ pub struct Eyes<'a> {
 /// `substringBefore(delimiter)`: the whole text where it is not found.
 pub(crate) fn before<'a>(text: &'a str, delimiter: &str) -> &'a str {
     text.split_once(delimiter).map_or(text, |(head, _)| head)
+}
+
+/// `substringAfter(delimiter)`: the whole text where it is not found.
+pub(crate) fn after<'a>(text: &'a str, delimiter: &str) -> &'a str {
+    text.split_once(delimiter).map_or(text, |(_, tail)| tail)
 }
 
 /// `removePrefix(prefix)`.
@@ -81,4 +99,19 @@ pub(crate) fn distinct<T: PartialEq>(list: impl IntoIterator<Item = T>) -> Vec<T
         }
     }
     out
+}
+
+/// `joinToString(separator) { … }`.
+pub(crate) fn joined<T>(list: &[T], separator: &str, say: impl Fn(&T) -> String) -> String {
+    list.iter().map(say).collect::<Vec<_>>().join(separator)
+}
+
+/// The text as Kotlin counts it: UTF-16 units.
+pub(crate) fn units(text: &str) -> Vec<u16> {
+    text.encode_utf16().collect()
+}
+
+/// `substring(from, to)`: a pair cut in half reads as the replacement character, where Kotlin keeps the half.
+pub(crate) fn unit_slice(text: &[u16], from: usize, to: usize) -> String {
+    String::from_utf16_lossy(&text[from..to])
 }
