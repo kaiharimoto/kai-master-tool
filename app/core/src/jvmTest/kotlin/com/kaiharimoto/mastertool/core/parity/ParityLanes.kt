@@ -94,6 +94,7 @@ internal object ParityLanes {
             ParityDeck.lanes() +
             ParityDuel.lanes() + ParityDuelLog.lanes() +
             ParityShootout.lanes() +
+            ParityPrep.lanes() +
             ParityEffects.lanes() +
             ParityDuelSearch.lanes() +
             ParityMapper.lanes() +
