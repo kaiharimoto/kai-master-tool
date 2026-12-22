@@ -1437,7 +1437,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/proposals/proposals.rs", "EXACT", "KINDS holds it, and the runner writes KINDS"),
     ("ai/brain/sleep/sleep_ops.rs", "raw", "apply, undo and the words of an op read every id through it"),
     ("ai/feedback/mod.rs", "line", "write writes every tap through it"),
-    ("ai/predict/predictions.rs", "open", "settle, words and sync_merges::predictions tell an open one through it"),
     ("present/edit/editor_edits.rs", "one", "SlidePicks::click picks one slide with neither key held"),
     ("present/edit/present_edits.rs", "fresh", "present_edits::duplicate_slides gives each copy its ids through it"),
     (

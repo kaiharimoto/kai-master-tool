@@ -12,15 +12,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-line-read",
         file: MENTIONS,
-        from: "(words.len() == 1 && kotlin::length(&words[0]) < 4)",
-        to: "false",
+        from: "w.first().is_some_and(|w| kotlin::length(w) >= 4)",
+        to: "w.first().is_some_and(|w| kotlin::length(w) >= 3)",
         what: "a three-letter name found in every text",
     },
     Mutant {
         lane: "ai-line-read",
         file: MENTIONS,
-        from: "        of.sort_by_key(|(words, _)| std::cmp::Reverse(words.len()));\n",
-        to: "        of.sort_by_key(|(words, _)| words.len());\n",
+        from: "    known.sort_by_key(|(w, _)| std::cmp::Reverse(w.len()));\n",
+        to: "    known.sort_by_key(|(w, _)| w.len());\n",
         what: "the shortest name at a place, not the longest",
     },
     Mutant {
