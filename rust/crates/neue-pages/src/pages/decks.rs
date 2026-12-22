@@ -36,6 +36,8 @@ const IMPORT: &str = "decks:import";
 const ALL: &str = "decks:all";
 /// A tag over the list, by its place there: `decks:strip:0`.
 const STRIP: &str = "decks:strip:";
+/// A phone's one line of them, which a finger runs along.
+const TAGS: &str = "scroll:across:tags";
 /// A tag in a row: `decks:tag:<its place in the deck's own>:<deck>`.
 const TAG: &str = "decks:tag:";
 /// A deck's row, and what stands on it, each with the deck's id after it.
@@ -477,9 +479,13 @@ impl Sheet<'_> {
         let unit = tokens().grid.unit;
         Some(if self.phone {
             let (across, top, foot) = (self.px(16), self.px(8), self.px(12));
-            Node::flow(self.px(6), Along::Start, 0, tags)
-                .with(Modifier::FillMaxWidth)
-                .with(Modifier::Padding(across, top, across, foot))
+            // Wrapped, forty tags would take half a phone.
+            Node::row(self.px(6), Bias::START, tags).outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Named(TAGS.into()),
+                Modifier::HorizontalScrolled(self.app.scrolled(TAGS)),
+                Modifier::Padding(across, top, across, foot),
+            ])
         } else {
             Node::flow(self.px(unit * 2), Along::Start, 0, tags).with(Modifier::FillMaxWidth).with(Modifier::Padding(
                 self.margin(),

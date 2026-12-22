@@ -23,6 +23,8 @@ use neue_core::input::desk_shortcuts::DeskAction;
 
 /// What a scrolling box the window moves is called.
 const SCROLL: &str = "scroll:";
+/// One that runs across the page and not down it.
+const ACROSS: &str = "scroll:across:";
 
 /// What the hands are doing to the window, and where they are.
 #[derive(Default)]
@@ -65,7 +67,7 @@ struct Run {
     /// The scrolling box it is over, if it is over one.
     list: Option<String>,
     from: (f32, f32),
-    last: f32,
+    last: (f32, f32),
     running: bool,
     /// It went too far to be a tap.
     strayed: bool,
@@ -258,7 +260,11 @@ impl Shell {
         let list = self.hands.pointer.and_then(|at| list_at(app, drawn, at));
         if let Some(list) = list {
             let tall = drawn.placed.targets(&list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
-            let pixels = if wheel.shift { 0.0 } else { wheel.pixels(tall.round() as i32, drawn.density) };
+            let pixels = if wheel.shift != list.starts_with(ACROSS) {
+                0.0
+            } else {
+                wheel.pixels(tall.round() as i32, drawn.density)
+            };
             return Outcome { redraw: scroll(app, drawn, &list, pixels), ..Outcome::taken() };
         }
         if app.overlaid() {
@@ -373,7 +379,7 @@ impl Shell {
     fn touch(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger, time: i64) -> Outcome {
         let at = (finger.x, finger.y);
         let list = list_at(app, drawn, at);
-        let run = Run { finger: finger.id, list, from: at, last: at.1, running: false, strayed: false };
+        let run = Run { finger: finger.id, list, from: at, last: at, running: false, strayed: false };
         let Some((press, _)) = drawn.placed.pressed(at.0, at.1) else {
             self.hands.page = true;
             self.hands.list = run.list.is_some().then_some(run);
@@ -415,13 +421,16 @@ impl Shell {
             None => self.hands.list.as_mut(),
         };
         let Some(run) = run else { return chrome };
-        let first = !run.running && run.list.is_some() && down.abs() > slop && down.abs() >= across.abs();
+        // How far along the list, and how far off it.
+        let flat = run.list.as_ref().is_some_and(|list| list.starts_with(ACROSS));
+        let (along, off) = if flat { (across.abs(), down.abs()) } else { (down.abs(), across.abs()) };
+        let first = !run.running && run.list.is_some() && along > slop && along >= off;
         run.running |= first;
         if !run.running {
             return chrome;
         }
-        let by = run.last - finger.y;
-        run.last = finger.y;
+        let by = if flat { run.last.0 - finger.x } else { run.last.1 - finger.y };
+        run.last = (finger.x, finger.y);
         let list = run.list.clone().unwrap_or_default();
         if first && !chrome {
             // The page's own hands let go of it.
