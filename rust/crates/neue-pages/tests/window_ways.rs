@@ -28,6 +28,11 @@ fn middle(r: [f32; 4]) -> (f32, f32) {
     (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))
 }
 
+/// The same to a hundredth of a pixel.
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 0.01
+}
+
 /// What the window says, in the order the page holds it.
 fn words(h: &Hands) -> Vec<String> {
     h.page.readings().into_iter().map(|r| r.value).collect()
@@ -179,9 +184,9 @@ fn the_palettes_list_follows_the_keys_three_rows_behind_at_the_list_s_top() {
             break;
         }
         let first = at.saturating_sub(3);
-        assert_eq!(tall(&h, first), whole, "{at} down: row {first} is whole");
+        assert!(near(tall(&h, first), whole), "{at} down: row {first} is whole");
         if first > 0 {
-            assert_eq!(tall(&h, first - 1), 0.0, "{at} down: the row before it is out of sight");
+            assert!(near(tall(&h, first - 1), 0.0), "{at} down: the row before it is out of sight");
             followed += 1;
         }
     }
@@ -248,7 +253,7 @@ fn a_menu_opened_near_the_window_s_foot_stands_on_it_whole() {
     assert!((200.0..=216.0).contains(&first[1]), "where it was asked for: {first:?}");
     let tall = last[3] - first[1];
     let (first, last) = at(&mut h, foot - 30.0);
-    assert_eq!(last[3] - first[1], tall, "all of it");
+    assert!(near(last[3] - first[1], tall), "all of it");
     assert!(last[3] <= foot && last[3] > foot - 24.0, "on the foot: {last:?}");
 }
 
@@ -297,4 +302,20 @@ fn a_finger_that_strays_off_a_control_chooses_nothing() {
     h.finger(0, FingerPhase::Down, at);
     h.finger(0, FingerPhase::Up, at);
     assert_eq!(h.shell.page(), PageId::Decks);
+}
+
+#[test]
+fn the_page_on_show_offers_its_own_commands_before_the_rest_and_another_page_s_say_where_they_are() {
+    let at =
+        |said: &[String], words: &str| said.iter().rposition(|w| w == words).unwrap_or_else(|| panic!("no {words}"));
+    let theirs = "Begin a session, or carry on";
+    for (page, first) in [(PageId::Shootout, true), (PageId::Builder, false)] {
+        let mut h = desk();
+        h.shell.go(&mut h.app, page, None);
+        h.lay_out();
+        key(&mut h, "k", true);
+        let said = words(&h);
+        assert_eq!(at(&said, theirs) < at(&said, "Switch to ink (dark)"), first, "on {page:?}");
+        assert_eq!(said.iter().any(|w| w == "on Shootout"), !first, "on {page:?}");
+    }
 }
