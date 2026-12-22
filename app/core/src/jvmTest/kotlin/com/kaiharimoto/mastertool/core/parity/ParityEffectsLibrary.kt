@@ -2,14 +2,17 @@ package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.duel.Lock
 import com.kaiharimoto.mastertool.core.duel.ai.Combo
 import com.kaiharimoto.mastertool.core.duel.effects.Area
 import com.kaiharimoto.mastertool.core.duel.effects.Ban
 import com.kaiharimoto.mastertool.core.duel.effects.CardFrame
 import com.kaiharimoto.mastertool.core.duel.effects.CardScript
 import com.kaiharimoto.mastertool.core.duel.effects.CardType
+import com.kaiharimoto.mastertool.core.duel.effects.Cause
 import com.kaiharimoto.mastertool.core.duel.effects.Cmp
 import com.kaiharimoto.mastertool.core.duel.effects.Cond
 import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
@@ -46,13 +49,20 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxSuggest
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
 import com.kaiharimoto.mastertool.core.duel.effects.FxTrust
 import com.kaiharimoto.mastertool.core.duel.effects.FxVocab
+import com.kaiharimoto.mastertool.core.duel.effects.FxWords
+import com.kaiharimoto.mastertool.core.duel.effects.Includes
+import com.kaiharimoto.mastertool.core.duel.effects.Join
 import com.kaiharimoto.mastertool.core.duel.effects.Kind
+import com.kaiharimoto.mastertool.core.duel.effects.LevelRule
+import com.kaiharimoto.mastertool.core.duel.effects.LinkRef
 import com.kaiharimoto.mastertool.core.duel.effects.Mat
+import com.kaiharimoto.mastertool.core.duel.effects.NegWhat
 import com.kaiharimoto.mastertool.core.duel.effects.Num
 import com.kaiharimoto.mastertool.core.duel.effects.On
 import com.kaiharimoto.mastertool.core.duel.effects.Op
 import com.kaiharimoto.mastertool.core.duel.effects.Opt
 import com.kaiharimoto.mastertool.core.duel.effects.Pick
+import com.kaiharimoto.mastertool.core.duel.effects.Pos
 import com.kaiharimoto.mastertool.core.duel.effects.Proc
 import com.kaiharimoto.mastertool.core.duel.effects.ProcKind
 import com.kaiharimoto.mastertool.core.duel.effects.Rel
@@ -77,18 +87,20 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /*
  * R6.6a, the library of effects. `fx-check`: a script judged, its words, shape and references, whether it fits its card,
  * and the lints against the card's text.
- * `fx-library`: what the library's files are called, what a card's effect comes to, what the goldfish trusts, who may ask for
+ * `fx-words`: a script put into words. `fx-library`: what the library's files are called, what a card's effect comes to, what the goldfish trusts, who may ask for
  * an effect and have one written, and what it costs. The cards are the reference ones, some with a text or a frame of their own.
  */
 internal object ParityEffectsLibrary {
     fun lanes(): List<ParityLane> = listOf(
         ParityLane("fx-check", "core/duel/effects: FxCheck, FxLints", checks()),
         ParityLane("fx-library", "core/duel/effects: FxPaths, FxReviews, FxShelf, FxTrust, FxMarks, FxAsks, FxCost, FxOffers, FxSuggest", library()),
+        ParityLane("fx-words", "core/duel/effects/FxWords.kt", worded()),
     )
 
     private fun case(name: String, op: String, input: JsonObjectBuilder.() -> Unit, expect: JsonElement): ParityCase =
@@ -145,7 +157,7 @@ internal object ParityEffectsLibrary {
         "Must first be Link Summoned.", "Must be Fusion Summoned: go.", "Must first be summoned.", "Must be Ritual Summoned", "It must first be Tribute Summoned.",
         "\"Example Lamp\", \" Example Lamp \" and \"example lamp\" are said; so is \"Gatekeeper\", \"Gatekeeper\" and \"\".", "\"${"long ".repeat(17)}\" is too long, \"${"x".repeat(80)}\" is not.", "\"Example Scout\" alone", "\"EXAMPLE\"", "\"Exam",
         "Level 4 or lower, Level 4 or lower, Level 12 or lower; Level 5 or higher and Level 123 or higher.", "LEVEL 3 OR LOWER", "A LIGHT, a DARKLY and an EARTH one; a wind one, DIVINE and UNKNOWN.",
-        "Dragon monsters, a Beast monster and Beast-Warrior monsters; a Sea Serpent-Type and a DRAGON monster, Zombies monster, Winged Beast monster.", "a: b: c: d:e", "One thing: it does. Two things:\nit does.", "Caf\u00e9 \"Caf\u00e9 \u0130stanbul\": \u00c9: Go.", "Once per turn\u2003When it is\u00a0: x",
+        "Dragon monsters, a Beast monster and Beast-Warrior monsters; a Sea Serpent-Type and a DRAGON monster, Zombies monster, Winged Beast monster.", "a: b: c: d:e", "One thing: it does. Two things:\nit does.", "It is a dragon monster.", "An \"Exam\" card.", "Level 5 or higher.", "All but \"Gatekeeper\" cards.", "Caf\u00e9 \"Caf\u00e9 \u0130stanbul\": \u00c9: Go.", "Once per turn\u2003When it is\u00a0: x",
     )
 
     private fun checks(): List<ParityCase> = buildList {
@@ -232,6 +244,7 @@ internal object ParityEffectsLibrary {
             "scout" to SCOUT, "bare" to scout(E1.copy(opt = null), E2.copy(opt = null)), "one group" to scout(E1.copy(opt = Opt.ByName(group = "g")), E2.copy(opt = Opt.ByName(group = "g"))), "two groups" to scout(E1.copy(opt = Opt.ByName(group = "g")), E2.copy(opt = Opt.ByName(group = "h"))), "no group" to scout(E1.copy(opt = Opt.ByName()), E2.copy(opt = Opt.ByName())),
             "a copy" to scout(E1.copy(opt = Opt.PerCopy), E2.copy(kind = Kind.IGNITION, from = setOf(Where.GY))), "when" to scout(E1.copy(trigger = E1.trigger!!.copy(timing = Timing.WHEN, optional = false))), "quick from the hand" to scout(E2.copy(from = setOf(Where.HAND), targets = emptyList(), cost = emptyList(), does = steps(Op.Draw(1)))), "resting" to scout(Effect("e1", kind = Kind.CONTINUOUS, from = setOf(Where.MONSTER_ZONE))),
             "its own summon" to SCOUT.copy(effects = emptyList(), summon = SummonRule(false, ProcKind.SPECIAL, listOf(Proc.Inherent(opt = Opt.PerCopy, cost = steps(Op.Discard(Pick())))))), "a free summon" to SCOUT.copy(effects = emptyList(), summon = SummonRule(procs = listOf(Proc.Inherent()))),
+            "one group and none" to scout(E1.copy(opt = Opt.ByName(group = "g")), E2.copy(opt = null)), "a lower Level" to does(level(3, null), level(null, 9)), "but Gatekeepers" to scout(E1.copy(does = steps(Op.Restrict(Restriction(Ban.ACTIVATE, Filter.NameHas("Gatekeeper")))))),
             "levels" to does(level(null, 4), level(5, null), level(null, 12), level(123, null)), "names" to does(Op.Add(Pick(where = Filter.Name(FxRef.LAMP))), Op.Add(Pick(where = Filter.Attribute(setOf(CardAttribute.LIGHT, CardAttribute.EARTH)))), Op.Add(Pick(where = Filter.Race(setOf("dragon", "Beast"))))), "also named" to SCOUT.copy(alsoNamed = listOf("Gatekeeper", "x"), effects = listOf(E1.copy(does = emptyList()))),
             "unsupported" to SCOUT.copy(unsupported = listOf("the rest"), text = "0123456789ab"), "nothing" to SCOUT.copy(effects = emptyList(), text = " "),
         )
@@ -391,7 +404,7 @@ internal object ParityEffectsLibrary {
         for ((c, s) in listOf(3 to 40, 1 to 40, 0 to 40, 3 to 0, -1 to 5, 40 to 40, 3 to 4, 38 to 40, 2 to 41)) for (h in listOf(0, 5, 6)) add(case("opens/$c/$s/$h", "opens", { put("copies", c); put("size", s); put("hand", h) }, buildJsonObject { put("opens", bits(FxSuggest.opens(c, s, h))) }))
         val groups = DeckGroups(listOf(DeckGroup("a", "My STARTERS", 0, 0), DeckGroup("b", "Bricks", 1, 1), DeckGroup("c", "Extender line", 2, 2)), linkedMapOf(CardId(900_000_103) to "c", CardId(900_000_001) to "a", CardId(900_000_002) to "b", CardId(900_000_003) to "a", CardId(900_000_004) to "gone"))
         for ((i, g) in listOf(groups, DeckGroups.EMPTY, groups.copy(groups = groups.groups.drop(1).take(1))).withIndex()) add(case("engine/$i", "engine", { put("groups", buildJsonArray { g.groups.forEach { add(strings(listOf(it.id, it.name))) } }); put("assigned", buildJsonArray { g.assignments.forEach { (k, v) -> add(strings(listOf("${k.value}", v))) } }) }, ints(FxSuggest.engine(g, ::canon))))
-        val combos = listOf(Combo("c", "c", null, listOf("Example Lamp", "example sc", "ES", "nobody"), listOf("Summon example colossus", "then PAWN")), Combo("d", "d"), Combo("e", "e", null, listOf("Example"), listOf("Example Knight attacks; Example\nSprite")))
+        val combos = listOf(Combo("c", "c", null, listOf("Example Lamp", "example sc", "ES", "EW", "nobody"), listOf("Summon example colossus", "then PAWN")), Combo("d", "d"), Combo("e", "e", null, listOf("Example"), listOf("Example Knight attacks; Example\nSprite")))
         combos.forEachIndexed { i, c -> add(case("combo/$i", "combo", { put("needs", strings(c.needs)); put("steps", strings(c.steps)) }, ints(FxSuggest.comboCards(c, FxRef.cards)))) }
         val status = { c: Int -> FxStatus.entries[(c / 3 + c) % FxStatus.entries.size] }
         val mix = SplitMix(0x5D6E57L)
@@ -402,6 +415,45 @@ internal object ParityEffectsLibrary {
             val engine = List(mix.below(6)) { 900_000_001 + mix.below(20) }
             val limit = if (n % 3 == 0) 4 else 12
             add(case("suggest/$n", "suggest", { put("main", ints(main)); put("extra", ints(extra)); put("combos", buildJsonArray { cs.forEach { add(ints(it)) } }); put("engine", ints(engine)); put("limit", limit) }, buildJsonArray { FxSuggest.of(main, extra, cs, engine, status, ::canon, limit).forEach { p -> add(buildJsonArray { add(p.card); add(p.why.name); add(p.count); add(bits(p.opens)); add(p.words()) }) } }))
+        }
+    }
+
+    // ---- in words ---------------------------------------------------------------------------------------------------
+
+    private fun worded(): List<ParityCase> {
+        val said = ArrayList<CardScript>()
+        // Every script the checks are asked of, then every word of the vocabulary said in turn.
+        checks().mapNotNullTo(said) { c -> (c.input as JsonObject)["script"]?.jsonPrimitive?.content?.let { (FxCodec.read(it) as? FxRead.Script)?.script } }
+        fun effect(vararg op: Op) { said += scout(E1.copy(does = steps(*op))) }
+        val lamp = Filter.Name(FxRef.LAMP)
+        val filters = listOf(
+            Filter.Any, Filter.Self, Filter.NotSelf, lamp, Filter.Name(900_000_998), Filter.NameHas("Example"), Filter.Kind(CardType.MONSTER), Filter.Kind(CardType.SPELL), Filter.Kind(CardType.TRAP, "Counter"), Filter.Kind(CardType.MONSTER, "x"), Filter.Attribute(setOf(CardAttribute.WIND, CardAttribute.DARK)), Filter.Race(setOf("Rock", "Aqua")),
+            Filter.Level(Span(4, 4)), Filter.Level(Span(1, 4)), Filter.Rank(Span(4, null)), Filter.LinkRating(Span(null, 2)), Filter.Atk(Span()), Filter.Def(Span(0, 0)), Filter.FaceUp, Filter.FaceDown, Filter.Controller(Rel.YOU), Filter.Controller(Rel.THEM), Filter.Controller(Rel.ANY), Filter.Same(Stat.NAME, "t"), Filter.Same(Stat.RANK, "z"), Filter.Lowest(Stat.ATK), Filter.Highest(Stat.LEVEL),
+            Filter.All(emptyList()), Filter.All(listOf(Filter.NameHas("Example"), Filter.Kind(CardType.MONSTER), Filter.Frame(CardFrame.TUNER), Filter.Lowest(Stat.DEF), Filter.FaceUp, Filter.Level(Span(null, 4)), Filter.All(listOf(Filter.Any, Filter.NotSelf)))), Filter.AnyOf(listOf(lamp, Filter.Frame(CardFrame.LINK))), Filter.AnyOf(emptyList()),
+            Filter.Not(Filter.Frame(CardFrame.TOKEN)), Filter.Not(Filter.Attribute(setOf(CardAttribute.LIGHT))), Filter.Not(Filter.Race(setOf("Rock"))), Filter.Not(lamp), Filter.Declared(Op.Declare.DECLARED), Filter.Declared("n"), Filter.Unknown(JsonObject(emptyMap())), deepFilter(31, lamp), deepFilter(32, lamp), deepFilter(33, lamp),
+        ) + CardFrame.entries.map { Filter.Frame(it) } + Stat.entries.map { Filter.Same(it, Pick.SELF) }
+        for (f in filters) { effect(Op.Destroy(Pick(where = f)), Op.Destroy(Pick(n = 2, where = f, from = listOf(you(Area.MONSTERS))))); said += SCOUT.copy(effects = listOf(E1.copy(trigger = Trigger(On(Event.DESTROYED), self = false, about = f))), summon = SummonRule(procs = listOf(Proc.Link(1, 2, f, f), Proc.Xyz(2, f), Proc.Fusion(listOf(Mat(1, f), Mat(2, f)))))) }
+        val spots = Area.entries.flatMap { a -> Rel.entries.map { listOf(Spot(it, a)) } } + listOf(listOf(you(Area.HAND), you(Area.DECK), you(Area.GY)), listOf(you(Area.MONSTERS), Spot(Rel.THEM, Area.MONSTERS)), listOf(you(Area.MONSTERS), you(Area.SPELLS)), listOf(Spot(Rel.THEM, Area.FIELD), Spot(Rel.THEM, Area.SPELLS)), listOf(you(Area.HAND), Spot(Rel.THEM, Area.GY), you(Area.GY)), listOf(you(Area.MONSTERS), you(Area.HAND)))
+        for (from in spots) effect(Op.Send(Pick(from = from)), Op.Send(Pick(n = 3, from = from, top = true)), Op.Send(Pick(n = 2, upTo = true, from = from, who = Rel.THEM)), Op.Send(Pick(from = from, all = true)), Op.Shuffle(from[0].rel, from[0].area), Op.FusionSummon(lamp, from), Op.RitualSummon(lamp, from, LevelRule.EQUAL, from), Op.Lp(from[0].rel, Num.Count(from)))
+        effect(Op.Send(Pick(all = true, top = true, upTo = true)), Op.RitualSummon(lamp, emptyList(), LevelRule.AT_LEAST, emptyList()))
+        for (d in Dest.entries) effect(Op.Move(Pick(), d), Op.Move(Pick(), d, true), Op.Return(Pick(ref = "t"), d)); for (p in Pos.entries) effect(Op.SpecialSummon(Pick(), p), Op.Token("Made-up", null, null, null, 0, 0, 2, p, Rel.THEM), Op.Token("Made-up", CardAttribute.LIGHT, "Rock", 1, 500, 600, 1, p))
+        for (r in Rel.entries) effect(Op.Draw(1, r), Op.Draw(2, r), Op.Lp(r, Num.Const(-500)), Op.Lp(r, Num.Const(500)), Op.Lp(r, Num.Const(Int.MIN_VALUE)), Op.Choose(listOf(steps(Op.Draw(1)), steps(Op.Draw(2), Op.Draw(3))), r, listOf("one")))
+        for (n in listOf(-2, -1, 0, 1, 2, Int.MIN_VALUE)) effect(Op.Counter(Pick(), "", n), Op.Counter(Pick(), "Made-up", n), Op.Detach(n, "t"), Op.ChangeLevel(Pick(), by = Num.Const(n)), Op.ChangeLevel(Pick(), Num.Const(n), Num.Const(1), Lock.UNTIL_DUEL), Op.PayLp(Num.Of(Stat.ATK, "t")))
+        effect(Op.ChangeLevel(Pick()), Op.ChangeLevel(Pick(), by = Num.Of(Stat.LEVEL)), Op.NegateEffects(Pick()), Op.NegateEffects(Pick(), Lock.UNTIL_DUEL), Op.Unknown(JsonObject(emptyMap())), Op.PayLp(Num.Unknown(JsonObject(emptyMap()))), Op.Banish(Pick(), true), Op.Banish(Pick()), Op.Attach(Pick(), Pick.TARGETS), Op.Discard(Pick()), Op.Tribute(Pick()), Op.Reveal(Pick()), Op.NormalSummonAgain(), Op.SynchroSummon(), Op.XyzSummon(), Op.LinkSummon())
+        for (w in NegWhat.entries) for (l in LinkRef.entries) effect(Op.Negate(w, l)); for (k in DeclareKind.entries) effect(Op.Declare(k), Op.Declare(k, lamp)); for (j in Join.entries) said += scout(E1.copy(does = listOf(Step(Op.Draw(1), j), Step(Op.Draw(2), j))))
+        for (b in Ban.entries) for (r in Rel.entries) for (u in listOf(Lock.UNTIL_TURN, Lock.UNTIL_CHAIN, Lock.UNTIL_DUEL, "dawn")) { val x = Restriction(b, if (r == Rel.ANY) lamp else null, r, u); said += scout(E1.copy(kind = Kind.CONTINUOUS, trigger = null, does = steps(Op.Restrict(x)), leaves = listOf(x)), E2.copy(leaves = listOf(x))) }
+        val conds = Rel.entries.flatMap { r -> listOf(Cond.Controls(lamp, seat = r), Cond.Controls(n = Num.Const(2), seat = r), Cond.NoMonsters(r), Cond.Turn(r), Cond.Newest(r, lamp, listOf(Includes.DRAW)), Cond.Newest(r), Cond.Lp(r, Cmp.LE, Num.Const(1000))) } + Cmp.entries.flatMap { listOf(Cond.Count(deck, lamp, it, Num.Const(3)), Cond.Compare(Num.Const(1), it, Num.Of(Stat.DEF, "t"))) } + Event.entries.map { Cond.ThisTurn(it) } +
+            listOf(Cond.Phase(setOf(DuelPhase.END, DuelPhase.DRAW)), Cond.Phase(DuelPhase.entries.toSet()), Cond.Phase(emptySet()), Cond.ChainEmpty, Cond.All(listOf(Cond.ChainEmpty, Cond.AnyOf(listOf(Cond.NoMonsters(), Cond.Not(Cond.ChainEmpty))))), Cond.Unknown(JsonObject(emptyMap())), deepCond(32, Cond.ChainEmpty), deepCond(33, Cond.ChainEmpty))
+        for (c in conds) said += scout(E1.copy(condition = c, does = steps(Op.If(c, steps(Op.Draw(1))), Op.If(c, steps(Op.Draw(1)), steps(Op.Draw(2))))))
+        for (e in Event.entries) for (t in Timing.entries) said += scout(E1.copy(trigger = Trigger(On(e, Where.HAND, Cause.COST, listOf(ProcKind.LINK, ProcKind.INHERENT)), timing = t)), E1.copy(trigger = Trigger(On(e), self = false, timing = t, optional = false), does = emptyList()), E1.copy(trigger = Trigger(On(e), timing = t), does = emptyList(), opt = null))
+        for (c in Cause.entries) said += scout(E1.copy(trigger = Trigger(On(Event.SENT_TO_GY, cause = c)))); for (w in Where.entries) said += SCOUT.copy(effects = listOf(E1.copy(from = Where.entries.reversed().filter { it.ordinal <= w.ordinal }.toSet())), summon = SummonRule(procs = listOf(Proc.Inherent(w, conds[0], steps(Op.Draw(1)), Opt.PerDuel, Pos.ATTACK), Proc.Inherent(w))))
+        for (k in ProcKind.entries) said += SCOUT.copy(effects = emptyList(), summon = SummonRule(false, k, listOf(Proc.Ritual, Proc.Unknown(JsonObject(emptyMap()))), true, k.ordinal)); for (i in Includes.entries) for (r in Rel.entries) said += scout(E2.copy(respond = Respond(r, lamp.takeIf { i.ordinal % 2 == 0 }, listOf(i, Includes.DRAW))))
+        said += SCOUT.copy(summon = SummonRule(), unsupported = listOf("one", "two")); said += SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Synchro(Mat(1, more = true), Mat(1, upTo = true)), Proc.Synchro(Mat(1), Mat(2)), Proc.Xyz(2, max = 5), Proc.Link(3, 3))))
+        for (id in listOf("e7", "x", "ee3", "e", "7", "e-2", "e1x")) for (l in listOf("", " ", "Made-up")) said += scout(E1.copy(id = id, label = l), E2.copy(id = id))
+        for (o in listOf(Opt.ByName(2), Opt.ByName(2, "g"), Opt.ByName(activate = true), Opt.ByName(group = "card", activate = true), Opt.ByName(group = "g", activate = true), Opt.Unknown(JsonObject(emptyMap())))) said += scout(E1.copy(opt = o, sameTurn = true, targets = listOf(Pick(bind = "a"), Pick(bind = "b")), does = steps(Op.Destroy(Pick(ref = Pick.TARGETS)), Op.Destroy(Pick(ref = "a")), Op.Destroy(Pick(ref = "q")))))
+        return said.map(FxCodec::encode).distinct().mapIndexed { i, t ->
+            val s = (FxCodec.read(t) as FxRead.Script).script
+            ParityCase("words/$i", buildJsonObject { put("script", t) }, buildJsonObject { put("ids", strings(FxWords.of(s, ::nameOf).map { it.id })); put("text", FxWords.text(s, ::nameOf)) })
         }
     }
 }

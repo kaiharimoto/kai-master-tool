@@ -186,6 +186,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
     LaneRunner { name: "fx-check", at_least: 1500, answer: effects_library::fx_check },
     LaneRunner { name: "fx-library", at_least: 400, answer: effects_library::fx_library },
+    LaneRunner { name: "fx-words", at_least: 900, answer: effects_library::fx_words },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
     LaneRunner { name: "fx-filters", at_least: 18, answer: effects::fx_filters },

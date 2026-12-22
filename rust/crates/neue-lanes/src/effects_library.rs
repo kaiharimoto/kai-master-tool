@@ -14,7 +14,7 @@ use neue_core::duel::effects::fx_codec::{FxCodec, FxRead};
 use neue_core::duel::effects::fx_library::{self, FxEntry, FxReview, FxStatus};
 use neue_core::duel::effects::fx_suggest::{self, Suggesting};
 use neue_core::duel::effects::fx_trust::{self, FxPlayed, FxPlayedUse, FxTrust};
-use neue_core::duel::effects::{fx_lints, fx_ref};
+use neue_core::duel::effects::{fx_lints, fx_ref, fx_words};
 use neue_core::duel::word::Word;
 use neue_core::json::Object;
 use neue_core::kotlinx;
@@ -95,6 +95,14 @@ pub fn fx_check(input: &Value) -> Value {
         }
         op => panic!("fx-check does not know {op:?}"),
     }
+}
+
+pub fn fx_words(input: &Value) -> Value {
+    let s = script(input);
+    json!({
+        "ids": fx_words::of(&s, &name_of).iter().map(|l| l.id.clone()).collect::<Vec<_>>(),
+        "text": fx_words::text(&s, &name_of),
+    })
 }
 
 // ---- the library ----------------------------------------------------------------------------------------------------

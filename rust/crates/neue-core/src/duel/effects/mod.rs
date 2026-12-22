@@ -29,5 +29,6 @@ pub mod fx_suggest;
 pub mod fx_summons;
 pub mod fx_trust;
 pub mod fx_walk;
+pub mod fx_words;
 pub mod goldfish;
 pub mod script_book;
