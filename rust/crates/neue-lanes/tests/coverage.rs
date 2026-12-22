@@ -1536,7 +1536,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/fx_check.rs", "summon_filters", "the lints read a procedure's filters through it"),
     ("duel/effects/fx_library.rs", "VERSION", "a review with no version reads as it"),
     ("duel/effects/fx_trust.rs", "VERSION", "marks with no version read as it"),
-    ("duel/effects/fx_words.rs", "to_text", "text joins each line through it"),
     ("prep/backtest.rs", "rounds", "score_games calls every round through it"),
     ("prep/decklist_sheet.rs", "pages_for", "Content::pages counts each column through it"),
     ("prep/mod.rs", "pct", "the event's, the rounds' and Shootout's words write their percentages through it"),
