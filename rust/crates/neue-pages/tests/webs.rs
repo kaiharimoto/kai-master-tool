@@ -612,3 +612,51 @@ fn a_tile_with_no_face_keeps_the_room_of_one() {
     };
     assert_eq!(named("Nothing").to_bits(), named("One").to_bits());
 }
+
+#[test]
+fn siding_a_deck_of_another_web_opens_that_web_and_a_reason_alone_is_said() {
+    let mut window = format();
+    let (web, ids) = (window.web().id, window.ids());
+    let tin = window.names()[3].clone();
+    let against = format!("format:side:{}", ids[2]);
+    window.click("format:view:2");
+    window.click(&format!("format:own:{}", ids[3]));
+    let words = |window: &Window, words: &str| window.said().iter().filter(|s| *s == words).count();
+    assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 8));
+    // Only why, for the second turn: said here, though nothing is sided, so there is still a plan to start.
+    window.click(&against);
+    window.settled();
+    window.click("siding:why:1");
+    window.typed("Slow hands");
+    window.key("enter");
+    window.typed("only.");
+    window.key("escape");
+    window.click("siding:back");
+    window.settled();
+    assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 7));
+    says(&window, "0 out \u{b7} 0 in \u{b7} \u{201c}Slow hands\u{201d}");
+    // Another web open, and a deck of the first sided: the page is back on the first.
+    window.click("format:new");
+    window.settled();
+    assert_ne!(window.web().id, web);
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[3], None));
+    window.settled();
+    says(&window, &tin);
+    window.go(PageId::Format);
+    assert_eq!(window.web().id, web);
+}
+
+#[test]
+fn a_web_with_one_deck_has_nobody_to_side_against() {
+    let mut window = format();
+    window.click("format:new");
+    window.settled();
+    let web = window.web().id;
+    webs::file(&mut window.hands.app, Some(&web), "One.ydk", "#main\n900000003\n");
+    window.settled();
+    let id = window.ids()[0].clone();
+    window.click(&format!("format:mine:{id}"));
+    window.click("format:view:2");
+    window.is_set(&[("tq", "There is nobody else in this web to side against yet.")]);
+    assert!(!window.says("When you go first"));
+}

@@ -413,3 +413,21 @@ fn the_drawer_s_figures_are_set_as_kotlin_sets_them() {
     window.typed("300");
     window.is_set(&[("t", "198 / 300 \u{b7} 102 left")]);
 }
+
+#[test]
+fn what_fails_is_said_before_what_is_worth_a_look() {
+    let mut window = desk();
+    lists(&mut window);
+    let third = card(&window, 6).id;
+    let deck = &mut window.hands.app.builder.deck;
+    deck.main.push(third);
+    deck.main.push(third);
+    deck.main.push(third);
+    window.hands.app.update_settings(|s| s.legal_as_of = "2024-01-01".into());
+    window.settled();
+    drawer(&mut window);
+    let said = window.said();
+    let at = |words: &str| said.iter().position(|s| s == words).unwrap_or_else(|| panic!("{words:?} in {said:?}"));
+    let (fails, looks) = (at("Not legal"), at("Worth a look"));
+    assert!(fails < at("Failed") && at("Failed") < looks && looks < at("Note"), "{said:?}");
+}

@@ -5,6 +5,7 @@
 mod common;
 
 use common::window::Window;
+use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
@@ -304,8 +305,11 @@ fn how_they_side_follows_the_turn_and_offers_to_side_as_them() {
     window.click("siding:side-as");
     window.settled();
     says(&window, "vs Lantern Parade");
-    // Escape goes back to the builder's own deck, which was never saved.
+    window.click("siding:turn:1");
+    // Escape goes back to the builder's own deck, which was never saved, and begins again.
     window.key("escape");
+    let editor = |w: &Webs| (w.editor.selected.clone(), w.editor.turn);
+    assert_eq!(window.hands.app.held::<Webs>().map(editor), Some((None, Turn::First)));
     window.settled();
     assert!(window.has("siding:save"));
     let mut window = siding(1);
@@ -322,6 +326,7 @@ fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
     window.click("siding:as");
     let rows = window.menu();
     assert_eq!(rows.len(), 5, "{rows:?}");
+    assert_eq!(window.chosen(), ["\u{2605} Lantern Parade"]);
     let starts = ["\u{2605} Lantern Parade", "\u{2605} Tin Orchard", "Marsh Choir", "Glass Heron", "Quiet Harbour"];
     assert!(rows.iter().zip(starts).all(|(row, name)| row.starts_with(name)), "the person's first: {rows:?}");
     let glass = window.ids()[2].clone();
@@ -596,4 +601,58 @@ fn every_word_is_set_as_kotlin_sets_it() {
         ("t", "1 short"),
         ("l", "Moved against most of the field"),
     ]);
+}
+
+#[test]
+fn a_deck_on_the_builder_is_sided_in_the_groups_it_has_there() {
+    let mut window = siding(1);
+    window.click("siding:arranged:2");
+    let ids = window.ids();
+    let places = |window: &Window| -> Vec<(f32, f32)> {
+        (0..40).map(|at| window.at(&format!("siding:card:main:{at}"))).collect()
+    };
+    let kept = places(&window);
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[1])));
+    window.settled();
+    assert_eq!(places(&window), kept, "each group on rows of its own, as it was saved");
+    window.hands.app.builder.groups.groups = DeckGroups::default();
+    window.hands.lay_out();
+    assert_ne!(places(&window), kept);
+}
+
+#[test]
+fn a_list_says_when_a_side_of_the_plan_is_bare_and_never_that_the_last_copy_is_gone() {
+    let mut window = siding(3);
+    window.click("siding:view:list");
+    let bare = |window: &Window| window.said().iter().filter(|s| *s == "Nothing yet").count();
+    assert_eq!(bare(&window), 4);
+    let first = card(&window, "main", 0);
+    let main = window.deck(&window.ids()[0]).entry.deck.main;
+    let copies: Vec<usize> = (0..main.len()).filter(|at| main[*at] == first).collect();
+    for at in &copies {
+        window.click(&format!("siding:card:main:{at}"));
+    }
+    assert_eq!(plan(&window, 3, Turn::First).out, vec![first; copies.len()]);
+    assert_eq!(bare(&window), 3);
+    silent(&window, "no longer in the deck");
+    window.click("siding:view:art");
+    silent(&window, "no longer in the deck");
+}
+
+#[test]
+fn the_plans_take_what_they_need_up_to_half_the_room() {
+    let top = |window: &Window| window.at("siding:card:main:0").1;
+    // As lists a plan of nothing is short, and the board stands right under it.
+    let mut window = siding(3);
+    window.click("siding:view:list");
+    let bare = top(&window);
+    window.click("siding:card:main:0");
+    window.click("siding:card:main:5");
+    let more = top(&window);
+    assert!(bare < more, "{bare} then {more}");
+    // In a short window they stop at the half.
+    let short = over(Form::Desk, (1400, 600), 1.0, 1);
+    let at = top(&short);
+    assert!((300.0..460.0).contains(&at), "{at}");
 }

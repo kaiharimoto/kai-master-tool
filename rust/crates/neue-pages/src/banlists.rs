@@ -386,6 +386,7 @@ impl Banlists {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use neue_core::model::card::Card;
 
     /// A day in 2026, by its milliseconds.
     fn noon() -> i64 {
@@ -485,5 +486,11 @@ mod tests {
         let scratch = DataRoot::scratch().expect("a folder");
         let cut = center(scratch.root(), |url| if url.contains("OCG") { Err(refused()) } else { Ok(CATEGORY.into()) });
         assert!(cut.renew_regions().is_none() && cut.stored_regions().is_none());
+    }
+
+    #[test]
+    fn regions_that_change_no_card_are_no_change() {
+        let card = Card { name: "Bell of Tin".into(), ..Card::default() };
+        assert!(confirmed(&CardIndex::build(vec![card]), &RegionDoc::default().names()).is_none());
     }
 }
