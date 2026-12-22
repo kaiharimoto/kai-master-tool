@@ -205,6 +205,7 @@ pub fn run(app: &AndroidApp) {
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
+    host.app.waker.bind(platform::wake);
     if let Some(root) = &root {
         keep_match(&mut host, root);
     }

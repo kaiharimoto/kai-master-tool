@@ -224,9 +224,11 @@ fn named(view: &View<'_>, name: &str) -> Option<[f32; 4]> {
 }
 
 impl Fingers {
-    /// Whether the hands should keep time: a press waiting for its hold, or a phone's tap waiting to open its card.
-    pub(crate) fn waiting(&self) -> bool {
-        self.press.as_ref().is_some_and(|p| matches!(p.phase, Phase::Waiting)) || self.view_soon.is_some()
+    /// When the hands next look at the time: a press waiting for its hold, or a phone's tap waiting to open its card.
+    pub(crate) fn wakes(&self) -> Option<i64> {
+        let press = self.press.as_ref().filter(|p| p.phase == Phase::Waiting);
+        let hold = press.map(|p| p.clock + desk_touch::hold_ms(LONG_PRESS_MS));
+        hold.into_iter().chain(self.view_soon.map(|(_, due)| due)).min()
     }
 
     /// Whether a finger is on the glass.

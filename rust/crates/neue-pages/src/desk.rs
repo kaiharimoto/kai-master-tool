@@ -267,10 +267,11 @@ impl Desk {
         changed
     }
 
-    /// Whether a card is being pressed or carried: the window keeps time for a hold while it is, and for a finger's
-    /// tap that opens a card on a phone once no second tap follows.
-    pub fn pressing(&self) -> bool {
-        self.press.as_ref().is_some_and(|p| p.waiting) || self.fingers.waiting()
+    /// When a card being pressed is held, on the clock [`Desk::dispatch`] is given: [`Input::Tick`] is wanted then. The same
+    /// for a finger's tap, which opens a card on a phone once no second tap follows. None while neither is on its way.
+    pub fn wakes(&self) -> Option<i64> {
+        let press = self.press.as_ref().filter(|p| p.waiting).map(|p| p.time + desk_mouse::HOLD_MS);
+        press.into_iter().chain(self.fingers.wakes()).min()
     }
 
     /// Whether a finger is on the glass.

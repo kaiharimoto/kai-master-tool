@@ -48,6 +48,8 @@ enum AppEvent {
     Pool(pool::PoolEvent),
     /// The pictures'.
     Picture(pictures::PictureEvent),
+    /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
+    Woken,
 }
 
 /// The window and what draws into it, once the system has given one.
@@ -190,6 +192,7 @@ impl ApplicationHandler<AppEvent> for App {
                 self.host.invalidate();
                 self.ask_frame();
             }
+            WindowEvent::Focused(focused) => self.host.set_focused(focused),
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
             WindowEvent::CursorMoved { position, .. } => {
@@ -273,6 +276,7 @@ impl ApplicationHandler<AppEvent> for App {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
         let event = match event {
+            AppEvent::Woken => return,
             AppEvent::Pool(event) => event,
             AppEvent::Picture(picture) => {
                 // A picture landed, or failed: the page is laid out again with it, and drawn.
@@ -340,6 +344,7 @@ fn main() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     };
     let proxy: EventLoopProxy<AppEvent> = event_loop.create_proxy();
+    let waking = std::sync::Mutex::new(proxy.clone());
     // A scene is drawn from its own files: the network is not asked.
     let own = matches!(source, builder::Source::Own);
     let pictures = own.then(|| {
@@ -356,6 +361,10 @@ fn main() -> std::process::ExitCode {
     let say = Box::new(|words: &str| eprintln!("{TITLE}: {words}"));
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
+    host.app.waker.bind(move || {
+        // The window may have closed; then there is no one to wake.
+        let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
+    });
     let mut app = App {
         fonts,
         shown: None,

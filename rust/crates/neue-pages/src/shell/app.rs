@@ -11,11 +11,13 @@ use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_kit::tokens::Look;
 use neue_store::Database;
 
+use super::ambient::Ambient;
 use super::dialog::{After, Dialog};
 use super::menu::Menu;
 use super::notes::{Note, Notes};
 use super::page::PageId;
 use super::palette::Palette;
+use super::waker::Waker;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::Desk;
 use crate::faces::Faces;
@@ -85,6 +87,10 @@ pub struct App {
     pub scrolls: HashMap<String, f32>,
     /// What only the window can answer, for it to take.
     pub asked: Vec<Ask>,
+    /// Whether what moves by itself may move now.
+    pub ambient: Ambient,
+    /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
+    pub waker: Waker,
     /// The dialogs, the newest last.
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
     /// The settings, as they are kept.
@@ -118,6 +124,8 @@ impl App {
             notes: Notes::default(),
             scrolls: HashMap::new(),
             asked: Vec::new(),
+            ambient: Ambient::default(),
+            waker: Waker::default(),
             dialogs: Vec::new(),
             settings,
             unsaved: false,

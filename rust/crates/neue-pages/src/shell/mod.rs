@@ -5,6 +5,7 @@
 //! What a hand does to the window is in `pointer`, what a key does in `keys`, and everything the window can be told by name
 //! in `commands`. What is open over the page is [`App`]'s, so any page opens a menu, a dialog or a note from its own file.
 
+mod ambient;
 mod app;
 mod bar;
 mod commands;
@@ -18,12 +19,14 @@ mod page;
 mod palette;
 mod pointer;
 mod rail;
+mod waker;
 
 use neue_core::layout::edge_reveal::Revealed;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, Placed, measure};
 use neue_kit::tokens::tokens;
 
+pub use ambient::Ambient;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, Stands};
@@ -32,6 +35,7 @@ pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::Note;
 pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
+pub use waker::Waker;
 
 use crate::builder::Form;
 use crate::desk::{Input, Outcome};
@@ -87,6 +91,14 @@ impl Shell {
             held: false,
             hands: Hands::default(),
         }
+    }
+
+    /// The same with `page` in the place of the one it says it is: a page of a test's own.
+    #[must_use]
+    pub fn with_page(mut self, page: Box<dyn Page>) -> Self {
+        let at = self.at(page.id());
+        self.pages[at] = page;
+        self
     }
 
     /// The page on show.
@@ -266,14 +278,12 @@ impl Shell {
         self.shown_mut().settle(app, drawn) || caption
     }
 
-    /// Whether the page on show needs ticks now.
-    pub fn waits(&self, app: &App) -> bool {
-        self.shown().waits(app)
-    }
-
-    /// When a note that stands is next to go, on the clock the inputs are on: a tick is wanted then.
-    pub fn wakes(&self, app: &App) -> Option<i64> {
-        app.notes.next(app.builder.toast.as_ref())
+    /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
+    /// asked for, or, while somebody is there, what moves on it by itself. None while nothing does.
+    pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
+        let page = self.shown();
+        let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient].into_iter().flatten().min()
     }
 }
 
@@ -360,9 +370,7 @@ mod tests {
 
     #[test]
     fn a_page_opens_when_it_is_turned_to_and_closes_when_it_is_left() {
-        let (mut shell, mut app) = (Shell::new(), app());
-        let at = shell.at(PageId::Decks);
-        shell.pages[at] = Box::new(Diary);
+        let (mut shell, mut app) = (Shell::new().with_page(Box::new(Diary)), app());
         app.go(PageId::Decks, Some("a deck".into()));
         let placed = shell.lay_out(&kit(1.0), &app, 1920, 1080);
         let drawn = Drawn { placed: &placed, size: (1920, 1080), density: 1.0 };

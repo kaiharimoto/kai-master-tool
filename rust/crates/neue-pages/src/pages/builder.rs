@@ -114,8 +114,8 @@ impl Page for Builder {
         app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame })
     }
 
-    fn waits(&self, app: &App) -> bool {
-        app.desk.pressing()
+    fn wakes(&self, app: &App) -> Option<i64> {
+        app.desk.wakes()
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {

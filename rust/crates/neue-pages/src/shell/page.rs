@@ -234,9 +234,18 @@ pub trait Page {
         false
     }
 
-    /// Whether it needs ticks now: a press held still.
-    fn waits(&self, _app: &App) -> bool {
-        false
+    /// When it next wants [`Input::Tick`], on the clock [`Page::input`] is given: a press held long enough to be a hold, a
+    /// die in the air, a take playing. Any time gone by is at once ([`i64::MIN`] for a page that has not been told the time
+    /// yet), so what it does with a tick moves this on or ends it. None while nothing of it moves, and the window sleeps.
+    fn wakes(&self, _app: &App) -> Option<i64> {
+        None
+    }
+
+    /// The same for what moves by itself, which nobody asked for: a face that blinks, a square that breathes. The window
+    /// gives these ticks only while somebody is there ([`Ambient`](super::Ambient)); at rest the last frame stands, and the
+    /// first input after it is followed by the tick that is owed.
+    fn ambient(&self, _app: &App) -> Option<i64> {
+        None
     }
 
     /// What its field that has the keys says; none while none has them, and its unmodified keys are then its own.

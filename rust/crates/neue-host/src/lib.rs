@@ -32,6 +32,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::tokens;
+use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Input, Outcome};
@@ -48,9 +49,6 @@ pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
 
 /// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
 pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
-
-/// How often a held press is looked at, for a hold.
-pub const HOLD_TICK: Duration = Duration::from_millis(50);
 
 /// Where a window asks for the pictures of the cards it draws.
 pub trait Pictures {
@@ -144,7 +142,7 @@ pub struct Host {
     asked: Vec<Ask>,
     /// What was last pressed on the companion, by its name on the page, for the window's log.
     pressed: Option<String>,
-    /// Whether the window has the focus: the round clock ticks only then.
+    /// Whether the window has the focus.
     focused: bool,
     /// The second the round clock last showed.
     shown: Option<i64>,
@@ -204,12 +202,15 @@ impl Host {
         self.invalidate();
     }
 
-    /// The window has the focus, or lost it: the round clock ticks only while it is looked at, and shows the time as it is
-    /// the moment it is looked at again.
+    /// The window has the focus, or lost it: what moves by itself rests at once (`NeueApp.kt:212`), and a finger's round
+    /// clock ticks only while it is looked at, and shows the time as it is the moment it is looked at again.
     pub fn set_focused(&mut self, focused: bool) {
         self.focused = focused;
         if focused {
             self.shown = None;
+            self.app.ambient.input(self.now());
+        } else {
+            self.app.ambient.rest();
         }
     }
 
@@ -345,10 +346,12 @@ impl Host {
         let open = self.companion.as_mut()?;
         let mut next = None;
         let mut changed = open.search(&self.app.builder.cards, time);
+        // `DuelCompanion`'s `visible`: a desk's window is looked at beside another.
+        let visible = self.focused || self.app.builder.form == Form::Desk;
         if let Some(at) = open.search_at {
             next = Some(Instant::now() + Duration::from_millis(u64::try_from(at - time).unwrap_or(0)));
         }
-        if open.ticks() && self.focused {
+        if open.ticks() && visible {
             open.now = (self.clocks)();
             if let Some(session) = &open.session {
                 let second = session.timer.seconds_at(open.now);
@@ -508,10 +511,13 @@ impl Host {
     /// One input to the builder's hands, against the page as it is drawn; then the page laid out again if it changed,
     /// and the deck's save put off until the edits stop.
     pub fn dispatch(&mut self, input: Input<'_>) -> Outcome {
+        let time = self.now();
+        if !matches!(input, Input::Tick) {
+            self.app.ambient.input(time);
+        }
         if self.companion.is_some() {
             return self.companion_input(input);
         }
-        let time = self.now();
         if self.lay_out().is_none() {
             return Outcome::default();
         }
@@ -606,13 +612,14 @@ impl Host {
         }
     }
 
-    /// Time passed: a press held still is looked at for a hold, and a save that is owed is made. When the window should
-    /// look again, if it should.
+    /// Time passed, or a thread woke the window ([`neue_pages::shell::Waker`]): the page on show is given the tick it asked
+    /// for, and a save that is owed is made. When the window should look again, the earliest of all of them; none while
+    /// nothing moves and nothing is owed.
     pub fn tick(&mut self) -> Option<Instant> {
         // Under the companion nothing of the window's own is looked at.
-        let now = self.now();
         let open = self.companion.is_none();
-        if open && (self.shell.waits(&self.app) || self.shell.wakes(&self.app).is_some_and(|at| now >= at)) {
+        let now = self.now();
+        if open && (self.app.waker.take() || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
         }
         if self.save_at.is_some_and(|at| Instant::now() >= at) {
@@ -622,13 +629,14 @@ impl Host {
             self.keep_settings();
         }
         let companion = self.companion_tick();
-        // Asleep until something happens, but for a press held for a hold, a note that is to go, a save that is owed or the
-        // round clock.
-        let tick = (open && self.shell.waits(&self.app)).then(|| Instant::now() + HOLD_TICK);
-        let note = self.shell.wakes(&self.app).filter(|_| open).map(|at| {
-            Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(self.now())).unwrap_or(0))
-        });
-        tick.into_iter().chain(note).chain(self.save_at).chain(self.keep_at).chain(companion).min()
+        // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
+        let now = self.now();
+        let tick = self
+            .shell
+            .wakes(&self.app, now)
+            .filter(|_| open)
+            .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
+        tick.into_iter().chain(self.save_at).chain(self.keep_at).chain(companion).min()
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that

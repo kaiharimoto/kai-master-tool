@@ -56,13 +56,14 @@ impl Hands {
         self.dispatch(Input::Finger(Finger { id, phase, x, y, time }))
     }
 
-    /// Time passing, a tick at a time as a window keeps it.
+    /// Time passing, ticked only when the page said, as a window sleeps.
     pub fn wait(&mut self, ms: i64) {
         let end = self.clock + ms;
-        while self.clock < end {
-            self.clock = (self.clock + 50).min(end);
+        while let Some(at) = self.shell.wakes(&self.app, self.clock).filter(|at| *at <= end) {
+            self.clock = self.clock.max(at);
             self.dispatch(Input::Tick);
         }
+        self.clock = end;
     }
 
     pub fn tap(&mut self, at: (f32, f32)) {
