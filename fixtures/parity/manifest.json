@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"540bee72cbe33ac2d756c2e17fcb6fc0a504fce1","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"41a290eb9c9d215ef7c787910fa091e64b176574","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -69,7 +69,7 @@
 "group-bands":{"file":"group-bands.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupBands.layout (and BandSolves), BandLayout (memory, setOrder, pieces), BandMemory, GroupArrangement, GroupRows.layout","cases":71,"sha256":"d1a0d7fe9f7375d6922b7f17110ad7cf8b8c78bf10de2e6ad2b48f7e8498e28c"},
 "group-pieces":{"file":"group-pieces.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupPieces.of, StragglerSlide.columns, PieceLayout (col, row, rowCount, at, spanX, spanY, pieces, outerSides, labelEdge, EMPTY)","cases":40,"sha256":"d3430d785a981df508d3422353cbb62f536012a617d9cb21438d1118aa70e5b3"},
 "hand-odds":{"file":"hand-odds.json","kotlin":"com.kaiharimoto.mastertool.core.hand.HandOdds","cases":145,"sha256":"c501f27a0be66fb6dfc2bc0183d0d25bd0c1ed51c30da73643421f4af708e4d6"},
-"harness-lab":{"file":"harness-lab.json","kotlin":"core/ai/lab: a trial of Ai's own harness: its arms, what a run may spend and is told, what is kept, who judges it and how it is read","cases":614,"sha256":"78ed0ff5d9e61d47f56ba92adf70a5120ab80b994cc8ccc49200abfeeeacf622"},
+"harness-lab":{"file":"harness-lab.json","kotlin":"core/ai/lab: a trial of Ai's own harness: its arms, what a run may spend and is told, what is kept, who judges it and how it is read","cases":614,"sha256":"2a5544f8ee6a49f1fa713058223e649a6194adb6e544e8e24a13d65287068aee"},
 "html-text":{"file":"html-text.json","kotlin":"com.kaiharimoto.mastertool.core.ai.web.HtmlText: decode","cases":75,"sha256":"7274e314ea7c301870ff1d32dd5f8f3dbf707d95fb571c580382f6e43f768704"},
 "keyboard-let-go":{"file":"keyboard-let-go.json","kotlin":"com.kaiharimoto.mastertool.core.input.KeyboardLetGo: next, words; KeyboardState","cases":28,"sha256":"c98eec4994a63323252413a4e28cb6f44b2a33dcb3d6e79485ce6489d14c731e"},
 "kotlin-chars":{"file":"kotlin-chars.json","kotlin":"kotlin.text.Char: isWhitespace, isDigit, isLetterOrDigit, digitToIntOrNull, lowercaseChar, uppercaseChar; java.lang.Character.digit, getType","cases":10,"sha256":"7a728313c7c56eceb1994dddb6e7fdbd42a889d1243997380457a75cc8c6ddac"},
