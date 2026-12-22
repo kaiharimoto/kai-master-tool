@@ -668,6 +668,7 @@ impl Sheet<'_> {
         }
         Node::column(unit, Bias::START, lines).outside(vec![
             Modifier::FillMaxWidth,
+            Modifier::Named(format!("{TILE}{id}")),
             Modifier::Press(Press::new(format!("{TILE}{id}")).caption("Open").with_menu()),
             Modifier::Padding(0, unit, 0, unit),
         ])

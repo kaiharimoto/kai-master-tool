@@ -15,9 +15,9 @@ use crate::model::card_identity;
 use crate::remote::tournament_decks::TournamentDeck;
 
 /// `FieldBuilder.STAPLE_SHARE`: a card in at least this share of the lists is a staple.
-pub const STAPLE_SHARE: f64 = 0.6;
+const STAPLE_SHARE: f64 = 0.6;
 /// `FieldBuilder.SAME_STRATEGY`: how alike two lists must be to be one strategy.
-pub const SAME_STRATEGY: f64 = 0.4;
+const SAME_STRATEGY: f64 = 0.4;
 
 /// What resolves a printing to its card.
 pub type Cards<'a, 'p> = &'a dyn Fn(CardId) -> Option<&'p Card>;
@@ -215,8 +215,7 @@ fn core(members: &[TournamentDeck], staples: &[i32], cards: Cards) -> Vec<CardId
 }
 
 /// `FieldBuilder.nameOf`: the words a strategy's lists' names share, else the most common name.
-#[must_use]
-pub fn name_of(members: &[TournamentDeck]) -> String {
+fn name_of(members: &[TournamentDeck]) -> String {
     let names: Vec<&str> = members.iter().map(|m| kotlin::trim(&m.name)).collect();
     let times = |name: &str| names.iter().filter(|n| **n == name).count();
     let common = first_most(names.iter().copied(), |n| count(times(n))).unwrap_or("Unnamed").to_string();

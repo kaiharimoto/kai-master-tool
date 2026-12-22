@@ -551,3 +551,64 @@ fn a_still_page_asks_for_nothing() {
         assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "view {view}");
     }
 }
+
+/// How words are set is what says what is chosen, what to press first and what is only by the way: `T`itle, `t`ext, `l`abel,
+/// `m`edium, `q`uiet.
+#[test]
+fn every_word_is_set_as_kotlin_sets_it() {
+    let mut window = format();
+    let tin = "Tin Orchard, the list from the winter regional and a name long enough to wrap";
+    window.is_set(&[
+        ("T", "Winter Regional \u{b7} 5 decks \u{b7} 2 yours"),
+        ("l", "Webs"),
+        ("tm", "Winter Regional"),
+        ("l", "5"),
+        ("tm", "Export .ydkw"),
+        ("t", "Import deck"),
+        ("t", "Delete web"),
+        ("tm", "The field"),
+        ("tq", "The event"),
+        ("tq", "Matchups"),
+        ("tq", "Shares written down add up to 65%."),
+        ("tm", "Mine"),
+        ("tq", "Mine"),
+        ("l", "20%"),
+        ("tm", "Marsh Choir"),
+        ("lq", "40 \u{b7} 15 \u{b7} 15"),
+    ]);
+    // The tile under the pointer says its counts in ink.
+    window.point(window.at(&tile(&window, 0)));
+    window.is_set(&[("l", "40 \u{b7} 15 \u{b7} 15")]);
+    window.click("format:view:2");
+    window.is_set(&[
+        ("tm", "Matchups"),
+        ("tq", "The field"),
+        ("tm", "\u{2605} Lantern Parade"),
+        ("t", "3 of 8 plans written"),
+        ("tm", "Siding guide \u{b7} PDF"),
+        ("l", "When you go first"),
+        ("tm", tin),
+        ("tq", "30% of the field"),
+        ("t", "4 out \u{b7} 4 in"),
+        ("tq", "Not sided yet"),
+        ("t", "Start"),
+    ]);
+    // Another web in the list is only by the way.
+    window.click("format:new");
+    window.settled();
+    window.is_set(&[("t", "Winter Regional"), ("lq", "5"), ("tm", "New web")]);
+}
+
+#[test]
+fn a_tile_with_no_face_keeps_the_room_of_one() {
+    let mut window = format();
+    let web = window.web().id;
+    webs::file(&mut window.hands.app, Some(&web), "Nothing.ydk", "#main\n");
+    webs::file(&mut window.hands.app, Some(&web), "One.ydk", "#main\n900000003\n");
+    window.settled();
+    let named = |words: &str| {
+        let all = window.hands.page.readings();
+        all.into_iter().find(|r| r.value == words).unwrap_or_else(|| panic!("no {words}")).exact[1]
+    };
+    assert_eq!(named("Nothing").to_bits(), named("One").to_bits());
+}

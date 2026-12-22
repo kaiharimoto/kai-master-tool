@@ -301,6 +301,7 @@ impl<'a> Drawing<'a> {
         if marked && into {
             chain.push(faces::lined(kit));
         }
+        chain.push(Modifier::Named(name.clone()));
         chain.push(Modifier::Press(Press::new(name).caption(caption).with_menu()));
         Node::stack((Bias::START, Bias::START), over).outside(chain)
     }

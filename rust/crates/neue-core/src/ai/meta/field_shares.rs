@@ -8,7 +8,7 @@ use crate::prep::test_stats::Rate;
 use crate::remote::tournament_decks::{TournamentDeck, placement_weight, size_weight};
 
 /// `FieldShares.HALF_LIFE_DAYS`: a list's weight halves every this many days.
-pub const HALF_LIFE_DAYS: i32 = 30;
+const HALF_LIFE_DAYS: i32 = 30;
 
 /// `FieldShares.eventOf`: one event, its name and day, or its age when the day is unknown.
 fn event_of(d: &TournamentDeck) -> String {

@@ -81,7 +81,7 @@ impl TournamentDeck {
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The answers' address (`YgoProDeckDecks.base`).
-pub const BASE: &str = "https://ygoprodeck.com/api/decks/getDecks.php";
+const BASE: &str = "https://ygoprodeck.com/api/decks/getDecks.php";
 
 /// `YgoProDeckDecks.PAGE`: lists a page holds.
 const PAGE: i32 = 20;

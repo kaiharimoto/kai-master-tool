@@ -6,7 +6,7 @@ use neue_core::ai::meta::field_legality;
 use neue_core::ai::meta::field_profile::{self, CardCopies, Opens};
 use neue_core::ai::meta::field_shares;
 use neue_core::ai::meta::field_store::{self, FieldSnapshot};
-use neue_core::model::card::{BanStatus, Card, CardId, Format};
+use neue_core::model::card::{BanStatus, Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
 use neue_core::search::card_index::CardIndex;
@@ -199,7 +199,9 @@ pub fn field_strategies(input: &Value) -> Value {
         }
         "legal" => {
             let decks = decks(input);
-            let format = if text(input, "format") == "OCG" { Format::Ocg } else { Format::Tcg };
+            let game = DeckFormat::ENTRIES.into_iter().find(|f| f.name() == text(input, "format"));
+            assert_eq!(field_legality::format_of(DeckFormat::Genesys), None, "a game with no list");
+            let format = field_legality::format_of(game.expect("a game")).expect("a list");
             let (kept, dropped) = field_legality::check(&decks, &|id| index.by_id(id), format);
             let left = dropped.iter().map(|d| format!("{} {} {} {}", decks[d.at].number, d.card.0, d.copies, d.limit));
             json!({ "kept": numbers(&kept), "dropped": left.collect::<Vec<_>>() })

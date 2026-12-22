@@ -4,6 +4,8 @@ use neue_core::json;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::stored::generated::DeckWeb;
+use neue_kit::kit::Role;
+use neue_kit::layout::{Constraints, INFINITY, Property, measure};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
@@ -199,5 +201,85 @@ impl Window {
         decks::put(library, &StoredDeck { entry, extended }).expect("a deck kept");
         webs::reread(&mut self.hands.app);
         self.settled();
+    }
+}
+
+/// What `paint` draws on white, a byte a channel.
+fn painted((width, height): (i32, i32), paint: impl FnOnce(&skia_safe::Canvas)) -> Vec<u8> {
+    let (colour, alpha) = (skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul);
+    let info = skia_safe::ImageInfo::new((width, height), colour, alpha, None);
+    let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::WHITE);
+    paint(surface.canvas());
+    surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+}
+
+/// How dark `area` is, all of it together.
+fn ink(pixels: &[u8], width: i32, area: [i32; 4]) -> i64 {
+    let rows = (area[1]..area[3]).flat_map(|y| (area[0]..area[2]).map(move |x| (x, y)));
+    rows.filter_map(|(x, y)| pixels.get(((y * width + x) * 4) as usize)).map(|r| 255 - i64::from(*r)).sum()
+}
+
+/// How every word in sight is set, in the page's order, each once: its size (`T`itle, `t`ext or `l`abel), `m` where it is
+/// medium, `q` where it is quiet, then the words.
+impl Window {
+    /// Each of `words` is in sight and set so.
+    pub fn is_set(&self, words: &[(&str, &str)]) {
+        let set = self.set();
+        for (how, words) in words {
+            let said = format!("{how} {words}");
+            assert!(set.contains(&said), "{said:?} is not in {set:#?}");
+        }
+    }
+
+    /// How dark `area` of the window is drawn, all of it together.
+    pub fn dark(&self, area: [i32; 4]) -> i64 {
+        let (width, height) = self.hands.size;
+        let mut page = self.hands.shell.lay_out(&self.hands.kit, &self.hands.app, width, height);
+        ink(&painted((width, height), |canvas| page.paint(canvas)), width, area)
+    }
+
+    pub fn set(&self) -> Vec<String> {
+        let kit = &self.hands.kit;
+        let (width, height) = self.hands.size;
+        let mut page = self.hands.shell.lay_out(kit, &self.hands.app, width, height);
+        let pixels = painted((width, height), |canvas| page.paint(canvas));
+        let darkest = |r: [i32; 4]| {
+            let rows = r[1].max(0)..r[3].min(height);
+            let at = |x: i32, y: i32| pixels[((y * width + x) * 4) as usize];
+            rows.flat_map(|y| (r[0].max(0)..r[2].min(width)).map(move |x| (x, y))).map(|(x, y)| at(x, y)).min()
+        };
+        let mut out: Vec<String> = Vec::new();
+        for r in self.hands.page.readings().into_iter().filter(|r| r.property == Property::Text) {
+            let b = r.exact.map(|v| v.round() as i32);
+            if b[0] >= b[2] || b[1] >= b[3] || r.value.is_empty() {
+                continue;
+            }
+            let line = (r.exact[3] - r.exact[1]) / kit.density;
+            let quiet = darkest(b).is_some_and(|dark| dark > 60);
+            let size = if (27.0..30.0).contains(&line) {
+                "T"
+            } else if (15.0..17.5).contains(&line) || kit.width_of(&r.value, Role::Label) == b[2] - b[0] {
+                "l"
+            } else {
+                // Whichever weight's own ink is the nearer to what is drawn there.
+                let drawn = ink(&pixels, width, b);
+                let own = |role| {
+                    let colour = if quiet { kit.colors.quiet } else { kit.colors.ink };
+                    let node = kit.nu_text(&r.value, role, colour, None, skia_safe::textlayout::TextAlign::Left);
+                    let mut placed = measure(&node, Constraints::up_to(b[2] - b[0], INFINITY));
+                    let size = (placed.bounds.width.max(1), placed.bounds.height.max(1));
+                    ink(&painted(size, |canvas| placed.paint(canvas)), size.0, [0, 0, size.0, size.1])
+                };
+                let (regular, medium) = (own(Role::Text), own(Role::TextMedium));
+                if (drawn - medium).abs() < (drawn - regular).abs() { "tm" } else { "t" }
+            };
+            let quiet = if quiet { "q" } else { "" };
+            let said = format!("{size}{quiet} {}", r.value);
+            if !out.contains(&said) {
+                out.push(said);
+            }
+        }
+        out
     }
 }

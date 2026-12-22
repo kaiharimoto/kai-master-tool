@@ -392,3 +392,24 @@ fn a_phone_s_drawer_is_reached_from_its_menu_and_stands_inside_it() {
     window.hands.wait(20_000);
     assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
 }
+
+/// As `webs.rs` has it, for what stands over bare paper at the drawer's end.
+#[test]
+fn the_drawer_s_figures_are_set_as_kotlin_sets_them() {
+    let mut window = desk();
+    drawer(&mut window);
+    window.click("rules:genesys");
+    window.is_set(&[
+        ("lq", "100 unless the event sets another"),
+        ("tm", "198 / 100 \u{b7} 98 over"),
+        ("t", "3 \u{d7} 33 = 99"),
+        ("t", "Show"),
+        ("lq", "1"),
+    ]);
+    window.click("rules:cap");
+    for _ in 0..3 {
+        window.key("backspace");
+    }
+    window.typed("300");
+    window.is_set(&[("t", "198 / 300 \u{b7} 102 left")]);
+}

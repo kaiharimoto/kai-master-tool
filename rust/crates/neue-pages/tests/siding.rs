@@ -11,7 +11,7 @@ use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_pages::builder::Form;
-use neue_pages::desk::Button;
+use neue_pages::desk::{Button, Input};
 use neue_pages::shell::PageId;
 use neue_pages::webs::Webs;
 
@@ -96,6 +96,22 @@ fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
     // The deck itself is as it was.
     let deck = window.deck(&window.ids()[0]).entry.deck;
     assert_eq!((deck.main.len(), deck.side.len()), (40, 15));
+}
+
+#[test]
+fn the_copy_under_the_pointer_is_ringed_and_no_other() {
+    let mut window = siding(3);
+    let dark = |window: &Window, at: usize| {
+        let r = window.hands.page.press_at(&format!("siding:card:main:{at}")).expect("a card").map(|v| v as i32);
+        // A line just inside its edge, down its left side.
+        window.dark([r[0], r[1] + 8, r[0] + 2, r[3] - 8])
+    };
+    let (first, second) = (dark(&window, 0), dark(&window, 1));
+    window.point(window.at("siding:card:main:0"));
+    assert!(dark(&window, 0) > first, "{first}");
+    assert_eq!(dark(&window, 1), second);
+    window.hands.dispatch(Input::Left);
+    assert_eq!(dark(&window, 0), first);
 }
 
 #[test]
@@ -525,4 +541,59 @@ fn a_press_on_nothing_changes_nothing_and_a_still_page_asks_for_nothing() {
     assert_eq!(kept(&window), was);
     window.hands.wait(20_000);
     assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
+}
+
+/// As `webs.rs` has it: `T`itle, `t`ext, `l`abel, `m`edium, `q`uiet.
+#[test]
+fn every_word_is_set_as_kotlin_sets_it() {
+    let mut window = siding(1);
+    window.is_set(&[
+        ("l", "Siding as"),
+        ("tm", "Art"),
+        ("tq", "List"),
+        ("tm", "Siding guide \u{b7} PDF"),
+        ("tq", "How they side"),
+        ("t", "Side Deck coverage"),
+        ("lq", "7 dead"),
+        ("tm", "Marsh Choir"),
+        ("l", "\u{2022} \u{b7}"),
+        ("t", "Glass Heron"),
+        ("lq", "\u{b7} \u{2013}"),
+        ("lq", "Not in this web"),
+        ("T", "vs Marsh Choir"),
+        ("tm", "Going first"),
+        ("l", "3 out \u{b7} 3 in \u{b7} even"),
+        ("tq", "Going second"),
+        ("lq", "4 out \u{b7} 4 in \u{b7} even"),
+        ("lq", "1 no longer in the deck"),
+        ("l", "Main Deck"),
+        ("lq", "40"),
+        ("tq", "click to side out, going first"),
+        ("tq", "Groups"),
+    ]);
+    window.click("siding:turn:1");
+    window.click("siding:theirs");
+    window.is_set(&[
+        ("tq", "Going first"),
+        ("tm", "Going second"),
+        ("tm", "How they side"),
+        ("l", "How Marsh Choir sides against you"),
+        ("tm", "You go second"),
+        ("t", "They go first"),
+        ("tq", "Follows the turn you are siding."),
+        ("t", "Side as Marsh Choir"),
+    ]);
+    window.click("siding:to:coverage");
+    window.is_set(&[
+        ("T", "Side Deck coverage"),
+        ("tm", "Side Deck coverage"),
+        ("l", "7 dead"),
+        ("t", "Marsh Choir"),
+        ("t", "7 of 15 Side Deck copies come in against nothing."),
+        ("tm", "Not legal: River Clock, going second: not card for card (1 more in)."),
+        ("lq", "Held \u{b7} asked"),
+        ("tq", "1 dead"),
+        ("t", "1 short"),
+        ("l", "Moved against most of the field"),
+    ]);
 }

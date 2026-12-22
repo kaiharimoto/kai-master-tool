@@ -28,10 +28,10 @@ pub struct Goal {
 }
 
 /// `Goals.NO_MAX`: a count no hand reaches.
-pub const NO_MAX: i32 = 99;
+const NO_MAX: i32 = 99;
 
 /// `Goals.EXAMPLE`.
-pub const EXAMPLE: &str = "Starters>=1 & Hand traps>=1 | Extenders>=2";
+const EXAMPLE: &str = "Starters>=1 & Hand traps>=1 | Extenders>=2";
 
 /// The comparisons, in the order Kotlin's pattern tries them.
 const OPS: [&str; 6] = [">=", "<=", "==", "=", ">", "<"];

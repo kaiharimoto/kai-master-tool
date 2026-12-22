@@ -11,10 +11,10 @@ use crate::world::goals;
 use crate::world::hand_math::{Bound, HandCounter, MAX_SETS};
 
 /// `HandGoal.UNGROUPED`: the id an ask names the ungrouped cards by.
-pub const UNGROUPED_ID: &str = " ungrouped";
+const UNGROUPED_ID: &str = " ungrouped";
 
 /// `GoalCount.UNGROUPED`: the word for cards in no group.
-pub const UNGROUPED: &str = "Ungrouped";
+const UNGROUPED: &str = "Ungrouped";
 
 /// `GoalCount.Odds`: a goal's chance going first, with five cards, and going second, with six.
 #[derive(Debug, Clone, Copy, PartialEq)]
