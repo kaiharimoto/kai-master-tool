@@ -834,6 +834,21 @@ word on why, never deleted.
   done, but only in the copy of the intent that ended with the app.
 - **Change**. Read the file and the shortcut only when `savedInstanceState` is null. The Rust preview already does.
 
+### 98. The guide's passes can lose a reworded title, pick the wrong chapter, or stop on an empty one, found porting the guide's book to Rust
+
+- **Seen** on 2026-12-22, in the code, porting the guide's book to Rust (R6.2), which copies all three on purpose. None
+  has been seen in a real guide.
+  - The prose pass keeps the chapter's old title (`BookProse.kt:84`), though it takes a section's new one. A title Ai
+    improved is dropped, and nothing says so.
+  - Asked for a chapter by its title, `BookUpgrade.find` (`BookUpgrade.kt:41`) tries whether the asked words hold the
+    chapter's. A chapter titled in no Latin letters or digits is empty words there, and every title holds those, so it
+    answers for any name asked.
+  - A chapter still planned, with no sections, whose title says "cannons" stops the upgrade's plan with an error
+    (`BookUpgrade.kt:115`, `sections.last()`).
+- **Change**. Take the new title with the chapter's id kept, or say the title was left. Skip chapters whose words come
+  out empty. Return no steps for a chapter with no sections. Move the fixtures and the Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 87. The phone walk's card viewer opens the wrong card about half the time
