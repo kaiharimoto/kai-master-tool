@@ -57,6 +57,13 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
+      # The lines rust/crates/neue-lanes/tests/companion_pins.rs holds the Duel Companion to (R5.3).
+      - 'app/androidApp/src/main/AndroidManifest.xml'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
+      - 'app/neue/src/androidMain/res/drawable/ic_duel_companion.xml'
+      - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/companion/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/**'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -103,6 +110,13 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
+      # The lines rust/crates/neue-lanes/tests/companion_pins.rs holds the Duel Companion to (R5.3).
+      - 'app/androidApp/src/main/AndroidManifest.xml'
+      - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
+      - 'app/neue/src/androidMain/res/drawable/ic_duel_companion.xml'
+      - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/companion/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/**'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
