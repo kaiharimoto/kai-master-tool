@@ -80,8 +80,8 @@ pub fn read(path: &Path) -> Result<Vec<u8>, String> {
 
 impl System for Desk {
     fn open(&mut self, what: Opens) {
-        let words = match what {
-            Opens::Deck => "Decks",
+        let words = match &what {
+            Opens::Deck | Opens::Web(_) => "Decks",
             Opens::Picture => "Pictures",
         };
         let dialog = AsyncFileDialog::new().set_title(what.title()).add_filter(words, what.kinds()).pick_file();

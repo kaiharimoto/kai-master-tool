@@ -588,6 +588,29 @@ fn copies(kit: &Kit, count: usize) -> Node {
 /// How wide and high a corner's mark is at least, in dp.
 const MARK_LEAST: f32 = 16.0;
 
+/// A cross on ink. The app's own type has no `\u{2715}`, which Kotlin's window takes from whatever font the system has, so it
+/// is drawn: two strokes the weight of a Label's. Read as the sign it is.
+fn crossed(kit: &Kit) -> Node {
+    let (paper, ink) = (kit.colors.paper, kit.colors.ink);
+    let (reach, weight) = (kit.density * 3.25, kit.density * 1.3);
+    let cross = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let r = skia_rect(bounds);
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        canvas.draw_rect(r, &paint);
+        paint.set_color(paper);
+        paint.set_anti_alias(true);
+        paint.set_style(PaintStyle::Stroke);
+        paint.set_stroke_width(weight);
+        let (x, y) = (r.center_x(), r.center_y());
+        canvas.draw_line((x - reach, y - reach), (x + reach, y + reach), &paint);
+        canvas.draw_line((x - reach, y + reach), (x + reach, y - reach), &paint);
+    }));
+    let square = kit.px(MARK_LEAST);
+    let read = Modifier::Describes("\u{2715}".to_string());
+    Node::space().outside(vec![Modifier::Width(square), Modifier::Height(square), Modifier::Draw(cross), read])
+}
+
 /// What stands in a card's top left corner (`CardMarks`): its limit or a cross on ink, its Genesys points on paper.
 fn corner(kit: &Kit, mark: Corner) -> Node {
     let inset = kit.px(MARK_INSET);
@@ -598,7 +621,7 @@ fn corner(kit: &Kit, mark: Corner) -> Node {
     };
     let mark = match mark {
         Corner::Limit(copies) => turned(&copies.to_string()),
-        Corner::Fails => turned("\u{2715}"),
+        Corner::Fails => crossed(kit),
         Corner::Points(points) => {
             block(kit, &points.to_string(), false, 0.0).outside(vec![Modifier::HeightIn(kit.px(MARK_LEAST), INFINITY)])
         }

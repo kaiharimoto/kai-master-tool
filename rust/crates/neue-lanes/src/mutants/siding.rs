@@ -1,5 +1,5 @@
 //! The Format and Siding pages' wrong ports, R7.2b: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`,
-//! `siding-board`, `opponent-guess` and `goal-count`.
+//! `siding-board`, `opponent-guess`, `goal-count` and `days-typed`.
 
 use super::Mutant;
 
@@ -13,6 +13,7 @@ const GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
 const GUESS: &str = "crates/neue-core/src/siding/opponent_guess.rs";
 const GOALS: &str = "crates/neue-core/src/world/goals.rs";
 const COUNT: &str = "crates/neue-core/src/hand/goal_count.rs";
+const DATES: &str = "crates/neue-core/src/prep/dates.rs";
 
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -454,9 +455,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: GOALS,
-        from: "const OPS: [&str; 6] = [\">=\", \"<=\", \"==\", \"=\", \">\", \"<\"];",
-        to: "const OPS: [&str; 6] = [\"=\", \">=\", \"<=\", \"==\", \">\", \"<\"];",
-        what: "a lone equals tried before the rest",
+        from: "\"==\", \"=\", \">\", \"<\"];",
+        to: "\"=\", \"=\", \">\", \"<\"];",
+        what: "two equals signs read as part of the name",
     },
     Mutant {
         lane: "goal-count",
@@ -559,9 +560,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goal-count",
         file: COUNT,
-        from: "if self.branches.iter().all(Vec::is_empty) {",
-        to: "if self.branches.iter().all(Vec::is_empty) && self.counter.size >= 0 && self.counter.sets > 0 {\n            return Ok(0.0);\n        }\n        if false {",
-        what: "a question that asks nothing counted",
+        from: "            return Ok(1.0);",
+        to: "            return Ok(0.0);",
+        what: "a question that asks nothing never met",
     },
     Mutant {
         lane: "goal-count",
@@ -588,7 +589,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "goal-count",
         file: COUNT,
         from: "picked(over.main, |c| groups.group_of(c).is_none())",
-        to: "picked(over.main, |c| groups.assigned(c).is_none())",
+        to: "picked(over.main, |c| groups.assignments.iter().all(|(id, _)| *id != c))",
         what: "a card in a group that is gone not ungrouped",
     },
     Mutant {
@@ -639,5 +640,61 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if sets.len() > MAX_SETS {",
         to: "if sets.len() >= MAX_SETS {",
         what: "sixty-two groups refused",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "(y % 100 != 0 || y % 400 == 0)",
+        to: "y % 100 != 0",
+        what: "the year 2000 with no leap day",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "(y % 100 != 0 || y % 400 == 0)",
+        to: "true",
+        what: "the year 1900 with a leap day",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "4 | 6 | 9 | 11 => 30",
+        to: "4 | 6 | 9 => 30",
+        what: "a thirty-first of November",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "kotlin::length(year) != 4 || ",
+        to: "",
+        what: "a year of two digits",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "kotlin::length(month) > 2 || ",
+        to: "",
+        what: "a month of three digits",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "(1..=days).contains(&d)",
+        to: "(0..=days).contains(&d)",
+        what: "a day nought",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "'-', '/', '.', ' '",
+        to: "'-', '/', '.'",
+        what: "spaces between not read",
+    },
+    Mutant {
+        lane: "days-typed",
+        file: DATES,
+        from: "let y = year.bytes().all(|b| b.is_ascii_digit()).then(|| year.parse::<i32>().ok()).flatten()?;",
+        to: "let y = kotlin::to_int_or_null(year)?;",
+        what: "a year in another script's digits let through",
     },
 ];

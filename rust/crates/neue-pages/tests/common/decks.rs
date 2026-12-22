@@ -4,7 +4,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use neue_core::stored::generated::NeueTheme;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form};
@@ -117,6 +120,10 @@ impl Shot {
         }
         webs::start(&mut framed.app);
         self.field(&mut framed.app);
+        framed.app.update_settings(|s| {
+            s.genesys = self.says("genesys", "true");
+            s.legal_as_of = self.arg("legal-as-of").unwrap_or_default().to_string();
+        });
         let page = match self.arg("page") {
             Some("decks") => Some(PageId::Decks),
             Some("format") => Some(PageId::Format),
@@ -129,6 +136,14 @@ impl Shot {
         framed.dispatch(Input::Tick);
         if let Some(name) = self.arg("opponent") {
             pages::new_opponent(&mut framed.app, name);
+        }
+        if self.says("side-choose", "demo") {
+            practice(&mut framed.app);
+            framed.dispatch(Input::Tick);
+            pages::choose_side(&mut framed.app);
+        }
+        if self.says("drawer", "issues") {
+            framed.run(DeskAction::Issues);
         }
         self.set(&mut framed);
         settle(&mut framed);
@@ -218,6 +233,58 @@ impl Shot {
         };
         [("picture", Style::Picture), ("list", Style::List)].map(drawn).into()
     }
+}
+
+/// A game with nothing said of it.
+fn bare() -> TestGame {
+    kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
+}
+
+/// The studio's practice for `--side-choose=demo`: against each deck of the field sixteen games with their opening hands, one
+/// Side Deck card in the first eight, nearly always won, one Main Deck card in the middle eight, mostly lost.
+fn practice(app: &mut App) {
+    let (mine, deck, foes) = app.with(|webs: &mut Webs, _| {
+        let web = webs.selected().expect("a web").clone();
+        let mine = web.entries.iter().find(|e| e.mine).expect("yours").deck_id.clone();
+        let deck = webs.deck(&mine).expect("kept").entry.deck.clone();
+        let named = |id: &str| (id.to_string(), webs.deck(id).expect("kept").entry.name.clone());
+        let foes: Vec<_> = web.entries.iter().filter(|e| e.deck_id != mine).map(|e| named(&e.deck_id)).collect();
+        (mine, deck, foes)
+    });
+    let distinct = |ids: &[CardId]| {
+        let mut out: Vec<i32> = Vec::new();
+        for id in ids {
+            if !out.contains(&id.0) {
+                out.push(id.0);
+            }
+        }
+        out
+    };
+    let (side, main) = (distinct(&deck.side), distinct(&deck.main));
+    let mut doc: PrepDoc = kotlinx::constant("{}");
+    for (o, (key, name)) in foes.iter().enumerate() {
+        let (good, weak) = (side[o % side.len()], main[(o * 5) % main.len()]);
+        let filler: Vec<i32> = main.iter().copied().filter(|c| *c != weak).collect();
+        for k in 0..16_usize {
+            let mut opening: Vec<i32> = filler.iter().copied().skip((k * 2) % filler.len()).take(4).collect();
+            opening.extend((k < 8).then_some(good));
+            opening.extend((4..12).contains(&k).then_some(weak));
+            let won = if k < 8 { k != 3 } else { k >= 12 && k % 2 == 0 };
+            doc.games.push(TestGame {
+                id: format!("s{o}-{k}"),
+                deck_id: Some(mine.clone()),
+                opponent: key.clone(),
+                opponent_name: name.clone(),
+                game: 2,
+                result: if won { "W" } else { "L" }.to_string(),
+                opening: Some(opening),
+                source: Some("person".to_string()),
+                ..bare()
+            });
+        }
+    }
+    neue_store::prefs::save_prep(app.library.as_ref().expect("the library"), &doc).expect("the practice is kept");
+    app.with(|webs: &mut Webs, app| webs.side(app, &mine, None));
 }
 
 /// A file named from the repository's own folder.

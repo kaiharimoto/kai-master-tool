@@ -6,6 +6,7 @@
 //! Parity lanes: `ai-proposals`, `ai-predict`.
 
 pub mod backtest;
+pub mod dates;
 pub mod matchup_ledger;
 pub mod prep_plan;
 pub mod test_stats;

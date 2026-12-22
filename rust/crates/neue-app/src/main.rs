@@ -395,6 +395,10 @@ fn main() -> std::process::ExitCode {
         // The window may have closed; then there is no one to wake.
         let _ = waking.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send_event(AppEvent::Woken);
     });
+    // The banlists and where cards were printed, for the preview's own pool; a scene fetches nothing.
+    if own {
+        neue_pages::banlists::fetched_by(&mut host.app, std::sync::Arc::new(neue_net::text));
+    }
     let mut app = App {
         fonts,
         shown: None,

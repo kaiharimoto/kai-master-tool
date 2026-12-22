@@ -15,6 +15,7 @@ use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
+use crate::rules;
 use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
 use crate::webs::{self, Asked, Webs};
 use crate::{library, own_art, shot};
@@ -182,7 +183,7 @@ impl Page for Builder {
                 if open {
                     app.close_dialog();
                 } else {
-                    app.open_dialog(Legality);
+                    Legality::open(app);
                 }
                 return Outcome::done();
             }
@@ -378,7 +379,7 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
             history.push(action(kit, "History", ActionStyle { disabled: off, ..ActionStyle::default() }, press));
         }
         items.push(Node::row(0, Bias::CENTER, history));
-        items.push(kit.choice_menu(state.format.name()).outside(vec![
+        items.push(kit.choice_menu(rules::played(app).label()).outside(vec![
             Modifier::WidthIn(px(48), INFINITY),
             Modifier::Describes("format".into()),
             Modifier::Press(Press::new(PLAYED).caption("Choose the format")),

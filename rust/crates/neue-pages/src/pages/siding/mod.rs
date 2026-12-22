@@ -6,6 +6,7 @@
 //! Every change is written as it is made ([`Webs::save_siding`]), under the deck's own `siding` key.
 
 mod board;
+mod choice;
 mod coverage;
 mod opponent;
 mod plans;
@@ -14,6 +15,7 @@ mod theirs;
 use neue_core::deck::card_marks::CardMarks;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
+use neue_core::deck::deck_rules::DeckRules;
 use neue_core::hand::goal_count::{self, Over};
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::input::back_chain::{BackFlags, Unwind};
@@ -365,6 +367,11 @@ impl<'a> Model<'a> {
 /// What is read off the deck being sided.
 fn read<T>(app: &App, of: impl FnOnce(&Model<'_>) -> Option<T>) -> Option<T> {
     of(&Model::of(app, app.held::<Webs>()?)?)
+}
+
+/// "Choose for the field" opened on the deck the page is on (`Webs.chooseSide`).
+pub fn choose_side(app: &mut App) {
+    coverage::choose(app);
 }
 
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).
@@ -816,9 +823,9 @@ impl Sheet<'_> {
     /// What stands in a card's corner by the list in force.
     fn corner(&self, id: CardId) -> Option<Corner> {
         let state = &self.app.builder;
-        let marks = CardMarks { rules: state.rules(), ..CardMarks::default() };
-        let limits = self.app.settings().limit_marks;
-        Corner::of(marks.of(state.cards.by_id(id)?, None, limits))
+        // The region's own list, whatever else the builder checks against: `NeueCard(format = …)` with no marks.
+        let rules = DeckRules { format: state.format, ..DeckRules::default() };
+        state.corner(&CardMarks { rules, ..CardMarks::default() }, state.cards.by_id(id)?, None)
     }
 
     /// Whether a card belongs in the Extra Deck, when it is known.

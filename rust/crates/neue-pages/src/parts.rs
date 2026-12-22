@@ -119,6 +119,13 @@ impl Writing {
         Writing { name: name.to_string(), field: Field::new(text), lines }
     }
 
+    /// Its words cut to `text`, what of them is kept as they are typed; the caret after them when that cut any.
+    pub fn kept(&mut self, text: String) {
+        if self.field.text() != text {
+            self.field = Field::new(text);
+        }
+    }
+
     /// An input, while the field has the keys.
     pub fn takes(&mut self, input: &Input<'_>) -> Wrote {
         let was = self.field.text().to_string();

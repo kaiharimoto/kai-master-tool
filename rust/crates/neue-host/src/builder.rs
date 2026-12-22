@@ -10,6 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::model::deck::Deck;
+use neue_pages::banlists;
 use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
 use neue_pages::library::{self, UNTITLED};
@@ -95,6 +96,10 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     state.prefs = Preferences::of(&stored, classic.search_effects);
     // The format played is the classic row's (`UiPreferences`), as the Kotlin app still reads it.
     state.format = classic.format;
+    // Where cards were printed, a second opinion on the pool, laid over it as it is loaded.
+    if let Some(cards) = banlists::with_regions(root, &state.cards) {
+        state.renew_pool(cards);
+    }
     let mut app = App::new(state, Faces::new()).with_settings(stored);
     app.library = Some(connection);
     app.folder = Some(root.clone());

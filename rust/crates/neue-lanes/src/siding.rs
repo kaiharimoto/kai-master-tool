@@ -1,6 +1,6 @@
 //! R7.2b's lanes, what the Format and Siding pages are worked out from, in the shapes `ParitySiding.kt` wrote Kotlin's
-//! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board`, `opponent-guess` and
-//! `goal-count`. A float or a double is its raw bits in hexadecimal.
+//! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board`, `opponent-guess`,
+//! `goal-count` and `days-typed`. A float or a double is its raw bits in hexadecimal.
 
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::play_choice::{self, PlayChoice};
@@ -13,6 +13,7 @@ use neue_core::layout::group_bands::GroupArrangement;
 use neue_core::layout::group_pieces::PieceLayout;
 use neue_core::model::card::{Card, CardId, Format};
 use neue_core::model::deck::Deck;
+use neue_core::prep::dates;
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::board_fit::{self, Board};
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
@@ -614,4 +615,9 @@ pub fn goal_count(input: &Value) -> Value {
         }
         other => panic!("no op {other:?}"),
     }
+}
+
+/// `days-typed`: `Dates.parseDay`.
+pub fn days_typed(input: &Value) -> Value {
+    texts(input, "typed").into_iter().map(|t| json!(dates::parse_day(t))).collect()
 }

@@ -35,6 +35,7 @@
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
 pub mod art_crop;
+pub mod banlists;
 pub mod builder;
 pub mod carry;
 pub mod companion;
@@ -63,6 +64,7 @@ mod parts;
 pub mod phone;
 pub mod qr;
 pub mod qr_dialog;
+pub(crate) mod rules;
 pub mod scene;
 pub mod shell;
 pub mod shot;

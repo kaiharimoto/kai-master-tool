@@ -1,6 +1,6 @@
 [package]
 name = "neue-net"
-description = "The preview's one way out: GET requests to YGOPRODeck for the card pool and its pictures, and nothing else."
+description = "The preview's one way out: GET requests to YGOPRODeck for the card pool and its pictures, and to Yugipedia for the banlists, and nothing else."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

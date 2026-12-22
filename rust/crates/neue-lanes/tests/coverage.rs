@@ -22,6 +22,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("siding/deck_siding.rs", "Turn"),
     ("hand/goal_count.rs", "goal_count"),
     ("world/goals.rs", "goals"),
+    ("prep/dates.rs", "dates"),
     ("siding/deck_siding.rs", "SidePlan"),
     ("siding/board_fit.rs", "board_fit"),
     ("siding/opponent_guess.rs", "opponent_guess"),

@@ -79,7 +79,7 @@ fn import_opens_a_deck_file_once_and_the_file_is_the_builders_deck() {
     // A second while the first stands opens nothing.
     ask(&mut host, Ask::ImportFile);
     ask(&mut host, Ask::ChoosePicture);
-    assert_eq!(asked.borrow().said, [r#"open Deck: Import deck ["ydk", "ydkx"]"#]);
+    assert_eq!(asked.borrow().said, [r#"open Deck: Import deck ["ydk", "ydkx", "ydkw"]"#]);
     let was = host.app.builder.deck.clone();
     host.answered(Answer::Closed);
     assert_eq!(host.app.builder.deck, was, "put away, it changes nothing");

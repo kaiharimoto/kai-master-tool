@@ -7,7 +7,6 @@ use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
 use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
-use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
@@ -170,8 +169,8 @@ impl BuilderState {
         match reason {
             RejectionReason::SectionFull => "That section is full.".to_string(),
             RejectionReason::CopyLimit => {
-                let limit = card.map_or(0, |c| deck_validator::copy_limit(c, self.format, None));
-                let rules = DeckRules { format: self.format, ..DeckRules::default() };
+                let rules = self.rules();
+                let limit = card.map_or(0, |c| rules.copy_limit(c));
                 let place = if rules.genesys_cap.is_some() { "Genesys".to_string() } else { rules.short(None) };
                 if limit == 0 {
                     format!("{name} is Forbidden in {place}.")
@@ -193,12 +192,16 @@ impl BuilderState {
 
     /// `addCard`: a copy at the end of `section`; whether it went in.
     pub fn add_card(&mut self, card: &Card, section: DeckSection) -> bool {
-        self.apply(deck_editor::add(&self.deck, card, section, self.format, None))
+        let rules = self.rules();
+        let edit = deck_editor::add(&self.deck, card, section, self.format, Some(&*rules.ban_source()));
+        self.apply(edit)
     }
 
     /// `addCardAt`: a copy at a place.
     pub fn add_card_at(&mut self, card: &Card, section: DeckSection, index: i32) -> bool {
-        self.apply(deck_editor::add_at(&self.deck, card, section, index, self.format, None))
+        let rules = self.rules();
+        let edit = deck_editor::add_at(&self.deck, card, section, index, self.format, Some(&*rules.ban_source()));
+        self.apply(edit)
     }
 
     /// `moveCardTo`: the copy at `from_index` of `from` into `to` before `insert_before`.

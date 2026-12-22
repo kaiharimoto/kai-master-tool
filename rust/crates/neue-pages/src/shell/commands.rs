@@ -2,6 +2,7 @@
 //! its own it says itself ([`Page::commands`], [`Page::more`]); what is here is the window's and the deck's, since the deck
 //! being built is every page's. A row whose tool has not been brought over yet stands in its place and says so.
 
+use neue_core::deck::play_choice::PlayChoice;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::CardId;
@@ -18,6 +19,7 @@ use super::rail::turns;
 use crate::builder::{BuilderState, Selection};
 use crate::deck_files::{self, Format, Which};
 use crate::menus::{self, Ask};
+use crate::rules;
 
 /// What Legality, a deck's sets of groups and Genesys are also called (`LEGALITY_WORDS`, `SET_WORDS`, `GENESYS_WORDS`).
 const LEGALITY: &[&str] =
@@ -148,13 +150,15 @@ fn rest(app: &App) -> Vec<Command> {
         missing("Deck", "Copy this set of groups").also(SETS),
         missing("Deck", "Rename this set of groups").also(SETS),
     ];
-    rows.extend(menus::PLAY.into_iter().filter(|(_, format)| *format != Some(state.format)).map(|(label, format)| {
-        let words: &'static [&'static str] = match label {
-            "TCG" => &["format", "region", "TCG", "play"],
-            "OCG" => &["format", "region", "OCG", "play"],
-            _ => GENESYS,
+    let now = rules::played(app);
+    rows.extend(PlayChoice::ENTRIES.into_iter().filter(|choice| *choice != now).map(|choice| {
+        let words: &'static [&'static str] = match choice {
+            PlayChoice::Tcg => &["format", "region", "TCG", "play"],
+            PlayChoice::Ocg => &["format", "region", "OCG", "play"],
+            PlayChoice::Genesys => GENESYS,
         };
-        Command::new("Deck", format!("Play {label}"), move |app: &mut App| menus::play(app, label, format)).also(words)
+        let label = format!("Play {}", choice.label());
+        Command::new("Deck", label, move |app: &mut App| rules::play(app, choice)).also(words)
     }));
     let paper = settings.theme == NeueTheme::Paper;
     rows.extend([

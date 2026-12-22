@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.siding.SidingLayout
 import com.kaiharimoto.mastertool.core.siding.SidingMath
 import com.kaiharimoto.mastertool.core.siding.Turn
+import com.kaiharimoto.mastertool.core.text.Dates
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.web.WebLibrary
@@ -52,6 +53,7 @@ import kotlinx.serialization.json.put
  * siding-board: the Main Deck laid out on the board, the size its cards are, and groups spread over printings.
  * opponent-guess: cards to know an opponent by, from its name.
  * goal-count: a deck's questions about its opening hand, read and counted, and what one copy more or fewer does to them.
+ * days-typed: what a person types for the day a deck is checked on.
  *
  * Cards are made up. A float or a double is its raw bits in hexadecimal.
  */
@@ -64,6 +66,7 @@ internal object ParitySiding {
         ParityLane("siding-board", "com.kaiharimoto.mastertool.core: siding.BoardFit, siding.SidingLayout, deck.DeckGroups (groupOf, projectedOnto)", board()),
         ParityLane("opponent-guess", "com.kaiharimoto.mastertool.core.siding.OpponentGuess", guesses()),
         ParityLane("goal-count", "com.kaiharimoto.mastertool.core: hand.GoalCount, world.Goals.parse", goals()),
+        ParityLane("days-typed", "com.kaiharimoto.mastertool.core.text.Dates.parseDay", days()),
     )
 
     private val json = Json { encodeDefaults = true }
@@ -351,7 +354,7 @@ internal object ParitySiding {
             "Lamps>=1", "Lamps >= 1 & Bells>=1", "Lamps>=1 | Bells >= 2", "Lamps>=1 and Bells<=1 or Bricks=0", "Lamps>=1 AND Bells<2 OR Bricks==0", "Lamps>=1 && Bells>=1 || Bricks>3", "any(Lamps, Bells)>=2", "Any (Lamps, \"Bells\" ,, )>=1",
             "Salt & Iron>=1", "Salt and Iron>=1 & Lamps>=1", "\"Salt | Iron\"=0", "\"Salt >= 1 & Iron\"=0", "Salt & Iron | Lamps>=1", "Ungrouped<=1", "ungrouped>=3", "lamps>=1", "Lamps>1", "Lamps<1", "Lamps<0", "Lamps<=0", "Lamps=2", "Lamps==2", "Lamps>==1", "Lamps=>1", "Lamps<>1", "a=1=2", "Lamps>=01",
             "", "   ", "|", "&", "Lamps>=1 |", "| Lamps>=1", "Lamps>=1 | & Bells>=1", "Lamps>=1 &", "Lamps", "Lamps>=", ">=1", " >=1", "\"\">=1", "\">=1", "\" Lamps \">=1", "Lamps>=99999999999", "Lamps>2147483647", "Lamps>=-1", "Lamps>=1.5", "Lamps>=1 Bells>=1",
-            "Lamps\t>=\t1\t&\nBells>=1\n", "La\nmps>=1", "Lamps\n>=1", "any(Lamps & Bells>=1, Salt)>=1", "any(Lamps & Bells)>=1", "(Lamps)>=1", "((Lamps>=1", ")Lamps>=1 & Bells>=1", "Lamps>=1) & Bells>=1", "\"Lamps>=1 & Bells>=1", "Nobody>=1", "any(Lamps, Nobody)>=1", "any()>=1", "reach(Lamps)>=1", "reach(Salt & Iron)>=2", "Reach (any(Lamps, Tin Cart))>=1",
+            "Lamps\t>=\t1\t&\nBells>=1\n", "La\nmps>=1", "Lamps\n>=1", "any(Lamps & Bells>=1, Salt)>=1", "any(Lamps & Bells)>=1", "any(Lamps>=1 & Bells)>=1", "(Lamps)>=1", "((Lamps>=1", ")Lamps>=1 & Bells>=1", "Lamps>=1) & Bells>=1", "\"Lamps>=1 & Bells>=1", "Nobody>=1", "any(Lamps, Nobody)>=1", "any()>=1", "reach(Lamps)>=1", "reach(Salt & Iron)>=2", "Reach (any(Lamps, Tin Cart))>=1",
             "Tin Cart>=1", "tin cart=0 & Lamps>=1", "Lamps>=1 & Lamps<=2", "Lamps>=1 & lamps<=2", "\u201cLamps\u201d>=1", "Lamps\u00a0>=1", "Lamps>=1\u2028", "Lamps>=1\u0085", "Lamps\u0085>=1", "\ud83d\ude00>=1", "Lamps>=1\u0085& Bells>=1", "band>=1 and Lamps>=1", "Lamps>=1  and  Bells>=1", "Lamps >= 1 or", "any(Lamps>=1", "Lamps>=1 | Bells>=1 | Bricks>=1 & Salt and Iron>=1", "Lamps>=1or Bells>=1", "Lamps>=7", "Lamps>=1 &Bells>=1", "Bells>=2 |||Lamps>=1",
         )
         add(ParityCase("conditions read", ask("read") { put("conditions", strings(conditions)) }, buildJsonArray {
@@ -388,5 +391,16 @@ internal object ParitySiding {
         for ((what, deck) in decks.filter { it.first != "sixty" }) add(ParityCase("one copy either way, $what", question("steps", deck, few) { put("cards", ints(stepped)) }, buildJsonArray {
             few.forEach { g -> stepped.forEach { c -> add(tried { GoalCount.steps(g, deck, CardId(c), groups, name).let { s -> buildJsonArray { add(said(s.less)); add(said(s.now)); add(said(s.more)) } } }) } }
         }))
+    }
+
+    // -- the days --------------------------------------------------------------------------------------------------
+
+    private fun days(): List<ParityCase> {
+        val typed = listOf(
+            "2025-05-01", "20250501", "2025 5 1", "2025/05/01", "2025.5.1", "2025 - 5 / 1", " 2025-5-1 ", "2025-5-01-", "-2025-5-1", "2024-02-29", "2025-02-29", "2000-2-29", "1900-2-29", "2025-02-30", "2025-04-31", "2025-06-30", "2025-09-31", "2025-11-30", "2025-11-31", "2025-12-31", "2025-1-32",
+            "2025-13-01", "2025-00-01", "2025-01-00", "2025-1", "2025", "", "   ", "25-5-1", "02025-5-1", "2025-005-1", "2025-5-001", "2025-5-1-1", "2025050", "202505011", "20251301", "2025050a", "2025-5-a", "2025,5,1", "1 May 2025", "0000-1-1", "0001-01-01", "9999-12-31", "0000-2-29", "0100-2-29", "0400-2-29",
+            "\u0662\u0660\u0662\u0665-05-01", "2025-\u0665-\u0661", "2025\u0660\u0665\u0660\u0661", "\u0662\u0660\u0662\u0665\u0660\u0665\u0660\u0661", "2025-5-\ud835\udfcf", "\u00a02025-5-1", "2025\u2013 5-1", "2025-+5-1", "2025--5--1",
+        )
+        return listOf(ParityCase("days typed", ask("days") { put("typed", strings(typed)) }, buildJsonArray { typed.forEach { t -> Dates.parseDay(t).let { d -> if (d == null) add(JsonNull) else add(d) } } }))
     }
 }

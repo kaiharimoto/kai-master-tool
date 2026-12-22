@@ -25,7 +25,7 @@ use crate::builder::{BuilderState, Preferences};
 use crate::desk::Desk;
 use crate::faces::Faces;
 use crate::menus::Ask;
-use crate::{imports, own_art};
+use crate::{imports, own_art, rules};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -176,6 +176,7 @@ impl App {
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         self.unsaved = true;
         own_art::dress(self);
+        rules::follow(self);
     }
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
@@ -261,6 +262,12 @@ impl App {
     /// Do one of the desk's actions once what is being done is done, as its key would (`NeueHolders.run`).
     pub fn run(&mut self, action: DeskAction) {
         self.doing.push(action);
+    }
+
+    /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
+    /// input, and when a thread wakes it. Whether anything drawn changed.
+    pub fn follow_rules(&mut self) -> bool {
+        rules::follow(self)
     }
 
     /// Says `words` in a passing note (`neue.note`).

@@ -9,7 +9,7 @@ mod siding;
 mod unported;
 
 use crate::shell::{Page, PageId};
-pub use siding::new_opponent;
+pub use siding::{choose_side, new_opponent};
 use unported::Unported;
 
 /// Every page, in the index's order.

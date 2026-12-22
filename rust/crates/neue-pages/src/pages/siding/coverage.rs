@@ -11,6 +11,7 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
+use super::choice::Choice;
 use super::{BODY, LOOSE, Sheet, read};
 use crate::faces::{self, Shown, Slot};
 use crate::shell::App;
@@ -39,7 +40,9 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 }
 
 pub(super) fn choose(app: &mut App) {
-    app.missing("Choosing a Side Deck for the field");
+    if let Some(choice) = Choice::read(app) {
+        app.open_dialog(choice);
+    }
 }
 
 /// The panel, `width` pixels wide; on a phone under the matchups' tags.
