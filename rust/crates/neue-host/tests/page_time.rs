@@ -195,7 +195,8 @@ fn a_press_held_still_is_a_hold_at_its_time_with_one_look_between() {
     host.dispatch(Input::Pressed(x, y, Button::Primary, false));
     let next = host.tick().expect("the hold's own time");
     let hold = Duration::from_millis(desk_mouse::HOLD_MS.unsigned_abs());
-    assert!(next >= pressed + hold && next <= Instant::now() + hold, "asleep until then");
+    // The hands' clock counts whole milliseconds, so the press is on it up to one before it was made.
+    assert!(next + Duration::from_millis(1) > pressed + hold && next <= Instant::now() + hold, "asleep until then");
     assert_eq!(host.app.desk.viewing, None);
     std::thread::sleep(next.saturating_duration_since(Instant::now()));
     assert_eq!(host.tick(), None);

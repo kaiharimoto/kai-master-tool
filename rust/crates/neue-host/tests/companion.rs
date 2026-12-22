@@ -61,6 +61,23 @@ impl Window {
         }
     }
 
+    /// The menu open drawn up by a finger, as one taller than the window is, to its foot.
+    fn draw_up(&mut self) {
+        let (x, foot) = (SIZE.0 as f32 / 2.0, SIZE.1 as f32);
+        for _ in 0..4 {
+            self.time += 1_000;
+            for step in 0..=10_i64 {
+                let phase = match step {
+                    0 => FingerPhase::Down,
+                    10 => FingerPhase::Up,
+                    _ => FingerPhase::Moved,
+                };
+                let y = foot * (0.8 - 0.06 * step as f32);
+                self.host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time: self.time + step * 16 }));
+            }
+        }
+    }
+
     fn page(&self) -> Option<Page> {
         self.host.companion.as_ref().map(|c| c.page)
     }
@@ -202,6 +219,7 @@ fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
     let mut w = Window::open(&root);
     assert_eq!(w.host.orientation(), ScreenOrientation::Portrait);
     w.tap("action:more");
+    w.draw_up();
     w.tap("menu:more:rotate");
     assert_eq!((w.host.orientation(), w.host.app.menu.is_none()), (ScreenOrientation::Landscape, true));
     w.host.keep_settings();
