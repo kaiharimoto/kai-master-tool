@@ -14,21 +14,40 @@
 
 mod ai;
 mod ai_tools;
+mod course;
 mod crash;
 mod deck;
 mod duel;
 mod duel_search;
 mod effects;
+mod exam;
 mod frame;
 mod guide;
 mod input;
+mod lab;
 mod layout;
+mod learn_brain;
+mod learn_code;
+mod learn_insight;
+mod learn_line_check;
+mod learn_line_read;
+mod learn_merges;
+mod learn_playbook;
+mod learn_predict;
+mod learn_proposals;
+mod learn_rules;
+mod learn_skills;
+mod learn_sleep;
 mod library;
 mod mapper;
 mod phone;
 mod pool;
+mod present;
+mod present_made;
 mod search;
+mod seminar;
 mod shootout;
+mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -48,8 +67,27 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    course::MUTANTS,
+    exam::MUTANTS,
     guide::MUTANTS,
+    lab::MUTANTS,
+    seminar::MUTANTS,
     phone::MUTANTS,
+    learn_playbook::MUTANTS,
+    learn_predict::MUTANTS,
+    learn_proposals::MUTANTS,
+    learn_sleep::MUTANTS,
+    learn_insight::MUTANTS,
+    learn_brain::MUTANTS,
+    learn_code::MUTANTS,
+    learn_line_read::MUTANTS,
+    learn_line_check::MUTANTS,
+    learn_merges::MUTANTS,
+    learn_skills::MUTANTS,
+    learn_rules::MUTANTS,
+    present::MUTANTS,
+    present_made::MUTANTS,
+    takes::MUTANTS,
     frame::MUTANTS,
 ];
 

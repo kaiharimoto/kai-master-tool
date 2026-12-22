@@ -49,6 +49,7 @@ const WRITING_STYLE: &str = "crates/neue-core/src/ai/style/writing_style.rs";
 const CARD_WORDS: &str = "crates/neue-core/src/ai/card_words.rs";
 const NOTICE: &str = "crates/neue-core/src/ai/work_notice.rs";
 const LEARNING: &str = "crates/neue-core/src/ai/deck_learning.rs";
+const PROPOSALS: &str = "crates/neue-core/src/ai/proposals/proposals.rs";
 
 /// R6.1b's wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -1917,15 +1918,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: ".map(|f| format!(\"{EXAMS}/{}\", f.rsplit_once('/').map_or(f.as_str(), |(_, name)| name)))",
-        to: ".map(|f| format!(\"{EXAMS}/{f}\"))",
+        from: ".map(|f| format!(\"{}/{}\", author_exam::DIR, f.rsplit_once('/').map_or(f.as_str(), |(_, name)| name)))",
+        to: ".map(|f| format!(\"{}/{f}\", author_exam::DIR))",
         what: "an exam file's folders kept in its path",
     },
     Mutant {
         lane: "ai-words",
-        file: LEARNING,
-        from: "    format!(\"proposals/{}.json\", if kotlin::is_blank(&id) { \"deck\" } else { &id })",
-        to: "    format!(\"proposals/{id}.json\")",
+        file: PROPOSALS,
+        from: "    format!(\"{FOLDER}/{}.json\", if kotlin::is_blank(&safe) { \"deck\" } else { &safe })",
+        to: "    format!(\"{FOLDER}/{safe}.json\")",
         what: "a blank id's proposals at a bare name",
     },
     Mutant {
@@ -1938,15 +1939,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: "    let seminar = if kotlin::is_blank(deck_id) { \"no-deck\" } else { deck_id };",
-        to: "    let seminar = deck_id;",
+        from: "seminar::dir(deck_id)]",
+        to: "format!(\"seminars/{}\", safe_id(deck_id))]",
         what: "a blank id's seminars in the seminars folder itself",
     },
     Mutant {
         lane: "ai-words",
         file: LEARNING,
-        from: "        playbook,\n        playbook_words,\n    ];",
-        to: "        playbook,\n        playbook,\n    ];",
+        from: "        playbook::path,\n        playbook_words,\n    ];",
+        to: "        playbook::path,\n        playbook::path,\n    ];",
         what: "a copy leaves the playbook's words behind",
     },
     Mutant {

@@ -26,6 +26,13 @@ impl JavaHash for i32 {
     }
 }
 
+impl JavaHash for &str {
+    fn java_hash(self) -> i32 {
+        // `String.hashCode`, over the text's UTF-16 units.
+        self.encode_utf16().fold(0, |h: i32, c| h.wrapping_mul(31).wrapping_add(i32::from(c)))
+    }
+}
+
 /// `java.util.HashMap<K, V>`.
 #[derive(Debug, Clone)]
 pub struct JavaHashMap<K: JavaHash, V> {

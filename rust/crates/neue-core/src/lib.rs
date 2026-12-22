@@ -42,6 +42,7 @@ pub mod library;
 pub mod look;
 pub mod model;
 pub mod motion;
+pub mod prep;
 pub mod present;
 pub mod remote;
 pub mod search;

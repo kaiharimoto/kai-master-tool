@@ -1,0 +1,121 @@
+# Every bug found during the Rust rewrite
+
+kai asked for this list on 2026-12-22, to start fixing as soon as the rewrite is done. It holds what was found in the
+Kotlin app and in the Rust one, most serious first. It is brought up to date with every review.
+
+- **Found how.** Unless a row says it was seen, it was found by reading the code while porting it, and nobody has met it in
+  the app.
+- **Fixed?** "Open in both" means Rust copies the fault on purpose, so that the two can be compared. Such a fault is
+  fixed in Kotlin, in its fixture and in Rust in one commit.
+- **Where.** Kotlin paths begin at `app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/`. Paths that begin
+  `neue/` are in `app/neue/src/sharedMain/kotlin/com/kaiharimoto/`.
+- `Main.kt`, `InstanceLock.kt` and `MainActivity.kt` are the desktop's and the APK's own.
+- **Entry** is the number in [IMPROVEMENTS](../IMPROVEMENTS.md) that says more, with the change proposed.
+- A bug keeps its number for good. A new one takes the next number and goes where its seriousness puts it.
+
+## Serious
+
+These can lose work, show what should stay hidden, send a key in the clear, or stop the app.
+
+| No. | What happens | Where | Fixed? |
+| --- | --- | --- | --- |
+| B1 | Settings, webs or Prep that cannot be read (damaged, or stored by a newer build in a shape this one does not know) are taken as empty, and the next save writes the empty one over them. A web that syncs in unreadable is deleted here. Prep becomes empty the same way from sync and from a backup. | `data/PreferencesRepository.kt:61-63`, `:85`, `:103`; `prep/PrepModel.kt:209-216`; `neue/sync/NeueSyncLocal.kt:158-163`; `neue/backup/BackupCenter.kt:187` (entry 102) | Open in Kotlin. The Rust preview refuses to save over one it could not read. Sync and restore are not ported yet. |
+| B2 | A deck changed in the last 1.5 seconds before the desktop window closes is lost. | `neue/NeueApp.kt:770-779`; `Main.kt:428-434`; `neue/NeueEffects.kt:178-186` (entry 93) | Open in both |
+| B3 | The app's memory grew on kai's PC until Windows ran out (seen, 7 December). Fixes shipped in neue-v1.2.19 and later. A flat five hours on kai's PC has not been measured yet. | `docs/PERFORMANCE.md` (entries 25, 26) | Not confirmed fixed |
+| B4 | An arrow that points at a card which went back to the hand comes back when the chain ends, so the other player sees which card in the hand it is, until the turn ends. | `duel/DuelRules.kt:73-75`, `:84`; `duel/DuelView.kt:94`, `:118` (entry 94) | Open in both |
+| B5 | An address on the internet written like a home one (`http://192.168.1.1.example.com`) counts as the home network, so a key could go to it unencrypted. Someone has to type or paste it. | `ai/providers/Providers.kt:327-337` (entry 96) | Open in both |
+| B6 | Folding a playbook entry into itself, with a space before its id, deletes the entry. | `ai/playbook/PlaybookEdits.kt:132-135` (entry 101) | Open in both |
+| B7 | A text size Ai gives as "NaN" or as a huge number stops that presentation from ever being saved again. | `present/ai/PresentWriter.kt:380`, `:215`; `neue/present/Presentations.kt:449` (entry 99) | Open in both |
+| B8 | More than 37 groups that share a first letter hang the app: the search for a free mark never ends. | `deck/GroupMarks.kt:36`, `:66` (entry 91) | Open in both |
+| B9 | On Android, a deck opened from another app is opened again when the system remakes the app, over the deck on the builder. The companion's shortcut does the same. | `MainActivity.kt:284`, `:317-319` (entry 97) | Open in Kotlin. Right in Rust. |
+| B10 | The course study may press buttons it should not: "Buying", "Add to bag", "Enroll", "Publish", "Confirm", or any word that is not English. It also misses some login pages and reads them as lessons. | `ai/course/BrowseGuard.kt:89-131`, `:146`, `:149` (entry 100) | Open in both |
+| B11 | A course link whose host hides another one (`https://evil.example%2f.courses.example/`) passes the study's check. Whether a browser would follow it to the wrong site was not checked. | `ai/course/BrowseGuard.kt:43-55` | Open in both |
+
+## Middling
+
+These give a wrong answer, or stop one piece of work, and someone would notice.
+
+| No. | What happens | Where | Fixed? |
+| --- | --- | --- | --- |
+| B12 | One wrong colour, group or fill in Ai's edit of a presentation throws the whole batch away without telling Ai why. | `present/ai/PresentWriter.kt:68`, `:96`, `:273`, `:291` (entry 99) | Open in both |
+| B13 | The search's players forget that a hidden card was Set this turn, so they may plan for it to be used at once. | `duel/search/Seen.kt:95-103` (entry 95) | Open in both |
+| B14 | Some damaged duel moves crash instead of being refused: a token sent to a seat that is not there, a card that is its own material, a card with no owner. A token numbered at the largest whole number blocks the next one. | `duel/DuelRules.kt:157`, `:357`; `duel/DuelView.kt:89-91` (entry 94) | Open in both |
+| B15 | After a drag, the raised card in the deck and the card in the side column can be two different cards. | `neue/NeueState.kt:96`, `:554`; `neue/builder/DeckColumn.kt:1316`; `neue/builder/NeueDrag.kt:244`; `neue/builder/CardActions.kt:118-119` (entry 92) | Open in both |
+| B16 | A search for cards that Special Summon also lists cards that "cannot be Special Summoned". | `search/EffectKinds.kt:40`, `:69` (entry 89) | Open in both |
+| B17 | "Legal only" with no day chosen lets in cards that are not out yet. | `search/CardFilter.kt:127` (entry 89) | Open in both |
+| B18 | A filter for a monster type also lets in Spells whose type has the same word ("Normal"). | `search/CardFilter.kt:103` (entry 89) | Open in both |
+| B19 | "Cards like this" misses cards that mention an archetype of two words in their text. | `search/CardLikeness.kt:128`, `:134` (entry 89) | Open in both |
+| B20 | Taking out a card's last copy can warn about combos that never used it, because names are matched by part of a word. | `deck/DeckDependents.kt:33-34` (entry 91) | Open in both |
+| B21 | History reads a change of printing as one card added and one taken out. Moving a card held as another printing is refused. | `deck/DeckHistory.kt:30-31`; `deck/DeckEditor.kt:141`, `:149`, `:154` (entry 91) | Open in both |
+| B22 | The guide's prose pass drops a better chapter title without saying so. A chapter whose title has no Latin letters is found for any name asked. A planned chapter with "cannons" in its title stops the upgrade. | `ai/report/book/BookProse.kt:84`; `ai/report/book/BookUpgrade.kt:41`, `:115` (entry 98) | Open in both |
+| B23 | A deck can hold two siding plans for one matchup, one kept by the opponent's name and one by its deck, and they can disagree (seen, 4 December). | `neue/ai/AiWebs.kt`, `setSidingPlan` (entry 16) | Open in Kotlin. Copied by the siding lane. |
+| B24 | Opening the app when it is already open shows nothing for 20 seconds and then nothing at all (seen, 8 December). | `InstanceLock.kt` (entry 50) | Open in Kotlin |
+| B25 | Turning the phone remote off can wait up to 30 minutes for a phone that does not hang up (seen in a test, 8 December). | `neue/remote/RemoteServer.kt`, `close` (entry 67) | Open in Kotlin |
+| B26 | On a slow Android device the keyboard can stay up with no field to type in (seen on the emulator, 8 December). | entry 64 | Open in Kotlin |
+| B27 | Hiding the keyboard on a tablet made one frame last 1.6 seconds (seen on the emulator; a real tablet was not measured). | entry 59 | Open in Kotlin |
+| B28 | The app stops everything to collect memory 12 times while its window draws (seen in a soak, 8 December). | entry 75 | Open in Kotlin |
+| B29 | A Counter Trap can never answer a chain link put on by hand that the engine has no record of. | `duel/effects/FxChain.kt:170` | Open in both |
+| B30 | A version number past the largest whole number makes the update check throw. | `update/AppVersion.kt` (entry 81) | Open in both |
+| B31 | A playbook search with an opponent named only in punctuation puts every matchup entry first. | `ai/playbook/PlaybookSearch.kt:107` | Open in both |
+| B32 | A test of Ai's own code can count as passed when the "wrong version" it is checked against is the same code: an empty body, or a name that is a Python word. A quoted "NaN" counts as a number, and a list or an object as a case throws. | `ai/code/Mutants.kt:90`, `:96`; `ai/code/Admission.kt:107`, `:121-135` | Open in both |
+| B33 | A playbook entry whose source only begins like "the person" ("The Personal Guide") counts as the person's own words, so Sleep keeps it word for word and calls it theirs. | `ai/brain/BrainItems.kt:127`; `ai/brain/sleep/SleepGate.kt:76` | Open in both |
+| B34 | A formula in a guide with very many brackets inside each other can crash the app. | `ai/report/book/BookMath.kt` | Open in Kotlin. Rust refuses one past 300. |
+| B35 | A pen mark kept across a change of slide is not written into the take, so the video loses it. | `present/record/TakeLog.kt:68` | Open in both |
+| B36 | Shootout can stop on a matrix its own comment says it never stops on. A pattern named twice counts a hand twice, and so does a card named twice. | `shootout/math/Matrix.kt:154-159`; `shootout/model/HandRates.kt:65`, `:74`; `shootout/model/ModelSpec.kt:105-114`, `:199` | Open in both |
+| B37 | A search told to stop after a time can take up to twice it, and a stress test a fifth more. | `duel/search/TurnSearch.kt:384-397`; `duel/search/Regret.kt:75`; `duel/mapper/stress/StressSearch.kt:128-129` | Open in both |
+| B38 | The preview exposes nothing to a screen reader, on the desktop or on Android. | `neue-app`, `neue-android` | Rust only. Open, planned in R7.11. |
+| B39 | The preview keeps every picture it loads, with no limit on their size together. | `neue-host` | Rust only. Open. |
+| B40 | On Windows, the wall that keeps the preview out of the real app's folder cannot see a second name for one file, or a mounted folder. | `neue-profile` ([R0](R0.md), W5 and W8) | Rust only. Closed on Linux and the Mac, open on Windows. |
+| B41 | A crash on one of Android's network threads is shown only when the app is next opened. | `neue-android` ([R5](R5.md)) | Rust only. Open. |
+| B42 | A deck file opened from another app is read whole, whatever its size. | `MainActivity.kt`; `neue-android` | Open in both |
+| B43 | The Rust banlist history reads every list again for every card. | `neue-core`, `banlists` (entry 86) | Rust only. Open. |
+
+## Small
+
+These need odd input, or are only words.
+
+| No. | What happens | Where | Fixed? |
+| --- | --- | --- | --- |
+| B44 | A tip shows over a field being typed in, though the comment says it never does. A width of nought divides by it, or never ends. | `input/TriangleCursor.kt:137`, `:159-160`; `layout/GroupRows.kt:43`; `layout/GroupBands.kt:303` (entry 90) | Open in both |
+| B45 | A group named with an emoji first gets half of it as its mark. | `deck/GroupMarks.kt:80`, `:82` (entry 91) | Open in both |
+| B46 | The palette's row for a card says "Run" where it means "Add". The legality tip says "An issue stop this deck". | `neue/shell/Palette.kt`; the builder's bar | Open in both |
+| B47 | This computer's newer address, `http://[::1]`, is refused. | `ai/providers/Providers.kt:333` (entry 96) | Open in both |
+| B48 | Ai is told of the brain's check tool with `${LineReach.HANDS}` and `${LineCheck.MOST}` where the numbers should stand. | `ai/BrainTools.kt:56`, `:62` | Open in both |
+| B49 | An empty line in a pasted list counts as a card's number. A name with a line break in it can start a new line in Ai's prompt. | `ai/CardWords.kt:31`, `:86`; `ai/prompt/PromptBuilder.kt:133-150` | Open in both |
+| B50 | Counts below nought print as "-,123". Digits of other scripts are read as numbers in settings and addresses. Upper case turns "ß" into "SS" in a model's name. | `ai/memory/MemoryBudget.kt`; `ai/AiSettings.kt`; `ai/CardWords.kt:44`; `ai/providers/ModelNames.kt:44`, `:57` | Open in both |
+| B51 | A card search in Ai's memory can cut its excerpt in the wrong place when letters change length in lower case. | `ai/memory/Recall.kt`; `ai/memory/MemoryQuery.kt` | Open in both |
+| B52 | A chapter Ai sends with a title of null is named "null". An app version of 0.4.92 counts as one that keeps blocks it cannot read. | `ai/report/book/BookWriter.kt:96`, `:670` | Open in both |
+| B53 | A playbook update answers with the id as Ai typed it. Sleep counts one thing in two ways, and says "from contradicted to null". | `ai/playbook/PlaybookEdits.kt:96`; `ai/brain/sleep/SleepAnswers.kt:172-174`; `ai/brain/sleep/SleepGate.kt:138` | Open in both |
+| B54 | A wiki heading that holds a template over several lines is lost. A ruling numbered -1 makes a section with no label. A skill saved as `skills/SKILL.md` is taken. | `ai/rules/Wikitext.kt:29`, `:46`, `:174`, `:295`; `ai/rules/YgoOrg.kt:145`; `ai/skills/Skills.kt:53` | Open in both |
+| B55 | A damaged sound file, or a take of 0 frames a second, throws. | `present/record/Wav.kt:62`; `present/record/Take.kt:154` | Open in both |
+| B68 | A kept DuelingBook replay whose file gives a deck an impossible number of cards throws when it is played, or fills the memory. Found by random inputs. DuelingBook has not been seen to send one. | `duel/replay/DbConvert.kt:200-203` | Open in both |
+| B56 | Half an emoji's character counts differently in the browser than on the desktop when the app hashes text. | `sync/Sha256.kt` (entry 85) | Open in Kotlin |
+| B57 | The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after it has an answer. A filter that is not an object is stored in another shape. | `duel/effects/CardScript.kt:546`; `duel/effects/FxSteps.kt:911`; `duel/effects/FxChain.kt:431-435`; `duel/effects/FxProcs.kt:230-238`; `duel/effects/FxCodec.kt:69`, `:109` | Open in both |
+| B58 | An attack whose target cannot be read is typed as a direct attack. Two places the search does not know count as one. | `duel/search/SearchPlayer.kt:146`; `duel/search/Carry.kt:36-40` | Open in both |
+| B59 | An opening roll with fewer than two lists of dice never settles. | `duel/Opening.kt:61` | Open in both |
+| B60 | The Mapper sorts a board not counted yet below one counted as nought, and shows a phone as much as a desk. | `duel/mapper/MapperView.kt:69-74` | Open in both |
+| B61 | Comments that say something the code does not do: the unknown version's order, a card's hatches, the greedy player, the ladder's turn limit, a tap in a gap, two notes in the wrong place. | entries 82, 93; `duel/search/ladder/GreedyPlayer.kt:53-55`; `sync/SyncMerges.kt:113`; `docs/NEUE.md` | Open |
+| B62 | The duel's own cues to Ai do not say who made them. | entry 40 | Open in Kotlin |
+
+## In tests, CI and tools
+
+| No. | What happens | Where | Fixed? |
+| --- | --- | --- | --- |
+| B63 | `tools/compare.py` passes two pictures it could not compare. | entry 84 | Open |
+| B64 | The check of kai's own settings measures against a picture with the foil on, so it is not like kai's desk. | entry 88 | Open |
+| B65 | The studio cannot draw High contrast or Material on every page. | entry 83 | Open |
+| B66 | Tests that fail now and then: a window handed over, the phone's two-finger undo, the camera's longest wait, a test process that hangs as it ends, the remote's teardown. | entries 58, 60, 62, 63, 72 | Open |
+| B67 | Two wrong ports were once reported as missed and caught on the next run. The cause is not known. | `cargo xtask mutants` ([R6](R6.md), R6.2) | Open |
+
+## Fixed
+
+| What happened | Where | Fixed in |
+| --- | --- | --- |
+| The phone walk said the card viewer had opened the wrong card. The walk was wrong, not the viewer. | entry 87 | The walk, 22 December |
+| Eleven of thirteen holes in the wall between the preview and the real app's folder (the other two are B40). | [R0](R0.md), W1 to W13 | R0 and R2 |
+| Two maps with the same things in another order were unequal in Rust, so its search made other moves than Kotlin's. | `neue-core`, `kotlinx` | R4 |
+| The preview drew a phone's deck under its dock. | `neue-pages` | R5.1 |
+| The preview did not show pictures it already had, lost a crash in native code, and read its start options twice. | `neue-android` | R5.2 |
+| The preview left a strip beside the camera on a phone lying down. | `neue-android` | R5.3 |
+| In the preview a phone's More could not be scrolled, a dialog opened already scrolled, and help opened over help. | `neue-host`, `neue-pages` | R7.1a |
+| Two of the Rust tests judged too finely for the machine they ran on. | `page_time.rs`, `mutants/frame.rs` | R7.7a |

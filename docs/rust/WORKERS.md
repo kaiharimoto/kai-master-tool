@@ -87,6 +87,9 @@ Send the same report to the lead with `send_message`, to the session the brief n
 
 The stage's page is written from this, so keep it to about fifteen lines.
 
+For each fault you found, say what happens, where it is, how serious it is and whether it is fixed. The lead puts it in
+[the bug list](BUGS.md). You do not edit that file.
+
 ## How it is reviewed
 
 The lead reads the port beside Kotlin, runs every check again, and then plants small random mistakes in your files and

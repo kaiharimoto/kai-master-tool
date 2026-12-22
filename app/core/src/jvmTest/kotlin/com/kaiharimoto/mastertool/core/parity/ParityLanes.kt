@@ -121,6 +121,17 @@ internal object ParityLanes {
             ParityGuideReview.lanes() +
             ParityGuideSuggestions.lanes() +
             ParityGuideNames.lanes() +
+            ParityAiCourse.lanes() +
+            ParityAiCourseStudy.lanes() +
+            ParityAiExam.lanes() +
+            ParityAiSeminar.lanes() +
+            ParityAiLab.lanes() +
+            ParityPresent.lanes() +
+            ParityPresentStage.lanes() +
+            ParityPresentEdits.lanes() +
+            ParityPresentMade.lanes() +
+            ParityTakes.lanes() +
+            ParityLearning.lanes() +
             ParityLibrary.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
