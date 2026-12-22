@@ -243,6 +243,7 @@ internal object ParityPresentMade {
         case("a transition's time alone", base, """[{"action":"edit_slide","slide":1,"transition":"push"},{"action":"edit_slide","slide":1,"transition":{"duration_ms":300}},{"action":"edit_slide","slide":1,"transition":{"direction":"up"}}]""")
         val two = Slide("two", elements = listOf(Element("e", Element.TEXT, paras = listOf(Para.of("a", align = Para.ALIGN_RIGHT), Para.of("b", align = Para.ALIGN_CENTER)))))
         case("words over two lines aligned two ways", base.copy(slides = listOf(two)), """[{"action":"update_element","slide":1,"element":"e","patch":{"text":"new"}}]""")
+        case("a theme over colours of one's own", base, """[{"action":"set_props","colors":{"accent":"#123456"}},{"action":"apply_theme","theme":"neon"}]""")
         case("a batch the third stops", base, """[{"action":"set_notes","slide":1,"notes":"kept"},{"action":"add_slide","layout":"QUOTE"},{"action":"set_notes","slide":"gone","notes":"x"},{"action":"set_props","name":"never"}]""")
         case("a batch the first stops", base, """[{"action":"nope"},{"action":"set_props","name":"never"}]""")
         case("a batch one of whose operations throws", base, """[{"action":"set_props","name":"kept"},{"action":"set_props","colors":{"bg":{}}}]""")

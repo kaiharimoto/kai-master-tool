@@ -283,14 +283,17 @@ internal object ParityPresentStage {
         }
         // The deck's glide: from step to step in each style, and between frames that share little.
         val glides = Presentation.STYLES.flatMap { style -> listOf(1 to 2, 2 to 3, 3 to 0).map { (a, b) -> Triple(style, a, b) } } + listOf(Triple("SLIDES", -1, 1), Triple("SLIDES", 1, -1), Triple("SLIDES", -1, -1))
-        for ((style, a, b) in glides) {
-            val small = decks.first { it.first == "three cards" }.second.copy(side = listOf(900000201))
-            fun frame(step: Int) = if (step < 0) null else DeckStage.frame(small, listOf(DeckFocus(all = true, note = "All"), DeckFocus(groups = listOf("a"), note = "Some"), DeckFocus(cards = listOf(900000001, 900000201)), DeckFocus(cards = listOf(900000100))), style, step, stages[0])
-            val moments = listOf(-0.5f, 0f, 0.1f, 0.49f, 0.5f, 0.777f, 0.9999f, 1f, 1.5f)
-            add(ParityCase("the glide, $style $a to $b", ask("glide") { put("doc", doc(Presentation("p", "n", deck = small))); put("style", style); put("from", a); put("to", b); put("moments", strings(moments.map { it.toString() })) }, buildJsonArray {
+        fun glide(name: String, deck: DeckSnapshot, style: String, a: Int, b: Int, moments: List<Float>) {
+            fun frame(step: Int) = if (step < 0) null else DeckStage.frame(deck, listOf(DeckFocus(all = true, note = "All"), DeckFocus(groups = listOf("a"), note = "Some"), DeckFocus(cards = listOf(900000001, 900000201)), DeckFocus(cards = listOf(900000100))), style, step, stages[0])
+            add(ParityCase("the glide, $name", ask("glide") { put("doc", doc(Presentation("p", "n", deck = deck))); put("style", style); put("from", a); put("to", b); put("moments", strings(moments.map { it.toString() })) }, buildJsonArray {
                 moments.forEach { add(lines(StageTween.between(frame(a), frame(b), it))) }
             }))
         }
+        val small = decks.first { it.first == "three cards" }.second.copy(side = listOf(900000201))
+        for ((style, a, b) in glides) glide("$style $a to $b", small, style, a, b, listOf(-0.5f, 0f, 0.1f, 0.49f, 0.5f, 0.777f, 0.9999f, 1f, 1.5f))
+        // Cards whose neighbours come and go change the sides they show, and one that is lifted leaves.
+        val mixed = small.copy(main = listOf(900000001, 900000003, 900000002, 900000004, 900000001, 900000005), arrangement = "AS_IS")
+        for (style in Presentation.STYLES) for ((a, b) in listOf(0 to 1, 1 to 0, 2 to 1, 3 to 2)) glide("neighbours, $style $a to $b", mixed, style, a, b, listOf(0.3f, 0.49f, 0.5f, 0.8f))
         val home = Box(48f, 48f, 1824f, 984f)
         fun t(id: String, words: String, role: String = Element.ROLE_NONE, x: Float = 0f, key: String? = null, type: String = Element.TEXT, w: Float = 400f) =
             Element(id, type, x, x / 2f, w, 200f, paras = if (words.isEmpty()) emptyList() else listOf(Para.of(words)), role = role, morphKey = key)

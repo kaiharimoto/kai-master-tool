@@ -128,7 +128,7 @@ internal object ParityPresentEdits {
             val from = Presentation("p9", "A name", style = b.second, deck = b.first, creator = creator, webcam = WebcamZone(true))
             add(ParityCase("a new profile ${i + 1}, by '$creator'", ask("profile") { put("from", doc(from)); put("seed", i) }, JsonPrimitive(doc(PresentEdits.newProfile("p9", "A name", b.first, b.second, "ink", from.webcam, creator, 55L, DuelRandom.forEntry(3, i))))))
         }
-        for (style in Presentation.STYLES) for ((name, p) in listOf("in the middle" to base, "none there" to base.copy(slides = base.slides.filter { it.deck == null }), "no slides" to base.copy(slides = emptyList()), "no deck" to base.copy(deck = null))) {
+        for (style in Presentation.STYLES) for ((name, p) in listOf("in the middle" to base, "further in" to base.copy(slides = listOf(base.slides[0], base.slides[2], base.slides[1], base.slides[3], base.slides[4])), "none there" to base.copy(slides = base.slides.filter { it.deck == null }), "no slides" to base.copy(slides = emptyList()), "no deck" to base.copy(deck = null))) {
             val styled = p.copy(style = style)
             add(ParityCase("slides from groups, $style, $name", ask("edit") { put("doc", doc(styled)); put("edit", strings(listOf("steps"))) }, JsonPrimitive(doc(made(styled, listOf("steps"), DuelRandom.forEntry(4, 0))))))
         }
@@ -195,7 +195,7 @@ internal object ParityPresentEdits {
         ))
         for ((name, pair) in listOf("the restyle undone" to (now to then), "the other way" to (then to now), "to itself" to (now to now))) add(ParityCase(name, ask("look") { put("now", doc(pair.first)); put("before", doc(pair.second)) }, JsonPrimitive(doc(EditorEdits.restoreLook(pair.first, pair.second)))))
         // The creator's name.
-        val lines = listOf("Deck profile \u00b7 Rill", "Deck profile", "\u2014 Rill", "Rillion Rill, Rill's", "rill", "Rill", "By Rill\u0301 and Rill_", "\ud83d\ude00Rill\ud83d\ude00", "xRill Rillx 7Rill")
+        val lines = listOf("Deck profile \u00b7 Rill", "Deck profile", "\u2014 Rill", "Rillion Rill, Rill's", "rill", "Rill", "By Rill\u0301 and Rill_", "\ud83d\ude00Rill\ud83d\ude00", "xRill Rillx 7Rill", "Q, R and R")
         val names = listOf("Rill" to "Brook", " Rill " to " Sable ", "Rill" to " ", "" to "Rill", "R" to "Q", "Rill" to "Rill", "Rill" to "Rill Rill", " " to "")
         for ((i, n) in names.withIndex()) {
             val p = Presentation("p", "n", creator = n.first, slides = listOf(SlideLayouts.TITLE, SlideLayouts.END_CARD, SlideLayouts.BLANK).mapIndexed { k, l -> Slide("s$k", layout = l, elements = listOf(Element("e", Element.TEXT, paras = lines.map(Para::of)), Element("f", Element.SHAPE))) })
