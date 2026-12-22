@@ -26,6 +26,7 @@ mod duel_words;
 mod effects;
 mod effects_library;
 mod exam;
+mod field;
 mod frame;
 mod goldfish;
 mod guide;
@@ -57,6 +58,7 @@ mod seminar;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
+mod siding;
 mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
@@ -75,6 +77,8 @@ pub const SETS: &[&[Mutant]] = &[
     goldfish::MUTANTS,
     shootout_bench::MUTANTS,
     shootout_teach::MUTANTS,
+    field::MUTANTS,
+    siding::MUTANTS,
     effects::MUTANTS,
     duel_search::MUTANTS,
     mapper::MUTANTS,

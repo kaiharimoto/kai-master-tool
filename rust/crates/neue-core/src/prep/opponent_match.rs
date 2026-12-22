@@ -1,8 +1,9 @@
 //! `core/prep/OpponentMatch.kt`: opponents by strategy, not by id. An earlier list of today's opponent is found by its
 //! cards, else by the cards it is known by, else by name.
 
-use super::field_math::similarity;
+use crate::ai::meta::field_builder::similarity;
 use crate::kotlin;
+use crate::kotlin::java_hash_map::JavaHashMap;
 use crate::model::card::CardId;
 use crate::shootout::{double, double_of};
 use crate::stored::generated::TestGame;
@@ -87,7 +88,7 @@ pub fn match_game<'o>(
     game: &TestGame,
     current: &'o [Opponent],
     known: impl Fn(&str) -> Option<Vec<CardId>>,
-    weights: &[(CardId, f64)],
+    weights: &JavaHashMap<i32, f64>,
 ) -> Option<&'o Opponent> {
     let recorded = game.opponent_cards.as_ref().map(|ids| distinct(ids.iter().map(|id| CardId(*id))));
     let cards = recorded.filter(|c| !c.is_empty()).or_else(|| known(&game.opponent).filter(|c| !c.is_empty()));
@@ -116,7 +117,7 @@ pub fn match_game<'o>(
 
 /// `weights(current)`: a card every list plays tells none apart.
 #[must_use]
-pub fn weights(current: &[Opponent]) -> Vec<(CardId, f64)> {
+pub fn weights(current: &[Opponent]) -> JavaHashMap<i32, f64> {
     let mut lists: Vec<(CardId, i32)> = Vec::new();
     for c in current.iter().flat_map(|o| &o.cards) {
         match lists.iter_mut().find(|(id, _)| id == c) {
@@ -125,13 +126,12 @@ pub fn weights(current: &[Opponent]) -> Vec<(CardId, f64)> {
         }
     }
     let n = double_of(current.len());
-    lists
-        .into_iter()
-        .map(|(c, k)| {
-            let w = ((n + 1.0) / (double(k) + 0.5)).ln();
-            (c, if w < 0.01 { 0.01 } else { w })
-        })
-        .collect()
+    let mut weights = JavaHashMap::new();
+    for (c, k) in lists {
+        let w = ((n + 1.0) / (double(k) + 0.5)).ln();
+        weights.put(c.0, if w < 0.01 { 0.01 } else { w });
+    }
+    weights
 }
 
 fn folded(name: &str) -> String {

@@ -1,0 +1,180 @@
+//! The rules the builder checks a deck against (`builder/LegalityRules.kt`): the person's choice of day and of Genesys, and
+//! the list in force that day from the banlists kept here. A day whose lists cannot be read is checked on its release dates
+//! with the pool's own list, and says so; never silently today's.
+
+use std::rc::Rc;
+
+use neue_core::cards::banlist_words;
+use neue_core::cards::banlists::{BanlistHistory, BanlistMatch};
+use neue_core::deck::ban_source::BanSource;
+use neue_core::deck::card_marks::{CardFailures, CardMarks};
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::legality;
+use neue_core::deck::play_choice::{self, PlayChoice};
+use neue_core::kotlin;
+use neue_core::model::card::{BanStatus, Card, Format};
+use neue_core::model::deck::DeckSection;
+
+use crate::banlists::{self, Banlists};
+use crate::builder::BuilderState;
+use crate::faces::Corner;
+use crate::shell::App;
+
+/// What the builder checks a deck against besides its format (`DeckBuilderState.rules`).
+#[derive(Default)]
+pub struct Checks {
+    as_of: Option<String>,
+    list: Option<Rc<BanlistMatch>>,
+    genesys_cap: Option<i32>,
+    note: Option<String>,
+    /// The lists kept of the region played, for a card's own history on them (`CardWorth`).
+    history: Option<Rc<BanlistHistory>>,
+    /// Whether Limited and Semi-Limited cards wear their number too (`limitMarks`).
+    limit_marks: bool,
+    /// What it was worked out from; none before it was.
+    from: Option<From>,
+}
+
+/// The same rules, whatever they were worked out from.
+impl PartialEq for Checks {
+    fn eq(&self, other: &Self) -> bool {
+        let list = |checks: &Checks| checks.list.as_ref().map(|list| list.list.title.clone());
+        (&self.as_of, self.genesys_cap, &self.note, list(self))
+            == (&other.as_of, other.genesys_cap, &other.note, list(other))
+    }
+}
+
+/// What the rules are worked out from: when all of it stands, so do they.
+#[derive(PartialEq, Eq)]
+struct From {
+    day: String,
+    genesys: bool,
+    cap: i32,
+    format: Format,
+    /// The pool, by where its cards are and how many.
+    pool: (usize, usize),
+    /// The lists kept of the region, by where they are; none before they were read.
+    lists: Option<usize>,
+}
+
+/// A day's list, shared with whoever reads the rules.
+struct Listed(Rc<BanlistMatch>);
+
+impl BanSource for Listed {
+    fn status_of(&self, card: &Card) -> BanStatus {
+        self.0.status_of(card)
+    }
+
+    fn label(&self) -> Option<&str> {
+        self.0.label()
+    }
+}
+
+impl BuilderState {
+    /// The rules the deck is checked against (`rulesInForce`).
+    pub fn rules(&self) -> DeckRules {
+        let checks = &self.checks;
+        DeckRules {
+            format: self.format,
+            as_of: checks.as_of.clone(),
+            limits: checks.list.as_ref().map(|list| Box::new(Listed(Rc::clone(list))) as Box<dyn BanSource>),
+            list_name: checks.list.as_ref().map(|list| list.list.title.clone()),
+            genesys_cap: checks.genesys_cap,
+            note: checks.note.clone(),
+        }
+    }
+
+    /// What a card wears in its corner under them, and which of the deck's fail (`marks`).
+    pub fn marks(&self) -> CardMarks {
+        let rules = self.rules();
+        let validation = rules.validate(&self.deck, |id| self.cards.by_id(id), &self.today);
+        CardMarks { rules, failures: CardFailures::of_validation(&validation, |id| self.cards.by_id(id)) }
+    }
+
+    /// When a card was on the Forbidden & Limited lists kept here, in years only; none for one that never was.
+    pub(crate) fn on_the_lists(&self, card: &Card) -> Option<String> {
+        let history = self.checks.history.as_ref()?;
+        banlist_words::line(&history.history_of_card(card, Some(&|name: &str| self.cards.by_name(name))))
+    }
+
+    /// What `card` wears by `marks`, in `section` of the deck or anywhere else.
+    pub(crate) fn corner(&self, marks: &CardMarks, card: &Card, section: Option<DeckSection>) -> Option<Corner> {
+        Corner::of(marks.of(card, section, self.checks.limit_marks))
+    }
+}
+
+/// What the person plays (`NeueHolders.play`).
+pub(crate) fn played(app: &App) -> PlayChoice {
+    PlayChoice::of(app.builder.format, app.settings().genesys)
+}
+
+/// `NeueHolders.setPlay`: Genesys turns its switch on and keeps the region TCG; TCG or OCG turns it off.
+pub(crate) fn play(app: &mut App, choice: PlayChoice) {
+    app.builder.format = choice.format();
+    if app.settings().genesys != choice.genesys() {
+        app.update_settings(|s| s.genesys = choice.genesys());
+    }
+    follow(app);
+}
+
+/// The rules made what the settings, the format, the pool and the banlists say now (`legalityRules`, `NeueEffects`). Whether
+/// they changed. While a day's lists are being read the rules stay as they were.
+pub(crate) fn follow(app: &mut App) -> bool {
+    let read = banlists::follow(app);
+    let (genesys, cap) = (app.settings().genesys, app.settings().genesys_cap);
+    // Genesys is TCG cards: however it came on, the region settles to TCG.
+    if let Some(format) = play_choice::settled_format(app.builder.format, genesys) {
+        app.builder.format = format;
+    }
+    let state = &mut app.builder;
+    let (format, pool) = (state.format, (state.cards.cards().as_ptr().addr(), state.cards.size()));
+    let settings = app.settings();
+    let limit_marks = settings.limit_marks;
+    let marked = app.builder.checks.limit_marks != limit_marks;
+    app.builder.checks.limit_marks = limit_marks;
+    // The lists behind a card's own history are here before a card is read, where there is a way out for them.
+    if app.held::<Banlists>().is_some_and(Banlists::fetches) {
+        banlists::ask(app, format);
+    }
+    let history = app.held::<Banlists>().and_then(|held| held.of(format)).and_then(|lists| lists.history.clone());
+    app.builder.checks.history.clone_from(&history);
+    let settings = app.settings();
+    let lists = history.as_ref().map(|history| Rc::as_ptr(history).addr());
+    let same = |f: &From| {
+        (f.day.as_str(), f.genesys, f.cap, f.format, f.pool, f.lists)
+            == (settings.legal_as_of.as_str(), genesys, cap, format, pool, lists)
+    };
+    if app.builder.checks.from.as_ref().is_some_and(same) {
+        return marked || read;
+    }
+    let from = From { day: settings.legal_as_of.clone(), genesys, cap, format, pool, lists };
+    let as_of = Some(from.day.clone()).filter(|day| legality::is_date(day));
+    let mut checks = Checks { as_of: as_of.clone(), limit_marks, history, from: Some(from), ..Checks::default() };
+    if genesys {
+        checks.genesys_cap = Some(cap);
+    } else if let Some(day) = as_of {
+        banlists::ask(app, format);
+        let Some(lists) = app.held::<Banlists>().and_then(|held| held.of(format)).cloned() else {
+            return marked || read;
+        };
+        let name = format.name();
+        let held_to = "so copies are held to the pool's current list.";
+        match lists.history.as_ref().map(|history| history.as_of(&day)) {
+            None => {
+                let why = lists.problem.unwrap_or_default();
+                let note = format!("The {name} lists could not be read, {held_to} {why}");
+                checks.note = Some(kotlin::trim(&note).to_string());
+            }
+            Some(None) => {
+                let day = legality::readable(&day);
+                checks.note = Some(format!("No {name} list was in force on {day}, {held_to}"));
+            }
+            Some(Some(list)) => {
+                let cards = &app.builder.cards;
+                checks.list = Some(Rc::new(list.matched(&|name: &str| cards.by_name(name))));
+            }
+        }
+    }
+    let was = std::mem::replace(&mut app.builder.checks, checks);
+    was != app.builder.checks || marked || read
+}

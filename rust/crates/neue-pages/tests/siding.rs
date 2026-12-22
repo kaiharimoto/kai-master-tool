@@ -1,0 +1,786 @@
+//! The Siding page pressed as a window presses it, over the made-up field: every action, menu row, key and gesture it has
+//! does what Kotlin's does (`SidingPage.kt`, `SidingEditor.kt`, `SidingBoard.kt`, `OpponentDialog.kt`, `SideCoveragePanel.kt`,
+//! `SideChoice.kt`).
+
+mod common;
+
+use common::window::Window;
+use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
+use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
+use neue_core::stored::generated::{PrepDoc, TestGame};
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::shell::PageId;
+use neue_pages::webs::Webs;
+
+/// The page on the first deck of the field, against the web's deck at `against`.
+fn siding(against: usize) -> Window {
+    over(Form::Desk, (1920, 1080), 1.0, against)
+}
+
+fn over(form: Form, size: (i32, i32), density: f32, against: usize) -> Window {
+    let mut window = Window::over(form, size, density, PageId::Format);
+    let ids = window.ids();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[against])));
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    window
+}
+
+/// The first deck's plans as the library keeps them.
+fn kept(window: &Window) -> DeckSiding {
+    deck_siding::read(window.deck(&window.ids()[0]).extended.as_ref())
+}
+
+fn matchup(window: &Window, against: usize) -> Matchup {
+    let ids = window.ids();
+    kept(window).against(Some(&ids[against]), None).cloned().unwrap_or_default()
+}
+
+fn plan(window: &Window, against: usize, turn: Turn) -> SidePlan {
+    matchup(window, against).plan(turn).clone()
+}
+
+fn choose(window: &mut Window, menu: &str, key: &str) {
+    window.click(&format!("menu:{menu}:{key}"));
+    window.settled();
+}
+
+fn says(window: &Window, words: &str) {
+    assert!(window.mentions(words), "{words:?} is not in {:?}", window.said());
+}
+
+fn silent(window: &Window, words: &str) {
+    assert!(!window.mentions(words), "{words:?} is in {:?}", window.said());
+}
+
+fn card(window: &Window, section: &str, at: usize) -> CardId {
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    let cards = if section == "main" { deck.main } else { deck.side };
+    cards[at]
+}
+
+#[test]
+fn a_deck_never_saved_is_asked_to_be_saved_and_then_sided() {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.go(PageId::Siding);
+    let was = window.kept().len();
+    window.click("siding:save");
+    window.settled();
+    assert_eq!(window.kept().len(), was + 1);
+    assert!(!window.has("siding:save"));
+    // On its own, in no web, against whoever is made here.
+    assert!(window.has("siding:new"));
+    says(&window, "No matchups yet.");
+}
+
+#[test]
+fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
+    let mut window = siding(3);
+    assert_eq!(kept(&window).matchups.len(), 3, "none against it yet");
+    window.click("siding:card:main:0");
+    window.click("siding:card:side:0");
+    let (out, into) = (card(&window, "main", 0), card(&window, "side", 0));
+    let first = plan(&window, 3, Turn::First);
+    assert_eq!((first.out.as_slice(), first.into.as_slice()), ([out].as_slice(), [into].as_slice()));
+    assert_eq!(matchup(&window, 3).name, window.names()[3], "under its name, and linked to it");
+    assert!(plan(&window, 3, Turn::Second).is_empty());
+    says(&window, "1 out \u{b7} 1 in \u{b7} even");
+    window.click("siding:turn:1");
+    window.click("siding:card:main:1");
+    assert_eq!(plan(&window, 3, Turn::Second).out, [card(&window, "main", 1)]);
+    assert_eq!(plan(&window, 3, Turn::First), first);
+    says(&window, "1 more out");
+    // The deck itself is as it was.
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    assert_eq!((deck.main.len(), deck.side.len()), (40, 15));
+}
+
+#[test]
+fn the_copy_under_the_pointer_is_ringed_and_no_other() {
+    let mut window = siding(3);
+    let dark = |window: &Window, at: usize| {
+        let r = window.hands.page.press_at(&format!("siding:card:main:{at}")).expect("a card").map(|v| v as i32);
+        // A line just inside its edge, down its left side.
+        window.dark([r[0], r[1] + 8, r[0] + 2, r[3] - 8])
+    };
+    let (first, second) = (dark(&window, 0), dark(&window, 1));
+    window.point(window.at("siding:card:main:0"));
+    assert!(dark(&window, 0) > first, "{first}");
+    assert_eq!(dark(&window, 1), second);
+    window.hands.dispatch(Input::Left);
+    assert_eq!(dark(&window, 0), first);
+}
+
+#[test]
+fn a_copy_pressed_again_a_right_click_and_its_place_in_the_plan_take_it_back() {
+    let mut window = siding(3);
+    window.click("siding:card:main:0");
+    window.click("siding:card:main:0");
+    assert!(plan(&window, 3, Turn::First).is_empty());
+    window.click("siding:card:main:0");
+    window.right_click("siding:card:main:0");
+    assert!(plan(&window, 3, Turn::First).is_empty());
+    // A right-click on a card the plan does not move does nothing.
+    window.right_click("siding:card:main:0");
+    assert!(plan(&window, 3, Turn::First).is_empty());
+    window.click("siding:card:main:0");
+    window.click("siding:card:side:0");
+    let (out, into) = (card(&window, "main", 0).0, card(&window, "side", 0).0);
+    window.click(&format!("siding:out:0:{out}:0"));
+    window.click(&format!("siding:in:0:{into}:0"));
+    assert!(plan(&window, 3, Turn::First).is_empty());
+    says(&window, "Nothing yet");
+}
+
+#[test]
+fn the_copy_marked_is_the_one_pressed() {
+    let mut window = siding(3);
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    // A card the Main Deck holds twice or more, its last copy pressed.
+    let at = (0..40).rev().find(|at| deck.main.iter().filter(|c| **c == deck.main[*at]).count() > 1).expect("a pair");
+    let card = deck.main[at];
+    let copies = deck.main.iter().filter(|c| **c == card).count();
+    window.click(&format!("siding:card:main:{at}"));
+    let picked = plan(&window, 3, Turn::First);
+    assert_eq!((picked.out.len(), picked.out_copies.len()), (1, 1));
+    assert_eq!(picked.out_copies[0].1, [i32::try_from(copies - 1).expect("few")]);
+    // Every copy may go and not one more.
+    for (at, _) in deck.main.iter().enumerate().filter(|(i, c)| **c == card && *i != at) {
+        window.click(&format!("siding:card:main:{at}"));
+    }
+    assert_eq!(plan(&window, 3, Turn::First).out, vec![card; copies]);
+}
+
+#[test]
+fn the_matchup_s_note_and_a_turn_s_reason_are_written_where_they_stand() {
+    let mut window = siding(1);
+    let was = matchup(&window, 1);
+    assert!(!was.note.is_empty() && !was.first.note.is_empty());
+    window.click("siding:note");
+    window.typed(" Go second.");
+    assert_eq!(matchup(&window, 1).note, format!("{} Go second.", was.note));
+    window.click("siding:why:1");
+    window.typed("Slow");
+    window.key("enter");
+    window.typed("hands");
+    assert_eq!(plan(&window, 1, Turn::Second).note, "Slow\nhands");
+    assert_eq!(plan(&window, 1, Turn::First).note, was.first.note);
+    window.key("escape");
+    assert_eq!(window.hands.shell.page(), PageId::Siding, "Escape lets go of the field first");
+    window.typed("x");
+    assert_eq!(plan(&window, 1, Turn::Second).note, "Slow\nhands");
+}
+
+#[test]
+fn the_marks_beside_the_matchups_say_what_is_written() {
+    let mut window = siding(1);
+    let marks = |window: &Window| -> Vec<String> {
+        let marks = ["\u{2022}", "\u{b7}", "\u{2013}"];
+        let own = |words: &String| words.split(' ').count() == 2 && words.split(' ').all(|w| marks.contains(&w));
+        window.said().into_iter().filter(own).collect()
+    };
+    let before = marks(&window);
+    assert_eq!(before.len(), 5, "four decks and one made by name: {before:?}");
+    assert_eq!(before[2], "\u{2013} \u{2013}");
+    let to = format!("siding:to:{}", window.ids()[3]);
+    window.click(&to);
+    says(&window, "vs Tin Orchard");
+    window.click("siding:card:main:0");
+    assert_eq!(marks(&window)[2], "\u{b7} \u{2013}");
+    window.click("siding:why:0");
+    window.typed("Because.");
+    assert_eq!(marks(&window)[2], "\u{2022} \u{2013}");
+}
+
+#[test]
+fn a_plan_that_moves_what_the_deck_lost_says_so_and_what_is_wrong_with_it() {
+    let window = siding(1);
+    let plan = plan(&window, 1, Turn::Second);
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    assert!(!deck_siding::stale(&deck, &plan).is_empty());
+    says(&window, "1 no longer in the deck");
+    let mut window = siding(1);
+    window.click("siding:view:list");
+    says(&window, "\u{b7} no longer in the deck");
+    assert_eq!(window.hands.app.settings().siding_view, "list");
+    window.click("siding:view:art");
+    silent(&window, "\u{b7} no longer in the deck");
+}
+
+#[test]
+fn a_plan_says_what_it_does_to_the_deck_s_questions() {
+    let mut window = siding(3);
+    // The first deck on the builder, with a question of its own.
+    let first = window.ids()[0].clone();
+    let main = window.deck(&first).entry.deck.main;
+    neue_pages::library::step_to(&mut window.hands.app, &first);
+    let state = &mut window.hands.app.builder;
+    let group = state.groups.groups.group_of(main[0]).expect("in a group").to_string();
+    let ask = |name: &str| HandGoal {
+        id: name.to_string(),
+        name: name.to_string(),
+        hand_size: 5,
+        asks: vec![(group.clone(), Asks::AtLeast1)],
+        condition: String::new(),
+    };
+    state.groups.goals = vec![ask("Opens"), ask(" ")];
+    window.go(PageId::Siding);
+    let ids = window.ids();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    silent(&window, "Opens ");
+    window.click("siding:card:main:0");
+    window.click("siding:card:side:0");
+    let effect = |window: &Window| window.said().into_iter().find(|said| said.starts_with("Opens ")).expect("the line");
+    let line = effect(&window);
+    let (one, two) = line.split_once(" \u{b7} ").expect("two questions");
+    assert_eq!(two.strip_prefix("A question "), one.strip_prefix("Opens "));
+    let (before, after) = one["Opens ".len()..].split_once(" \u{2192} ").expect("before and after");
+    let (before, after): (i32, i32) = (before.parse().expect("a percentage"), after.parse().expect("a percentage"));
+    assert!(after < before && before < 100, "{line}");
+    // Going second there is a sixth card.
+    window.click("siding:turn:1");
+    window.click("siding:card:main:0");
+    let lines: Vec<String> = window.said().into_iter().filter(|said| said.starts_with("Opens ")).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_ne!(lines[0], lines[1]);
+}
+
+#[test]
+fn a_plan_kept_while_its_deck_is_on_the_builder_is_in_the_builder_s_payload_too() {
+    let mut window = siding(3);
+    let ids = window.ids();
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    window.click("siding:card:main:0");
+    let on_it = deck_siding::read(window.hands.app.builder.extended.as_ref());
+    assert_eq!(on_it, kept(&window));
+    // So the builder's next save does not write the plan of before over it.
+    window.hands.app.builder.dirty = true;
+    neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
+    assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
+}
+
+#[test]
+fn the_board_s_groups_arrangement_and_extra_deck_are_the_settings() {
+    let mut window = siding(1);
+    let groups = window.hands.app.settings().siding_groups;
+    window.click("siding:groups");
+    assert_eq!(window.hands.app.settings().siding_groups, !groups);
+    if window.hands.app.settings().siding_groups {
+        window.click("siding:groups");
+    }
+    // An arrangement chosen with the groups off brings them out.
+    for (at, name) in ["AS_IS", "FITTED", "SEPARATE"].iter().enumerate().rev() {
+        window.click(&format!("siding:arranged:{at}"));
+        let settings = window.hands.app.settings();
+        assert_eq!((settings.siding_arrangement.as_str(), settings.siding_groups), (*name, true));
+    }
+    let extra = |window: &Window| window.has("siding:card:extra:0");
+    assert!(!extra(&window));
+    window.click("siding:extra");
+    assert!(extra(&window) && window.hands.app.settings().siding_extra);
+    window.click("siding:card:extra:0");
+    let deck = window.deck(&window.ids()[0]).entry.deck;
+    assert!(plan(&window, 1, Turn::First).out.contains(&deck.extra[0]));
+}
+
+#[test]
+fn how_they_side_follows_the_turn_and_offers_to_side_as_them() {
+    let mut window = siding(1);
+    if !window.hands.app.settings().siding_theirs {
+        window.click("siding:theirs");
+    }
+    says(&window, "How Marsh Choir sides against you");
+    assert!(window.says("You go first") && window.says("They go second"));
+    window.click("siding:turn:1");
+    assert!(window.says("You go second") && window.says("They go first"));
+    window.click(&format!("siding:to:{}", window.ids()[4]));
+    says(&window, "Quiet Harbour has no plan against you for this turn yet.");
+    window.click("siding:side-as");
+    window.settled();
+    says(&window, "vs Lantern Parade");
+    window.click("siding:turn:1");
+    // Escape goes back to the builder's own deck, which was never saved, and begins again.
+    window.key("escape");
+    let editor = |w: &Webs| (w.editor.selected.clone(), w.editor.turn);
+    assert_eq!(window.hands.app.held::<Webs>().map(editor), Some((None, Turn::First)));
+    window.settled();
+    assert!(window.has("siding:save"));
+    let mut window = siding(1);
+    window.click("siding:theirs");
+    says(&window, "sides against you");
+    window.click("siding:theirs");
+    silent(&window, "sides against you");
+    assert!(!window.hands.app.settings().siding_theirs);
+}
+
+#[test]
+fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
+    let mut window = siding(1);
+    window.click("siding:as");
+    let rows = window.menu();
+    assert_eq!(rows.len(), 5, "{rows:?}");
+    assert_eq!(window.chosen(), ["\u{2605} Lantern Parade"]);
+    let starts = ["\u{2605} Lantern Parade", "\u{2605} Tin Orchard", "Marsh Choir", "Glass Heron", "Quiet Harbour"];
+    assert!(rows.iter().zip(starts).all(|(row, name)| row.starts_with(name)), "the person's first: {rows:?}");
+    let glass = window.ids()[2].clone();
+    choose(&mut window, "sideas", &glass);
+    let deck = window.deck(&glass).entry.name;
+    let said = window.said();
+    let at = said.iter().position(|words| words == "Siding as").expect("whose plans these are");
+    assert_eq!(said[at + 1], deck);
+    window.click("siding:back");
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+#[test]
+fn an_opponent_is_made_from_a_name_and_three_cards() {
+    let mut window = siding(1);
+    window.click("siding:new");
+    says(&window, "New opponent");
+    window.is_set(&[("l", "Its cards, 0 of 3"), ("tmq", "Add the opponent")]);
+    silent(&window, "No archetype in that name");
+    silent(&window, "No card by that name.");
+    silent(&window, "Nothing picked");
+    window.click("opponent:name");
+    window.typed("zz");
+    window.is_set(&[("tq", "No archetype in that name: search the pool below.")]);
+    silent(&window, "Nothing picked");
+    window.key("backspace");
+    window.key("backspace");
+    window.key("enter");
+    assert_eq!(window.why_not("opponent:done").as_deref(), Some("Name the deck first"));
+    window.click("opponent:name");
+    window.typed("Made-up Lantern");
+    says(&window, "Suggested for \u{201c}Made-up Lantern\u{201d}");
+    says(&window, "Its cards, 0 of 3");
+    window.key("enter");
+    window.click("opponent:find");
+    window.typed("Kettle");
+    let cards = &window.hands.app.builder.cards;
+    let found: Vec<i32> = cards.cards().iter().filter(|c| c.name.contains("Kettle")).map(|c| c.id.0).collect();
+    window.click(&format!("opponent:pick:{}", found[0]));
+    says(&window, "Its cards, 1 of 3");
+    window.click(&format!("opponent:take:{}", found[0]));
+    says(&window, "Its cards, 0 of 3");
+    window.click(&format!("opponent:pick:{}", found[0]));
+    // Three and no more.
+    window.click("opponent:find");
+    for _ in 0..6 {
+        window.key("backspace");
+    }
+    window.typed("qqqqqq");
+    window.is_set(&[("tq", "No card by that name.")]);
+    for _ in 0..6 {
+        window.key("backspace");
+    }
+    window.typed("Made-up A");
+    let more: Vec<i32> = window
+        .hands
+        .app
+        .builder
+        .cards
+        .cards()
+        .iter()
+        .filter(|c| c.name.contains("Made-up A"))
+        .map(|c| c.id.0)
+        .collect();
+    assert!(more.len() >= 3, "{more:?}");
+    window.click(&format!("opponent:pick:{}", more[0]));
+    window.click(&format!("opponent:pick:{}", more[1]));
+    let full = window.why_not(&format!("opponent:pick:{}", more[2]));
+    assert_eq!(full.as_deref(), Some("Three cards already: take one out first"));
+    window.click("opponent:done");
+    window.settled();
+    let made = kept(&window).matchups.last().cloned().expect("a matchup");
+    assert_eq!((made.name.as_str(), made.deck_id.as_deref()), ("Made-up Lantern", None));
+    assert_eq!(made.covers, [found[0], more[0], more[1]].map(CardId));
+    says(&window, "vs Made-up Lantern");
+    // Sided like any other.
+    window.click("siding:card:main:0");
+    assert_eq!(kept(&window).by_id(Some(&made.id)).map(|m| m.first.out.len()), Some(1));
+}
+
+#[test]
+fn an_opponent_with_nothing_picked_takes_what_its_name_suggests_and_cancel_makes_none() {
+    let mut window = siding(1);
+    window.click("siding:new");
+    window.click("opponent:name");
+    window.typed("Made-up Lantern");
+    window.click("opponent:cancel");
+    assert_eq!(kept(&window).matchups.len(), 3);
+    window.click("siding:new");
+    window.click("opponent:name");
+    window.typed("Made-up Lantern");
+    window.is_set(&[("tq", "Nothing picked: Add the opponent takes the first three suggestions.")]);
+    window.click("opponent:done");
+    window.settled();
+    let made = kept(&window).matchups.last().cloned().expect("a matchup");
+    let lantern = window.hands.app.builder.cards.by_name("Made-up Lantern").expect("the card").id;
+    assert_eq!(made.covers.first(), Some(&lantern));
+}
+
+#[test]
+fn an_opponent_made_here_is_renamed_linked_to_a_deck_and_removed() {
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    says(&window, "vs River Clock");
+    says(&window, "No decklist linked");
+    let was = kept(&window).by_id(Some("m-river")).cloned().expect("the matchup");
+    window.click("siding:edit");
+    says(&window, "Edit opponent");
+    window.is_set(&[("tm", "Save")]);
+    silent(&window, "Add the opponent");
+    window.click("opponent:name");
+    window.typed(" 2");
+    window.click("opponent:done");
+    window.settled();
+    let now = kept(&window).by_id(Some("m-river")).cloned().expect("the matchup");
+    assert_eq!((now.name.as_str(), &now.first, &now.covers), ("River Clock 2", &was.first, &was.covers));
+    window.keep("mine", "A clock of mine", &[0, 1], None);
+    window.click("siding:link");
+    let key = window.hands.app.menu.as_ref().and_then(|m| m.rows.iter().find(|r| r.entry.label.contains("A clock")));
+    let key = key.expect("the library's deck").key.clone();
+    choose(&mut window, "link", &key);
+    assert_eq!(kept(&window).by_id(Some("m-river")).and_then(|m| m.deck_id.clone()).as_deref(), Some("mine"));
+    says(&window, "Decklist: A clock of mine");
+    window.click("siding:unlink");
+    assert_eq!(kept(&window).by_id(Some("m-river")).and_then(|m| m.deck_id.clone()), None);
+    window.click("siding:remove");
+    window.settled();
+    assert!(kept(&window).by_id(Some("m-river")).is_none());
+    silent(&window, "vs River Clock");
+    // And back, off the note that said so.
+    if window.has("shell:note") {
+        window.click("shell:note");
+        window.settled();
+        assert_eq!(kept(&window).by_id(Some("m-river")), Some(&now));
+    }
+}
+
+#[test]
+fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
+    let mut window = siding(1);
+    let me = window.ids()[0].clone();
+    let coverage = window.hands.app.with(|webs: &mut Webs, app| webs.coverage(app, webs.deck(&me).expect("kept")));
+    assert!(coverage.dead_copies > 0 && !coverage.unplanned.is_empty());
+    says(&window, &format!("{} dead", coverage.dead_copies));
+    window.click("siding:to:coverage");
+    says(&window, "By each opponent's share of the field");
+    // Each side card's row: its name, who it comes in against, its counts and each turn's share, from the left.
+    let left = |words: &str| {
+        let all = window.hands.page.readings();
+        let found = all.into_iter().find(|r| r.value.starts_with(words));
+        found.unwrap_or_else(|| panic!("no {words} in {:?}", window.said())).exact[0]
+    };
+    let heads = ["Side card", "Held \u{b7} asked", "Going first", "Going second"].map(left);
+    assert!(heads[0] < 800.0 && heads[1] > heads[0] + 400.0, "{heads:?}");
+    assert!(heads.is_sorted() && heads[3] < 1900.0, "{heads:?}");
+    let asked = coverage.cards.iter().find(|c| !c.against.is_empty()).expect("a card asked for");
+    window.is_set(&[("tq", &asked.against.join(" \u{b7} "))]);
+    window.click("siding:plan:0");
+    says(&window, &format!("vs {}", coverage.unplanned[0].split(',').next().expect("a name")));
+}
+
+/// Games against a deck with a card in hand or not, won as `won` says.
+fn practice(window: &Window, against: usize, card: CardId, source: Option<&str>) {
+    let ids = window.ids();
+    let library = window.hands.app.library.as_ref().expect("a library");
+    let mut doc: PrepDoc = kotlinx::constant("{}");
+    for k in 0..16 {
+        let game = r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#;
+        let with = k < 8;
+        doc.games.push(TestGame {
+            id: format!("g{k}"),
+            deck_id: Some(ids[0].clone()),
+            opponent: ids[against].clone(),
+            result: if with { "W" } else { "L" }.to_string(),
+            opening: Some(if with { vec![card.0] } else { vec![900_000_002] }),
+            source: source.map(String::from),
+            ..kotlinx::constant(game)
+        });
+    }
+    neue_store::prefs::save_prep(library, &doc).expect("kept");
+}
+
+#[test]
+fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
+    let mut window = siding(1);
+    window.click("siding:to:coverage");
+    window.click("siding:choose");
+    let none = "Nothing rates a card against Marsh Choir, Glass Heron, Quiet Harbour";
+    says(&window, none);
+    window.click("choice:close");
+    assert!(!window.has("choice:close"));
+    let good = card(&window, "side", 0);
+    // Games Ai played with itself are no evidence of a person's.
+    practice(&window, 1, good, Some("ai-vs-ai"));
+    window.click("siding:choose");
+    says(&window, none);
+    window.click("choice:close");
+    practice(&window, 1, good, None);
+    let before = kept(&window);
+    window.click("siding:choose");
+    says(&window, "The Side Deck, 15");
+    says(&window, "Marsh Choir +");
+    says(&window, "kept from your Side Deck");
+    says(&window, "Nothing rates a card against Glass Heron");
+    let points = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out \
+                  before keeping any of it.";
+    let not_yet = "Shootout\u{2019}s hands and playing a choice out are not in this version yet: this is from your \
+                   games alone. The app you have now has them.";
+    window.is_set(&[
+        ("l", "The Side Deck, 15"),
+        ("tq", "kept from your Side Deck"),
+        ("l", "The plans"),
+        ("tq", points),
+        ("tq", not_yet),
+    ]);
+    let set = window.set();
+    let said = |start: &str| set.iter().any(|s| s.starts_with(start));
+    assert!(said("t Against Marsh Choir: ") && said("t Nothing rates a card against Glass Heron"), "{set:#?}");
+    window.click("choice:close");
+    assert_eq!(kept(&window), before, "and nothing is written");
+}
+
+#[test]
+fn a_phone_s_matchups_are_tags_and_its_page_is_one_scroll() {
+    let mut window = over(Form::Phone { tall: true }, (1080, 2400), 2.625, 1);
+    says(&window, "Coverage");
+    let tin = window.ids()[3].clone();
+    window.tap(&format!("siding:to:{tin}"));
+    says(&window, "vs Tin Orchard");
+    window.tap("siding:to:coverage");
+    says(&window, "Side Deck coverage");
+    let narrow = over(Form::Phone { tall: true }, (720, 1560), 2.0, 1);
+    for r in narrow.hands.page.readings() {
+        let b = r.exact;
+        assert!(b[0] >= -0.5 && b[2] <= 720.5, "{:?} at {b:?}", r.value);
+    }
+}
+
+#[test]
+fn a_short_window_scrolls_the_plans_and_keeps_the_board_s_first_row_in_reach() {
+    let mut window = over(Form::Desk, (1100, 560), 1.0, 1);
+    assert!(window.has("siding:turn:0"));
+    window.click("siding:turn:1");
+    assert!(window.hands.app.held::<Webs>().is_some_and(|w| w.editor.turn == Turn::Second));
+}
+
+#[test]
+fn a_press_on_nothing_changes_nothing_and_a_still_page_asks_for_nothing() {
+    let mut window = siding(1);
+    let was = kept(&window);
+    window.click_at((1_915.0, 1_075.0), Button::Primary);
+    window.click_at((1_915.0, 1_075.0), Button::Secondary);
+    assert_eq!(kept(&window), was);
+    window.hands.wait(20_000);
+    assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
+}
+
+/// As `webs.rs` has it: `T`itle, `t`ext, `l`abel, `m`edium, `q`uiet.
+#[test]
+fn every_word_is_set_as_kotlin_sets_it() {
+    let mut window = siding(1);
+    window.is_set(&[
+        ("l", "Siding as"),
+        ("tm", "Art"),
+        ("tq", "List"),
+        ("tm", "Siding guide \u{b7} PDF"),
+        ("tq", "How they side"),
+        ("t", "Side Deck coverage"),
+        ("lq", "7 dead"),
+        ("tm", "Marsh Choir"),
+        ("l", "\u{2022} \u{b7}"),
+        ("t", "Glass Heron"),
+        ("lq", "\u{b7} \u{2013}"),
+        ("lq", "Not in this web"),
+        ("T", "vs Marsh Choir"),
+        ("tm", "Going first"),
+        ("l", "3 out \u{b7} 3 in \u{b7} even"),
+        ("tq", "Going second"),
+        ("lq", "4 out \u{b7} 4 in \u{b7} even"),
+        ("lq", "1 no longer in the deck"),
+        ("l", "Main Deck"),
+        ("lq", "40"),
+        ("tq", "click to side out, going first"),
+        ("tq", "Groups"),
+    ]);
+    window.click("siding:turn:1");
+    window.click("siding:theirs");
+    window.is_set(&[
+        ("tq", "Going first"),
+        ("tm", "Going second"),
+        ("tm", "How they side"),
+        ("l", "How Marsh Choir sides against you"),
+        ("tm", "You go second"),
+        ("t", "They go first"),
+        ("tq", "Follows the turn you are siding."),
+        ("t", "Side as Marsh Choir"),
+    ]);
+    window.click("siding:to:coverage");
+    window.is_set(&[
+        ("T", "Side Deck coverage"),
+        ("tm", "Side Deck coverage"),
+        ("l", "7 dead"),
+        ("t", "Marsh Choir"),
+        ("t", "7 of 15 Side Deck copies come in against nothing."),
+        ("tm", "Not legal: River Clock, going second: not card for card (1 more in)."),
+        ("lq", "Held \u{b7} asked"),
+        ("tq", "1 dead"),
+        ("t", "1 short"),
+        ("l", "Moved against most of the field"),
+    ]);
+}
+
+#[test]
+fn a_deck_on_the_builder_is_sided_in_the_groups_it_has_there() {
+    let mut window = siding(1);
+    window.click("siding:arranged:2");
+    let ids = window.ids();
+    let places = |window: &Window| -> Vec<(f32, f32)> {
+        (0..40).map(|at| window.at(&format!("siding:card:main:{at}"))).collect()
+    };
+    let kept = places(&window);
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[1])));
+    window.settled();
+    assert_eq!(places(&window), kept, "each group on rows of its own, as it was saved");
+    window.hands.app.builder.groups.groups = DeckGroups::default();
+    window.hands.lay_out();
+    assert_ne!(places(&window), kept);
+}
+
+#[test]
+fn a_list_says_when_a_side_of_the_plan_is_bare_and_never_that_the_last_copy_is_gone() {
+    let mut window = siding(3);
+    window.click("siding:view:list");
+    let bare = |window: &Window| window.said().iter().filter(|s| *s == "Nothing yet").count();
+    assert_eq!(bare(&window), 4);
+    let first = card(&window, "main", 0);
+    let main = window.deck(&window.ids()[0]).entry.deck.main;
+    let copies: Vec<usize> = (0..main.len()).filter(|at| main[*at] == first).collect();
+    for at in &copies {
+        window.click(&format!("siding:card:main:{at}"));
+    }
+    assert_eq!(plan(&window, 3, Turn::First).out, vec![first; copies.len()]);
+    assert_eq!(bare(&window), 3);
+    silent(&window, "no longer in the deck");
+    window.click("siding:view:art");
+    silent(&window, "no longer in the deck");
+}
+
+#[test]
+fn the_plans_take_what_they_need_up_to_half_the_room() {
+    let top = |window: &Window| window.at("siding:card:main:0").1;
+    // As lists a plan of nothing is short, and the board stands right under it.
+    let mut window = siding(3);
+    window.click("siding:view:list");
+    let bare = top(&window);
+    window.click("siding:card:main:0");
+    window.click("siding:card:main:5");
+    let more = top(&window);
+    assert!(bare < more, "{bare} then {more}");
+    // In a short window they stop at the half.
+    let short = over(Form::Desk, (1400, 600), 1.0, 1);
+    let at = top(&short);
+    assert!((300.0..460.0).contains(&at), "{at}");
+}
+
+#[test]
+fn their_plan_shows_what_they_bring_in_and_take_out_and_their_deck_by_its_groups() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let as_if = |window: &mut Window, me: usize, them: usize| {
+        window.hands.app.with(|webs: &mut Webs, app| {
+            webs.side(app, &ids[me], Some(&ids[them]));
+            webs.begin(app);
+        });
+        window.settled();
+    };
+    let marsh = window.deck(&ids[1]).entry.deck;
+    // Their own side of it: going second, two for one, and why.
+    as_if(&mut window, 1, 0);
+    window.click("siding:turn:1");
+    window.click("siding:card:main:0");
+    window.click("siding:card:side:0");
+    window.click("siding:card:side:1");
+    as_if(&mut window, 0, 1);
+    if !window.hands.app.settings().siding_theirs {
+        window.click("siding:theirs");
+    }
+    window.is_set(&[
+        ("tm", "You go first"),
+        ("t", "They go second"),
+        ("l", "They bring in"),
+        ("tq", "what you will face"),
+        ("l", "They take out"),
+        ("tq", "less to play around"),
+    ]);
+    silent(&window, "has no plan against you");
+    silent(&window, "\u{201c}");
+    let name = |id: CardId| window.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+    let (gone, come) = (name(marsh.main[0]), [name(marsh.side[0]), name(marsh.side[1])]);
+    let counted = |name: &str, n: usize| format!("\u{d7}{n} {name}");
+    let (out, into) = (counted(&gone, 1), if come[0] == come[1] { counted(&come[0], 2) } else { counted(&come[0], 1) });
+    silent(&window, &out);
+    let mut window = window;
+    window.click("siding:view:list");
+    // Three to a row, a name is two lines.
+    window.is_set(&[("tq", &out), ("t", &into)]);
+    silent(&window, "Marsh Choir, by its groups");
+    // From the other seat: theirs is sorted into groups, and said by them.
+    as_if(&mut window, 1, 0);
+    let lantern = window.deck(&ids[0]);
+    let groups = neue_core::deck::deck_groups_codec::read(lantern.extended.as_ref()).groups;
+    let first = groups.ordered()[0].clone();
+    window.is_set(&[("l", "Lantern Parade, by its groups")]);
+    let line = window.said().into_iter().find(|s| s.starts_with(&format!("{} \u{b7} ", first.name))).expect("its line");
+    let cards = &window.hands.app.builder.cards;
+    let own = |id: &CardId| groups.group_of(*id) == Some(first.id.as_str());
+    let named = |id: &CardId| line.contains(&cards.by_id(*id).expect("a card").name);
+    let deck = &lantern.entry.deck;
+    assert!(deck.main.iter().any(own) && deck.main.iter().all(|id| own(id) == named(id)), "{line}");
+    // A plan of a reason alone brings in nothing.
+    as_if(&mut window, 1, 0);
+    window.click("siding:why:0");
+    window.typed("Keep it");
+    window.key("escape");
+    as_if(&mut window, 0, 1);
+    window.click("siding:turn:1");
+    window.is_set(&[("t", "\u{201c}Keep it\u{201d}"), ("tq", "Nothing")]);
+}
+
+#[test]
+fn a_phone_s_board_is_its_sections_one_under_another() {
+    let mut window = over(Form::Phone { tall: true }, (1080, 6000), 2.625, 3);
+    if !window.has("siding:card:extra:0") {
+        window.tap("siding:extra");
+    }
+    let place = |window: &Window, name: &str| window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+    for (section, last) in [("main", 39), ("extra", 14), ("side", 14)] {
+        let first = place(&window, &format!("siding:card:{section}:0"));
+        let end = place(&window, &format!("siding:card:{section}:{last}"));
+        assert!(first[0] >= 0.0 && end[2] <= 1080.0 && end[1] > first[1], "{section}: {first:?} to {end:?}");
+        if section != "main" {
+            // Ten across, the whole width of the page between its margins.
+            let tenth = place(&window, &format!("siding:card:{section}:9"));
+            assert!((tenth[1] - first[1]).abs() < 1.0 && tenth[2] > 1080.0 - 16.0 * 2.625 - 12.0, "{tenth:?}");
+        }
+    }
+    let tops = ["main", "extra", "side"].map(|s| place(&window, &format!("siding:card:{s}:0"))[1]);
+    assert!(tops.is_sorted() && tops[1] > place(&window, "siding:card:main:39")[1], "{tops:?}");
+    silent(&window, "The Side Deck is empty.");
+    // What is moved says which way.
+    let gap = |window: &Window| window.said().iter().filter(|s| *s == "Out" || *s == "In").count();
+    let before = gap(&window);
+    window.tap("siding:card:main:0");
+    assert_eq!(gap(&window), before + 1);
+}

@@ -4,7 +4,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use neue_core::stored::generated::NeueTheme;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlinx;
+use neue_core::model::card::CardId;
+use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form};
@@ -13,9 +16,11 @@ use neue_pages::desk::Input;
 use neue_pages::faces::whole;
 use neue_pages::library;
 use neue_pages::menus;
-use neue_pages::shell::{Drawn, PageId, Shell};
+use neue_pages::pages;
+use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::versions::Versions;
+use neue_pages::webs::{self, View, Webs};
 use neue_profile::DataRoot;
 use neue_specimen::picture::Picture;
 use tempfile::TempDir;
@@ -25,8 +30,20 @@ use super::frame::Framed;
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
 
+/// A part of the window that is judged.
+pub struct Part {
+    /// Where the studio has it.
+    pub at: [i32; 4],
+    /// How far right and down of there ours is.
+    pub moved: (i32, i32),
+    /// Whether what stands behind it shows faintly through, and is not the studio's.
+    pub over: bool,
+}
+
 /// One shot: what the studio is asked for, read from the list itself so the two cannot part.
 pub struct Shot {
+    /// The page's folder of `fixtures/ui`.
+    pub page: String,
     pub name: String,
     pub args: Vec<String>,
 }
@@ -37,16 +54,23 @@ pub struct Scene {
     _dir: TempDir,
 }
 
-pub fn folder() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/decks")
+/// The fixtures of the page called `page`.
+pub fn folder_of(page: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui").join(page)
 }
 
 /// Every shot, in the list's order.
 pub fn shots() -> Vec<Shot> {
-    let list = fs::read_to_string(folder().join("shots.json")).expect("the list");
+    shots_of("decks")
+}
+
+/// Every shot of the page called `page`.
+pub fn shots_of(page: &str) -> Vec<Shot> {
+    let list = fs::read_to_string(folder_of(page).join("shots.json")).expect("the list");
     let list: serde_json::Value = serde_json::from_str(&list).expect("a list");
     let words = |v: &serde_json::Value| v.as_str().expect("words").to_string();
     let one = |shot: &serde_json::Value| Shot {
+        page: page.to_string(),
         name: words(&shot["name"]),
         args: shot["args"].as_array().expect("arguments").iter().map(words).collect(),
     };
@@ -67,19 +91,56 @@ impl Shot {
         self.arg(name).map_or(or, |v| v.parse().expect("a number"))
     }
 
+    /// The studio's picture called `name`, once the lead has drawn it.
+    pub fn studio(&self, name: &str) -> Option<Picture> {
+        let png = fs::read(folder_of(&self.page).join(format!("{name}.png"))).ok()?;
+        Some(Picture::decode(&png).expect("a picture"))
+    }
+
     /// Whether what is judged is the picture of the deck, in both its shapes, and not the window.
     pub fn of_the_deck(&self) -> bool {
         self.arg("deckshot").is_some()
     }
 
-    /// The only parts of the window that are judged, when it is not the whole of it. Behind a dialog on an upright phone
-    /// stands the phone's builder, whose dock is not the studio's yet (R7.11), and the dialogs are as wide as the window.
-    /// zlib is the platform's, so a code's modules are not the studio's: what is above and below it is judged.
-    pub fn parts(&self) -> Option<Vec<[i32; 4]>> {
+    /// The only parts of the window that are judged, by their pixels, when it is not the whole of it.
+    pub fn parts(&self) -> Option<Vec<Part>> {
+        let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
+        let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
+        let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
         match self.name.as_str() {
-            "qr-phone" => Some(vec![[0, 454, 1080, 780], [0, 1600, 1080, 1946]]),
-            "crop-phone" => Some(vec![[0, 95, 1080, 2305]]),
+            // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
+            // as wide as the window. zlib is the platform's, so a code's modules are not the studio's: what is above and below
+            // it is judged.
+            "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
+            "crop-phone" => Some(vec![still([0, 95, 1080, 2305])]),
+            "legality-phone" | "genesys-drawer-phone" => over([196, 180, 1060, 2260]),
+            "genesys-drawer-lying" => over([519, 180, 2380, 1060]),
+            // The bar and its way through the web. The builder in a window this narrow keeps its pool behind "Show cards",
+            // which is R7.11's.
+            "switch-narrow" => Some(vec![still([0, 0, 1000, 48])]),
+            // Kotlin's siding editor puts its dialogs in the page's own column, under its bar, so they stand lower than every
+            // other dialog, and one of an opponent leaves the page under it no room. Ours stand over the window as the rest
+            // do: each is judged where it is.
+            "opponent" => moved([616, 304, 1304, 878], -52),
+            "opponent-phone" => moved([0, 505, 1080, 1900], -309),
+            // The same, down to the last line of the suggestion: what Shootout knows and playing it out come with R7.4c, and a
+            // line stands for them until then.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -32),
+            "choose-phone" => moved([0, 309, 1080, 1673], -17),
             _ => None,
+        }
+    }
+
+    /// What of the window is left out of how much of it differs, where Kotlin's own answer is not one to port.
+    pub fn aside(&self) -> Vec<[i32; 4]> {
+        match self.name.as_str() {
+            // The findings weigh alike, and Kotlin's stand as a hash of two enums has them, which is another at each start
+            // (B79).
+            "coverage" | "coverage-dark" => vec![[240, 842, 1080, 1064]],
+            // Four cards the builder drew just before, whose pictures came out of Coil's cache in whichever decode of theirs
+            // was finished last.
+            "format" | "format-dark" | "format-on-builder" => vec![[554, 250, 640, 312], [972, 250, 1060, 312]],
+            _ => Vec::new(),
         }
     }
 
@@ -119,13 +180,67 @@ impl Shot {
                 framed.app.builder.say("Saved \"deck\".");
             }
         }
-        if self.says("page", "decks") {
-            framed.app.go(PageId::Decks, None);
+        webs::start(&mut framed.app);
+        self.field(&mut framed.app);
+        framed.app.update_settings(|s| {
+            s.genesys = self.says("genesys", "true");
+            s.legal_as_of = self.arg("legal-as-of").unwrap_or_default().to_string();
+        });
+        let page = match self.arg("page") {
+            Some("decks") => Some(PageId::Decks),
+            Some("format") => Some(PageId::Format),
+            Some("siding") => Some(PageId::Siding),
+            _ => None,
+        };
+        if let Some(page) = page {
+            framed.app.go(page, None);
+        }
+        framed.dispatch(Input::Tick);
+        if let Some(name) = self.arg("opponent") {
+            pages::new_opponent(&mut framed.app, name);
+        }
+        if self.says("side-choose", "demo") {
+            practice(&mut framed.app);
             framed.dispatch(Input::Tick);
+            pages::choose_side(&mut framed.app);
+        }
+        if self.says("drawer", "issues") {
+            framed.run(DeskAction::Issues);
         }
         self.set(&mut framed);
         settle(&mut framed);
         Scene { framed, _dir: dir }
+    }
+
+    /// The web opened, the deck of it on the builder, and what its page and the siding editor show.
+    fn field(&self, app: &mut App) {
+        let Some(path) = self.arg("ydkw") else { return };
+        let text = fs::read_to_string(repo(path)).expect("the web");
+        let ids: Vec<String> = app.with(|webs: &mut Webs, app| {
+            webs.open(app, &text).expect("kept").expect("a web");
+            webs.selected().expect("the web").entries.iter().map(|e| e.deck_id.clone()).collect()
+        });
+        let at = |name: &str| self.arg(name).and_then(|n| n.parse::<usize>().ok()).map(|n| ids[n].clone());
+        if let Some(id) = at("web-deck") {
+            library::step_to(app, &id);
+        }
+        app.update_settings(|s| {
+            if let Some(view) = self.arg("siding-view") {
+                s.siding_view = view.to_string();
+            }
+            if self.says("siding-extra", "true") {
+                s.siding_extra = true;
+            }
+        });
+        app.with(|webs: &mut Webs, app| {
+            if self.says("matchups", "true") {
+                webs.view = View::Matchups;
+            }
+            if let Some(id) = at("siding") {
+                let against = at("against").or_else(|| self.arg("against").map(String::from));
+                webs.side(app, &id, against.as_deref());
+            }
+        });
     }
 
     /// What stands over the page, or how the deck stands on it.
@@ -157,10 +272,7 @@ impl Shot {
         if let Some(at) = self.arg("crop") {
             let id = app.builder.deck.main[at.parse::<usize>().expect("a place")];
             let card = app.builder.cards.by_id(id).cloned().expect("a card");
-            let picture = self.arg("crop-picture").map(|file| {
-                let file = file.replace("<repo>", concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
-                fs::read(file).expect("the picture")
-            });
+            let picture = self.arg("crop-picture").map(|file| fs::read(repo(file)).expect("the picture"));
             // The made-up cards have no original to fetch, in the studio as here.
             ArtCrop::open(app, &card, picture);
             app.faces.fail(whole(id.0));
@@ -186,6 +298,63 @@ impl Shot {
     }
 }
 
+/// A game with nothing said of it.
+fn bare() -> TestGame {
+    kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
+}
+
+/// The studio's practice for `--side-choose=demo`: against each deck of the field sixteen games with their opening hands, one
+/// Side Deck card in the first eight, nearly always won, one Main Deck card in the middle eight, mostly lost.
+fn practice(app: &mut App) {
+    let (mine, deck, foes) = app.with(|webs: &mut Webs, _| {
+        let web = webs.selected().expect("a web").clone();
+        let mine = web.entries.iter().find(|e| e.mine).expect("yours").deck_id.clone();
+        let deck = webs.deck(&mine).expect("kept").entry.deck.clone();
+        let named = |id: &str| (id.to_string(), webs.deck(id).expect("kept").entry.name.clone());
+        let foes: Vec<_> = web.entries.iter().filter(|e| e.deck_id != mine).map(|e| named(&e.deck_id)).collect();
+        (mine, deck, foes)
+    });
+    let distinct = |ids: &[CardId]| {
+        let mut out: Vec<i32> = Vec::new();
+        for id in ids {
+            if !out.contains(&id.0) {
+                out.push(id.0);
+            }
+        }
+        out
+    };
+    let (side, main) = (distinct(&deck.side), distinct(&deck.main));
+    let mut doc: PrepDoc = kotlinx::constant("{}");
+    for (o, (key, name)) in foes.iter().enumerate() {
+        let (good, weak) = (side[o % side.len()], main[(o * 5) % main.len()]);
+        let filler: Vec<i32> = main.iter().copied().filter(|c| *c != weak).collect();
+        for k in 0..16_usize {
+            let mut opening: Vec<i32> = filler.iter().copied().skip((k * 2) % filler.len()).take(4).collect();
+            opening.extend((k < 8).then_some(good));
+            opening.extend((4..12).contains(&k).then_some(weak));
+            let won = if k < 8 { k != 3 } else { k >= 12 && k % 2 == 0 };
+            doc.games.push(TestGame {
+                id: format!("s{o}-{k}"),
+                deck_id: Some(mine.clone()),
+                opponent: key.clone(),
+                opponent_name: name.clone(),
+                game: 2,
+                result: if won { "W" } else { "L" }.to_string(),
+                opening: Some(opening),
+                source: Some("person".to_string()),
+                ..bare()
+            });
+        }
+    }
+    neue_store::prefs::save_prep(app.library.as_ref().expect("the library"), &doc).expect("the practice is kept");
+    app.with(|webs: &mut Webs, app| webs.side(app, &mine, None));
+}
+
+/// A file named from the repository's own folder.
+fn repo(file: &str) -> String {
+    file.replace("<repo>", concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
+}
+
 /// The window laid out until nothing of it asks to be laid out again, as its first frames settle it.
 fn settle(framed: &mut Framed) {
     for _ in 0..3 {
@@ -193,10 +362,4 @@ fn settle(framed: &mut Framed) {
         let drawn = Drawn { placed: &placed, size: framed.size, density: framed.density };
         framed.shell.settle(&mut framed.app, &drawn);
     }
-}
-
-/// The studio's picture of `name`, once the lead has drawn it.
-pub fn studio(name: &str) -> Option<Picture> {
-    let png = fs::read(folder().join(format!("{name}.png"))).ok()?;
-    Some(Picture::decode(&png).expect("a picture"))
 }

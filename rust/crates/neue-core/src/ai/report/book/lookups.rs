@@ -150,6 +150,29 @@ fn sorted(by: &ByLevel) -> Vec<i32> {
     out
 }
 
+// The method's sums. A guide's file may hold any number in a hand and a card any Level, and Kotlin's sums go round.
+
+/// The cards in both hands and on the field.
+pub(crate) fn in_all(pos: &Position) -> i32 {
+    let (you, them) = (&pos.you, &pos.them);
+    [you.field(), them.hand, them.field()].into_iter().fold(you.hand, i32::wrapping_add)
+}
+
+/// The Level that makes a total of `n` beside two Xyz of Rank `r`.
+fn made_by(n: i32, r: i32) -> i32 {
+    n.wrapping_sub(r.wrapping_mul(2))
+}
+
+/// The total two Xyz of Rank `r` and a Fusion of Level `f` make.
+fn total(f: i32, r: i32) -> i32 {
+    f.wrapping_add(r.wrapping_mul(2))
+}
+
+/// The Rank and the Level that make a total of `n` and clear a Level or Rank `t`.
+fn solution(n: i32, t: i32) -> (i32, i32) {
+    (n.wrapping_sub(t), t.wrapping_mul(2).wrapping_sub(n))
+}
+
 impl Cannons {
     /// `Cannons.of(extra, stats)`.
     #[must_use]
@@ -179,7 +202,7 @@ impl Cannons {
     pub fn splits(&self, t: i32) -> Vec<Split> {
         (0..=13)
             .filter_map(|r| {
-                let f = t - r;
+                let f = t.wrapping_sub(r);
                 if !(1..=12).contains(&f) {
                     return None;
                 }
@@ -205,13 +228,13 @@ impl Cannons {
     /// `pairs(n)`: the pairs whose total is `n`, a Rank and a Level.
     #[must_use]
     pub fn pairs(&self, n: i32) -> Vec<(i32, i32)> {
-        sorted(&self.ranks).into_iter().map(|r| (r, n - 2 * r)).filter(|(_, f)| has(&self.levels, *f)).collect()
+        sorted(&self.ranks).into_iter().map(|r| (r, made_by(n, r))).filter(|(_, f)| has(&self.levels, *f)).collect()
     }
 
     /// `solve(n, t)`: the one pair that makes `n` and clears a Level or Rank `t`.
     #[must_use]
     pub fn solve(&self, n: i32, t: i32) -> Option<(i32, i32)> {
-        let (r, f) = (n - t, 2 * t - n);
+        let (r, f) = solution(n, t);
         (has(&self.ranks, r) && has(&self.levels, f)).then_some((r, f))
     }
 
@@ -219,7 +242,7 @@ impl Cannons {
     #[must_use]
     pub fn totals(&self) -> Option<(i32, i32)> {
         let (ranks, levels) = (sorted(&self.ranks), sorted(&self.levels));
-        Some((levels.first()? + 2 * ranks.first()?, levels.last()? + 2 * ranks.last()?))
+        Some((total(*levels.first()?, *ranks.first()?), total(*levels.last()?, *ranks.last()?)))
     }
 }
 
@@ -233,9 +256,9 @@ pub(crate) fn cannons(c: &Cannons, from: Option<i32>, to: Option<i32>) -> Option
     }
     let ranks = sorted(&c.ranks);
     let cell = |n: i32, r: i32| {
-        let f = n - 2 * r;
+        let f = made_by(n, r);
         if has(&c.levels, f) {
-            Cell { main: f.to_string(), under: format!("clears {}", f + r) }
+            Cell { main: f.to_string(), under: format!("clears {}", f.wrapping_add(r)) }
         } else {
             Cell::default()
         }
@@ -283,7 +306,7 @@ pub fn cannons_frames(
     equation: &str,
 ) -> Option<Vec<Frame>> {
     let (you, them) = (&pos.you, &pos.them);
-    let n = you.hand + you.field() + them.hand + them.field();
+    let n = in_all(pos);
     let pairs = cannons.pairs(n);
     let first = *pairs.first()?;
     let mut frames = vec![
@@ -324,13 +347,13 @@ pub fn cannons_frames(
                 format!(
                     "Their [[{target}]] is {word} {l}. To clear their field as well, the pair's Rank and Level must also add to {l}: two equations, so one answer."
                 ),
-                format!("R = N - T = {n} - {l} = {r}\nF = 2T - N = {} - {n} = {f}", 2 * l),
+                format!("R = N - T = {n} - {l} = {r}\nF = 2T - N = {} - {n} = {f}", l.wrapping_mul(2)),
             ),
             None => told(
                 format!(
                     "Their [[{target}]] is {word} {l}, and no pair in row {n} adds to {l}: the Cannons resolves, but cannot clear their field this time."
                 ),
-                format!("R = N - T = {n} - {l} = {},  F = 2T - N = {}", n - l, 2 * l - n),
+                format!("R = N - T = {n} - {l} = {},  F = 2T - N = {}", solution(n, l).0, solution(n, l).1),
             ),
         });
     }

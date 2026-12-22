@@ -68,8 +68,7 @@ impl Keying {
 
 /// `DeckGroups.groupOf`: the group `id` was given, unless that group is gone.
 pub fn group_of(groups: &DeckGroups, id: CardId) -> Option<String> {
-    let (_, group) = groups.assignments.iter().find(|(card, _)| *card == id)?;
-    groups.groups.iter().any(|g| g.id == *group).then(|| group.clone())
+    groups.group_of(id).map(String::from)
 }
 
 /// `DeckGroups.countIn`: the positions of `section` given `group`.

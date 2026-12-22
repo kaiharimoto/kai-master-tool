@@ -1,5 +1,6 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
-//! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and nothing else. On Android the system's trust is
+//! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and to Yugipedia for the Forbidden & Limited lists
+//! (`BanlistCenter`), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
@@ -8,14 +9,15 @@ use std::io::Read;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use neue_core::ai::wire::unreachable::{self, Fault};
 use neue_core::data::pool_sync::PoolVersion;
 use neue_core::model::card::Card;
 use neue_core::remote::card_dto;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-/// The only hosts a request may go to: YGOPRODeck's card database and its pictures.
-pub const HOSTS: [&str; 2] = ["db.ygoprodeck.com", "images.ygoprodeck.com"];
+/// The only hosts a request may go to: YGOPRODeck's card database and its pictures, and Yugipedia's lists.
+pub const HOSTS: [&str; 3] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "yugipedia.com"];
 
 /// The card database's address (`YgoProDeckApi.DEFAULT_BASE_URL`).
 pub const BASE_URL: &str = "https://db.ygoprodeck.com/api/v7";
@@ -31,8 +33,10 @@ pub const USER_AGENT: &str = "neue-preview";
 pub enum NetError {
     /// The address is not `https://` to one of [`HOSTS`]; no request was made.
     Refused(String),
-    /// The request failed: the network, the server or its status.
+    /// The request failed on its way.
     Failed(String),
+    /// The server answered with an error's status.
+    Status(u16),
     /// The answer did not read as what was asked for.
     Unreadable(String),
 }
@@ -42,6 +46,7 @@ impl std::fmt::Display for NetError {
         match self {
             NetError::Refused(url) => write!(f, "{url} is not one of the preview's hosts, so it was not asked"),
             NetError::Failed(why) => write!(f, "the request failed: {why}"),
+            NetError::Status(code) => write!(f, "the request failed: http status: {code}"),
             NetError::Unreadable(why) => write!(f, "the answer did not read: {why}"),
         }
     }
@@ -105,10 +110,13 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetE
     if !allowed(url) {
         return Err(NetError::Refused(url.to_string()));
     }
-    let response = agent().get(url).call().map_err(|e| NetError::Failed(e.to_string()))?;
+    let response = agent().get(url).call().map_err(|e| match e {
+        ureq::Error::StatusCode(code) => NetError::Status(code),
+        other => NetError::Failed(other.to_string()),
+    })?;
     // ureq answers an error status as an error already; said here too, so nothing reads a page of an error as a pool.
     if !response.status().is_success() {
-        return Err(NetError::Failed(format!("{url} answered {}", response.status())));
+        return Err(NetError::Status(response.status().as_u16()));
     }
     let status = response.status().as_u16();
     let mut reader = response.into_body().into_with_config().limit(MOST).reader();
@@ -122,6 +130,25 @@ pub fn answered(url: &str, on_bytes: &mut dyn FnMut(i64)) -> Result<Answer, NetE
         bytes.extend_from_slice(&chunk[..n]);
         on_bytes(i64::try_from(bytes.len()).unwrap_or(i64::MAX));
     }
+}
+
+/// The words at `url`, and what went wrong said as Kotlin's request says it (`BanlistCenter.get`): a server that answered
+/// with an error in its own words, anything else as a failure to reach it.
+pub fn text(url: &str) -> Result<String, Fault> {
+    let bytes = get(url).map_err(|why| {
+        let (message, answered) = match why {
+            NetError::Status(code) => {
+                let reason = ureq::http::StatusCode::from_u16(code).ok().and_then(|status| status.canonical_reason());
+                let words = format!("{} answered {code} {}", unreachable::host(url), reason.unwrap_or_default());
+                (neue_core::kotlin::trim(&words).to_string(), true)
+            }
+            NetError::Refused(_) => (why.to_string(), true),
+            NetError::Failed(why) | NetError::Unreadable(why) => (why, false),
+        };
+        let kind = if answered { "IllegalStateException" } else { "IOException" };
+        Fault { kind: Some(kind.to_string()), message: Some(message), illegal_state: answered, cause: None }
+    })?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Every card of the pool, as the Kotlin app reads them: the answer's `data` array, a card at a time, with how many
@@ -181,6 +208,9 @@ mod tests {
     fn only_the_preview_s_hosts_over_https_are_asked() {
         assert!(allowed("https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes"));
         assert!(allowed("https://images.ygoprodeck.com/images/cards_small/900000001.jpg"));
+        assert!(allowed("https://yugipedia.com/api.php?action=query"));
+        let refused = text("https://example.com/").expect_err("no other host");
+        assert!(refused.illegal_state && refused.message.expect("said").contains("not one of the preview's hosts"));
         for refused in [
             "http://db.ygoprodeck.com/api/v7/cardinfo.php",
             "https://db.ygoprodeck.com.evil.example/",

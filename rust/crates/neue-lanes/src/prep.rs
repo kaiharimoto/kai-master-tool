@@ -3,7 +3,9 @@
 //! A double held exactly is answered as its bits; one that passed through `exp`, `ln` or `cos` within [`NEAR`], and
 //! whatever is decided from it exactly.
 
+use neue_core::ai::meta::field_builder;
 use neue_core::deck::deck_validator::{DeckIssue, DeckValidation, IssueSeverity};
+use neue_core::kotlin::java_hash_map::JavaHashMap;
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
@@ -16,10 +18,9 @@ use neue_core::prep::opponent_match::{self, Opponent};
 use neue_core::prep::policy::{self, Swiss};
 use neue_core::prep::practice_plan::{self, Kind, Step};
 use neue_core::prep::test_stats::{self, Other, Prior, Rate, Rates, Row, TurnCall};
-use neue_core::prep::{drill, field_math, prep_model, prep_plan};
+use neue_core::prep::{drill, prep_model, prep_plan};
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan};
-use neue_core::siding::legal_after;
-use neue_core::siding::side_coverage::{self, SideCoverage};
+use neue_core::siding::side_coverage;
 use neue_core::stored::generated::{DrillStat, PrepDoc, PrepEvent, PrepProfile, TestGame, WebEntry};
 use neue_core::world::match_math::{self, FieldDraws, Interval};
 use neue_parity::{Within, double_bits, from_hex};
@@ -206,11 +207,11 @@ pub fn prep_day(input: &Value) -> Value {
         "check" => check(input),
         "legal" => {
             let plan = SidePlan { out: cards(input, "out"), into: cards(input, "into"), ..SidePlan::default() };
-            json!({ "problem": legal_after::legal_after(&deck(field(input, "deck")), &plan, is_extra) })
+            json!({ "problem": deck_siding::legal_after(&deck(field(input, "deck")), &plan, is_extra) })
         }
         "kept" => {
             let (kept, proposed) = (deck(field(input, "deck")), deck(field(input, "proposed")));
-            json!({ "problem": legal_after::check(&kept, &proposed, is_extra) })
+            json!({ "problem": deck_siding::check(&kept, &proposed, is_extra) })
         }
         "coverage" => coverage(input),
         "split-name" => {
@@ -348,20 +349,17 @@ fn check(input: &Value) -> Value {
 }
 
 fn coverage(input: &Value) -> Value {
-    let sidings: Vec<Option<DeckSiding>> = list(input, "opponents")
+    let opponents: Vec<side_coverage::Opponent> = list(input, "opponents")
         .iter()
-        .map(|o| Some(field(o, "siding")).filter(|s| !s.is_null()).map(siding))
-        .collect();
-    let opponents: Vec<side_coverage::Opponent<'_>> = list(input, "opponents")
-        .iter()
-        .zip(&sidings)
-        .map(|(o, s)| side_coverage::Opponent {
-            name: text(o, "name"),
+        .map(|o| side_coverage::Opponent {
+            name: text(o, "name").to_string(),
             share: int(o, "share"),
-            matchup: s.as_ref().and_then(|s| s.matchups.first()),
+            matchup: Some(field(o, "siding"))
+                .filter(|s| !s.is_null())
+                .and_then(|s| siding(s).matchups.into_iter().next()),
         })
         .collect();
-    let c = SideCoverage::of(&deck(field(input, "deck")), &opponents, is_extra);
+    let c = side_coverage::of(&deck(field(input, "deck")), &opponents, is_extra);
     let one_order = |m: &[side_coverage::Moved]| m.windows(2).all(|w| w[0].share.to_bits() != w[1].share.to_bits());
     let ordered = one_order(&c.out_against_most) && one_order(&c.in_against_most);
     let moved = |m: &[side_coverage::Moved]| -> Value {
@@ -778,9 +776,12 @@ fn opponents(input: &Value) -> Value {
             json!({ "in": opponent_match::words(n, true), "out": opponent_match::words(n, false) })
         }
         "alike" => {
-            let weights = [(1, 0.1), (2, 0.7), (3, 0.05)].map(|(c, w)| (CardId(BASE + c), w));
+            let mut weights = JavaHashMap::new();
+            for (c, w) in [(1, 0.1), (2, 0.7), (3, 0.05)] {
+                weights.put(BASE + c, w);
+            }
             let of = |key: &str| -> Vec<CardId> { ints(input, key).iter().map(|c| CardId(BASE + c)).collect() };
-            bits(field_math::similarity(&of("a"), &of("b"), &weights))
+            bits(field_builder::similarity(&of("a"), &of("b"), &weights))
         }
         "fold" => {
             let today: Vec<Opponent> = list(input, "opponents")
@@ -795,11 +796,12 @@ fn opponents(input: &Value) -> Value {
             let known = |id: &str| list(input, "known").iter().find(|k| text(k, "id") == id).map(|k| cards(k, "cards"));
             let mut f = opponent_match::fold(&games(input), &today, known, flag(input, "include"));
             f.earlier.sort();
-            let mut weights = opponent_match::weights(&today);
-            weights.sort_by_key(|(c, _)| c.0);
+            let weights = opponent_match::weights(&today);
+            let mut weights: Vec<&(i32, f64)> = weights.iter().collect();
+            weights.sort_by_key(|(c, _)| *c);
             json!({
                 "games": games_json(&f.games), "earlier": f.earlier, "total": f.earlier_total(), "included": f.included,
-                "weights": weights.iter().map(|(c, w)| json!([c.0, near(*w)])).collect::<Vec<_>>(),
+                "weights": weights.iter().map(|(c, w)| json!([c, near(*w)])).collect::<Vec<_>>(),
             })
         }
         other => panic!("no op {other:?}"),

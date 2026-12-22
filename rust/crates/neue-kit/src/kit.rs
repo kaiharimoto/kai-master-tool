@@ -384,7 +384,12 @@ impl Kit {
     /// The words of a field of many lines (`BasicTextField`), in Text ink, with its caret while it has the keys and what an
     /// input method is composing underlined.
     pub fn typed(&self, value: &str, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
-        let mut words = self.words(value, false, false);
+        self.typed_as(value, Role::Text, caret, composing)
+    }
+
+    /// The same in another role: a name written where it stands, in the page's own voice.
+    pub fn typed_as(&self, value: &str, role: Role, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
+        let mut words = self.nu_text(value, role, self.colors.ink, None, TextAlign::Left);
         set_typing(&mut words, value, composing, caret.map(|at| (at, self.colors.caret)));
         words
     }

@@ -1,0 +1,156 @@
+//! `core/world/HandMath.kt`'s `Goal` and `Goals`: a condition on a hand, read once.
+//!
+//! Kotlin reads a clause with `^(.+?)\s*(>=|<=|==|=|>|<)\s*(\d+)\s*$`, where `.` stops at a line's end, `\s` and `\d`
+//! are ASCII's, and `$` also stands before one last line break.
+//!
+//! Parity lane: `goal-count`.
+
+use crate::kotlin;
+
+/// `Instruments.Clause`: between `min` and `max` of what `word` names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Clause {
+    /// `word`.
+    pub word: String,
+    /// `min`.
+    pub min: i32,
+    /// `max`.
+    pub max: i32,
+}
+
+/// `Goal`: met when every clause of any one of its alternatives holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Goal {
+    /// `text`.
+    pub text: String,
+    /// `any`.
+    pub any: Vec<Vec<Clause>>,
+}
+
+/// `Goals.NO_MAX`: a count no hand reaches.
+const NO_MAX: i32 = 99;
+
+/// `Goals.EXAMPLE`.
+const EXAMPLE: &str = "Starters>=1 & Hand traps>=1 | Extenders>=2";
+
+/// The comparisons, in the order Kotlin's pattern tries them.
+const OPS: [&str; 6] = [">=", "<=", "==", "=", ">", "<"];
+
+fn space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r')
+}
+
+/// Whether `\s*$` matches here.
+fn ends(rest: &str) -> bool {
+    matches!(rest.trim_start_matches(space), "" | "\u{85}" | "\u{2028}" | "\u{2029}")
+}
+
+/// `ENDS.containsMatchIn(cur)`: whether what is written so far ends at a clause's number.
+fn complete(cur: &str) -> bool {
+    let cur = cur.strip_suffix(['\u{85}', '\u{2028}', '\u{2029}']).unwrap_or(cur).trim_end_matches(space);
+    let before = cur.trim_end_matches(|c: char| c.is_ascii_digit());
+    before.len() < cur.len() && before.trim_end_matches(space).ends_with(['=', '>', '<'])
+}
+
+/// `Goals.parse(text)`: "Starters>=1 & Hand traps>=1", `|` and "or" between alternatives, `any(a, b)>=1`, a name in
+/// quotes; an `&` or an "and" inside a name is part of it, since a clause only ends at its number.
+///
+/// # Errors
+///
+/// The text does not read, in Kotlin's words.
+pub fn parse(text: &str) -> Result<Goal, String> {
+    let mut alternatives: Vec<Vec<String>> = vec![Vec::new()];
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut depth = 0_u32;
+    let mut close = |cur: &mut String, or: bool| {
+        alternatives.last_mut().expect("an alternative").push(std::mem::take(cur));
+        if or {
+            alternatives.push(Vec::new());
+        }
+    };
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let free = !quoted && depth == 0;
+        let at = |word: &str| rest.get(..word.len()).is_some_and(|w| w.eq_ignore_ascii_case(word));
+        let mut step = c.len_utf8();
+        if c == '"' {
+            quoted = !quoted;
+            cur.push(c);
+        } else if !quoted && c == '(' {
+            depth += 1;
+            cur.push(c);
+        } else if !quoted && c == ')' {
+            depth = depth.saturating_sub(1);
+            cur.push(c);
+        } else if free && (c == '&' || c == '|') && complete(&cur) {
+            close(&mut cur, c == '|');
+            if rest[step..].starts_with(c) {
+                step *= 2;
+            }
+        } else if free && at(" and ") && complete(&cur) {
+            close(&mut cur, false);
+            step = 5;
+        } else if free && at(" or ") && complete(&cur) {
+            close(&mut cur, true);
+            step = 4;
+        } else {
+            cur.push(c);
+        }
+        rest = &rest[step..];
+    }
+    close(&mut cur, false);
+    let parts: Vec<Vec<&str>> =
+        alternatives.iter().map(|a| a.iter().map(|p| kotlin::trim(p)).filter(|p| !p.is_empty()).collect()).collect();
+    if parts.iter().all(Vec::is_empty) {
+        return Err(format!("an empty condition: write one like {EXAMPLE}"));
+    }
+    if parts.iter().any(Vec::is_empty) {
+        return Err(format!("\u{201c}{text}\u{201d} has an empty side of an or: write one like {EXAMPLE}"));
+    }
+    let any = parts.into_iter().map(|all| all.into_iter().map(clause).collect()).collect::<Result<_, _>>()?;
+    Ok(Goal { text: kotlin::trim(text).to_string(), any })
+}
+
+/// `OPS.find(p)`: the word, the comparison and the number, at the first place one can stand.
+fn split(p: &str) -> Option<(&str, &str, &str)> {
+    for (i, c) in p.char_indices() {
+        if matches!(c, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}') {
+            return None;
+        }
+        let end = i + c.len_utf8();
+        let after = p[end..].trim_start_matches(space);
+        for op in OPS {
+            let Some(number) = after.strip_prefix(op).map(|n| n.trim_start_matches(space)) else { continue };
+            let digits = number.len() - number.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+            if digits > 0 && ends(&number[digits..]) {
+                return Some((&p[..end], op, &number[..digits]));
+            }
+        }
+    }
+    None
+}
+
+fn clause(p: &str) -> Result<Clause, String> {
+    let (raw, op, number) = split(p).ok_or_else(|| {
+        format!(
+            "\u{201c}{p}\u{201d} is not a clause: a group or card, then >=, <=, =, > or <, then a number \u{2014} like \
+             Starters>=1, \"Ash Blossom & Joyous Spring\"=0 or any(Ash Blossom & Joyous Spring, Infinite Impermanence)>=1"
+        )
+    })?;
+    let raw = kotlin::trim(raw);
+    let quoted = raw.strip_prefix('"').and_then(|r| r.strip_suffix('"'));
+    let word = quoted.map_or(raw, kotlin::trim);
+    if word.is_empty() {
+        return Err(format!("\u{201c}{p}\u{201d} names nothing before its comparison"));
+    }
+    let n = kotlin::to_int(number).map_err(|_| format!("For input string: \"{number}\""))?;
+    let (min, max) = match op {
+        ">=" => (n, NO_MAX),
+        ">" => (n.wrapping_add(1), NO_MAX),
+        "<=" => (0, n),
+        "<" => (0, n - 1),
+        _ => (n, n),
+    };
+    Ok(Clause { word: word.to_string(), min, max })
+}

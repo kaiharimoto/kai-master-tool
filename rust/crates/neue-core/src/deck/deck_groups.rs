@@ -42,4 +42,32 @@ impl DeckGroups {
         out.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| kotlin::compare(&a.id, &b.id)));
         out
     }
+
+    fn assigned(&self, id: CardId) -> Option<&str> {
+        self.assignments.iter().find(|(card, _)| *card == id).map(|(_, group)| group.as_str())
+    }
+
+    /// `groupOf`: the group `id` was given, unless that group is gone.
+    #[must_use]
+    pub fn group_of(&self, id: CardId) -> Option<&str> {
+        self.assigned(id).filter(|group| self.groups.iter().any(|g| g.id == *group))
+    }
+
+    /// `projectedOnto`: the assignments spread over every printing in `ids`: one with none of its own takes the one its card
+    /// was given, and nothing is removed.
+    #[must_use]
+    pub fn projected_onto(&self, ids: &[CardId], canonical: impl Fn(CardId) -> CardId) -> Self {
+        let mut out = self.clone();
+        for id in ids {
+            if out.assigned(*id).is_some() {
+                continue;
+            }
+            let card = canonical(*id);
+            let given = self.assignments.iter().find(|(c, _)| self.group_of(*c).is_some() && canonical(*c) == card);
+            if let Some((_, group)) = given {
+                out.assignments.push((*id, group.clone()));
+            }
+        }
+        out
+    }
 }

@@ -394,7 +394,7 @@ fn stepper(b: &Stepper, ctx: &Context) -> Vec<String> {
     if b.of == lookups::CANNONS {
         let c = Cannons::of(extra, ctx.stats);
         if lookups::cannons_frames(&c, pos, &b.target, ctx.stats, "").is_none() {
-            let n = pos.you.hand + pos.you.field() + pos.them.hand + pos.them.field();
+            let n = lookups::in_all(pos);
             let run = totals(&c).map(|t| format!(" (its totals run {t})")).unwrap_or_default();
             out.push(format!(
                 "the position counts {n} cards, and this Extra Deck has no pair for {n}{run}: choose another board."

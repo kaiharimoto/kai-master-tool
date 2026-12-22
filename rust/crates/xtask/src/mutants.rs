@@ -113,12 +113,13 @@ impl Copy {
     /// One build that holds every wrong port that can be switched, and the numbers of those that cannot. The files are
     /// left as they are built.
     fn build_switched(&self, chosen: &[Placed<'_>], plain: &BTreeMap<&str, String>) -> Result<BTreeSet<usize>, String> {
-        let mut left = BTreeSet::new();
+        let mut left: BTreeSet<usize> =
+            chosen.iter().enumerate().filter(|(_, placed)| !is_rust(placed.mutant.file)).map(|(id, _)| id).collect();
         // Each round leaves out what the last one stopped at. The compiler finds types first and borrows after, so a
         // few rounds are needed, never as many as there are wrong ports.
         for _ in 0..40 {
             let mut sources: BTreeMap<&str, Source> = BTreeMap::new();
-            for (file, text) in plain {
+            for (file, text) in plain.iter().filter(|(file, _)| is_rust(file)) {
                 let changes: Vec<Change<'_>> = chosen
                     .iter()
                     .enumerate()
@@ -362,9 +363,22 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
+/// Whether a wrong port in `file` can stand behind a switch. Only Rust can hold one: a style sheet's is built alone.
+fn is_rust(file: &str) -> bool {
+    Path::new(file).extension().is_some_and(|kind| kind == "rs")
+}
+
 #[cfg(test)]
 mod tests {
-    use super::shard;
+    use super::{is_rust, shard};
+
+    #[test]
+    fn only_rust_can_hold_a_switch() {
+        assert!(is_rust("crates/neue-core/src/lib.rs"));
+        assert!(!is_rust("crates/neue-core/src/ai/report/book/book_html.css"));
+        // And there is one of the other kind, so the build that leaves it out is used.
+        assert!(neue_lanes::mutants::all().any(|mutant| !is_rust(mutant.file)));
+    }
 
     #[test]
     fn a_shard_is_one_of_n_counted_from_one() {

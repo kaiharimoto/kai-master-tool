@@ -4,6 +4,7 @@
 //!
 //! Parity lanes: `mapper-library`, `prep-odds`, `shootout-results`.
 
+pub mod goals;
 pub mod hand_math;
 pub mod instruments;
 pub mod match_math;

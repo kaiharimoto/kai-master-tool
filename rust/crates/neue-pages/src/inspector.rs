@@ -3,8 +3,6 @@
 //! figures under it, then its text, and the folds after: what it is filed under (`CardTags`), the copies in the deck
 //! (`Copies`, `CardWorth`) and its artwork (`ArtSwitch`). With no card read, what the part is for, in words.
 
-use neue_core::deck::deck_rules::DeckRules;
-use neue_core::deck::deck_validator;
 use neue_core::input::desk_words;
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, Card, CardCategory};
@@ -107,7 +105,7 @@ fn amount(kit: &Kit, count: usize, max: usize) -> Node {
 fn copies(kit: &Kit, state: &BuilderState, card: &Card) -> Node {
     let unit = tokens().grid.unit as f32;
     let home = card.required_section();
-    let limit = deck_validator::copy_limit(card, state.format, None);
+    let limit = state.rules().copy_limit(card);
     let total = state.copies_in_deck(card);
     let mut children = vec![Node::row(
         0,
@@ -206,7 +204,8 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     let width = kit.px(CARD);
     // `aspectRatio(CARD_RATIO)`: the height that goes with the width, rounded.
     let height = kotlin_round(width as f32 / CARD_RATIO);
-    let face = faces::face(kit, faces, Slot::Inspector, card, width, height, Shown::default());
+    let shown = Shown { corner: state.corner(&state.marks(), card, None), ..Shown::default() };
+    let face = faces::face(kit, faces, Slot::Inspector, card, width, height, shown);
     let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
     let beside = Node::column(
         kit.px(unit * 2.0),
@@ -215,9 +214,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
             figure(
                 kit,
                 "Copies in the deck",
-                &format!("{} of {}", state.copies_in_deck(card), {
-                    deck_validator::copy_limit(card, state.format, None)
-                }),
+                &format!("{} of {}", state.copies_in_deck(card), { state.rules().copy_limit(card) }),
             ),
             figure(kit, "Artwork", &format!("{} / {}", art.at, art.of)),
         ],
@@ -239,7 +236,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     if kind.is_empty() {
         kind.push(card.type_name.clone());
     }
-    let rules = DeckRules { format: state.format, ..DeckRules::default() };
+    let rules = state.rules();
     let standing = rules.standing(card, &state.today);
     let mut says = vec![
         lines(kit, &card.name, Role::Text, false, 3),
@@ -269,6 +266,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     // `CardWorth`: Cards like this, and for a Main Deck card its column of Shootout's numbers (none here) and the 41st
     // card's paired run, offered while the Main Deck holds one or two copies of it.
     let mut worth = vec![copies(kit, state, card), kit.action("Cards like this", ActionStyle::default())];
+    worth.extend(state.on_the_lists(card).map(|line| kit.words(&format!("On the lists: {line}"), false, false)));
     if card.required_section() == DeckSection::Main {
         let lookup = |id| state.cards.by_id(id);
         let canonical = card_identity::canonical(card.id, lookup);
