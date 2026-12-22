@@ -137,15 +137,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-predict",
         file: BACKTEST,
-        from: "c.said >= from && c.said < to",
-        to: "c.said > from && c.said <= to",
+        from: "c.said >= *from && c.said < *to",
+        to: "c.said > *from && c.said <= *to",
         what: "a call at a bin's edge in the bin below",
     },
     Mutant {
         lane: "ai-predict",
         file: BACKTEST,
-        from: "if to > 1.0 { 1.0 } else { to }",
-        to: "to",
+        from: "if *to > 1.0 { 1.0 } else { *to }",
+        to: "*to",
         what: "the last bin ending past one",
     },
     Mutant {
@@ -165,8 +165,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-predict",
         file: BACKTEST,
-        from: "of.last().map(|c| c.name.clone())",
-        to: "of.first().map(|c| c.name.clone())",
+        from: "list.last().map(|c| c.name.clone())",
+        to: "list.first().map(|c| c.name.clone())",
         what: "an opponent under its old name",
     },
     Mutant {
@@ -193,7 +193,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-predict",
         file: PLAN,
-        from: "take(kotlin::trim(iso?), 10)",
+        from: "take_units(kotlin::trim(iso?), 10)",
         to: "kotlin::trim(iso?).to_string()",
         what: "a date with its time no date",
     },

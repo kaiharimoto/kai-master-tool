@@ -104,6 +104,19 @@ def build(base, only):
     sys.exit('it still does not compile')
 
 
+def dropping(src, at):
+    """The mistakes that would leave out the statement at a line, or one it stands in."""
+    out, inner = set(), len(src[at]) - len(src[at].lstrip())
+    for line in reversed(src[:at]):
+        depth = len(line) - len(line.lstrip())
+        if line.strip() and depth < inner:
+            inner = depth
+            out |= set(map(int, re.findall(r'if !crate::mutate::on\((\d+)u32\) \{$', line)))
+            if line.lstrip().startswith(('fn ', 'pub ')):
+                break
+    return out
+
+
 def blame(stdout, turn):
     """The mistakes nearest each compile error: a mistake that is not the type its place asks for is left out."""
     bad, others, errors = set(), [], 0
@@ -128,6 +141,12 @@ def blame(stdout, turn):
             continue
         src = open(name).read().split('\n')
         a, b = s['line_start'] - 1, s['line_end'] - 1
+        if 'possibly-uninitialized' in m['message']['message']:
+            # Not where it is read: where it was to be set, by a statement that a mistake now leaves out.
+            for x in m['message']['spans']:
+                if not x['is_primary'] and 'initialized here' in (x['label'] or ''):
+                    bad |= dropping(src, x['line_start'] - 1)
+            continue
         ids, k = set(), 0
         for k in range(30):
             ids = ids_of('\n'.join(src[max(0, a - k):b + 1 + k]))
@@ -168,7 +187,7 @@ def attempt(lanes, shares, ids, stirred=None):
 
 def results(name):
     """A run's lines: the mistake's number, K, S or U, and what the driver says of it."""
-    return [line.rstrip('\n').split('\t') for f in sorted(glob.glob(name + '.[0-9]*')) for line in open(f)]
+    return [line.rstrip('\n').split('\t') for f in sorted(glob.glob(name + '.[0-9]*')) for line in open(f) if line.strip()]
 
 
 def show(path, name=None):

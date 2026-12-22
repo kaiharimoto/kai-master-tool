@@ -113,15 +113,12 @@ impl Copy {
     /// One build that holds every wrong port that can be switched, and the numbers of those that cannot. The files are
     /// left as they are built.
     fn build_switched(&self, chosen: &[Placed<'_>], plain: &BTreeMap<&str, String>) -> Result<BTreeSet<usize>, String> {
-        // Only Rust can hold a switch: a style sheet's wrong port is built alone.
-        let is_rust = |file: &str| Path::new(file).extension().is_some_and(|e| e == "rs");
-        let mut left: BTreeSet<usize> =
-            chosen.iter().enumerate().filter(|(_, placed)| !is_rust(placed.mutant.file)).map(|(id, _)| id).collect();
+        let mut left = BTreeSet::new();
         // Each round leaves out what the last one stopped at. The compiler finds types first and borrows after, so a
         // few rounds are needed, never as many as there are wrong ports.
         for _ in 0..40 {
             let mut sources: BTreeMap<&str, Source> = BTreeMap::new();
-            for (file, text) in plain.iter().filter(|(file, _)| is_rust(file)) {
+            for (file, text) in plain {
                 let changes: Vec<Change<'_>> = chosen
                     .iter()
                     .enumerate()

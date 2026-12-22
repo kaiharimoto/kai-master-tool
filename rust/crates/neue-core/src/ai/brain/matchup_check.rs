@@ -9,7 +9,7 @@ use crate::ai::playbook::line_reach;
 use crate::ai::playbook::playbook::{Kind, Play};
 use crate::ai::{double_to_int, text_of, units};
 use crate::kotlin::{self, regex::Regex};
-use crate::prep::matchup_ledger;
+use crate::prep::{matchup_ledger, prep_model};
 use crate::stored::generated::TestGame;
 
 use super::brain_items::BrainState;
@@ -41,9 +41,9 @@ pub fn read(p: &Play, games: &[TestGame]) -> Option<Reading> {
         (!kotlin::is_blank(&p.against_id) && g.opponent == p.against_id)
             || (!them.is_empty() && (norm(&g.opponent_name) == them || norm(&g.opponent) == them))
     };
-    let decided = |g: &&TestGame| matchup_ledger::people(g) && g.result != matchup_ledger::DRAW;
+    let decided = |g: &&TestGame| matchup_ledger::people(g) && g.result != prep_model::DRAW;
     let mine: Vec<&TestGame> = games.iter().filter(decided).filter(against).collect();
-    let wins = mine.iter().filter(|g| g.result == matchup_ledger::WIN).count();
+    let wins = mine.iter().filter(|g| g.result == prep_model::WIN).count();
     let n = mine.len();
     let reading = |state: BrainState, why: String| Some(Reading { state, why, wins, games: n });
     if n < FEWEST {

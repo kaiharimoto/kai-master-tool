@@ -1,11 +1,36 @@
-//! `core/prep`: Prep is a later slice, and its stored document is [`crate::stored::generated::PrepDoc`]. Only what Ai's
-//! proposals are held to a deck's games by is here: a rate and its range ([`test_stats`]), and a game's source, a rate in
-//! words and the difference of two ([`matchup_ledger`]); and what Ai's predictions are scored by: a call's Brier score
-//! ([`backtest`]) and a date's day ([`prep_plan`]).
+//! `core/prep`: tournament preparation. What Konami's policy means for an event, whether the deck is ready, the games
+//! logged and what they are worth at it, siding drills, and the decklist sheet's rows and words.
 //!
-//! Parity lanes: `ai-proposals`, `ai-predict`.
+//! What is stored is `crate::stored::generated::PrepDoc`, read and written by `crate::stored::documents` (R2).
+//!
+//! Parity lanes: `prep-day`, `prep-odds`.
 
 pub mod backtest;
+pub mod decklist_sheet;
+pub mod drill;
+pub mod event_odds;
+pub mod field_math;
+pub mod ledger_record;
 pub mod matchup_ledger;
+pub mod opponent_match;
+pub mod policy;
+pub mod practice_plan;
+pub mod prep_model;
 pub mod prep_plan;
 pub mod test_stats;
+
+/// `"${round(x * 100).toInt()}%"`: a share as whole percent, a half to even.
+#[must_use]
+pub fn pct(x: f64) -> String {
+    format!("{}%", hundred(x))
+}
+
+/// `round(x * 100).toInt()`.
+pub(crate) fn hundred(x: f64) -> i32 {
+    crate::layout::double_to_int((x * 100.0).round_ties_even())
+}
+
+/// `coerceIn(0.0, 1.0)`: a NaN stays one.
+pub(crate) fn unit(x: f64) -> f64 {
+    x.clamp(0.0, 1.0)
+}

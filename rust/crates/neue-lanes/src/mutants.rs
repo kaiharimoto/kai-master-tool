@@ -47,11 +47,14 @@ mod library;
 mod mapper;
 mod phone;
 mod pool;
+mod prep;
 mod present;
 mod present_made;
 mod search;
 mod seminar;
 mod shootout;
+mod shootout_bench;
+mod shootout_teach;
 mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
@@ -66,6 +69,8 @@ pub const SETS: &[&[Mutant]] = &[
     deck::MUTANTS,
     duel::MUTANTS,
     shootout::MUTANTS,
+    shootout_bench::MUTANTS,
+    shootout_teach::MUTANTS,
     effects::MUTANTS,
     duel_search::MUTANTS,
     mapper::MUTANTS,
@@ -99,6 +104,7 @@ pub const SETS: &[&[Mutant]] = &[
     present_made::MUTANTS,
     takes::MUTANTS,
     frame::MUTANTS,
+    prep::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

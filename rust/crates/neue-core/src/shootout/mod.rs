@@ -1,20 +1,23 @@
-//! `core/shootout`: the shootout's fit (Phase S §2), ported in R4. Hands judged one at a time, and every card rated
-//! with its range from those answers.
+//! `core/shootout`: hands judged one at a time, and every card rated with its range from those answers (Phase S). The
+//! fit is R4's, the rest R7.4a's.
 //!
 //! - [`math`]: the logistic curve, the normal quantiles of the ranges, and the small dense matrices and Cholesky
 //!   factor the fit's Newton steps and Laplace ranges are made of.
 //! - [`model`]: the decks hands are dealt from, the hands, the trials, the model's parameters and priors, the
 //!   likelihood of each answer, the fit, and the numbers a person is shown.
 //!
-//! The bench, the picker, the simulation, the stores, teaching and card against card (`bench`, `select`, `sim`,
-//! `store`, `teach`, `versus`) are not ported here.
+//! - [`bench`]: a deck and its opponent as the model numbers them, a session, its results and their words.
+//! - [`select`]: which hand to show next, when enough is known, and the check against plain hands.
+//! - [`store`]: the logs, the priors and the paths they are kept under.
+//! - [`teach`]: what Ai is handed with a hand, and when it may judge alone.
+//! - [`versus`]: card against card. [`sim`]: the made-up matchup and judges all of it is proved on.
 //!
 //! Values that pass through `exp`, `ln` or `pow` can differ from Kotlin's in the last place on another system, so
 //! their lanes hold them within a stated tolerance (`docs/rust/R4.md`); everything decided from them is exact.
 //!
 //! Where Kotlin throws (a `require` or an `error`), the port returns [`Thrown`], naming the exception's class.
 //!
-//! Parity lanes: `shootout-math`, `shootout-hands`, `shootout-fit` and `shootout-report`.
+//! Parity lanes: `shootout-math`, `shootout-hands`, `shootout-fit` and `shootout-report`; each part names its own.
 
 // The ports keep Kotlin's loops index for index and its one-letter names, so every sum runs in Kotlin's order and the
 // two read side by side.
@@ -23,6 +26,11 @@
 pub mod bench;
 pub mod math;
 pub mod model;
+pub mod select;
+pub mod sim;
+pub mod store;
+pub mod teach;
+pub mod versus;
 
 /// What Kotlin threw where the port returns an error: the exception's class, by its simple name as the lanes record
 /// it, and Kotlin's words.
@@ -108,4 +116,20 @@ pub(crate) fn double(value: i32) -> f64 {
 /// A count or an index as a `Double`. Every count here is an `Int` in Kotlin, so it fits one.
 pub(crate) fn double_of(value: usize) -> f64 {
     f64::from(i32::try_from(value).expect("an Int in Kotlin"))
+}
+
+/// A 64-bit FNV-1a over a text's UTF-16 units, as Shootout names a deck, a rubric and a trial's shuffles.
+pub(crate) fn fnv(text: &str) -> i64 {
+    text.encode_utf16().fold(-0x340d_631b_7bdd_dcdb_i64, |h, unit| (h ^ i64::from(unit)).wrapping_mul(0x100_0000_01b3))
+}
+
+/// [`fnv`] as its first twelve hexadecimal digits.
+pub(crate) fn fnv_name(text: &str) -> String {
+    let hex = format!("{:016x}", fnv(text));
+    hex[..12].to_string()
+}
+
+/// `round(x).toInt()`: a half to even.
+pub(crate) fn whole(x: f64) -> i32 {
+    crate::layout::double_to_int(x.round_ties_even())
 }

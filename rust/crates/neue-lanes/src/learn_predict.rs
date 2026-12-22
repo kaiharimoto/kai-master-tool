@@ -65,7 +65,7 @@ fn answer(input: &Value) -> Value {
                 at: long_of(&v[4]),
                 said: double_of(&v[5]),
                 won: v[6].as_bool().expect("whether it was won"),
-                before: int_of(&v[7]),
+                before: usize::try_from(int_of(&v[7])).expect("a count"),
             };
             let calls = list(input, "of").iter().map(call).collect();
             score(&backtest::score(calls, count(field(input, "undecided"))))

@@ -5,6 +5,7 @@ use neue_core::ai::proposals::proposal_score::{self, Scored};
 use neue_core::ai::proposals::proposals::{self, Proposal, ProposalBook};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::prep::matchup_ledger::{self, Difference};
+use neue_core::prep::prep_model;
 use neue_core::prep::test_stats::Rate;
 use neue_core::stored::generated::TestGame;
 use neue_parity::{Within, double_bits, near};
@@ -127,11 +128,11 @@ fn answer(input: &Value) -> Value {
             proposal_score::OWN_GAMES,
             proposals::MARK,
             [
-                matchup_ledger::WIN,
-                matchup_ledger::DRAW,
-                matchup_ledger::SOURCE_PERSON,
-                matchup_ledger::SOURCE_LOUNGE,
-                matchup_ledger::BY_AI
+                prep_model::WIN,
+                prep_model::DRAW,
+                prep_model::SOURCE_PERSON,
+                prep_model::SOURCE_LOUNGE,
+                prep_model::BY_AI
             ]
         ]),
         "rates" => {

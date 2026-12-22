@@ -157,8 +157,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-line-check",
         file: MATCHUP,
-        from: "matchup_ledger::people(g) && g.result != matchup_ledger::DRAW",
-        to: "g.result != matchup_ledger::DRAW",
+        from: "matchup_ledger::people(g) && g.result != prep_model::DRAW",
+        to: "g.result != prep_model::DRAW",
         what: "Ai's own games measuring the person's matchup",
     },
     Mutant {

@@ -91,14 +91,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-proposals",
         file: BOOK,
-        from: "&& g.result != matchup_ledger::DRAW && marks(g)",
+        from: "&& g.result != prep_model::DRAW && marks(g)",
         to: "&& marks(g)",
         what: "a draw counted as a game lost",
     },
     Mutant {
         lane: "ai-proposals",
         file: BOOK,
-        from: "    matchup_ledger::people(g) && g.by.as_deref() != Some(matchup_ledger::BY_AI)",
+        from: "    matchup_ledger::people(g) && g.by.as_deref() != Some(prep_model::BY_AI)",
         to: "    matchup_ledger::people(g)",
         what: "games Ai logged marking its own suggestions",
     },

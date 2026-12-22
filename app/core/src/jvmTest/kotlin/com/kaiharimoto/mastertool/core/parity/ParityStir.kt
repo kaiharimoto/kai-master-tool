@@ -32,12 +32,19 @@ internal object ParityStir {
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },
         { listOf(ParityAiCode.lane(), ParityAiSkills.lane(), ParityAiPredict.lane(), ParityAiProposals.lane(), ParityAiBrain.lane(), ParityAiInsight.lane()) },
         ParityGuide::lanes, ParityGuideFlow::lanes, ParityGuideExport::lanes, ParityGuideStyle::lanes, ParityGuideWriter::lanes, ParityGuideReview::lanes, ParityGuideSuggestions::lanes,
-        ParityPresent::lanes, ParityPresentMade::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) },
+        ParityPresent::lanes, ParityPresentMade::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) },
     ).flatMap { it() }.map { l -> ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name }) }
 
     /** As many of a group as a stirred run asks for, each made from a source of its own; none in an ordinary run. */
     fun drawn(group: String, make: (SplitMix) -> String): List<String> =
         (many ?: IntRange.EMPTY).map { i -> make(SplitMix(group.hashCode() * 1_000_003L + i)) }.distinct()
+
+    /**
+     * What a source of its own makes of each number a stirred run asks for, one number in [every]; none in an ordinary run.
+     * One that throws is left out: a made-up value too near a rounding to be asked for its words.
+     */
+    fun <T> made(group: String, every: Int = 1, make: (Int, SplitMix) -> List<T>): List<T> =
+        (many ?: IntRange.EMPTY).filter { it % every == 0 }.flatMap { i -> runCatching { make(i, SplitMix(group.hashCode() * 1_000_003L + i)) }.getOrDefault(emptyList()) }
 
     /** [seeds] shaken, with [words] put in. */
     fun texts(group: String, seeds: List<String>, words: List<String>): List<String> = drawn(group) { shaken(it, seeds, words) }
@@ -118,7 +125,7 @@ internal object ParityStir {
             is JsonArray -> JsonArray(e.map { loose(key, it) }.let { xs -> if (r.below(12) > 0 || key in kept) xs else if (xs.isEmpty() || r.below(3) == 0) emptyList() else xs + r.pick(xs) })
             is JsonPrimitive -> if (!e.isString || key in kept || r.below(12) > 0) e else JsonPrimitive(r.pick(listOf(" ", " ", "", " ${e.content} ", "${e.content}\n", e.content.uppercase())))
         }
-        return loose("", Json.parseToJsonElement(text)).toString()
+        return loose("", (runCatching { Json.parseToJsonElement(text) }.getOrNull() ?: return text)).toString()
     }
 
     private fun places(e: JsonElement, at: List<Any>, out: MutableList<List<Any>>) {
