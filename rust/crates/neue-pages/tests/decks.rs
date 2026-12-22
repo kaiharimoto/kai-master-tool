@@ -755,3 +755,105 @@ fn a_still_page_asks_for_nothing() {
     let at = shelf.at("decks:row:a");
     assert!(!shelf.hands.dispatch(Input::Moved(at.0 + 1.0, at.1)).redraw, "along a row nothing changes");
 }
+
+// ---- the builder's History -------------------------------------------------------------------------------------------
+
+/// The builder on `b` with three edits made to it.
+fn edited() -> Shelf {
+    let mut shelf = Shelf::desk();
+    library::sweep_versions(&shelf.hands.app);
+    shelf.click("decks:row:b");
+    for at in [7, 8, 9] {
+        let card = shelf.hands.app.builder.cards.cards()[at].clone();
+        let mut deck = shelf.hands.app.builder.deck.clone();
+        deck.main.push(card.id);
+        shelf.hands.app.builder.set_cards(deck, "Added");
+    }
+    shelf.hands.lay_out();
+    shelf
+}
+
+fn hints(shelf: &Shelf) -> Vec<Option<String>> {
+    shelf.hands.app.menu.as_ref().expect("the menu").rows.iter().map(|row| row.entry.hint.clone()).collect()
+}
+
+#[test]
+fn the_history_says_each_step_and_a_press_goes_to_the_deck_as_it_was() {
+    let mut shelf = edited();
+    let name = |shelf: &Shelf, at: usize| shelf.hands.app.builder.cards.cards()[at].name.clone();
+    let main = |shelf: &Shelf| shelf.hands.app.builder.deck.main.len();
+    shelf.click("action:history");
+    let added = [9, 8, 7].map(|at| format!("+ {}", name(&shelf, at)));
+    let day = library::day(NOW - HOUR);
+    let mut words = vec!["Done".to_string()];
+    words.extend(added.clone());
+    words.extend(["Saved versions".to_string(), format!("v1 \u{b7} {day}")]);
+    assert_eq!(shelf.menu(), words);
+    let said = [None, Some("Now"), Some("Undo 1"), Some("Undo 2"), None, Some("Put back")];
+    assert_eq!(hints(&shelf), said.map(|hint| hint.map(String::from)));
+    shelf.click("menu:history:done-2");
+    assert_eq!(main(&shelf), 4, "as it was just after the first");
+    shelf.click("action:history");
+    assert_eq!(shelf.menu()[..5], ["Undone", &added[1], &added[0], "Done", &added[2]].map(String::from));
+    assert_eq!(hints(&shelf)[1..3], ["Redo 1", "Redo 2"].map(|hint| Some(hint.to_string())));
+    shelf.click("menu:history:redo-2");
+    assert_eq!(main(&shelf), 6, "both put back");
+    // A version put back is a step like any other.
+    shelf.click("action:history");
+    shelf.click("menu:history:v1");
+    assert_eq!(main(&shelf), 3);
+    assert_eq!(shelf.hands.app.builder.toast.as_deref(), Some("Put v1 back. Save to keep it."));
+    shelf.hands.app.builder.undo();
+    assert_eq!(main(&shelf), 6);
+}
+
+#[test]
+fn a_long_history_says_how_much_more_there_is_and_a_finger_is_offered_its_mistake_first() {
+    let mut shelf = Shelf::new(Form::Tablet, (2560, 1600), 2.0);
+    shelf.hands.tap(shelf.at("decks:row:b"));
+    let whole = shelf.hands.app.builder.deck.clone();
+    for n in 0..16 {
+        let mut deck = whole.clone();
+        deck.main.truncate(1 + n % 2);
+        shelf.hands.app.builder.set_cards(deck, "Cut");
+    }
+    shelf.hands.lay_out();
+    let name = if shelf.has("action:history") { "action:history" } else { "action:more" };
+    shelf.hands.tap(shelf.at(name));
+    if name == "action:more" {
+        shelf.hands.tap(shelf.at("menu:more:history"));
+    }
+    let menu = shelf.menu();
+    assert!(menu[0].starts_with("Undo: ") && menu[1] == "Done", "{menu:?}");
+    assert_eq!(menu.len(), 17, "{menu:?}");
+    assert_eq!(menu[16], "2 earlier");
+    let before = shelf.hands.app.builder.deck.main.len();
+    shelf.hands.tap(shelf.at("menu:history:undo"));
+    assert_ne!(shelf.hands.app.builder.deck.main.len(), before);
+    // Nothing changed: the way to it says why not.
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.builder.new_deck();
+    shelf.hands.app.builder.history = neue_pages::edits::History::default();
+    shelf.hands.app.go(PageId::Builder, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.lay_out();
+    let off = shelf.hands.page.presses().into_iter().find(|(p, _)| p.name == "action:history").map(|(p, _)| p.clone());
+    assert_eq!(off.and_then(|p| p.reason).as_deref(), Some("Nothing changed yet"));
+}
+
+#[test]
+fn the_builder_s_export_writes_the_deck_as_it_stands() {
+    let mut shelf = edited();
+    shelf.click("action:export");
+    shelf.click("menu:export:ydk");
+    let last = shelf.hands.app.builder.deck.main[5].0.to_string();
+    let asked = shelf.asked();
+    assert!(
+        matches!(asked.as_slice(), [Ask::Keep { name, text }] if name == "Marsh Choir.ydk" && text.contains(&last)),
+        "{asked:?}"
+    );
+    // By its keys, where Export stands.
+    shelf.hands.dispatch(Input::Key("e", true, false, false));
+    let export = shelf.hands.page.press_at("action:export").expect("Export");
+    assert_eq!(shelf.hands.app.menu.as_ref().map(|m| m.at), Some((export[0], export[3] + 4.0)));
+}
