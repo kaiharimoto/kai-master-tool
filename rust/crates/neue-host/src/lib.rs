@@ -12,24 +12,26 @@
 //! - [`companion`]: the Duel Companion's match kept in the preview's own folder, and the saved decks it offers.
 //! - [`crash`]: the crash journal written, through the preview's own folder.
 //! - [`kept`]: where a card's picture is kept in the preview's own folder.
+//! - [`pool`]: the card pool's update as the window says it.
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
 
 pub mod builder;
 pub mod companion;
 pub mod crash;
 pub mod kept;
+pub mod pool;
 pub mod seed;
 
 use std::time::{Duration, Instant};
 
 use neue_core::companion::session::RoundInstant;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
-use neue_core::model::card::CardId;
+use neue_core::model::card::{CardId, Format};
 use neue_core::motion::lean_pose::LeanPose;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
-use neue_kit::tokens::{Look, tokens};
+use neue_kit::tokens::tokens;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Input, Outcome};
@@ -38,11 +40,14 @@ use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
 use skia_safe::{Canvas, Image};
 
-use crate::builder::{Loaded, Store};
+use crate::builder::Loaded;
 use crate::companion::Matches;
 
 /// Auto save (kai, 1.0.18): a changed deck is saved this long after the last change.
 pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
+
+/// A changed setting is kept this long after the last change (`NeueState.update`'s 400 ms), so a wheel turning writes once.
+pub const KEEP_SETTINGS: Duration = Duration::from_millis(400);
 
 /// How often a held press is looked at, for a hold.
 pub const HOLD_TICK: Duration = Duration::from_millis(50);
@@ -107,8 +112,6 @@ pub struct Host {
     pub app: App,
     /// The window's frame and its pages.
     pub shell: Shell,
-    /// Where the deck is saved: the preview's own library; none for a scene.
-    pub store: Option<Store>,
     /// Where the cards' pictures are asked for; none for a scene, whose pictures are its own.
     pictures: Option<Box<dyn Pictures>>,
     /// The window, once it has a size.
@@ -117,6 +120,12 @@ pub struct Host {
     laid: Option<Laid>,
     /// When a changed deck is next saved.
     save_at: Option<Instant>,
+    /// When changed settings are next kept.
+    keep_at: Option<Instant>,
+    /// What is owed then: the settings' own document, and the two choices the classic row keeps.
+    owed: (bool, bool),
+    /// The format played and whether a search reads the cards' text, as the classic row keeps them.
+    classic: (Format, bool),
     /// When the host started: the hands' clock.
     started: Instant,
     /// Whether something drawn changed since the window last asked.
@@ -145,15 +154,19 @@ impl Host {
     /// The builder as `loaded` opened it, asking `pictures` for its cards' pictures, and saying what goes wrong
     /// through `say`.
     pub fn new(fonts: Fonts, loaded: Loaded, pictures: Option<Box<dyn Pictures>>, say: Box<dyn Fn(&str)>) -> Self {
+        let state = &loaded.app.builder;
+        let classic = (state.format, state.prefs.search_effects);
         Host {
             fonts,
             app: loaded.app,
             shell: Shell::new(),
-            store: loaded.store,
             pictures,
             window: None,
             laid: None,
             save_at: None,
+            keep_at: None,
+            owed: (false, false),
+            classic,
             started: Instant::now(),
             redraw: true,
             say,
@@ -178,7 +191,7 @@ impl Host {
     /// The Duel Companion opened over the builder on the match as it stands (`openCompanion`): the menu put away, and the
     /// search let go of. Open already, it stays as it is.
     pub fn open_companion(&mut self) {
-        self.app.builder.menu = None;
+        self.app.menu = None;
         self.app.builder.let_go_of_search();
         if self.companion.is_none() {
             let foil = self.app.builder.prefs.foil && self.app.builder.prefs.foil_tilt;
@@ -212,7 +225,7 @@ impl Host {
         }
         for ask in std::mem::take(&mut open.asked) {
             match ask {
-                Ask::Decks => open.decks = companion::decks(self.store.as_ref().map(Store::connection)),
+                Ask::Decks => open.decks = companion::decks(self.app.library.as_ref()),
                 other => self.asked.push(other),
             }
         }
@@ -361,13 +374,8 @@ impl Host {
     /// The next of the three ways the screen may turn (`NeueState.rotate`), kept in the settings.
     fn rotate(&mut self) {
         let next = self.orientation().next();
-        self.app.builder.prefs.orientation = Some(next.key().to_string());
-        self.app.builder.toast = Some(format!("Screen: {}", next.label()));
-        if let Some(store) = &self.store
-            && let Err(why) = store.save_orientation(next.key())
-        {
-            (self.say)(&format!("the screen's way was not saved: {why}"));
-        }
+        self.app.update_settings(|settings| settings.orientation = Some(next.key().to_string()));
+        self.app.note(format!("Screen: {}", next.label()));
     }
 
     /// The window is now `width` × `height` pixels at `density`: the page is laid out again when either changed.
@@ -408,8 +416,11 @@ impl Host {
             return None;
         }
         if self.laid.is_none() {
-            let look = self.companion.as_ref().map_or(Look::Light, |open| open.look(Look::Light));
-            let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, false), window.density);
+            // The whole interface at the size chosen for it (`LocalDensity`, `NeueApp.kt`).
+            let density = window.density * self.app.settings().scale;
+            let (look, high) = self.app.look();
+            let look = self.companion.as_ref().map_or(look, |open| open.look(look));
+            let kit = Kit::new(self.fonts.clone(), *tokens().colors(look, high), density);
             let (width, height) = (window.width as i32, window.height as i32);
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
@@ -489,7 +500,7 @@ impl Host {
         neue_kit::grounds::page(canvas, laid.kit.colors.paper);
         laid.placed.paint(canvas);
         // The cursor's caption over everything; the triangle is the system's own pointer.
-        if let Some(caption) = &self.app.desk.caption {
+        if let Some(caption) = self.shell.caption(&self.app) {
             cursor::draw_caption(canvas, &laid.kit, caption, (laid.size.0 as i32, laid.size.1 as i32));
         }
     }
@@ -517,26 +528,77 @@ impl Host {
             }
         }
         self.edited(outcome);
-        // More's entries that are the host's own to do; a picker and the camera are the window's.
-        match self.app.builder.asked {
-            Some(menus::Ask::Companion) => {
-                self.app.builder.asked = None;
+        self.follow();
+        outcome
+    }
+
+    /// What was asked while an input was answered that is the host's own to do; a picker and the camera are the window's
+    /// ([`Host::take_window_asks`]). Then the settings that changed, owed to be kept.
+    fn follow(&mut self) {
+        let (own, windows): (Vec<_>, Vec<_>) = std::mem::take(&mut self.app.asked)
+            .into_iter()
+            .partition(|ask| matches!(ask, menus::Ask::Companion | menus::Ask::Rotate));
+        self.app.asked = windows;
+        for ask in own {
+            if ask == menus::Ask::Companion {
                 self.open_companion();
-            }
-            Some(menus::Ask::Rotate) => {
-                self.app.builder.asked = None;
+            } else {
                 self.rotate();
                 self.invalidate();
             }
-            _ => {}
         }
-        outcome
+        let state = &self.app.builder;
+        let classic = (state.format, state.prefs.search_effects);
+        let changed = (self.app.take_unsaved(), std::mem::replace(&mut self.classic, classic) != classic);
+        if changed != (false, false) && self.app.library.is_some() {
+            self.keep_at = Some(Instant::now() + KEEP_SETTINGS);
+            self.owed = (self.owed.0 | changed.0, self.owed.1 | changed.1);
+        }
+    }
+
+    /// What was asked for that only the window can answer: a file, the camera, a picture.
+    pub fn take_window_asks(&mut self) -> Vec<menus::Ask> {
+        std::mem::take(&mut self.app.asked)
+    }
+
+    /// Back, the system's or a key: the companion's while it is open, else the window's own chain. Whether there was
+    /// anything to put away.
+    pub fn back(&mut self) -> Option<&'static str> {
+        if self.companion.is_some() {
+            return self.companion_back();
+        }
+        let went = self.shell.back(&mut self.app);
+        if went {
+            self.follow();
+            self.invalidate();
+        }
+        went.then_some("put away what was on top")
+    }
+
+    /// Whether Back has anything to put away.
+    pub fn may_go_back(&self) -> bool {
+        self.companion.is_some() || self.shell.may_go_back(&self.app)
+    }
+
+    /// The settings that changed kept now: a moment after they changed, and as the window closes, as Kotlin's writes them.
+    /// A settings document this
+    /// build cannot read whole is not written over, and that is said.
+    pub fn keep_settings(&mut self) {
+        self.keep_at = None;
+        let (settings, classic) = std::mem::take(&mut self.owed);
+        let Some(library) = &self.app.library else { return };
+        if classic && let Err(why) = neue_store::prefs::save_classic_choices(library, self.classic.0, self.classic.1) {
+            (self.say)(&format!("the format and the search were not kept: {why:?}"));
+        }
+        if settings && let Err(why) = neue_store::prefs::save_neue_ui(library, self.app.settings()) {
+            (self.say)(&format!("the settings were not kept: {why:?}"));
+        }
     }
 
     /// After an input the window ran itself on the builder's state: the save put off as an edit puts it off, and the
     /// deck saved at once when asked.
     pub fn edited(&mut self, outcome: Outcome) {
-        if outcome.edited && self.store.is_some() && self.app.builder.prefs.auto_save {
+        if outcome.edited && self.app.library.is_some() && self.app.builder.prefs.auto_save {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         if outcome.save {
@@ -547,27 +609,37 @@ impl Host {
     /// Time passed: a press held still is looked at for a hold, and a save that is owed is made. When the window should
     /// look again, if it should.
     pub fn tick(&mut self) -> Option<Instant> {
-        if self.shell.waits(&self.app) {
+        // Under the companion nothing of the window's own is looked at.
+        let now = self.now();
+        let open = self.companion.is_none();
+        if open && (self.shell.waits(&self.app) || self.shell.wakes(&self.app).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
         }
         if self.save_at.is_some_and(|at| Instant::now() >= at) {
             self.save();
         }
+        if self.keep_at.is_some_and(|at| Instant::now() >= at) {
+            self.keep_settings();
+        }
         let companion = self.companion_tick();
-        // Asleep until something happens, but for a press held for a hold, a save that is owed or the round clock.
-        let tick = self.shell.waits(&self.app).then(|| Instant::now() + HOLD_TICK);
-        tick.into_iter().chain(self.save_at).chain(companion).min()
+        // Asleep until something happens, but for a press held for a hold, a note that is to go, a save that is owed or the
+        // round clock.
+        let tick = (open && self.shell.waits(&self.app)).then(|| Instant::now() + HOLD_TICK);
+        let note = self.shell.wakes(&self.app).filter(|_| open).map(|at| {
+            Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(self.now())).unwrap_or(0))
+        });
+        tick.into_iter().chain(note).chain(self.save_at).chain(self.keep_at).chain(companion).min()
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that
     /// was never saved, or starting afresh would put an empty one in the library.
     pub fn save(&mut self) {
         self.save_at = None;
-        let Some(store) = &self.store else { return };
+        let Some(library) = &self.app.library else { return };
         if !self.app.builder.dirty || (self.app.builder.deck_id.is_none() && self.app.builder.deck.total_cards() == 0) {
             return;
         }
-        match store.save(&mut self.app.builder) {
+        match builder::save(library, &mut self.app.builder) {
             Ok(()) => self.invalidate(),
             Err(why) => (self.say)(&format!("the deck was not saved: {why}")),
         }

@@ -83,9 +83,15 @@ impl Notes {
         self.own.is_some() || toast.is_some()
     }
 
-    /// When the next one goes.
-    pub(super) fn next(&self) -> Option<i64> {
-        self.own_until.into_iter().chain(self.toast_until.as_ref().map(|(_, at)| *at)).min()
+    /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet.
+    pub(super) fn next(&self, toast: Option<&String>) -> Option<i64> {
+        const NOW: i64 = i64::MIN;
+        let own = self.own.as_ref().map(|_| self.own_until.unwrap_or(NOW));
+        let toast = toast.map(|said| match &self.toast_until {
+            Some((words, until)) if words == said => *until,
+            _ => NOW,
+        });
+        own.into_iter().chain(toast).min()
     }
 }
 

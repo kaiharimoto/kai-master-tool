@@ -1,0 +1,115 @@
+//! The window's frame hosted as a window hosts it: the settings it changes kept a moment later and found again, the look and
+//! the size of the interface laid out with, a passing note that goes by itself, and Back.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::stored::generated::NeueTheme;
+use neue_host::{Host, builder, seed};
+use neue_kit::fonts::Fonts;
+use neue_kit::tokens::{Look, tokens};
+use neue_pages::desk::Input;
+use neue_pages::shell::PageId;
+use neue_profile::DataRoot;
+
+fn root() -> (tempfile::TempDir, DataRoot) {
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
+    (dir, root)
+}
+
+/// A desk's window on `root`.
+fn open(root: &DataRoot) -> Host {
+    let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    host
+}
+
+fn says(host: &mut Host, words: &str) -> bool {
+    host.lay_out().expect("a page").placed.readings().iter().any(|r| r.value == words)
+}
+
+fn key(host: &mut Host, key: &'static str, ctrl: bool) {
+    assert!(host.dispatch(Input::Key(key, ctrl, false, false)).handled, "{key}");
+}
+
+/// The chord that does `action`, pressed.
+fn press(host: &mut Host, action: DeskAction) {
+    let chord = neue_core::input::desk_shortcuts::chord_for(action).expect("it has keys");
+    assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
+}
+
+#[test]
+fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    assert_eq!(host.tick(), None, "nothing is owed as it opens");
+    press(&mut host, DeskAction::ToggleTheme);
+    press(&mut host, DeskAction::ZoomIn);
+    let laid = host.lay_out().expect("a page");
+    assert_eq!(laid.kit.colors.paper, tokens().colors(Look::Dark, false).paper);
+    assert_eq!(laid.kit.density.to_bits(), 1.125f32.to_bits(), "a step larger");
+    // Not yet: a wheel turning writes once.
+    let stored = || neue_store::prefs::neue_ui(&neue_store::open(&root).expect("the database")).expect("read").value;
+    assert_eq!(stored().theme, NeueTheme::Paper);
+    let wake = host.tick().expect("the settings are owed");
+    assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
+    std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
+    assert_eq!(host.tick(), None);
+    assert_eq!((stored().theme, stored().scale.to_bits()), (NeueTheme::Ink, 1.125f32.to_bits()));
+    drop(host);
+    assert_eq!(open(&root).app.look(), (Look::Dark, false));
+}
+
+#[test]
+fn a_scene_keeps_nothing() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
+    let source = builder::Source::Scene(folder.display().to_string());
+    let loaded = builder::load(&source).unwrap_or_else(|why| panic!("{why}"));
+    let mut host = Host::new(Fonts::new().expect("the fonts"), loaded, None, Box::new(|_| {}));
+    host.set_window(1600, 900, 1.0);
+    press(&mut host, DeskAction::ToggleTheme);
+    assert_eq!((host.app.look(), host.tick()), ((Look::Dark, false), None));
+}
+
+#[test]
+fn a_note_is_given_its_time_and_then_goes() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.note("A made-up note.");
+    host.invalidate();
+    assert!(says(&mut host, "A made-up note."));
+    let first = host.tick().expect("it is given its time");
+    assert!(first > Instant::now() + Duration::from_secs(1), "it stands a while");
+    assert!(says(&mut host, "A made-up note."));
+    // Said again, it stands as long again.
+    host.app.note("Another.");
+    host.invalidate();
+    let again = host.tick().expect("its own time");
+    assert!(again + Duration::from_millis(5) > first, "the two clocks are a fraction of a millisecond apart");
+    assert!(says(&mut host, "Another.") && !says(&mut host, "A made-up note."));
+}
+
+#[test]
+fn back_puts_away_one_thing_at_a_time_and_then_goes_to_the_builder() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    assert!(!host.may_go_back() && host.back().is_none(), "nothing to put away: the system's own");
+    press(&mut host, DeskAction::GoDecks);
+    assert_eq!(host.shell.page(), PageId::Decks);
+    press(&mut host, DeskAction::Palette);
+    assert!(says(&mut host, "Type a command or a card name"));
+    assert!(host.may_go_back() && host.back().is_some());
+    assert!(!says(&mut host, "Type a command or a card name"));
+    assert_eq!(host.shell.page(), PageId::Decks);
+    assert!(host.may_go_back() && host.back().is_some());
+    assert_eq!(host.shell.page(), PageId::Builder);
+    // Escape is the same for what is on top, at a keyboard.
+    press(&mut host, DeskAction::Help);
+    assert!(says(&mut host, "Keyboard and mouse"));
+    key(&mut host, "escape", false);
+    assert!(!says(&mut host, "Keyboard and mouse") && !host.may_go_back());
+}

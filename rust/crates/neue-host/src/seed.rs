@@ -91,7 +91,7 @@ mod tests {
             (40, 15, 15)
         );
         assert_eq!(loaded.app.builder.deck_id.as_deref(), Some(DECK_ID));
-        assert!(loaded.store.is_some());
+        assert!(loaded.app.library.is_some());
         for card in loaded.app.builder.cards.cards() {
             let url = card.image_url_small.as_ref().expect("an address");
             let (_, file) = kept_as(url).expect("kept");

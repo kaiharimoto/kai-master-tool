@@ -49,7 +49,8 @@ impl Window {
     fn tap(&mut self, name: &str) {
         let laid = self.host.lay_out().expect("a page");
         let targets = laid.placed.targets(name);
-        let (_, r) = targets.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no {name} on the page"));
+        let box_ = targets.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+        let r = box_.or_else(|| laid.placed.press_at(name)).unwrap_or_else(|| panic!("no {name} on the page"));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.time += 1_000;
         for (phase, after) in [(FingerPhase::Down, 0), (FingerPhase::Up, 40)] {
@@ -94,7 +95,7 @@ fn it_opens_from_more_keeps_its_match_and_back_closes_one_thing_at_a_time() {
     assert_eq!(w.host.companion_back(), None, "nothing of its own to close");
     w.tap("action:more");
     w.tap("menu:more:companion");
-    assert_eq!((w.page(), w.host.app.builder.menu), (Some(Page::Match), None));
+    assert_eq!((w.page(), w.host.app.menu.is_none()), (Some(Page::Match), true));
     w.tap("c:me:-1000");
     w.tap("c:other:half");
     w.tap("c:undo");
@@ -199,7 +200,8 @@ fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
     assert_eq!(w.host.orientation(), ScreenOrientation::Portrait);
     w.tap("action:more");
     w.tap("menu:more:rotate");
-    assert_eq!((w.host.orientation(), w.host.app.builder.menu), (ScreenOrientation::Landscape, None));
+    assert_eq!((w.host.orientation(), w.host.app.menu.is_none()), (ScreenOrientation::Landscape, true));
+    w.host.keep_settings();
     drop(w);
     let mut w = Window::open(&root);
     assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "kept in the settings");

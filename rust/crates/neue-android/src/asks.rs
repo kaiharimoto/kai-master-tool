@@ -116,7 +116,7 @@ impl Asks {
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
-        if let Some(asked) = host.app.builder.asked.take() {
+        for asked in host.take_window_asks() {
             let what = match asked {
                 Ask::ImportFile => Some(what::OPEN_DOCUMENT),
                 Ask::ScanCamera => Some(what::SCAN_CAMERA),

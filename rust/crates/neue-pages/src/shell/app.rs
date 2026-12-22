@@ -4,6 +4,7 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 
+use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
@@ -38,6 +39,17 @@ pub struct Work {
     pub figure: String,
     /// The same in a sentence, for the pointer.
     pub detail: String,
+}
+
+impl Work {
+    /// The card pool brought up to date, `step` how far it is (`Offline.readout`, whose other half is the art library's).
+    pub fn pool(step: &PoolProgress) -> Self {
+        Work {
+            label: "Card pool".into(),
+            figure: format!("{}%", (step.fraction() * 100.0) as i32),
+            detail: format!("Updating the card pool: {}", step.words()),
+        }
+    }
 }
 
 /// The words for something of the Kotlin app's that is not here yet.

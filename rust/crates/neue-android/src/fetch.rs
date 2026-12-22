@@ -13,9 +13,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use neue_core::data::pool_sync::{self, PoolProgress, PoolVersion};
 use neue_core::model::card::Card;
 use neue_host::kept::kept_as;
+use neue_host::pool::{Ended, Steps};
 use neue_pages::faces;
 use neue_profile::DataRoot;
-use neue_store::pool::{PoolSource, SyncResult};
+use neue_store::pool::PoolSource;
 use skia_safe::Image;
 
 use crate::log::{NET, say};
@@ -31,8 +32,10 @@ const PACE: Duration = Duration::from_millis(90);
 pub enum Found {
     /// A card's picture, decoded, or (`None`) none to be had.
     Picture(i32, Option<Image>),
-    /// The pool is up to date in the preview's folder, said in words; whether it changed.
-    Pool(String, bool),
+    /// How far the pool's update has got.
+    Step(PoolProgress),
+    /// The pool's update in the preview's folder is over, and how.
+    Pool(Ended),
 }
 
 static FOUND: Mutex<Vec<Found>> = Mutex::new(Vec::new());
@@ -75,10 +78,16 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
     let spawned = thread::Builder::new().name("pool".to_string()).spawn(move || {
         let mut connection = match neue_store::open(&root) {
             Ok(connection) => connection,
-            Err(why) => return tell(Found::Pool(format!("the preview's database cannot be used: {why}"), false)),
+            Err(why) => {
+                return tell(Found::Pool(Ended::failed(format!("the preview's database cannot be used: {why}"))));
+            }
         };
         let mut last = String::new();
+        let mut steps = Steps::default();
         let mut on_progress = |step: PoolProgress| {
+            if steps.moves(&step) {
+                tell(Found::Step(step));
+            }
             let words = step.words();
             if words != last {
                 say(NET, &format!("the card pool: {words}"));
@@ -93,18 +102,7 @@ pub fn start_pool(root: Arc<DataRoot>, force: bool) {
             pool_sync::DEFAULT_MAX_AGE_MS,
             &mut on_progress,
         );
-        let (words, changed) = match result {
-            Ok(SyncResult::UpToDate(cards)) => (format!("up to date, {} cards", pool_sync::grouped(cards)), false),
-            Ok(SyncResult::Updated { cards, version }) => {
-                let cards = pool_sync::grouped(i64::try_from(cards).unwrap_or(i64::MAX));
-                (version.map_or_else(|| format!("{cards} cards"), |v| format!("{cards} cards, version {v}")), true)
-            }
-            Ok(SyncResult::Failed { why, cards }) => {
-                (format!("{why} {} cards kept.", pool_sync::grouped(cards)), false)
-            }
-            Err(why) => (why.to_string(), false),
-        };
-        tell(Found::Pool(words, changed));
+        tell(Found::Pool(Ended::of(result, force)));
     });
     if let Err(why) = spawned {
         say(NET, &format!("the pool's thread did not start: {why}"));

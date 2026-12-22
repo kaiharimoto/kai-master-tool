@@ -273,7 +273,7 @@ impl Shell {
 
     /// When a note that stands is next to go, on the clock the inputs are on: a tick is wanted then.
     pub fn wakes(&self, app: &App) -> Option<i64> {
-        app.notes.next()
+        app.notes.next(app.builder.toast.as_ref())
     }
 }
 
