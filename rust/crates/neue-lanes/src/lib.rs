@@ -43,12 +43,17 @@ mod mapper;
 pub mod mutants;
 mod phone;
 mod pool;
+mod present;
+mod present_edits;
+mod present_made;
+mod present_stage;
 mod runners;
 mod search;
 mod seminar;
 mod shootout;
 mod store;
 mod stored;
+mod takes;
 mod typed;
 
 pub use effects::laid as reference_table;
@@ -179,6 +184,17 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
+    LaneRunner { name: "present-codec", at_least: 260, answer: present::present_codec },
+    LaneRunner { name: "present-edits", at_least: 127, answer: present_edits::present_edits },
+    LaneRunner { name: "present-layouts", at_least: 32, answer: present::present_layouts },
+    LaneRunner { name: "present-modules", at_least: 98, answer: present_made::present_modules },
+    LaneRunner { name: "present-report", at_least: 22, answer: present_made::present_report },
+    LaneRunner { name: "present-shapes", at_least: 93, answer: present_edits::present_shapes },
+    LaneRunner { name: "present-show", at_least: 88, answer: present_stage::present_show },
+    LaneRunner { name: "present-stage", at_least: 237, answer: present_stage::present_stage },
+    LaneRunner { name: "present-text", at_least: 44, answer: present_edits::present_text },
+    LaneRunner { name: "present-themes", at_least: 36, answer: present::present_themes },
+    LaneRunner { name: "present-writer", at_least: 186, answer: present_made::present_writer },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
     LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
@@ -192,6 +208,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
+    LaneRunner { name: "take-log", at_least: 111, answer: takes::take_log },
+    LaneRunner { name: "take-media", at_least: 57, answer: takes::take_media },
     LaneRunner { name: "tap-burst", at_least: 50, answer: cursor::tap_burst },
     LaneRunner { name: "text-matching", at_least: 194, answer: runners::text_matching },
     LaneRunner { name: "touch-metrics", at_least: 3, answer: cursor::touch_metrics },

@@ -34,6 +34,9 @@ pub struct Config {
     pub pretty_print: bool,
     /// `classDiscriminator`: the key that names a sealed class's subclass.
     pub class_discriminator: &'static str,
+    /// Read by `decodeFromJsonElement`, from a tree, not by `decodeFromString`: a whole number may have white space round
+    /// it in its quotes.
+    pub tree: bool,
 }
 
 impl Config {
@@ -46,6 +49,7 @@ impl Config {
         coerce_input_values: false,
         pretty_print: false,
         class_discriminator: "type",
+        tree: false,
     };
 }
 
@@ -164,6 +168,17 @@ pub fn unknown(key: &str, config: &Config) -> Result<(), Failure> {
     if config.ignore_unknown_keys { Ok(()) } else { Err(Failure::new(format!("{key:?} is no property"))) }
 }
 
+/// A whole number as kotlinx's reader is handed it: from a tree, without the white space round it.
+fn whole<'a>(element: &'a Element, config: &Config) -> Result<std::borrow::Cow<'a, Element>, Failure> {
+    let content = token(element)?;
+    let inner = if config.tree { content.trim_matches([' ', '\n', '\r', '\t']) } else { content };
+    Ok(if inner.len() == content.len() {
+        std::borrow::Cow::Borrowed(element)
+    } else {
+        std::borrow::Cow::Owned(Element::literal(inner))
+    })
+}
+
 /// The text of a primitive kotlinx reads as a number or a Boolean, quoted or not.
 fn token(element: &Element) -> Result<&str, Failure> {
     match element {
@@ -192,9 +207,8 @@ impl Typed for String {
 }
 
 impl Typed for i64 {
-    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
-        token(element)?;
-        json::decode_long(element).map_err(|error| Failure::new(error.to_string()))
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        json::decode_long(&*whole(element, config)?).map_err(|error| Failure::new(error.to_string()))
     }
 
     fn write(&self, _: &Config) -> Result<Element, Failure> {
@@ -207,9 +221,8 @@ impl Typed for i64 {
 }
 
 impl Typed for i32 {
-    fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
-        token(element)?;
-        json::decode_int(element).map_err(|error| Failure::new(error.to_string()))
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        json::decode_int(&*whole(element, config)?).map_err(|error| Failure::new(error.to_string()))
     }
 
     fn write(&self, _: &Config) -> Result<Element, Failure> {
@@ -440,6 +453,15 @@ pub trait Key: Sized + PartialEq {
     /// The text is not such a key.
     fn read_key(text: &str) -> Result<Self, Failure>;
 
+    /// Reads the key's text from a tree ([`Config::tree`]).
+    ///
+    /// # Errors
+    ///
+    /// The text is not such a key.
+    fn read_tree_key(text: &str) -> Result<Self, Failure> {
+        Self::read_key(text)
+    }
+
     /// The key as text.
     fn write_key(&self) -> String;
 }
@@ -455,6 +477,10 @@ impl Key for String {
 }
 
 impl Key for i32 {
+    fn read_tree_key(text: &str) -> Result<Self, Failure> {
+        Self::read_key(text.trim_matches([' ', '\n', '\r', '\t']))
+    }
+
     fn read_key(text: &str) -> Result<Self, Failure> {
         json::decode_int(&Element::literal(text)).map_err(|error| Failure::new(error.to_string()))
     }
@@ -489,7 +515,8 @@ impl<K: Key, V: Typed> Typed for Map<K, V> {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         let mut out: Vec<(K, V)> = Vec::new();
         for (key, value) in object(element)?.entries() {
-            let (key, value) = (K::read_key(key)?, V::read(value, config)?);
+            let key = if config.tree { K::read_tree_key(key)? } else { K::read_key(key)? };
+            let value = V::read(value, config)?;
             match out.iter_mut().find(|(k, _)| *k == key) {
                 Some(entry) => entry.1 = value,
                 None => out.push((key, value)),

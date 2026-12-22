@@ -44,6 +44,7 @@ impl FxCodec {
         coerce_input_values: false,
         pretty_print: false,
         class_discriminator: "t",
+        tree: false,
     };
 
     /// `encode(s)`: compact.

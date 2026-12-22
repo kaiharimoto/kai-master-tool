@@ -370,6 +370,25 @@ pub(crate) fn to_int_or_null_radix(text: &str, radix: u32) -> Option<i32> {
     to_int_radix(text, radix).ok()
 }
 
+/// `String.toLongOrNull(radix)`: an optional `+` or `-`, then digits of `radix` as [`digit_in`] reads them.
+pub(crate) fn to_long_or_null_radix(text: &str, radix: u32) -> Option<i64> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let (negative, digits) = match units.split_first()? {
+        (0x002d, rest) => (true, rest),
+        (0x002b, rest) => (false, rest),
+        _ => (false, units.as_slice()),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    // Counted downward, so that the least Long is reached without overflow.
+    let mut value: i64 = 0;
+    for unit in digits {
+        value = value.checked_mul(i64::from(radix))?.checked_sub(i64::from(digit_in(*unit, radix)?))?;
+    }
+    if negative { Some(value) } else { value.checked_neg() }
+}
+
 /// `String.toIntOrNull()`: [`to_int`], with `None` where it is an error.
 #[must_use]
 pub fn to_int_or_null(text: &str) -> Option<i32> {
