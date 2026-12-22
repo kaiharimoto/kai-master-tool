@@ -74,7 +74,7 @@ internal object ParityGuideStyle {
         })
         case(cases, "found terms", "find", listOf("hand", " Hands ", "HAND  TRAP", "hand\ntraps", "Main Phase 1", "main phases", "MP2s", "decks", "searches", "searchess", "Sets", "setes", "bricks", "", "s", "es", "gy", "GYs", "activationes", "nothing")) { opt(BookGlossary.find(it)?.id) }
         case(cases, "marked words", "marked", listOf(
-            "Normal Summon it in Main Phase 1, then Set.", "Main Phase 12", "aSet Set1 [Set] Set]", "[[Set]] and Set", "[[a Set", "a set of Sets", "Normal Summoned, Normal Summons. Special Summon!", "Set\u00e9 \u00e9Set \u0661Set Set\u2167", "", "Main Phase Main Phase 2", "Battle Phase/End Phase", "MP1 mp1 MP3", "Set\ud83c\udccf \ud83c\udccfSet", "[[x]]Set[[y]]", "[[]]Set",
+            "Normal Summon it in Main Phase 1, then Set.", "Main Phase 12", "aSet Set1 [Set] Set]", "[[Set]] and Set", "[[a Set", "a set of Sets", "Normal Summoned, Normal Summons. Special Summon!", "Set\u00e9 \u00e9Set \u0661Set Set\u2167", "", "Main Phase Main Phase 2", "Battle Phase/End Phase", "MP1 mp1 MP3", "Set\ud83c\udccf \ud83c\udccfSet", "[[x]]Set[[y]]", "[[]]Set", "From the Main Deck to the Graveyard, the GY or the Deck.",
         )) { JsonPrimitive(BookGlossary.marked(it)) }
     }
 
@@ -115,6 +115,7 @@ internal object ParityGuideStyle {
             {"id":" ","title":"Third","sections":[{"id":"s3","title":"Named","blocks":[{"type":"formula","id":"30","math":"x [[#eq2| y]]","ref":"eq2"},{"type":"text","id":"31","text":"a [[# spaced ]] **b"},{"type":"formula","id":"32","math":"x","ref":"spaced"},{"type":"formula","id":"33","math":"x","ref":"spaced"},{"type":"caption","id":"34","text":"x","ref":"spaced"}]}]}]}""",
         "case and letters" to """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"title":"S","blocks":[{"type":"term","term":"\u017ftart","definition":"d"},{"type":"term","term":"b|c","definition":"d"},{"type":"term","term":"","definition":"d","also":["x"]},{"type":"text","id":"t","text":"\u00e9start START b|c \ud83c\udccfx"},{"type":"text","id":"u","text":"\ud83c\udccf\ud83c\udccf start ** b|C"}]}]}]}""",
         "a term first in bold" to one(listOf("""{"type":"term","term":"Opener","definition":"d"}""", """{"type":"text","id":"t","text":"An **opener** is an opener."}""")),
+        "a term first inside a longer word" to one(listOf("""{"type":"term","term":"Opener","definition":"d"}""", """{"type":"text","id":"t","text":"Openerly, an opener."}""")),
         "no writing" to one(listOf("""{"type":"later","x":NaN}""")),
     )
 
