@@ -41,6 +41,9 @@ impl Window {
             |_| 0,
         );
         host.app.builder.form = Form::Phone { tall: true };
+        // It was told its gestures before: that note is another test's.
+        host.app.update_settings(|settings| settings.touch_intro_seen = true);
+        host.app.take_unsaved();
         host.set_window(SIZE.0, SIZE.1, 2.0);
         Window { host, now, time: 0 }
     }

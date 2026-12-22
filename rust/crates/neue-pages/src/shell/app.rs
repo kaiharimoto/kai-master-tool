@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_words;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_kit::tokens::Look;
@@ -237,6 +238,18 @@ impl App {
     /// Says `words` in a passing note (`neue.note`).
     pub fn note(&mut self, words: impl Into<String>) {
         self.notes.say(Note::new(words));
+    }
+
+    /// A finger's screen the first time it opens the app: the three things a finger does to a card, once, with the way to
+    /// the rest (`touchIntroSeen`). Whether it was said now.
+    pub fn introduce(&mut self) -> bool {
+        let first = self.library.is_some() && self.builder.form.touch() && !self.settings.touch_intro_seen;
+        if first {
+            let note = Note::new(desk_words::TOUCH_INTRO).with("All gestures", |app| app.run(DeskAction::Help));
+            self.notes.say(note.lasting(12_000));
+            self.update_settings(|settings| settings.touch_intro_seen = true);
+        }
+        first
     }
 
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.

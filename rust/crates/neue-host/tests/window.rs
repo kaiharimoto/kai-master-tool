@@ -9,6 +9,7 @@ use neue_core::stored::generated::NeueTheme;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
+use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::shell::PageId;
 use neue_profile::DataRoot;
@@ -91,6 +92,25 @@ fn a_note_is_given_its_time_and_then_goes() {
     let again = host.tick().expect("its own time");
     assert!(again + Duration::from_millis(5) > first, "the two clocks are a fraction of a millisecond apart");
     assert!(says(&mut host, "Another.") && !says(&mut host, "A made-up note."));
+}
+
+#[test]
+fn a_fingers_screen_is_told_its_gestures_once() {
+    let (_dir, root) = root();
+    let told = |host: &mut Host| says(host, neue_core::input::desk_words::TOUCH_INTRO);
+    let mut host = open(&root);
+    host.tick();
+    assert!(!told(&mut host), "a desk is never told");
+    host.app.builder.form = Form::Tablet;
+    host.set_window(1280, 800, 1.0);
+    let wake = host.tick().expect("the settings are owed");
+    assert!(told(&mut host) && says(&mut host, "All gestures"));
+    assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
+    host.keep_settings();
+    let mut again = open(&root);
+    again.app.builder.form = Form::Tablet;
+    again.tick();
+    assert!(!told(&mut again), "once");
 }
 
 #[test]

@@ -616,6 +616,10 @@ impl Host {
     /// for, and a save that is owed is made. When the window should look again, the earliest of all of them; none while
     /// nothing moves and nothing is owed.
     pub fn tick(&mut self) -> Option<Instant> {
+        if self.app.introduce() {
+            self.follow();
+            self.invalidate();
+        }
         // Under the companion nothing of the window's own is looked at.
         let open = self.companion.is_none();
         let now = self.now();
