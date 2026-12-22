@@ -66,7 +66,12 @@ internal object ParityAiExam {
         play("Back to RPS"), play("RPS", "Ada"), play("Duel message", "Ada") { put("message", "one more?") }, play("Begin next duel"), play("Set ST", "Ada") { at(605) },
     ))
 
+    /** A watcher given a turn of their own by what they do after a turn has ended. */
+    private val watched: String = ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 8, 2), listOf(play("Enter M1", "Ada"), play("Set ST", "Ada") { at(101); card("Ember 1") }, play("End turn", "Ada"), play("Set ST", "Cy") { card("Ember 3") }, play("End turn", "Cy"), play("Set ST", "Bo") { at(201); card("Heron 1") }))
+
     private val shapes = listOf(
+        // A card moved to the Extra Monster Zone it stands in, and a card back looked at with words of its own.
+        ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 8, 2), listOf(play("Enter M1", "Ada"), play("SS ATK", "Ada") { at(101, "Left EMZ") }, play("Move", "Ada") { at(101, "Left EMZ") }, play("Preview skillback", "Ada") { log("Looked at a card back") }, play("Set ST", "Ada") { at(102) })),
         // A turn ended before the first one is said to start.
         ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 8, 2), listOf(play("Set ST", "Bo") { at(201) }, play("End turn", "Bo"), play("Start turn", "Bo"), play("Set ST", "Bo") { at(202) }, play("Start turn", "Bo"), play("Start turn", "Ada"), play("Die", "Ada") { put("result", 0); log("The die fell off") }, play("Normal Summon", "Bo") { at(203, "M-2") }, play("Normal Summon", "Ada") { at(101, "M-4") }, play("Change control", "Ada") { at(101, "M2-2") })),
         // A second game dealt with its players the other way round, their decks of two sizes; and a card named twice, two ways.
@@ -149,6 +154,7 @@ internal object ParityAiExam {
         for (d in docs) for (who in listOf("Ada", "Bo") + if (d == whole) listOf("Cy") else emptyList()) for (table in if (d == whole || d == long) listOf(true, false) else listOf(true)) {
             c.ask("points", { put("raw", d); put("author", who); put("table", table) }, buildJsonArray { AuthorExam.points(7, DbReplays.parse(d)!!, who, if (table) d else null).forEach { add(point(it)) } })
         }
+        c.ask("points", { put("raw", watched); put("author", "Cy"); put("table", false) }, buildJsonArray { AuthorExam.points(7, DbReplays.parse(watched)!!, "Cy", null).forEach { add(point(it)) } })
         for ((d, who) in listOf(whole to "Ada", whole to "Bo", whole to "Cy", long to "Ada", ParityDuelingBook.drawn[3] to "Ada", ParityDuelingBook.drawn[0] to "Bo", ParityDuelingBook.drawn[8] to "Ada", "" to "Ada", "{}" to "Ada")) {
             val places = (-1..70).toList() + listOf(113, 118, 124, 999)
             c.ask("table", { put("raw", d); put("author", who); put("at", ParityAiCourse.ints(places)) }, buildJsonArray { val t = ExamTable.of(d, who); places.forEach { p -> val s = t?.at(p); add(if (s == null) JsonNull else buildJsonObject { put("hand", hand(s.hand)); put("lines", strs(s.lines)) }) } })
@@ -162,6 +168,8 @@ internal object ParityAiExam {
         val cards = listOf("Ember 1", "Moth \"C\"", "ember-1!", "Heron", "Lantern", " ", "Owl", "Wren", "Finch", "Swift", "Crow")
         val asked = listOf(
             emptyList<Int>() to emptyList(), listOf(0) to emptyList(), listOf(0, 1) to listOf(2, 1), listOf(0, 1, 3) to listOf(3, 1, 0), listOf(0, 1, 3) to listOf(1, 0, 4, 6), listOf(5) to listOf(0), listOf(0, 1, 3, 4, 6, 7) to listOf(7, 6, 5, 4, 3, 2, 1, 8, 9, 10), listOf(9) to listOf(0, 1, 3, 4, 6, 7, 8, 10, 9),
+            // One card twice, in two spellings.
+            listOf(0, 2, 1, 1) to listOf(0, 0, 3),
         )
         for ((t, a) in asked) for (h in listOf(null, emptyList(), listOf(0, 1), listOf(0, 3, 8, 2, 10))) for (p in listOf(null, emptyList(), listOf(0, 3, 9))) {
             val (target, answer) = t.map { cards[it] } to a.map { cards[it] }
@@ -176,6 +184,10 @@ internal object ParityAiExam {
             val one = t.removePrefix("[").removeSuffix("]")
             for ((a, b) in listOf(one to null, null to one, "" to one, "{}" to one)) c.ask("sitting", { put("text", opt(a)); put("old", opt(b)) }, opt(ExamLog.readSitting(a, b)?.let(ExamLog::writeSitting)))
         }
+        // Both files are there: the course's own is read, not the deck's old one.
+        val ownFile = "{\"at\":1,\"deckId\":\"d\",\"course\":\"c1\"}"
+        val oldFile = "{\"at\":2,\"deckId\":\"d\"}"
+        c.ask("sitting", { put("text", ownFile); put("old", oldFile) }, opt(ExamLog.readSitting(ownFile, oldFile)?.let(ExamLog::writeSitting)))
         for (d in listOf("d1", "A deck/..", "")) for (k in listOf("", " ", "c 1")) for (x in listOf(false, true)) c.ask("paths", { put("deck", d); put("course", k); put("control", x) }, strs(listOf(ExamLog.path(d), ExamLog.sitting(d, k, x), ExamLog.oldSitting(d))))
         val r = SplitMix(5)
         val sat = run(answers(r, 4) + answers(r, 2))
@@ -188,7 +200,9 @@ internal object ParityAiExam {
         c.ask("resume", { put("sitting", JsonNull); put("ids", strs(ids)); put("version", 2); put("control", false) }, buildJsonObject { put("why", opt(ExamLog.afresh(null, "d", "m", "high"))); put("kept", strs(ExamLog.resume(null, "d", "m", "high", ids).map { it.id })); put("plain", strs(emptyList())) })
         // Read and compared.
         val runs = listOf(run(emptyList()), run(emptyList(), control = true), run(answers(r, 1)), run(answers(r, 7), version = 1), run(answers(r, 40)), run(answers(r, 40), control = true, model = "n"), run(answers(r, 40, 30), effort = "", model = ""), run(answers(r, 3, 900)), run(answers(r, 12), version = 1, control = true), run(answers(r, 9), version = 5), sat,
-            run(answers(r, 20).map { it.copy(first = true, missed = false, order = null, heldBack = null) }), run(answers(r, 20).map { it.copy(first = false) }), run(answers(r, 20).mapIndexed { i, a -> a.copy(first = i < 13, missed = false) }, control = true))
+            run(answers(r, 20).map { it.copy(first = true, missed = false, order = null, heldBack = null) }), run(answers(r, 20).map { it.copy(first = false) }), run(answers(r, 20).mapIndexed { i, a -> a.copy(first = i < 13, missed = false) }, control = true),
+            // An eighth, half a percent over twelve; and answers said to be both first and missed.
+            run(answers(r, 8).mapIndexed { i, a -> a.copy(first = i == 0, missed = false) }), run(answers(r, 8).mapIndexed { i, a -> a.copy(first = i < 4, missed = i < 2) }))
         for (x in runs) c.ask("words", { put("run", ExamLog.writeSitting(x)) }, buildJsonObject {
             put("words", x.words()); put("f1", bits(x.f1)); put("asked", x.asked); put("firsts", x.firsts); put("shown", x.handShown); val (lo, hi) = x.range(); put("range", buildJsonArray { add(bits(lo)); add(bits(hi)) })
             put("heldBack", buildJsonArray { x.heldBack?.let { (m, k) -> add(bits(m)); add(JsonPrimitive(k)) } }); put("order", buildJsonArray { x.order?.let { (m, k) -> add(bits(m)); add(JsonPrimitive(k)) } })

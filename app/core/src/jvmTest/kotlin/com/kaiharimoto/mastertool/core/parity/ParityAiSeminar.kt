@@ -134,6 +134,8 @@ internal object ParityAiSeminar {
             edit(10_000, deck(one, one), deck(one, one, one)), edit(10_500, deck(one, one, one), deck(one, one)), edit(11_000, deck(one), deck(one, two, two, three)), edit(30_000, deck(one, two), deck(two, one)), edit(31_000, deck(one), deck(one)), edit(40_000, deck(), deck(one, two, three, four)),
             edit(50_000, deck(one, one, side = listOf(two)), deck(one, extra = listOf(three), side = listOf(two, one))), op(60_000, "event") { put("kind", "card-opened"); put("words", "Heron"); put("card", "1") }, op(61_000, "event") { put("kind", "card-opened"); put("words", "Heron"); put("card", "1") }, op(70_000, "sound") { put("from", 340) }, op(80_000, "pause"),
         ),
+        // The machine's time put back to before the start.
+        listOf(op(1_000, "start"), op(900, "mark"), op(1_200, "mark"), op(1_300, "start"), op(800, "pause")),
         listOf(op(-50, "start"), op(10, "mark"), op(20, "start")),
         listOf(op(0, "start"), op(100, "pause"), op(100, "resume"), op(50, "mark"), op(400, "pause"), op(1_400, "resume"), op(1_500, "mark")),
     )
@@ -212,7 +214,7 @@ internal object ParityAiSeminar {
         return listOf(
             listOf(Look("read", 0, null), Look("read", 0, dealt), Look("read", 0, dealt), Look("read", 0, a), Look("read", 0, b), Look("read", 0, back), Look("read", 0, b), Look("read", 0, other), Look("read", 0, next), Look("read", 0, blank)),
             listOf(Look("read", 1, a), Look("read", 1, b), Look("read", 1, other)), listOf(Look("adopt", 0, dealt), Look("read", 0, a)), listOf(Look("adopt", 0, b), Look("read", 0, b), Look("read", 0, back), Look("read", 0, next)), listOf(Look("adopt", 1, null), Look("read", 1, next), Look("adopt", 0, next)),
-            listOf(Look("read", 0, waits), Look("read", 0, chosen), Look("read", 0, moved)), listOf(Look("adopt", 1, waits), Look("read", 1, moved)), listOf(Look("read", 0, a), Look("read", 1, b)), listOf(Look("read", 5, a)),
+            listOf(Look("read", 0, waits), Look("read", 0, chosen), Look("read", 0, moved)), listOf(Look("adopt", 1, waits), Look("read", 1, moved)), listOf(Look("read", 0, a), Look("read", 1, b)), listOf(Look("read", 5, a)), listOf(Look("read", 0, b), Look("read", 0, b.undo())),
         )
     }
 
@@ -231,6 +233,10 @@ internal object ParityAiSeminar {
         // The log.
         val r = log
         repeat(14) { val ds = doings(r, 24); val l = SeminarLog(); val took = played(l, ds); c.ask("log", { put("full", false); put("doings", JsonArray(ds)) }, logged(l, took)) }
+        // At the very moment a repeat stops being one, and another card opened at once.
+        fun opened(at: Long, kind: String, card: Int) = buildJsonObject { put("do", "add"); put("at", at); put("kind", kind); put("words", "w"); put("card", "$card") }
+        val close = listOf(SeminarEvent.CARD_OPENED, SeminarEvent.CARD_SELECTED, SeminarEvent.PAGE).flatMapIndexed { i, k -> val t = i * 100_000L; listOf(opened(t, k, 1), opened(t + 2_000, k, 1), opened(t + 2_001, k, 1), opened(t + 2_100, k, 2), opened(t + 2_100, k, 1)) }
+        SeminarLog().let { l -> val took = played(l, close); c.ask("log", { put("full", false); put("doings", JsonArray(close)) }, logged(l, took)) }
         // A log one short of full: what is past the bound counted, what coalesces still kept.
         val ends = listOf(doings(SplitMix(3), 6), doings(SplitMix(4), 9))
         for (ds in ends) {
@@ -278,14 +284,15 @@ internal object ParityAiSeminar {
         }
         // The timeline.
         for ((a, b) in listOf(0L to Long.MAX_VALUE, -9L to 5_000L, 5_000L to 5_001L, 62_000L to 70_000L, 9L to 9L)) c.ask("timeline", { put("seminar", text(taught)); put("from", a); put("to", b) }, buildJsonObject { put("lines", buildJsonArray { SeminarTimeline.lines(taught, a, b).forEach { l -> add(buildJsonArray { add(JsonPrimitive(l.at)); add(JsonPrimitive(l.text)) }) } }); put("render", SeminarTimeline.render(taught, a, b)) })
-        for (m in listOf(40, 60, 61, 62, 150, 400, SeminarTimeline.CHUNK)) c.ask("chunks", { put("seminar", text(taught)); put("most", m) }, buildJsonArray { SeminarTimeline.chunks(taught, m).forEach { x -> add(buildJsonArray { add(JsonPrimitive(x.from)); add(JsonPrimitive(x.to)); add(JsonPrimitive(x.text)) }) } })
+        val firstTwo = SeminarTimeline.lines(taught, 0, Long.MAX_VALUE).take(2).sumOf { it.text.length } + 1
+        for (m in listOf(40, 60, 61, 62, 150, 400, firstTwo - 1, firstTwo, firstTwo + 1, SeminarTimeline.CHUNK)) c.ask("chunks", { put("seminar", text(taught)); put("most", m) }, buildJsonArray { SeminarTimeline.chunks(taught, m).forEach { x -> add(buildJsonArray { add(JsonPrimitive(x.from)); add(JsonPrimitive(x.to)); add(JsonPrimitive(x.text)) }) } })
         c.ask("chunks", { put("seminar", text(Seminar(id = "e"))); put("most", 100) }, buildJsonArray { SeminarTimeline.chunks(Seminar(id = "e"), 100).forEach { add(JsonPrimitive(it.text)) } })
         for (m in listOf(-1L, 0L, 999L, 59_999L, 61_000L, 3_599_999L, 3_600_000L, 36_061_000L)) c.ask("moment", { put("ms", m) }, strs(listOf(SeminarTimeline.clock(m), SeminarTimeline.moment(m), SeminarTimeline.span(m, m + 1_000), SeminarTimeline.span(m, m), SeminarTimeline.span(m, 0))))
         for (t in listOf("", "a\nb", "\n\na\r\n\t b\u2029", " a  b ", "a\u0085b")) c.ask("flat", { put("text", t) }, JsonPrimitive(SeminarTimeline.flat(t)))
         for (k in SeminarEvent.KINDS + listOf("", "sang")) c.ask("area", { put("kind", k) }, JsonPrimitive(SeminarTimeline.area(ev(0, k))))
         // Searched, and cited.
         val shelf = listOf(taught, taught.copy(id = "s2", deck = "d2", events = taught.events.take(5), speech = taught.speech.take(2)), Seminar(id = "s1", deck = "d1", speech = listOf(SpeechSegment(1, 2, "Heron, heron; HERONS!"))))
-        for (q in listOf("", "?!", "heron", "HERON first", "lantern main", "her", "zebra", "you", "00 heron")) for (m in listOf(SeminarSearch.MOST, 2)) c.ask("search", { put("seminars", buildJsonArray { shelf.forEach { add(text(it)) } }); put("query", q); put("most", m) }, buildJsonArray { SeminarSearch.search(shelf, q, m).forEach { h -> add(strs(listOf(h.source, h.seminar, h.deck, "${h.at}", h.text, "${h.score}"))) } })
+        for (q in listOf("", "?!", "heron", "HERON first", "lantern main", "her", "eron", "zebra", "you", "00 heron")) for (m in listOf(SeminarSearch.MOST, 2)) c.ask("search", { put("seminars", buildJsonArray { shelf.forEach { add(text(it)) } }); put("query", q); put("most", m) }, buildJsonArray { SeminarSearch.search(shelf, q, m).forEach { h -> add(strs(listOf(h.source, h.seminar, h.deck, "${h.at}", h.text, "${h.score}"))) } })
         for (t in listOf("", "One two ONE", "\u00c9t\u00e9 \u0130x", "a-b_c1 \u0661", "\ud83c\udccfx")) c.ask("words", { put("text", t) }, strs(SeminarSearch.words(t)))
         for (x in listOf("seminar:s1@01:02", "seminar:s1@1:02:03", "seminar:a@b@00:05", "seminar:@01:02", "seminar:s1", "seminar:s1@5", "seminar:s1@1:2:3:4", "seminar:s1@x:02", "seminar:s1@", "s1@01:02", "Seminar:s1@01:02", "seminar:s1@-1:02", "seminar:s1@01:02 ", SeminarSource.of("s9", 3_661_000))) c.ask("source", { put("source", x) }, SeminarSource.parse(x)?.let { (i, ms) -> strs(listOf(i, "$ms", SeminarSource.of(i, ms))) } ?: JsonNull)
         c.ask("constants", {}, strs(SeminarEvent.KINDS + listOf(SeminarEvent.WHERE, SeminarPaths.FOLDER, SeminarPaths.AUDIO, SeminarPaths.WORKING, SeminarSource.PREFIX, SeminarLog.PEAK, SeminarRecovery.CLOSED, Transcription.NONE, Transcription.PARTIAL, Transcription.DONE, "${Seminar.VERSION}", "${SeminarLog.MOST}", "${SeminarLog.BURST_MS}", "${SeminarLog.REPEAT_MS}", "${SeminarRecorder.MANY}", "${SeminarSearch.MOST}", "${SeminarTimeline.CHUNK}",
