@@ -137,7 +137,7 @@ internal object ParityEffects {
         else -> 1
     }
 
-    private fun packed(expect: JsonElement): JsonElement = if (nodes(expect) <= MOST_NODES) expect else pack(ParityDuel.out(expect))
+    internal fun packed(expect: JsonElement): JsonElement = if (nodes(expect) <= MOST_NODES) expect else pack(ParityDuel.out(expect))
 
     private fun pack(e: JsonElement): JsonElement = when {
         (e is JsonObject || e is JsonArray) && nodes(e) <= MOST_PACKED -> JsonPrimitive(buildString { canonical(e, this) })
@@ -146,7 +146,7 @@ internal object ParityEffects {
         else -> e
     }
 
-    private fun canonical(e: JsonElement, out: StringBuilder) {
+    internal fun canonical(e: JsonElement, out: StringBuilder) {
         when (e) {
             is JsonObject -> {
                 out.append('{')
@@ -203,7 +203,7 @@ internal object ParityEffects {
 
     private fun restrictionEl(r: Restriction): JsonElement = el(FxCodec.json.encodeToString(Restriction.serializer(), r))
 
-    private fun tagEl(t: FxTag): JsonElement = el(dj.encodeToString(FxTag.serializer(), t))
+    fun tagEl(t: FxTag): JsonElement = el(dj.encodeToString(FxTag.serializer(), t))
 
     private fun placeEl(p: Place?): JsonElement = if (p == null) JsonNull else JsonPrimitive(ParityDuel.placeWord(p))
 
@@ -427,7 +427,7 @@ internal object ParityEffects {
         put("field", buildJsonArray { s.field.forEach { f -> add(buildJsonArray { add(f.code); add(f.index); add(f.pos.name); add(f.kind.name) }) } })
     }
 
-    private fun laid(name: String, you: FxRef.Side, them: FxRef.Side, turn: Int, active: Int, phase: DuelPhase, seed: Long, variants: List<CardScript> = emptyList()) = Laid(
+    internal fun laid(name: String, you: FxRef.Side, them: FxRef.Side, turn: Int, active: Int, phase: DuelPhase, seed: Long, variants: List<CardScript> = emptyList()) = Laid(
         name,
         buildJsonObject {
             put("you", sideEl(you)); put("them", sideEl(them)); put("turn", turn); put("active", active); put("phase", phase.name); put("seed", seed)
@@ -436,9 +436,9 @@ internal object ParityEffects {
         variants,
     ) { FxRef.game(you, them, turn, active, phase, bookOf(variants), seed) }
 
-    private fun full(seed: Long) = Laid("full", buildJsonObject { put("full", seed) }, emptyList()) { FxRef.full(seed) }
+    internal fun full(seed: Long) = Laid("full", buildJsonObject { put("full", seed) }, emptyList()) { FxRef.full(seed) }
 
-    private val tables: List<Laid> by lazy {
+    internal val tables: List<Laid> by lazy {
         val r = FxRef
         listOf(
             laid(
@@ -1197,7 +1197,7 @@ internal object ParityEffects {
         put("subs", strs(listOf("Normal", "quick-play", "Field", "COUNTER", "Ritual", "").filter { c.isSpellSub(it) }))
     }
 
-    private fun cardInput(card: Card): JsonObject = buildJsonObject {
+    fun cardInput(card: Card): JsonObject = buildJsonObject {
         put("id", card.id.value); put("name", card.name); put("type", card.type); put("frameType", card.frameType); put("race", optS(card.race))
         put("attribute", card.attribute.name); put("atk", opt(card.atk)); put("def", opt(card.def)); put("level", opt(card.level))
         put("linkValue", opt(card.linkValue)); put("linkMarkers", strs(card.linkMarkers)); put("pendulumScale", opt(card.pendulumScale))

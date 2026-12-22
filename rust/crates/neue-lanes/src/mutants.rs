@@ -19,6 +19,9 @@ mod crash;
 mod deck;
 mod duel;
 mod duel_search;
+mod duel_shortcuts;
+mod duel_verbs;
+mod duel_words;
 mod effects;
 mod exam;
 mod frame;
@@ -71,6 +74,9 @@ pub const SETS: &[&[Mutant]] = &[
     lab::MUTANTS,
     seminar::MUTANTS,
     phone::MUTANTS,
+    duel_words::MUTANTS,
+    duel_verbs::MUTANTS,
+    duel_shortcuts::MUTANTS,
     learn_playbook::MUTANTS,
     learn_predict::MUTANTS,
     learn_proposals::MUTANTS,

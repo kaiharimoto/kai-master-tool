@@ -30,15 +30,15 @@ use neue_core::sync::sha256::hex_text;
 use neue_parity::double_bits;
 use serde_json::{Map, Value, json};
 
-fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
+pub(crate) fn field<'a>(input: &'a Value, key: &str) -> &'a Value {
     input.get(key).unwrap_or_else(|| panic!("the input has no {key:?}: {input}"))
 }
 
-fn text<'a>(input: &'a Value, key: &str) -> &'a str {
+pub(crate) fn text<'a>(input: &'a Value, key: &str) -> &'a str {
     field(input, key).as_str().unwrap_or_else(|| panic!("{key:?} is not text: {input}"))
 }
 
-fn int(input: &Value, key: &str) -> i32 {
+pub(crate) fn int(input: &Value, key: &str) -> i32 {
     i32::try_from(field(input, key).as_i64().unwrap_or_else(|| panic!("{key:?} is no number: {input}")))
         .expect("an Int")
 }
@@ -79,12 +79,12 @@ pub(crate) fn written<T: Typed>(v: &T) -> Value {
     value(&text_of(v))
 }
 
-fn text_of<T: Typed>(v: &T) -> String {
+pub(crate) fn text_of<T: Typed>(v: &T) -> String {
     kotlinx::encode(v, &DuelCodec::JSON).expect("writes")
 }
 
 /// A value of the port's, read from JSON text in a fixture as `DuelCodec` reads it.
-fn read<T: Typed>(v: &Value) -> T {
+pub(crate) fn read<T: Typed>(v: &Value) -> T {
     let source = v.as_str().unwrap_or_else(|| panic!("not text: {v}"));
     kotlinx::decode(source, &DuelCodec::JSON).unwrap_or_else(|e| panic!("the port does not read {source}: {e}"))
 }
@@ -168,7 +168,7 @@ fn places(s: &DuelState) -> Map<String, Value> {
 }
 
 /// `ParityDuel.Start`: a table as a file holds it, or a header dealt and actions made on it.
-fn start(input: &Value) -> Rc<DuelState> {
+pub(crate) fn start(input: &Value) -> Rc<DuelState> {
     if let Some(table) = input.get("table") {
         return Rc::new(read(table));
     }
@@ -330,11 +330,11 @@ impl DuelCatalog for Pool {
     }
 }
 
-fn sha(text: &str) -> Value {
+pub(crate) fn sha(text: &str) -> Value {
     json!(hex_text(text))
 }
 
-fn record_text(g: &DuelGame) -> String {
+pub(crate) fn record_text(g: &DuelGame) -> String {
     DuelCodec::encode(&g.record("", None, None, 0)).expect("writes")
 }
 

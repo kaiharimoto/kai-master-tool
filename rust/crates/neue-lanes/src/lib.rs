@@ -27,6 +27,10 @@ mod cursor;
 mod deck;
 mod duel;
 mod duel_search;
+mod duel_shortcuts;
+mod duel_tables;
+mod duel_verbs;
+mod duel_words;
 mod effects;
 mod exam;
 mod frame;
@@ -147,7 +151,16 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
+    LaneRunner { name: "duel-notation", at_least: 9, answer: |i| effects::packed(duel_words::duel_notation(i)) },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
+    LaneRunner { name: "duel-selection", at_least: 8, answer: |i| effects::packed(duel_verbs::duel_selection(i)) },
+    LaneRunner {
+        name: "duel-shortcut-window",
+        at_least: 19,
+        answer: |i| effects::packed(duel_shortcuts::duel_shortcut_window(i)),
+    },
+    LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
+    LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
