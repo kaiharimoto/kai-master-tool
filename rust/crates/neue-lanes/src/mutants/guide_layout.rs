@@ -784,8 +784,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-export",
         file: BOOKPDF,
-        from: "filter(|_| whole) else { return vec![item.clone()] };",
-        to: "else { return vec![item.clone()] };",
+        from: "filter(|_| whole)",
+        to: "filter(|_| true)",
         what: "a mark drawn for an item that is not its block's",
     },
     Mutant {
