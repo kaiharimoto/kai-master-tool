@@ -49,7 +49,7 @@ def changed(base, only):
         if m and cur and int(m[2] or 1):
             files.setdefault(cur[len(CORE):], []).append((int(m[1]), int(m[1]) + int(m[2] or 1) - 1))
     files.pop('lib.rs', None)
-    return {f: r for f, r in sorted(files.items()) if not only or any(f.startswith(o) for o in only)}
+    return {f: r for f, r in sorted(files.items()) if f.endswith('.rs') and (not only or any(f.startswith(o) for o in only))}
 
 
 def build(base, only):
@@ -85,7 +85,7 @@ def build(base, only):
     env = dict(os.environ, CARGO_TARGET_DIR=TARGET, RUSTFLAGS='-Awarnings')
     checking = True
     for turn in range(80):
-        n = int(subprocess.run([OUT + '/instrument/release/instrument', OUT + '/plain', OUT + '/list', OUT + '/skip', OUT + '/table'], capture_output=True, text=True, check=True).stdout)
+        n = int(subprocess.run([OUT + '/instrument/release/instrument', OUT + '/plain', OUT + '/list', OUT + '/skip', OUT + '/table'], stdout=subprocess.PIPE, text=True, check=True).stdout)
         open(core + 'lib.rs', 'w').write(root + SWITCH.replace('SIZE', str(n + 1)))
         if turn == 0:
             print(f'{n} mistakes in {len(files)} files', flush=True)

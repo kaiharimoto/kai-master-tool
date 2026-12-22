@@ -40,13 +40,13 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.1a The harness's core | `core/ai`: loop, wire, sessions, tiers, trace | |
 | ☑ | R6.1b The catalogue, prompt, memory, evidence, providers and text | `core/ai` | R6.1a |
 | ☑ | R6.2 The guide's book: its model, writer, references, notes, suggestions and reviews | `core/ai/report` | R6.1b |
-| ☐ | R6.3 The guide's layout and its painters: pages, scroll, PDF, SVG and HTML | `core/ai/report/book`, `core/pdf` | R6.2 |
+| ☑ | R6.3 The guide's layout and its painters: pages, scroll, PDF, SVG and HTML | `core/ai/report/book`, `core/pdf` | R6.2 |
 | ☑ | R6.4a What Ai learns: playbook, proposals, skills, rules, brain, code, predictions, feedback | `core/ai` | R6.1b |
 | ☑ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
 | ☐ | R6.5a Crews, first what R6.4a and R6.4b left for each other (the brain's measure, the lab's half that reads the book) | `core/ai/crew`, `lab`, `brain` | R6.4a |
 | ☐ | R6.5b Heavy Swarm and what the phone remote decides | `core/ai/swarm`, `remote` | R6.5a |
 | ☐ | R6.6a The goldfish, the library of effects, and following a line on the engine | `core/duel/effects`, `mapper/LineFollow` | R6.4a |
-| ☐ | R6.6b Ai at the table, matches and series, and the coach | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
+| ☐ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
 | ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4, R6.5, R6.6, and the pages' logic below |
 | ☐ | R6.8 The operator: its server, its reach, its records, unattended updates | `core/operator`, `neue/operator` | R6.7 |
 

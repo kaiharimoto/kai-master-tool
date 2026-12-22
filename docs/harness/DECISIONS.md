@@ -501,3 +501,13 @@ decisions are at the top of each section, each with its date (UTC).
   allowed licences.
 - **Kotlin's reference pictures are drawn with no network** (2026-12-22, R7.2a). With one, the deck's picture names the
   newest real card set, and no real set name enters this repository. The studio is given a proxy nobody answers at.
+- **Kotlin answers random guides, games and hands at every push** (2026-12-22, R6.3 and R7.4a). Fixed cases ask what
+  somebody thought of. The guide's layout, Prep and Shootout now also answer inputs nobody wrote, 200 of each kind a push
+  and new ones on request. Shootout's fits take Kotlin seconds each, so one in ten of those is asked.
+- **The control test reads only the lane it changed** (2026-12-22). It proves that a changed answer is noticed, and it
+  read every fixture again for each of its 555 changed copies: thirty gigabytes of JSON, and more with every lane. The
+  first copy is still whole and checked whole. The rest hold the changed lane alone, which is all its run reads.
+- **The gate on this machine keeps no incremental files** (2026-12-22). The disk filled in the middle of one. The build
+  is optimised once and thrown away, as CI's is.
+- **Rust (macos-arm64) was run again on `ee7f25fd`** (2026-12-22). GitHub cancelled it before a runner took it, and no
+  step had run. It passed on its second attempt, and so did the job that waited for it.

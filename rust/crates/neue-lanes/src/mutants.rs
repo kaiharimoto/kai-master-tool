@@ -28,6 +28,7 @@ mod exam;
 mod field;
 mod frame;
 mod guide;
+mod guide_layout;
 mod input;
 mod lab;
 mod layout;
@@ -80,6 +81,7 @@ pub const SETS: &[&[Mutant]] = &[
     guide::MUTANTS,
     lab::MUTANTS,
     seminar::MUTANTS,
+    guide_layout::MUTANTS,
     phone::MUTANTS,
     duel_words::MUTANTS,
     duel_talk::MUTANTS,

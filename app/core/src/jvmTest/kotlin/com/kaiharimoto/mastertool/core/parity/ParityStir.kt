@@ -31,7 +31,7 @@ internal object ParityStir {
         ParityAiText::lanes, ParityAiMemory::lanes, ParityAiEvidence::lanes, ParityAiCourse::lanes, ParityAiCourseStudy::lanes, ParityAiExam::lanes,
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },
         { listOf(ParityAiCode.lane(), ParityAiSkills.lane(), ParityAiPredict.lane(), ParityAiProposals.lane(), ParityAiBrain.lane(), ParityAiInsight.lane()) },
-        ParityGuide::lanes, ParityGuideStyle::lanes, ParityGuideWriter::lanes, ParityGuideReview::lanes, ParityGuideSuggestions::lanes,
+        ParityGuide::lanes, ParityGuideFlow::lanes, ParityGuideExport::lanes, ParityGuideStyle::lanes, ParityGuideWriter::lanes, ParityGuideReview::lanes, ParityGuideSuggestions::lanes,
         ParityPresent::lanes, ParityPresentMade::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred,
     ).flatMap { it() }.map { l -> ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name }) }
 
@@ -88,7 +88,7 @@ internal object ParityStir {
      * [text], when it is JSON, changed in [times] places; as it is when it is none. No text is made to begin with a
      * quote mark: kotlinx runs past the end of `"7` where a number is asked for, and the port says it is no number.
      */
-    fun document(r: SplitMix, text: String, times: Int): String {
+    fun document(r: SplitMix, text: String, times: Int, words: List<String> = listOf(" ", "\n", "2", "a card", "from hand")): String {
         var e = runCatching { Json.parseToJsonElement(text) }.getOrNull()?.takeIf { it is JsonObject || it is JsonArray } ?: return text
         repeat(times) {
             val places = ArrayList<List<Any>>().also { places(e, emptyList(), it) }
@@ -98,7 +98,7 @@ internal object ParityStir {
                 0 -> edit(e, at) { null }
                 1, 2 -> { val other = r.pick(places); val v = find(e, other); edit(e, at) { v } }
                 3 -> { val v = r.pick(odd); edit(e, at) { v } }
-                4 -> edit(e, at) { v -> if (v is JsonPrimitive && v.isString) JsonPrimitive(shaken(r, listOf(v.content), listOf(" ", "\n", "2", "a card", "from hand")).trimStart('"')) else v }
+                4 -> edit(e, at) { v -> if (v is JsonPrimitive && v.isString) JsonPrimitive(shaken(r, listOf(v.content), words).trimStart('"')) else v }
                 5, 6 -> edit(e, at.dropLast(1)) { v ->
                     if (v !is JsonArray) v else { val i = at.last() as Int; val j = r.below(v.size); val moved = v.toMutableList(); if (r.below(2) == 0) moved.add(j, v[i]) else moved.add(j, moved.removeAt(i)); JsonArray(moved) }
                 }
@@ -106,6 +106,19 @@ internal object ParityStir {
             } ?: JsonNull
         }
         return e.toString()
+    }
+
+    /**
+     * [text], JSON, as carelessly written as it may be and still read: about one text in twelve blank, empty or with white
+     * space round it, and one list in twelve empty or with an item twice. The keys in [kept] keep theirs.
+     */
+    fun loosened(r: SplitMix, text: String, kept: Set<String>): String {
+        fun loose(key: String, e: JsonElement): JsonElement = when (e) {
+            is JsonObject -> JsonObject(e.entries.associate { (k, v) -> k to loose(k, v) })
+            is JsonArray -> JsonArray(e.map { loose(key, it) }.let { xs -> if (r.below(12) > 0 || key in kept) xs else if (xs.isEmpty() || r.below(3) == 0) emptyList() else xs + r.pick(xs) })
+            is JsonPrimitive -> if (!e.isString || key in kept || r.below(12) > 0) e else JsonPrimitive(r.pick(listOf(" ", " ", "", " ${e.content} ", "${e.content}\n", e.content.uppercase())))
+        }
+        return loose("", Json.parseToJsonElement(text)).toString()
     }
 
     private fun places(e: JsonElement, at: List<Any>, out: MutableList<List<Any>>) {

@@ -43,7 +43,7 @@ internal object ParityGuide {
     }
 
     /** Words of Kotlin's own that name a real card: a text holding one is written as its SHA-256 and its length. */
-    private val REAL = listOf("Cannons", "Small World", "Ash on")
+    private val REAL = listOf("Cannons", "Simultaneous", "Small World", "Ash on")
 
     fun said(text: String?): JsonElement = when {
         text == null -> JsonNull
@@ -72,6 +72,13 @@ internal object ParityGuide {
         "Quebec Token" to CardStats("token", 1, "Fiend", "DARK", 0, 0),
         "Romeo's Keep" to CardStats("spell"),
         "Sierra Rank" to CardStats("xyz", 3, "Aqua", "FIRE", 1700, 900),
+        "Tango Fused" to CardStats("fusion", 3, "Beast", "DARK", 1200, 900),
+        "Uniform Fused" to CardStats("fusion", 4, "Beast", "LIGHT", 1400, 900),
+        "Victor Fused" to CardStats("fusion", 6, "Beast", "EARTH", 2200, 900),
+        "Whiskey Fused" to CardStats("fusion", 9, "Beast", "WIND", 2900, 900),
+        "Xray Rank" to CardStats("xyz", 1, "Aqua", "FIRE", 1100, 900),
+        "Yankee Rank" to CardStats("xyz", 5, "Aqua", "WIND", 2100, 900),
+        "Zebra Rank" to CardStats("xyz", 7, "Aqua", "DARK", 2700, 900),
     )
 
     fun statsJson(): JsonObject = buildJsonObject {
@@ -152,6 +159,7 @@ internal object ParityGuide {
         ),
         "every field at its default" to """{"title":"T","subtitle":"","bigIdea":"","roles":[],"chapters":[],"sources":[],"updatedAt":0,"notesHash":"","deckPrint":"","keyTagline":{"template":"starter_first","text":"","value":""},"home":{"enabled":false,"artwork":"cover","desktopSize":"large","mobileSize":"medium","css":"","elements":"","finish":null,"assetId":"","component":""},"cardAliases":{},"archetypes":{},"writingStyle":"","readerTheme":"","methodology":""}""",
         "unquoted" to """{title:T,bigIdea:words here,updatedAt:"7",chapters:[{title:C,sections:[{title:S,blocks:[{type:text,text:plain},{type:future,x:NaN2}]}]}]}""",
+        "a number between spaces" to one(listOf("""{"type":"worked","compute":"both","role":"Starters","k":" 2 ","hand":"6\n","id":"q"}""", """{"type":"odds","rows":[],"hand":" 6 ","id":"r"}""")),
         "a number not finite" to one(listOf("""{"type":"future","x":NaN}""")),
         "a key given twice" to """{"title":"A","title":"B","chapters":[{"title":"C","sections":[{"title":"S","title":"S2","blocks":[{"type":"text","text":"one"}],"blocks":[{"type":"text","text":"two","text":"three"},{"type":"later","a":1,"b":2,"a":3}]}]}]}""",
         "unknown keys" to """{"title":"T","later":{"a":1},"chapters":[{"title":"C","later":1,"sections":[{"title":"S","later":[],"blocks":[{"type":"text","text":"x","later":2}]}]}]}""",
