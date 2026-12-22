@@ -961,8 +961,8 @@ fn a_side_deck_card_in_a_group_wears_its_colour_on_the_board() {
     let mut drawn = |groups: DeckGroups| {
         window.hands.app.builder.groups.groups = groups;
         window.hands.lay_out();
-        let area = cell(&window, "side", at);
-        (area, window.dark(area.map(|v| v.round() as i32)))
+        let area = cell(&window, "side", at).map(|v| v.round() as i32);
+        (area, window.dark(area))
     };
     let mut out = own;
     out.assignments.retain(|(card, _)| *card != id);
@@ -991,4 +991,63 @@ fn fifteen_stand_across_from_six_hundred_on() {
     };
     let margins = 2 * cell(&over(Form::Phone { tall: true }, (500, 3000), 1.0, 3), "side", 0)[0].round() as i32;
     assert_eq!((row(599 + margins), row(600 + margins)), (10, 15));
+}
+
+#[test]
+fn the_coverage_is_set_as_kotlin_sets_it_to_its_foot() {
+    let mut window = over(Form::Desk, (1920, 2000), 1.0, 1);
+    window.click("siding:to:coverage");
+    window.is_set(&[
+        ("lq", "Side card"),
+        ("t", "Made-up Saddle"),
+        ("t", "2 \u{b7} 2"),
+        ("t", "67%"),
+        ("tq", "--"),
+        ("tq", "Made-up Yoke"),
+        ("t", "Choose for the field\u{2026}"),
+        ("t", "Plan Quiet Harbour"),
+        ("t", "Out going first against 67%: Made-up Abacus \u{2014} a candidate for the Side Deck."),
+        ("t", "In going first against 67%: Made-up Saddle \u{2014} a candidate for the Main Deck."),
+    ]);
+    let set = window.set();
+    let starts = |how: &str| assert!(set.iter().any(|s| s.starts_with(how)), "{how:?} is not in {set:#?}");
+    starts("t No plan against Tin Orchard, ");
+    starts("tq A card is \"asked\" for as many copies as any one plan brings in; ");
+    // Its face before its name.
+    let all = window.hands.page.readings();
+    let saddle: Vec<[f32; 4]> = all.into_iter().filter(|r| r.value == "Made-up Saddle").map(|r| r.exact).collect();
+    assert_eq!((saddle[0][2] - saddle[0][0]).round() as i32, 22, "{saddle:?}");
+    assert!(saddle[1][0] >= saddle[0][2] + 7.0, "{saddle:?}");
+}
+
+#[test]
+fn a_deck_with_no_plans_has_nothing_to_change_places_and_every_opponent_to_plan() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let whole = kept(&window);
+    let save = |window: &mut Window, plans: &DeckSiding| {
+        window.hands.app.with(|webs: &mut Webs, app| {
+            webs.save_siding(app, &ids[0], plans).expect("kept");
+            webs.reread(app);
+        });
+        window.settled();
+    };
+    let emptied = |which: &dyn Fn(&Matchup) -> bool| {
+        let mut plans = whole.clone();
+        for m in plans.matchups.iter_mut().filter(|m| which(m)) {
+            (m.first, m.second) = Default::default();
+        }
+        plans
+    };
+    save(&mut window, &emptied(&|_| true));
+    window.click("siding:to:coverage");
+    silent(&window, "Moved against most of the field");
+    let set = window.set();
+    assert!(set.iter().any(|s| s.starts_with("t Every saved plan leaves a legal deck")), "{set:#?}");
+    // An opponent made here is gone to as a web's deck is.
+    save(&mut window, &emptied(&|m| m.name == "River Clock"));
+    let me = window.hands.app.with(|webs: &mut Webs, app| webs.coverage(app, webs.deck(&ids[0]).expect("kept")));
+    let at = me.unplanned.iter().position(|name| name == "River Clock").expect("made here, with no plan");
+    window.click(&format!("siding:plan:{at}"));
+    says(&window, "vs River Clock");
 }

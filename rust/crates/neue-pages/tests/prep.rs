@@ -1399,7 +1399,17 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
         ("t", "Games: 33% (10\u{2013}70%) of 6 games"),
         ("t", "Games: 75% (30\u{2013}95%) of 4 games"),
         ("tq", "Games from before versions were kept (an unknown version): 100% (34\u{2013}100%) of 2 games."),
+        ("l", "v3"),
+        ("tm", "Now"),
+        ("lq", "2026-12-13"),
+        ("t", "Against v2: +33 points (\u{2212}25 to +69), within chance."),
+        ("l", "v2"),
+        ("t", "Saved"),
+        ("t", "The first version kept."),
     ]);
+    let starts = |how: &str| window.set().iter().any(|s| s.starts_with(how));
+    assert!(starts("t Games counted: People 18 (") && starts("t From v2: \u{2212}1 Made-up Gazebo"));
+    assert!(starts("tq Each version's games are its own"));
     says(&window, "Against v2: +33 points (\u{2212}25 to +69), within chance.");
     says(&window, "Against v1: \u{2212}42 points (");
     says(&window, "Each version's games are its own, against whatever opponents came up");
@@ -1516,4 +1526,19 @@ fn the_deck_is_checked_by_the_region_played_when_that_changes() {
     window.go(PageId::Builder);
     window.go(PageId::Prep);
     says(&window, "The OCG lists could not be read");
+}
+
+#[test]
+fn a_version_no_game_was_played_at_and_the_list_a_deck_was_duplicated_as_say_so() {
+    let mut window = on(Tab::Practice);
+    demo::ledger(&mut window.hands.app);
+    let mut doc = doc(&window);
+    doc.games = Vec::new();
+    window.prepare(doc);
+    let id = window.ids()[0].clone();
+    let dialog = neue_pages::versions::Versions::open(&window.hands.app, &id, "Lantern Parade");
+    window.hands.app.open_dialog(dialog);
+    window.hands.lay_out();
+    window.is_set(&[("tq", "No games at this version.")]);
+    never(&window, "Against v2");
 }

@@ -489,10 +489,10 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
     let under = |r: &neue_kit::layout::Reading| {
         r.value.starts_with('\u{d7}') && r.exact[0] >= title[0] - 1.0 && r.exact[1] > title[1]
     };
-    let names: Vec<[f32; 4]> = window.hands.page.readings().into_iter().filter(under).map(|r| r.exact).collect();
-    let row = names.iter().filter(|r| (r[1] - names[0][1]).abs() < 4.0).count();
-    assert_eq!((names.len(), row), (6, 3), "{names:?}");
-    assert!((names[3][0] - title[0]).abs() <= 1.0 && names[2][2] <= 1_920.0 - 16.0, "{names:?}");
+    let words: Vec<[f32; 4]> = window.hands.page.readings().into_iter().filter(under).map(|r| r.exact).collect();
+    let row = words.iter().filter(|r| (r[1] - words[0][1]).abs() < 4.0).count();
+    assert_eq!((words.len(), row), (6, 3), "{words:?}");
+    assert!((words[3][0] - title[0]).abs() <= 1.0 && words[2][2] <= 1_920.0 - 16.0, "{words:?}");
     window.click("siding:to:m:c");
     window.settled();
     never(&window, "They may bring in");
