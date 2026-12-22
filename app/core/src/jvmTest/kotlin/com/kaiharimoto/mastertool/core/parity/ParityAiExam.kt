@@ -67,6 +67,8 @@ internal object ParityAiExam {
     ))
 
     private val shapes = listOf(
+        // A turn ended before the first one is said to start.
+        ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 8, 2), listOf(play("Set ST", "Bo") { at(201) }, play("End turn", "Bo"), play("Start turn", "Bo"), play("Set ST", "Bo") { at(202) }, play("Start turn", "Bo"), play("Start turn", "Ada"), play("Die", "Ada") { put("result", 0); log("The die fell off") }, play("Normal Summon", "Bo") { at(203, "M-2") }, play("Normal Summon", "Ada") { at(101, "M-4") }, play("Change control", "Ada") { at(101, "M2-2") })),
         // A second game dealt with its players the other way round, their decks of two sizes; and a card named twice, two ways.
         ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 7, 1), listOf(play("Set ST", "Ada") { at(101); card("Ember 2") }, play("To GY", "Ada") { at(101); card("Ember 4") }, play("Begin next duel") { put("player1", seat("Bo", 500, 9, 3)); put("player2", seat("Ada", 600, 6, 1)) }, play("Set ST", "Ada") { at(602); card("Ember 6") }, play("Set ST", "Bo") { at(508); card("Heron 8") }, play("Mill", "Bo") { at(507); card("Heron 10") })),
         // A second game whose players are named again and not numbered: the first deal's numbers hold.
