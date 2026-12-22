@@ -260,11 +260,9 @@ impl Shell {
         let list = self.hands.pointer.and_then(|at| list_at(app, drawn, at));
         if let Some(list) = list {
             let tall = drawn.placed.targets(&list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
-            let pixels = if wheel.shift != list.starts_with(ACROSS) {
-                0.0
-            } else {
-                wheel.pixels(tall.round() as i32, drawn.density)
-            };
+            // With Shift a turn goes across, which a list down the page takes as nothing, and without it the other way.
+            let along = wheel.shift == list.starts_with(ACROSS);
+            let pixels = if along { wheel.pixels(tall.round() as i32, drawn.density) } else { 0.0 };
             return Outcome { redraw: scroll(app, drawn, &list, pixels), ..Outcome::taken() };
         }
         if app.overlaid() {
