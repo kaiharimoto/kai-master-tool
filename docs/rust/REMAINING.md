@@ -3,7 +3,7 @@
 Written 2026-12-21, on `58032563`. [The staged plan](../perf/RUST-PLAN.md) has the stages and their proofs. This page
 cuts what is left of R5, R6 and R7 into slices a single worker can finish, in the order they depend on each other. Each
 slice is reviewed, checked against Kotlin and merged on its own ([R0](R0.md), "How a piece of Kotlin is ported"). A
-slice's record goes in its stage's page, and its row here is ticked.
+slice's record goes in its stage's page, and its row here is ticked. What a worker is told is [on its own page](WORKERS.md).
 
 ## How much
 
@@ -42,24 +42,36 @@ them was ported in R2, so nothing kai saved is lost.
 | ☐ | R6.4a What Ai learns: playbook, proposals, skills, rules, brain, code, predictions, feedback | `core/ai` | R6.1b |
 | ☐ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
 | ☐ | R6.5 Crews, Heavy Swarm and the phone remote | `core/ai/crew`, `swarm`, `remote` | R6.4a |
-| ☐ | R6.6 Ai at the table: the duel's words, matches, the coach, the goldfish, effect checks, the playbook's move order | `core/duel/text`, `ai`, `match`, `coach`, `effects` | R6.4a |
-| ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4a, R6.4b |
+| ☐ | R6.6 Ai at the table: matches, the coach, the goldfish, effect checks, the playbook's move order | `core/duel/ai`, `match`, `coach`, `effects` | R6.4a, R7.3a |
+| ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4a, R6.4b, R6.6, and the pages' logic below |
 | ☐ | R6.8 The operator: its server, its reach, its records, unattended updates | `core/operator`, `neue/operator` | R6.7 |
 
 **R6's proof** is `AiToolsTest`'s catalogue (R6.1b) and the operator's tests (R6.8).
 
 ## R7, the pages
 
+First the logic of the pages, which needs no window and which Ai's tools answer through (R6.7). Each is held by lanes.
+
+| | Slice | Kotlin | Needs |
+| --- | --- | --- | --- |
+| ☐ | R7.3a The duel's words: typed commands, notation, completion, preview, questions, help and speech | `core/duel/text`, `voice` | |
+| ☐ | R7.3b The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
+| ☐ | R7.4a Prep and Shootout: the event, drills, the ledger; the bench, the picker, teaching and versus | `core/prep`, `core/shootout` | |
+| ☐ | R7.6a World: its boards, desk, maths and instruments | `core/world` | R6.6, R7.4a |
+| ☐ | R7.7a Present: presentations, their stage, edits, modules and takes | `core/present` | |
+
+Then the pages.
+
 | | Slice | Kotlin | Needs |
 | --- | --- | --- | --- |
 | ☐ | R7.1a The frame every page stands in: the rail and bars, turning to a page, dialogs, menus, the palette, help, the three looks with High contrast | `neue/shell`, `NeueApp`, `NeueKeys`, `NeuePalette`, `core/look` | |
 | ☐ | R7.1b Settings, setup steps, backups, immersive mode, notes and the crash screen on the desk | `neue/pages`, `start`, `backup` | R7.1a |
 | ☐ | R7.2 Decks, Siding and Format, with banlists, versions, own art, pictures and QR codes | `neue/pages`, `web`, `shot`, `art`, `qr` | R7.1a |
-| ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel`, `core/duel` | R7.1a |
-| ☐ | R7.4 Prep and Shootout | `neue/prep`, `shootout`, `core/prep`, `core/shootout` | R7.1a |
+| ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel` | R7.1a, R7.3b |
+| ☐ | R7.4 Prep and Shootout | `neue/prep`, `shootout` | R7.1a, R7.4a |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3 |
-| ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world`, `core/world` | R7.1a |
-| ☐ | R7.7 Present and recording | `neue/present`, `core/present` | R7.1a |
+| ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world` | R7.1a, R7.6a |
+| ☐ | R7.7 Present and recording | `neue/present` | R7.1a, R7.7a |
 | ☐ | R7.8 Ai's panel, Fine Tuning, courses, seminars and crews on screen, Ai's face and Chessy | `neue/ai`, `core/ai/avatar`, `chessy`, `core/audio` | R6.7, R7.1a |
 | ☐ | R7.9 The guide's reader, Review Center, exports and Your site | `neue/ai/reader`, `site` | R6.3, R7.1a |
 | ☐ | R7.10 Sync and the Lounge, with its guest page in the browser | `neue/sync`, `lounge`, `:guest` | R7.3 |

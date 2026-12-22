@@ -1,0 +1,86 @@
+# Working on a slice of the Rust rewrite
+
+For a worker who ports one slice of [what is left](REMAINING.md). The brief names the slice, the branch and the commit to
+start from; this page is the rest. The lead is another session, reviews the work, runs every check again, Kotlin's parity
+included, and is the only one who merges.
+
+## Where you work
+
+- Work on the branch the brief names, `rust-work/<slice>`, and push to that branch only. Never push to `main`, to the
+  lead's branch or to any other, and never open a pull request.
+- That name starts no CI, on purpose. Push whenever a lane is whole, so a lost machine loses nothing.
+- Make the machine ready first: JDK 21, `rustup` (the toolchain comes from `rust/rust-toolchain.toml`), and on Debian or
+  Ubuntu `libfontconfig-dev`, `libfreetype-dev` and `clang`. Kotlin's `:core` needs no Android SDK:
+  `cd app && ./gradlew -Pmastertool.android=false :core:jvmTest`.
+
+## Read first, in this order
+
+1. [The plan](../perf/RUST-PLAN.md) and [what is left](REMAINING.md): where your slice stands.
+2. [R0](R0.md), "How a piece of Kotlin is ported", then [R6](R6.md) for the latest conventions.
+3. The last entries of `docs/harness/DECISIONS.md`, and the paragraphs of `CLAUDE.md` on your subject.
+
+## Rules
+
+- **Kotlin wins.** Port what Kotlin does, its odd edges included. Report surprises with file and line; do not fix them.
+- **Every lane** has:
+  - its Kotlin exporter, joined on its own line in `ParityLanes.all()`;
+  - its fixture, written by Kotlin: `NEUE_PARITY_WRITE=1 ./gradlew -Pmastertool.android=false :core:jvmTest --tests
+    '*ParityFixturesTest' --rerun`;
+  - its runner in a new file of `rust/crates/neue-lanes/src/`;
+  - its wrong ports in a new file of `rust/crates/neue-lanes/src/mutants/`, added to `SETS`;
+  - its coverage entries.
+
+  Commit a lane with its cases and its wrong ports. Others add lanes at the same time, so put yours in new files and touch
+  shared lists by one line each.
+- **Wrong ports.**
+  - Never delete one to make a lane pass: add the case that catches it. If one is equivalent, change it into a mistake that
+    matters and say why.
+  - A wrong port is wrong on every machine. One that differs only by how a platform's maths library rounds proves nothing
+    on the others.
+  - `neue-lanes/tests/stale.rs` fails when code you add makes any lane's wrong port name no one place. Move that wrong port
+    to the line as it now reads.
+  - Try mistakes of your own too, beyond the listed ones. Where the tests let one through, add the case.
+- **The repository is public. Fixtures are synthetic only.** Card ids from 900000001 on, and made-up names.
+  - No real card's name, passcode or art, no person's words or name, no key, address or token.
+  - A real model's name only from Kotlin's own fixed tables, and then say which.
+  - Where Kotlin's own text names a real card, hold it by SHA-256 and length, as `ai-catalogue` does.
+- **Stored documents are kai's data.** Hold them both ways, unknown keys and every older shape (`OldDataTest`) included.
+- **Parity sources** (`app/core/src/jvmTest/.../parity/`) are printable ASCII and may not contain `java.io`, `java.nio`,
+  `java.net`, `kotlin.io`, `okio`, `File(`, `readText`, `readBytes`, `readLines`, `useLines`, `getenv`, `getProperty`,
+  `Platform`, `dataDir`, `ProcessBuilder`, `Runtime`, `HttpClient`, `URL(`, `URI(`, `Socket`, `Clock`,
+  `currentTimeMillis`, `nanoTime`, `Random(`, or the whole words `Path` and `Paths`.
+- **Values through `exp`, `ln`, `pow`, `sin` and the like** are held to a tolerance set before the lane is first run, never
+  widened after ([R4](R4.md)). What is decided from one is still exact.
+- **Rust code.** clippy all and pedantic with `-D warnings`; no `as` in neue-core; no `unsafe`.
+- **Files read by a test** may end their lines Windows' way there: only `rust/` and `fixtures/` keep their bytes.
+- **Do not edit** `docs/`, `CLAUDE.md` or `.github/`. If a Kotlin file outside `:core` must be pinned, add a pin as
+  `rust/crates/neue-lanes/tests/ai_pins.rs` does, and tell the lead which paths CI must watch.
+- **Commits.** British spelling; the subject is one plain sentence. Name no model anywhere you push. End each message with
+  the two attribution lines your session gives you.
+- **Checking results.** Never trust a piped exit code: look for `BUILD SUCCESSFUL`, and for `<failure` in the result files.
+  Never widen a test's bounds. Use absolute paths and stage files by explicit path.
+- **Work economically.** Read what you need, not whole packages. Start no agents of your own. One heavy check at a time.
+  Delete `target/mutants` and `target/*/incremental` after runs.
+- Nobody answers questions while you work. Where the Kotlin and the brief leave a choice, take the smaller one and report it.
+
+## Before you hand over, on your final tree
+
+- Kotlin `:core:jvmTest` in full: `BUILD SUCCESSFUL` and no `<failure`. The parity write with `--rerun` leaves `git status`
+  clean.
+- In `rust/`: `cargo fmt --all --check`; `cargo clippy --workspace --all-targets --locked -- -D warnings`;
+  `cargo test --workspace --locked`; `cargo xtask parity`; `cargo xtask deps`; and `cargo xtask stored` if a stored
+  settings shape moved.
+- `cargo xtask mutants --lane <lane>` catches every wrong port, for each lane of yours.
+- Everything is pushed to your branch.
+
+## Report, as your last message
+
+- your commits, and each lane with its cases and its wrong ports caught out of the total;
+- the stored shapes held;
+- what you borrowed and why, and what you left out;
+- pins, and the paths CI must watch;
+- surprising Kotlin, with file and line;
+- what the next slice will need;
+- any check you did not run.
+
+Send the same report to the lead with `send_message`, to the session the brief names, if you have that tool.

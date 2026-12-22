@@ -414,3 +414,18 @@ decisions are at the top of each section, each with its date (UTC).
   stopped there, so the rest of that job's list was not tried. The reviewer had run only the wrong ports of the lanes
   the slice added, as this page allows. `neue-lanes/tests/stale.rs` now asks all of them in a tenth of a second, and
   fails on that commit. The wrong port names its own line again.
+- **Two slices are ported by cloud sessions of their own** (R6, 2026-12-22, on kai's word: "Start two sessions"). This
+  machine has four cores and holds two workers at most, so R6.2 and R6.4b would have waited. kai was asked whether two
+  cloud sessions may start and each push to one branch, `rust-work/r62-book` and `rust-work/r64b-studying`, and chose
+  "Start two sessions". The names start no CI. Nothing else changes: each worker pushes to its own branch only and
+  opens no pull request, and one reviewer reads the work, asks it with mistakes of the reviewer's own, runs Kotlin's
+  parity and the whole gate, and is the only one who merges.
+- **The lead decides how many workers run, and where** (R6 and R7, 2026-12-22, on kai's words the same day: "i'll let you
+  manage and orchestrate"). Read as leave for more workers of the same kind: a cloud session, one slice, one branch named
+  `rust-work/<slice>`, nothing merged but by the reviewer. It is not read as leave for a pull request, a release, or a
+  push anywhere else. The limit is the review, not the workers, so slices start as fast as they can be reviewed. What
+  every worker is told is `docs/rust/WORKERS.md`.
+- **A page's logic is ported before its page** (R7, 2026-12-22). `core/prep`, `core/shootout`, `core/present`,
+  `core/world` and the duel's words, records and network need no window, and R6.7 needs them, since Ai's tools answer
+  through them. They are slices of their own in `docs/rust/REMAINING.md`, held to Kotlin by lanes as the rest of `:core`
+  is, and the page slices that follow draw them.
