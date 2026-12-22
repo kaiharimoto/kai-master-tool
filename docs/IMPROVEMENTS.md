@@ -832,6 +832,20 @@ word on why, never deleted.
   the same commit.
 - **Size** S. **Release** Both tracks.
 
+### 96. An address on the internet can pass for the home network, and a key would go out unencrypted, found porting Ai's providers to Rust
+
+- **Seen** on 2026-12-21, porting `Providers` to Rust (R6.1b), which copies this on purpose
+  (`fixtures/parity/ai-providers.json`). `Providers.plainHttpAllowed` decides whether a plain `http://` address may be
+  used, and so whether a connection's key may be sent to it unencrypted (`Providers.kt:327-337`, asked by
+  `AiConnections.kt:67` and the setup wizard). It keeps the parts of the host that are numbers and drops the rest, so
+  `http://192.168.1.1.example.com`, a name anyone can register, reads as `192.168.1.1`. A person has to type or paste
+  such an address for it to matter. No address like it has been seen.
+  The same function refuses `http://[::1]`, this computer's own address in its newer form: the host is cut at the
+  first colon before the brackets are taken off.
+- **Change**. Read the host as four numbers from 0 to 255 and nothing else, and take a bracketed host whole before
+  looking for a port. Add both addresses to `AiToolsTest`, and move the fixture and the Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
