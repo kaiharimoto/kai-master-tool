@@ -12,7 +12,7 @@ use crate::ai::memory::ai_memory;
 use crate::ai::take;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
-use crate::kotlinx::{Config, Failure, Typed};
+use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
 
 /// `BookNotes.NOTE_MAX`: the longest note kept.
@@ -284,7 +284,7 @@ pub fn read(text: Option<&str>) -> BookNotes {
     let mut out =
         BookNotes { version: root.get("version").and_then(Element::int_or_null).unwrap_or(1), ..BookNotes::default() };
     for e in as_list(root.get("marks")) {
-        match (Mark::read(&e, &JSON), &e) {
+        match (kotlinx::from_tree::<Mark>(&e, &JSON), &e) {
             (Ok(mark), Element::Object(o)) => {
                 let mut extra = Object::default();
                 o.entries().filter(|(k, _)| !MARK_FIELDS.contains(k)).for_each(|(k, v)| extra.put(k, v.clone()));
@@ -304,7 +304,7 @@ pub fn read(text: Option<&str>) -> BookNotes {
     if let Some(Element::Object(entries)) = entries {
         for (key, value) in entries.entries() {
             // Strict: a newer field could change what a decision means, so the whole entry is kept instead.
-            match ReviewRecord::read(value, &Config::DEFAULT) {
+            match kotlinx::from_tree::<ReviewRecord>(value, &Config::DEFAULT) {
                 Ok(r) if !kotlin::is_blank(key) && !kotlin::is_blank(&r.revision) && r.at >= 0 => {
                     out.reviews.push((key.to_string(), r));
                 }

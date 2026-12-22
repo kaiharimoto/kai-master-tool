@@ -1,7 +1,8 @@
-//! `core/ai/proposals`: Ai's proposals are a later slice. Only what may measure an expected value is here, which
-//! `deck_propose`'s schema offers.
+//! `core/ai/proposals`: a change Ai proposes to a deck, kept per deck and held to the games played since ([`proposals`]),
+//! and Ai's suggestions scored against them ([`proposal_score`]).
 //!
-//! Parity lane: `ai-catalogue`.
+//! Parity lane: `ai-proposals`.
 
-/// `Expect.KINDS` (`Proposals.kt`): series, goldfish, shootout, games and exact.
-pub(crate) const EXPECT_KINDS: &[&str] = &["series", "goldfish", "shootout", "games", "exact"];
+pub mod proposal_score;
+#[allow(clippy::module_inception)]
+pub mod proposals;

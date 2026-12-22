@@ -8,11 +8,15 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use crate::art_crop::ArtCrop;
 use crate::builder::{self, Arrangement};
+use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
+use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::shell::{App, Bar, Drawn, More, Page, PageId, Room, keys};
+use crate::{own_art, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -73,7 +77,7 @@ impl Page for Builder {
             app.missing("\u{201c}Sets of groups\u{201d}");
         })
         .hint(state.groups.sets.current().name.clone());
-        let then = vec![groups, sets, menus::history(app), menus::played(app, at), menus::legality(app)];
+        let then = vec![groups, sets, menus::history(app, at), menus::played(app, at), menus::legality(app)];
         More { first: vec![undo, redo], apart: false, then }
     }
 
@@ -87,7 +91,7 @@ impl Page for Builder {
             GUIDE => app.missing("The player\u{2019}s guide"),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
-            HISTORY => app.missing("The deck's history"),
+            HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),
             PLAYED => app.menu = Some(menus::play_menu(app, drawn.under_choice(PLAYED), false)),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => app.run(DeskAction::Import),
@@ -98,6 +102,15 @@ impl Page for Builder {
             MORE => {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
+            }
+            ART_BACK | ART_ON | ART_REMOVE | ART_OWN => {
+                let Some(card) = app.builder.inspected().cloned() else { return Outcome::default() };
+                match name {
+                    ART_BACK => own_art::step(app, &card, -1),
+                    ART_ON => own_art::step(app, &card, 1),
+                    ART_REMOVE => own_art::ask_remove(app, &card),
+                    _ => ArtCrop::open(app, &card, None),
+                }
             }
             _ => return Outcome::default(),
         }
@@ -151,6 +164,13 @@ impl Page for Builder {
                 app.go(PageId::Builder, None);
                 return Outcome::done();
             }
+            DeskAction::Export => {
+                // From the keys it stands where Export does, or where More does while Export is in it (`exportAnchor`).
+                let from = [EXPORT, MORE].into_iter().find(|name| drawn.placed.press_at(name).is_some());
+                let at = drawn.below(from.unwrap_or(EXPORT));
+                app.menu = Some(deck_files::export_menu(app, &Which::Builder, &Which::Builder, at));
+                return Outcome::done();
+            }
             DeskAction::Issues => {
                 let open = app.top_dialog().is_some_and(|dialog| dialog.title(app) == legality::TITLE);
                 if open {
@@ -158,6 +178,16 @@ impl Page for Builder {
                 } else {
                     app.open_dialog(Legality);
                 }
+                return Outcome::done();
+            }
+            DeskAction::NextArt | DeskAction::PreviousArt => {
+                if let Some(card) = app.builder.inspected().cloned() {
+                    own_art::step(app, &card, if action == DeskAction::NextArt { 1 } else { -1 });
+                }
+                return Outcome::done();
+            }
+            DeskAction::Screenshot => {
+                shot::take(app);
                 return Outcome::done();
             }
             // The search is the builder's wherever it is asked for.

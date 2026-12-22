@@ -1023,10 +1023,12 @@ version = "0.0.0"
 dependencies = [
  "neue-core",
  "neue-kit",
+ "neue-profile",
  "neue-specimen",
  "neue-store",
  "serde_json",
  "skia-safe",
+ "tempfile",
 ]
 
 [[package]]
@@ -2526,8 +2528,10 @@ dependencies = [
  "neue-profile",
  "neue-specimen",
  "neue-store",
+ "proc-macro2",
  "rusqlite",
  "serde_json",
+ "syn 3.0.10",
  "tempfile",
 ]
 

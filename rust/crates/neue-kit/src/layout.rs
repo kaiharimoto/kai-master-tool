@@ -205,6 +205,9 @@ pub enum Modifier {
     /// The same scrolled down by this many pixels, held between its top and its end, as `ScrollState` holds itself: the
     /// pixels out either side, then the scroll asked for. How far it may go is [`Placed::scrolled`].
     VerticalScrolled(i32, i32),
+    /// `horizontalScroll(…)`: what is inside laid out as wide as it asks, with no most width, the box no wider than what
+    /// comes in allows, cut to it, and moved along by this many pixels, held between its start and its end.
+    HorizontalScrolled(i32),
     /// `flushStart()`: laid out this many pixels narrower than it is and placed that far to the start, so a word control's
     /// words stand at the edge and its own padding reaches past it.
     FlushStart(i32),
@@ -886,6 +889,15 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             inner.moved(0, -by);
             Placed { clip: true, clip_out: *out, scrolled: Some((by, most)), ..Placed::around(inner, width, height) }
         }
+        Modifier::HorizontalScrolled(by) => {
+            let mut inner = chain(node, rest, Constraints { max_width: INFINITY, ..constraints });
+            let width = constraints.constrain_width(inner.bounds.width);
+            let height = constraints.constrain_height(inner.bounds.height);
+            let most = (inner.bounds.width - width).max(0);
+            let by = (*by).clamp(0, most);
+            inner.moved(-by, 0);
+            Placed { clip: true, scrolled: Some((by, most)), ..Placed::around(inner, width, height) }
+        }
         Modifier::FlushStart(pad) => {
             let max_width =
                 if constraints.max_width == INFINITY { INFINITY } else { constraints.max_width.saturating_add(*pad) };
@@ -1260,6 +1272,21 @@ mod tests {
         assert_eq!(at(12), (Some((12, 20)), 18));
         assert_eq!(at(99), (Some((20, 20)), 10));
         assert_eq!(at(-5), (Some((0, 20)), 30));
+    }
+
+    #[test]
+    fn a_line_wider_than_its_box_is_cut_to_it_and_moves_along_to_its_end() {
+        let at = |by: i32| {
+            let line = Node::row(0, Bias::START, vec![boxed(30, 10).named("one"), boxed(30, 10).named("two")]);
+            let node = line.with(Modifier::HorizontalScrolled(by)).outside(vec![Modifier::Named("line".into())]);
+            let placed = measure(&node, Constraints::up_to(40, 100));
+            let mut named = Vec::new();
+            placed.named(&mut named);
+            (placed.bounds.width, placed.scroll("line"), named[2].1.x, placed.targets("two")[0].1[2] as i32)
+        };
+        assert_eq!(at(0), (40, Some((0, 20)), 30, 40));
+        assert_eq!(at(12), (40, Some((12, 20)), 18, 40));
+        assert_eq!(at(99), (40, Some((20, 20)), 10, 40));
     }
 
     #[test]

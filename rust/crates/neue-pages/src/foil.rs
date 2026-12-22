@@ -71,7 +71,7 @@ fn hairline(w: f32) -> f32 {
 }
 
 /// `drawHolo`: the foil over a card `w` × `h` pixels drawn from the canvas' corner, its border and its art frame alone shaded.
-fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>) {
+pub(crate) fn holo(canvas: &Canvas, (w, h): (f32, f32), feel: (f32, f32), frame: Option<&ArtFrame>) {
     if w < 8.0 {
         return;
     }

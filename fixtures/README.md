@@ -132,6 +132,13 @@ it. A box in the raised card's layer is read where it is drawn, a fraction of a 
 semantics tree are not whole pixels. Each was shot twice into empty folders, the same picture byte for byte and the same
 named bounds both times.
 
+### `ui/decks/`
+
+The studio's pictures of the Decks page, a deck's versions, its History, its codes, its picture and the crop of a card's
+own art, each with its semantics tree cut to what the Rust tests read. They show the made-up scene above.
+`shots.json` lists the studio's flags for each. Draw them with no network, or a real set's name gets in. `neue-pages`'
+`tests/decks_shots.rs` holds the Rust page to them.
+
 ### `ui/builder/gestures/`
 
 The builder's gestures and keys as Kotlin answers them, played on the made-up scene: what the Rust builder's hands

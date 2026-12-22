@@ -3,12 +3,15 @@
 use std::path::PathBuf;
 
 use neue_lanes::{controls, run_all, run_lanes};
-use neue_parity::{committed_dir, compare_dirs, dir};
+use neue_parity::{committed_dir, compare_dirs, dir, read_manifest};
 
 use crate::args::{Args, Takes};
 
 /// How a fresh export is written.
 const HOW: &str = "cd app && NEUE_PARITY_OUT=<a new folder> ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*ParityFixturesTest' --rerun";
+
+/// How random inputs are written, the first and the last of each kind given.
+const STIR: &str = "cd app && NEUE_PARITY_STIR=0-399 NEUE_PARITY_OUT=<a new folder> ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*ParityFixturesTest' --rerun";
 
 /// Runs every lane and the negative controls, on the committed fixtures or on a fresh export.
 ///
@@ -18,8 +21,26 @@ const HOW: &str = "cd app && NEUE_PARITY_OUT=<a new folder> ./gradlew -Pmasterto
 ///
 /// With `--lane <name>[,<name>…]`, only those lanes are answered and the negative controls are not run: what a wrong
 /// port is judged by (`cargo xtask mutants`). The controls hold the comparison itself, which every other run checks.
+///
+/// With `--stirred <folder>`, the folder holds Kotlin's answers on random inputs (`ParityStir`, `NEUE_PARITY_STIR`), of
+/// the lanes that read other people's words. Those lanes alone are answered, and nothing in it is a committed fixture.
 pub fn run(args: &[String]) -> Result<(), String> {
-    let args = Args::read("parity", args, &[("--fresh", Takes::One), ("--lane", Takes::One)])?;
+    let args =
+        Args::read("parity", args, &[("--fresh", Takes::One), ("--lane", Takes::One), ("--stirred", Takes::One)])?;
+    if let Some(given) = args.one("--stirred") {
+        if args.one("--fresh").is_some() || args.one("--lane").is_some() {
+            return Err(
+                "parity: --stirred answers one folder of random inputs, and takes nothing beside it".to_string()
+            );
+        }
+        let folder = crate::fresh(given, &committed_dir(), STIR)?;
+        let whole = |e| format!("the random inputs in {} are not whole: {e}", folder.display());
+        let manifest = read_manifest(&folder).map_err(whole)?;
+        let lanes: Vec<&str> = manifest.lanes.keys().map(String::as_str).collect();
+        let report = run_lanes(&folder, Some(&lanes)).map_err(whole)?;
+        println!("random inputs: {}", report.summary());
+        return if report.passed() { Ok(()) } else { Err(report.failures()) };
+    }
     if let Some(names) = args.one("--lane") {
         if args.one("--fresh").is_some() {
             return Err("parity: --lane runs some lanes of the committed fixtures, not a fresh export".to_string());

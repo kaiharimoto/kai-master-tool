@@ -5,14 +5,16 @@
 
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator;
 use neue_core::json::Object;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
+use neue_store::decks::StoredDeck;
 
-use crate::builder::BuilderState;
+use crate::builder::{BuilderState, Toast};
 
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
@@ -93,7 +95,37 @@ impl BuilderState {
             self.history.undo.remove(0);
         }
         self.history.redo = Vec::new();
+        self.edited();
+    }
+
+    /// `stamp`: an edit was made, or one taken back or put back.
+    fn edited(&mut self) {
+        self.edits += 1;
         self.dirty = true;
+    }
+
+    /// `showToast`: `words` in a passing note.
+    pub fn say(&mut self, words: impl Into<String>) {
+        self.told += 1;
+        self.toast = Some(Toast { words: words.into(), id: self.told, undoes: None });
+    }
+
+    /// `showToast` with an Undo, which takes back the edit just made.
+    pub fn say_undo(&mut self, words: impl Into<String>) {
+        self.say(words);
+        self.toast = self.toast.take().map(|toast| Toast { undoes: Some(self.edits), ..toast });
+    }
+
+    /// What the builder's note says, while it stands.
+    pub fn said(&self) -> Option<&str> {
+        self.toast.as_ref().map(|toast| toast.words.as_str())
+    }
+
+    /// The note's Undo pressed (`undoIfCurrent`): its edit taken back when nothing was edited since, and the note put away.
+    pub fn take_back(&mut self) {
+        if self.toast.take().is_some_and(|toast| toast.undoes == Some(self.edits)) {
+            self.undo();
+        }
     }
 
     /// `adopt`: a deck read from a file, with its `.ydkx` payload and the groups in it, put in place of this one, as
@@ -108,7 +140,30 @@ impl BuilderState {
         self.deck_id = None;
         self.extended = extended;
         self.apply_groups(groups);
-        self.toast = Some(format!("Imported {} cards.", self.deck.total_cards()));
+        self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
+    }
+
+    /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
+    pub fn load(&mut self, stored: StoredDeck) {
+        self.deck = stored.entry.deck;
+        self.name = stored.entry.name;
+        self.deck_id = Some(stored.entry.id);
+        self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
+        self.extended = stored.extended;
+        self.history = History::default();
+        self.edited();
+        self.dirty = false;
+    }
+
+    /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
+    /// are nothing at all.
+    pub fn set_cards(&mut self, next: Deck, said: &str) {
+        if next == self.deck {
+            return;
+        }
+        let previous = std::mem::replace(&mut self.deck, next);
+        self.push_undo(previous, None, None);
+        self.say_undo(said);
     }
 
     /// `newDeck`: an empty deck begun, as one step that undo takes back whole.
@@ -120,7 +175,7 @@ impl BuilderState {
         self.deck_id = None;
         self.extended = None;
         self.apply_groups(StoredGroups::default());
-        self.toast = Some("Started a new deck.".to_string());
+        self.say_undo("Started a new deck.");
     }
 
     /// `applyEdit`: an edit made, onto the history when it changed the deck; refused, said why.
@@ -134,7 +189,7 @@ impl BuilderState {
                 true
             }
             DeckEdit::Rejected(reason, card) => {
-                self.toast = Some(self.explain(reason, card.as_deref()));
+                self.say(self.explain(reason, card.as_deref()));
                 false
             }
         }
@@ -195,7 +250,7 @@ impl BuilderState {
             DeckEdit::Applied(deck) => {
                 let previous = std::mem::replace(&mut self.deck, deck);
                 self.push_undo(previous, None, None);
-                self.toast = Some(format!("Removed {}.", card.name));
+                self.say_undo(format!("Removed {}.", card.name));
                 true
             }
             DeckEdit::Rejected(..) => false,
@@ -268,6 +323,41 @@ impl BuilderState {
         self.restore(entry);
     }
 
+    /// The history in words (`history`), the newest first: each step undo would take back, then each redo would put back.
+    /// Read off the decks either side of every step, since the history keeps decks and not edits.
+    pub fn told(&self) -> (Vec<String>, Vec<String>) {
+        let name = |id: CardId| self.cards.by_id(id).map(|card| card.name.clone());
+        let now = self.stored_groups();
+        let goals_only = |was: &StoredGroups, then: &StoredGroups| was.goals != then.goals && was.groups == then.groups;
+        let words = |before: &Deck, after: &Deck, entry: &Entry, goals: bool| {
+            deck_history::describe(before, after, entry.groups.is_some(), entry.identity.is_some(), goals, name)
+        };
+        let undo = &self.history.undo;
+        let done = undo.iter().enumerate().rev().map(|(i, entry)| {
+            let after = undo.get(i + 1).map_or(&self.deck, |next| &next.deck);
+            // A change to the groups keeps them as they were, so those after it are the next kept, or now's.
+            let then = undo[i + 1..].iter().find_map(|next| next.groups.as_ref()).unwrap_or(&now);
+            let goals = entry.groups.as_ref().is_some_and(|was| goals_only(was, then));
+            words(&entry.deck, after, entry, goals)
+        });
+        // The next redo is the last kept, and the deck before it is now's.
+        let redo: Vec<&Entry> = self.history.redo.iter().rev().collect();
+        let undone = redo.iter().enumerate().map(|(i, entry)| {
+            let before = if i == 0 { &self.deck } else { &redo[i - 1].deck };
+            let was = redo[..i].iter().rev().find_map(|earlier| earlier.groups.as_ref()).unwrap_or(&now);
+            let goals = entry.groups.as_ref().is_some_and(|then| goals_only(was, then));
+            words(before, &entry.deck, entry, goals)
+        });
+        (done.collect(), undone.collect())
+    }
+
+    /// `travel`: that many steps taken back at once, or undone ones put back when it is below nothing.
+    pub fn travel(&mut self, steps: i32) {
+        for _ in 0..steps.unsigned_abs() {
+            if steps > 0 { self.undo() } else { self.redo() }
+        }
+    }
+
     fn restore(&mut self, entry: Entry) {
         self.deck = entry.deck;
         if let Some(identity) = entry.identity {
@@ -278,7 +368,7 @@ impl BuilderState {
         if let Some(groups) = entry.groups {
             self.apply_groups(groups);
         }
-        self.dirty = true;
+        self.edited();
     }
 }
 

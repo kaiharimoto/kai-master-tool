@@ -5,9 +5,13 @@
 //! What only the window can do is an [`Ask`], left on the app for it: a system's pickers and its camera, the Duel
 //! Companion, and the way the screen turns.
 
+use neue_core::ai::evidence::ledger::fingerprint;
+use neue_core::deck::deck_versions::{self, DeckVersion};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::Format;
 
+use crate::deck_files::{self, Which};
+use crate::library;
 use crate::shell::{App, Menu, Row};
 
 /// The builder's things to press, by what they do: `action:import`, `action:more`.
@@ -18,7 +22,7 @@ pub const IMPORT: &str = "action:import";
 pub const MORE: &str = "action:more";
 
 /// What was asked of the window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
     /// A `.ydk` or `.ydkx` file, from the system's picker (`importFile`).
     ImportFile,
@@ -26,6 +30,47 @@ pub enum Ask {
     ScanCamera,
     /// A picture of a deck's QR code, from the system's picker (`scan(QrSource.PICTURE)`).
     ScanPicture,
+    /// A picture for a card, from the system's picker (`Platform.pick`): handed back to [`crate::shell::App::given`].
+    ChoosePicture,
+    /// The picture on the clipboard (`pastedPicture`), handed back the same.
+    PastePicture,
+    /// The deck's picture kept where the person says (`DeckShots.export`).
+    KeepPicture {
+        /// Its name.
+        name: String,
+        /// The picture, a PNG.
+        png: Vec<u8>,
+        /// How many of its cards had no picture to put in it.
+        missing: usize,
+    },
+    /// A file kept where the person says (`exportDeck`), called `name` until they say otherwise.
+    Keep {
+        /// Its name.
+        name: String,
+        /// What it holds.
+        text: String,
+    },
+    /// Words put on the clipboard (`copy`), and what is said once they are.
+    Copy {
+        /// The words.
+        text: String,
+        /// The note.
+        said: String,
+    },
+    /// Words handed to the system's share sheet (`shareText`).
+    ShareText {
+        /// The words.
+        text: String,
+        /// What they are.
+        name: String,
+    },
+    /// A file handed to it (`shareDeck`).
+    ShareFile {
+        /// Its name.
+        name: String,
+        /// What it holds.
+        text: String,
+    },
     /// The Duel Companion opened over the builder (`openCompanion`): the host's to do.
     Companion,
     /// The next of the three ways the screen may turn (`rotate`): the host's to do.
@@ -57,7 +102,7 @@ pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
 
 /// Import on a touch screen: a file, the camera, or a picture of a code (`importMenu`).
 pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
-    let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask));
+    let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask.clone()));
     Menu::new(
         "import",
         at,
@@ -84,10 +129,75 @@ pub(crate) fn changed(app: &App) -> bool {
     state.history.can_undo() || state.history.can_redo() || state.deck_id.is_some()
 }
 
-/// Every change made, once it is brought over.
-pub(crate) fn history(app: &App) -> Row {
-    Row::new("history", "History\u{2026}", |app: &mut App| app.missing("The deck's history"))
+/// Every change made, opening `at` the same place (`historyEntry`).
+pub(crate) fn history(app: &App, at: (f32, f32)) -> Row {
+    Row::new("history", "History\u{2026}", move |app: &mut App| app.menu = Some(history_menu(app, at)))
         .unless(!changed(app), "Nothing changed yet")
+}
+
+/// How many steps the history says before it says how many more there are, and how many saved versions.
+const STEPS_SHOWN: usize = 14;
+const VERSIONS_SHOWN: usize = 6;
+
+/// The history (`historyMenu`): the steps redo would put back, then those undo would take back, the newest first, each in
+/// words, and a press on one goes to the deck as it was just after it; then the deck's saved versions, each put back as one
+/// step of undo.
+pub fn history_menu(app: &App, at: (f32, f32)) -> Menu {
+    let state = &app.builder;
+    let (done, undone) = state.told();
+    let to =
+        |key: String, words: &str, steps: i32| Row::new(key, words, move |app: &mut App| app.builder.travel(steps));
+    let still = |key: &str, words: String| Row::new(key, words, |_: &mut App| {}).unless(true, "");
+    let mut rows = Vec::new();
+    // To a finger the step it reaches for is the mistake, and says so.
+    let mistake = done.first().filter(|_| state.form.touch());
+    rows.extend(mistake.map(|last| to("undo".into(), &format!("Undo: {last}"), 1)));
+    if !undone.is_empty() {
+        rows.push(Row::head("Undone"));
+        rows.extend(
+            (1..)
+                .zip(undone.iter().take(STEPS_SHOWN))
+                .map(|(i, words)| to(format!("redo-{i}"), words, -i).hint(format!("Redo {i}"))),
+        );
+    }
+    rows.push(Row::head("Done").apart(!undone.is_empty() || mistake.is_some()));
+    if done.is_empty() {
+        rows.push(still("nothing", "Nothing yet".into()));
+    }
+    rows.extend((0..).zip(done.iter().take(STEPS_SHOWN)).map(|(i, words)| {
+        // The newest is the deck as it is: going back to it is going nowhere.
+        let hint = if i == 0 { "Now".to_string() } else { format!("Undo {i}") };
+        to(format!("done-{i}"), words, i).hint(hint).unless(i == 0, "")
+    }));
+    if done.len() > STEPS_SHOWN {
+        rows.push(still("earlier", format!("{} earlier", done.len() - STEPS_SHOWN)));
+    }
+    rows.extend(saved_versions(app));
+    Menu::new("history", at, rows)
+}
+
+/// The deck's saved versions, the newest first, when there is another than the deck as it is.
+fn saved_versions(app: &App) -> Vec<Row> {
+    let state = &app.builder;
+    let (Some(root), Some(id)) = (&app.folder, &state.deck_id) else { return Vec::new() };
+    let kept = library::versions(root, id);
+    let find = |id| state.cards.by_id(id);
+    let known: Option<deck_versions::Cards<'_, '_>> = if state.cards.cards().is_empty() { None } else { Some(&find) };
+    let now = fingerprint(&state.deck, known);
+    let saved: Vec<_> = deck_versions::numbered(&kept).into_iter().rev().take(VERSIONS_SHOWN).collect();
+    if saved.len() < 2 && saved.iter().all(|(_, version)| version.print == now) {
+        return Vec::new();
+    }
+    let row = |(n, version): (usize, &DeckVersion)| {
+        let (deck, current) = (version.deck(), version.print == now);
+        let back = move |app: &mut App| {
+            app.builder.set_cards(deck.clone(), &format!("Put v{n} back. Save to keep it."));
+        };
+        Row::new(format!("v{n}"), format!("v{n} \u{b7} {}", library::day(version.at)), back)
+            .hint(if current { "Now" } else { "Put back" })
+            .unless(current, "")
+    };
+    std::iter::once(Row::head("Saved versions").apart(true)).chain(saved.into_iter().map(row)).collect()
 }
 
 /// What is played, opening its choices `at` the same place (`playEntry`).
@@ -137,7 +247,10 @@ pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
     } else {
         Row::new("import", "Import", |app: &mut App| app.asked.push(Ask::ImportFile)).hint(".ydk or .ydkx")
     };
-    let export = Row::new("export", "Export", |app: &mut App| app.run(DeskAction::Export)).hint("File, code, text, QR");
+    let export = Row::new("export", "Export", move |app: &mut App| {
+        app.menu = Some(deck_files::export_menu(app, &Which::Builder, &Which::Builder, at));
+    })
+    .hint("File, code, text, QR");
     let mut rows = vec![import, export];
     if !touch {
         rows.push(
@@ -154,7 +267,7 @@ pub(crate) fn builder_more(app: &App, at: (f32, f32), minimal: bool) -> Menu {
     if minimal {
         rows.extend(undo_redo(app));
     }
-    rows.push(history(app));
+    rows.push(history(app, at));
     if minimal {
         rows.push(played(app, at));
         rows.push(legality(app));

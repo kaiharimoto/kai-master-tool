@@ -1,11 +1,19 @@
-//! `core/ai/code/CodeTools.kt`, borrowed for the catalogue: Ai's code as tools, their specs and which only look. The
-//! admissions they keep are W.4's, later. `CodePackage.KINDS` is borrowed too ([`super::code_package`]).
+//! `core/ai/code/CodeTools.kt`: Ai's code as tools, their specs and which only look, and this device's admissions, by
+//! the package file's hash: a file changed by a byte, or a record copied from another device, never counts here.
 //!
-//! Parity lane: `ai-catalogue`.
+//! Parity lanes: `ai-catalogue` (the specs), `ai-code` (the admissions).
 
+use crate::ai::memory::ai_memory;
 use crate::ai::tool_spec::{ToolGroup, ToolSpec, schema};
+use crate::kotlin;
+use crate::kotlinx::{self, Config, Map};
+use crate::sync::sha256;
 
+use super::admission::Admission;
 use super::code_package;
+
+/// `CodeTools.json`.
+const JSON: Config = Config { ignore_unknown_keys: true, pretty_print: true, ..Config::DEFAULT };
 
 const DECK: &str = "A deck's id, or 'open' for the builder's deck (the default)";
 
@@ -94,4 +102,35 @@ pub fn all() -> Vec<ToolSpec> {
 #[must_use]
 pub fn reading() -> Vec<String> {
     crate::ai::ai_tools::names_of(&[run(), list()])
+}
+
+/// `CodeTools.admittedPath(deck)`: this device's admissions, never synced.
+#[must_use]
+pub fn admitted_path(deck: &str) -> String {
+    format!("brain/{}/admitted.json", ai_memory::safe_id(deck))
+}
+
+/// `CodeTools.hash(packageFile)`.
+#[must_use]
+pub fn hash(package_file: &str) -> String {
+    sha256::hex_text(package_file)
+}
+
+/// `CodeTools.readAdmitted(text)`.
+#[must_use]
+pub fn read_admitted(text: Option<&str>) -> Map<String, Admission> {
+    text.filter(|t| !kotlin::is_blank(t)).and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or(Map(Vec::new()))
+}
+
+/// `CodeTools.writeAdmitted(m)`.
+#[must_use]
+pub fn write_admitted(m: &Map<String, Admission>) -> String {
+    kotlinx::encode(m, &JSON).unwrap_or_default()
+}
+
+/// `CodeTools.admittedHere(records, packageFile)`: the admission recorded for its exact text, and passed.
+#[must_use]
+pub fn admitted_here<'a>(records: &'a Map<String, Admission>, package_file: &str) -> Option<&'a Admission> {
+    let key = hash(package_file);
+    records.0.iter().find(|(k, _)| *k == key).map(|(_, a)| a).filter(|a| a.passed())
 }

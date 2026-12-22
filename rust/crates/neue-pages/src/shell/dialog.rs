@@ -31,6 +31,22 @@ pub enum Stands {
     Right,
 }
 
+/// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
+pub const GRIP: &str = "grip:";
+
+/// A hand on such a part, in its own pixels: the pointer, which is finger 0, or a finger by its number.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Grip {
+    /// It took hold.
+    Down(i32, (f32, f32)),
+    /// It moved.
+    Moved(i32, (f32, f32)),
+    /// It let go.
+    Up(i32),
+    /// The wheel turned over it, so many notches, positive toward the person.
+    Wheel((f32, f32), f32),
+}
+
 /// A dialog. What it shows is read from the app as it is drawn; what a press on it does is [`Dialog::chose`]'s.
 pub trait Dialog {
     /// Its title.
@@ -45,6 +61,11 @@ pub trait Dialog {
     fn width(&self) -> f32 {
         let grid = tokens().grid;
         (5 * grid.module + 4 * grid.gutter) as f32
+    }
+
+    /// The same in a window this wide and high, in dp, for one that is as wide as the window lets it be.
+    fn width_in(&self, _window: (f32, f32)) -> f32 {
+        self.width()
     }
 
     /// Where it stands.
@@ -87,6 +108,21 @@ pub trait Dialog {
         false
     }
 
+    /// Ctrl V, or Command V, while it is the newest and has no field. Whether it was its.
+    fn pastes(&mut self, _app: &mut App) -> bool {
+        false
+    }
+
+    /// A picture dropped on the window, chosen or pasted while it is the newest, as its file's bytes. Whether it took it.
+    fn given(&mut self, _app: &mut App, _picture: &[u8]) -> bool {
+        false
+    }
+
+    /// A hand on the part of it named [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
+    fn gripped(&mut self, _app: &mut App, _grip: Grip, _density: f32) -> bool {
+        false
+    }
+
     /// What its field that has the keys says; none while none has them.
     fn field(&self) -> Option<&str> {
         None
@@ -115,7 +151,7 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     let grid = tokens().grid;
     let (wide, tall) = (width as f32 / kit.density, height as f32 / kit.density);
     let margin = if wide < 600.0 { grid.phone_margin } else { grid.margin } as f32;
-    let fitted = dialog.width().min(wide - 2.0 * margin);
+    let fitted = dialog.width_in((wide, tall)).min(wide - 2.0 * margin);
     let field = margin;
     let outer = kit.px(fitted + field * 2.0);
     let most = (tall - margin * 2.0 + field * 2.0).min(tall).max(120.0);

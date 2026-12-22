@@ -10,7 +10,7 @@
 
 use crate::json::{Element, Object};
 use crate::kotlin;
-use crate::kotlinx::{Config, Typed};
+use crate::kotlinx::{self, Config, Typed};
 use crate::stored::generated::{NeuePreferences, NeueTheme};
 
 /// `AiSettings.json`: every default written, unknown keys skipped, nulls written.
@@ -330,7 +330,8 @@ pub fn set(prefs: &NeuePreferences, key: &str, value: &Element) -> Result<NeuePr
     } else {
         root.put(key, coerced);
     }
-    let next = NeuePreferences::read(&Element::Object(root), &JSON).map_err(|_| Refused::Value)?.sanitised();
+    let next =
+        kotlinx::from_tree::<NeuePreferences>(&Element::Object(root), &JSON).map_err(|_| Refused::Value)?.sanitised();
     if key == "phoneCardSize" {
         return Ok(NeuePreferences { phone_overview: false, ..next });
     }

@@ -8,18 +8,14 @@ use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
-
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
-use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
+use neue_pages::library::{self, UNTITLED};
 use neue_pages::scene;
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
-use neue_store::Database;
 
 /// Where the builder's cards come from.
 pub enum Source {
@@ -27,49 +23,6 @@ pub enum Source {
     Scene(String),
     /// The preview's own folder.
     Own,
-}
-
-/// `DeckBuilderState`'s first name, a deck saved with no name of its own.
-const UNTITLED: &str = "Untitled Deck";
-
-/// The deck saved whole (`DeckBuilderState.save`): under its id, or a new one on its first save, its name or
-/// Untitled Deck, its groups written into its payload beside every key the builder does not own, and its notes kept.
-pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> {
-    let id = state.deck_id.clone().unwrap_or_else(new_id);
-    let name = if kotlin::is_blank(&state.name) { UNTITLED } else { state.name.as_str() };
-    let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
-    let notes = neue_store::decks::by_id(library, &id).map_err(|why| why.to_string())?;
-    let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
-    neue_store::decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now())
-        .map_err(|why| format!("{why:?}"))?;
-    state.deck_id = Some(id);
-    state.extended = extended;
-    state.dirty = false;
-    Ok(())
-}
-
-/// `UUID.randomUUID()`'s shape, from the system's own randomness (`RandomState`'s keys) and the clock.
-fn new_id() -> String {
-    let mut bits = [0u8; 16];
-    for (i, half) in bits.chunks_mut(8).enumerate() {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write_i64(now());
-        hasher.write_usize(i);
-        half.copy_from_slice(&hasher.finish().to_le_bytes());
-    }
-    bits[6] = (bits[6] & 0x0f) | 0x40;
-    bits[8] = (bits[8] & 0x3f) | 0x80;
-    let hex: String = bits.iter().fold(String::new(), |mut out, b| {
-        out.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
-        out.push(char::from_digit(u32::from(b & 0x0f), 16).unwrap_or('0'));
-        out
-    });
-    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
-}
-
-/// Now, in epoch milliseconds.
-fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// The app as it opens: the builder, its cards' pictures, the settings and the preview's own library where edits are saved
@@ -143,28 +96,16 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     state.format = classic.format;
     let mut app = App::new(state, Faces::new()).with_settings(stored);
     app.library = Some(connection);
+    app.folder = Some(root.clone());
+    library::sweep_versions(&app);
     Ok(app)
 }
 
 /// Today by the system's clock, `yyyy-MM-dd`, in UTC: what the deck's legality is read on.
 fn today() -> String {
     let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs());
-    let (year, month, day) = civil(i64::try_from(seconds / 86_400).unwrap_or(0));
+    let (year, month, day) = library::civil(i64::try_from(seconds / 86_400).unwrap_or(0));
     format!("{year:04}-{month:02}-{day:02}")
-}
-
-/// The calendar day `days` after 1 January 1970, in the proleptic Gregorian calendar.
-pub(crate) fn civil(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let of_era = z.rem_euclid(146_097);
-    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
-    let month = if shifted < 10 { shifted + 3 } else { shifted - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    (year, month, day)
 }
 
 /// The preview's own pool again, after the pool's thread has brought it up to date.
@@ -183,40 +124,12 @@ pub fn reload_pool_in(state: &mut BuilderState, root: &DataRoot) -> Result<(), S
 }
 
 #[cfg(test)]
-mod tests {
-    use super::civil;
-
-    #[test]
-    fn a_day_count_is_its_calendar_day() {
-        assert_eq!(civil(0), (1970, 1, 1));
-        assert_eq!(civil(11_016), (2000, 2, 29));
-        assert_eq!(civil(20_802), (2026, 12, 15));
-        assert_eq!(civil(-1), (1969, 12, 31));
-    }
-}
-
-#[cfg(test)]
-mod id_tests {
-    use super::new_id;
-
-    #[test]
-    fn a_new_id_has_a_random_uuid_s_shape() {
-        let id = new_id();
-        let parts: Vec<&str> = id.split('-').collect();
-        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
-        assert!(parts[2].starts_with('4'), "{id}");
-        assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()), "{id}");
-        assert_ne!(new_id(), id);
-    }
-}
-
-#[cfg(test)]
 mod save_tests {
-    use super::{UNTITLED, save};
     use neue_core::deck::deck_groups_codec::StoredGroups;
     use neue_core::model::card::CardId;
     use neue_core::model::deck::Deck;
     use neue_pages::builder::BuilderState;
+    use neue_pages::library::{UNTITLED, save};
     use neue_profile::DataRoot;
 
     #[test]

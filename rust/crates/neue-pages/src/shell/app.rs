@@ -10,6 +10,7 @@ use neue_core::input::desk_words;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_kit::tokens::Look;
+use neue_profile::DataRoot;
 use neue_store::Database;
 
 use super::ambient::Ambient;
@@ -19,10 +20,12 @@ use super::notes::{Note, Notes};
 use super::page::PageId;
 use super::palette::Palette;
 use super::waker::Waker;
+use crate::art_crop::ArtCrop;
 use crate::builder::{BuilderState, Preferences};
 use crate::desk::Desk;
 use crate::faces::Faces;
 use crate::menus::Ask;
+use crate::{imports, own_art};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -61,6 +64,7 @@ pub(crate) fn not_here(what: &str) -> String {
 }
 
 /// The app as every page sees it. Drawing reads it; a page's hands change it.
+#[allow(clippy::struct_excessive_bools)] // What the window can do and is doing, each read alone.
 pub struct App {
     /// The deck being built and the card pool.
     pub builder: BuilderState,
@@ -70,6 +74,12 @@ pub struct App {
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
     pub library: Option<Database>,
+    /// The preview's own folder, for what a page keeps in files; none for a scene.
+    pub folder: Option<DataRoot>,
+    /// Whether a file is held over the window, to be dropped on it.
+    pub dropping: bool,
+    /// Whether the system has a share sheet (`Platform.canShare`).
+    pub shares: bool,
     /// The app's version, as the index says it.
     pub version: String,
     /// Whether the card pool is being brought up to date.
@@ -96,6 +106,8 @@ pub struct App {
     pub(super) dialogs: Vec<Box<dyn Dialog>>,
     /// The settings, as they are kept.
     settings: NeuePreferences,
+    /// What the faces were last given their artworks from ([`crate::own_art`]).
+    pub(crate) worn: own_art::Worn,
     /// Whether they changed since they were last kept.
     unsaved: bool,
     /// What pages share, by its type.
@@ -118,6 +130,9 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            folder: None,
+            shares: false,
+            dropping: false,
             version: String::new(),
             syncing: false,
             work: None,
@@ -131,6 +146,7 @@ impl App {
             waker: Waker::default(),
             dialogs: Vec::new(),
             settings,
+            worn: own_art::Worn::default(),
             unsaved: false,
             held: HashMap::new(),
             out: HashSet::new(),
@@ -159,6 +175,7 @@ impl App {
         self.settings = next.sanitised();
         self.builder.prefs = Preferences::of(&self.settings, self.builder.prefs.search_effects);
         self.unsaved = true;
+        own_art::dress(self);
     }
 
     /// What the builder's own hands changed of its settings (the wheel's size, a pane hidden) put with the rest. Whether it
@@ -266,6 +283,28 @@ impl App {
     /// Says that `what` is one of the Kotlin app's that has not been brought over yet.
     pub fn missing(&mut self, what: &str) {
         self.note(not_here(what));
+    }
+
+    /// A file the window was handed, dropped on it, chosen or pasted, called `name`: a picture is the newest dialog's to
+    /// take, else the card's that is read; a deck's file is the builder's next deck.
+    pub fn given(&mut self, name: &str, bytes: &[u8]) {
+        self.dropping = false;
+        if own_art::is_picture(bytes) {
+            let took = self.with_dialog(|dialog, app| (After::Stays, dialog.given(app, bytes)));
+            match (took, self.builder.inspected().cloned()) {
+                (Some(_), _) => {}
+                (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
+                (None, None) => self.note("Point at a card, then drop the picture to make it its art"),
+            }
+            return;
+        }
+        match std::str::from_utf8(bytes) {
+            Ok(text) if imports::is_deck(name) => {
+                imports::document(&mut self.builder, name, text);
+                self.go(PageId::Builder, None);
+            }
+            _ => self.note("That is not a deck file or a picture Neue can read."),
+        }
     }
 
     /// Opens a dialog over what is open.

@@ -24,6 +24,9 @@ against them. An entry that builds part of that loop names the rule it serves.
 - **Size**: S (an hour), M (a day), L (more).
 - **Release**: whether it needs one. Any change to `app/` does, on its track.
 
+The bugs among these entries, with every other bug the Rust rewrite found, are listed by how serious they are in
+[docs/rust/BUGS.md](rust/BUGS.md).
+
 Entries move to **Done** with the release that shipped them. An entry that turns out wrong is struck through with a
 word on why, never deleted.
 
@@ -848,6 +851,57 @@ word on why, never deleted.
 - **Change**. Take the new title with the chapter's id kept, or say the title was left. Skip chapters whose words come
   out empty. Return no steps for a chapter with no sections. Move the fixtures and the Rust port in the same commit.
 - **Size** S. **Release** Both tracks.
+
+### 99. A text size Ai writes as "NaN" stops a presentation from ever being saved again, found porting Present to Rust
+
+- **Seen** on 2026-12-22, in the code, porting Present to Rust (R7.7a), which copies both on purpose. Neither has been
+  seen in the app.
+  - `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
+    reads as one. The JSON writer refuses such a number, so every later save of that presentation fails
+    (`Presentations.kt:449`), and what the person does to it after that is lost when the app closes.
+  - A colour or a group's name given as a list or an object, or a fill that does not read, throws past `apply`, which
+    catches only its own refusals (`PresentWriter.kt:68`, thrown at `:96`, `:273` and `:291`). The whole batch is lost,
+    where any other mistake is said to Ai in words and the operations before it stay.
+- **Change**. Refuse a size that is not a finite number above nought, and any other number the slide keeps, in words. Read
+  those three values the way the others are read. Move the fixture and the Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
+### 100. The course study's list of words it never presses has gaps, found porting it to Rust
+
+- **Seen** on 2026-12-22, in the code, porting the study to Rust (R6.4b), which copies it on purpose. Not seen in the app.
+  - `BrowseGuard.FORBIDDEN` matches whole words, so "Buying" and "Purchases" pass. So do "Add to bag", "Enroll",
+    "Publish" and "Confirm", which are not on the list, and any word in another language.
+  - A button that carries one of these outside a form may be pressed. A link may be opened while it stays on the course's
+    own site.
+  - `loginPage` does not know `/log_in`, `/sign_up` or `/login;j=1`, so a login page there with no password field is read
+    as a page of the course instead of waiting for the person.
+- **Change**. Match the words' other forms, add the missing ones, and read a login word in a path whatever joins it. Move
+  the fixture and the Rust port in the same commit.
+- **Size** S. **Release** Desktop.
+
+### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust
+
+- **Seen** on 2026-12-22, in the code, porting the playbook to Rust (R6.4a), which copies it on purpose. Not seen in the app.
+  `PlaybookEdits.merge` leaves the kept entry out of the ones it folds by comparing ids exactly as they were typed
+  (`PlaybookEdits.kt:132-135`), while `Playbook.entry` finds an entry by its id with the spaces taken off
+  (`Playbook.kt:30`). Ai's list of ids is not trimmed (`ToolSpec.kt:137-140`, `AiLearn.kt:222`). So `" line-1"` folded into
+  `line-1` finds the kept entry itself, and the entry is taken out of the book.
+- **Change**. Trim the ids before comparing them, and refuse a fold that names the kept entry. Move the fixture and the
+  Rust port in the same commit.
+- **Size** S. **Release** Both tracks.
+
+### 102. A stored document that cannot be read is replaced by an empty one, found porting the stored documents to Rust
+
+- **Seen** on 2026-12-22, in the code. Not seen in the app. A document is hard to read when it is damaged, or when a newer
+  build stored a value in a shape this one does not know.
+  - The settings, Format's webs and Prep read such a document as empty (`PreferencesRepository.kt:61-63`, `:85`, `:103`,
+    `PrepModel.kt:209-216`), and the next save writes the empty one over it.
+  - A web that arrives by sync and cannot be read is taken out of this device's webs, as if the other device had deleted
+    it (`NeueSyncLocal.kt:158-159`). Prep's document becomes empty the same way (`:163`), and so does a restore's
+    (`BackupCenter.kt:187`).
+- **Change**. Keep the stored text beside the new one before writing over what could not be read, and say so in a note.
+  Skip a synced or restored document that cannot be read, and say which. The Rust preview already refuses to save over one.
+- **Size** S to M. **Release** Both tracks.
 
 ## Done
 

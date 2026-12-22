@@ -222,7 +222,7 @@ internal object ParityGuide {
 
     private fun book(): ParityLane {
         val cases = ArrayList<ParityCase>()
-        for ((name, text) in files) cases += ParityCase("read $name", buildJsonObject { put("op", "read"); put("text", opt(text)) }, answers(text))
+        for ((name, text) in files + ParityStir.documents("books", files.mapNotNull { it.second } + BLOCKS.map { one(listOf(it)) }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) cases += ParityCase("read $name", buildJsonObject { put("op", "read"); put("text", opt(text)) }, answers(text))
         for (block in BLOCKS) {
             val kind = (obj(block).getValue("type") as JsonPrimitive).content
             for ((i, part) in variants(block).chunked(24).withIndex()) {
@@ -331,7 +331,7 @@ internal object ParityGuide {
         val parsed = listOf(
             "{}", """{"later":1}""", """{"enabled":"true"}""", """{"enabled":null}""", """{"finish":null}""", """{"finish":[]}""", """{"finish":{"a":1.50,"b":1e2,"c":"x","a":2}}""", """{enabled:true}""", "[]", "", """{"css":5}""", """{"artwork":"none"} x""",
         )
-        for ((i, t) in parsed.withIndex()) cases += ParityCase("parse $i", buildJsonObject { put("op", "parse"); put("text", t) }, GuideHome.parse(t)?.let { JsonPrimitive(GuideHome.write(it)) } ?: JsonNull)
+        for ((i, t) in (parsed + ParityStir.documents("homes", parsed + homes.map { GuideHome.write(it) }.filter { it.length < 900 })).withIndex()) cases += ParityCase("parse $i", buildJsonObject { put("op", "parse"); put("text", t) }, GuideHome.parse(t)?.let { JsonPrimitive(GuideHome.write(it)) } ?: JsonNull)
         val base = """{"enabled":true,"artwork":"custom","finish":{"depth":1e1,"z":1.50},"component":"x"}"""
         val patches = listOf("{}", """{"artwork":"none"}""", """{"later":1}""", """{"finish":{"depth":2}}""", """{"finish":null}""", """{"css":"a\n\u0001","enabled":false}""", """{"enabled":"yes"}""", """{"mobileSize":null}""", """{"finish":{"depth":1e1}}""")
         for ((i, p) in patches.withIndex()) cases += ParityCase("patch $i", buildJsonObject { put("op", "patch"); put("home", base); put("fields", p) },

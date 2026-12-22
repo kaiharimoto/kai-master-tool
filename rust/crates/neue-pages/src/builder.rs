@@ -7,6 +7,7 @@
 //! from `CardIndex`: ported, held to Kotlin by their lanes, and never written here.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::data::pool_sync;
@@ -40,6 +41,7 @@ use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
+use crate::own_art::Artwork;
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::{inspector, panel};
 
@@ -238,10 +240,30 @@ pub enum Selection {
     InPool(CardId, usize),
 }
 
+/// A line the builder says in a passing note (`Toast`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Toast {
+    /// What it says.
+    pub words: String,
+    /// Which of the builder's notes it is.
+    pub(crate) id: u64,
+    /// The edit its Undo takes back ([`BuilderState::edits`] just after it was made); none for a note with no Undo.
+    pub(crate) undoes: Option<u64>,
+}
+
+impl Toast {
+    /// Whether it offers Undo.
+    pub fn undo(&self) -> bool {
+        self.undoes.is_some()
+    }
+}
+
 /// Everything the builder page is drawn from: the pool, the deck and its groups, and what the person has chosen. No
 /// toolkit: a test or the window builds it, and [`page`] lays it out.
 #[allow(clippy::struct_excessive_bools)] // `DeckBuilderState`'s own flags, each read alone.
 pub struct BuilderState {
+    /// Which artwork each card is drawn with, for those not drawn as printed ([`crate::own_art`]).
+    pub artworks: HashMap<i32, Artwork>,
     /// The card pool.
     pub cards: CardIndex,
     /// The deck.
@@ -284,7 +306,11 @@ pub struct BuilderState {
     pub carry: Option<Carry>,
     /// The last thing the builder said in a passing note (`DeckBuilderState.toast`): why an edit was refused, or what
     /// was done.
-    pub toast: Option<String>,
+    pub toast: Option<Toast>,
+    /// How many notes the builder has said, so that the same words said twice are two notes (`Toast.id`).
+    pub(crate) told: u64,
+    /// Counts every edit, and every undo and redo (`editSerial`): a note's Undo takes back its own edit and no later one.
+    pub(crate) edits: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
     pub form: Form,
     /// The part of the search that an input method is still composing, as byte offsets into it: drawn underlined.
@@ -313,6 +339,7 @@ impl BuilderState {
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
+            artworks: HashMap::new(),
             cards: CardIndex::build(cards),
             deck,
             name: name.to_string(),
@@ -334,6 +361,8 @@ impl BuilderState {
             pool_scroll: PoolScroll::default(),
             carry: None,
             toast: None,
+            told: 0,
+            edits: 0,
             form: Form::Desk,
             composing: None,
             pool_header: Cell::new(0.0),
@@ -1494,6 +1523,8 @@ fn section_pane(
             card_height: fit.card_height,
             palette: markers::palette(&state.prefs.group_palette),
             tab: Some(pieces.tab),
+            frame: kit.density * markers::FRAME,
+            role: &tokens().types.label,
         };
         if let Some(painter) = markers::outlines(kit, &outlines) {
             grid = grid.with(Modifier::Draw(painter));

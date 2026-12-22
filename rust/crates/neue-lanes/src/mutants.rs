@@ -14,21 +14,45 @@
 
 mod ai;
 mod ai_tools;
+mod course;
 mod crash;
 mod deck;
 mod duel;
 mod duel_search;
+mod duel_shortcuts;
+mod duel_talk;
+mod duel_verbs;
+mod duel_words;
 mod effects;
+mod exam;
 mod frame;
 mod guide;
 mod guide_layout;
 mod input;
+mod lab;
 mod layout;
+mod learn_brain;
+mod learn_code;
+mod learn_insight;
+mod learn_line_check;
+mod learn_line_read;
+mod learn_merges;
+mod learn_playbook;
+mod learn_predict;
+mod learn_proposals;
+mod learn_rules;
+mod learn_skills;
+mod learn_sleep;
+mod library;
 mod mapper;
 mod phone;
 mod pool;
+mod present;
+mod present_made;
 mod search;
+mod seminar;
 mod shootout;
+mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -36,6 +60,7 @@ pub const SETS: &[&[Mutant]] = &[
     MUTANTS,
     input::MUTANTS,
     layout::MUTANTS,
+    library::MUTANTS,
     pool::MUTANTS,
     search::MUTANTS,
     deck::MUTANTS,
@@ -47,9 +72,32 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    course::MUTANTS,
+    exam::MUTANTS,
     guide::MUTANTS,
     guide_layout::MUTANTS,
+    lab::MUTANTS,
+    seminar::MUTANTS,
     phone::MUTANTS,
+    duel_words::MUTANTS,
+    duel_talk::MUTANTS,
+    duel_verbs::MUTANTS,
+    duel_shortcuts::MUTANTS,
+    learn_playbook::MUTANTS,
+    learn_predict::MUTANTS,
+    learn_proposals::MUTANTS,
+    learn_sleep::MUTANTS,
+    learn_insight::MUTANTS,
+    learn_brain::MUTANTS,
+    learn_code::MUTANTS,
+    learn_line_read::MUTANTS,
+    learn_line_check::MUTANTS,
+    learn_merges::MUTANTS,
+    learn_skills::MUTANTS,
+    learn_rules::MUTANTS,
+    present::MUTANTS,
+    present_made::MUTANTS,
+    takes::MUTANTS,
     frame::MUTANTS,
 ];
 
@@ -851,6 +899,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-json",
         file: JSON,
+        from: "'\"' | '\\\\' => Class::Token",
+        to: "'\"' => Class::Token",
+        what: "a backslash read as part of an unquoted word",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
         from: "    } else if content == \"true\" || content == \"false\" {",
         to: "    } else if content.eq_ignore_ascii_case(\"true\") || content.eq_ignore_ascii_case(\"false\") {",
         what: "TRUE written as a boolean",
@@ -1517,8 +1572,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
-        from: "if let Some((key, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {",
-        to: "if let Some((key, value)) = entries.next().filter(|_| false) {",
+        from: "if let Some((_, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {",
+        to: "if let Some((_, value)) = entries.next().filter(|_| false) {",
         what: "a sealed class always read through a tree",
     },
     Mutant {

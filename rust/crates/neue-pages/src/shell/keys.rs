@@ -34,8 +34,13 @@ impl Shell {
         if app.palette.is_some() {
             return self.palette_key(app, &chord);
         }
+        let paste = ctrl && !alt && key == "v";
+        let keyed = |dialog: &mut dyn Dialog, app: &mut App| {
+            // A field of its own has the paste.
+            if paste && dialog.field().is_none() { dialog.pastes(app) } else { dialog.key(app, key) }
+        };
         if app.menu.is_none()
-            && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, dialog.key(app, key)))
+            && let Some(took) = app.with_dialog(|dialog, app| (After::Stays, keyed(dialog, app)))
         {
             return if took { Outcome::done() } else { Outcome::default() };
         }

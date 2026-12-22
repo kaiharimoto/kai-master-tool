@@ -15,7 +15,7 @@ use super::guide_book::GuideBook;
 use crate::ai::memory::ai_memory;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
-use crate::kotlinx::{Config, Failure, Typed};
+use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
 
 /// `BookSuggestions.RETITLE`.
@@ -839,11 +839,11 @@ pub fn read(text: Option<&str>) -> BookSuggestions {
     };
     let mut out = BookSuggestions {
         version: root.get("version").and_then(Element::int_or_null).unwrap_or(1),
-        passes: as_list(root.get("passes")).iter().filter_map(|e| Pass::read(e, &JSON).ok()).collect(),
+        passes: as_list(root.get("passes")).iter().filter_map(|e| kotlinx::from_tree(e, &JSON).ok()).collect(),
         ..BookSuggestions::default()
     };
     for e in as_list(root.get("items")) {
-        match Suggestion::read(&e, &JSON) {
+        match kotlinx::from_tree::<Suggestion>(&e, &JSON) {
             Ok(item) => out.items.push(item),
             Err(_) => out.unread.push(e),
         }

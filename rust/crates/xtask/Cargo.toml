@@ -14,8 +14,11 @@ neue-parity = { workspace = true }
 neue-profile = { workspace = true }
 neue-specimen = { workspace = true }
 neue-store = { workspace = true }
+# Finds the functions a wrong port stands in (switched.rs); the text's places come with proc-macro2's own feature.
+proc-macro2 = { version = "1", features = ["span-locations"] }
 rusqlite = { workspace = true }
 serde_json = { workspace = true }
+syn = { version = "3", features = ["full", "visit"] }
 tempfile = { workspace = true }
 
 [lints]

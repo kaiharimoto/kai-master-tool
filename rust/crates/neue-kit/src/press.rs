@@ -23,6 +23,8 @@ pub struct Press {
     pub reason: Option<String>,
     /// Whether it is a field, which a press puts the caret in (`cursor(CursorMode.TEXT)`).
     pub text: bool,
+    /// Whether a right-click, or a finger held on it, opens a menu of its own (`onContextMenu`).
+    pub menu: bool,
     /// Whether it is a card, or stands on one: its caption is by the pointer, paper edged in ink (`emphasis`).
     pub emphasis: bool,
 }
@@ -52,6 +54,13 @@ impl Press {
     #[must_use]
     pub fn caption(mut self, words: impl Into<String>) -> Self {
         self.caption = Some(words.into());
+        self
+    }
+
+    /// With a menu of its own, for a right-click or a finger held on it.
+    #[must_use]
+    pub fn with_menu(mut self) -> Self {
+        self.menu = true;
         self
     }
 

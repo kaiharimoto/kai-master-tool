@@ -829,7 +829,7 @@ fn make(os: Os, target: &Lexical, roots: &[Lexical]) -> Result<(), Refusal> {
 /// [`DataRoot::open`] makes one from this process's environment, and nothing else does outside tests. Its files are
 /// reached through it ([`DataRoot::read`], [`DataRoot::write`] and the rest), each checked again as it is used; a
 /// path comes out only from [`DataRoot::file_path`], for a library that opens files itself, and is opened at once.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DataRoot {
     path: PathBuf,
     real: Lexical,

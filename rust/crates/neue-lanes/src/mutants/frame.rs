@@ -178,8 +178,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "material-ground",
         file: TABLES,
         from: "    sum.sqrt() * max\n",
-        to: "    let _ = sum;\n    x.hypot(y)\n",
-        what: "the platform's hypotenuse for V8's",
+        to: "    let _ = sum;\n    (x * x + y * y).sqrt()\n",
+        what: "a plain hypotenuse for V8's",
     },
     Mutant {
         lane: "material-ground",

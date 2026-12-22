@@ -258,25 +258,7 @@ fun neueMain(args: Array<String>) {
                     foil = if (sceneDir != null) "off" else it.foil,
                 )
             }
-            // --form=phone: Neue as a phone draws itself (v1.3.5), whatever the desk is.
-            if (map["form"] == "phone") {
-                h.neue.formOverride = FormFactor.PHONE
-                h.neue.form = FormFactor.PHONE
-            }
-            // --layer=pool|column: a builder pane out over the deck as a layer (LAYOUT.md §2), at a width that makes it one
-            // (--width=900 puts both panes in layers).
-            when (map["layer"]) {
-                "pool" -> h.neue.poolOut = true
-                "column" -> h.neue.columnOut = true
-            }
-            // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
-            map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
-            // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and
-            // the app's icon is Ai's); --ai-off=true: Ai disabled, so every trace of Ai hidden.
-            map["logo"]?.let { v -> h.neue.update { it.copy(logo = v) } }
-            if (map["ai-off"] == "true") h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
-            // --touch=true: a tablet's touch idioms on the desk (a finger's switches, hints that say tap).
-            map["touch"]?.let { h.neue.touchOverride = it == "true" }
+            whoAndWhat(h, deps, map)
             // --settings-scroll=N: Settings scrolled N pixels, for a section below its first screen (The Lounge, the operator).
             h.neue.studioSettingsScroll = map["settings-scroll"]?.toIntOrNull()
             // --lens=roles etc. is below; --dock=PEEK|HALF|FULL sets the phone's pool dock.
@@ -2903,5 +2885,37 @@ private suspend fun neueUiShot(map: Map<String, String>, scene: ImageComposeScen
         scene.sendPointerEvent(PointerEventType.Move, Offset(fx * width, fy * height))
         clock.run(4)
         println("[neue-studio] pointer at $spec: ${h.cursor.debugResolve()} ${h.cursor.pointer}")
+    }
+}
+
+/**
+ * The form, the panes out, who is the assistant and the library, before a page is chosen. A function of its own because
+ * [neueMain]'s is as long as the JVM lets a method be: the next flag goes here too.
+ */
+private suspend fun whoAndWhat(h: NeueHolders, deps: AppDependencies, map: Map<String, String>) {
+    // --form=phone: Neue as a phone draws itself (v1.3.5), whatever the desk is.
+    if (map["form"] == "phone") {
+        h.neue.formOverride = FormFactor.PHONE
+        h.neue.form = FormFactor.PHONE
+    }
+    // --layer=pool|column: a builder pane out over the deck as a layer (LAYOUT.md §2), at a width that makes it one
+    // (--width=900 puts both panes in layers).
+    when (map["layer"]) {
+        "pool" -> h.neue.poolOut = true
+        "column" -> h.neue.columnOut = true
+    }
+    // --persona=chessy: Chessy in Ai's place (her face wherever Ai's is)
+    map["persona"]?.let { p -> h.neue.update { it.copy(ai = it.ai.copy(persona = p)) } }
+    // --logo=ai|basic: the stored logo field, no longer read since 2026-12-08 (NEUE-UI §16: the corner has no logo and
+    // the app's icon is Ai's); --ai-off=true: Ai disabled, so every trace of Ai hidden.
+    map["logo"]?.let { v -> h.neue.update { it.copy(logo = v) } }
+    if (map["ai-off"] == "true") h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
+    // --touch=true: a tablet's touch idioms on the desk (a finger's switches, hints that say tap).
+    map["touch"]?.let { h.neue.touchOverride = it == "true" }
+    // --library=empty: no saved deck, and Auto save off so there stays none. The scene's deck is a changed one, which Auto
+    // save has written by the time the first frames are drawn.
+    if (map["library"] == "empty") {
+        h.neue.update { it.copy(autoSave = false) }
+        deps.deckRepository.all().forEach { deps.deckRepository.delete(it.entry.id) }
     }
 }

@@ -82,6 +82,9 @@ import kotlin.math.sign
  * they have no runner for, and on a ported function no runner calls.
  */
 internal object ParityLanes {
+    /** The deck formats and the JSON under them, for a stirred run. */
+    fun exchanged(): List<ParityLane> = listOf(kotlinxJson(), ydk(), ydke(), deckGroups(), webs(), siding(), deckQr())
+
     // From R3 on, an area's lanes live in a file of their own and join here on a line of their own.
     fun all(): List<ParityLane> =
         listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
@@ -125,7 +128,20 @@ internal object ParityLanes {
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +
             ParityGuideExport.lanes() +
-            ParitySheets.lanes()
+            ParitySheets.lanes() +
+            ParityAiCourse.lanes() +
+            ParityAiCourseStudy.lanes() +
+            ParityAiExam.lanes() +
+            ParityAiSeminar.lanes() +
+            ParityAiLab.lanes() +
+            ParityPresent.lanes() +
+            ParityPresentStage.lanes() +
+            ParityPresentEdits.lanes() +
+            ParityPresentMade.lanes() +
+            ParityTakes.lanes() +
+            ParityLearning.lanes() +
+            ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) +
+            ParityLibrary.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.
@@ -417,11 +433,13 @@ internal object ParityLanes {
         "{\"a\":1}\n", "\u00a0{\"a\":1}", "{\"a\":1} x", "{\"a\":1}{}", "{\"a\":1,}", "[1,]", "{,}", "[,]", "{\"a\" 1}", "{\"a\":1 \"b\":2}",
         "", "   ", "\"text\"", "1", "null", "[", "{", "{\"a\":[1,2}", "{\"a\":1}//x", "/*c*/{}", "{\"a\":1]", "[1}", "{\"a\"}", "{\"a\":}", "{:1}",
         "\ufeff{}", "{\"a\":1\u0001}", "\u0001{}", "{\"s\":a\u0001}", "[~,\u007f]", "{\"a\":1\u007f}", "{\"a\":[[[[[[[[[[1]]]]]]]]]]}",
+        // A backslash ends a word, and begins none.
+        "{\"a\":b\\c}", "\\n", "{a\\u00e9:1}",
     )
 
     private fun kotlinxJson() = ParityLane(
         "kotlinx-json", "kotlinx.serialization.json.Json { ignoreUnknownKeys; isLenient }: parseToJsonElement, encodeToString",
-        jsonTexts.mapIndexed { i, text ->
+        (jsonTexts + ParityStir.texts("json", jsonTexts, listOf("{", "}", "[", "]", ":", ",", "\"", "\\", "\\u00e9", "null", "true", "1e5", "1.50", "-0", "\"a\"", " ", "\n", "\u0001"))).mapIndexed { i, text ->
             ParityCase(
                 "text ${i + 1}", buildJsonObject { put("text", text) },
                 ParityJson.outcome {
@@ -465,7 +483,7 @@ internal object ParityLanes {
     private fun ydk(): ParityLane = ParityLane(
         "ydk", "com.kaiharimoto.mastertool.core.ydk.YdkCodec: parse, write",
         buildList {
-            ydkTexts.forEachIndexed { i, text ->
+            (ydkTexts + ParityStir.texts("ydk", ydkTexts, listOf("#main\n", "#extra\n", "!side\n", "#ydkx-extended\n", "{\"a\":1}\n", "\n", "\r\n", "\r", "900000001\n", "#", "0", "-1", "2147483648", " ", "# note\n", "\t", "#created by "))).forEachIndexed { i, text ->
                 val read = YdkCodec.parse(text)
                 add(ParityCase(
                     "parse ${i + 1}", buildJsonObject { put("op", "parse"); put("text", text) },
@@ -520,7 +538,7 @@ internal object ParityLanes {
                 add(ParityCase("encode ${i + 1}", buildJsonObject { put("op", "encode"); put("deck", deckJson(deck)) }, buildJsonObject { put("code", code) }))
                 add(ParityCase("decode what was encoded ${i + 1}", buildJsonObject { put("op", "decode"); put("code", code) }, decodedYdke(code)))
             }
-            ydkeCodes.forEachIndexed { i, code ->
+            (ydkeCodes + ParityStir.texts("ydke", ydkeCodes + ydkeDecks.map(YdkeCodec::encode), listOf("!", "=", "==", "ydke://", "AQAAAA==", "A", "+", "/", "-", "_", " ", "!!!"))).forEachIndexed { i, code ->
                 add(ParityCase("decode ${i + 1}", buildJsonObject { put("op", "decode"); put("code", code) }, decodedYdke(code)))
             }
         },
@@ -745,7 +763,7 @@ internal object ParityLanes {
 
     private fun deckGroups(): ParityLane = ParityLane(
         "deck-groups", "com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec: read, write",
-        groupPayloads.mapIndexed { i, text ->
+        (groupPayloads + ParityStir.documents("groups", groupPayloads)).mapIndexed { i, text ->
             val extended = lenient.parseToJsonElement(text) as JsonObject
             val stored = DeckGroupsCodec.read(extended)
             ParityCase("payload ${i + 1}", buildJsonObject { put("text", text) }, buildJsonObject {
@@ -913,7 +931,7 @@ internal object ParityLanes {
     private fun webs(): ParityLane = ParityLane(
         "webs", "com.kaiharimoto.mastertool.core.web.WebCodec: isWeb, read, write, share",
         buildList {
-            webTexts.forEachIndexed { i, text ->
+            (webTexts + ParityStir.texts("webs", webTexts, listOf("#web\n", "#deck\n", "#main\n", "#extra\n", "!side\n", "\n", "\r\n", "#ydkx-extended\n", "name: ", "share: ", "50%", "{", "}", "900000001\n", "you", "#", "id: ", " "))).forEachIndexed { i, text ->
                 val read = WebCodec.read(text)
                 add(ParityCase("read ${i + 1}", buildJsonObject { put("op", "read"); put("text", text) }, buildJsonObject {
                     put("isWeb", WebCodec.isWeb(text))
@@ -983,7 +1001,7 @@ internal object ParityLanes {
     private fun siding(): ParityLane = ParityLane(
         "siding", "com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks",
         buildList {
-            sidingPayloads.forEachIndexed { i, text ->
+            (sidingPayloads + ParityStir.documents("siding", sidingPayloads)).forEachIndexed { i, text ->
                 val extended = lenient.parseToJsonElement(text) as JsonObject
                 val read = SidingCodec.read(extended)
                 add(ParityCase("payload ${i + 1}", buildJsonObject { put("op", "payload"); put("text", text) }, buildJsonObject {
@@ -1078,7 +1096,7 @@ internal object ParityLanes {
                 "stored" to "NMT1:", "stored" to "NMT1:not base45", "jdk" to "NMT1:" + Base45.encode("not zlib".encodeToByteArray()), "stored" to "nmt1:" + written[0][0].removePrefix("NMT1:"),
                 "stored" to "\n" + written[0][0], "stored" to "\u00a0" + written[0][0],
             )
-            texts.forEachIndexed { i, (zlib, text) ->
+            (texts + ParityStir.texts("codes in full", texts.map { it.second }, listOf("NMT1:", " ", "A", "%", "$", "\n", "0", "Z:")).map { "stored" to it }).forEachIndexed { i, (zlib, text) ->
                 val z = if (zlib == "jdk") JvmZlib else Stored
                 add(ParityCase("read ${i + 1}", buildJsonObject { put("op", "read"); put("zlib", zlib); put("text", text) }, buildJsonObject {
                     put("read", readJson(DeckQr.read(text, z)))
@@ -1089,7 +1107,7 @@ internal object ParityLanes {
                 "ydke://AQAAAAEAAAA=!!!", "https://example.invalid/deck?code=ydke://AQAAAA==!AgAAAA==!AwAAAA==!&x=1", "ydke://!!!", "#main\n1\n2\n", "1\n2\n3\n", "!side\n5\n",
                 "#MAIN\n1\n", "text with #main inside\n1\n", "ydke://AQAAAA==!!", "ydke://AQAAAA==!AgAAAA==!AwAAAA==", "", "#main\n",
             )
-            other.forEachIndexed { i, text ->
+            (other + ParityStir.texts("codes", other, listOf("ydke://", "!", "#main\n", "\n", "1\n", "https://", "&", "?", "!!!", "AQAAAA=="))).forEachIndexed { i, text ->
                 add(ParityCase("codes ${i + 1}", buildJsonObject { put("op", "codes"); put("text", text) }, buildJsonObject { put("codes", readJson(DeckCodes.read(text, Stored))) }))
             }
             // Parts offered as a camera meets them.
