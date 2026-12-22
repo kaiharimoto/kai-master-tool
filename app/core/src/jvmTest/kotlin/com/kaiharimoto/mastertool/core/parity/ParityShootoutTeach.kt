@@ -125,6 +125,7 @@ internal object ParityShootoutTeach {
         "deck a number" to """{"version":1,"deck":4}""", "no deck" to """{"version":1}""", "deck null" to """{"deck":null}""",
         "opponent a number" to """{"deck":"d","opponent":4,"opponentName":true}""", "opponent null" to """{"deck":"d","opponent":null,"opponentName":null}""",
         "both answers" to """{"deck":"d","trials":[{"id":"a","stratum":"G1_FIRST","kind":"compare","left":[1],"right":[2],"answer":"LEAN_WIN","prefer":"left"},{"id":"b","stratum":"G1_FIRST","kind":"compare","left":[1],"right":[2],"answer":"LEAN_WIN"},{"id":"c","stratum":"G1_FIRST","hand":[1],"prefer":"right"}]}""",
+        "numbers in words" to """{"deck":"d","trials":[{"id":"a","at":" 5 ","stratum":"G1_FIRST","hand":[" 1","2 ","\t3"],"answer":"LEAN_WIN","ms":"\n7"},{"id":"b","stratum":"G1_FIRST","hand":["1 2"]}],"notes":[{"trial":"a","text":"n","at":" 9"}],"trust":{"bar":" 0.85 "},"versus":{"card":" 1 ","substitute":"2"}}""",
         "trials no list" to """{"deck":"d","trials":{"a":1},"notes":"none","trust":[],"versus":{"card":1}}""",
         "broken trials" to """{"deck":"d","trials":[1,null,"x",{},{"id":"a"},{"id":"b","stratum":"G1_FIRST","hand":"no"},{"id":"c","stratum":"NEVER","answer":"MAYBE"},{"id":"d","stratum":"G1_FIRST","kind":null,"hand":null,"judge":null},{"id":7,"stratum":8,"at":"12"},{"id":"e","stratum":"G1_FIRST","at":1.5},{"id":"f","stratum":"G1_FIRST","ai":{"sure":"0.5"}}]}""",
         "trust half" to """{"deck":"d","trust":{"bar":"0.8","solo":null}}""", "trust broken" to """{"deck":"d","trust":{"bar":"high"}}""",
@@ -132,8 +133,12 @@ internal object ParityShootoutTeach {
         "list" to "[]", "words" to "\"d\"", "cut" to """{"deck":"d","trials":[""", "blank" to " \n ", "empty" to "", "twice" to """{"deck":"a","deck":"b"}""", "after" to """{"deck":"d"} x""",
     )
 
+    /** The documents among [texts] shaken, for a stirred run; none in an ordinary one. */
+    private fun stirred(group: String, texts: List<Pair<String, String?>>): List<Pair<String, String>> =
+        ParityStir.documents(group, texts.mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }
+
     private fun reading(): List<ParityCase> = buildList {
-        for ((name, t) in TEXTS + ("none" to null)) add(case("read/$name", "read", { put("text", t) }, buildJsonObject {
+        for ((name, t) in TEXTS + ("none" to null) + stirred("shootout logs", TEXTS)) add(case("read/$name", "read", { put("text", t) }, buildJsonObject {
             val log = ShootoutCodec.decode(t)
             put("written", log?.let(ShootoutCodec::encode))
             if (log != null) {
@@ -152,7 +157,7 @@ internal object ParityShootoutTeach {
             "bare" to "{}", "newer" to """{"version":3,"glow":1,"by":null,"at":null}""", "broken" to """{"roles":[{"card":1}]}""", "list" to "[]", "blank" to "  ", "none" to null, "lenient" to "{by: me, at: 3}",
             "one lean" to """{"leans":[{"role":"R","step":-2}]}""", "one pair" to """{"pairs":[{"a":1,"b":2}]}""", "one role" to """{"roles":[{"card":1,"role":"R"}]}""",
         )
-        for ((name, t) in priors) add(case("priors/$name", "read-priors", { put("text", t) }, buildJsonObject {
+        for ((name, t) in priors + stirred("shootout priors", priors)) add(case("priors/$name", "read-priors", { put("text", t) }, buildJsonObject {
             val p = ShootoutPriorsCodec.decode(t)
             put("written", p?.let(ShootoutPriorsCodec::encode)); put("empty", p?.isEmpty); put("inUse", p?.inUse)
             put("words", PriorsBrief.describe(p, ::name))
@@ -161,7 +166,7 @@ internal object ParityShootoutTeach {
             "full" to """{"version":1,"deck":"d","opponent":"o","runs":[{"id":"r","at":5,"model":"m","connection":"c","hands":["a","b"],"said":[{"trial":"a","variant":"FULL","answer":"LEAN_WIN","sure":0.8,"agrees":true},{"trial":"b","variant":"LATER","prefer":"left"}],"failed":2,"deckPrint":"p","glow":0}]}""",
             "bare" to "{}", "broken run" to """{"runs":[{"id":"r"}]}""", "blank" to "", "none" to null, "lenient" to "{deck: d}", "not one" to "7",
         )
-        for ((name, t) in ablations) add(case("ablation/$name", "read-ablation", { put("text", t) }, words(JudgeAblation.decode(t)?.let(JudgeAblation::encode))))
+        for ((name, t) in ablations + stirred("ablations", ablations)) add(case("ablation/$name", "read-ablation", { put("text", t) }, words(JudgeAblation.decode(t)?.let(JudgeAblation::encode))))
         (-4..4).forEach { add(case("step/$it", "step", { put("step", it) }, words(ShootoutPriors.stepWords(it)))) }
         add(case("fixed", "fixed", {}, buildJsonObject {
             put("lean", bits(ShootoutPriors.STEP)); put("version", ShootoutPriors.VERSION); put("log", ShootoutLog.VERSION)
@@ -219,7 +224,7 @@ internal object ParityShootoutTeach {
         plans.forEachIndexed { i, p -> add(case("print/$i", "print", { put("out", ints(p.out.map { it.value })); put("into", ints(p.into.map { it.value })); put("from", c(7)); put("to", c(1)) }, buildJsonObject {
             put("own", PlanPrint.of(p)); put("canonical", PlanPrint.of(p) { CardId(canon[it.value] ?: it.value) })
         })) }
-        for (p in listOf("=", "", "-3 +11", "-3x2 +11x3 -3", "-x2", "+4x", "+4x2x3", "+4xx2", "-", "+ 5", "3 -4", "-5 +5", "+99999999999", "-7x-2", "++5", "-3  +4", "\u22123 +1"))
+        for (p in ParityStir.texts("plan prints", listOf("-3x2 +11x3 -3", "="), listOf("+", "-", "x", " ", "x2", "+4", "-7x3", "=", "99999999999", "\u2212", "\u0663")) + listOf("=", "", "-3 +11", "-3x2 +11x3 -3", "-x2", "+4x", "+4x2x3", "+4xx2", "-", "+ 5", "3 -4", "-5 +5", "+99999999999", "-7x-2", "++5", "-3  +4", "\u22123 +1"))
             add(case("delta/$p", "delta", { put("print", p) }, buildJsonArray { PlanPrint.delta(p).toSortedMap().forEach { (k, v) -> add(ints(listOf(k, v))) } }))
     }
 
@@ -234,7 +239,7 @@ internal object ParityShootoutTeach {
     private fun kinds(): List<ParityCase> = buildList {
         for (alone in listOf(true, false)) add(case("kinds/$alone", "kinds", { put("alone", alone) }, buildJsonArray { HandKind.all(alone).forEach { add(strings(listOf(it.key, it.words))) } }))
         val keys = listOf(null, "", "first", "first${DOT}starter", "second${DOT}none${DOT}clear", "first${DOT}none${DOT}interaction", "First${DOT}starter", "first${DOT}starters", "first${DOT}starter${DOT}yes", "first${DOT}starter${DOT}clear${DOT}x", "first.starter", "first${DOT}starter${DOT}")
-        keys.forEachIndexed { i, k -> add(case("parse/$i", "parse-kind", { put("key", k) }, words(HandKind.parse(k)?.let { "${it.key} | ${it.words}" }))) }
+        (keys + ParityStir.texts("kinds", keys.filterNotNull(), listOf(DOT, "first", "second", "none", "starter", "interaction", "clear"))).forEachIndexed { i, k -> add(case("parse/$i", "parse-kind", { put("key", k) }, words(HandKind.parse(k)?.let { "${it.key} | ${it.words}" }))) }
         val hands = listOf(cs(1, 4, 5, 6, 7), cs(4, 5, 6, 7, 8), cs(3), emptyList())
         val theirs = listOf(null, cs(21, 23, 24, 25, 26, 27), cs(23, 24, 25, 26, 27, 22), cs(21, 23, 24, 25, 26), cs(21, 21, 23, 24, 25, 26), cs(23, 24, 25, 26, 27))
         for (s in Stratum.entries) hands.forEachIndexed { i, h -> theirs.forEachIndexed { j, o -> for (d in listOf(null, c(21), c(22))) {
@@ -304,7 +309,7 @@ internal object ParityShootoutTeach {
         }, buildJsonArray { ExampleBank.nearest(Situation.of(asked)!!, noted, similar, written, 6, 30L, emptySet()).forEach { e -> add(buildJsonObject { put("id", e.trial.id); put("like", bits(e.similarity)); put("notes", strings(e.notes.map { it.text })) }) } }))
         val twice = listOf(rated("a", 10), rated("b", 10), rated("c", 10, hand = cs(1, 2, 3, 4, 7)), rated("d", 11, hand = cs(7, 4, 3, 2, 1)))
         add(case("repeats/one moment", "repeats", { put("log", logJson(ShootoutLog(deck = "d", trials = twice))) }, strings(Repeats.of(twice).sorted())))
-        for (raw in listOf(null, "", "1", " 5 ", "0", "6", "Clear win", "lean-win", "COIN_FLIP", "coin flip", "Plays through", "bricks", "Likely Not", "clear", "+2", "-1", "\u0663", "Lean loss.")) add(case("answer/$raw", "parse-answer", { put("raw", raw) }, words(JudgeBrief.parseAnswer(raw)?.name)))
+        for (raw in ParityStir.texts("answers", listOf("Clear win", "coin flip", "LEAN_LOSS", "Plays through"), listOf("_", "-", " ", "1", "5", "win", "loss", "+")).map { "$it " } + listOf(null, "", "1", " 5 ", "0", "6", "Clear win", "lean-win", "COIN_FLIP", "coin flip", "Plays through", "bricks", "Likely Not", "clear", "+2", "-1", "\u0663", "Lean loss.")) add(case("answer/$raw", "parse-answer", { put("raw", raw) }, words(JudgeBrief.parseAnswer(raw)?.name)))
         for (h in listOf(emptyList(), cs(1), cs(2, 1, 2, 3, 1, 2))) add(case("names/${h.size}", "names", { put("ids", ints(h)) }, words(JudgeBrief.names(h, ::name))))
     }
 
@@ -384,7 +389,7 @@ internal object ParityShootoutTeach {
 
     private fun rubrics(): List<ParityCase> = buildList {
         val texts = listOf(null, "", "  \n", "# Rubric: d\n\n- One rule.\n- Two rules\n  go on.\n", "- Only this", "No entries here", "- a\n- a\n", "- \u00e9\u4e00 \ud83d\ude00")
-        texts.forEachIndexed { i, t -> add(case("rubric/$i", "rubric", { put("text", t) }, buildJsonObject {
+        (texts + ParityStir.texts("rubrics", texts.filterNotNull(), listOf("\n- ", "- ", "\n", "# ", "  ", "Two", "Only", "\n\n", "\u00a7"))).forEachIndexed { i, t -> add(case("rubric/$i", "rubric", { put("text", t) }, buildJsonObject {
             put("alone", Rubric.read(t, "Made-up Deck", null).render()); put("against", Rubric.read(t, "Made-up Deck", "Made-up Two").render()); put("hash", Rubric.hash(t)); put("prompt", Rubric.forPrompt(t))
             val doc: MemoryDoc = Rubric.read(t, "d", null)
             put("add", writeJson(Rubric.add(doc, "A new rule."))); put("long", writeJson(Rubric.add(doc, "x".repeat(601)))); put("most", writeJson(Rubric.add(doc, "x".repeat(600))))
@@ -400,6 +405,10 @@ internal object ParityShootoutTeach {
         themes("twice on one", notes + notes.map { it.copy(text = it.text + " resolves") }, 2, 9)
         val apart = listOf("alpha", "bravo", "cobalt", "delta").mapIndexed { i, s -> TrialNote("t$i", s, i.toLong()) }
         for (max in listOf(1, 2, 3, 4, 5)) themes("apart $max", apart, 1, max)
+        ParityStir.texts("note words", said, said + listOf("'", "-", "\u2019", "when", "they")).forEachIndexed { i, t ->
+            add(case("words/shaken ${i + 1}", "note-words", { put("text", t) }, strings(RubricNotes.words(t))))
+            themes("shaken ${i + 1}", notes.take(4) + TrialNote("t", t, 9) + TrialNote("u", t.lowercase(), 9), 1 + i % 3, 5)
+        }
         for (t in said + listOf("", "\u4e00\u4e8c\u4e09\u56db \u0661\u0662\u0663\u0664", "don't can't abcd", "\u0130stanbul")) add(case("words/${(said + "").indexOf(t)}/${t.length}", "note-words", { put("text", t) }, strings(RubricNotes.words(t))))
     }
 

@@ -25,6 +25,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-store",
         file: LOG,
+        from: "items.iter().filter_map(|e| kotlinx::from_tree(e, &CODEC).ok())",
+        to: "items.iter().filter_map(|e| T::read(e, &CODEC).ok())",
+        what: "a trial read as a text is, not as a tree",
+    },
+    Mutant {
+        lane: "shootout-store",
+        file: LOG,
         from: "\"theirTurnDraw\" =>",
         to: "\"theirDraw\" =>",
         what: "their turn's draw kept under another name",

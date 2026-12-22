@@ -434,11 +434,11 @@ pub fn decode(text: Option<&str>) -> Option<ShootoutLog> {
 /// A list's entries that read, the rest dropped alone.
 fn each<T: Typed>(root: &Object, key: &str) -> Vec<T> {
     match root.get(key) {
-        Some(Element::Array(items)) => items.iter().filter_map(|e| T::read(e, &CODEC).ok()).collect(),
+        Some(Element::Array(items)) => items.iter().filter_map(|e| kotlinx::from_tree(e, &CODEC).ok()).collect(),
         _ => Vec::new(),
     }
 }
 
 fn one<T: Typed>(root: &Object, key: &str) -> Option<T> {
-    root.get(key).and_then(|e| T::read(e, &CODEC).ok())
+    root.get(key).and_then(|e| kotlinx::from_tree(e, &CODEC).ok())
 }

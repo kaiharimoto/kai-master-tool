@@ -164,7 +164,7 @@ internal object ParityPrep {
             "0000-01-01", "0000-03-01", "9999-12-31", "99999-1-1", "2026-13-01", "2026-00-10", "2026-12-32", "2026-12-0", "2026/12/22", "2026-12", "a-b-c", "+2026-12-1",
             "2026-12-1x", "2026-12-222", "0001-02-28", "1600-02-29", "\u0661\u0662-01-01", "-026-01-01", "2026-01-01-", "400-3-1", "2100-12-31",
         )
-        texts.forEachIndexed { i, t ->
+        (texts + ParityStir.texts("dates", texts.filterNotNull(), listOf("-", "-0", "T", " ", "+", "2026", "12", "02-29"))).forEachIndexed { i, t ->
             add(case("date/$i", "date", { put("text", t) }, buildJsonObject { put("day", IsoDate.epochDay(t)); put("between", IsoDate.daysBetween("2026-12-22", t)); put("back", IsoDate.daysBetween(t, "2026-12-22")) }))
         }
         for (d in listOf(0L, 1, -1, 59, 60, 365, 366, 11016, 11017, 20809, 20810, -719468, -719469, -719528, -800000, -25509, 2932896, 2932897, 40000000, 146097, -146097, -720200, -730000, -1100000)) {
@@ -376,7 +376,7 @@ internal object ParityPrep {
     }
 
     private fun sheets(): List<ParityCase> = buildList {
-        listOf("", "  ", "Madeup", "Madeup Player", " Ma de  up\t Player \u000b Name ", "Ma\u00a0de Up", "One\nTwo").forEachIndexed { i, n ->
+        listOf("", "  ", "Madeup", "Madeup Player", " Ma de  up\t Player \u000b Name ", "Ma\u00a0de Up", "One\nTwo").let { it + ParityStir.texts("players", it.filter(String::isNotBlank), listOf(" ", "\t", "\u2003", "\u00a0", "\n", "-", "de")) }.forEachIndexed { i, n ->
             add(case("name/$i", "split-name", { put("name", n) }, DecklistSheet.splitName(n).let { strings(listOf(it.first, it.second)) }))
         }
         fun card(n: Int, name: String, type: String, frame: String) = Card(id(n), name, type, frame)
