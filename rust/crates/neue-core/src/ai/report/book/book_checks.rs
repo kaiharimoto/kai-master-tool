@@ -9,7 +9,9 @@
 
 use std::sync::LazyLock;
 
+use super::book_charts::{MAX_BARS, MAX_POINTS, MAX_SERIES};
 use super::book_refs::BookRefs;
+use super::book_visuals::KNOWN;
 use super::book_writer::Context;
 use super::guide_book::{
     self, Block, CHART_COMPUTED, CHART_WRITTEN, CLAIM_KINDS, Chapter, Chart, Choice, Claim, GuideBook, Lookup, Matrix,
@@ -80,14 +82,6 @@ const KEEPS_SINCE: &str = "neue-v1.2.15 / v1.4.92";
 
 /// `BookWriter.MAX_FRAMES`.
 const MAX_FRAMES: usize = 12;
-/// `BookCharts.MAX_BARS`, borrowed.
-const MAX_BARS: usize = 12;
-/// `BookCharts.MAX_SERIES`, borrowed.
-const MAX_SERIES: usize = 4;
-/// `BookCharts.MAX_POINTS`, borrowed.
-const MAX_POINTS: usize = 12;
-/// `BookVisuals.KNOWN`, borrowed.
-const VISUALS: &[&str] = &["cannons.panels"];
 
 /// `BookWriter.NUMBER_WORDS`: a number written in words is a number too.
 const NUMBER_WORDS: &[&str] = &[
@@ -305,8 +299,8 @@ fn matrix(b: &Matrix) -> Vec<String> {
 /// `BookWriter.visual(b, chapter)`.
 fn visual(b: &Visual, chapter: &Chapter) -> Vec<String> {
     let mut out = Vec::new();
-    if !VISUALS.contains(&b.of.as_str()) {
-        out.push(format!("a visual's \"of\" is one of {}, not \"{}\".", VISUALS.join(", "), b.of));
+    if !KNOWN.contains(&b.of.as_str()) {
+        out.push(format!("a visual's \"of\" is one of {}, not \"{}\".", KNOWN.join(", "), b.of));
     }
     if !blank(&b.explains) && !chapter.blocks().any(|x| x.id() == b.explains) {
         out.push(format!(

@@ -43,7 +43,7 @@ internal object ParityGuide {
     }
 
     /** Words of Kotlin's own that name a real card: a text holding one is written as its SHA-256 and its length. */
-    private val REAL = listOf("Cannons", "Small World", "Ash on")
+    private val REAL = listOf("Cannons", "Simultaneous", "Small World", "Ash on")
 
     fun said(text: String?): JsonElement = when {
         text == null -> JsonNull
