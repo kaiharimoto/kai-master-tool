@@ -28,6 +28,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::motion::lean_pose::LeanPose;
 use neue_core::search::card_index::CardIndex;
+use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::tokens::Look;
@@ -453,13 +454,13 @@ pub(crate) fn dialog(kit: &Kit, companion: &Companion, dialog: Dialog<'_>, page:
         Modifier::Width(px(fitted + margin * 2.0)),
         Modifier::HeightIn(0, px(tall)),
         Modifier::Named("c:dialog".to_string()),
-        Modifier::Ground(kit.colors.paper),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
         Modifier::Padding(edge, edge, edge, edge),
     ]);
     Node::stack((Bias::CENTER, Bias::CENTER), vec![field]).outside(vec![
         Modifier::FillMaxSize,
         Modifier::Named(VEIL.to_string()),
-        Modifier::Ground(kit.colors.veil),
+        Modifier::Ground(Ground::Veil(kit.colors.veil)),
         Modifier::Padding(0, 0, 0, companion.ime),
     ])
 }

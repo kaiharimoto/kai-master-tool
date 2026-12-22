@@ -18,6 +18,7 @@
 //! - [`companion`]: the Duel Companion, over the builder on a phone or a tablet (`neue/companion/`).
 //! - [`cursor`]: the triangle cursor and its caption, drawn over the page (`NeueCursor.kt`'s `CursorLayer`).
 //! - [`foil`]: a card's face alone, foiled and leaning with the phone (`Holo.kt`, `NeueCard`'s layer).
+//! - [`ground`]: what the window stands on, a flat look's paper or Material's ground (`MaterialGround.kt`).
 //! - [`groups`]: the deck's groups as the builder reads them out: the Roles keying, counts and odds, the Main Deck's
 //!   bands and where a card stands among its pieces (`Bands.kt`, `Pieces.kt`'s `PiecePlacer`).
 //! - [`markers`]: the groups' colours, the outlines round their pieces and their name tabs (`GroupMarkers.kt`).
@@ -38,6 +39,7 @@ pub mod edits;
 pub mod faces;
 pub mod fingers;
 pub mod foil;
+pub mod ground;
 pub mod groups;
 pub mod inspector;
 pub mod legality;

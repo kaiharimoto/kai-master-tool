@@ -3,6 +3,7 @@
 
 use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::layout::follow_scroll::FollowScroll;
+use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -147,7 +148,7 @@ impl Palette {
             ]);
         Node::stack((Bias::CENTER, Bias::START), vec![column])
             .with(Modifier::FillMaxSize)
-            .outside(vec![Modifier::Ground(kit.colors.veil), Modifier::Press(Press::new(VEIL))])
+            .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
     }
 
     fn list(&self, kit: &Kit, line: i32) -> Node {

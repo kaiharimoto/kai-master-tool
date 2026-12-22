@@ -4,6 +4,7 @@
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::pane_budget;
 use neue_core::stored::generated::NeueTheme;
+use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -129,7 +130,7 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
         Modifier::Width(px(grid.rail)),
         Modifier::FillMaxHeight,
         Modifier::Press(Press::hold()),
-        Modifier::Ground(kit.colors.paper),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
         Modifier::Padding(0, inset, 0, inset),
     ])
 }
@@ -194,7 +195,7 @@ pub(super) fn strip(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId, h
         Modifier::Width(px(grid.strip)),
         Modifier::FillMaxHeight,
         Modifier::Press(Press::hold()),
-        Modifier::Ground(kit.colors.paper),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
     ])
 }
 
@@ -245,7 +246,7 @@ pub(super) fn tabs(kit: &Kit, on: PageId) -> Node {
         Modifier::FillMaxWidth,
         Modifier::Height(kit.px(TABS_DP as f32)),
         Modifier::Press(Press::hold()),
-        Modifier::Ground(kit.colors.paper),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
         Modifier::Padding(kit.px((grid.unit * 2) as f32), 0, kit.px((grid.unit * 2) as f32), 0),
     ])
 }
@@ -267,6 +268,6 @@ pub(super) fn side_tabs(kit: &Kit, app: &App, on: PageId) -> Node {
         Modifier::Width(kit.px(grid.strip as f32)),
         Modifier::FillMaxHeight,
         Modifier::Press(Press::hold()),
-        Modifier::Ground(kit.colors.paper),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
     ])
 }

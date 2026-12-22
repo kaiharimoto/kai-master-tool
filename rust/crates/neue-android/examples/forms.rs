@@ -37,7 +37,7 @@ fn main() -> Result<(), String> {
         let kit = Kit::new(fonts.clone(), *tokens().colors(Look::Light, false), density);
         let mut placed = Shell::new().lay_out(&kit, &app, width, height);
         let mut surface = surfaces::raster_n32_premul((width, height)).ok_or("a surface")?;
-        neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+        neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
         placed.paint(surface.canvas());
         let image = surface.image_snapshot();
         let data = image.encode(None, EncodedImageFormat::PNG, None).ok_or("PNG")?;

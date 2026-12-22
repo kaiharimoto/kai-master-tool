@@ -19,9 +19,6 @@ use neue_specimen::{page, picture::Picture};
 /// other word is so little of them).
 const NOT_YET: &[(&str, [i32; 4])] = &[("help", [974, 836, 1107, 840])];
 
-/// The shots whose part of the window as a whole is not yet within its bound: Material's ground is not drawn yet.
-const WHOLE_NOT_YET: &[&str] = &["material", "material-high"];
-
 fn shot(name: &str) -> &'static Shot {
     SHOTS.iter().find(|shot| shot.name == name).unwrap_or_else(|| panic!("no shot called {name}"))
 }
@@ -84,7 +81,7 @@ fn the_frame_is_drawn_as_the_studio_draws_it() {
             whole.mean(),
             whole.max
         );
-        if whole.within_bound() == WHOLE_NOT_YET.contains(&shot.name) {
+        if !whole.within_bound() {
             wrong.push(format!("{}: {whole:?}", shot.name));
         }
         for (area, raster) in words {
@@ -122,6 +119,13 @@ fn a_look_drawn_as_another_and_another_page_marked_are_noticed() {
         let mut framed = shot.framed();
         framed.app.update_settings(|s| s.contrast = "standard".to_string());
         assert!(!outside(shot, &framed.drawn()).is_empty(), "{name} at the standard contrast");
+    }
+    // Material's ground as another settings' is, and the paper of a dialog over it.
+    for name in ["material", "material-dialog"] {
+        let shot = shot(name);
+        let mut framed = shot.framed();
+        framed.app.update_settings(|s| s.material.intensity = 0.8);
+        assert!(!outside(shot, &framed.drawn()).is_empty(), "{name} at another intensity");
     }
     // The page the index marks: its name in ink among the quiet ones.
     let rail = shot("rail");

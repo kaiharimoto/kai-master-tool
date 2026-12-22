@@ -6,6 +6,8 @@
   {"name": "dark-high", "args": ["--theme=ink", "--contrast=high"]},
   {"name": "material", "args": ["--look=material", "--material-motion=false", "--width=1280", "--height=800"]},
   {"name": "material-high", "args": ["--look=material", "--material-motion=false", "--contrast=high", "--width=1280", "--height=800"]},
+  {"name": "material-menu", "args": ["--look=material", "--material-motion=false", "--width=1280", "--height=800", "--playmenu=true"]},
+  {"name": "material-dialog", "args": ["--look=material", "--material-motion=false", "--width=1280", "--height=800", "--confirm-delete=true"]},
   {"name": "palette", "args": ["--palette=true"]},
   {"name": "help", "args": ["--help=true"]},
   {"name": "menu", "args": ["--playmenu=true"]},

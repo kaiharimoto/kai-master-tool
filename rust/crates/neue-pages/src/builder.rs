@@ -30,6 +30,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::search::search_query::SearchScope;
 use neue_core::stored::documents;
 use neue_core::stored::generated::NeuePreferences;
+use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::tokens::tokens;
@@ -991,7 +992,7 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
     let docked = Node::column(0, Bias::START, parts)
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Height(dock.height))
-        .with(Modifier::Ground(kit.colors.paper))
+        .with(Modifier::Ground(Ground::Paper(kit.colors.paper)))
         .with(Modifier::Clip);
     Node::column(0, Bias::START, vec![top, docked]).with(Modifier::FillMaxSize)
 }

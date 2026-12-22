@@ -6,6 +6,7 @@
 use skia_safe::textlayout::TextAlign;
 
 use crate::fonts::Fonts;
+use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use crate::press::Press;
 use crate::text::{Raster, Words};
@@ -464,8 +465,10 @@ impl Kit {
             rows.push(line);
         }
         let pad = self.px(MENU_INSET - WORD_PAD);
-        let mut chain =
-            vec![Modifier::Ground(self.colors.paper), Modifier::Padding(pad, self.px(8.0), pad, self.px(8.0))];
+        let mut chain = vec![
+            Modifier::Ground(Ground::Over(self.colors.paper)),
+            Modifier::Padding(pad, self.px(8.0), pad, self.px(8.0)),
+        ];
         chain.extend(inside);
         Node::column(0, Bias::START, rows).outside(chain)
     }
@@ -486,7 +489,7 @@ impl Kit {
         let (gutter, unit2) = (self.px(16.0), self.px(8.0));
         Node::row(gutter, Bias::CENTER, children).outside(vec![
             Modifier::WidthIn(0, self.px(480.0)),
-            Modifier::Ground(self.colors.paper),
+            Modifier::Ground(Ground::Over(self.colors.paper)),
             Modifier::Padding(gutter, unit2, gutter, unit2),
         ])
     }

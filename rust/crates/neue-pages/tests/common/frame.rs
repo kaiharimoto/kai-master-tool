@@ -11,9 +11,10 @@ use neue_core::stored::generated::NeueTheme;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::Placed;
-use neue_kit::tokens::tokens;
+use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
+use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Confirm, Drawn, Shell};
 use neue_specimen::picture::Picture;
@@ -50,6 +51,10 @@ const fn desk(name: &'static str) -> Shot {
     Shot { name, size: (1920, 1080), density: 1.0, touch: false, judged: DESK, behind: None }
 }
 
+const fn small(name: &'static str) -> Shot {
+    Shot { size: (1280, 800), judged: &[[0, 0, 1280, 800]], ..desk(name) }
+}
+
 const fn finger(name: &'static str, size: (i32, i32), density: f32, judged: &'static [Area]) -> Shot {
     Shot { name, size, density, touch: true, judged, behind: None }
 }
@@ -60,22 +65,10 @@ pub const SHOTS: &[Shot] = &[
     desk("rail-dark"),
     desk("light-high"),
     desk("dark-high"),
-    Shot {
-        name: "material",
-        size: (1280, 800),
-        density: 1.0,
-        touch: false,
-        judged: &[[0, 0, 1280, 800]],
-        behind: None,
-    },
-    Shot {
-        name: "material-high",
-        size: (1280, 800),
-        density: 1.0,
-        touch: false,
-        judged: &[[0, 0, 1280, 800]],
-        behind: None,
-    },
+    small("material"),
+    small("material-high"),
+    small("material-menu"),
+    small("material-dialog"),
     desk("palette"),
     desk("help"),
     desk("menu"),
@@ -158,8 +151,10 @@ impl Shot {
             "rail" | "rail-dark" => framed.dispatch(Input::Moved(0.0, 700.0)),
             "palette" => framed.run(DeskAction::Palette),
             "help" | "tablet-help" => framed.run(DeskAction::Help),
-            "menu" => framed.app.menu = Some(menus::play_menu(&framed.app, (width as f32, 48.0), true)),
-            "dialog" | "dialog-dark" => {
+            "menu" | "material-menu" => {
+                framed.app.menu = Some(menus::play_menu(&framed.app, (width as f32, 48.0), true));
+            }
+            "dialog" | "dialog-dark" | "material-dialog" => {
                 // The question before a deck is deleted, in `NeueApp.kt`'s words.
                 framed.app.open_dialog(Confirm {
                     title: "Delete deck".to_string(),
@@ -219,8 +214,8 @@ impl Framed {
         let mut placed = self.lay_out();
         let info = ImageInfo::new(self.size, ColorType::N32, AlphaType::Premul, None);
         let mut surface = surfaces::raster(&info, None, None).expect("a surface");
-        neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
-        placed.paint(surface.canvas());
+        let material = (self.app.look().0 == Look::Material).then(|| &self.app.settings().material);
+        WindowGround::default().paint(surface.canvas(), &kit, material, self.size, &mut placed);
         let (width, height) = (self.size.0 as u32, self.size.1 as u32);
         let info = info.with_color_type(ColorType::RGBA8888);
         let mut pixels = vec![0; info.compute_min_byte_size()];

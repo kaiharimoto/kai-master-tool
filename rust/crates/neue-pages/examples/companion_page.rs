@@ -39,7 +39,7 @@ fn draw(out: &Path) -> Result<(), String> {
         stage.play(&read(ui.join(format!("companion/{form}.txt")))?, |name, placed, kit| {
             let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
             let drawn = surfaces::raster(&info, None, None).and_then(|mut surface| {
-                neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+                neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
                 placed.paint(surface.canvas());
                 surface.image_snapshot().encode(None, EncodedImageFormat::PNG, None)
             });

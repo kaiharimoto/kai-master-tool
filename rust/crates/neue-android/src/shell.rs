@@ -861,7 +861,7 @@ impl Shell {
         let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
         let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) else { return };
         let canvas = target.skia.canvas();
-        neue_kit::grounds::page(canvas, paper);
+        neue_kit::grounds::page(canvas, paper, None);
         canvas.save();
         canvas.translate((left as f32, top as f32));
         self.host.paint(canvas);

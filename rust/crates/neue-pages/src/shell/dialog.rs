@@ -2,6 +2,7 @@
 //! with no edge and no close button. Any page opens one from its own file with [`App::open_dialog`]; Esc, Back and a press
 //! on the veil close the newest.
 
+use neue_kit::grounds::Ground;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -101,7 +102,7 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
     let across = if dialog.stands() == Stands::Middle { Bias::CENTER } else { Bias::END };
     Node::stack((across, Bias::CENTER), vec![over])
         .with(Modifier::FillMaxSize)
-        .outside(vec![Modifier::Ground(kit.colors.veil), Modifier::Press(Press::new(VEIL))])
+        .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
 }
 
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
@@ -143,7 +144,7 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
         Modifier::Width(outer),
         Modifier::HeightIn(0, kit.px(most)),
         Modifier::Press(Press::hold()),
-        Modifier::Ground(kit.colors.paper),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
         Modifier::Padding(pad, pad, pad, pad),
     ])
 }

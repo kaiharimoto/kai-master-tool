@@ -42,7 +42,7 @@ fn draw(out: &Path) -> Result<(), String> {
         let mut placed = Shell::new().lay_out(&kit, &app, width, height);
         let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
         let mut surface = surfaces::raster(&info, None, None).ok_or("no surface")?;
-        neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+        neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
         placed.paint(surface.canvas());
         let png = surface
             .image_snapshot()

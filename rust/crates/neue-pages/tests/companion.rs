@@ -127,7 +127,7 @@ fn every_pixel_is_the_studios_within_a_rounding() {
                 let theirs = Picture::decode(&png).expect("the studio's picture");
                 let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);
                 let mut surface = surfaces::raster(&info, None, None).expect("a surface");
-                neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+                neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
                 placed.paint(surface.canvas());
                 let bytes = surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec();
                 let ours = Picture::new(size.0 as u32, size.1 as u32, bytes).expect("a picture");

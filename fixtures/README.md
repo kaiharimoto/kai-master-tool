@@ -168,9 +168,9 @@ tools/rust/builder_gestures.py      # into this folder
 
 The window's frame round the builder on the made-up scene, in the states a person puts it in: what the Rust shell
 (`rust/crates/neue-pages/src/shell/`) is held to. `shots.json` lists each shot by name with the studio's flags for it: the
-looks (Light and Dark in High contrast, Material at both contrasts, its motion held still), the index out over the page
-and pinned beside it, the command palette, the help, a menu, a dialog, a window 860 pixels wide, a phone upright, lying
-down, at 360 dp and with its More open, and a tablet with its gestures. Beside the list stand the studio's picture of each
+looks (Light and Dark in High contrast, Material at both contrasts and under a menu and a dialog, its motion held still),
+the index out over the page and pinned beside it, the command palette, the help, a menu, a dialog, a window 860 pixels
+wide, a phone upright, lying down, at 360 dp and with its More open, and a tablet with its gestures. Beside the list stand the studio's picture of each
 and its semantics tree, read as `ui/builder/shots/` are, with two things left out of it: what a node can do (a name Java
 gives anew each run), and the rows a list keeps past its edge, which have no box to hold anything to.
 

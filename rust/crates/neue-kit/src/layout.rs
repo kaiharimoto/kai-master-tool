@@ -9,6 +9,7 @@ use std::rc::Rc;
 use skia_safe::textlayout::Paragraph;
 use skia_safe::{Canvas, ClipOp, Color};
 
+use crate::grounds::{Ground, Tile};
 use crate::press::Press;
 use crate::text::Words;
 
@@ -176,8 +177,8 @@ pub enum Modifier {
     FillMaxSize,
     /// A name for the box at this point of the chain, as a test or a screen reader finds it.
     Named(String),
-    /// A ground of this colour behind the box at this point of the chain (`holdOver`, `Grounds.kt`).
-    Ground(Color),
+    /// A ground behind the box at this point of the chain (`Grounds.kt`).
+    Ground(Ground),
     /// `clipToBounds()`: what is inside is drawn, and read, only within this box.
     Clip,
     /// `alpha(…)`: what is inside drawn in a layer at this opacity.
@@ -467,7 +468,7 @@ pub struct Placed {
     /// Its name, if this box of a chain was named.
     pub name: Option<String>,
     /// A ground drawn behind it.
-    pub ground: Option<Color>,
+    pub ground: Option<Ground>,
     /// Its words, laid out, with where they are drawn from.
     pub paragraph: Option<(Paragraph, f32, f32)>,
     /// The caret in its words, from where they are drawn from: left, top, width and height, and its colour.
@@ -702,8 +703,33 @@ impl Placed {
         self.scrolled.or_else(|| self.children.iter().find_map(Placed::first_scroll))
     }
 
-    /// Draws every ground, every box's own drawing and every node's words, the outside first.
+    /// Draws every ground, every box's own drawing and every node's words, the outside first, on a flat look.
     pub fn paint(&mut self, canvas: &Canvas) {
+        self.paint_on(canvas, None);
+    }
+
+    /// The boxes of the tree held over the page, and whether anything veils it: what Material's ground is drawn for.
+    #[must_use]
+    pub fn stands(&self) -> (Vec<Rect>, bool) {
+        let mut held = Vec::new();
+        let mut veiled = false;
+        self.stand(&mut held, &mut veiled);
+        (held, veiled)
+    }
+
+    fn stand(&self, held: &mut Vec<Rect>, veiled: &mut bool) {
+        match self.ground {
+            Some(Ground::Over(_)) => held.push(self.bounds),
+            Some(Ground::Veil(_)) => *veiled = true,
+            Some(Ground::Paper(_)) | None => {}
+        }
+        for child in &self.children {
+            child.stand(held, veiled);
+        }
+    }
+
+    /// [`Self::paint`], over `tile` where the look is Material's.
+    pub fn paint_on(&mut self, canvas: &Canvas, tile: Option<&Tile>) {
         let scaled = self.scale.map(|s| {
             let saved = canvas.save();
             let r = self.bounds;
@@ -718,8 +744,8 @@ impl Placed {
             let bounds = skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32);
             canvas.save_layer_alpha_f(bounds, alpha)
         });
-        if let Some(colour) = self.ground {
-            crate::grounds::ground(canvas, self.bounds, colour);
+        if let Some(ground) = self.ground {
+            crate::grounds::ground(canvas, self.bounds, ground, tile);
         }
         if let Some(Painter(draw)) = &self.drawn {
             draw(canvas, self.bounds);
@@ -740,7 +766,7 @@ impl Placed {
             }
         }
         for child in &mut self.children {
-            child.paint(canvas);
+            child.paint_on(canvas, tile);
         }
         if let Some(saved) = clipped {
             canvas.restore_to_count(saved);
@@ -812,10 +838,10 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
             let (w, h) = (inner.bounds.width, inner.bounds.height);
             Placed { name: Some(name.clone()), ..Placed::around(inner, w, h) }
         }
-        Modifier::Ground(colour) => {
+        Modifier::Ground(ground) => {
             let inner = chain(node, rest, constraints);
             let (w, h) = (inner.bounds.width, inner.bounds.height);
-            Placed { ground: Some(*colour), ..Placed::around(inner, w, h) }
+            Placed { ground: Some(*ground), ..Placed::around(inner, w, h) }
         }
         Modifier::Clip => wrapped(node, rest, constraints, |p| p.clip = true),
         Modifier::ScrollClip(out) => wrapped(node, rest, constraints, |p| {

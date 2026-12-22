@@ -31,12 +31,13 @@ use neue_core::motion::lean_pose::LeanPose;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
-use neue_kit::tokens::tokens;
+use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::Form;
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Input, Outcome};
 use neue_pages::faces::whole;
+use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
 use skia_safe::{Canvas, Image};
@@ -92,6 +93,8 @@ pub struct Laid {
     pub kit: Kit,
     /// The size it was laid out at, in pixels.
     pub size: (u32, u32),
+    /// The look on show, the companion's own while it is open.
+    pub look: Look,
 }
 
 impl Laid {
@@ -116,6 +119,8 @@ pub struct Host {
     window: Option<Window>,
     /// The page as last laid out; none once something changed.
     laid: Option<Laid>,
+    /// What the window stands on.
+    ground: WindowGround,
     /// When a changed deck is next saved.
     save_at: Option<Instant>,
     /// When changed settings are next kept.
@@ -161,6 +166,7 @@ impl Host {
             pictures,
             window: None,
             laid: None,
+            ground: WindowGround::default(),
             save_at: None,
             keep_at: None,
             owed: (false, false),
@@ -432,7 +438,7 @@ impl Host {
                 placed = self.placed(&kit, width, height);
                 self.app.faces.settle();
             }
-            self.laid = Some(Laid { placed, kit, size: (window.width, window.height) });
+            self.laid = Some(Laid { placed, kit, size: (window.width, window.height), look });
         }
         self.laid.as_ref()
     }
@@ -500,11 +506,12 @@ impl Host {
     /// Nothing while it is not laid out.
     pub fn paint(&mut self, canvas: &Canvas) {
         let Some(laid) = &mut self.laid else { return };
-        neue_kit::grounds::page(canvas, laid.kit.colors.paper);
-        laid.placed.paint(canvas);
+        let size = (laid.size.0 as i32, laid.size.1 as i32);
+        let material = (laid.look == Look::Material).then(|| &self.app.settings().material);
+        self.ground.paint(canvas, &laid.kit, material, size, &mut laid.placed);
         // The cursor's caption over everything; the triangle is the system's own pointer.
         if let Some(caption) = self.shell.caption(&self.app) {
-            cursor::draw_caption(canvas, &laid.kit, caption, (laid.size.0 as i32, laid.size.1 as i32));
+            cursor::draw_caption(canvas, &laid.kit, caption, size);
         }
     }
 
