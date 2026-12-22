@@ -1023,10 +1023,12 @@ version = "0.0.0"
 dependencies = [
  "neue-core",
  "neue-kit",
+ "neue-profile",
  "neue-specimen",
  "neue-store",
  "serde_json",
  "skia-safe",
+ "tempfile",
 ]
 
 [[package]]

@@ -654,11 +654,13 @@ impl Host {
     /// was never saved, or starting afresh would put an empty one in the library.
     pub fn save(&mut self) {
         self.save_at = None;
-        let Some(library) = &self.app.library else { return };
-        if !self.app.builder.dirty || (self.app.builder.deck_id.is_none() && self.app.builder.deck.total_cards() == 0) {
+        if self.app.library.is_none()
+            || !self.app.builder.dirty
+            || (self.app.builder.deck_id.is_none() && self.app.builder.deck.total_cards() == 0)
+        {
             return;
         }
-        match builder::save(library, &mut self.app.builder) {
+        match neue_pages::library::save_builder(&mut self.app) {
             Ok(()) => self.invalidate(),
             Err(why) => (self.say)(&format!("the deck was not saved: {why}")),
         }

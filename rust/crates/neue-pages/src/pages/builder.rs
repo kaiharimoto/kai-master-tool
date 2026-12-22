@@ -9,6 +9,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 use crate::builder::{self, Arrangement};
+use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
@@ -149,6 +150,13 @@ impl Page for Builder {
             DeskAction::Import => {
                 app.asked.push(Ask::ImportFile);
                 app.go(PageId::Builder, None);
+                return Outcome::done();
+            }
+            DeskAction::Export => {
+                // From the keys it stands where Export does, or where More does while Export is in it (`exportAnchor`).
+                let from = [EXPORT, MORE].into_iter().find(|name| drawn.placed.press_at(name).is_some());
+                let at = drawn.below(from.unwrap_or(EXPORT));
+                app.menu = Some(deck_files::export_menu(app, &Which::Builder, &Which::Builder, at));
                 return Outcome::done();
             }
             DeskAction::Issues => {

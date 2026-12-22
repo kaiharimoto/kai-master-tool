@@ -8,6 +8,7 @@
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::Format;
 
+use crate::deck_files::{self, Which};
 use crate::shell::{App, Menu, Row};
 
 /// The builder's things to press, by what they do: `action:import`, `action:more`.
@@ -18,7 +19,7 @@ pub const IMPORT: &str = "action:import";
 pub const MORE: &str = "action:more";
 
 /// What was asked of the window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
     /// A `.ydk` or `.ydkx` file, from the system's picker (`importFile`).
     ImportFile,
@@ -26,6 +27,34 @@ pub enum Ask {
     ScanCamera,
     /// A picture of a deck's QR code, from the system's picker (`scan(QrSource.PICTURE)`).
     ScanPicture,
+    /// A file kept where the person says (`exportDeck`), called `name` until they say otherwise.
+    Keep {
+        /// Its name.
+        name: String,
+        /// What it holds.
+        text: String,
+    },
+    /// Words put on the clipboard (`copy`), and what is said once they are.
+    Copy {
+        /// The words.
+        text: String,
+        /// The note.
+        said: String,
+    },
+    /// Words handed to the system's share sheet (`shareText`).
+    ShareText {
+        /// The words.
+        text: String,
+        /// What they are.
+        name: String,
+    },
+    /// A file handed to it (`shareDeck`).
+    ShareFile {
+        /// Its name.
+        name: String,
+        /// What it holds.
+        text: String,
+    },
     /// The Duel Companion opened over the builder (`openCompanion`): the host's to do.
     Companion,
     /// The next of the three ways the screen may turn (`rotate`): the host's to do.
@@ -57,7 +86,7 @@ pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
 
 /// Import on a touch screen: a file, the camera, or a picture of a code (`importMenu`).
 pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
-    let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask));
+    let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask.clone()));
     Menu::new(
         "import",
         at,
@@ -137,7 +166,10 @@ pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
     } else {
         Row::new("import", "Import", |app: &mut App| app.asked.push(Ask::ImportFile)).hint(".ydk or .ydkx")
     };
-    let export = Row::new("export", "Export", |app: &mut App| app.run(DeskAction::Export)).hint("File, code, text, QR");
+    let export = Row::new("export", "Export", move |app: &mut App| {
+        app.menu = Some(deck_files::export_menu(app, &Which::Builder, &Which::Builder, at));
+    })
+    .hint("File, code, text, QR");
     let mut rows = vec![import, export];
     if !touch {
         rows.push(

@@ -243,7 +243,11 @@ impl Shell {
             Input::Key(..) | Input::Again(..) => self.key(app, drawn, input, time),
             Input::Typed(words) => self.typed(app, drawn, words, time),
             Input::Query(words) => self.said(app, drawn, words, time),
-            Input::Tick => self.shown_mut().input(app, drawn, input, time),
+            Input::Tick => {
+                let mut outcome = self.held_still(app, drawn, time);
+                outcome.with(self.shown_mut().input(app, drawn, input, time));
+                outcome
+            }
         };
         self.follow(app, drawn, &mut outcome);
         outcome.redraw |= notes::tick(app, time);
@@ -284,7 +288,8 @@ impl Shell {
     pub fn wakes(&self, app: &App, time: i64) -> Option<i64> {
         let page = self.shown();
         let ambient = page.ambient(app).filter(|at| app.ambient.awake(time.max(*at)));
-        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient].into_iter().flatten().min()
+        let menu = self.holds_until();
+        [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
     }
 }
 
@@ -327,7 +332,8 @@ mod tests {
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
             let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            assert_eq!(words.contains(&missing), page != PageId::Builder, "{page:?}: {words:?}");
+            let here = [PageId::Builder, PageId::Decks].contains(&page);
+            assert_eq!(words.contains(&missing), !here, "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };
         shell.go(&mut app, PageId::Decks, None);

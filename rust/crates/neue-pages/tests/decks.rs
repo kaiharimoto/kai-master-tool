@@ -1,0 +1,757 @@
+//! The Decks page pressed as a window presses it, over a library of its own in a folder of its own: every action, menu row,
+//! key and gesture it has does what Kotlin's does (`DecksPage.kt`, `VersionsDialog.kt`, `CardActions.kt`).
+
+mod common;
+
+use common::hands::Hands;
+use neue_core::json;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
+use neue_kit::layout::Property;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Button, Input};
+use neue_pages::fingers::FingerPhase;
+use neue_pages::library::{self, Library};
+use neue_pages::menus::Ask;
+use neue_pages::shell::PageId;
+use neue_profile::DataRoot;
+use neue_store::decks::{self, StoredDeck};
+use tempfile::TempDir;
+
+/// A moment, and the decks' own times before it.
+const NOW: i64 = 1_790_000_000_000;
+const HOUR: i64 = 3_600_000;
+
+/// The page in a window over three decks: `a` changed last and with everything in it, `b` an hour before, `c` a month.
+struct Shelf {
+    hands: Hands,
+    /// Kept while the test runs.
+    _dir: TempDir,
+}
+
+/// Cards of the scene's own pool, by their place in it.
+fn ids(hands: &Hands, at: &[usize]) -> Vec<CardId> {
+    at.iter().map(|i| hands.app.builder.cards.cards()[*i].id).collect()
+}
+
+fn stored(id: &str, name: &str, deck: Deck, updated_at: i64) -> StoredDeck {
+    let entry = neue_core::model::deck::DeckEntry {
+        id: id.into(),
+        name: name.into(),
+        deck,
+        created_at: 1,
+        updated_at,
+        notes: format!("notes of {id}"),
+    };
+    StoredDeck { entry, extended: None }
+}
+
+impl Shelf {
+    fn new(form: Form, (width, height): (i32, i32), density: f32) -> Self {
+        Self::with(form, (width, height), density, |hands| {
+            let (a, b) = (ids(hands, &[0, 0, 0, 1, 1, 2]), ids(hands, &[3, 3, 4]));
+            let (extra, side) = (ids(hands, &[5]), ids(hands, &[0]));
+            let mut whole = stored("a", "Lantern Parade", Deck { main: a, extra, side }, NOW - 5 * 60_000);
+            let payload = json::parse_strict(r#"{"notes":"kept"}"#).expect("a payload");
+            whole.extended = payload.as_object().cloned();
+            let plain = Deck { main: b, ..Deck::default() };
+            let old = Deck { main: ids(hands, &[6]), ..Deck::default() };
+            vec![
+                whole,
+                stored("b", "Marsh Choir", plain, NOW - HOUR),
+                stored("c", "Tin Orchard", old, NOW - 30 * 24 * HOUR),
+            ]
+        })
+    }
+
+    fn with(form: Form, size: (i32, i32), density: f32, decks: impl FnOnce(&Hands) -> Vec<StoredDeck>) -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let db = neue_store::open(&root).expect("the database");
+        let mut hands = Hands::new(form, size.0, size.1, density);
+        for deck in decks(&hands) {
+            decks::put(&db, &deck).expect("a deck kept");
+        }
+        hands.app.library = Some(db);
+        hands.app.folder = Some(root);
+        hands.app.builder.dirty = false;
+        hands.app.with(|library: &mut Library, _| library.clock = || NOW);
+        hands.app.go(PageId::Decks, None);
+        hands.dispatch(Input::Tick);
+        let mut shelf = Shelf { hands, _dir: dir };
+        shelf.hands.lay_out();
+        assert_eq!(shelf.hands.shell.page(), PageId::Decks);
+        shelf
+    }
+
+    fn desk() -> Self {
+        Self::new(Form::Desk, (1920, 1080), 1.0)
+    }
+
+    fn phone() -> Self {
+        Self::new(Form::Phone { tall: true }, (720, 1560), 2.0)
+    }
+
+    /// The middle of what is called `name`.
+    fn at(&self, name: &str) -> (f32, f32) {
+        let r = self.hands.page.press_at(name).unwrap_or_else(|| panic!("nothing called {name} to press"));
+        (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.hands.page.press_at(name).is_some()
+    }
+
+    fn point(&mut self, at: (f32, f32)) {
+        self.hands.dispatch(Input::Moved(at.0, at.1));
+    }
+
+    /// Clicked with the mouse's button.
+    fn click_at(&mut self, at: (f32, f32), button: Button) {
+        self.point(at);
+        self.hands.dispatch(Input::Pressed(at.0, at.1, button, false));
+        self.hands.clock += 40;
+        self.hands.dispatch(Input::Released(at.0, at.1, button));
+    }
+
+    fn click(&mut self, name: &str) {
+        self.click_at(self.at(name), Button::Primary);
+    }
+
+    /// A row's own action, which the pointer brings out.
+    fn act(&mut self, action: &str, deck: &str) {
+        self.point(self.at(&format!("decks:row:{deck}")));
+        self.click(&format!("decks:{action}:{deck}"));
+    }
+
+    fn said(&self) -> Vec<String> {
+        let shows = |r: &neue_kit::layout::Reading| r.exact[0] < r.exact[2] && r.exact[1] < r.exact[3];
+        self.hands.page.readings().into_iter().filter(shows).map(|r| r.value).collect()
+    }
+
+    fn says(&self, words: &str) -> bool {
+        self.said().iter().any(|said| said == words)
+    }
+
+    /// The decks' names from the top.
+    fn names(&self) -> Vec<String> {
+        let names = ["Lantern Parade", "Lantern Parade copy", "Marsh Choir", "Tin Orchard"];
+        self.said().into_iter().filter(|said| names.contains(&said.as_str())).collect()
+    }
+
+    fn kept(&self) -> Vec<StoredDeck> {
+        decks::all(self.hands.app.library.as_ref().expect("a library")).expect("the decks")
+    }
+
+    fn deck(&self, id: &str) -> StoredDeck {
+        self.kept().into_iter().find(|d| d.entry.id == id).unwrap_or_else(|| panic!("no deck {id}"))
+    }
+
+    fn menu(&self) -> Vec<String> {
+        let rows = self.hands.app.menu.as_ref().map(|menu| menu.rows.iter().map(|row| row.entry.label.clone()));
+        rows.map(Iterator::collect).unwrap_or_default()
+    }
+
+    /// The note or the builder's own word showing.
+    fn noted(&self, words: &str) -> bool {
+        self.said().iter().any(|said| said.contains(words))
+    }
+
+    fn typed(&mut self, words: &str) {
+        self.hands.dispatch(Input::Typed(words));
+    }
+
+    fn key(&mut self, key: &str) {
+        self.hands.dispatch(Input::Key(key, false, false, false));
+    }
+
+    fn asked(&mut self) -> Vec<Ask> {
+        std::mem::take(&mut self.hands.app.asked)
+    }
+}
+
+const ROW_MENU: [&str; 8] = [
+    "Open",
+    "Player's guide",
+    "Duplicate",
+    "Versions\u{2026}",
+    "Make default",
+    "Choose covers\u{2026}",
+    "Export\u{2026}",
+    "Delete\u{2026}",
+];
+
+// ---- what is on it ---------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_desk_lists_every_deck_the_last_changed_first_under_its_heads() {
+    let shelf = Shelf::desk();
+    assert_eq!(shelf.names(), ["Lantern Parade", "Marsh Choir", "Tin Orchard"]);
+    for words in ["3 decks", "Deck", "Main \u{b7} Extra \u{b7} Side", "Tags", "Changed"] {
+        assert!(shelf.says(words), "{words}: {:?}", shelf.said());
+    }
+    for words in ["6 \u{b7} 1 \u{b7} 1", "3 \u{b7} 0 \u{b7} 0", "5m ago", "1h ago", "2026-08-22"] {
+        assert!(shelf.says(words), "{words}: {:?}", shelf.said());
+    }
+    // Every name starts on one line, past the room for three covers, and every column stands under its head.
+    let left = |words: &str| {
+        let all = shelf.hands.page.readings();
+        all.into_iter().find(|r| r.property == Property::Text && r.value == words).expect("the words").bounds.x
+    };
+    assert_eq!([left("Lantern Parade"), left("Marsh Choir"), left("Tin Orchard")], [left("Deck"); 3]);
+    assert_eq!(left("6 \u{b7} 1 \u{b7} 1"), left("Main \u{b7} Extra \u{b7} Side"));
+}
+
+#[test]
+fn a_row_s_covers_are_those_chosen_and_still_in_the_deck_else_the_most_played() {
+    let mut shelf = Shelf::desk();
+    let cards = ids(&shelf.hands, &[0, 1, 5, 9]);
+    let name = |shelf: &Shelf, id: CardId| shelf.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+    let shown = |shelf: &Shelf| -> Vec<String> {
+        let row = shelf.hands.page.press_at("decks:covers:a").expect("the covers");
+        let all = shelf.hands.page.readings().into_iter();
+        let inside = |r: &neue_kit::layout::Reading| {
+            r.property == Property::ContentDescription && r.exact[1] >= row[1] && r.exact[3] <= row[3]
+        };
+        all.filter(inside).map(|r| r.value).collect()
+    };
+    assert_eq!(shown(&shelf), [name(&shelf, cards[0])], "three copies of it");
+    let chosen = vec![cards[3].0, cards[2].0, cards[1].0];
+    library::set_covers(&mut shelf.hands.app, "a", Some(chosen));
+    shelf.hands.lay_out();
+    assert_eq!(shown(&shelf), [name(&shelf, cards[2]), name(&shelf, cards[1])], "one is not in the deck");
+}
+
+#[test]
+fn an_empty_library_says_so_and_offers_a_new_deck() {
+    let mut shelf = Shelf::with(Form::Desk, (1280, 800), 1.0, |_| Vec::new());
+    assert!(shelf.says("0 decks") && shelf.says("Nothing yet."), "{:?}", shelf.said());
+    shelf.click("decks:new");
+    assert_eq!(shelf.hands.shell.page(), PageId::Builder);
+    assert!(shelf.hands.app.builder.deck.is_empty());
+}
+
+#[test]
+fn a_deck_on_the_builder_and_the_default_say_so() {
+    let mut shelf = Shelf::desk();
+    library::load(&mut shelf.hands.app, "b");
+    shelf.hands.lay_out();
+    assert!(shelf.says("On the builder"));
+    shelf.act("default", "b");
+    assert_eq!(shelf.hands.app.settings().default_deck_id.as_deref(), Some("b"));
+    assert!(shelf.says("On the builder \u{b7} Default \u{b7} opens in the Builder"), "{:?}", shelf.said());
+    assert!(shelf.says("Not default") && !shelf.says("Make default"));
+    shelf.act("default", "b");
+    assert_eq!(shelf.hands.app.settings().default_deck_id, None);
+}
+
+// ---- finding one -----------------------------------------------------------------------------------------------------
+
+#[test]
+fn typing_finds_decks_by_name_and_by_a_card_in_them_and_esc_gives_the_keys_back() {
+    let mut shelf = Shelf::desk();
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None, "no field has the keys as it opens");
+    shelf.typed("marsh");
+    assert_eq!(shelf.names().len(), 3, "typed at nothing");
+    shelf.click("decks:find");
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), Some(""));
+    shelf.typed("MARSH");
+    assert_eq!(shelf.names(), ["Marsh Choir"]);
+    for _ in 0..5 {
+        shelf.key("backspace");
+    }
+    assert_eq!(shelf.names().len(), 3);
+    // By a card in it, which the row then names.
+    let card = shelf.hands.app.builder.cards.by_id(ids(&shelf.hands, &[6])[0]).expect("a card").name.clone();
+    shelf.typed(&card);
+    assert!(shelf.names().contains(&"Tin Orchard".to_string()));
+    assert!(shelf.says(&format!("With {card}")), "{:?}", shelf.said());
+    shelf.hands.dispatch(Input::Query("no deck has this"));
+    assert!(shelf.names().is_empty() && shelf.says("No matches."));
+    shelf.key("escape");
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None, "Esc lets go of the field");
+    assert_eq!(shelf.hands.shell.page(), PageId::Decks, "and of nothing else");
+}
+
+#[test]
+fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
+    let mut shelf = Shelf::desk();
+    shelf.click("decks:find");
+    shelf.typed("tin");
+    shelf.click_at((960.0, 1000.0), Button::Primary);
+    assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None);
+    assert_eq!(shelf.names(), ["Tin Orchard"]);
+    // Another page and back: the same.
+    shelf.hands.app.go(PageId::Prep, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.app.go(PageId::Decks, None);
+    shelf.hands.dispatch(Input::Tick);
+    assert_eq!(shelf.names(), ["Tin Orchard"]);
+}
+
+/// A library whose second and third decks lean on Spells, as the pool has them.
+fn tagged() -> Shelf {
+    Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
+        let cards = hands.app.builder.cards.cards();
+        let of = |word: &str| cards.iter().find(|c| c.type_name.contains(word)).expect("one of the kind").id;
+        let (monster, spell) = (of("Monster"), of("Spell"));
+        let deck = |id| Deck { main: vec![id; 5], ..Deck::default() };
+        vec![
+            stored("a", "Lantern Parade", deck(monster), NOW),
+            stored("b", "Marsh Choir", deck(spell), NOW - 1),
+            stored("c", "Tin Orchard", deck(spell), NOW - 2),
+        ]
+    })
+}
+
+#[test]
+fn a_tag_over_the_list_keeps_to_its_decks_until_it_is_pressed_again() {
+    let mut shelf = tagged();
+    let all: Vec<(String, usize)> = shelf.hands.app.held::<Library>().expect("the library").all_tags().to_vec();
+    assert_eq!(all, [("Spell-heavy".to_string(), 2), ("Monster-heavy".to_string(), 1)], "the most used first");
+    shelf.click("decks:strip:0");
+    assert_eq!(shelf.names(), ["Marsh Choir", "Tin Orchard"]);
+    shelf.click("decks:strip:1");
+    assert_eq!(shelf.names(), ["Lantern Parade"], "another in its place");
+    shelf.click("decks:strip:1");
+    assert_eq!(shelf.names().len(), 3, "the same again lets go");
+    shelf.click("decks:strip:0");
+    shelf.click("decks:all");
+    assert_eq!(shelf.names().len(), 3);
+    // A deck's own tag does the same, and opens nothing.
+    shelf.click("decks:tag:0:a");
+    assert_eq!((shelf.names(), shelf.hands.shell.page()), (vec!["Lantern Parade".to_string()], PageId::Decks));
+}
+
+// ---- opening one -----------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_press_on_a_row_opens_its_deck_on_the_builder_saved_and_with_nothing_to_undo() {
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.builder.new_deck();
+    shelf.hands.app.builder.dirty = false;
+    shelf.click("decks:row:b");
+    let state = &shelf.hands.app.builder;
+    assert_eq!(shelf.hands.shell.page(), PageId::Builder);
+    assert_eq!((state.name.as_str(), state.deck_id.as_deref()), ("Marsh Choir", Some("b")));
+    assert_eq!(state.deck.main, ids(&shelf.hands, &[3, 3, 4]));
+    assert!(!state.dirty && !state.history.can_undo() && !state.history.can_redo());
+}
+
+#[test]
+fn a_right_click_opens_no_deck_but_its_menu_where_the_pointer_is() {
+    let mut shelf = Shelf::desk();
+    let at = shelf.at("decks:row:b");
+    shelf.click_at(at, Button::Secondary);
+    assert_eq!(shelf.menu(), ROW_MENU);
+    assert_eq!(shelf.hands.app.menu.as_ref().map(|m| m.at), Some(at));
+    assert_eq!(shelf.hands.shell.page(), PageId::Decks);
+    shelf.click("menu:deck:open");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+    // Over something that stands on the row it is the row's still.
+    let mut shelf = Shelf::desk();
+    let at = shelf.at("decks:covers:c");
+    shelf.click_at(at, Button::Secondary);
+    assert_eq!(shelf.menu(), ROW_MENU);
+    shelf.click("menu:deck:open");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("c"));
+}
+
+#[test]
+fn an_edited_deck_saved_before_is_saved_before_another_opens() {
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.update_settings(|s| s.auto_save_on = false);
+    library::load(&mut shelf.hands.app, "a");
+    let more = ids(&shelf.hands, &[7])[0];
+    shelf.hands.app.builder.deck.main.push(more);
+    shelf.hands.app.builder.dirty = true;
+    shelf.hands.lay_out();
+    shelf.click("decks:row:b");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+    let saved = shelf.deck("a");
+    assert_eq!(saved.entry.deck.main.last(), Some(&more));
+    assert_eq!(saved.entry.notes, "notes of a", "its notes kept");
+    assert!(saved.extended.is_some_and(|x| x.get("notes").is_some()), "and what the app does not own");
+}
+
+/// The page with a deck on the builder that was never saved.
+fn unsaved() -> Shelf {
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.update_settings(|s| s.auto_save_on = false);
+    shelf.hands.app.builder.new_deck();
+    let cards = ids(&shelf.hands, &[8, 8]);
+    let state = &mut shelf.hands.app.builder;
+    (state.deck.main, state.name, state.dirty) = (cards, "Fresh".to_string(), true);
+    shelf.hands.lay_out();
+    shelf.click("decks:row:b");
+    shelf
+}
+
+#[test]
+fn a_deck_never_saved_is_asked_about_before_another_takes_its_place() {
+    let mut shelf = unsaved();
+    assert!(shelf.says("Keep the unsaved deck?"), "{:?}", shelf.said());
+    assert_eq!(shelf.hands.app.builder.name, "Fresh", "nothing done yet");
+    shelf.key("escape");
+    assert!(!shelf.hands.app.dialog_open() && shelf.hands.app.builder.name == "Fresh");
+    shelf.click("decks:row:b");
+    shelf.click("unsaved:discard");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+    assert_eq!(shelf.kept().len(), 3, "not kept");
+    let mut shelf = unsaved();
+    shelf.click("unsaved:save");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+    assert!(shelf.kept().iter().any(|d| d.entry.name == "Fresh" && d.entry.deck.main.len() == 2));
+    // An empty one that was never saved is nothing to keep.
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.update_settings(|s| s.auto_save_on = false);
+    shelf.hands.app.builder.new_deck();
+    shelf.hands.lay_out();
+    shelf.click("decks:row:b");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+}
+
+// ---- its actions -----------------------------------------------------------------------------------------------------
+
+#[test]
+fn a_row_s_actions_come_out_under_the_pointer_and_go_with_it() {
+    let mut shelf = Shelf::desk();
+    assert!(!shelf.has("decks:copy:a") && !shelf.has("decks:copy:b"));
+    shelf.point(shelf.at("decks:row:b"));
+    let all = ["open", "copy", "export", "default", "versions", "delete"];
+    assert!(all.iter().all(|action| shelf.has(&format!("decks:{action}:b"))));
+    assert!(!shelf.has("decks:copy:a"), "one row's at a time");
+    shelf.point(shelf.at("decks:delete:b"));
+    assert!(shelf.has("decks:copy:b"), "over an action the pointer is on the row still");
+    shelf.hands.dispatch(Input::Left);
+    assert!(!shelf.has("decks:copy:b"));
+}
+
+#[test]
+fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
+    let mut shelf = Shelf::desk();
+    let cover = ids(&shelf.hands, &[1])[0].0;
+    library::set_covers(&mut shelf.hands.app, "a", Some(vec![cover]));
+    shelf.act("copy", "a");
+    assert!(shelf.noted("Duplicated \u{201c}Lantern Parade\u{201d}"), "{:?}", shelf.said());
+    assert_eq!(shelf.names()[0], "Lantern Parade copy", "changed now, so first");
+    let copy = shelf.kept().into_iter().find(|d| d.entry.name == "Lantern Parade copy").expect("the copy");
+    let whole = shelf.deck("a");
+    assert_ne!(copy.entry.id, "a");
+    assert_eq!(
+        (&copy.entry.deck, &copy.extended, &copy.entry.notes),
+        (&whole.entry.deck, &whole.extended, &whole.entry.notes)
+    );
+    assert_eq!(library::covers(&shelf.hands.app, &copy.entry.id), [cover]);
+    // It begins as its source's version.
+    let root = shelf.hands.app.folder.as_ref().expect("a folder");
+    let versions = library::versions(root, &copy.entry.id);
+    let source = library::versions(root, "a");
+    assert_eq!((versions.len(), source.len()), (1, 1));
+    assert_eq!((versions[0].parent_deck.as_deref(), &versions[0].parent), (Some("a"), &Some(source[0].print.clone())));
+}
+
+#[test]
+fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
+    let mut shelf = Shelf::desk();
+    library::sweep_versions(&shelf.hands.app);
+    library::load(&mut shelf.hands.app, "a");
+    library::set_covers(&mut shelf.hands.app, "a", Some(vec![1]));
+    library::set_covers(&mut shelf.hands.app, "b", Some(vec![2]));
+    shelf.hands.app.update_settings(|s| s.default_deck_id = Some("a".into()));
+    shelf.hands.lay_out();
+    let kept =
+        |shelf: &Shelf, id: &str| library::versions(shelf.hands.app.folder.as_ref().expect("a folder"), id).len();
+    assert_eq!((kept(&shelf, "a"), kept(&shelf, "b")), (1, 1));
+    shelf.act("delete", "a");
+    let asks = "\u{201c}Lantern Parade\u{201d} will be removed from this computer. This cannot be undone.";
+    assert!(shelf.says(asks), "{:?}", shelf.said());
+    shelf.click("confirm:cancel");
+    assert_eq!(shelf.kept().len(), 3, "Cancel deletes nothing");
+    shelf.act("delete", "a");
+    shelf.click("confirm:do");
+    assert_eq!(shelf.names(), ["Marsh Choir", "Tin Orchard"]);
+    assert_eq!((kept(&shelf, "a"), kept(&shelf, "b")), (0, 1), "its versions, and nobody else's");
+    assert_eq!(shelf.hands.app.settings().default_deck_id, None);
+    assert!(library::covers(&shelf.hands.app, "a").is_empty());
+    assert_eq!(library::covers(&shelf.hands.app, "b"), [2]);
+    // It was on the builder, which opens the one changed last of those left.
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+}
+
+#[test]
+fn deleting_the_last_deck_leaves_a_new_one_and_deleting_another_leaves_the_builder_alone() {
+    let mut shelf = Shelf::desk();
+    library::load(&mut shelf.hands.app, "c");
+    shelf.hands.lay_out();
+    for id in ["b", "a"] {
+        shelf.act("delete", id);
+        shelf.click("confirm:do");
+        assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("c"), "still on it");
+    }
+    shelf.act("delete", "c");
+    shelf.click("confirm:do");
+    assert!(shelf.hands.app.builder.deck_id.is_none() && shelf.hands.app.builder.deck.is_empty());
+    assert!(shelf.says("Nothing yet."));
+}
+
+#[test]
+fn export_writes_the_files_the_code_and_the_list_and_a_row_that_cannot_says_why() {
+    let mut shelf = Shelf::desk();
+    let labels = ["YDK file", "YDKX file, with groups", "YDKe code", "Text list", "QR code to scan"];
+    shelf.act("export", "a");
+    assert_eq!(shelf.menu(), labels);
+    shelf.click("menu:export:ydk");
+    let asked = shelf.asked();
+    let [Ask::Keep { name, text }] = asked.as_slice() else { panic!("{asked:?}") };
+    assert_eq!(name, "Lantern Parade.ydk");
+    assert!(text.contains("#main") && !text.contains("ydkx-extended"), "{text}");
+    shelf.act("export", "a");
+    shelf.click("menu:export:ydkx");
+    let asked = shelf.asked();
+    let [Ask::Keep { name, text }] = asked.as_slice() else { panic!("{asked:?}") };
+    assert!(name == "Lantern Parade.ydkx" && text.contains("\"notes\":\"kept\""), "{text}");
+    shelf.act("export", "b");
+    shelf.click("menu:export:ydke");
+    let asked = shelf.asked();
+    let [Ask::Copy { text, said }] = asked.as_slice() else { panic!("{asked:?}") };
+    assert!(text.starts_with("ydke://") && said == "YDKe code copied");
+    let back = neue_core::ydk::deck_exports::ydke_decode(text).expect("a code");
+    assert_eq!(back.main, ids(&shelf.hands, &[3, 3, 4]));
+    shelf.act("export", "b");
+    shelf.click("menu:export:text");
+    let asked = shelf.asked();
+    let [Ask::Copy { text, said }] = asked.as_slice() else { panic!("{asked:?}") };
+    let card = &shelf.hands.app.builder.cards.by_id(ids(&shelf.hands, &[3])[0]).expect("a card").name;
+    assert!(text.contains(card.as_str()) && said == "Decklist copied as text", "{text}");
+    // A deck of nothing has no code to scan.
+    let mut shelf = Shelf::with(Form::Desk, (1280, 800), 1.0, |_| vec![stored("e", " ", Deck::default(), NOW)]);
+    shelf.act("export", "e");
+    let rows = &shelf.hands.app.menu.as_ref().expect("the menu").rows;
+    assert_eq!(rows[4].reason.as_deref(), Some("The deck is empty"));
+    assert!(rows[..4].iter().all(|row| !row.entry.disabled));
+    shelf.click("menu:export:ydk");
+    let asked = shelf.asked();
+    assert!(matches!(asked.as_slice(), [Ask::Keep { name, .. }] if name == "deck.ydk"), "{asked:?}");
+}
+
+#[test]
+fn a_share_sheet_is_offered_only_where_there_is_one_and_takes_the_live_deck() {
+    let mut shelf = Shelf::phone();
+    shelf.hands.app.shares = true;
+    library::load(&mut shelf.hands.app, "a");
+    shelf.hands.app.builder.name = "Renamed".into();
+    let more = ids(&shelf.hands, &[7])[0];
+    shelf.hands.app.builder.deck.main = vec![more];
+    shelf.hands.lay_out();
+    for (row, live) in [("share-code", true), ("share-file", true), ("ydk", false)] {
+        shelf.hands.tap(shelf.at("decks:more:a"));
+        shelf.hands.tap(shelf.at("menu:deck:export"));
+        assert_eq!(shelf.menu().len(), 7);
+        shelf.hands.tap(shelf.at(&format!("menu:export:{row}")));
+        let asked = shelf.asked();
+        match asked.as_slice() {
+            [Ask::ShareText { text, .. }] => {
+                let deck = neue_core::ydk::deck_exports::ydke_decode(text).expect("a code");
+                assert_eq!(deck.main, [more]);
+            }
+            [Ask::ShareFile { name, text }] => {
+                assert!(name == "Renamed.ydkx" && text.contains(&more.0.to_string()), "{name}: {text}");
+            }
+            [Ask::Keep { name, .. }] => assert!(!live && name == "Lantern Parade.ydk", "as it is saved: {name}"),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+// ---- covers ----------------------------------------------------------------------------------------------------------
+
+#[test]
+fn covers_are_picked_in_order_and_a_fourth_lets_go_of_the_first() {
+    let mut shelf = Shelf::desk();
+    shelf.click("decks:covers:a");
+    assert!(shelf.says("Covers for \u{201c}Lantern Parade\u{201d}"), "{:?}", shelf.said());
+    let cards: Vec<i32> = ids(&shelf.hands, &[0, 1, 2, 5]).into_iter().map(|id| id.0).collect();
+    let picked = |shelf: &Shelf| library::covers(&shelf.hands.app, "a").to_vec();
+    // None picked: Clear cannot be pressed, and says why.
+    let off = shelf.hands.page.presses().into_iter().find(|(p, _)| p.name == "covers:clear").map(|(p, _)| p.clone());
+    assert_eq!(off.and_then(|p| p.reason).as_deref(), Some("No covers picked"));
+    for id in &cards[..3] {
+        shelf.click(&format!("covers:pick:{id}"));
+    }
+    assert_eq!(picked(&shelf), cards[..3]);
+    shelf.click(&format!("covers:pick:{}", cards[3]));
+    assert_eq!(picked(&shelf), cards[1..], "the first gave way");
+    shelf.click(&format!("covers:pick:{}", cards[2]));
+    assert_eq!(picked(&shelf), [cards[1], cards[3]], "one picked is taken off");
+    shelf.click("covers:clear");
+    assert!(picked(&shelf).is_empty() && shelf.hands.app.dialog_open());
+    shelf.click("covers:done");
+    assert!(!shelf.hands.app.dialog_open());
+}
+
+#[test]
+fn a_deck_of_many_cards_scrolls_in_the_picker_to_its_last() {
+    let mut shelf = Shelf::with(Form::Desk, (1280, 800), 1.0, |hands| {
+        let all: Vec<CardId> = hands.app.builder.cards.cards().iter().map(|c| c.id).collect();
+        vec![stored("a", "Lantern Parade", Deck { main: all, ..Deck::default() }, NOW)]
+    });
+    shelf.click("decks:covers:a");
+    let (_, most) = shelf.hands.page.scroll("scroll:dialog:covers").expect("the grid scrolls");
+    assert!(most > 0, "more than fits");
+    shelf.hands.app.scrolls.insert("scroll:dialog:covers".into(), most as f32);
+    shelf.hands.lay_out();
+    let last = shelf.hands.app.builder.cards.cards().last().expect("a card").id.0;
+    shelf.click(&format!("covers:pick:{last}"));
+    assert_eq!(library::covers(&shelf.hands.app, "a"), [last]);
+}
+
+// ---- versions --------------------------------------------------------------------------------------------------------
+
+#[test]
+fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
+    let mut shelf = Shelf::desk();
+    library::sweep_versions(&shelf.hands.app);
+    library::load(&mut shelf.hands.app, "b");
+    let more = ids(&shelf.hands, &[7])[0];
+    shelf.hands.app.builder.deck.main.push(more);
+    library::save_builder(&mut shelf.hands.app).expect("saved");
+    // The same cards again, or only the Side Deck changed: no version.
+    shelf.hands.app.builder.deck.side.push(more);
+    library::save_builder(&mut shelf.hands.app).expect("saved");
+    shelf.hands.lay_out();
+    shelf.act("versions", "b");
+    let name = shelf.hands.app.builder.cards.by_id(more).expect("a card").name.clone();
+    let said = shelf.said();
+    for words in ["Versions of \u{201c}Marsh Choir\u{201d}", "v2", "Now", "v1", "Saved", "The first version kept."] {
+        assert!(shelf.says(words), "{words}: {said:?}");
+    }
+    assert!(shelf.says(&format!("From v1: +1 {name}")), "{said:?}");
+    let place = |words: &str| said.iter().position(|s| s == words);
+    assert!(place("v2") < place("v1"), "the newest first");
+    let root = shelf.hands.app.folder.as_ref().expect("a folder");
+    let first = library::versions(root, "b")[0].print.clone();
+    // Another deck is on the builder: the version's own is opened first.
+    library::load(&mut shelf.hands.app, "a");
+    shelf.click(&format!("versions:back:{first}"));
+    let state = &shelf.hands.app.builder;
+    assert_eq!((shelf.hands.shell.page(), state.deck_id.as_deref()), (PageId::Builder, Some("b")));
+    assert_eq!(state.deck.main, ids(&shelf.hands, &[3, 3, 4]));
+    assert_eq!(state.toast.as_deref(), Some("Put v1 back. Save to keep it."));
+    assert!(state.dirty && !shelf.hands.app.dialog_open());
+    shelf.hands.app.builder.undo();
+    assert_eq!(shelf.hands.app.builder.deck.main.len(), 4);
+}
+
+#[test]
+fn a_duplicate_s_versions_say_where_it_came_from() {
+    let mut shelf = Shelf::desk();
+    shelf.act("copy", "a");
+    let copy = shelf.kept()[0].entry.id.clone();
+    shelf.act("versions", &copy);
+    let said = shelf.said();
+    assert!(shelf.says("Duplicated from \u{201c}Lantern Parade\u{201d} at its v1."), "{said:?}");
+    // Its print is its source's, so Kotlin finds its parent in itself.
+    assert!(shelf.says("From v1: no change by card"), "{said:?}");
+    shelf.click("versions:close");
+    assert!(!shelf.hands.app.dialog_open());
+}
+
+// ---- a finger, and the window's edges ----------------------------------------------------------------------------------
+
+#[test]
+fn a_finger_has_more_and_a_hold_in_place_of_the_actions_a_pointer_brings_out() {
+    let mut shelf = Shelf::phone();
+    assert!(!shelf.has("decks:covers:a"), "a finger on the covers opens the deck");
+    shelf.hands.tap(shelf.at("decks:more:b"));
+    assert_eq!(shelf.menu(), ROW_MENU);
+    shelf.hands.tap(shelf.at("menu:deck:default"));
+    assert_eq!(shelf.hands.app.settings().default_deck_id.as_deref(), Some("b"));
+    // Held: the menu once it is time and not before, and no deck opened as the finger lifts.
+    let at = shelf.at("decks:row:c");
+    shelf.hands.finger(0, FingerPhase::Down, at);
+    shelf.hands.wait(399);
+    assert!(shelf.hands.app.menu.is_none());
+    shelf.hands.wait(1);
+    assert_eq!(shelf.menu(), ROW_MENU);
+    shelf.hands.finger(0, FingerPhase::Up, at);
+    assert_eq!((shelf.menu().len(), shelf.hands.shell.page()), (8, PageId::Decks));
+    assert_eq!(shelf.hands.shell.wakes(&shelf.hands.app, shelf.hands.clock), None, "asleep again");
+}
+
+#[test]
+fn a_finger_that_moves_or_lifts_first_opens_no_menu() {
+    let mut shelf = Shelf::phone();
+    let at = shelf.at("decks:row:c");
+    shelf.hands.finger(0, FingerPhase::Down, at);
+    shelf.hands.finger(0, FingerPhase::Moved, (at.0 + 60.0, at.1));
+    shelf.hands.wait(1_000);
+    shelf.hands.finger(0, FingerPhase::Up, (at.0 + 60.0, at.1));
+    assert!(shelf.hands.app.menu.is_none() && shelf.hands.shell.page() == PageId::Decks, "nor a deck");
+    shelf.hands.tap(at);
+    shelf.hands.wait(1_000);
+    assert!(shelf.hands.app.menu.is_none());
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("c"), "a tap opens");
+}
+
+#[test]
+fn import_is_a_menu_to_a_finger_and_the_file_picker_to_a_mouse() {
+    let mut shelf = Shelf::phone();
+    shelf.hands.tap(shelf.at("decks:import"));
+    assert_eq!(shelf.menu(), ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
+    let mut shelf = Shelf::desk();
+    shelf.click("decks:import");
+    assert_eq!((shelf.asked(), shelf.hands.shell.page()), (vec![Ask::ImportFile], PageId::Builder));
+}
+
+#[test]
+fn everything_on_a_narrow_phone_s_page_stands_inside_it() {
+    let shelf = Shelf::phone();
+    assert!(shelf.says("3 decks"), "its head is on the page: {:?}", shelf.said());
+    assert!(shelf.said().iter().any(|s| s == "6 \u{b7} 1 \u{b7} 1 \u{b7} 5m ago"), "{:?}", shelf.said());
+    for (press, r) in shelf.hands.page.presses() {
+        if press.name.starts_with("decks:") && !press.name.starts_with("decks:strip") {
+            assert!(r[0] >= 0.0 && r[2] <= 720.0, "{}: {r:?}", press.name);
+        }
+    }
+    // Lying down, and a desk's window too narrow for its bar to name the page.
+    let lying = Shelf::new(Form::Phone { tall: false }, (1560, 720), 2.0);
+    assert!(lying.has("decks:more:a") && lying.says("3 decks"));
+    let narrow = Shelf::new(Form::Desk, (560, 700), 1.0);
+    assert!(narrow.says("3 decks") && narrow.has("decks:new") && narrow.has("decks:import"));
+}
+
+#[test]
+fn a_long_library_scrolls_and_only_what_is_in_sight_is_made() {
+    let mut shelf = Shelf::with(Form::Desk, (1280, 600), 1.0, |hands| {
+        let main = ids(hands, &[0]);
+        let deck =
+            |i: i64| stored(&format!("d{i}"), "Marsh Choir", Deck { main: main.clone(), ..Deck::default() }, NOW - i);
+        (0..200).map(deck).collect()
+    });
+    let rows =
+        |shelf: &Shelf| shelf.hands.page.presses().iter().filter(|(p, _)| p.name.starts_with("decks:row:")).count();
+    assert!(rows(&shelf) < 30, "{} rows made", rows(&shelf));
+    let (_, most) = shelf.hands.page.scroll("scroll:decks").expect("the list scrolls");
+    shelf.hands.app.scrolls.insert("scroll:decks".into(), most as f32);
+    shelf.hands.lay_out();
+    assert!(shelf.has("decks:row:d199") && !shelf.has("decks:row:d0"));
+    let last = shelf.hands.page.press_at("decks:row:d199").expect("the last row");
+    assert!((last[3] - 600.0).abs() < 1.0, "its foot is the window's: {last:?}");
+    // Fewer found than it was scrolled past: what there is shows, from the top.
+    shelf.click("decks:find");
+    shelf.hands.dispatch(Input::Query("nothing like it"));
+    shelf.hands.dispatch(Input::Query(""));
+    assert!(rows(&shelf) > 0);
+    shelf.click("decks:row:d199");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("d199"));
+}
+
+#[test]
+fn a_still_page_asks_for_nothing() {
+    let mut shelf = Shelf::desk();
+    shelf.point(shelf.at("decks:row:a"));
+    assert_eq!(shelf.hands.shell.wakes(&shelf.hands.app, shelf.hands.clock), None);
+    let at = shelf.at("decks:row:a");
+    assert!(!shelf.hands.dispatch(Input::Moved(at.0 + 1.0, at.1)).redraw, "along a row nothing changes");
+}
