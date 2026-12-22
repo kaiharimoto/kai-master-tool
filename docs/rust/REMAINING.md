@@ -25,6 +25,8 @@ them was ported in R2, so nothing kai saved is lost.
 
 ## R5, Android
 
+Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
+
 | | Slice | Needs |
 | --- | --- | --- |
 | ☑ | R5.1 The builder on Android | |
