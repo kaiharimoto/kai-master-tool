@@ -30,7 +30,7 @@ use crate::args::Args;
 use crate::repository;
 
 /// The licences a dependency may be under.
-const ALLOWED: [&str; 11] = [
+const ALLOWED: [&str; 12] = [
     "MIT",
     "MIT-0",
     "Apache-2.0",
@@ -42,6 +42,9 @@ const ALLOWED: [&str; 11] = [
     "Unicode-3.0",
     "Unlicense",
     "0BSD",
+    // The Boost Software License, allowed by kai (2026-12-22) for the clipboard on Windows. Its notice goes with copies of
+    // the source; a program shipped built owes none. Not the Business Source License, which is BUSL-1.1 and refused.
+    "BSL-1.0",
 ];
 
 /// Packages that open sockets or speak a network protocol. Before the sync stage, none may be in the graph but the one
@@ -449,6 +452,7 @@ mod tests {
             "GPL-3.0-only OR MIT",
             "MIT AND (BSD-3-Clause OR GPL-2.0-only)",
             "Unlicense OR MIT",
+            "BSL-1.0",
             "mit or MIT",
         ] {
             assert_eq!(allowed(expression), Some(true), "{expression}");
@@ -462,6 +466,7 @@ mod tests {
             "MIT AND GPL-3.0-only",
             "GPL-3.0-only WITH Classpath-exception-2.0",
             "MPL-2.0",
+            "BUSL-1.1",
             "LGPL-2.1-or-later OR GPL-3.0-only",
             "(MIT OR Apache-2.0) AND LGPL-3.0-only",
             "Apache-2.0 WITH Some-other-exception",

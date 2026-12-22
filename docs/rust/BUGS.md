@@ -71,7 +71,6 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B36 | Shootout can stop on a matrix its own comment says it never stops on. A pattern named twice counts a hand twice, and so does a card named twice. | `shootout/math/Matrix.kt:154-159`; `shootout/model/HandRates.kt:65`, `:74`; `shootout/model/ModelSpec.kt:105-114`, `:199` | Open in both |
 | B37 | A search told to stop after a time can take up to twice it, and a stress test a fifth more. | `duel/search/TurnSearch.kt:384-397`; `duel/search/Regret.kt:75`; `duel/mapper/stress/StressSearch.kt:128-129` | Open in both |
 | B38 | The preview exposes nothing to a screen reader, on the desktop or on Android. | `neue-app`, `neue-android` | Rust only. Open, planned in R7.11. |
-| B87 | On Windows the preview has no clipboard, so nothing can be copied or pasted there. | `neue-app/src/system.rs` | Rust only. Waits for kai: the package it needs is under BSL-1.0 |
 | B39 | The preview keeps every picture it loads, with no limit on their size together. | `neue-host` | Rust only. Open. |
 | B40 | On Windows, the wall that keeps the preview out of the real app's folder cannot see a second name for one file, or a mounted folder. | `neue-profile` ([R0](R0.md), W5 and W8) | Rust only. Closed on Linux and the Mac, open on Windows. |
 | B41 | A crash on one of Android's network threads is shown only when the app is next opened. | `neue-android` ([R5](R5.md)) | Rust only. Open. |
@@ -145,3 +144,4 @@ These need odd input, or are only words.
 | In Rust, a trial or note in Shootout's log was lost when a number in it stood in quotes with a space beside it. | `neue-core`, `shootout/store` | R7.4a |
 | In Rust, a debug build stopped on a guide whose Cannons board gave a hand of about two thousand million cards. A shipped build would have counted as Kotlin does. | `neue-core`, `ai/report/book/lookups` | R7.2b |
 | CI could not run one share of the wrong ports: it read a style sheet as Rust. It was fixed on 22 December and undone by the next merge, a few minutes later. | `xtask/src/mutants.rs` | R7.2b, with a test |
+| On Windows the Rust preview had no clipboard, so nothing could be copied or pasted there (B87). | `neue-app/src/system.rs` | R7.2b, once kai allowed BSL-1.0 |

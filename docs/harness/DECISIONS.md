@@ -496,10 +496,11 @@ decisions are at the top of each section, each with its date (UTC).
   here instead of one build each. About one in fifteen (constants, and functions the compiler must know whole) still needs
   its own build. CI's twelve shares had all run out of time on `6ae4d1d0`, which is why.
 - **Files and pictures on the desk go through `rfd` and `arboard`** (2026-12-22, R7.2b). They are the usual crates for the
-  system's file dialogs and its clipboard, and small beside writing both for three systems. `arboard` brings two Windows
-  packages under BSL-1.0, a permissive licence that asks nothing of a program that is only shipped built. Adding a licence
-  to the allowed list was refused by the check on the session that asked, so it was not done from here either: it waits for
-  kai. Until then the Windows preview has no clipboard, and says so.
+  system's file dialogs and its clipboard, and small beside writing both for three systems.
+- **BSL-1.0 is an allowed licence** (kai, 2026-12-22). The Boost Software License, not the Business Source License
+  (BUSL-1.1), which a test keeps refused. `arboard` needs it on Windows, for `clipboard-win` and `error-code`. Its notice
+  goes with copies of the source, and a program shipped only as built code owes none. The Windows preview has its clipboard
+  since.
 - **Kotlin's reference pictures are drawn with no network** (2026-12-22, R7.2a). With one, the deck's picture names the
   newest real card set, and no real set name enters this repository. The studio is given a proxy nobody answers at.
 - **Kotlin answers random guides, games and hands at every push** (2026-12-22, R6.3 and R7.4a). Fixed cases ask what

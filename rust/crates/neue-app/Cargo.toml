@@ -32,10 +32,7 @@ softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "
 [target.'cfg(not(target_os = "android"))'.dependencies]
 pollster = "1"
 rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
-
-# arboard holds words and pictures. Not on Windows yet: what it stands on there is under a licence (BSL-1.0) the
-# dependency gate does not allow.
-[target.'cfg(not(any(target_os = "android", windows)))'.dependencies]
+# arboard holds words and pictures.
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
 
 [lints]
