@@ -153,7 +153,7 @@ impl Typed for Blocks {
             if content_or_null(o.get("type")) == Some("unknown") {
                 return Some(Block::Unknown(o.clone()));
             }
-            Some(Block::read(e, config).unwrap_or_else(|_| Block::Unknown(o.clone())))
+            Some(kotlinx::from_tree(e, config).unwrap_or_else(|_| Block::Unknown(o.clone())))
         };
         Ok(Self(items.iter().filter_map(one).collect()))
     }

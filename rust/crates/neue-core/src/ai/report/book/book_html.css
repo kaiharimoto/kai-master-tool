@@ -1,0 +1,54 @@
+
+        :root{color-scheme:light;[[PALETTE]]}
+        *{box-sizing:border-box}
+        [hidden]{display:none!important}
+        body{margin:0;background:#fff;color:#000;font-family:[[FAMILY]],[[FALLBACK]],sans-serif}
+        .phone{--u:min(1px,calc(100vw / [[PHONE]]))}
+        .desk{--u:1px;display:none}
+        .wide{--u:1px;display:none}
+        main{min-width:0}
+        figure svg,.tocb svg{display:block;width:100%;height:auto;overflow:visible}
+        .links{position:relative}
+        .links a{position:absolute;left:0;right:0;display:block}
+        .rail{display:none}
+        .head{position:sticky;top:0;height:0;z-index:1}
+        .head .bar{position:absolute;top:0;background:#fff;visibility:hidden}
+        .head.on .bar{visibility:visible}
+        .tocb{display:block;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+        .toc{position:fixed;inset:0;z-index:2;background:#fff;overflow:auto;overscroll-behavior:contain}
+        .lst,.lst ol{list-style:none;margin:0;padding:0}
+        .guide-part{font-size:.9em;font-weight:500;opacity:.76;padding:.9em 0 .6em}
+        .lst,.rail .lst{font-size:[[U16]];line-height:[[ULINE]]}
+        .lst>li+li{margin-top:[[ULINE]]}
+        .lst a{display:block;color:#000;text-decoration:none}
+        .lst>li>a{display:grid;grid-template-columns:var(--c) 1fr}
+        .lst ol a{padding-left:var(--c)}
+        .lst .n,.lst a.cur,.lst li.cur>a .t{font-weight:500}
+        .lab{display:flex;justify-content:space-between;margin:0 0 [[ULINE]];font-size:[[U12]];line-height:[[ULINE]];font-weight:500}
+        .lab .x{margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;line-height:inherit;cursor:pointer}
+        a:focus-visible,.tocb:focus-visible,.lab .x:focus-visible{outline:2px solid #000;outline-offset:2px}
+        [[LAY_PHONE]]
+        [[LAY_DESK]]
+        [[LAY_WIDE]]
+        @media (min-width:[[DESK_FROM]]px){.phone{display:none}.desk{display:block}}
+        @media (min-width:[[RAIL_FROM]]px){
+        .desk>.page{display:grid;grid-template-columns:[[RAIL]]px [[DESK]]px;column-gap:[[RAIL_GAP]]px;width:[[SLIDE]]px;padding:0 [[SLIDE_MARGIN]]px [[SIX]]px}
+        .rail{display:block;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:[[TOP]]px 0 [[TWO]]px}
+        .desk .rail .lst{--c:[[STEP]]px}
+        .js .rail .lst>li:not(.cur) ol{display:none}
+        .desk .contents{display:none}
+        }
+        @media (min-width:[[WIDE_FROM]]px){
+        .desk{display:none}.wide{display:block}
+        .wide>.page{display:grid;grid-template-columns:[[WIDE_RAIL]]px [[MAIN]]px;column-gap:[[WIDE_GAP]]px;width:[[WIDE_FROM]]px;max-width:none;padding:0 [[WIDE_MARGIN]]px [[SIX]]px}
+        .wide .rail{display:block;position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:[[TOP]]px 0 [[TWO]]px}
+        .wide .rail .lst{--c:[[NUMBER]]px}
+        .js .wide .rail .lst>li:not(.cur) ol{display:none}
+        .wide .contents{display:none}
+        .wide main figure,.wide .tocb svg{width:[[DESK]]px}
+        .wide main figure.w{width:[[MAIN]]px}
+        .wide .r{display:grid;grid-template-columns:[[DESK]]px [[MARGIN]]px;column-gap:[[WIDE_GUTTER]]px;align-items:start;margin-top:calc(var(--b,0)*[[LINE]]px)}
+        .wide .r figure{margin-top:0}
+        .wide .r aside figure{width:[[MARGIN]]px}
+        }
+        

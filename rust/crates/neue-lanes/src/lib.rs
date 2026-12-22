@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane, verify};
+use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, read_manifest, run_lane, verify};
 use serde_json::Value;
 
 mod ai;
@@ -37,6 +37,9 @@ mod effects_library;
 mod exam;
 mod frame;
 mod guide;
+mod guide_export;
+mod guide_flow;
+mod guide_ink;
 mod guide_names;
 mod guide_review;
 mod guide_style;
@@ -61,6 +64,7 @@ mod learn_sleep;
 mod library;
 mod mapper;
 pub mod mutants;
+mod pdf;
 mod phone;
 mod pool;
 mod prep;
@@ -71,6 +75,7 @@ mod present_stage;
 mod runners;
 mod search;
 mod seminar;
+mod sheets;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
@@ -200,6 +205,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
+    LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -220,9 +226,16 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "group-bands", at_least: 71, answer: layout::group_bands },
     LaneRunner { name: "group-pieces", at_least: 40, answer: layout::group_pieces },
     LaneRunner { name: "guide-book", at_least: 118, answer: guide::guide_book },
+    LaneRunner { name: "guide-drawings", at_least: 69, answer: guide_ink::guide_drawings },
+    LaneRunner { name: "session-report", at_least: 33, answer: sheets::session_report },
+    LaneRunner { name: "sheet-pages", at_least: 6, answer: sheets::sheet_pages },
+    LaneRunner { name: "guide-export", at_least: 41, answer: guide_export::guide_export },
     LaneRunner { name: "guide-facts", at_least: 237, answer: guide::guide_facts },
+    LaneRunner { name: "guide-flow", at_least: 71, answer: guide_flow::guide_flow },
     LaneRunner { name: "guide-home", at_least: 32, answer: guide::guide_home },
+    LaneRunner { name: "guide-ink", at_least: 22, answer: guide_ink::guide_ink },
     LaneRunner { name: "guide-names", at_least: 12, answer: guide_names::guide_names },
+    LaneRunner { name: "guide-reading", at_least: 16, answer: guide_export::guide_reading },
     LaneRunner { name: "guide-review", at_least: 81, answer: guide_review::guide_review },
     LaneRunner { name: "guide-style", at_least: 60, answer: guide_style::guide_style },
     LaneRunner { name: "guide-suggestions", at_least: 54, answer: guide_suggestions::guide_suggestions },
@@ -442,8 +455,13 @@ pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureErro
         picks.dedup();
         for pick in picks {
             let copy = scratch.join(format!("{}-{pick}", lane.name));
-            let changed = control::corrupted_copy(dir, &copy, lane.name, pick)?;
-            let copied = verify(&copy)?;
+            // The first folder is whole and held to be. The others hold the changed lane alone, which is all its run
+            // reads: whole ones cost every lane's file to be read again for each of them.
+            let (changed, copied) = if report.folders == 0 {
+                (control::corrupted_copy(dir, &copy, lane.name, pick)?, verify(&copy)?)
+            } else {
+                (control::changed_lane(dir, &copy, lane.name, pick)?, read_manifest(&copy)?)
+            };
             let outcome = run_lane(&copy, &copied, lane.name, &lane.answer)?;
             report.folders += 1;
             let named: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();

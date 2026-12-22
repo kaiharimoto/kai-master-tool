@@ -451,6 +451,10 @@ internal object ParityEffectsLibrary {
         said += SCOUT.copy(summon = SummonRule(), unsupported = listOf("one", "two")); said += SCOUT.copy(summon = SummonRule(procs = listOf(Proc.Synchro(Mat(1, more = true), Mat(1, upTo = true)), Proc.Synchro(Mat(1), Mat(2)), Proc.Xyz(2, max = 5), Proc.Link(3, 3))))
         for (id in listOf("e7", "x", "ee3", "e", "7", "e-2", "e1x")) for (l in listOf("", " ", "Made-up")) said += scout(E1.copy(id = id, label = l), E2.copy(id = id))
         for (o in listOf(Opt.ByName(2), Opt.ByName(2, "g"), Opt.ByName(activate = true), Opt.ByName(group = "card", activate = true), Opt.ByName(group = "g", activate = true), Opt.Unknown(JsonObject(emptyMap())))) said += scout(E1.copy(opt = o, sameTurn = true, targets = listOf(Pick(bind = "a"), Pick(bind = "b")), does = steps(Op.Destroy(Pick(ref = Pick.TARGETS)), Op.Destroy(Pick(ref = "a")), Op.Destroy(Pick(ref = "q")))))
+        effect(Op.Destroy(Pick(n = 2, all = true)), Op.Destroy(Pick(n = 3, where = lamp, from = deck, all = true)), Op.Lp(Rel.YOU, Num.Const(0)), Op.Lp(Rel.THEM, Num.Const(0)))
+        val first = E1.copy(targets = listOf(Pick(bind = "a")), does = steps(Op.Destroy(Pick(ref = "a"))))
+        said += scout(first, E2.copy(targets = emptyList(), does = steps(Op.Destroy(Pick(ref = "a"))))); said += scout(E1.copy(targets = listOf(Pick(bind = "a"), Pick(bind = "a")), does = steps(Op.Destroy(Pick(ref = Pick.TARGETS)))))
+        for (w in listOf(Filter.NameHas("a  b"), Filter.NameHas("a    b"), Filter.Race(setOf("a  b")))) said += scout(E1.copy(condition = Cond.Controls(w)))
         return said.map(FxCodec::encode).distinct().mapIndexed { i, t ->
             val s = (FxCodec.read(t) as FxRead.Script).script
             ParityCase("words/$i", buildJsonObject { put("script", t) }, buildJsonObject { put("ids", strings(FxWords.of(s, ::nameOf).map { it.id })); put("text", FxWords.text(s, ::nameOf)) })

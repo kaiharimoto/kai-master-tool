@@ -80,7 +80,6 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
-      - 'app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/CardMarks.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -150,7 +149,6 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
-      - 'app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/CardMarks.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
