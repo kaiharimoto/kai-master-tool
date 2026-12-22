@@ -896,6 +896,7 @@ fn colours(shelf: &Shelf) -> impl Fn(i32, i32) -> [u8; 3] + use<> {
     let info =
         skia_safe::ImageInfo::new((width, height), skia_safe::ColorType::RGBA8888, skia_safe::AlphaType::Premul, None);
     let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::WHITE);
     shelf.hands.shell.lay_out(&shelf.hands.kit, &shelf.hands.app, width, height).paint(surface.canvas());
     let pixels = surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec();
     move |x, y| {
@@ -989,8 +990,8 @@ fn the_palette_shows_the_builders_deck_as_it_stands_there() {
 /// How dark the words are drawn, all their ink together.
 fn weight(shelf: &mut Shelf, words: &str) -> i32 {
     let r = stands(shelf, words);
-    let dark = black(shelf);
-    (r[1]..r[3]).flat_map(|y| (r[0]..r[2]).map(move |x| (x, y))).filter(|(x, y)| dark(*x, *y)).count() as i32
+    let seen = colours(shelf);
+    (r[1]..r[3]).flat_map(|y| (r[0]..r[2]).map(move |x| (x, y))).map(|(x, y)| 255 - i32::from(seen(x, y)[0])).sum()
 }
 
 #[test]
@@ -1000,7 +1001,7 @@ fn the_deck_on_the_builder_is_the_one_named_in_medium() {
     library::load(&mut shelf.hands.app, "b");
     shelf.hands.app.go(PageId::Decks, None);
     shelf.hands.dispatch(Input::Tick);
-    shelf.point((5.0, 1000.0));
+    shelf.point((1000.0, 1000.0));
     shelf.hands.lay_out();
     assert!(weight(&mut shelf, "Marsh Choir") > plain, "it is set heavier than it was");
 }
@@ -1369,7 +1370,7 @@ fn the_tag_kept_to_is_the_one_in_medium_over_the_list() {
     let mut shelf = Shelf::desk();
     let (all, one) = (weight(&mut shelf, "All"), weight(&mut shelf, "Monster-heavy"));
     shelf.click("decks:strip:0");
-    shelf.point((5.0, 1000.0));
+    shelf.point((1000.0, 1000.0));
     shelf.hands.lay_out();
     assert!(weight(&mut shelf, "All") < all && weight(&mut shelf, "Monster-heavy") > one);
 }
@@ -1379,7 +1380,7 @@ fn a_phones_tags_are_one_line_a_finger_runs_along_and_a_tap_still_keeps_to_one()
     // Archetypes enough that the tags are wider than the phone.
     let archetypes = |hands: &Hands| {
         let deck = |i: usize| {
-            let main = vec![ids(hands, &[i])[0]; 3];
+            let main = vec![ids(hands, &[i])[0]; 12];
             stored(&format!("d{i}"), &format!("Deck {i}"), Deck { main, ..Deck::default() }, NOW)
         };
         (0..8).map(deck).collect()
