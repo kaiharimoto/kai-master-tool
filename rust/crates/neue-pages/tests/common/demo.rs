@@ -15,6 +15,8 @@ use neue_pages::shell::App;
 use neue_pages::webs::Webs;
 
 const DAY: i64 = 86_400_000;
+/// The moment the studio's pictures of Prep count from: 22 December 2026.
+pub const PICTURED: i64 = 1_797_975_000_000;
 /// The person a shot's decklist is of.
 const PLAYER: &str = "Robin Example";
 /// Who the last of a week's games are against, a deck of no web.
@@ -47,7 +49,7 @@ fn doc(app: &App) -> PrepDoc {
 pub fn prep(app: &mut App) {
     let (web, mine, foes) = field_of(app);
     let today = app.with(|prep: &mut Prep, _| {
-        prep.clock = || super::decks::DAY;
+        prep.clock = || PICTURED;
         prep_plan::epoch_day(Some(&prep.today())).expect("a day")
     });
     let event = PrepEvent {
@@ -142,7 +144,7 @@ pub fn ledger(app: &mut App) {
     };
     let lists = [variant(3), variant(1), me.deck.clone()];
     for (i, deck) in lists.iter().enumerate() {
-        let at = super::decks::DAY - (20 - i as i64 * 9) * DAY;
+        let at = PICTURED - (20 - i as i64 * 9) * DAY;
         let saved = Saved { deck_id: &mine, deck, name: &me.name, at, parent_deck: None, parent_print: None };
         let root = app.folder.as_ref().expect("a folder");
         let cards = &app.builder.cards;

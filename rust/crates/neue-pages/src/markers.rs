@@ -251,7 +251,7 @@ fn label(
     };
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
-    let intrinsic = paragraph.max_intrinsic_width().ceil();
+    let intrinsic = neue_kit::text::asked(&paragraph);
     let whole = intrinsic + pad * 2.0 - frame * 2.0;
     let edge = o.pieces.label_edge(&o.keying.of_cell, key, whole / o.card_width.max(1.0))?;
     let (x, y) = o.at[edge.first as usize];

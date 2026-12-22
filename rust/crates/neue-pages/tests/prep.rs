@@ -88,18 +88,18 @@ fn an_empty_page_offers_a_first_event_a_fortnight_out_on_the_web_in_view() {
     let mut window = Window::desk(PageId::Prep);
     window.is_set(&[("T", "No event yet."), ("tm", "New event")]);
     says(&window, "Add the event you are preparing for: its date, its size and the field you expect.");
-    window.hands.app.with(|prep: &mut Prep, _| prep.clock = || common::decks::DAY);
+    window.hands.app.with(|prep: &mut Prep, _| prep.clock = || demo::PICTURED);
     window.click("prep:new");
     let made = event(&window);
     let id = made.id.clone();
     assert!(id.starts_with("ev-") && id.split('-').count() == 3, "{id}");
     // The clock's own digits, in base 36: 1,797,300,000,000.
-    assert_eq!(id.split('-').nth(1), Some("mxo20jk0"));
-    assert_eq!((made.name.as_str(), made.date.as_str(), made.tier), ("New event", "2026-12-29", 1));
+    assert_eq!(id.split('-').nth(1), Some("mxz7w4w0"));
+    assert_eq!((made.name.as_str(), made.date.as_str(), made.tier), ("New event", "2027-01-05", 1));
     assert_eq!((made.web_id, made.deck_id), (Some(window.web().id), Some(window.ids()[0].clone())), "the starred deck");
     says(
         &window,
-        "2026-12-29 \u{b7} in 14 days \u{b7} Tier 1 \u{b7} field: Winter Regional \u{b7} deck: Lantern Parade",
+        "2027-01-05 \u{b7} in 14 days \u{b7} Tier 1 \u{b7} field: Winter Regional \u{b7} deck: Lantern Parade",
     );
     assert_eq!(kept(&window), doc(&window), "a click is written at once");
 }
@@ -128,9 +128,9 @@ fn the_events_down_the_left_say_how_far_off_they_are_and_a_press_opens_one() {
         }
     };
     doc.events.extend([
-        other("a", "Locals", "2026-12-16"),
-        other("b", " ", "2026-12-14"),
-        other("c", "Tonight", "2026-12-15"),
+        other("a", "Locals", "2026-12-23"),
+        other("b", " ", "2026-12-21"),
+        other("c", "Tonight", "2026-12-22"),
         other("d", "Some day", "soon"),
     ]);
     window.prepare(doc);
@@ -149,7 +149,7 @@ fn the_events_down_the_left_say_how_far_off_they_are_and_a_press_opens_one() {
     window.click("prep:event:b");
     assert_eq!(kept(&window).active.as_deref(), Some("b"));
     assert!(
-        window.says("2026-12-14 \u{b7} yesterday \u{b7} Tier 1") || window.mentions("2026-12-14 \u{b7}"),
+        window.says("2026-12-21 \u{b7} yesterday \u{b7} Tier 1") || window.mentions("2026-12-21 \u{b7}"),
         "{:?}",
         window.said()
     );
@@ -199,8 +199,8 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     assert!(prep::keep(&mut window.hands.app));
     assert_eq!(kept(&window).events[0].name, "Regional Qualifier North!");
     assert!(!prep::keep(&mut window.hands.app), "once");
-    write(&mut window, "prep:in:date", " 2027-01-02 ");
-    assert_eq!((event(&window).date.as_str(), field(&window, "prep:in:date").as_str()), ("2027-01-02", "2027-01-02"));
+    write(&mut window, "prep:in:date", " 2027-01-09 ");
+    assert_eq!((event(&window).date.as_str(), field(&window, "prep:in:date").as_str()), ("2027-01-09", "2027-01-09"));
     says(&window, "in 18 days");
     write(&mut window, "prep:in:date", "2027-01");
     says(&window, "yyyy-mm-dd");
@@ -361,7 +361,7 @@ fn beside_the_form_stand_the_odds_the_days_left_and_the_policy() {
         ("tq", "10% of the room is decks the web does not hold, at 45%."),
         ("l", "Countdown"),
         ("t", "Settle the Main Deck"),
-        ("lq", "2026-12-20"),
+        ("lq", "2026-12-27"),
         ("l", "in 5 days"),
         ("tm", "7 rounds of Swiss, then Top 8."),
         ("tq", "KDE-US Tournament Policy v2.5. The event's own documents outrank it."),
@@ -380,7 +380,7 @@ fn a_big_event_takes_two_days_and_one_gone_by_is_quiet() {
     write(&mut window, "prep:in:players", "2000");
     window.click("prep:tier:2");
     says(&window, " on Day 1, ");
-    write(&mut window, "prep:in:date", "2026-12-14");
+    write(&mut window, "prep:in:date", "2026-12-21");
     window.is_set(&[("tq", "Regional Qualifier North")].map(|_| ("tq", "Settle the Main Deck")));
     let set = window.set();
     assert!(
@@ -441,7 +441,7 @@ fn whether_the_deck_is_ready_is_said_line_by_line() {
     // Genesys goes by no list, and says the day.
     window.hands.app.update_settings(|s| s.genesys = true);
     window.settled();
-    says(&window, "Checked in Genesys, 100 points on 27 Dec 2026.");
+    says(&window, "Checked in Genesys, 100 points on 3 Jan 2027.");
     // With no day there is nothing to check it on but the pool's own list.
     write(&mut window, "prep:in:date", "soon");
     says(&window, "Checked against the Forbidden & Limited List the card pool knows today; the list in force");
@@ -492,7 +492,7 @@ fn a_game_is_logged_in_two_presses_and_taken_back_from_its_note() {
     assert!(print.is_some() && game.id.starts_with("g-"));
     let expected = TestGame {
         id: game.id.clone(),
-        at: common::decks::DAY,
+        at: demo::PICTURED,
         deck_id: Some(ids[0].clone()),
         opponent: ids[2].clone(),
         opponent_name: "Glass Heron".to_string(),
@@ -801,7 +801,7 @@ fn a_plan_is_sided_from_memory_and_checked() {
     never(&window, "Start over");
     let key = doc(&window).drills.0.last().cloned().expect("kept");
     assert!(key.0.ends_with(":FIRST"), "{key:?}");
-    assert_eq!((key.1.seen, key.1.correct, key.1.box_, key.1.last_at), (1, 1, 1, common::decks::DAY));
+    assert_eq!((key.1.seen, key.1.correct, key.1.box_, key.1.last_at), (1, 1, 1, demo::PICTURED));
     assert_eq!(kept(&window), doc(&window));
     window.is_set(&[("lq", "box 1 of 4"), ("lq", "1/1")]);
     // A picture for every copy under each, 56 wide and 4 apart: what goes out dimmed, what comes in as it is.
@@ -1149,7 +1149,7 @@ fn a_round_is_logged_as_it_ended_and_the_next_is_the_one_after_it() {
     assert!(game.id.starts_with("r-"));
     let expected = TestGame {
         id: game.id.clone(),
-        at: common::decks::DAY,
+        at: demo::PICTURED,
         deck_id: Some(ids[0].clone()),
         opponent: ids[2].clone(),
         opponent_name: "Glass Heron".into(),
@@ -1401,7 +1401,7 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
         ("tq", "Games from before versions were kept (an unknown version): 100% (34\u{2013}100%) of 2 games."),
         ("l", "v3"),
         ("tm", "Now"),
-        ("lq", "2026-12-13"),
+        ("lq", "2026-12-20"),
         ("t", "Against v2: +33 points (\u{2212}25 to +69), within chance."),
         ("l", "v2"),
         ("t", "Saved"),
@@ -1448,7 +1448,7 @@ fn the_plan_stands_in_two_columns_beside_the_events() {
     stand(
         &window,
         &[("Events", 24.0), ("Date", 272.0), ("Countdown", 1096.0), ("The deck is legal", 1172.0)],
-        &[("12 days", 248.0), ("expected", 1072.0), ("in 5 days", 1896.0), ("2026-12-20", 1792.0)],
+        &[("12 days", 248.0), ("expected", 1072.0), ("in 5 days", 1896.0), ("2026-12-27", 1792.0)],
     );
     // A line whose detail is empty is a line high.
     let items = ["Done", "To do", "Not yet"].map(|w| placed(&window, w));
@@ -1466,7 +1466,7 @@ fn one_column_holds_both_under_nine_hundred() {
 #[test]
 fn the_day_itself_is_in_ink_and_an_event_with_no_cut_names_none() {
     let mut window = on(Tab::Plan);
-    write(&mut window, "prep:in:date", "2026-12-15");
+    write(&mut window, "prep:in:date", "2026-12-22");
     window.key("escape");
     window.is_set(&[("l", "today")]);
     window.click("prep:tier:0");
@@ -1541,4 +1541,20 @@ fn a_version_no_game_was_played_at_and_the_list_a_deck_was_duplicated_as_say_so(
     window.hands.lay_out();
     window.is_set(&[("tq", "No games at this version.")]);
     never(&window, "Against v2");
+}
+
+#[test]
+fn a_screen_reader_is_told_each_event_by_its_name_and_what_the_two_menus_choose() {
+    let window = on(Tab::Plan);
+    let told: Vec<String> = window
+        .hands
+        .page
+        .readings()
+        .into_iter()
+        .filter(|r| r.property == neue_kit::layout::Property::ContentDescription)
+        .map(|r| r.value)
+        .collect();
+    for name in ["Regional Qualifier", "field", "deck"] {
+        assert!(told.iter().any(|said| said == name), "{name:?} is not in {told:?}");
+    }
 }

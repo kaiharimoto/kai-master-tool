@@ -125,10 +125,10 @@ impl Shot {
             // do: each is judged where it is.
             "opponent" => moved([616, 304, 1304, 878], -52),
             "opponent-phone" => moved([0, 505, 1080, 1900], -309),
-            // The same, down to the last line of the suggestion: what Shootout knows and playing it out come with R7.4c, and a
-            // line stands for them until then.
-            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -32),
-            "choose-phone" => moved([0, 309, 1080, 1673], -17),
+            // The same, down to the last line of the suggestion: playing it out is not here yet, and a line stands for it until
+            // then.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -22),
+            "choose-phone" => moved([0, 309, 1080, 1673], 9),
             _ => None,
         }
     }
@@ -142,8 +142,19 @@ impl Shot {
             // Four cards the builder drew just before, whose pictures came out of Coil's cache in whichever decode of theirs
             // was finished last.
             "format" | "format-dark" | "format-on-builder" => vec![[554, 250, 640, 312], [972, 250, 1060, 312]],
+            // The drill's three minutes, which run for two or three seconds while the studio's picture is made.
+            "drills" | "drills-dark" => vec![[1840, 132, 1904, 176]],
+            "drills-phone" => vec![[920, 950, 1050, 1044]],
+            "drills-lying" => vec![[2240, 855, 2370, 949]],
+            // "Practise next" names a deck no game was logged against by its id, which is another at each start (B89).
+            "event-unplayed" => vec![[512, 350, 1900, 378]],
             _ => Vec::new(),
         }
+    }
+
+    /// Whether what is set aside says other words each time the picture is made, so only that something is said there is held.
+    pub fn aside_varies(&self) -> bool {
+        self.name.starts_with("drills") || self.name == "event-unplayed"
     }
 
     /// The window in the shot's state.

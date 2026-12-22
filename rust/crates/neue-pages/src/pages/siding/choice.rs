@@ -142,7 +142,7 @@ impl Dialog for Choice {
 
     fn describes(&self, _: &App) -> Option<String> {
         let words = "A Side Deck and a plan against each deck of the web, from the evidence there is: what \
-                     Shootout\u{2019}s judged hands and your games rate each card against them. A card nothing rates is \
+                     Shootout's judged hands and your games rate each card against them. A card nothing rates is \
                      never chosen for a number it does not have.";
         Some(words.into())
     }

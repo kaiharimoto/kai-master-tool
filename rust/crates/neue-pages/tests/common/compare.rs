@@ -61,7 +61,8 @@ pub fn window(shot: &Shot) -> Vec<String> {
     // Words set aside are the same ones, wherever among them each stands.
     let anywhere = |all: &BTreeSet<Read>| -> BTreeSet<Read> {
         let loose = |r: &Read| r.0 == "Text" && asides.iter().any(|a| holds(milli(*a), r.2));
-        all.iter().map(|r| if loose(r) { (r.0.clone(), r.1.clone(), [0; 4]) } else { r.clone() }).collect()
+        let said = |r: &Read| if shot.aside_varies() { String::new() } else { r.1.clone() };
+        all.iter().map(|r| if loose(r) { (r.0.clone(), said(r), [0; 4]) } else { r.clone() }).collect()
     };
     let (theirs_read, ours_read) = (anywhere(&kotlin), anywhere(&rust));
     let mut wrong: Vec<String> = theirs_read.difference(&ours_read).map(|r| said("the studio has", r)).collect();

@@ -181,7 +181,8 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
     let menu = |value: &str, name: &str, what: &str| {
         let press = Press::new(name).caption(format!("Choose the {what}"));
-        kit.choice_menu(value).outside(vec![Modifier::FillMaxWidth, Modifier::Press(press)])
+        let says = Modifier::Describes(what.to_string());
+        kit.choice_menu(value).outside(vec![Modifier::FillMaxWidth, says, Modifier::Press(press)])
     };
     let web = sheet.web.map_or("None", |w| w.name.as_str());
     let starred = |id: &str| sheet.web.is_some_and(|w| w.entry(id).is_some_and(|e| e.mine));

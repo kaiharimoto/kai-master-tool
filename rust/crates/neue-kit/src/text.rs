@@ -76,13 +76,19 @@ pub fn style(role: &TypeRole, colour: Color, density: f32, raster: Raster) -> Te
     text
 }
 
+/// The whole pixels the words of `paragraph`, laid out with no limit, ask for. `SkParagraph` says it to a hundredth, which
+/// loses the sliver past a whole pixel ("2–0" is 25.004 wide, and is said to be 25); Compose rounds up what the line is.
+pub fn asked(paragraph: &Paragraph) -> f32 {
+    paragraph.max_intrinsic_width().max(paragraph.longest_line()).ceil()
+}
+
 /// `words` in a type role, laid out as wide as they ask: `SkParagraph` has no "as wide as the words", so it is laid out
 /// with no limit to learn the width it asks for, and again in the next whole pixel, which is its box, as Compose's own
 /// text does.
 pub fn words(fonts: &Fonts, role: &TypeRole, colour: Color, density: f32, raster: Raster, words: &str) -> Paragraph {
     let mut paragraph = build(fonts, role, colour, density, raster, words);
     paragraph.layout(f32::INFINITY);
-    paragraph.layout(paragraph.max_intrinsic_width().ceil());
+    paragraph.layout(asked(&paragraph));
     paragraph
 }
 
@@ -266,7 +272,7 @@ pub fn outlined(
     text.set_foreground_paint(&paint);
     let mut paragraph = build_with(fonts, &text, words);
     paragraph.layout(f32::INFINITY);
-    paragraph.layout(paragraph.max_intrinsic_width().ceil());
+    paragraph.layout(asked(&paragraph));
     paragraph
 }
 
@@ -384,6 +390,18 @@ mod tests {
         // Title's tracking, a hundredth of its size tighter: half of it, which this Skia puts before the first letter.
         assert!((words(&roles.title, 2.0).nudge() - 0.2).abs() < 1e-4);
         assert!(words(&roles.text, 2.0).nudge().abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_sliver_past_a_whole_pixel_asks_for_the_next() {
+        let fonts = Fonts::new().expect("the fonts");
+        let wide =
+            |said: &str| words(&fonts, &tokens().types.text, Color::BLACK, 1.0, Raster::compose(), said).max_width();
+        // As the studio's pictures of Prep have them.
+        assert_eq!(
+            ["2\u{2013}0", "0\u{2013}2", "Or another deck, by name", "Draw"].map(wide),
+            [26.0, 26.0, 166.0, 34.0]
+        );
     }
 
     #[test]

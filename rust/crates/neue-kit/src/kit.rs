@@ -195,7 +195,7 @@ impl Kit {
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
-        paragraph.max_intrinsic_width().ceil() as i32
+        crate::text::asked(&paragraph) as i32
     }
 
     /// Text (14/20): everything read. `medium` is "this one"; `quiet` is off, not chosen, a placeholder.

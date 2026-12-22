@@ -474,7 +474,7 @@ impl<'a> Sheet<'a> {
                 };
                 kit.label(&words, !open)
             }));
-            let press = Press::new(format!("{EVENT}{}", e.id));
+            let press = Press::labelled(format!("{EVENT}{}", e.id), untitled(&e.name));
             lines.push(Node::row(self.unit(2), Bias::CENTER, row).outside(vec![
                 Modifier::FillMaxWidth,
                 Modifier::HeightIn(self.px(tokens().grid.line as f32), neue_kit::layout::INFINITY),

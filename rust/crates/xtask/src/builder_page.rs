@@ -24,11 +24,7 @@ const PICTURES: [&str; 6] = ["plain", "groups-as-is", "groups-fitted", "groups-s
 /// of the elements held to their own bound; and what is within its own bound but left out of the page. The same lists
 /// as `neue-pages/tests/pixels.rs`'s `NOT_YET` and `NOT_IN_PAGE`, which say why each is here and hold the lists to each
 /// other.
-const NOT_YET: &[(&str, [u32; 4])] = &[
-    ("groups-as-is", [1560, 134, 1649, 154]),
-    ("groups-fitted", [1560, 134, 1649, 154]),
-    ("groups-separate", [1560, 134, 1649, 154]),
-];
+const NOT_YET: &[(&str, [u32; 4])] = &[];
 const NOT_IN_PAGE: &[(&str, [u32; 4])] = &[
     ("groups-separate", [142, 396, 212, 498]),
     ("groups-separate", [282, 600, 352, 702]),
