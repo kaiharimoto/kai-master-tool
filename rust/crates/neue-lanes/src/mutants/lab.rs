@@ -724,7 +724,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "harness-lab",
         file: SNAPSHOT,
-        from: "        lines.extend(style.map(str::to_string));\n",
+        from: "        lines.extend(guide_book::read(self.book.as_deref()).map(|b| book_style::preference(&b)));\n",
         to: "",
         what: "the book's writing style left out",
     },
