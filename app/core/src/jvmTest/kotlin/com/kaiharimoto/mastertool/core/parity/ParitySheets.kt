@@ -98,7 +98,7 @@ internal object ParitySheets {
         val cards = listOf("Alpha Wisp", "A name that is much too long to stand on one line under its card, or two", "Unbreakablelongcardname", "Two words", "E", "F", "G", "H", "Ninth")
         val guides = listOf(
             Triple("empty", listOf("", "[]"), emptyList<String>()), Triple("one session", listOf(GUIDE, "[$FULL]"), cards), Triple("many", listOf(long, many), cards.take(2)), Triple("a session with no why", listOf(GUIDE, "[$LATER,$BARE]"), emptyList()),
-        )
+        ) + (35..39).map { n -> Triple("$n entries and a heading", listOf((1..n).joinToString("") { "- Lines: E$it\n" } + "- Weak points: w\n", "[]"), emptyList()) }
         for ((name, texts, key) in guides) cases += ParityCase("the living guide, $name", input("guide", "text" to JsonPrimitive(texts[0]), "log" to JsonPrimitive(texts[1]), "cards" to strs(key)), file(
             ReportPdf.guide(GuideDoc.parse(texts[0]), if (name == "many") "A deck whose name is too long for the head of the page it stands on" else "Made-up deck", ReportLog.read(texts[1]), key.mapIndexed { i, n -> ReportPdf.KeyCard(CardId(900000001 + i), n) }, "1 October", fonts, { if (it.value % 2 == 1) PdfImage(1, 1, byteArrayOf(1, 2, 3)) else null }, null),
         ))
@@ -118,7 +118,7 @@ internal object ParitySheets {
         val some = DecklistSheet.Content("A made-up player", "0000000000", "Nowhere", "A regional", "1 October 2026", "Made-up deck", rows(9, "Monster"), rows(3, "Spell"), rows(2, "Trap"), rows(5, "Side"), rows(6, "Extra"))
         val long = "A card whose full English name is far too long for the column it has to stand in, whatever its size"
         val sheets = listOf(
-            "nothing" to none, "a deck" to some, "long names" to some.copy(deckName = "$long $long", eventName = "$long $long", monsters = listOf(DecklistSheet.Line(12, "A name set a little smaller to fit"), DecklistSheet.Line(3, long), DecklistSheet.Line(1, "W\u4e00"))),
+            "nothing" to none, "a deck" to some, "long names" to some.copy(deckName = "$long $long", eventName = "$long $long", monsters = listOf(DecklistSheet.Line(12, "A name set a little smaller to fit"), DecklistSheet.Line(3, long), DecklistSheet.Line(1, "W\u4e00")) + (28..44).map { DecklistSheet.Line(1, "A name of $it ".padEnd(it, 'n')) }),
             "full columns" to some.copy(monsters = rows(20, "Monster"), side = rows(15, "Side")), "past its rows" to some.copy(monsters = rows(21, "Monster"), side = rows(31, "Side")), "a blank name" to some.copy(playerName = "Mononym", deckName = " "),
         )
         fun json(c: DecklistSheet.Content) = buildJsonObject {

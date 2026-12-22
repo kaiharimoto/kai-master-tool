@@ -758,7 +758,7 @@ pub const MUTANTS: &[Mutant] = &[
         file: BOOKPDF,
         from: "&& !self.landed.contains_key(&item.id)",
         to: "",
-        what: "a section's own landing moved to its first block",
+        what: "a chapter's landing taken by a block of its name",
     },
     Mutant {
         lane: "guide-export",
@@ -840,9 +840,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-export",
         file: HTML,
-        from: "self.line += before + i.lines().max(side.lines());",
-        to: "self.line += before + i.lines();",
-        what: "a tall note in the margin run into the next block",
+        from: "let before = self.flow.gap_lines(i.gap, self.line);",
+        to: "let before = self.flow.gap_lines(i.gap, 2);",
+        what: "room above a section's first line",
     },
     Mutant {
         lane: "guide-export",
@@ -855,8 +855,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "guide-export",
         file: HTML,
         from: "part = Some(&c.part);",
-        to: "part = Some(&c.part).filter(|p| !p.is_empty());",
-        what: "a part named again only by chance",
+        to: "if !c.part.is_empty() { part = Some(&c.part); }",
+        what: "a part that comes back after a gap not named",
     },
     Mutant {
         lane: "guide-export",
