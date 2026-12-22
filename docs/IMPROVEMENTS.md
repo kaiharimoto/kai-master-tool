@@ -694,28 +694,6 @@ word on why, never deleted.
   and hold it with the `banlists` lane and a count of lookups made.
 - **Size** S. **Release** None until R3 (the Rust preview).
 
-### 87. The phone walk's card viewer opens the wrong card about half the time
-
-- **Seen** on 2026-12-14 and 15: `NeueSmokeTest.aPhoneHeldUpright` fails on pixel_7 with "The viewer opened the wrong
-  card" after pressing "English text" on the last Side Deck card (runs 49436469869, and on `main` at 89ccab8f), while
-  the same app code passes on the next commit (ee0d4ae9, 8d800dcc). Five of the nine finished walks on the Rust branch
-  failed, on commits that changed nothing under `app/`, the three whose logs were read with this message; the tablet
-  walk passed each time. Not entry 63 (the two-finger undo), a second fault in the same walk. Again on 2026-12-15 in run
-  49668967883 on `cec5f6cd`, which changed nothing the APK runs (the duel's Rust port), with the tablet walk passing,
-  and on 2026-12-16 in run 49721215716 on `cdb023d0`, which changed only the guide's page files. And on 2026-12-21 in
-  run 50895317949 on `58032563`, which changed no Kotlin the APK runs. Its last picture before the failure
-  (`phone-10c-face.png`) shows the right card open with its picture drawn, so the message is wrong: what fails is the
-  switch to English text after the press. From the next commit the check says every label the window held and keeps a
-  picture (`phone-10d-text-missing.png`), so the next failure shows the cause.
-- **Cause**, from the next failure (run 50904592433 on `546e4a1e`): the walk, not the viewer. The window held the
-  card's words and the button's old label, "English text", at once, which the app never draws, since one state changes
-  both; the new label, "Card", was read a moment later. UiAutomation answers from a cache of nodes until an event
-  refreshes it. The walk now clears that cache before it reads the window (Android 14's `clearCache`), and waits no
-  longer than before. Done once the walk has passed several times running.
-- **Change**. Read the viewer's own state when the check fails (which card it shows, and whether "English text"
-  reopened the gallery) and log it, then fix what that shows, either the walk's timing or the viewer.
-- **Size** S to M. **Release** None if it is the walk; both tracks if it is the viewer.
-
 ### 88. kai's configurations, measured with the foil off as kai has it, are 1.5 to 1.6 times the reference
 
 - **Seen** on 2026-12-15, when the studio briefly read a `--foil` flag (the Rust rewrite's builder scene, 3be51208):
@@ -857,6 +835,31 @@ word on why, never deleted.
 - **Change**. Read the file and the shortcut only when `savedInstanceState` is null. The Rust preview already does.
 
 ## Done
+
+### 87. The phone walk's card viewer opens the wrong card about half the time
+
+- **Seen** on 2026-12-14 and 15: `NeueSmokeTest.aPhoneHeldUpright` fails on pixel_7 with "The viewer opened the wrong
+  card" after pressing "English text" on the last Side Deck card (runs 49436469869, and on `main` at 89ccab8f), while
+  the same app code passes on the next commit (ee0d4ae9, 8d800dcc). Five of the nine finished walks on the Rust branch
+  failed, on commits that changed nothing under `app/`, the three whose logs were read with this message; the tablet
+  walk passed each time. Not entry 63 (the two-finger undo), a second fault in the same walk. Again on 2026-12-15 in run
+  49668967883 on `cec5f6cd`, which changed nothing the APK runs (the duel's Rust port), with the tablet walk passing,
+  and on 2026-12-16 in run 49721215716 on `cdb023d0`, which changed only the guide's page files. And on 2026-12-21 in
+  run 50895317949 on `58032563`, which changed no Kotlin the APK runs. Its last picture before the failure
+  (`phone-10c-face.png`) shows the right card open with its picture drawn, so the message is wrong: what fails is the
+  switch to English text after the press. From the next commit the check says every label the window held and keeps a
+  picture (`phone-10d-text-missing.png`), so the next failure shows the cause.
+- **Cause**, from the next failure (run 50904592433 on `546e4a1e`): the walk, not the viewer. The window held the
+  card's words and the button's old label, "English text", at once, which the app never draws, since one state changes
+  both; the new label, "Card", was read a moment later. UiAutomation answers from a cache of nodes until an event
+  refreshes it. The walk now clears that cache before it reads the window (Android 14's `clearCache`), and waits no
+  longer than before. Done once the walk has passed several times running.
+- **Change**. Read the viewer's own state when the check fails (which card it shows, and whether "English text"
+  reopened the gallery) and log it, then fix what that shows, either the walk's timing or the viewer.
+- **Size** S to M. **Release** None if it is the walk; both tracks if it is the viewer.
+
+Done in the walk, no release needed: with the cache cleared before it reads the window, both walks passed on each of the next
+three runs (50908360899 on `6cae9fff`, 50940666902 on `2131554a`, 50950765238 on `5918fa30`).
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search
 
