@@ -406,6 +406,6 @@ internal object ParitySiding {
             "2025-13-01", "2025-00-01", "2025-01-00", "2025-1", "2025", "", "   ", "25-5-1", "02025-5-1", "2025-005-1", "2025-5-001", "2025-5-1-1", "2025050", "202505011", "20251301", "2025050a", "2025-5-a", "2025,5,1", "1 May 2025", "0000-1-1", "0001-01-01", "9999-12-31", "0000-2-29", "0100-2-29", "0400-2-29",
             "\u0662\u0660\u0662\u0665-05-01", "2025-\u0665-\u0661", "2025\u0660\u0665\u0660\u0661", "\u0662\u0660\u0662\u0665\u0660\u0665\u0660\u0661", "2025-5-\ud835\udfcf", "\u00a02025-5-1", "2025\u2013 5-1", "2025-+5-1", "2025--5--1",
         )
-        return listOf(ParityCase("days typed", ask("days") { put("typed", strings(typed)) }, buildJsonArray { typed.forEach { t -> Dates.parseDay(t).let { d -> if (d == null) add(JsonNull) else add(d) } } }))
+        return typed.chunked(10).mapIndexed { i, some -> ParityCase("days typed, ${i + 1}", ask("days") { put("typed", strings(some)) }, buildJsonArray { some.forEach { t -> Dates.parseDay(t).let { d -> if (d == null) add(JsonNull) else add(d) } } }) }
     }
 }

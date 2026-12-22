@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"bec7b38f5138cba64568de9b00678c9ceaf1f62d","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"94b7779efe9d75be7ad58ebb093eb7159d2ab798","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -49,7 +49,7 @@
 "course-study":{"file":"course-study.json","kotlin":"core/ai/course/StudyQueue.kt, StudyChunks.kt, CourseReading.kt, Transcript.kt, CourseBrief.kt, CourseExport.kt: a course studied a step and a part at a time, stopped and gone on from anywhere","cases":1652,"sha256":"e482cf5fa38a8b263a1e56d3ee87dca2aa41baed84a13274b7b1bb2c763b9322"},
 "crash-journal":{"file":"crash-journal.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashJournal","cases":241,"sha256":"3c07de35f5390d42cf79284ea3f50ac4a51289a9254202ccdd5a35f576d6d690"},
 "crash-status":{"file":"crash-status.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashStatus","cases":65,"sha256":"50f3f208c35c31f4d7b69a432fb169012a58da0dd74dda70488e5b0d7b372cfb"},
-"days-typed":{"file":"days-typed.json","kotlin":"com.kaiharimoto.mastertool.core.text.Dates.parseDay","cases":1,"sha256":"b2997a625428e672202e8265c4ba4ee85cb2eb7212a3d308c9666e70d5d8d69c"},
+"days-typed":{"file":"days-typed.json","kotlin":"com.kaiharimoto.mastertool.core.text.Dates.parseDay","cases":6,"sha256":"baca711978bb02cabc11867ea740a74db32e5132d5f141fca31d3c0aef46c7a7"},
 "deck-editor":{"file":"deck-editor.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckEditor: copyLimit, sectionAccepts, add, addAt, remove, removeAt, move, reorder, reorderTo, moveAt, setCount, removeAll, remainingCopies, isForbidden","cases":73,"sha256":"9adb51221a95c85757deb4858a45f6a48c1694cf8689b2b4e7f5571528fe2a1a"},
 "deck-fit":{"file":"deck-fit.json","kotlin":"com.kaiharimoto.mastertool.core.layout: DeckFitter (plan, stack, phoneColumns), DeckLabels (place, stack), DeckBox (plain, fitted), DeckZoom (wheel, approach, centring), DeckList (stacks, kindOf, split)","cases":104,"sha256":"4264860ce2a498aa54f001cd90685aefb54c6334707913de08f8f09e7745b6ef"},
 "deck-groups":{"file":"deck-groups.json","kotlin":"com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec: read, write","cases":35,"sha256":"53c03daefe0784a481b8af1ea377af0a4557832cc70dacf684cb04c0d52d3202"},

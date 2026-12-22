@@ -144,7 +144,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "course-study", at_least: 1652, answer: course::course_study },
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
-    LaneRunner { name: "days-typed", at_least: 1, answer: siding::days_typed },
+    LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
