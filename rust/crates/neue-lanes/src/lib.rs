@@ -65,6 +65,7 @@ mod runners;
 mod search;
 mod seminar;
 mod shootout;
+mod siding;
 mod store;
 mod stored;
 mod takes;
@@ -149,6 +150,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
     LaneRunner { name: "deck-versions", at_least: 58, answer: library::deck_versions },
+    LaneRunner { name: "deck-web", at_least: 9, answer: siding::deck_web },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2853, answer: duel::duel_codec },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
@@ -168,6 +170,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
+    LaneRunner { name: "opponent-guess", at_least: 6, answer: siding::opponent_guess },
     LaneRunner { name: "replay-convert", at_least: 60, answer: exam::replay_convert },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
@@ -233,7 +236,11 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "shootout-hands", at_least: 143, answer: shootout::shootout_hands },
     LaneRunner { name: "shootout-math", at_least: 127, answer: shootout::shootout_math },
     LaneRunner { name: "shootout-report", at_least: 81, answer: shootout::shootout_report },
+    LaneRunner { name: "side-chooser", at_least: 58, answer: siding::side_chooser },
+    LaneRunner { name: "side-coverage", at_least: 40, answer: siding::side_coverage },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
+    LaneRunner { name: "siding-board", at_least: 23, answer: siding::siding_board },
+    LaneRunner { name: "siding-edits", at_least: 16, answer: siding::siding_edits },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },

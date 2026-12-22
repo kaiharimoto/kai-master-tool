@@ -21,6 +21,29 @@ pub enum Turn {
     Second,
 }
 
+impl Turn {
+    /// `entries`.
+    pub const ENTRIES: [Turn; 2] = [Turn::First, Turn::Second];
+
+    /// `title`.
+    #[must_use]
+    pub fn title(self) -> &'static str {
+        if self == Turn::First { "Going first" } else { "Going second" }
+    }
+
+    /// The title inside a sentence.
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        if self == Turn::First { "going first" } else { "going second" }
+    }
+
+    /// `theirs`: the other player's turn in the same game.
+    #[must_use]
+    pub fn theirs(self) -> Self {
+        if self == Turn::First { Turn::Second } else { Turn::First }
+    }
+}
+
 /// `SidePlan`: what goes out and comes in, why, and which copies are picked.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SidePlan {
@@ -54,6 +77,94 @@ impl SidePlan {
     pub fn balance(&self) -> i64 {
         i64::try_from(self.into.len()).unwrap_or(i64::MAX) - i64::try_from(self.out.len()).unwrap_or(i64::MAX)
     }
+
+    /// `outCount`.
+    #[must_use]
+    pub fn out_count(&self, card: CardId) -> usize {
+        count(&self.out, card)
+    }
+
+    /// `inCount`.
+    #[must_use]
+    pub fn in_count(&self, card: CardId) -> usize {
+        count(&self.into, card)
+    }
+
+    /// `plusOut`: one more copy of `card` out, the copy picked `at` when one was.
+    #[must_use]
+    pub fn plus_out(mut self, card: CardId, at: Option<i32>) -> Self {
+        self.out.push(card);
+        self.out_copies = trimmed(picked(self.out_copies, card, at), &self.out);
+        self
+    }
+
+    /// `plusIn`.
+    #[must_use]
+    pub fn plus_in(mut self, card: CardId, at: Option<i32>) -> Self {
+        self.into.push(card);
+        self.in_copies = trimmed(picked(self.in_copies, card, at), &self.into);
+        self
+    }
+
+    /// `minusOut`: one copy of `card` back, the copy `at` when it names one, else the last picked beyond the count.
+    #[must_use]
+    pub fn minus_out(mut self, card: CardId, at: Option<i32>) -> Self {
+        minus_one(&mut self.out, card);
+        self.out_copies = trimmed(unpicked(self.out_copies, card, at), &self.out);
+        self
+    }
+
+    /// `minusIn`.
+    #[must_use]
+    pub fn minus_in(mut self, card: CardId, at: Option<i32>) -> Self {
+        minus_one(&mut self.into, card);
+        self.in_copies = trimmed(unpicked(self.in_copies, card, at), &self.into);
+        self
+    }
+}
+
+/// The copies picked, by card.
+type Copies = Vec<(CardId, Vec<i32>)>;
+
+/// `picked`: `at` put last among the card's picks.
+fn picked(mut copies: Copies, card: CardId, at: Option<i32>) -> Copies {
+    let Some(at) = at.filter(|n| *n >= 0) else { return copies };
+    if let Some((_, picks)) = copies.iter_mut().find(|(c, _)| *c == card) {
+        // Kotlin's `list - element` takes out the first alone.
+        if let Some(old) = picks.iter().position(|n| *n == at) {
+            picks.remove(old);
+        }
+        picks.push(at);
+    } else {
+        copies.push((card, vec![at]));
+    }
+    copies
+}
+
+/// `unpicked`.
+fn unpicked(mut copies: Copies, card: CardId, at: Option<i32>) -> Copies {
+    if let Some((_, picks)) = copies.iter_mut().find(|(c, _)| *c == card)
+        && let Some(old) = picks.iter().position(|n| Some(*n) == at)
+    {
+        picks.remove(old);
+    }
+    copies
+}
+
+/// `trimmed`: no card picked more often than the plan moves it, and no empty entries.
+fn trimmed(mut copies: Copies, moved: &[CardId]) -> Copies {
+    for (card, picks) in &mut copies {
+        picks.truncate(count(moved, *card));
+    }
+    copies.retain(|(_, picks)| !picks.is_empty());
+    copies
+}
+
+/// `minusOne`: the last copy.
+fn minus_one(list: &mut Vec<CardId>, card: CardId) {
+    if let Some(at) = list.iter().rposition(|id| *id == card) {
+        list.remove(at);
+    }
 }
 
 /// `Matchup`.
@@ -76,10 +187,23 @@ pub struct Matchup {
 }
 
 impl Matchup {
+    /// `plan`.
+    #[must_use]
+    pub fn plan(&self, turn: Turn) -> &SidePlan {
+        if turn == Turn::First { &self.first } else { &self.second }
+    }
+
+    /// `withPlan`.
+    #[must_use]
+    pub fn with_plan(mut self, turn: Turn, plan: SidePlan) -> Self {
+        *(if turn == Turn::First { &mut self.first } else { &mut self.second }) = plan;
+        self
+    }
+
     /// `mark`: `■` sided with its reason, `□` sided, `·` not yet.
     #[must_use]
     pub fn mark(&self, turn: Turn) -> char {
-        let plan = if turn == Turn::First { &self.first } else { &self.second };
+        let plan = self.plan(turn);
         if plan.sided() && !kotlin::is_blank(&plan.note) {
             '■'
         } else if plan.sided() {
@@ -98,6 +222,44 @@ pub struct DeckSiding {
 }
 
 impl DeckSiding {
+    /// `byId`.
+    #[must_use]
+    pub fn by_id(&self, id: Option<&str>) -> Option<&Matchup> {
+        let id = id?;
+        self.matchups.iter().find(|m| m.id == id)
+    }
+
+    /// `against`: the matchup against the deck `deck_id`, else the one linked to no deck whose opponent is called `name`.
+    #[must_use]
+    pub fn against(&self, deck_id: Option<&str>, name: Option<&str>) -> Option<&Matchup> {
+        let linked = deck_id.and_then(|id| self.matchups.iter().find(|m| m.deck_id.as_deref() == Some(id)));
+        linked.or_else(|| {
+            let plain = |text: &str| kotlin::lowercase(kotlin::trim(text));
+            let name = name.map(plain).filter(|n| !n.is_empty())?;
+            self.matchups.iter().find(|m| m.deck_id.is_none() && plain(&m.name) == name)
+        })
+    }
+
+    /// `put`: `matchup` in place of the one with its id, else last.
+    #[must_use]
+    pub fn with_matchup(mut self, matchup: Matchup) -> Self {
+        if self.by_id(Some(&matchup.id)).is_none() {
+            self.matchups.push(matchup);
+            return self;
+        }
+        for old in self.matchups.iter_mut().filter(|m| m.id == matchup.id) {
+            old.clone_from(&matchup);
+        }
+        self
+    }
+
+    /// `remove`.
+    #[must_use]
+    pub fn remove(mut self, id: &str) -> Self {
+        self.matchups.retain(|m| m.id != id);
+        self
+    }
+
     /// `remapped`: every web deck id through `ids`; one `ids` does not know is dropped, the name kept.
     #[must_use]
     pub fn remapped(&self, ids: &[(&str, &str)]) -> Self {
@@ -393,6 +555,45 @@ pub fn post_side(deck: &Deck, plan: &SidePlan, is_extra: impl Fn(CardId) -> bool
         }
     }
     Deck { main, extra, side }
+}
+
+/// `LoungeMatch.check`: whether `proposed` is a legal siding of `kept`, the problem in words, or none: card for card, the
+/// Side Deck the same size, 40 to 60 in the Main Deck (or no smaller than it came), at most 15 in the Extra Deck, and each
+/// card where it belongs. `is_extra` is none for a card not known, which is not judged.
+pub fn check(kept: &Deck, proposed: &Deck, is_extra: impl Fn(CardId) -> Option<bool>) -> Option<String> {
+    let all = |deck: &Deck| {
+        let mut cards: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
+        cards.sort_by_key(|id| id.0);
+        cards
+    };
+    if all(kept) != all(proposed) {
+        return Some("Siding moves cards between your decks: none may come in or go out".to_string());
+    }
+    if proposed.side.len() != kept.side.len() {
+        return Some(format!("Side card for card: your Side Deck stays at {}", kept.side.len()));
+    }
+    let least = kept.main.len().min(40);
+    if proposed.main.len() < least {
+        return Some(format!("Your Main Deck needs at least {least} cards"));
+    }
+    if proposed.main.len() > 60 {
+        return Some("Your Main Deck holds at most 60 cards".to_string());
+    }
+    if proposed.extra.len() > 15 {
+        return Some("Your Extra Deck holds at most 15 cards".to_string());
+    }
+    if proposed.main.iter().any(|id| is_extra(*id) == Some(true)) {
+        return Some("An Extra Deck card cannot go in the Main Deck".to_string());
+    }
+    if proposed.extra.iter().any(|id| is_extra(*id) == Some(false)) {
+        return Some("Only Extra Deck cards go in the Extra Deck".to_string());
+    }
+    None
+}
+
+/// `SidingMath.legalAfter`: what is wrong with the deck `plan` leaves of `deck`, or none.
+pub fn legal_after(deck: &Deck, plan: &SidePlan, is_extra: impl Fn(CardId) -> Option<bool>) -> Option<String> {
+    check(deck, &post_side(deck, plan, |id| is_extra(id) == Some(true)), is_extra)
 }
 
 /// `SidingMarks.ordinals`: each position's place among the copies of its card.

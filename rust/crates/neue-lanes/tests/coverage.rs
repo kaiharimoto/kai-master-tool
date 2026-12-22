@@ -13,6 +13,18 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.2b, the Format and Siding pages.
+    ("web/deck_web.rs", "deck_web"),
+    ("web/deck_web.rs", "WebLibrary"),
+    ("web/deck_web.rs", "DeckWeb"),
+    ("deck/play_choice.rs", "play_choice"),
+    ("deck/play_choice.rs", "PlayChoice"),
+    ("siding/deck_siding.rs", "Turn"),
+    ("siding/deck_siding.rs", "SidePlan"),
+    ("siding/board_fit.rs", "board_fit"),
+    ("siding/opponent_guess.rs", "opponent_guess"),
+    ("siding/side_chooser.rs", "side_chooser"),
+    ("siding/side_coverage.rs", "side_coverage"),
     // R7.2a, the Decks page.
     ("library/deck_library.rs", "deck_library"),
     ("library/deck_library.rs", "deck_covers"),
@@ -953,8 +965,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("deck/legality.rs", "word", "release and problem name the region through it"),
     ("kotlin.rs", "lines", "web_codec::read splits the file through it"),
     ("web/web_codec.rs", "MAGIC", "is_web reads it and write writes it"),
+    ("siding/board_fit.rs", "MAIN_COLUMNS", "board_fit::plain and main lay ten across by it"),
+    ("siding/board_fit.rs", "rows_of", "board_fit::fit counts the Extra Deck's rows and the Side Deck's columns by it"),
+    ("siding/board_fit.rs", "plain", "board_fit::main lays a deck with its groups off by it"),
+    ("siding/side_chooser.rs", "pts", "side_chooser::words says every number through it"),
+    ("siding/side_chooser.rs", "readings", "side_chooser::words says each card's numbers through it"),
     ("siding/deck_siding.rs", "KEY", "deck_siding's read, write and remap find the siding under it"),
-    ("siding/deck_siding.rs", "COVERS", "deck_siding::read keeps that many covers"),
     ("siding/deck_siding.rs", "node", "deck_siding::write writes the siding through it"),
     ("siding/deck_siding.rs", "out_of", "can_out and stale count through it"),
     ("siding/deck_siding.rs", "in_of", "can_in and stale count through it"),
