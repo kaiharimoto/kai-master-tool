@@ -777,7 +777,7 @@ fn no_fields() -> Element {
 
 /// `Lenient.read`: what `known` reads from the tree, else the unknown: the object as it came, a word that is no object
 /// under `raw`.
-fn lenient<T>(
+pub(super) fn lenient<T>(
     element: &Element,
     config: &Config,
     known: impl Fn(&str, &Element, &Config) -> Result<T, Failure>,
@@ -805,11 +805,11 @@ kotlinx_class! {
     }
 }
 
-fn kept(rest: &Element, config: &Config) -> Result<Object, Failure> {
+pub(super) fn kept(rest: &Element, config: &Config) -> Result<Object, Failure> {
     Kept::read(rest, config).map(|k| k.raw)
 }
 
-fn written(kind: &str, fields: Element, config: &Config) -> Result<Element, Failure> {
+pub(super) fn written(kind: &str, fields: Element, config: &Config) -> Result<Element, Failure> {
     kotlinx::with_discriminator(kind, fields, config)
 }
 

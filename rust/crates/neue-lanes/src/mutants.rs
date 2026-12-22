@@ -26,6 +26,18 @@ mod guide;
 mod input;
 mod lab;
 mod layout;
+mod learn_brain;
+mod learn_code;
+mod learn_insight;
+mod learn_line_check;
+mod learn_line_read;
+mod learn_merges;
+mod learn_playbook;
+mod learn_predict;
+mod learn_proposals;
+mod learn_rules;
+mod learn_skills;
+mod learn_sleep;
 mod mapper;
 mod phone;
 mod pool;
@@ -59,6 +71,18 @@ pub const SETS: &[&[Mutant]] = &[
     lab::MUTANTS,
     seminar::MUTANTS,
     phone::MUTANTS,
+    learn_playbook::MUTANTS,
+    learn_predict::MUTANTS,
+    learn_proposals::MUTANTS,
+    learn_sleep::MUTANTS,
+    learn_insight::MUTANTS,
+    learn_brain::MUTANTS,
+    learn_code::MUTANTS,
+    learn_line_read::MUTANTS,
+    learn_line_check::MUTANTS,
+    learn_merges::MUTANTS,
+    learn_skills::MUTANTS,
+    learn_rules::MUTANTS,
     present::MUTANTS,
     present_made::MUTANTS,
     takes::MUTANTS,

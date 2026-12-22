@@ -15,7 +15,7 @@
 use std::sync::LazyLock;
 
 use crate::ai::crew::consult_brief;
-use crate::ai::predict::prediction;
+use crate::ai::predict::predictions;
 use crate::ai::proposals;
 use crate::ai::report::book::{guide_home, key_tagline};
 use crate::duel::ai::brief;
@@ -376,7 +376,7 @@ fn deck_propose() -> ToolSpec {
                 b.number("low", "The range's low end, when one was computed", false);
                 b.number("high", "The range's high end", false);
                 b.string("unit", "\"%\" (default) for percent, or the unit in words", false);
-                b.enumeration("measured_by", "What measured it: series (simulated matches: give run, and the app fills the numbers from it), goldfish, shootout, games or exact", proposals::EXPECT_KINDS, false);
+                b.enumeration("measured_by", "What measured it: series (simulated matches: give run, and the app fills the numbers from it), goldfish, shootout, games or exact", proposals::proposals::KINDS, false);
                 b.string("run", "With measured_by series: the comparison's id from match_results", false);
             });
         }),
@@ -1120,7 +1120,7 @@ fn predict() -> ToolSpec {
         "predict",
         &["Record a chance you are giving that a game goes one way, so the app scores it against what happens (Brier against a ", "coin's 0.25; you never mark your own). Use it every time you tell the person how likely something is about: the ", "duel in play (about: duel, seat: the seat you say wins, 0 or 1 as duel_state numbers them), or a round at the event ", "in Prep (about: round, round: its number; the chance is that the person wins it). Say it before it is decided: a ", "duel already over or a round already won or lost is refused. The answer is your record so far."].concat(),
         schema(|b| {
-            b.enumeration("about", "What it is about", &[prediction::DUEL, prediction::ROUND], true);
+            b.enumeration("about", "What it is about", &[predictions::DUEL, predictions::ROUND], true);
             b.number("chance", "The chance, from 0 to 1 (a percentage is read as one), that it goes as you say", true);
             b.integer("seat", "about: duel — the seat you say wins (0 or 1)", false, Some(0), Some(1));
             b.integer("round", "about: round — the round's number at the event", false, Some(1), None);

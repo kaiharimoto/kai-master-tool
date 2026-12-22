@@ -1,27 +1,9 @@
 //! `core/ai/lab/LabFacts.kt`: the deck's numbers worked out by the app before a word is written.
 //!
-//! `GuideFacts.odds` and `GuideFacts.percent` are the guide's (R6.2), borrowed here as `odds` and `percent`.
-//!
 //! Parity lane: `harness-lab`.
 
-use crate::hand::binomial;
+use crate::ai::report::book::guide_facts::{odds, percent};
 use crate::kotlin;
-
-/// `GuideFacts.odds(cards, deck, hand)`.
-fn odds(copies: i32, deck: i32, hand: i32) -> f64 {
-    if deck <= 0 || copies <= 0 {
-        0.0
-    } else if hand >= deck {
-        1.0
-    } else {
-        1.0 - binomial(deck - copies, hand) / binomial(deck, hand)
-    }
-}
-
-/// `GuideFacts.percent(p)`.
-fn percent(p: f64) -> String {
-    format!("{}%", crate::layout::double_to_int((p * 100.0).round_ties_even()))
-}
 
 /// `LabFacts.lines(main)`: for each card, the most copies first, the chance to hold at least one in five cards and in six.
 #[must_use]

@@ -39,6 +39,19 @@ mod guide_writer;
 mod input;
 mod lab;
 mod layout;
+mod learn;
+mod learn_brain;
+mod learn_code;
+mod learn_insight;
+mod learn_line_check;
+mod learn_line_read;
+mod learn_merges;
+mod learn_playbook;
+mod learn_predict;
+mod learn_proposals;
+mod learn_rules;
+mod learn_skills;
+mod learn_sleep;
 mod mapper;
 pub mod mutants;
 mod phone;
@@ -73,16 +86,27 @@ pub struct LaneRunner {
 /// Every lane the port answers. A lane in the fixtures with no runner here fails [`run_all`], and so does a runner
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
+    LaneRunner { name: "ai-brain", at_least: 105, answer: learn_brain::ai_brain },
     LaneRunner { name: "ai-calc", at_least: 219, answer: ai::ai_calc },
     LaneRunner { name: "ai-catalogue", at_least: 316, answer: ai_tools::ai_catalogue },
+    LaneRunner { name: "ai-code", at_least: 95, answer: learn_code::ai_code },
     LaneRunner { name: "ai-compaction", at_least: 129, answer: ai::ai_compaction },
     LaneRunner { name: "ai-evidence", at_least: 591, answer: ai_tools::ai_evidence },
+    LaneRunner { name: "ai-insight", at_least: 61, answer: learn_insight::ai_insight },
+    LaneRunner { name: "ai-line-check", at_least: 41, answer: learn_line_check::ai_line_check },
+    LaneRunner { name: "ai-line-read", at_least: 10, answer: learn_line_read::ai_line_read },
     LaneRunner { name: "ai-loop", at_least: 72, answer: ai::ai_loop },
     LaneRunner { name: "ai-memory", at_least: 164, answer: ai_tools::ai_memory },
+    LaneRunner { name: "ai-playbook", at_least: 107, answer: learn_playbook::ai_playbook },
+    LaneRunner { name: "ai-predict", at_least: 112, answer: learn_predict::ai_predict },
     LaneRunner { name: "ai-prompt", at_least: 160, answer: ai_tools::ai_prompt },
+    LaneRunner { name: "ai-proposals", at_least: 86, answer: learn_proposals::ai_proposals },
     LaneRunner { name: "ai-providers", at_least: 66, answer: ai_tools::ai_providers },
+    LaneRunner { name: "ai-rules", at_least: 101, answer: learn_rules::ai_rules },
     LaneRunner { name: "ai-session", at_least: 555, answer: ai::ai_session },
     LaneRunner { name: "ai-settings", at_least: 1218, answer: ai_tools::ai_settings },
+    LaneRunner { name: "ai-skills", at_least: 78, answer: learn_skills::ai_skills },
+    LaneRunner { name: "ai-sleep", at_least: 203, answer: learn_sleep::ai_sleep },
     LaneRunner { name: "ai-text", at_least: 123, answer: ai_tools::ai_text },
     LaneRunner { name: "ai-tiers", at_least: 442, answer: ai::ai_tiers },
     LaneRunner { name: "ai-trace", at_least: 241, answer: ai::ai_trace },
@@ -208,6 +232,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
+    LaneRunner { name: "sync-merges", at_least: 133, answer: learn_merges::sync_merges },
     LaneRunner { name: "take-log", at_least: 111, answer: takes::take_log },
     LaneRunner { name: "take-media", at_least: 57, answer: takes::take_media },
     LaneRunner { name: "tap-burst", at_least: 50, answer: cursor::tap_burst },

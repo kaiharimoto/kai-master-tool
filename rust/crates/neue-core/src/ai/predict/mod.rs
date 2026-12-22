@@ -1,6 +1,6 @@
-//! `core/ai/predict`: Ai's predictions are a later slice. Only what one may be about is here ([`prediction`]), which
-//! `predict`'s schema offers.
+//! `core/ai/predict`: the chances Ai said a game would go one way, settled by the app once it knows and scored
+//! ([`predictions`]).
 //!
-//! Parity lane: `ai-catalogue`.
+//! Parity lanes: `ai-predict`, `ai-catalogue` (what one may be about).
 
-pub mod prediction;
+pub mod predictions;

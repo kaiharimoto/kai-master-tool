@@ -6,7 +6,8 @@
 //!
 //! The pieces of later slices this needs are here as small as they go, each saying why: a seat's name in words
 //! ([`text::words`]), how Ai's knowledge names a viewer ([`ai::brief`]), the engine's tag on an entry
-//! ([`effects::card_script`]), what the table knows of a card ([`verbs`]), and the dice the log stores ([`dice`]).
+//! ([`effects::card_script`]), what the table knows of a card ([`verbs`]), and the dice the log stores ([`dice`]). A
+//! finished duel's record as it is stored is [`record`].
 //!
 //! Where Kotlin throws (a seat or a card a file names and the table does not hold), the port returns [`Thrown`].
 
@@ -27,6 +28,7 @@ pub mod opening;
 pub mod provenance;
 pub(crate) mod quick;
 pub mod reach;
+pub mod record;
 pub mod replay;
 pub mod rules;
 pub mod search;

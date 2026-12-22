@@ -2,8 +2,6 @@
 //! [`consolidate_parts`], [`distil_parts`]), and what a step that failed does: wait and try again, or wait for the
 //! person (`StudyRetry`, [`kind`]).
 //!
-//! `Play.Kind`'s words are the playbook's (R6.4a), borrowed here as [`KINDS`].
-//!
 //! Parity lane: `course-study`.
 
 use std::sync::LazyLock;
@@ -11,6 +9,7 @@ use std::sync::LazyLock;
 use super::after;
 use super::course::{ChapterState, Course};
 use super::course_reading::sections;
+use crate::ai::playbook::playbook::Kind;
 use crate::ai::{compaction, take};
 use crate::kotlin::{self, regex::Regex};
 
@@ -22,8 +21,6 @@ pub const DISTIL_CHAPTERS: usize = 6;
 pub const DISTIL_REPLAYS: usize = 12;
 /// `StudyChunks.WHOLE`: the last part: everything at once, tied together.
 pub const WHOLE: &str = "whole";
-/// `Play.Kind.entries`' words, borrowed from the playbook.
-const KINDS: [&str; 6] = ["line", "decision", "card", "matchup", "principle", "ruling"];
 
 /// `StudyChunks.Part`: sections `first` to `last` of `of`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +90,7 @@ pub fn set_back(notes: &str, mark: i32) -> String {
 /// `StudyChunks.consolidateParts`: the playbook a kind at a time, then whole.
 #[must_use]
 pub fn consolidate_parts() -> Vec<&'static str> {
-    KINDS.into_iter().chain([WHOLE]).collect()
+    Kind::ENTRIES.iter().map(|k| k.word()).chain([WHOLE]).collect()
 }
 
 /// `StudyChunks.nextConsolidate(course)`.

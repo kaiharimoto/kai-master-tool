@@ -983,8 +983,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "course-study",
         file: CHUNKS,
-        from: "[\"line\", \"decision\", \"card\", \"matchup\", \"principle\", \"ruling\"]",
-        to: "[\"line\", \"decision\", \"card\", \"matchup\", \"ruling\", \"principle\"]",
+        from: "Kind::ENTRIES.iter().map(|k| k.word())",
+        to: "Kind::ENTRIES.iter().rev().map(|k| k.word())",
         what: "the playbook put together in another order",
     },
     Mutant {

@@ -1,6 +1,21 @@
-//! `core/ai/playbook`: the playbook is a later slice. Only how many lines a check runs at once and how long it may take
-//! are here ([`line_check`]), which the playbook's and the brain's tools say.
+//! `core/ai/playbook`: what Ai knows about how a deck is played, as data beside its guide. Its stored shape, its prints
+//! and what makes an entry checked are in [`playbook`]; how it is written in [`playbook_edits`], its card names read in
+//! [`playbook_names`], how it is found in [`playbook_search`], and its lines as the search reads them in
+//! [`line_hints`].
 //!
-//! Parity lane: `ai-catalogue`.
+//! A line is checked on the effects engine: its words read as cards ([`line_read`]), what a run found and what it does
+//! to the entry ([`line_check`], [`line_reach`]), and the Mapper's library as a witness ([`mapper_corroboration`]). The
+//! run itself waits for the goldfish's search (R6.6).
+//!
+//! Parity lanes: `ai-playbook`, `ai-line-read` and `ai-line-check`.
 
 pub mod line_check;
+pub mod line_hints;
+pub mod line_reach;
+pub mod line_read;
+pub mod mapper_corroboration;
+#[allow(clippy::module_inception)]
+pub mod playbook;
+pub mod playbook_edits;
+pub mod playbook_names;
+pub mod playbook_search;

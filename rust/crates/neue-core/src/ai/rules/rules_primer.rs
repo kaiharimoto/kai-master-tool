@@ -1,8 +1,13 @@
-//! `core/ai/rules/RulesPrimer.kt`, borrowed: the rules of the TCG in brief, in the app's own words, always in Ai's system
-//! prompt. Ported for [`crate::ai::prompt::prompt_builder`]; the `game-rules` skill and the rulings are later slices.
+//! `core/ai/rules/RulesPrimer.kt`: the rules of the TCG in brief, in the app's own words, always in Ai's system prompt. The
+//! edge cases are the `game-rules` skill's ([`super::game_rules_skill`]).
+//!
+//! Parity lanes: `ai-skills`, `ai-prompt`.
+
+/// `RulesPrimer.OFFICIAL`: Konami's own rulebook.
+pub const OFFICIAL: &str = "https://www.yugioh-card.com/en/rulebook/";
 
 /// `RulesPrimer.TEXT`, its `OFFICIAL` address written in.
-pub(crate) const TEXT: &str = r#"# Yu-Gi-Oh! TCG rules primer
+pub const TEXT: &str = r#"# Yu-Gi-Oh! TCG rules primer
 
 ## Decks
 - Main Deck 40–60 cards, Extra Deck 0–15, Side Deck 0–15; at most 3 copies of a name across all three.
