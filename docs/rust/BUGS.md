@@ -44,6 +44,9 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B14 | Some damaged duel moves crash instead of being refused: a token sent to a seat that is not there, a card that is its own material, a card with no owner. A token numbered at the largest whole number blocks the next one. | `duel/DuelRules.kt:157`, `:357`; `duel/DuelView.kt:89-91` (entry 94) | Open in both |
 | B71 | A huge number in a typed command (`l99999999999`, a life-point change, a token) throws instead of being refused. | `duel/text/DuelCommand.kt:573`, `:758`, `:1218` | Open in both |
 | B70 | When a typed name fits several cards, the names offered follow the order of your own Deck, so the list can tell you which of them comes first. | `duel/text/DuelCommand.kt:1244-1266` | Open in both |
+| B81 | On a phone lying down, Format shows its head and the web's notes, and nothing scrolls, so the decks of the web cannot be reached. Upright they can (seen in the studio's picture). | `neue/pages/FormatPage.kt` | Open in both |
+| B82 | Format's list of webs does not scroll: webs past the foot of the window cannot be opened from it. | `neue/pages/FormatPage.kt:274` | Open in both |
+| B83 | Siding marks its cards by the region's current list even when the deck is played under Genesys or on a day's list, so a card can look allowed there and fail on the builder. | `neue/pages/SidingBoard.kt:420`; `neue/pages/SidingEditor.kt:773` | Open in both |
 | B15 | After a drag, the raised card in the deck and the card in the side column can be two different cards. | `neue/NeueState.kt:96`, `:554`; `neue/builder/DeckColumn.kt:1316`; `neue/builder/NeueDrag.kt:244`; `neue/builder/CardActions.kt:118-119` (entry 92) | Open in both |
 | B16 | A search for cards that Special Summon also lists cards that "cannot be Special Summoned". | `search/EffectKinds.kt:40`, `:69` (entry 89) | Open in both |
 | B17 | "Legal only" with no day chosen lets in cards that are not out yet. | `search/CardFilter.kt:127` (entry 89) | Open in both |
@@ -68,6 +71,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B36 | Shootout can stop on a matrix its own comment says it never stops on. A pattern named twice counts a hand twice, and so does a card named twice. | `shootout/math/Matrix.kt:154-159`; `shootout/model/HandRates.kt:65`, `:74`; `shootout/model/ModelSpec.kt:105-114`, `:199` | Open in both |
 | B37 | A search told to stop after a time can take up to twice it, and a stress test a fifth more. | `duel/search/TurnSearch.kt:384-397`; `duel/search/Regret.kt:75`; `duel/mapper/stress/StressSearch.kt:128-129` | Open in both |
 | B38 | The preview exposes nothing to a screen reader, on the desktop or on Android. | `neue-app`, `neue-android` | Rust only. Open, planned in R7.11. |
+| B87 | On Windows the preview has no clipboard, so nothing can be copied or pasted there. | `neue-app/src/system.rs` | Rust only. Waits for kai: the package it needs is under BSL-1.0 |
 | B39 | The preview keeps every picture it loads, with no limit on their size together. | `neue-host` | Rust only. Open. |
 | B40 | On Windows, the wall that keeps the preview out of the real app's folder cannot see a second name for one file, or a mounted folder. | `neue-profile` ([R0](R0.md), W5 and W8) | Rust only. Closed on Linux and the Mac, open on Windows. |
 | B41 | A crash on one of Android's network threads is shown only when the app is next opened. | `neue-android` ([R5](R5.md)) | Rust only. Open. |
@@ -83,6 +87,7 @@ These need odd input, or are only words.
 | B44 | A tip shows over a field being typed in, though the comment says it never does. A width of nought divides by it, or never ends. | `input/TriangleCursor.kt:137`, `:159-160`; `layout/GroupRows.kt:43`; `layout/GroupBands.kt:303` (entry 90) | Open in both |
 | B45 | A group named with an emoji first gets half of it as its mark. | `deck/GroupMarks.kt:80`, `:82` (entry 91) | Open in both |
 | B46 | The palette's row for a card says "Run" where it means "Add". The legality tip says "An issue stop this deck". | `neue/shell/Palette.kt`; the builder's bar | Open in both |
+| B88 | Saving the deck's picture under a name without ".png" writes over a file of that name that has it, without asking. The dialog only asked about the name as it was typed. | `neue/shot/DeckShots.jvm.kt:96` | Open in both |
 | B73 | On a phone 360 dp wide, a deck that needs several QR codes shows them in two columns of 200 dp, so the second is squashed and may not scan. | `neue/qr/`, the codes' grid | Open in both |
 | B47 | This computer's newer address, `http://[::1]`, is refused. | `ai/providers/Providers.kt:333` (entry 96) | Open in both |
 | B48 | Ai is told of the brain's check tool with `${LineReach.HANDS}` and `${LineCheck.MOST}` where the numbers should stand. | `ai/BrainTools.kt:56`, `:62` | Open in both |
@@ -92,6 +97,9 @@ These need odd input, or are only words.
 | B52 | A chapter Ai sends with a title of null is named "null". An app version of 0.4.92 counts as one that keeps blocks it cannot read. | `ai/report/book/BookWriter.kt:96`, `:670` | Open in both |
 | B53 | A playbook update answers with the id as Ai typed it. Sleep counts one thing in two ways, and says "from contradicted to null". | `ai/playbook/PlaybookEdits.kt:96`; `ai/brain/sleep/SleepAnswers.kt:172-174`; `ai/brain/sleep/SleepGate.kt:138` | Open in both |
 | B74 | A duplicated deck's first version says "From v1: no change by card", as if it were changed from a version of its own. | `neue/versions/` | Open in both |
+| B84 | A deck taken out of a web, and every deck of a web that is deleted, leaves its versions and what Ai learnt of it on the disk. | `neue/web/Webs.kt:211-230` | Open in both |
+| B85 | On Matchups, a deck with a reason written for one turn and no card moved still says "Start". | `neue/pages/Matchups.kt:118` | Open in both |
+| B86 | Siding's "New opponent" and "Choose for the field" stand lower than every other dialog, and the first empties the page behind it: they are laid in the page's column. | `neue/pages/SidingEditor.kt:269-282`, `:452` | Open in Kotlin. Right in Rust |
 | B54 | A wiki heading that holds a template over several lines is lost. A ruling numbered -1 makes a section with no label. A skill saved as `skills/SKILL.md` is taken. | `ai/rules/Wikitext.kt:29`, `:46`, `:174`, `:295`; `ai/rules/YgoOrg.kt:145`; `ai/skills/Skills.kt:53` | Open in both |
 | B55 | A damaged sound file, or a take of 0 frames a second, throws. | `present/record/Wav.kt:62`; `present/record/Take.kt:154` | Open in both |
 | B68 | A kept DuelingBook replay whose file gives a deck an impossible number of cards throws when it is played, or fills the memory. Found by random inputs. DuelingBook has not been seen to send one. | `duel/replay/DbConvert.kt:200-203` | Open in both |
@@ -103,7 +111,7 @@ These need odd input, or are only words.
 | B75 | On a tablet a page's name in the bar stands about 200 px to the right of the page's own left edge: the bar adds the whole index's width where only its strip stands. | `neue/shell/Shell.kt:184` | Open in both |
 | B77 | In a guide, a reference written `[[#=term]]` with no words after it cannot be drawn and throws. Nobody writes one by hand; the app's own have the words. | `ai/report/book/BookRefs.kt:114` | Open in Kotlin. In Rust it is shown as plain words |
 | B78 | A card-against-card session pinned to a turn its decks cannot deal throws at its first hand, where it should let the pin go: it reads the pin it was given, not the one it has just checked. A pin is kept while a siding plan is deleted, so it can happen. | `shootout/versus/VersusRun.kt:58`; `neue/shootout/ShootoutVersus.kt:217` | Open in both |
-| B79 | In Siding's summary across the field, cards sided out (or in) at equal shares change places each time the app is opened. | `siding/SideCoverage.kt:109-110` | Open in Kotlin. In Rust they keep the plans' order |
+| B79 | In Siding's summary across the field, cards sided out (or in) at equal shares change places each time the app is opened. | `siding/SideCoverage.kt:109-110` | Open in Kotlin. In Rust they stand by the turn, then by card number |
 | B80 | When results are gathered by opponent, opponents of earlier versions stand in the order of a hash, which is nobody's order. | `prep/OpponentMatch.kt:40` | Open in Kotlin. In Rust they keep the order first met |
 | B60 | The Mapper sorts a board not counted yet below one counted as nought, and shows a phone as much as a desk. | `duel/mapper/MapperView.kt:69-74` | Open in both |
 | B61 | Comments that say something the code does not do: the unknown version's order, a card's hatches, the greedy player, the ladder's turn limit, a tap in a gap, two notes in the wrong place. | entries 82, 93; `duel/search/ladder/GreedyPlayer.kt:53-55`; `sync/SyncMerges.kt:113`; `docs/NEUE.md` | Open |
@@ -135,3 +143,5 @@ These need odd input, or are only words.
 | Rust read three odd documents otherwise than Kotlin: a bare word with a backslash, a number between spaces in quotes, and a replay's deck of fewer than no cards. No build of the app writes any of them. | `json.rs`, `kotlinx.rs`, `db_convert.rs` | 22 December, by random inputs |
 | In Rust a guide lost a calculation, a chart or another block when a number in it was written in quotes with a space beside it, as Ai might write one. The guide's file kept it. | `guide_book.rs`, `Blocks` | R6.3 |
 | In Rust, a trial or note in Shootout's log was lost when a number in it stood in quotes with a space beside it. | `neue-core`, `shootout/store` | R7.4a |
+| In Rust, a debug build stopped on a guide whose Cannons board gave a hand of about two thousand million cards. A shipped build would have counted as Kotlin does. | `neue-core`, `ai/report/book/lookups` | R7.2b |
+| CI could not run one share of the wrong ports: it read a style sheet as Rust. It was fixed on 22 December and undone by the next merge, a few minutes later. | `xtask/src/mutants.rs` | R7.2b, with a test |

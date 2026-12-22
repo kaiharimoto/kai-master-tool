@@ -1,24 +1,237 @@
-//! The Legality drawer (`Drawers.kt`): what fails the deck and what is worth a look, each with the way to the card. What it
-//! is checked against is chosen there too (`LegalityRules.kt`), which comes with the builder's own slice (R7.2): here it is
-//! today's list of the format the deck is built for.
+//! The Legality drawer (`Drawers.kt`): what the deck is checked against (`RulesPicker`: the Forbidden & Limited list as of a
+//! day, or Genesys under a points cap), then what fails it and what is worth a look, each with the way to the card.
 
 use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
+use neue_core::deck::legality;
+use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckSection;
+use neue_core::prep::dates::parse_day;
+use neue_core::stored::generated::PrepDoc;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
+use neue_store::prefs;
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{BuilderState, Selection, section_word};
+use crate::desk::Input;
+use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Stands};
 
 /// What Show is called: `show:<section>:<card>`.
 const SHOW: &str = "show:";
 
+/// Which of the two it is checked against: `rules:list`, `rules:genesys`.
+const LIST: &str = "rules:list";
+const GENESYS: &str = "rules:genesys";
+/// The points cap's field, and the day's.
+const CAP: &str = "rules:cap";
+const DAY: &str = "rules:day";
+/// The day it is read on: `rules:on:today`, `rules:on:day`, `rules:on:event`.
+const ON: &str = "rules:on:";
+
+/// The points a cap may be (`NeuePreferences.MIN_GENESYS_CAP`, `MAX_GENESYS_CAP`).
+const CAPS: std::ops::RangeInclusive<i32> = 10..=1000;
+/// The dearest cards of a deck, how many of them are named (`GenesysPoints`).
+const DEAREST: usize = 5;
+
 /// The drawer.
-pub(crate) struct Legality;
+pub(crate) struct Legality {
+    /// The day of the event Prep is preparing for, when it has one.
+    event: Option<String>,
+    /// The cap as it is typed.
+    cap: String,
+    /// The day as it is typed.
+    day: String,
+    /// Whether a day is being chosen, before there is one.
+    picking: bool,
+    /// The field with the keys.
+    writing: Option<Writing>,
+}
+
+/// `DayMode`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Today,
+    Day,
+    Event,
+}
+
+/// The event a day is most likely wanted for (`eventForRules`): the one being prepared for, else the next one, when its date
+/// is a day.
+fn event(doc: &PrepDoc, today: &str) -> Option<String> {
+    let active = doc.active.as_ref().and_then(|id| doc.events.iter().find(|e| e.id == *id));
+    let ahead = doc.events.iter().filter(|e| kotlin::compare(&e.date, today).is_ge());
+    let next = || ahead.reduce(|a, b| if kotlin::compare(&b.date, &a.date).is_lt() { b } else { a });
+    active.or_else(next).map(|e| e.date.clone()).filter(|date| legality::is_date(date))
+}
+
+impl Legality {
+    /// The drawer over what the settings say now.
+    pub fn new(app: &App) -> Self {
+        let doc = app.library.as_ref().and_then(|library| prefs::prep(library).ok()).map(|read| read.value);
+        let event = doc.and_then(|doc| event(&doc, &app.builder.today));
+        let settings = app.settings();
+        let mut drawer = Legality {
+            event,
+            cap: settings.genesys_cap.to_string(),
+            day: String::new(),
+            picking: false,
+            writing: None,
+        };
+        if drawer.mode(app) == Mode::Day {
+            drawer.day.clone_from(&app.settings().legal_as_of);
+        }
+        drawer
+    }
+
+    /// Opened over the page.
+    pub fn open(app: &mut App) {
+        let drawer = Legality::new(app);
+        app.open_dialog(drawer);
+    }
+
+    fn mode(&self, app: &App) -> Mode {
+        let kept = &app.settings().legal_as_of;
+        if kotlin::is_blank(kept) {
+            if self.picking { Mode::Day } else { Mode::Today }
+        } else if !self.picking && self.event.as_ref() == Some(kept) {
+            Mode::Event
+        } else {
+            Mode::Day
+        }
+    }
+
+    /// The words of the field with the keys taken in: a cap once it is a number in range, a day once it is a whole one, so
+    /// typing never checks a half-written one.
+    fn wrote(&mut self, app: &mut App, wrote: Wrote) -> bool {
+        let Some(writing) = &mut self.writing else { return false };
+        match wrote {
+            Wrote::Nothing => return false,
+            Wrote::Moved => {}
+            Wrote::Done => self.writing = None,
+            Wrote::Changed if writing.name == CAP => {
+                let digits = writing.field.text().chars().filter(char::is_ascii_digit).take(4);
+                writing.kept(digits.collect());
+                self.cap = writing.field.text().to_string();
+                if let Some(cap) = self.cap.parse::<i32>().ok().filter(|cap| CAPS.contains(cap)) {
+                    app.update_settings(|s| s.genesys_cap = cap);
+                }
+            }
+            Wrote::Changed => {
+                writing.kept(writing.field.text().chars().take(10).collect());
+                self.day = writing.field.text().to_string();
+                if let Some(day) = parse_day(&self.day) {
+                    app.update_settings(|s| s.legal_as_of = day);
+                }
+            }
+        }
+        true
+    }
+
+    /// `RulesPicker`.
+    fn picker(&self, kit: &Kit, app: &App) -> Node {
+        let genesys = app.settings().genesys;
+        let px = |dp: f32| kit.px(dp);
+        let one = |words: &str, name: &str, on: bool| kit.chosen_word(words, on, on).pressing(Press::new(name));
+        let against = vec![one("Forbidden & Limited", LIST, !genesys), one("Genesys", GENESYS, genesys)];
+        let mut parts = vec![kit.label("Check against", false), Node::row(0, Bias::CENTER, against)];
+        if genesys {
+            let head = vec![
+                kit.label("Points cap", false).weighted(1.0, true),
+                kit.label("100 unless the event sets another", true),
+            ];
+            let head = Node::row(0, Bias::CENTER, head).with(Modifier::FillMaxWidth);
+            parts.push(head.outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
+            parts.push(self.field(kit, CAP, &self.cap, "100", 120.0));
+            parts.extend(points(kit, &app.builder));
+        }
+        self.day_picker(kit, app, &mut parts);
+        let (across, down) = (px(24.0), px(16.0));
+        Node::column(px(10.0), Bias::START, parts)
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::Padding(across, down, across, down))
+    }
+
+    fn field(&self, kit: &Kit, name: &str, value: &str, placeholder: &str, width: f32) -> Node {
+        let (said, caret) = parts::written(self.writing.as_ref(), name, value);
+        let field = kit.field_typed(said, None, placeholder, caret, None);
+        field.outside(vec![Modifier::Width(kit.px(width)), Modifier::Press(Press::field(name))]).named(name)
+    }
+
+    /// "Lists and cards as of" (`DayPicker`): Today, A day, or the event's; the field only for A day, with the day it read in
+    /// words under it.
+    fn day_picker(&self, kit: &Kit, app: &App, parts: &mut Vec<Node>) {
+        let mode = self.mode(app);
+        let over = Modifier::Padding(0, kit.px(8.0), 0, 0);
+        parts.push(kit.label("Lists and cards as of", false).outside(vec![over]));
+        let mut modes = vec![(Mode::Today, "today", "Today".to_string()), (Mode::Day, "day", "A day".to_string())];
+        if let Some(day) = &self.event {
+            modes.push((Mode::Event, "event", format!("Event \u{b7} {}", legality::readable(day))));
+        }
+        let modes = modes.into_iter().map(|(m, name, words)| {
+            let on = m == mode;
+            kit.chosen_word(&words, on, on).pressing(Press::new(format!("{ON}{name}")))
+        });
+        parts.push(Node::row(0, Bias::CENTER, modes.collect()));
+        if mode == Mode::Day {
+            parts.push(self.field(kit, DAY, &self.day, "yyyy-mm-dd", 160.0));
+            let read = parse_day(&self.day);
+            let words = match &read {
+                Some(day) => legality::readable(day),
+                None if kotlin::is_blank(&self.day) => "Type a day: 2025-05-01, or 20250501.".to_string(),
+                None => "Not a day yet: 2025-05-01, or 20250501.".to_string(),
+            };
+            parts.push(kit.words(&words, false, read.is_none()));
+        }
+        let rules = app.builder.rules();
+        let words = if rules.genesys_cap.is_some() {
+            "No Forbidden & Limited list; TCG cards released by then; no Link or Pendulum monsters.".to_string()
+        } else if let Some(name) = &rules.list_name {
+            format!("The {name}, from Yugipedia (CC BY-SA), and the cards released by then.")
+        } else if rules.as_of.is_some() {
+            "The cards released by then.".to_string()
+        } else {
+            "The current Forbidden & Limited List, and the cards released so far.".to_string()
+        };
+        parts.push(kit.words(&words, false, true));
+    }
+}
+
+/// The deck's Genesys points against the cap, in words, and the five cards that cost the most (`GenesysPoints`).
+fn points(kit: &Kit, state: &BuilderState) -> Option<Node> {
+    let r = state.rules().points(&state.deck, |id| state.cards.by_id(id))?;
+    let over = r.over();
+    let left = if over > 0 { format!("{over} over") } else { format!("{} left", r.cap - r.points) };
+    let words = format!("{} / {} \u{b7} {left}", r.points, r.cap);
+    let role = if over > 0 { Role::TextMedium } else { Role::Text };
+    let said = kit.nu_text(&words, role, kit.colors.ink, None, TextAlign::Left);
+    let line = vec![kit.label("Points", false).weighted(1.0, true), said];
+    let mut parts = vec![Node::row(0, Bias::CENTER, line).with(Modifier::FillMaxWidth)];
+    if !r.unknown.is_empty() {
+        let n = r.unknown.len();
+        let words = format!("{n} card{} with no points known, counted as 0.", if n == 1 { "" } else { "s" });
+        parts.push(kit.words(&words, false, true));
+    }
+    if !r.costs.is_empty() {
+        let over = Modifier::Padding(0, kit.px(6.0), 0, 0);
+        parts.push(kit.label("Costliest", true).outside(vec![over]));
+    }
+    for cost in r.costs.iter().take(DEAREST) {
+        let total = cost.total();
+        let words = match cost.copies {
+            n if n > 1 => format!("{n} \u{d7} {} = {total}", cost.each),
+            _ => total.to_string(),
+        };
+        let mut row = vec![kit.words(&cost.name, false, false).weighted(1.0, true), kit.words(&words, false, false)];
+        row.push(show(kit, first_with(state, cost.id).map(|section| (section, cost.id))));
+        parts.push(Node::row(kit.px(12.0), Bias::CENTER, row).with(Modifier::FillMaxWidth));
+    }
+    let column = Node::column(kit.px(8.0), Bias::START, parts).with(Modifier::FillMaxWidth);
+    Some(column.outside(vec![Modifier::Padding(0, kit.px(6.0), 0, 0)]))
+}
 
 /// Its title, which is how it is known to be open.
 pub(crate) const TITLE: &str = "Legality";
@@ -39,19 +252,57 @@ impl Dialog for Legality {
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
         let state = &app.builder;
         let issues = state.issues();
+        let mut body = vec![self.picker(kit, app)];
         if issues.is_empty() {
             let line = format!("In {}.", state.rules().words());
-            return Some(empty(kit, "Legal.", &line));
+            body.push(empty(kit, "Legal.", &line));
         }
         let kinds = [(IssueSeverity::Error, "Not legal"), (IssueSeverity::Warning, "Worth a look")];
         let parts = kinds.into_iter().flat_map(|(severity, heading)| {
             let rows: Vec<&DeckIssue> = issues.iter().filter(|issue| issue.severity == severity).collect();
             if rows.is_empty() { Vec::new() } else { listed(kit, state, &rows, heading) }
         });
-        Some(Node::column(0, Bias::START, parts.collect()))
+        body.extend(parts);
+        Some(Node::column(0, Bias::START, body))
     }
 
     fn chose(&mut self, app: &mut App, name: &str) -> After {
+        self.writing = None;
+        match name {
+            LIST | GENESYS => {
+                app.update_settings(|s| s.genesys = name == GENESYS);
+                return After::Stays;
+            }
+            CAP => {
+                self.writing = Some(Writing::new(CAP, &self.cap, false));
+                return After::Stays;
+            }
+            DAY => {
+                self.writing = Some(Writing::new(DAY, &self.day, false));
+                return After::Stays;
+            }
+            _ => {}
+        }
+        if let Some(on) = name.strip_prefix(ON) {
+            let was = self.mode(app);
+            match on {
+                "today" if was != Mode::Today => {
+                    self.picking = false;
+                    app.update_settings(|s| s.legal_as_of = String::new());
+                }
+                "day" if was != Mode::Day => {
+                    self.picking = true;
+                    self.day.clone_from(&app.settings().legal_as_of);
+                }
+                "event" if was != Mode::Event => {
+                    self.picking = false;
+                    let day = self.event.clone().unwrap_or_default();
+                    app.update_settings(|s| s.legal_as_of = day);
+                }
+                _ => {}
+            }
+            return After::Stays;
+        }
         let Some((section, id)) = name.strip_prefix(SHOW).and_then(|rest| rest.split_once(':')) else {
             return After::Stays;
         };
@@ -63,6 +314,29 @@ impl Dialog for Legality {
             }
         }
         After::Closes
+    }
+
+    fn typed(&mut self, app: &mut App, words: &str) -> bool {
+        self.takes(app, &Input::Typed(words))
+    }
+
+    fn key(&mut self, app: &mut App, key: &str) -> bool {
+        self.takes(app, &Input::Key(key, false, false, false))
+    }
+
+    fn said(&mut self, app: &mut App, words: &str) -> bool {
+        self.takes(app, &Input::Query(words))
+    }
+
+    fn field(&self) -> Option<&str> {
+        self.writing.as_ref().map(|w| w.field.text())
+    }
+}
+
+impl Legality {
+    fn takes(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        let wrote = self.writing.as_mut().map_or(Wrote::Nothing, |w| w.takes(input));
+        self.wrote(app, wrote)
     }
 }
 
@@ -94,21 +368,29 @@ fn listed(kit: &Kit, state: &BuilderState, issues: &[&DeckIssue], heading: &str)
             .outside(vec![Modifier::Width(kit.px((grid.module / 2) as f32)), Modifier::Padding(0, kit.px(2.0), 0, 0)]);
         let words = kit.nu_text(&issue.message, Role::Text, kit.colors.ink, Some(3), TextAlign::Left);
         let mut row = vec![said, words.weighted(1.0, true)];
-        if let Some((section, id)) = held(state, issue) {
-            let show = kit.action("Show", ActionStyle { goes: true, ..ActionStyle::default() });
-            let press = Press::new(format!("{SHOW}{}:{}", section_word(section), id.0));
-            row.push(show.outside(vec![Modifier::Press(press)]));
+        if let Some(at) = held(state, issue) {
+            row.push(show(kit, Some(at)));
         }
         out.push(line(Node::row(kit.px(grid.gutter as f32), Bias::START, row)));
     }
     out
 }
 
+/// The way to a card the deck holds.
+fn show(kit: &Kit, at: Option<(DeckSection, CardId)>) -> Node {
+    let (section, id) = at.map_or(("", 0), |(section, id)| (section_word(section), id.0));
+    let words = kit.action("Show", ActionStyle { goes: true, ..ActionStyle::default() });
+    words.outside(vec![Modifier::Press(Press::new(format!("{SHOW}{section}:{id}")))])
+}
+
+fn first_with(state: &BuilderState, id: CardId) -> Option<DeckSection> {
+    SECTIONS.into_iter().find(|s| state.deck.section(*s).contains(&id))
+}
+
 /// Where the deck holds the card an issue is of: the section it names, else the first that has it (`showInDeck`).
 fn held(state: &BuilderState, issue: &DeckIssue) -> Option<(DeckSection, CardId)> {
     let id = issue.card?;
-    let found = || SECTIONS.into_iter().find(|s| state.deck.section(*s).contains(&id));
-    issue.section.or_else(found).map(|section| (section, id))
+    issue.section.or_else(|| first_with(state, id)).map(|section| (section, id))
 }
 
 /// The standing's words in the bar, and what a pointer hears of them (`Standing`, compact).
@@ -123,9 +405,10 @@ pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> N
         (1, _) => format!("An issue stop this deck being played in {words}. Click to read them"),
         (issues, _) => format!("{issues} issues stop this deck being played in {words}. Click to read them"),
     };
-    let mark = kit.label(&state.standing(), issues == 0);
+    let (words, tag) = state.standing();
+    let marks = [Some(words), tag].into_iter().flatten().map(|words| kit.label(&words, issues == 0));
     let press = Press::new(STANDING).caption("Legality").tip(&tip, keys);
-    Node::row(kit.px(tokens().grid.unit as f32), Bias::CENTER, vec![mark]).pressing(press)
+    Node::row(kit.px(tokens().grid.unit as f32), Bias::CENTER, marks.collect()).pressing(press)
 }
 
 /// What the standing in the bar is called.

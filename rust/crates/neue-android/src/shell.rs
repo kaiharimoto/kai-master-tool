@@ -206,6 +206,8 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(platform::wake);
+    // The banlists and where cards were printed, on threads of their own.
+    neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
     if let Some(root) = &root {
         keep_match(&mut host, root);
     }

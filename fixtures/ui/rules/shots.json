@@ -1,0 +1,11 @@
+[
+  {"name": "legality", "args": ["--page=builder", "--drawer=issues"]},
+  {"name": "legality-dark", "args": ["--page=builder", "--drawer=issues", "--theme=ink"]},
+  {"name": "legality-phone", "args": ["--page=builder", "--drawer=issues", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "genesys", "args": ["--page=builder", "--genesys=true"]},
+  {"name": "genesys-drawer", "args": ["--page=builder", "--genesys=true", "--drawer=issues"]},
+  {"name": "genesys-drawer-material", "args": ["--page=builder", "--genesys=true", "--drawer=issues", "--look=material", "--material-motion=false", "--width=1280", "--height=800"]},
+  {"name": "genesys-drawer-phone", "args": ["--page=builder", "--genesys=true", "--drawer=issues", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "genesys-drawer-lying", "args": ["--page=builder", "--genesys=true", "--drawer=issues", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "genesys-day", "args": ["--page=builder", "--genesys=true", "--drawer=issues", "--legal-as-of=2026-03-01"]}
+]

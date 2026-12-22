@@ -32,7 +32,7 @@ internal object ParityStir {
         { listOf(ParityAiRules.lane(), ParityAiLineRead.lane(), ParityAiPlaybook.lane(), ParityAiSleep.lane()) },
         { listOf(ParityAiCode.lane(), ParityAiSkills.lane(), ParityAiPredict.lane(), ParityAiProposals.lane(), ParityAiBrain.lane(), ParityAiInsight.lane()) },
         ParityGuide::lanes, ParityGuideFlow::lanes, ParityGuideExport::lanes, ParityGuideStyle::lanes, ParityGuideWriter::lanes, ParityGuideReview::lanes, ParityGuideSuggestions::lanes,
-        ParityPresent::lanes, ParityPresentMade::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) },
+        ParityPresent::lanes, ParityPresentMade::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred,
     ).flatMap { it() }.map { l -> ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name }) }
 
     /** As many of a group as a stirred run asks for, each made from a source of its own; none in an ordinary run. */

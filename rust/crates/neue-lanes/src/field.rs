@@ -1,0 +1,241 @@
+//! R7.2b's lanes, the field from tournament results, in the shapes `ParityField.kt` wrote Kotlin's answers: `field-lists`,
+//! `field-store` and `field-strategies`. A double is its raw bits in hexadecimal.
+
+use neue_core::ai::meta::field_builder;
+use neue_core::ai::meta::field_legality;
+use neue_core::ai::meta::field_profile::{self, CardCopies, Opens};
+use neue_core::ai::meta::field_shares;
+use neue_core::ai::meta::field_store::{self, FieldSnapshot};
+use neue_core::model::card::{BanStatus, Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
+use neue_core::search::card_index::CardIndex;
+use serde_json::{Value, json};
+
+use crate::input::{field, flag, text};
+
+fn list<'a>(input: &'a Value, key: &str) -> &'a [Value] {
+    field(input, key).as_array().unwrap_or_else(|| panic!("{key:?} is not a list: {input}"))
+}
+
+fn said<'a>(input: &'a Value, key: &str) -> Vec<Option<&'a str>> {
+    list(input, key).iter().map(Value::as_str).collect()
+}
+
+fn whole(v: &Value) -> i32 {
+    v.as_i64().and_then(|n| i32::try_from(n).ok()).unwrap_or_else(|| panic!("{v} is not an Int"))
+}
+
+fn bits(x: f64) -> String {
+    format!("{:016x}", x.to_bits())
+}
+
+fn cards(ids: &[CardId]) -> String {
+    ids.iter().map(|id| id.0.to_string()).collect::<Vec<_>>().join(" ")
+}
+
+fn ids(words: &str) -> Vec<CardId> {
+    words.split(' ').filter(|w| !w.is_empty()).map(|w| CardId(w.parse().expect("a card"))).collect()
+}
+
+/// Every field of a list, in their order.
+fn written(d: &TournamentDeck) -> Value {
+    json!([
+        d.number.to_string(),
+        d.name,
+        d.event,
+        d.placement,
+        d.players.map(|n| n.to_string()),
+        d.pilot,
+        d.format.name(),
+        d.days_ago.to_string(),
+        d.tier.to_string(),
+        cards(&d.deck.main),
+        cards(&d.deck.extra),
+        cards(&d.deck.side),
+        d.url,
+        d.date,
+        d.day,
+    ])
+}
+
+fn deck(v: &Value) -> TournamentDeck {
+    let word = |i: usize| v[i].as_str().map(String::from);
+    let words = |i: usize| word(i).expect("a word");
+    let number = |i: usize| words(i).parse::<i32>().expect("a number");
+    TournamentDeck {
+        number: number(0),
+        name: words(1),
+        event: words(2),
+        placement: words(3),
+        players: word(4).map(|n| n.parse().expect("a number")),
+        pilot: word(5),
+        format: DeckFormat::ENTRIES.into_iter().find(|f| f.name() == words(6)).expect("a format"),
+        days_ago: number(7),
+        tier: number(8),
+        deck: Deck { main: ids(&words(9)), extra: ids(&words(10)), side: ids(&words(11)) },
+        url: words(12),
+        date: word(13),
+        day: word(14),
+    }
+}
+
+fn decks(input: &Value) -> Vec<TournamentDeck> {
+    list(input, "decks").iter().map(deck).collect()
+}
+
+/// `field-lists`: `TournamentDecks`.
+pub fn field_lists(input: &Value) -> Value {
+    let each = |of: &dyn Fn(Option<&str>) -> Value| -> Value { said(input, "said").into_iter().map(of).collect() };
+    match text(input, "op") {
+        "parse" => {
+            let read = |body: Option<&str>| match tournament_decks::parse(body.expect("a body"), 3) {
+                Ok(all) => all.iter().map(written).collect(),
+                Err(why) => json!({ "throws": why }),
+            };
+            said(input, "bodies").into_iter().map(read).collect()
+        }
+        "dates" => each(&|s| json!(tournament_decks::event_date(s))),
+        "days" => each(&|s| json!(tournament_decks::event_day(s))),
+        "ages" => each(&|s| json!(tournament_decks::days_ago(s).to_string())),
+        "places" => each(&|s| json!(bits(tournament_decks::placement_weight(s.expect("a place"))))),
+        "sizes" => each(&|s| json!(bits(tournament_decks::size_weight(s.map(|n| n.parse().expect("a number")))))),
+        other => panic!("no op {other:?}"),
+    }
+}
+
+// -- strategies ---------------------------------------------------------------------------------------------------
+
+/// The made-up pool of `ParityField.POOL`.
+fn pool() -> Vec<Card> {
+    let one = |n: i32| {
+        let text = match n % 9 {
+            0 => "(Quick Effect): You can discard this card; negate that effect.",
+            4 => "When a card is activated: You can negate the activation, and if you do, destroy it.",
+            _ => "A made-up card. It does nothing.",
+        };
+        let fusion = (41..=50).contains(&n);
+        Card {
+            id: CardId(n),
+            name: format!("Card {n}"),
+            type_name: if fusion { "Fusion Monster" } else { "Effect Monster" }.to_string(),
+            frame_type: if fusion { "fusion" } else { "effect" }.to_string(),
+            description: text.to_string(),
+            tcg_ban_status: match n {
+                7 => BanStatus::Forbidden,
+                8 => BanStatus::Limited,
+                9 => BanStatus::SemiLimited,
+                _ => BanStatus::Unlimited,
+            },
+            ocg_ban_status: if n == 12 { BanStatus::Forbidden } else { BanStatus::Unlimited },
+            alternate_ids: if n <= 5 { vec![CardId(1000 + n)] } else { Vec::new() },
+            ..Card::default()
+        }
+    };
+    (1..=60).map(one).collect()
+}
+
+fn copies(of: &[CardCopies]) -> Value {
+    of.iter().map(|c| json!(format!("{} {} {}", c.card.0, bits(c.share), bits(c.mean)))).collect()
+}
+
+fn opens(o: Opens) -> String {
+    [o.one5, o.two5, o.one6, o.two6].map(bits).join(" ")
+}
+
+fn numbers(decks: &[TournamentDeck]) -> String {
+    decks.iter().map(|d| d.number.to_string()).collect::<Vec<_>>().join(" ")
+}
+
+/// `field-strategies`: `FieldBuilder`, `FieldShares.weigher`, `FieldLegality.check` and `FieldProfiles`.
+pub fn field_strategies(input: &Value) -> Value {
+    let index = CardIndex::build(pool());
+    match text(input, "op") {
+        "pool" => {
+            let status = |s: BanStatus| match s {
+                BanStatus::Forbidden => "FORBIDDEN",
+                BanStatus::Limited => "LIMITED",
+                BanStatus::SemiLimited => "SEMI_LIMITED",
+                BanStatus::Unlimited => "UNLIMITED",
+            };
+            let said = |c: Card| {
+                let (tcg, ocg) = (status(c.tcg_ban_status), status(c.ocg_ban_status));
+                let (id, words) = (c.id.0, cards(&c.alternate_ids));
+                let (kind, frame, text) = (c.type_name, c.frame_type, c.description);
+                json!(format!("{id}~{}~{kind}~{frame}~{text}~{tcg}~{ocg}~{words}", c.name))
+            };
+            pool().into_iter().map(said).collect()
+        }
+        "build" => {
+            let decks = decks(input);
+            let known = flag(input, "known");
+            let find = |id: CardId| if known { index.by_id(id) } else { None };
+            let budget = field_shares::budget(&decks);
+            let weigh = |d: &TournamentDeck| if flag(input, "budget") { budget(d) } else { d.weight() };
+            let top = usize::try_from(whole(field(input, "top"))).expect("a few");
+            let clusters = field_builder::build(&decks, top, &find, &weigh);
+            let profile = field_profile::of(&clusters, &find, &weigh);
+            let cluster = |c: &field_builder::FieldCluster| {
+                json!([
+                    c.name,
+                    c.share.to_string(),
+                    numbers(&c.decks),
+                    c.representative.number.to_string(),
+                    cards(&c.core)
+                ])
+            };
+            let strategy = |s: &field_profile::StrategyProfile| {
+                let head = json!([s.name, s.share.to_string(), s.lists.to_string(), opens(s.opens)]);
+                json!([head, copies(&s.hand_traps), copies(&s.negates), copies(&s.side)])
+            };
+            json!({
+                "weights": decks.iter().map(|d| bits(weigh(d))).collect::<Vec<_>>(),
+                "clusters": clusters.iter().map(cluster).collect::<Vec<_>>(),
+                "profiles": profile.strategies.iter().map(strategy).collect::<Vec<_>>(),
+                "field": opens(profile.field),
+                "interaction": copies(&profile.interaction()),
+                "sided": copies(&profile.sided()),
+            })
+        }
+        "legal" => {
+            let decks = decks(input);
+            let game = DeckFormat::ENTRIES.into_iter().find(|f| f.name() == text(input, "format"));
+            assert_eq!(field_legality::format_of(DeckFormat::Genesys), None, "a game with no list");
+            let format = field_legality::format_of(game.expect("a game")).expect("a list");
+            let (kept, dropped) = field_legality::check(&decks, &|id| index.by_id(id), format);
+            let left = dropped.iter().map(|d| format!("{} {} {} {}", decks[d.at].number, d.card.0, d.copies, d.limit));
+            json!({ "kept": numbers(&kept), "dropped": left.collect::<Vec<_>>() })
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+// -- the store ----------------------------------------------------------------------------------------------------
+
+/// `field-store`: `FieldSnapshot`, `StoredList` and `FieldArchive`'s names.
+pub fn field_store(input: &Value) -> Value {
+    let encoded = |s: &FieldSnapshot| field_store::encode(s).expect("no float in it");
+    let back = |s: &FieldSnapshot| s.decks().iter().map(written).collect::<Vec<_>>();
+    match text(input, "op") {
+        "keep" => {
+            let decks = decks(input);
+            let at = field(input, "at").as_i64().expect("a moment");
+            let format = DeckFormat::ENTRIES.into_iter().find(|f| f.name() == text(input, "format"));
+            let s = FieldSnapshot::of(at, format.expect("a format"), 2, 45, &decks);
+            json!({
+                "text": encoded(&s),
+                "name": s.archived_as(),
+                "whole": encoded(&s.whole(&decks[2..])),
+                "back": back(&s),
+            })
+        }
+        "read" => {
+            let read = |t: Option<&str>| {
+                field_store::decode(t.expect("a text"))
+                    .map_or(Value::Null, |s| json!({ "text": encoded(&s), "name": s.archived_as(), "decks": back(&s) }))
+            };
+            said(input, "texts").into_iter().map(read).collect()
+        }
+        other => panic!("no op {other:?}"),
+    }
+}

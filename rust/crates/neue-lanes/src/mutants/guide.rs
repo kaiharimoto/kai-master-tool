@@ -490,8 +490,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-facts",
         file: LOOKUPS,
-        from: "        let (r, f) = (n - t, 2 * t - n);",
-        to: "        let (r, f) = (2 * t - n, n - t);",
+        from: "    (n.wrapping_sub(t), t.wrapping_mul(2).wrapping_sub(n))",
+        to: "    (t.wrapping_mul(2).wrapping_sub(n), n.wrapping_sub(t))",
         what: "the two equations solved the wrong way round",
     },
     Mutant {

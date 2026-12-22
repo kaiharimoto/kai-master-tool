@@ -13,7 +13,8 @@ use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
 use neue_core::ydk::ydk_codec;
 use neue_host::Host;
 use neue_pages::imports::{self, Reading};
-use neue_pages::menus::Ask;
+use neue_pages::menus::{Ask, From};
+use neue_pages::webs;
 
 use crate::log::{ASK, say};
 use crate::platform;
@@ -110,6 +111,8 @@ pub fn scan_offer(text: &str) -> String {
 pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
+    /// Whose what is being read is: a web's, by its id, or a web's own file; none for the builder's deck.
+    web: Option<Option<String>>,
 }
 
 impl Asks {
@@ -117,6 +120,23 @@ impl Asks {
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
         for asked in host.take_window_asks() {
+            // What a web asked for is read as the builder's is, and goes to the web.
+            let asked = match asked {
+                Ask::Web { into, from } => {
+                    self.web = Some(into);
+                    match from {
+                        From::File => Ask::ImportFile,
+                        From::Camera => Ask::ScanCamera,
+                        From::Picture => Ask::ScanPicture,
+                    }
+                }
+                other => {
+                    if matches!(other, Ask::ImportFile | Ask::ScanCamera | Ask::ScanPicture) {
+                        self.web = None;
+                    }
+                    other
+                }
+            };
             match asked {
                 Ask::ImportFile => ask(app, what::OPEN_DOCUMENT, "", ""),
                 Ask::ScanCamera => ask(app, what::SCAN_CAMERA, "", ""),
@@ -141,7 +161,7 @@ impl Asks {
                     host.invalidate();
                 }
                 // The host's own, done as they were asked.
-                Ask::Companion | Ask::Rotate => {}
+                Ask::Companion | Ask::Rotate | Ask::Web { .. } => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
@@ -162,8 +182,13 @@ impl Asks {
                 }
                 host.pinned(asked);
             }
+            Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text } if self.web.is_some() => {
+                let into = self.web.take().flatten();
+                say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
+                webs::file(&mut host.app, into.as_deref(), &name, &text);
+            }
             Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
-                let said = imports::document(&mut host.app.builder, &name, &text);
+                let said = imports::document(&mut host.app, &name, &text);
                 say(
                     ASK,
                     &format!(
@@ -180,6 +205,12 @@ impl Asks {
                 let reading = self.reading.get_or_insert_with(Reading::default);
                 if let Some(whole) = reading.read(&texts) {
                     self.reading = None;
+                    if let Some(into) = self.web.take().flatten() {
+                        say(ASK, "codes: a whole deck's code, for a web");
+                        webs::code(&mut host.app, &into, &whole);
+                        host.invalidate();
+                        return;
+                    }
                     let said = imports::code(&mut host.app.builder, &whole);
                     say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
                     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });

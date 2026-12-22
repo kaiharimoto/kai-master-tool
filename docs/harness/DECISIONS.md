@@ -497,8 +497,9 @@ decisions are at the top of each section, each with its date (UTC).
   its own build. CI's twelve shares had all run out of time on `6ae4d1d0`, which is why.
 - **Files and pictures on the desk go through `rfd` and `arboard`** (2026-12-22, R7.2b). They are the usual crates for the
   system's file dialogs and its clipboard, and small beside writing both for three systems. `arboard` brings two Windows
-  packages under BSL-1.0, a permissive licence that asks nothing of a program that is only shipped built. It joins the
-  allowed licences.
+  packages under BSL-1.0, a permissive licence that asks nothing of a program that is only shipped built. Adding a licence
+  to the allowed list was refused by the check on the session that asked, so it was not done from here either: it waits for
+  kai. Until then the Windows preview has no clipboard, and says so.
 - **Kotlin's reference pictures are drawn with no network** (2026-12-22, R7.2a). With one, the deck's picture names the
   newest real card set, and no real set name enters this repository. The studio is given a proxy nobody answers at.
 - **Kotlin answers random guides, games and hands at every push** (2026-12-22, R6.3 and R7.4a). Fixed cases ask what
@@ -511,3 +512,7 @@ decisions are at the top of each section, each with its date (UTC).
   is optimised once and thrown away, as CI's is.
 - **Rust (macos-arm64) was run again on `ee7f25fd`** (2026-12-22). GitHub cancelled it before a runner took it, and no
   step had run. It passed on its second attempt, and so did the job that waited for it.
+- **A picture is judged where a dialog stands, and what Kotlin cannot repeat is set aside by name** (2026-12-22, R7.2b).
+  Kotlin's siding dialogs stand lower than every other dialog, because they are laid in the page's column. Rust keeps them
+  over the window, and each is compared where it is. Three places are left out of the share that may differ, each with its
+  reason beside it in the test: findings in the order of a hash, and four small cards whose picture came from a cache.

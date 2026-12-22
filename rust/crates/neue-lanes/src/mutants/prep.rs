@@ -14,12 +14,12 @@ const PRACTICE: &str = "crates/neue-core/src/prep/practice_plan.rs";
 const BACKTEST: &str = "crates/neue-core/src/prep/backtest.rs";
 const LEDGER: &str = "crates/neue-core/src/prep/matchup_ledger.rs";
 const OPPONENT: &str = "crates/neue-core/src/prep/opponent_match.rs";
-const FIELD: &str = "crates/neue-core/src/prep/field_math.rs";
+const FIELD: &str = "crates/neue-core/src/ai/meta/field_builder.rs";
 const SHARES: &str = "crates/neue-core/src/ai/meta/field_shares.rs";
 const RECORD: &str = "crates/neue-core/src/prep/ledger_record.rs";
 const PREP: &str = "crates/neue-core/src/prep/mod.rs";
 const COVER: &str = "crates/neue-core/src/siding/side_coverage.rs";
-const LEGAL: &str = "crates/neue-core/src/siding/legal_after.rs";
+const LEGAL: &str = "crates/neue-core/src/siding/deck_siding.rs";
 const MATCH: &str = "crates/neue-core/src/world/match_math.rs";
 
 /// Prep's wrong ports.
@@ -426,16 +426,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-day",
         file: COVER,
-        from: "if equal { 1.0 / double_of(opponents.len()) }",
+        from: "if equal { 1.0 / size }",
         to: "if equal { 1.0 }",
         what: "every matchup of a web with no shares weighed whole",
-    },
-    Mutant {
-        lane: "prep-day",
-        file: COVER,
-        from: "needed.get(card.0).copied().unwrap_or(0).max(n)",
-        to: "needed.get(card.0).copied().unwrap_or(0) + n",
-        what: "the copies every plan asks for added up",
     },
     Mutant {
         lane: "prep-day",
@@ -447,44 +440,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-day",
         file: COVER,
-        from: "*share > MOST &&",
-        to: "*share >= MOST &&",
-        what: "half the field said to be most of it",
-    },
-    Mutant {
-        lane: "prep-day",
-        file: COVER,
-        from: "(sided || !deck.side.contains(card))",
-        to: "true",
-        what: "a Side Deck card sided out offered to the Side Deck",
-    },
-    Mutant {
-        lane: "prep-day",
-        file: COVER,
         from: "if !any {",
         to: "if any {",
         what: "the opponents with a plan listed as having none",
-    },
-    Mutant {
-        lane: "prep-day",
-        file: COVER,
-        from: "(b.first + b.second).total_cmp(&(a.first + a.second)).then(b.held.cmp(&a.held))",
-        to: "(b.first + b.second).total_cmp(&(a.first + a.second))",
-        what: "equal cards not by the copies held",
-    },
-    Mutant {
-        lane: "prep-day",
-        file: COVER,
-        from: "Some((_, names)) if names.iter().any(|n| n == o.name) => {}\n",
-        to: "",
-        what: "an opponent named once a turn",
-    },
-    Mutant {
-        lane: "prep-day",
-        file: COVER,
-        from: "equal_weights: equal && !opponents.is_empty()",
-        to: "equal_weights: equal",
-        what: "no opponents said to weigh alike",
     },
     Mutant {
         lane: "prep-odds",
@@ -1072,15 +1030,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: FIELD,
-        from: "map_or(1.0, |(_, w)| *w)",
-        to: "map_or(0.0, |(_, w)| *w)",
+        from: "weights.get(card.0).copied().unwrap_or(1.0)",
+        to: "weights.get(card.0).copied().unwrap_or(0.0)",
         what: "a card with no weight left out",
     },
     Mutant {
         lane: "prep-odds",
         file: FIELD,
-        from: "if at >= a.len() && in_a {\n            continue;\n        }\n",
-        to: "",
+        from: "for card in b.iter().filter(|card| !a.contains(card)) {",
+        to: "for card in b {",
         what: "a shared card counted twice",
     },
     Mutant {

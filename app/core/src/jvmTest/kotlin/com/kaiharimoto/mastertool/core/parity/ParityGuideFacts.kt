@@ -205,6 +205,8 @@ internal object ParityGuideFacts {
                 Triple("""{"you":{"hand":4,"spells":["@card"]},"them":{"hand":4,"monsters":["Lima Rank","Alpha Wisp"],"spells":["Echo Gem"]}}""", "Lima Rank", " "),
                 Triple("""{"you":{"hand":4},"them":{"hand":9}}""", "", ""), Triple("""{"you":{"hand":4},"them":{"hand":9}}""", "Papa Link", ""), Triple("""{"you":{"hand":4},"them":{"hand":9}}""", "Nobody", ""), Triple("""{"them":{"hand":8}}""", "Juliet Fused", ""), Triple("""{}""", "", ""),
                 Triple("""{"you":{"hand":1,"spells":["@card","@card"]},"them":{"hand":5,"monsters":["Golf Myth"]}}""", "Golf Myth", ""),
+                // Hands no table has, that a file can say: the count goes round past the largest number, and comes to 13.
+                Triple("""{"you":{"hand":2147483647,"monsters":["Alpha Wisp"]},"them":{"hand":-2147483640,"monsters":["Golf Myth"],"spells":["Echo Gem","Echo Gem","Echo Gem","Echo Gem"]}}""", "Golf Myth", ""),
             )
             for ((bi, b) in boards.withIndex()) {
                 val pos = GuideBook.json.decodeFromString(Block.Stepper.Position.serializer(), b.first.replace("@card", Lookups.CARD_NAME))

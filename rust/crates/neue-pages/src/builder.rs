@@ -12,8 +12,7 @@ use std::rc::Rc;
 
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
-use neue_core::deck::deck_rules::DeckRules;
-use neue_core::deck::deck_validator::{self, DeckIssue, IssueSeverity};
+use neue_core::deck::deck_validator::{DeckIssue, IssueSeverity};
 use neue_core::json::Object;
 use neue_core::layout::deck_box;
 use neue_core::layout::deck_fit::{SectionFit, SectionFitRequest};
@@ -43,6 +42,7 @@ use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
 use crate::own_art::Artwork;
 use crate::phone::{self, PhoneCardSize, PoolStop};
+use crate::rules::Checks;
 use crate::{inspector, panel};
 
 /// How the groups stand when they are out (`GroupArrangement`).
@@ -280,6 +280,8 @@ pub struct BuilderState {
     pub prefs: Preferences,
     /// The rules the deck is checked against.
     pub format: Format,
+    /// What else it is checked against: a day's list, or Genesys ([`BuilderState::rules`]).
+    pub(crate) checks: Checks,
     /// Today, `yyyy-MM-dd`, for the cards' release dates.
     pub today: String,
     /// Changed since it was saved.
@@ -348,6 +350,7 @@ impl BuilderState {
             query: String::new(),
             prefs: Preferences::default(),
             format: Format::Tcg,
+            checks: Checks::default(),
             today: today.to_string(),
             dirty: false,
             deck_id: None,
@@ -433,13 +436,8 @@ impl BuilderState {
 
     /// Copies of `card` the deck may still take (`DeckEditor.remainingCopies`).
     pub fn remaining(&self, card: &Card) -> usize {
-        let limit = deck_validator::copy_limit(card, self.format, None);
+        let limit = self.rules().copy_limit(card);
         limit.saturating_sub(card_identity::copies_of_card(&self.deck, card))
-    }
-
-    /// The rules the deck is checked against (`rulesInForce`): today's, by the format it is built for.
-    pub fn rules(&self) -> DeckRules {
-        DeckRules { format: self.format, ..DeckRules::default() }
     }
 
     /// What fails the deck, and what is worth a look (`validation`).
@@ -454,15 +452,23 @@ impl BuilderState {
         (stops, issues.len() - stops)
     }
 
-    /// Whether the deck may be played, in the bar's words (`Standing`, compact).
-    pub fn standing(&self) -> String {
-        match self.failing() {
+    /// The deck's Genesys points, while Genesys is played.
+    pub fn points(&self) -> Option<i32> {
+        self.rules().points(&self.deck, |id: CardId| self.cards.by_id(id)).map(|result| result.points)
+    }
+
+    /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
+    /// (`Standing`, compact).
+    pub fn standing(&self) -> (String, Option<String>) {
+        let (rules, points) = (self.rules(), self.points());
+        let words = match self.failing() {
+            (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
-            (0, 0) => format!("Legal in {}", self.rules().short(None)),
             (0, 1) => "Legal \u{b7} 1 note".to_string(),
             (0, n) => format!("Legal \u{b7} {n} notes"),
             (n, _) => format!("{n} issues"),
-        }
+        };
+        (words, rules.tag(points).map(|tag| format!("\u{b7} {tag}")))
     }
 }
 
@@ -881,7 +887,8 @@ pub(crate) fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<
     let card = state.cards.by_id(carry.card)?;
     let drawn = carry.drawn(carry.pointer, kit.density);
     let (width, height) = (kotlin_round(drawn.width), kotlin_round(drawn.height));
-    let face = faces::face(kit, faces, Slot::Carried, card, width, height, Shown::default());
+    let shown = Shown { corner: state.corner(&state.marks(), card, None), ..Shown::default() };
+    let face = faces::face(kit, faces, Slot::Carried, card, width, height, shown);
     let at = (kotlin_round(drawn.left), kotlin_round(drawn.top));
     Some(Node::place(vec![at], vec![face]).with(Modifier::FillMaxSize))
 }
@@ -1182,6 +1189,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
     let cursor =
         (state.search_focused && !state.form.touch()).then(|| state.pool_cursor.min(results.len().saturating_sub(1)));
     let mut raised = None;
+    let marks = state.marks();
     for (line, y) in grid.shown(grid.pixels(&state.pool_scroll)) {
         let mut x = grid.start;
         for (col, card) in results.iter().enumerate().skip(line * count).take(count).map(|(i, c)| (i % count, c)) {
@@ -1196,6 +1204,8 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 dimmed: state.remaining(card) == 0 || held,
                 selected,
                 hovered: state.pointed.as_deref() == Some(name.as_str()),
+                corner: state.corner(&marks, card, None),
+                ..Shown::default()
             };
             if selected {
                 raised = Some(cells.len());
@@ -1477,6 +1487,7 @@ fn section_pane(
     let mut cells = Vec::new();
     let mut copies: Vec<(CardId, usize)> = Vec::new();
     let mut raised = None;
+    let marks = state.marks();
     for (p, (id, (left, top))) in ids.iter().zip(&rest).enumerate() {
         // Which copy of its card the cell holds: with the passcode, its key in the section.
         let copy = if let Some(seen) = copies.iter_mut().find(|(c, _)| c == id) {
@@ -1498,7 +1509,12 @@ fn section_pane(
             raised = Some(cells.len());
         }
         let name = format!("{TARGET}{word}:{p}");
-        let shown = Shown { selected, hovered: state.pointed.as_deref() == Some(name.as_str()), ..Shown::default() };
+        let shown = Shown {
+            selected,
+            hovered: state.pointed.as_deref() == Some(name.as_str()),
+            corner: state.corner(&marks, card, Some(section.section)),
+            ..Shown::default()
+        };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
         cells.push(faces::targeted(face, name));
         at.push((x, y));

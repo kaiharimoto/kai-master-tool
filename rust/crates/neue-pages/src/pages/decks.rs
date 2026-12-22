@@ -21,6 +21,7 @@ use crate::desk::{Input, Outcome};
 use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
 use crate::menus::{self, Ask};
+use crate::parts;
 use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
 
@@ -55,8 +56,6 @@ const MORE: &str = "decks:more:";
 const COVER: (f32, f32) = (44.0, 64.0);
 const COUNTS: f32 = 128.0;
 const CHANGED: f32 = 96.0;
-/// Under this many dp a page's head stands on the page and not in the bar (`PageHeader`).
-const HEADED: f32 = 600.0;
 /// How many of the cards a deck was found by are named.
 const NAMED: usize = 3;
 
@@ -72,7 +71,7 @@ impl Page for Decks {
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
-        if headed(kit, app, room) {
+        if parts::headed(kit, app, room) {
             return Bar::Claim(Claim::default());
         }
         Bar::Claim(Claim { subject: Some(subject(app)), actions: actions(kit), ..Claim::default() })
@@ -299,6 +298,7 @@ fn ask_delete(app: &mut App, id: &str) {
         title: "Delete deck".into(),
         words: format!("\u{201c}{name}\u{201d} will be removed from this computer. This cannot be undone."),
         does: "Delete the deck".into(),
+        width: 384.0,
         deed: std::rc::Rc::new(move |app: &mut App| {
             if let Err(why) = library::delete(app, &id) {
                 failed(app, "The deck was not deleted", &why);
@@ -387,11 +387,6 @@ fn subject(app: &App) -> String {
     }
 }
 
-/// Whether the page's head stands on the page: a phone's, whose bar names the page, and a narrow window's.
-fn headed(kit: &Kit, app: &App, room: Room) -> bool {
-    app.builder.form.phone() || (room.width as f32 / kit.density) < HEADED
-}
-
 /// The page's own actions.
 fn actions(kit: &Kit) -> Vec<Node> {
     let new = ActionStyle { goes: true, ..ActionStyle::default() };
@@ -424,8 +419,8 @@ impl Sheet<'_> {
 
     fn draw(&self, room: Room) -> Node {
         let mut above = Vec::new();
-        if headed(self.kit, self.app, room) {
-            above.push(self.head());
+        if parts::headed(self.kit, self.app, room) {
+            above.push(parts::head(self.kit, &subject(self.app), actions(self.kit)));
         }
         above.push(self.find());
         above.extend(self.strip());
@@ -433,18 +428,6 @@ impl Sheet<'_> {
         let taken = measure(&above, Constraints::up_to(room.width, INFINITY)).bounds.height;
         let list = self.list((room.width, (room.height - taken).max(0)));
         Node::column(0, Bias::START, vec![above, list.weighted(1.0, true)]).with(Modifier::FillMaxSize)
-    }
-
-    /// `PageHeader` where no bar has it: how many, then the actions, wrapping.
-    fn head(&self) -> Node {
-        let grid = tokens().grid;
-        let (margin, down) = (self.px(grid.phone_margin), self.px(grid.unit * 3));
-        let between = self.px(grid.unit * 2);
-        let said = self.kit.words(&subject(self.app), false, true);
-        let actions = Node::flow(self.px(grid.phone_gutter), Along::Start, between, actions(self.kit));
-        Node::column(between, Bias::START, vec![said, actions])
-            .with(Modifier::FillMaxWidth)
-            .with(Modifier::Padding(margin, down, margin, down))
     }
 
     /// The field decks are found by, the page's first line.
@@ -504,12 +487,12 @@ impl Sheet<'_> {
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));
-            return self.empty("Nothing yet.", line, Some(new));
+            return parts::empty(self.kit, "Nothing yet.", line, Some(new));
         }
         let found = self.library.found();
         if found.is_empty() {
             let line = "No saved deck has that in its name, in its cards or in its tags.";
-            return self.empty("No matches.", line, None);
+            return parts::empty(self.kit, "No matches.", line, None);
         }
         // Only the rows in sight are made, and their pictures with them; the rest are their height.
         let scrolled = self.app.scrolled(LIST);
@@ -534,20 +517,6 @@ impl Sheet<'_> {
             .with(Modifier::FillMaxWidth)
             .outside(vec![Modifier::VerticalScrolled(self.px(30), scrolled)])
             .named(LIST)
-    }
-
-    /// Nothing to list (`EmptyState`).
-    fn empty(&self, title: &str, line: &str, action: Option<Node>) -> Node {
-        let grid = tokens().grid;
-        let title = self
-            .kit
-            .nu_text(title, Role::Title, self.kit.colors.ink, Some(3), TextAlign::Left)
-            .outside(vec![Modifier::WidthIn(0, self.px(672))]);
-        let line = self.kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, self.px(448))]);
-        let mut said = vec![title, line];
-        said.extend(action.map(|node| node.outside(vec![Modifier::Padding(0, self.px(grid.unit * 2), 0, 0)])));
-        let (across, down) = (self.px(32), self.px(grid.line * 2));
-        Node::column(self.px(grid.unit * 2), Bias::START, said).with(Modifier::Padding(across, down, across, down))
     }
 
     /// The heads over a desk's rows, each over its column.

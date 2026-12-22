@@ -144,7 +144,9 @@ internal object ParityLanes {
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +
             ParityGuideExport.lanes() +
-            ParitySheets.lanes()
+            ParitySheets.lanes() +
+            ParitySiding.lanes() +
+            ParityField.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.

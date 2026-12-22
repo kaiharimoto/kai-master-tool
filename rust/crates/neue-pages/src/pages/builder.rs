@@ -15,8 +15,10 @@ use crate::desk::{Input, Outcome, View};
 use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
-use crate::shell::{App, Bar, Drawn, More, Page, PageId, Room, keys};
-use crate::{own_art, shot};
+use crate::rules;
+use crate::shell::{App, Bar, Drawn, Menu, More, Page, PageId, Room, Row, keys};
+use crate::webs::{self, Asked, Webs};
+use crate::{library, own_art, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -31,6 +33,9 @@ const EXPORT: &str = "action:export";
 const PICTURE: &str = "action:picture";
 const AUTO: &str = "action:auto-save";
 const SAVE: &str = "action:save";
+const WEB: &str = "action:web";
+const WEB_BEFORE: &str = "action:web-previous";
+const WEB_AFTER: &str = "action:web-next";
 
 /// The builder's part of the bar has every action from this many dp up, and the fewest below this many.
 const FULL: f32 = 900.0;
@@ -68,17 +73,16 @@ impl Page for Builder {
         let state = &app.builder;
         let [undo, redo] = menus::undo_redo(app);
         let out = state.groups_on;
-        let groups =
-            crate::shell::Row::new("groups", if out { "Hide the groups" } else { "Groups" }, |app: &mut App| {
-                app.run(DeskAction::ToggleKeys);
-            })
-            .hint("The deck in pieces");
-        let sets = crate::shell::Row::new("sets", "Sets of groups\u{2026}", |app: &mut App| {
+        let groups = Row::new("groups", if out { "Hide the groups" } else { "Groups" }, |app: &mut App| {
+            app.run(DeskAction::ToggleKeys);
+        })
+        .hint("The deck in pieces");
+        let sets = Row::new("sets", "Sets of groups\u{2026}", |app: &mut App| {
             app.missing("\u{201c}Sets of groups\u{201d}");
         })
         .hint(state.groups.sets.current().name.clone());
         let then = vec![groups, sets, menus::history(app, at), menus::played(app, at), menus::legality(app)];
-        More { first: vec![undo, redo], apart: false, then }
+        More { first: vec![undo, redo], apart: false, then, last: web_steps(app) }
     }
 
     fn over(&self, kit: &Kit, app: &App, _window: (i32, i32)) -> Vec<Node> {
@@ -99,6 +103,9 @@ impl Page for Builder {
             PICTURE => app.run(DeskAction::Screenshot),
             AUTO => app.update_settings(|s| s.auto_save_on = !s.auto_save_on),
             SAVE => app.run(DeskAction::Save),
+            WEB => app.menu = web_menu(app, drawn.below(WEB)),
+            WEB_BEFORE => step_web(app, -1),
+            WEB_AFTER => step_web(app, 1),
             MORE => {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
@@ -176,7 +183,7 @@ impl Page for Builder {
                 if open {
                     app.close_dialog();
                 } else {
-                    app.open_dialog(Legality);
+                    Legality::open(app);
                 }
                 return Outcome::done();
             }
@@ -188,6 +195,10 @@ impl Page for Builder {
             }
             DeskAction::Screenshot => {
                 shot::take(app);
+                return Outcome::done();
+            }
+            DeskAction::WebPrevious | DeskAction::WebNext => {
+                step_web(app, if action == DeskAction::WebNext { 1 } else { -1 });
                 return Outcome::done();
             }
             // The search is the builder's wherever it is asked for.
@@ -232,6 +243,91 @@ fn guide(kit: &Kit, app: &App) -> Node {
     action(kit, "Guide", ActionStyle::default(), Press::new(GUIDE).tip(&tip, None))
 }
 
+/// The deck so many along in the web of the deck on the builder (`stepWeb`); nothing for a deck in none, or alone in it.
+pub(super) fn step_web(app: &mut App, step: i32) {
+    let next = webs::on_builder(app).and_then(|(web, id)| web.neighbour(id, step)).map(String::from);
+    if let Some(next) = next {
+        library::open_kept(app, &next);
+    }
+}
+
+/// A phone's switcher: a row each way through the web.
+fn web_steps(app: &App) -> Vec<Row> {
+    let Some((web, id)) = webs::on_builder(app).filter(|(web, _)| web.entries.len() > 1) else { return Vec::new() };
+    let place = format!("{}/{}", web.position(id).unwrap_or(1), web.entries.len());
+    let step = |key: &str, words: &str, by: i32| {
+        Row::new(key, format!("{words} deck in {}", web.name), move |app: &mut App| step_web(app, by))
+    };
+    vec![step("web-previous", "Previous", -1).hint(place), step("web-next", "Next", 1)]
+}
+
+/// The decks of the web, to open one, and the way to its matchups and to its page (`WebSwitch`).
+fn web_menu(app: &mut App, at: (f32, f32)) -> Option<Menu> {
+    app.with(|webs: &mut Webs, app| webs.follow(app));
+    let (web, on) = webs::on_builder(app)?;
+    let webs = app.held::<Webs>()?;
+    let mut rows: Vec<Row> = web
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(i, entry)| {
+            let name = webs.deck(&entry.deck_id).map_or("\u{2026}", |d| d.entry.name.as_str());
+            let yours = if entry.mine { " \u{b7} yours" } else { "" };
+            let id = entry.deck_id.clone();
+            Row::new(id.clone(), format!("{name}{yours}"), move |app: &mut App| library::open_kept(app, &id))
+                .hint((i + 1).to_string())
+                .chosen(entry.deck_id == on)
+        })
+        .collect();
+    let (on, web) = (on.to_string(), web.id.clone());
+    rows.push(
+        Row::new("side", "Side this deck", move |app: &mut App| {
+            app.with(|webs: &mut Webs, app| webs.side(app, &on, None));
+        })
+        .hint("Matchups")
+        .apart(true),
+    );
+    rows.push(Row::new("format", "Open the web in Format", move |app: &mut App| {
+        app.with(|webs: &mut Webs, _| {
+            webs.select(&web);
+            webs.asked = Asked::default();
+        });
+        app.go(PageId::Format, None);
+    }));
+    Some(Menu::new("web", at, rows))
+}
+
+/// The web of the deck on the builder (`WebSwitch`): its name and where the deck stands in it, which opens its decks, and
+/// the deck before and the one after. A deck in no web has none.
+fn web_switch(kit: &Kit, app: &App, compact: bool) -> Vec<Node> {
+    let Some((web, id)) = webs::on_builder(app) else { return Vec::new() };
+    let name = if neue_core::kotlin::is_blank(&web.name) { "Web" } else { &web.name };
+    let (at, size) = (web.position(id).unwrap_or(1), web.entries.len());
+    let words = if compact { "Web".to_string() } else { format!("{name} \u{b7} {at}/{size}") };
+    let key = |does| keys(does).unwrap_or_default();
+    let tip = format!(
+        "{}: every deck of the web. {} and {} step through them",
+        web.name,
+        key(DeskAction::WebPrevious),
+        key(DeskAction::WebNext)
+    );
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    let switch = action(kit, &words, opens, Press::new(WEB).tip(&tip, None));
+    let mut out = vec![switch.outside(vec![Modifier::WidthIn(0, kit.px(112.0))])];
+    if !compact {
+        let alone = size < 2;
+        let glyph = |glyph: &str, name: &str, label: &str, tip: &str, does: DeskAction| {
+            let press = Press::labelled(name, label)
+                .tip(tip, keys(does).as_deref())
+                .unless(alone, Some("The only deck in the web"));
+            kit.glyph(glyph, alone, false).pressing(press)
+        };
+        out.push(glyph("\u{2039}", WEB_BEFORE, "Previous deck", "Previous deck in the web", DeskAction::WebPrevious));
+        out.push(glyph("\u{203a}", WEB_AFTER, "Next deck", "Next deck in the web", DeskAction::WebNext));
+    }
+    out
+}
+
 /// Undo and Redo (`UndoRedo`).
 fn undo_redo(kit: &Kit, app: &App) -> [Node; 2] {
     let history = &app.builder.history;
@@ -270,7 +366,8 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
     if !least {
         named.push(legality::standing(kit, state, keys(DeskAction::Issues).as_deref()));
     }
-    let mut items = vec![Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true)];
+    let mut items = web_switch(kit, app, least);
+    items.push(Node::row(px(grid.gutter), Bias::CENTER, named).weighted(1.0, true));
     items.push(guide(kit, app));
     if !least {
         let mut history = Vec::from(undo_redo(kit, app));
@@ -282,7 +379,7 @@ fn bar(kit: &Kit, app: &App, room: f32) -> Node {
             history.push(action(kit, "History", ActionStyle { disabled: off, ..ActionStyle::default() }, press));
         }
         items.push(Node::row(0, Bias::CENTER, history));
-        items.push(kit.choice_menu(state.format.name()).outside(vec![
+        items.push(kit.choice_menu(rules::played(app).label()).outside(vec![
             Modifier::WidthIn(px(48), INFINITY),
             Modifier::Describes("format".into()),
             Modifier::Press(Press::new(PLAYED).caption("Choose the format")),

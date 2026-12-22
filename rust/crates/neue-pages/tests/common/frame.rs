@@ -163,6 +163,7 @@ impl Shot {
                         framed.app.builder.name
                     ),
                     does: "Delete the deck".to_string(),
+                    width: 384.0,
                     deed: Rc::new(|_| {}),
                 });
             }

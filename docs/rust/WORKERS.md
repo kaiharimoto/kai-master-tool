@@ -45,6 +45,9 @@ included, and is the only one who merges.
   ([how](../../tools/mistakes/README.md#random-inputs)). A difference is a fault of the port, or a fault of Kotlin's to
   report. Add a written case for each one you find. `ParityStir.loosened` makes the same document carelessly written:
   fields blank, padded or empty, items twice.
+  Past about 300 of each kind the test needs a larger heap: put `_JAVA_OPTIONS="$_JAVA_OPTIONS -Xmx3g"` before `./gradlew`.
+- **Numbers from a file go round.** Kotlin's sums of whole numbers wrap, and a debug build here stops instead. Use
+  `wrapping_add` and its kind wherever a stored number is counted with.
 - **A list whose items Kotlin reads one at a time** (`decodeFromJsonElement` in a loop, or a serializer of its own) is
   read from a tree: use `kotlinx::from_tree` for each. Read as text, a number in quotes with a space beside it is refused.
 - **The mistakes your lines could hold** are tried all at once by [`tools/mistakes`](../../tools/mistakes/README.md). Try it
