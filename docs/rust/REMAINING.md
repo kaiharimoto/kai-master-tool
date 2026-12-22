@@ -39,7 +39,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | --- | --- | --- | --- |
 | ☑ | R6.1a The harness's core | `core/ai`: loop, wire, sessions, tiers, trace | |
 | ☑ | R6.1b The catalogue, prompt, memory, evidence, providers and text | `core/ai` | R6.1a |
-| ☐ | R6.2 The guide's book: its model, writer, references, notes, suggestions and reviews | `core/ai/report` | R6.1b |
+| ☑ | R6.2 The guide's book: its model, writer, references, notes, suggestions and reviews | `core/ai/report` | R6.1b |
 | ☐ | R6.3 The guide's layout and its painters: pages, scroll, PDF, SVG and HTML | `core/ai/report/book`, `core/pdf` | R6.2 |
 | ☐ | R6.4a What Ai learns: playbook, proposals, skills, rules, brain, code, predictions, feedback | `core/ai` | R6.1b |
 | ☐ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
@@ -66,7 +66,7 @@ Then the pages.
 
 | | Slice | Kotlin | Needs |
 | --- | --- | --- | --- |
-| ☐ | R7.1a The frame every page stands in: the rail and bars, turning to a page, dialogs, menus, the palette, help, the three looks with High contrast | `neue/shell`, `NeueApp`, `NeueKeys`, `NeuePalette`, `core/look` | |
+| ☑ | R7.1a The frame every page stands in: the rail and bars, turning to a page, dialogs, menus, the palette, help, the three looks with High contrast | `neue/shell`, `NeueApp`, `NeueKeys`, `NeuePalette`, `core/look` | |
 | ☐ | R7.1b Settings, setup steps, backups, immersive mode, notes and the crash screen on the desk | `neue/pages`, `start`, `backup` | R7.1a |
 | ☐ | R7.2 Decks, Siding and Format, with banlists, versions, own art, pictures and QR codes | `neue/pages`, `web`, `shot`, `art`, `qr` | R7.1a |
 | ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel` | R7.1a, R7.3b |
