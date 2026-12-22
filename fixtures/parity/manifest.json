@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"87d522f07e6ea7f90fdcfd8103cee80b0179d86a","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"369fe0f98e6cdde552c6bd74c3324d4e05528bc1","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -50,8 +50,8 @@
 "crash-journal":{"file":"crash-journal.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashJournal","cases":241,"sha256":"3c07de35f5390d42cf79284ea3f50ac4a51289a9254202ccdd5a35f576d6d690"},
 "crash-status":{"file":"crash-status.json","kotlin":"com.kaiharimoto.mastertool.core.crash.CrashStatus","cases":65,"sha256":"50f3f208c35c31f4d7b69a432fb169012a58da0dd74dda70488e5b0d7b372cfb"},
 "crew-claims":{"file":"crew-claims.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Claim, ClaimBoard, Claims, ClaimScope, ScopeTargets, StudyClaims, AgentRole, Roles","cases":1410,"sha256":"d29d1e4213adec6680054eb8c6c82e2b43cd4153d903cc271ef1380ceecb1497"},
-"crew-engine":{"file":"crew-engine.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget","cases":177,"sha256":"e430645d0220a99b0ed239c6a99196519227ba75b5b7a8a4ce9b1a0a053cac75"},
-"crew-log":{"file":"crew-log.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewLog, CrewFold, CrewView, CrewClock, CrewHistory, CrewEnds","cases":184,"sha256":"51ee2f45aa57572d767a95a9d879e60eb9e2e7b8ddb9fdaeca2e255c01f66106"},
+"crew-engine":{"file":"crew-engine.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget","cases":178,"sha256":"aea26aed7cf2815829073202f4fb89f78fa5c832c0c1c6f607baf02ae4d2f296"},
+"crew-log":{"file":"crew-log.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewLog, CrewFold, CrewView, CrewClock, CrewHistory, CrewEnds","cases":184,"sha256":"67dc57bb80224add0396699c2a688ff9273a93b76a6b4b9d04a8d7d144cb5fad"},
 "crew-profile":{"file":"crew-profile.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.RunProfile, RunBudget, CrewBudget, CrewForm","cases":235,"sha256":"9155b36037b02e6797006fead85f461f6b732c7cc219e585d63fbcad448ba980"},
 "crew-review":{"file":"crew-review.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.CrewReview, CrewWrite","cases":105,"sha256":"1a6cf27113c3d910367619883bb76c970f132487f7abac78ac5b7c7d1c4edd00"},
 "crew-routes":{"file":"crew-routes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.crew.Routes, RoutePrefs","cases":278,"sha256":"3aea368d206142913357da1772da83319868e9051271863e60f1f00c7dd5bfd9"},
@@ -142,7 +142,7 @@
 "kotlin-int-parse":{"file":"kotlin-int-parse.json","kotlin":"kotlin.String: toInt, toIntOrNull","cases":56,"sha256":"4190793416fa617dece0e3874ec9c25ebdb5f7f4367a0c86dc46e6b6dc7d5ec7"},
 "kotlin-numbers":{"file":"kotlin-numbers.json","kotlin":"kotlin.String: toLongOrNull, toULongOrNull, toDoubleOrNull, toFloatOrNull; java.lang.Double.toString, Float.toString","cases":659,"sha256":"388845d299717b0899a026556fa7518dab88848339f313c15f51020aa5d374a1"},
 "kotlin-strings":{"file":"kotlin-strings.json","kotlin":"kotlin.String: length, trim, trimStart, trimEnd, isBlank, compareTo, split(Char), lowercase","cases":311,"sha256":"793defd859547a288c7ce39c7d7f89ef6afdf4f8b457607fc34fb47b3a622b07"},
-"kotlinx-json":{"file":"kotlinx-json.json","kotlin":"kotlinx.serialization.json.Json { ignoreUnknownKeys; isLenient }: parseToJsonElement, encodeToString","cases":102,"sha256":"a54aa0b4cf4b152cf4c4fc4e31cf0cc92ee68aa0f4c4d600b77e02b5d37fc61f"},
+"kotlinx-json":{"file":"kotlinx-json.json","kotlin":"kotlinx.serialization.json.Json { ignoreUnknownKeys; isLenient }: parseToJsonElement, encodeToString","cases":116,"sha256":"e6458b91e992c1b56384594aed524facbedb2d0b1b6819b08e075464544f87e3"},
 "kotlinx-typed":{"file":"kotlinx-typed.json","kotlin":"kotlinx.serialization.json.Json { ignoreUnknownKeys, encodeDefaults, explicitNulls, isLenient, coerceInputValues, prettyPrint, classDiscriminator }: decodeFromString, encodeToString","cases":162,"sha256":"e404780eb4cfb83972b840ca3db5e24d9787c7884b89e8232c8407b3a3a9221f"},
 "lab-book":{"file":"lab-book.json","kotlin":"com.kaiharimoto.mastertool.core.ai.lab.LabBook, LabVerify, LabStart, LabJudge, GuideMeasures; core.ai.brain.BrainMeasure","cases":462,"sha256":"ad6a59a6b787003aadcdc805edad464cf24200094db7ed65e1552b3e0b854feb"},
 "lean-pose":{"file":"lean-pose.json","kotlin":"com.kaiharimoto.mastertool.core.motion.LeanPose (plus, times, light), DeskLean.MAX_DEGREES","cases":11,"sha256":"c93d8f7fbabec375a8a61ad993fdf5e07da3031d0adffb1b973948d2fabd9cd8"},

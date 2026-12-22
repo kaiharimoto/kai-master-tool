@@ -429,7 +429,14 @@ impl Reader<'_> {
                 }
                 Some(']') => {
                     self.at += 1;
-                    return Ok(Element::Array(items));
+                    if self.stream {
+                        return Ok(Element::Array(items));
+                    }
+                    // Kotlin's tree reads on past the bracket while what follows it may begin a value.
+                    self.skip_space();
+                    if self.peek().is_none_or(|c| matches!(c, '}' | ']' | ':' | ',')) {
+                        return Ok(Element::Array(items));
+                    }
                 }
                 _ => return Err(self.fail("expected ',' or ']'")),
             }

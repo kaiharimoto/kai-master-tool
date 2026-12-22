@@ -545,7 +545,10 @@ impl Host<'_> {
                 self.engine.give_up(call, now);
             }
             Due::Actor(who) => {
-                let Some(actor) = self.actors.get_mut(&who) else { return };
+                let stopped = self.engine.is_stopped(&who);
+                let Some(actor) = self.actors.get_mut(&who).filter(|a| !stopped || a.waits == Waits::Deaf) else {
+                    return;
+                };
                 if let Waits::Tool(breaks) = std::mem::replace(&mut actor.waits, Waits::Nothing) {
                     let now = self.at();
                     self.engine.tool_done(&who, now);

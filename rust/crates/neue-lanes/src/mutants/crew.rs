@@ -47,6 +47,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
+        from: "r.stage == Stage::Working && !r.cancelled;",
+        to: "r.stage == Stage::Working;",
+        what: "a cancelled task still watched, and called stalled",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
+        from: "is_some_and(|run| run.cancelled)\n    }",
+        to: "is_some_and(|run| run.cancelled && run.stage != Stage::Working)\n    }",
+        what: "a stopped task woken by what it waited for at that same moment",
+    },
+    Mutant {
+        lane: "crew-engine",
+        file: ENGINE,
         from: "engine.steps.push_back(Step::Set(Timer::Tick));",
         to: "engine.after(now, crew_budget::TICK_MS, Timer::Tick);",
         what: "the budget's clock set before the root has begun",

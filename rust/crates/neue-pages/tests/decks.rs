@@ -700,6 +700,14 @@ fn a_duplicate_s_versions_say_where_it_came_from() {
     assert!(shelf.says("From v1: no change by card"), "{said:?}");
     shelf.click("versions:close");
     assert!(!shelf.hands.app.dialog_open());
+    // A copy of the copy came from the copy, not from where that came from.
+    shelf.act("copy", &copy);
+    let again = shelf.kept()[0].entry.id.clone();
+    assert_ne!(again, copy);
+    shelf.act("versions", &again);
+    assert!(
+        shelf.said().iter().any(|s| s.starts_with("Duplicated from \u{201c}Lantern Parade copy\u{201d} at its v1"))
+    );
 }
 
 // ---- a finger, and the window's edges ----------------------------------------------------------------------------------

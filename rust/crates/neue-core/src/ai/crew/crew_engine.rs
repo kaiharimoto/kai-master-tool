@@ -1168,6 +1168,13 @@ impl CrewEngine {
 
     // ---- the budget -----------------------------------------------------------------------------
 
+    /// Whether `task` has been told to stop. From that moment what it waited for never comes back to it, even what is due
+    /// at the same one: only the stop does ([`Effect::Stop`]). One that cannot be stopped where it waits still gets it.
+    #[must_use]
+    pub fn is_stopped(&self, task: &str) -> bool {
+        self.runs.get(task).is_some_and(|run| run.cancelled)
+    }
+
     fn new_call(&mut self) -> Call {
         self.made += 1;
         Call(self.made)
@@ -1599,11 +1606,12 @@ impl CrewEngine {
     }
 
     /// `watchdog(task)`: ends a task that has written nothing to the log for [`CrewBounds::stall_ms`]; a crew parked on the
-    /// person's answer waits, and is not stalled.
+    /// person's answer waits, and is not stalled. The watch ends with its task's cancel, however long the task takes to go.
     fn watch(&mut self, task: &str, now: i64) {
         let stall = self.bounds.stall_ms;
         let parked = self.parked;
-        let Some(run) = self.runs.get_mut(task).filter(|r| r.stage == Stage::Working) else { return };
+        let watched = |r: &&mut Run| r.stage == Stage::Working && !r.cancelled;
+        let Some(run) = self.runs.get_mut(task).filter(watched) else { return };
         if parked {
             run.last_active = now;
         } else if run.busy <= 0 && now.wrapping_sub(run.last_active) >= stall {

@@ -850,6 +850,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-json",
         file: JSON,
+        from: "                    if self.stream {\n",
+        to: "                    if self.stream || self.at > 0 {\n",
+        what: "an array ended at its first bracket",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
         from: "            Some(entry) => entry.1 = value,",
         to: concat!(
             "            Some(_) => {\n",
