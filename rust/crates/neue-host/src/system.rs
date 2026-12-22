@@ -49,6 +49,8 @@ pub enum Saves {
     Deck,
     /// The deck's picture, so many of whose cards had none to put in it.
     Picture(usize),
+    /// A document made from a deck: the sheet handed in at an event.
+    Document,
 }
 
 impl Saves {
@@ -57,6 +59,7 @@ impl Saves {
         match self {
             Saves::Deck => "Export deck",
             Saves::Picture(_) => "Save a picture of the deck",
+            Saves::Document => "Save the decklist",
         }
     }
 }
@@ -117,7 +120,9 @@ impl Host {
         let Some(system) = system else {
             match asked {
                 Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
-                Ask::KeepPicture { name, png, .. } => self.export(&name, &png),
+                Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
+                    self.export(&name, &bytes);
+                }
                 Ask::ImportFile | Ask::ChoosePicture | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
@@ -133,6 +138,7 @@ impl Host {
             | Ask::ChoosePicture
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
+            | Ask::KeepDocument { .. }
             | Ask::Web { from: From::File, .. }
                 if self.dialog => {}
             Ask::ImportFile => self.opening(system, Opens::Deck),
@@ -145,6 +151,10 @@ impl Host {
             Ask::KeepPicture { name, png, missing } => {
                 self.dialog = true;
                 system.save(Saves::Picture(missing), &name, png);
+            }
+            Ask::KeepDocument { name, bytes } => {
+                self.dialog = true;
+                system.save(Saves::Document, &name, bytes);
             }
             Ask::Copy { text, said } => match system.copy(&text) {
                 Ok(()) => self.app.note(said),
@@ -186,11 +196,14 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
-            Answer::Saved(Saves::Picture(0), name, Ok(())) => self.app.note(format!("Saved {name}")),
+            Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
             Answer::Saved(Saves::Picture(missing), name, Ok(())) => {
                 self.app.note(format!("Saved {name} \u{b7} {missing} without a picture"));
             }
             Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
+            Answer::Saved(Saves::Document, name, Err(_)) => {
+                self.app.note(format!("{name} could not be saved there"));
+            }
             Answer::Saved(Saves::Picture(_), _, Err(why)) => {
                 self.app.note(format!("The picture could not be saved: {why}"));
             }

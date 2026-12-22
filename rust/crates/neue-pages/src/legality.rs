@@ -12,12 +12,12 @@ use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
-use neue_store::prefs;
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{BuilderState, Selection, section_word};
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
+use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Stands};
 
 /// What Show is called: `show:<section>:<card>`.
@@ -71,8 +71,8 @@ fn event(doc: &PrepDoc, today: &str) -> Option<String> {
 impl Legality {
     /// The drawer over what the settings say now.
     pub fn new(app: &App) -> Self {
-        let doc = app.library.as_ref().and_then(|library| prefs::prep(library).ok()).map(|read| read.value);
-        let event = doc.and_then(|doc| event(&doc, &app.builder.today));
+        let doc = app.held::<Prep>().map(Prep::doc);
+        let event = doc.and_then(|doc| event(doc, &app.builder.today));
         let settings = app.settings();
         let mut drawer = Legality {
             event,

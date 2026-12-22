@@ -17,6 +17,7 @@ use neue_pages::faces::whole;
 use neue_pages::library;
 use neue_pages::menus;
 use neue_pages::pages;
+use neue_pages::prep::Prep;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::versions::Versions;
@@ -305,7 +306,7 @@ fn practice(app: &mut App) {
             });
         }
     }
-    neue_store::prefs::save_prep(app.library.as_ref().expect("the library"), &doc).expect("the practice is kept");
+    app.with(|prep: &mut Prep, app| prep.commit(app, doc, false));
     app.with(|webs: &mut Webs, app| webs.side(app, &mine, None));
 }
 

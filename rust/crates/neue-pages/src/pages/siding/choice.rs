@@ -1,20 +1,26 @@
-//! A Side Deck and a plan against each deck of the web, chosen from the evidence there is (`SideChoice.kt`): what the games
-//! logged with their opening hands rate each card, every choice with the numbers it rests on, and what nothing rates. Nothing
-//! is written: a choice worth making is the person's to make on the page. Shootout's judged hands are read with Shootout, and
-//! playing the choice out is the simulated series'; neither is here yet, and the dialog says so.
+//! A Side Deck and a plan against each deck of the web, chosen from the evidence there is (`SideChoice.kt`): what
+//! Shootout's judged hands and the games logged with their opening hands rate each card, every choice with the numbers it rests
+//! on, and what nothing rates. Nothing is written: a choice worth making is the person's to make on the page. Playing the
+//! choice out is the simulated series', which is not here yet, and the dialog says so.
 
+use neue_core::deck::deck_groups_codec;
 use neue_core::model::card::{Card, CardId};
 use neue_core::prep::matchup_ledger;
-use neue_core::siding::deck_siding::counted;
-use neue_core::siding::side_chooser::{self, Opponent, Suggestion, pts};
+use neue_core::shootout::bench::deck_bench::{self, Bench, BenchInput};
+use neue_core::shootout::bench::shootout_run::ShootoutRun;
+use neue_core::shootout::store::{shootout_log, shootout_paths};
+use neue_core::siding::deck_siding::{Matchup, Turn, counted};
+use neue_core::siding::side_chooser::{self, Opponent, SideWorth, Suggestion, pts};
 use neue_core::stored::generated::TestGame;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
-use neue_store::prefs;
+use neue_store::decks::StoredDeck;
 
 use super::read;
+use crate::prep::Prep;
 use crate::shell::{After, App, Dialog};
+use crate::webs;
 
 const CLOSE: &str = "choice:close";
 
@@ -27,32 +33,87 @@ pub(super) struct Choice {
 /// The games of a deck the evidence is read from (`MatchupLedger.select`): people's, and those of the sources the person
 /// counts beside them.
 fn games(app: &App, deck: &str) -> Vec<TestGame> {
-    let Some(doc) = app.library.as_ref().and_then(|library| prefs::prep(library).ok()).map(|read| read.value) else {
-        return Vec::new();
-    };
+    let Some(doc) = app.held::<Prep>().map(Prep::doc) else { return Vec::new() };
     let sources = &doc.sources;
     let counts = |g: &TestGame| matchup_ledger::people(g) || g.source.as_ref().is_some_and(|s| sources.contains(s));
     doc.games.iter().filter(|g| counts(g) && g.deck_id.as_deref() == Some(deck)).cloned().collect()
 }
 
+/// What Shootout's judged hands of `me` against `them` rate each card (`Shootouts.resultsFor`); nothing where none was judged,
+/// or the hands cannot be read of the decks as they are now.
+fn judged(app: &App, me: &StoredDeck, them: &StoredDeck) -> Vec<SideWorth> {
+    let path = shootout_paths::file(&me.entry.id, Some(&them.entry.id));
+    let text = app.folder.as_ref().and_then(|root| root.read(&path).ok()).and_then(|b| String::from_utf8(b).ok());
+    let Some(log) = shootout_log::decode(text.as_deref()).filter(|log| !log.trials.is_empty()) else {
+        return Vec::new();
+    };
+    let between = |of: &StoredDeck, against: &StoredDeck| {
+        let siding = webs::siding_of(app, of);
+        siding.against(Some(&against.entry.id), Some(&against.entry.name)).cloned()
+    };
+    let (mine, theirs) = (between(me, them), between(them, me));
+    let plans = |m: &Option<Matchup>| Turn::ENTRIES.map(|turn| m.as_ref().map(|m| m.plan(turn).clone()));
+    let (mine, theirs) = (plans(&mine), plans(&theirs));
+    let state = &app.builder;
+    let groups = if state.deck_id.as_deref() == Some(&*me.entry.id) {
+        state.groups.groups.clone()
+    } else {
+        deck_groups_codec::read(me.extended.as_ref()).groups
+    };
+    let find = |id: CardId| state.cards.by_id(id);
+    let input = BenchInput {
+        deck: webs::deck_of(app, me),
+        cards: &find,
+        groups: &groups,
+        opponent: Some(deck_bench::Opponent {
+            id: &them.entry.id,
+            name: &them.entry.name,
+            deck: webs::deck_of(app, them),
+        }),
+        mine: [mine[0].as_ref(), mine[1].as_ref()],
+        theirs: [theirs[0].as_ref(), theirs[1].as_ref()],
+        trials: &log.trials,
+        swap: None,
+        priors: None,
+    };
+    if Bench::problem(&input).is_some() {
+        return Vec::new();
+    }
+    let read = || {
+        let bench = Bench::of(&input).ok()?;
+        let run = ShootoutRun::new(&bench, log.clone(), None, SEED, true).ok()?;
+        Some(side_chooser::from_shootout(&run.results(&[]).ok()?, &them.entry.id))
+    };
+    read().unwrap_or_default()
+}
+
+/// The seed Kotlin's runs are read with.
+const SEED: i64 = 7;
+
 impl Choice {
     /// Chosen now for the deck on the page; none where its web has gone.
     pub(super) fn read(app: &mut App) -> Option<Self> {
-        let (deck, opponents, games) = read(app, |m| {
+        let (deck, opponents, games, judged) = read(app, |m| {
             let web = m.web?;
             let field = web.entries.iter().filter(|e| !e.mine && e.deck_id != m.me.entry.id);
-            let field = field.filter_map(|e| Some((m.webs.deck(&e.deck_id)?, e.share.unwrap_or(1))));
-            let named = field.map(|(d, share)| Opponent {
+            let field: Vec<_> = field.filter_map(|e| Some((m.webs.deck(&e.deck_id)?, e.share.unwrap_or(1)))).collect();
+            let named = field.iter().map(|(d, share)| Opponent {
                 id: d.entry.id.clone(),
                 name: d.entry.name.clone(),
-                share: f64::from(share),
+                share: f64::from(*share),
             });
-            Some((m.deck.clone(), named.collect::<Vec<_>>(), games(m.app, &m.me.entry.id)))
+            let judged: Vec<_> = field.iter().map(|(d, _)| judged(m.app, m.me, d)).collect();
+            Some((m.deck.clone(), named.collect::<Vec<_>>(), games(m.app, &m.me.entry.id), judged))
         })?;
         let state = &app.builder;
         let card = |code: i32| state.cards.by_id(CardId(code));
         let canonical = |code: i32| card(code).map_or(code, |c| c.id.0);
-        let worth: Vec<_> = opponents.iter().flat_map(|o| side_chooser::from_games(&games, &o.id, canonical)).collect();
+        // Each opponent's judged hands, then the games logged against it.
+        let worth: Vec<_> = opponents
+            .iter()
+            .zip(judged)
+            .flat_map(|(o, judged)| judged.into_iter().chain(side_chooser::from_games(&games, &o.id, canonical)))
+            .collect();
         // The Side Deck as it is, and every card the evidence rates that the deck does not play.
         let held: Vec<i32> = deck.main.iter().chain(&deck.extra).map(|id| canonical(id.0)).collect();
         let rated = worth.iter().map(|w| w.card).filter(|c| !held.contains(c));
@@ -95,8 +156,7 @@ impl Dialog for Choice {
         let name =
             |code: i32| app.builder.cards.by_id(CardId(code)).map_or_else(|| format!("#{code}"), |c| c.name.clone());
         let line = |words: &str, quiet: bool| kit.words(words, false, quiet);
-        let not_yet = "Shootout\u{2019}s hands and playing a choice out are not in this version yet: this is from your \
-                       games alone. The app you have now has them.";
+        let not_yet = "Playing a choice out is not in this version yet. The app you have now has it.";
         if s.side.is_empty() && !s.plans.iter().any(|p| p.first.sided()) {
             let words = side_chooser::words(s, name, |id| self.who(id));
             return Some(Node::column(kit.px(24.0), Bias::START, vec![line(&words, true), line(not_yet, true)]));

@@ -270,10 +270,8 @@ fn the_day_of_the_event_prepared_for_is_a_press_away() {
     };
     let mut doc: PrepDoc = kotlinx::constant("{}");
     doc.events = vec![event("late", "2027-03-06"), event("past", "2025-06-14"), event("next", "2027-01-09")];
-    let keep = |window: &Window, doc: &PrepDoc| {
-        neue_store::prefs::save_prep(window.hands.app.library.as_ref().expect("a library"), doc).expect("kept");
-    };
-    keep(&window, &doc);
+    let keep = |window: &mut Window, doc: &PrepDoc| window.prepare(doc.clone());
+    keep(&mut window, &doc);
     drawer(&mut window);
     says(&window, "Event \u{b7} 9 Jan 2027");
     window.click("rules:on:event");
@@ -286,7 +284,7 @@ fn the_day_of_the_event_prepared_for_is_a_press_away() {
     window.key("escape");
     // The one being prepared for is before the next.
     doc.active = Some("past".into());
-    keep(&window, &doc);
+    keep(&mut window, &doc);
     drawer(&mut window);
     says(&window, "Event \u{b7} 14 Jun 2025");
 }

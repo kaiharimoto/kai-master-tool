@@ -1,0 +1,356 @@
+//! The field as last read (`field/FieldCache.kt`): the tournament lists asked for last, kept in `<data>/field/latest.json` on
+//! this device alone (a cache: never synced or backed up), each reading also under its day in `field/archive/`; and what is
+//! read from them: the strategies, what the field interrupts with, and a deck against the strategy it is most like.
+//!
+//! The lists are asked for only by a press ([`read_again`]). Asking, and grouping what came, are done on a thread, which
+//! wakes the window. How a page is asked for is the window's to hand over ([`fetched_by`]); a scene and a test may hand over
+//! one of their own, or none, and with none a kept field is read where it is asked for.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use neue_core::ai::meta::field_builder::{self, FieldCluster};
+use neue_core::ai::meta::field_profile::{self, FieldProfile};
+use neue_core::ai::meta::strategy_ratios::{self, StrategyRatios};
+use neue_core::ai::meta::{field_legality, field_shares, field_store};
+use neue_core::ai::wire::unreachable;
+use neue_core::model::card::{Card, CardId, Format};
+use neue_core::model::deck::Deck;
+use neue_core::remote::tournament_decks::{self, DeckFormat, TournamentDeck};
+use neue_core::search::card_index::CardIndex;
+use neue_profile::DataRoot;
+
+use crate::banlists::Fetch;
+use crate::library::now;
+use crate::shell::{App, Held};
+use crate::tournaments;
+
+pub use field_store::FieldSnapshot;
+
+const DIR: &str = "field";
+/// `FieldCache.FILE`.
+const FILE: &str = "field/latest.json";
+/// `FieldCache.TOP`: the strategies read from the kept lists.
+const TOP: usize = 12;
+/// `FieldCache.ALIKE`: a deck at least this alike to a strategy is like its lists.
+pub const ALIKE: f64 = 0.3;
+/// `YgoProDeckDecks.SITE`.
+const SITE: &str = "https://ygoprodeck.com";
+/// `YgoProDeckDecks.MIN_INTERVAL_MS`: between two requests.
+const PAUSE: Duration = Duration::from_secs(1);
+/// `YgoProDeckDecks.CACHE_MS`: how long a page got is not asked for again.
+const CACHE_MS: i64 = 60 * 60 * 1000;
+/// `FieldCache.fetch`'s tier, days and pages.
+const TIER: i32 = 2;
+const DAYS: i32 = 45;
+const PAGES: i32 = 6;
+
+/// `FieldCache.Read`: a snapshot, and what its lists come to by the honest weighting.
+pub struct Read {
+    /// What was kept.
+    pub snapshot: FieldSnapshot,
+    /// The strategies.
+    pub clusters: Vec<FieldCluster>,
+    /// What they interrupt with and side.
+    pub profile: FieldProfile,
+}
+
+/// What a thread found.
+enum Found {
+    /// The lists of the last weeks, or why there are none.
+    Lists(DeckFormat, Result<Vec<TournamentDeck>, String>),
+    /// A field grouped.
+    Grouped(Box<Read>),
+}
+
+/// The pages got, by address, and when.
+type Texts = HashMap<String, (i64, String)>;
+
+/// The field, as the pages read it.
+pub struct Field {
+    root: Option<DataRoot>,
+    fetch: Option<Fetch>,
+    pause: Duration,
+    /// The time, in epoch milliseconds.
+    pub clock: fn() -> i64,
+    tell: Sender<Found>,
+    found: Receiver<Found>,
+    texts: Arc<Mutex<Texts>>,
+    loaded: bool,
+    read: Option<Rc<Read>>,
+    /// A reading under way.
+    pub reading: bool,
+    /// Why the last one failed.
+    pub problem: Option<String>,
+    /// How many times what is read here changed.
+    pub revision: u64,
+    /// What the builder's deck was last held against, and the pool it was read by.
+    asked: Option<(u64, usize, Deck)>,
+}
+
+impl Held for Field {
+    fn make(app: &App) -> Self {
+        let (tell, found) = channel();
+        Field {
+            root: app.folder.clone(),
+            fetch: None,
+            pause: PAUSE,
+            clock: now,
+            tell,
+            found,
+            texts: Arc::default(),
+            loaded: false,
+            read: None,
+            reading: false,
+            problem: None,
+            revision: 0,
+            asked: None,
+        }
+    }
+}
+
+/// The cards of `cards` that the lists name, by every printing: what a thread needs of the pool.
+fn named(cards: &CardIndex, decks: &[TournamentDeck]) -> CardIndex {
+    let mut seen: Vec<CardId> = Vec::new();
+    let mut out: Vec<Card> = Vec::new();
+    for id in decks.iter().flat_map(|d| d.deck.main.iter().chain(&d.deck.extra).chain(&d.deck.side)) {
+        if let Some(card) = cards.by_id(*id).filter(|card| !seen.contains(&card.id)) {
+            seen.push(card.id);
+            out.push(card.clone());
+        }
+    }
+    CardIndex::build(out)
+}
+
+/// `FieldCache.adopt`: the strategies of a snapshot, and what the field interrupts with.
+fn grouped(snapshot: FieldSnapshot, cards: &CardIndex) -> Read {
+    let decks = snapshot.decks();
+    let weigh = field_shares::budget(&decks);
+    let find = |id: CardId| cards.by_id(id);
+    let clusters = field_builder::build(&decks, TOP, &find, &weigh);
+    let profile = field_profile::of(&clusters, &find, &weigh);
+    Read { snapshot, clusters, profile }
+}
+
+/// `YgoProDeckDecks.fetched`: an address's words, paced, and not asked for twice within the hour.
+fn text(fetch: &Fetch, texts: &Mutex<Texts>, url: &str, clock: fn() -> i64, pause: Duration) -> Result<String, String> {
+    let mut texts = texts.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((at, body)) = texts.get(url).filter(|(at, _)| clock() - at < CACHE_MS) {
+        let _ = at;
+        return Ok(body.clone());
+    }
+    if !texts.is_empty() {
+        thread::sleep(pause);
+    }
+    let body = fetch(url).map_err(|fault| {
+        // Kotlin's own words for a status that is no success.
+        let status =
+            fault.message.as_deref().filter(|_| fault.illegal_state).and_then(|m| m.split(" answered ").nth(1));
+        match status.and_then(|m| m.split(' ').next()) {
+            Some(code) => format!("YGOPRODeck answered {code}"),
+            None => unreachable::of(url, &fault),
+        }
+    })?;
+    texts.insert(url.to_string(), (clock(), body.clone()));
+    Ok(body)
+}
+
+impl Field {
+    /// The field read from the kept lists; none until some are.
+    pub fn read(&self) -> Option<&Rc<Read>> {
+        self.read.as_ref()
+    }
+
+    /// Whether there is a way out for the lists.
+    pub fn fetches(&self) -> bool {
+        self.fetch.is_some()
+    }
+
+    fn write(&self, dir: &str, file: &str, s: &FieldSnapshot) {
+        // A disk that refuses only means it is read again.
+        if let (Some(root), Ok(text)) = (&self.root, field_store::encode(s)) {
+            let _ = root.create_dir(dir).and_then(|()| root.write(file, text.as_bytes()));
+        }
+    }
+
+    /// `archive(s)`: a reading kept by its day, so a past format reads the same lists again.
+    fn archive(&self, s: &FieldSnapshot) {
+        let dir = format!("{DIR}/{}", field_store::FOLDER);
+        self.write(&dir, &format!("{dir}/{}", s.archived_as()), s);
+    }
+
+    /// `load()`: the kept snapshot read once, the first time anything asks.
+    fn load(&mut self, app: &App) {
+        if std::mem::replace(&mut self.loaded, true) {
+            return;
+        }
+        let kept = self.root.as_ref().and_then(|root| root.read(FILE).ok()).and_then(|b| String::from_utf8(b).ok());
+        if let Some(snapshot) = kept.as_deref().and_then(field_store::decode) {
+            self.adopt(app, snapshot);
+        }
+    }
+
+    /// The field made `snapshot`, grouped on a thread when a window is there to be woken.
+    fn adopt(&mut self, app: &App, snapshot: FieldSnapshot) {
+        let cards = named(&app.builder.cards, &snapshot.decks());
+        if self.fetch.is_none() {
+            self.settle(grouped(snapshot, &cards));
+            return;
+        }
+        let (tell, waker) = (self.tell.clone(), app.waker.clone());
+        // One that does not start leaves the field as it was, to be read again.
+        let _ = thread::Builder::new().name("the field".to_string()).spawn(move || {
+            let _ = tell.send(Found::Grouped(Box::new(grouped(snapshot, &cards))));
+            waker.wake();
+        });
+    }
+
+    fn settle(&mut self, read: Read) {
+        self.read = Some(Rc::new(read));
+        self.revision += 1;
+    }
+
+    /// `fetch(format)`: the last weeks' lists asked for.
+    fn ask(&mut self, app: &App, format: DeckFormat) {
+        if self.reading {
+            return;
+        }
+        let Some(fetch) = self.fetch.clone() else {
+            self.problem = Some("The field cannot be read here.".to_string());
+            return;
+        };
+        self.reading = true;
+        self.problem = None;
+        let (tell, waker, texts) = (self.tell.clone(), app.waker.clone(), Arc::clone(&self.texts));
+        let (clock, pause) = (self.clock, self.pause);
+        let asked = move || {
+            let page = |tier: i32, page: i32| {
+                let url = tournaments::page_url(tier, page);
+                tournament_decks::parse(&text(&fetch, &texts, &url, clock, pause)?, tier)
+            };
+            let read = tournaments::recent((TIER, DAYS, Some(format), PAGES), clock(), page);
+            let got = if !read.decks.is_empty() {
+                Ok(read.decks)
+            } else if let Some(why) = read.problems.first() {
+                Err(format!("YGOPRODeck could not be read: {why}"))
+            } else {
+                Err(format!("No {} results at tier {TIER}+ in the last {DAYS} days.", format.name()))
+            };
+            let _ = tell.send(Found::Lists(format, got));
+            waker.wake();
+        };
+        if let Err(why) = thread::Builder::new().name("tournament lists".to_string()).spawn(asked) {
+            self.reading = false;
+            self.problem = Some(format!("{SITE}: {why}"));
+        }
+    }
+
+    /// The lists that came: those the list in force allows kept as the field, and every one of them archived.
+    fn came(&mut self, app: &App, format: DeckFormat, decks: &[TournamentDeck]) {
+        let cards = &app.builder.cards;
+        let of = |region: Format| field_legality::check(decks, &|id| cards.by_id(id), region).0;
+        let kept = field_legality::format_of(format).map_or_else(|| decks.to_vec(), of);
+        let at = (self.clock)();
+        let whole = FieldSnapshot::of(at, format, TIER, DAYS, decks);
+        self.archive(&whole);
+        if kept.is_empty() {
+            self.problem = Some(format!("Every list read is illegal under today's {} list.", format.name()));
+            return;
+        }
+        let s = FieldSnapshot::of(at, format, TIER, DAYS, &kept);
+        self.loaded = true;
+        self.write(DIR, FILE, &s);
+        self.adopt(app, s);
+    }
+
+    /// What the threads found taken in. Whether it changes anything.
+    fn take(&mut self, app: &App) -> bool {
+        let mut any = false;
+        while let Ok(found) = self.found.try_recv() {
+            any = true;
+            match found {
+                Found::Grouped(read) => self.settle(*read),
+                Found::Lists(format, got) => {
+                    self.reading = false;
+                    match got {
+                        Ok(decks) => self.came(app, format, &decks),
+                        Err(why) => self.problem = Some(why),
+                    }
+                }
+            }
+        }
+        any
+    }
+
+    /// `ask(deck)`: a deck against the strategy most like it, and how alike they are; none until a field is read, or for a
+    /// deck with no Main Deck.
+    pub fn against(&self, cards: &CardIndex, deck: &Deck) -> Option<(StrategyRatios, f64)> {
+        let read = self.read.as_ref().filter(|_| !deck.main.is_empty())?;
+        let decks: Vec<TournamentDeck> = read.clusters.iter().flat_map(|c| c.decks.iter().cloned()).collect();
+        let weigh = field_shares::budget(&decks);
+        let find = |id: CardId| cards.by_id(id);
+        let (closest, alike) = strategy_ratios::closest(&read.clusters, deck, &find)?;
+        Some((StrategyRatios::of(&closest.name, &closest.decks, Some(deck), &find, &weigh), alike))
+    }
+}
+
+/// From now on the lists are asked for by `fetch`, `pause` between two requests; a kept field is read when it is wanted.
+pub fn fetched_by(app: &mut App, fetch: Fetch) {
+    paced_by(app, fetch, PAUSE);
+}
+
+/// [`fetched_by`], with a pause of one's own.
+pub fn paced_by(app: &mut App, fetch: Fetch, pause: Duration) {
+    app.with(|field: &mut Field, _| (field.fetch, field.pause) = (Some(fetch), pause));
+}
+
+/// The kept field read, the first time a page wants it.
+pub fn load(app: &mut App) {
+    app.with(|field: &mut Field, app| field.load(app));
+}
+
+/// "Read the field": what is played now, asked for.
+pub fn read_again(app: &mut App) {
+    let format = format(app);
+    app.with(|field: &mut Field, app| field.ask(app, format));
+}
+
+/// What the threads found taken in. Whether it changes anything.
+pub(crate) fn follow(app: &mut App) -> bool {
+    app.held::<Field>().is_some() && app.with(|field: &mut Field, app| field.take(app))
+}
+
+/// The builder's deck held against the strategy it is most like (`CardWorth`'s `field.ask`), while a card of the pool is
+/// read: the kept field with it, and again only when the deck or the field is another. Whether that changed anything.
+pub(crate) fn beside(app: &mut App) -> bool {
+    if app.folder.is_none() || app.builder.inspected().is_none() {
+        return false;
+    }
+    load(app);
+    let like = app.with(|field: &mut Field, app| {
+        let now = (field.revision, app.builder.cards.size(), &app.builder.deck);
+        if field.read.is_none() || field.asked.as_ref().is_some_and(|(r, n, d)| (*r, *n, d) == now) {
+            return None;
+        }
+        field.asked = Some((now.0, now.1, now.2.clone()));
+        let found = field.against(&app.builder.cards, &app.builder.deck).filter(|(_, alike)| *alike >= ALIKE);
+        Some(found.map(|(ratios, _)| ratios))
+    });
+    let Some(like) = like else { return false };
+    app.builder.like = like;
+    true
+}
+
+/// `appFormat`: what is played, as the field is read for it: Genesys is played on the TCG's region, so it is asked for by
+/// name.
+fn format(app: &App) -> DeckFormat {
+    match app.builder.format {
+        _ if app.settings().genesys => DeckFormat::Genesys,
+        Format::Ocg => DeckFormat::Ocg,
+        Format::Tcg => DeckFormat::Tcg,
+    }
+}

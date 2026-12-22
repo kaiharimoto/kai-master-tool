@@ -25,7 +25,7 @@ use crate::builder::{BuilderState, Preferences};
 use crate::desk::Desk;
 use crate::faces::Faces;
 use crate::menus::Ask;
-use crate::{imports, own_art, rules};
+use crate::{field, imports, own_art, rules};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -267,7 +267,9 @@ impl App {
     /// What the deck is checked against made what the settings, the pool and the banlists say now: the window asks after an
     /// input, and when a thread wakes it. Whether anything drawn changed.
     pub fn follow_rules(&mut self) -> bool {
-        rules::follow(self)
+        let ruled = rules::follow(self);
+        let read = field::follow(self);
+        field::beside(self) || ruled || read
     }
 
     /// Says `words` in a passing note (`neue.note`).

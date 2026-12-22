@@ -24,6 +24,7 @@ use neue_store::prefs;
 
 use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
+use crate::prep;
 use crate::shell::{App, Held, PageId};
 
 /// What a web's page shows under its notes (`WebView`).
@@ -94,6 +95,8 @@ pub struct Webs {
     pub editor: Editor,
     /// What the decks were read from.
     from: Option<Stamp>,
+    /// How many times the webs or the decks were made anew here: what is worked out from them is worked out again then.
+    pub revision: u64,
 }
 
 impl Held for Webs {
@@ -139,6 +142,7 @@ impl Webs {
     /// The saved decks read again.
     pub fn reread(&mut self, app: &App) {
         self.from = Some(Stamp::of(app));
+        self.revision += 1;
         // Decks that cannot be read are shown as they were read before.
         if let Some(library) = &app.library
             && let Ok(all) = decks::all(library)
@@ -169,6 +173,7 @@ impl Webs {
 
     fn commit(&mut self, app: &mut App, next: WebLibrary) {
         self.library = next;
+        self.revision += 1;
         if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_webs(library, &self.library)) {
             app.note(format!("The webs were not saved: {why:?}"));
         }
@@ -480,6 +485,7 @@ pub fn siding_of(app: &App, stored: &StoredDeck) -> DeckSiding {
 /// The webs read, for the pages that show them without asking (`load`): once the library is there.
 pub fn start(app: &mut App) {
     app.with(|_: &mut Webs, _| ());
+    prep::start(app);
 }
 
 /// The web of the deck on the builder, and the deck's id.

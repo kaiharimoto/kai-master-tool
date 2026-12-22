@@ -490,9 +490,8 @@ fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
 }
 
 /// Games against a deck with a card in hand or not, won as `won` says.
-fn practice(window: &Window, against: usize, card: CardId, source: Option<&str>) {
+fn practice(window: &mut Window, against: usize, card: CardId, source: Option<&str>) {
     let ids = window.ids();
-    let library = window.hands.app.library.as_ref().expect("a library");
     let mut doc: PrepDoc = kotlinx::constant("{}");
     for k in 0..16 {
         let game = r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#;
@@ -507,7 +506,7 @@ fn practice(window: &Window, against: usize, card: CardId, source: Option<&str>)
             ..kotlinx::constant(game)
         });
     }
-    neue_store::prefs::save_prep(library, &doc).expect("kept");
+    window.prepare(doc);
 }
 
 #[test]
@@ -521,11 +520,11 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     assert!(!window.has("choice:close"));
     let good = card(&window, "side", 0);
     // Games Ai played with itself are no evidence of a person's.
-    practice(&window, 1, good, Some("ai-vs-ai"));
+    practice(&mut window, 1, good, Some("ai-vs-ai"));
     window.click("siding:choose");
     says(&window, none);
     window.click("choice:close");
-    practice(&window, 1, good, None);
+    practice(&mut window, 1, good, None);
     let before = kept(&window);
     window.click("siding:choose");
     says(&window, "The Side Deck, 15");
@@ -534,8 +533,7 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     says(&window, "Nothing rates a card against Glass Heron");
     let points = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out \
                   before keeping any of it.";
-    let not_yet = "Shootout\u{2019}s hands and playing a choice out are not in this version yet: this is from your \
-                   games alone. The app you have now has them.";
+    let not_yet = "Playing a choice out is not in this version yet. The app you have now has it.";
     window.is_set(&[
         ("l", "The Side Deck, 15"),
         ("tq", "kept from your Side Deck"),

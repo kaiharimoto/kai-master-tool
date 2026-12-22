@@ -394,6 +394,15 @@ impl Kit {
         words
     }
 
+    /// [`Kit::dense_field`] with the keys, or without: with them its caret stands at `caret`.
+    pub fn dense_typed(&self, value: &str, placeholder: &str, caret: Option<usize>) -> Node {
+        let mut field = self.dense_field(value, placeholder);
+        if caret.is_some() {
+            set_typing(&mut field, value, None, caret.map(|at| (at, self.colors.caret)));
+        }
+        field
+    }
+
     /// A dense field (`Field(dense = true)`): on a line, not a field's line.
     pub fn dense_field(&self, value: &str, placeholder: &str) -> Node {
         self.field_on(value, None, placeholder, LINE)

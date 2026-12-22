@@ -4,21 +4,26 @@
 //!
 //! On the desk the whole of it is fitted to the room it has, the Side Deck beside the Main Deck; on a phone the sections
 //! stack, sized by the width.
+//!
+//! The Siding page sides on it, and a siding drill on Prep's: what a press comes to is a plan ([`pressed`], [`taken_back`]),
+//! which each keeps where it keeps its own.
 
+use neue_core::deck::card_marks::CardMarks;
 use neue_core::deck::deck_groups::DeckGroups;
+use neue_core::deck::deck_rules::DeckRules;
 use neue_core::layout::group_bands::GroupArrangement;
 use neue_core::layout::group_pieces::PieceLayout;
-use neue_core::model::card::CardId;
-use neue_core::model::deck::DeckSection;
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::siding::board_fit::{self, Board, Fit};
-use neue_core::siding::deck_siding::{Turn, can_in, can_out, marks, ordinals};
+use neue_core::siding::deck_siding::{SidePlan, Turn, can_in, can_out, marks, ordinals};
+use neue_kit::kit::Kit;
 use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-use super::{Sheet, arrangement, change_plan, read};
 use crate::builder::CARD_RATIO;
-use crate::faces::{self, Shown, Slot};
+use crate::faces::{self, Corner, Shown, Slot};
 use crate::groups;
 use crate::markers::{self, Outlines};
 use crate::shell::App;
@@ -41,6 +46,51 @@ const STACKED_MOST: f32 = 112.0;
 
 const SECTIONS: [(DeckSection, &str); 3] =
     [(DeckSection::Main, "main"), (DeckSection::Extra, "extra"), (DeckSection::Side, "side")];
+
+/// A deck being sided, as the board needs it.
+pub(super) struct Siding<'a> {
+    /// What it is drawn with.
+    pub kit: &'a Kit,
+    /// The app.
+    pub app: &'a App,
+    /// The deck.
+    pub deck: &'a Deck,
+    /// The plan of the turn it is sided for.
+    pub plan: SidePlan,
+    /// That turn.
+    pub turn: Turn,
+    /// Its groups; empty where the board offers none.
+    pub groups: DeckGroups,
+    /// The copy the pointer is on, by its press.
+    pub hovered: Option<&'a str>,
+}
+
+impl Siding<'_> {
+    fn is_extra(&self, id: CardId) -> bool {
+        self.app.builder.cards.by_id(id).is_some_and(Card::is_extra_deck)
+    }
+}
+
+/// How the board's groups stand, by the settings.
+pub(super) fn arrangement(app: &App) -> GroupArrangement {
+    let kept = &app.settings().siding_arrangement;
+    GroupArrangement::ENTRIES.iter().copied().find(|a| a.name() == kept).unwrap_or(GroupArrangement::Fitted)
+}
+
+/// What stands in a card's corner by the region's own list, whatever else the builder checks against: `NeueCard(format = …)`
+/// with no marks.
+pub(super) fn corner(app: &App, id: CardId) -> Option<Corner> {
+    let state = &app.builder;
+    let rules = DeckRules { format: state.format, ..DeckRules::default() };
+    state.corner(&CardMarks { rules, ..CardMarks::default() }, state.cards.by_id(id)?, None)
+}
+
+/// A card this device cannot draw, kept to its place with its passcode.
+pub(super) fn unknown(kit: &Kit, id: CardId, (width, height): (i32, i32)) -> Node {
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&format!("#{}", id.0), true)])
+        .with(Modifier::Width(width))
+        .with(Modifier::Height(height))
+}
 
 fn arranged_words(a: GroupArrangement) -> &'static str {
     match a {
@@ -65,20 +115,19 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
             s.siding_arrangement = chosen.name().to_string();
             s.siding_groups = true;
         });
-    } else if let Some((turn, copy)) = copy(app, name) {
-        press(app, turn, &copy);
     } else {
         return false;
     }
     true
 }
 
-/// A right-click on a copy: one of its card taken back, this one when it is marked. Whether anything of it was moved.
-pub(super) fn take_back(app: &mut App, name: &str) -> bool {
-    let Some((turn, copy)) = copy(app, name).filter(|(_, copy)| copy.moved) else { return false };
+/// What a right-click on a copy makes of `plan`: one of its card taken back, this one when it is marked; none when nothing of
+/// it is moved.
+pub(super) fn taken_back(deck: &Deck, plan: &SidePlan, name: &str) -> Option<SidePlan> {
+    let copy = copy(deck, plan, name).filter(|copy| copy.moved)?;
     let at = copy.marked.then_some(copy.ordinal);
-    change_plan(app, turn, |plan| if copy.into { plan.minus_in(copy.card, at) } else { plan.minus_out(copy.card, at) });
-    true
+    let plan = plan.clone();
+    Some(if copy.into { plan.minus_in(copy.card, at) } else { plan.minus_out(copy.card, at) })
 }
 
 /// A copy pressed on the board.
@@ -96,39 +145,34 @@ struct Copy {
     may: bool,
 }
 
-fn copy(app: &App, name: &str) -> Option<(Turn, Copy)> {
+fn copy(deck: &Deck, plan: &SidePlan, name: &str) -> Option<Copy> {
     let (section, place) = name.strip_prefix(CARD)?.split_once(':')?;
     let (section, _) = SECTIONS.into_iter().find(|(_, word)| *word == section)?;
     let place: usize = place.parse().ok()?;
-    read(app, |m| {
-        let cards = m.deck.section(section);
-        let card = *cards.get(place)?;
-        let plan = m.plan(m.turn);
-        let into = section == DeckSection::Side;
-        let (moved, picked) = if into { (&plan.into, &plan.in_copies) } else { (&plan.out, &plan.out_copies) };
-        let copy = Copy {
-            card,
-            ordinal: i32::try_from(ordinals(cards)[place]).ok()?,
-            into,
-            marked: marks(cards, moved, picked)[place],
-            moved: moved.contains(&card),
-            may: if into { can_in(m.deck, &plan, card) } else { can_out(m.deck, &plan, card) },
-        };
-        Some((m.turn, copy))
+    let cards = deck.section(section);
+    let card = *cards.get(place)?;
+    let into = section == DeckSection::Side;
+    let (moved, picked) = if into { (&plan.into, &plan.in_copies) } else { (&plan.out, &plan.out_copies) };
+    Some(Copy {
+        card,
+        ordinal: i32::try_from(ordinals(cards)[place]).ok()?,
+        into,
+        marked: marks(cards, moved, picked)[place],
+        moved: moved.contains(&card),
+        may: if into { can_in(deck, plan, card) } else { can_out(deck, plan, card) },
     })
 }
 
-fn press(app: &mut App, turn: Turn, copy: &Copy) {
-    let (card, at) = (copy.card, Some(copy.ordinal));
-    if !copy.marked && !copy.may {
-        return;
-    }
-    change_plan(app, turn, |plan| match (copy.into, copy.marked) {
+/// What a press on a copy makes of `plan`; none for a press on none, or on one that may not be moved.
+pub(super) fn pressed(deck: &Deck, plan: &SidePlan, name: &str) -> Option<SidePlan> {
+    let copy = copy(deck, plan, name).filter(|copy| copy.marked || copy.may)?;
+    let (card, at, plan) = (copy.card, Some(copy.ordinal), plan.clone());
+    Some(match (copy.into, copy.marked) {
         (false, false) => plan.plus_out(card, at),
         (false, true) => plan.minus_out(card, at),
         (true, false) => plan.plus_in(card, at),
         (true, true) => plan.minus_in(card, at),
-    });
+    })
 }
 
 // ---- how it is drawn -------------------------------------------------------------------------------------------------
@@ -143,7 +187,7 @@ struct Section<'a> {
 
 /// The board, and what of it is on show.
 struct Drawing<'a> {
-    sheet: &'a Sheet<'a>,
+    on: &'a Siding<'a>,
     /// The deck's groups, while they are out.
     groups: Option<DeckGroups>,
     main: Section<'a>,
@@ -156,11 +200,8 @@ struct Drawing<'a> {
 }
 
 impl<'a> Drawing<'a> {
-    fn of(sheet: &'a Sheet<'a>) -> Self {
-        let model = &sheet.model;
-        let deck = model.deck;
-        let plan = model.plan(model.turn);
-        let groups = model.groups();
+    fn of(on: &'a Siding<'a>) -> Self {
+        let (deck, plan, groups) = (on.deck, &on.plan, on.groups.clone());
         let offers = !groups.groups.is_empty();
         let section = |section: DeckSection| {
             let cards = deck.section(section);
@@ -174,10 +215,10 @@ impl<'a> Drawing<'a> {
             Section { word, of: section, cards, marked }
         };
         // Only an Extra Deck card from the Side Deck can replace one sided out of the Extra Deck.
-        let sides_extra = !deck.extra.is_empty() && deck.side.iter().any(|id| sheet.is_extra(*id));
-        let settings = sheet.app.settings();
+        let sides_extra = !deck.extra.is_empty() && deck.side.iter().any(|id| on.is_extra(*id));
+        let settings = on.app.settings();
         Drawing {
-            sheet,
+            on,
             groups: (offers && settings.siding_groups).then_some(groups),
             main: section(DeckSection::Main),
             extra: section(DeckSection::Extra),
@@ -189,7 +230,7 @@ impl<'a> Drawing<'a> {
     }
 
     fn px(&self, dp: f32) -> i32 {
-        self.sheet.kit.px(dp)
+        self.on.kit.px(dp)
     }
 
     fn piece_gap(&self) -> f32 {
@@ -201,7 +242,7 @@ impl<'a> Drawing<'a> {
         let eights = |dp: f32| (dp / 8.0).trunc() * 8.0;
         let none = DeckGroups::default();
         let (groups, how) = match &self.groups {
-            Some(groups) => (groups, Some(arrangement(self.sheet.app))),
+            Some(groups) => (groups, Some(arrangement(self.on.app))),
             None => (&none, None),
         };
         let pane = (eights(pane.0), eights(pane.1));
@@ -212,13 +253,13 @@ impl<'a> Drawing<'a> {
 
     /// The room over the Main Deck for its groups' names: a Label's line, in dp.
     fn tab(&self, layout: &PieceLayout) -> f32 {
-        let line = tokens().types.label.line_height as f32 * self.sheet.kit.text_scale;
+        let line = tokens().types.label.line_height as f32 * self.on.kit.text_scale;
         if self.groups.is_some() && layout.pieces() > 1 { line.max(15.0) } else { 0.0 }
     }
 
     /// The board's three switches: the groups, how they stand, and the Extra Deck.
     fn controls(&self) -> Node {
-        let kit = self.sheet.kit;
+        let kit = self.on.kit;
         let mut items = Vec::new();
         if self.offers {
             let on = self.groups.is_some();
@@ -229,7 +270,7 @@ impl<'a> Drawing<'a> {
             };
             let press = Press::new(GROUPS).caption(caption).tip(tip, None);
             items.push(kit.toggle(on, "Groups", true).pressing(press));
-            let now = on.then(|| arrangement(self.sheet.app));
+            let now = on.then(|| arrangement(self.on.app));
             let tip = "As is keeps your order; Fitted fits the groups together as blocks; Separate gives each group \
                        its own rows";
             let words = GroupArrangement::ENTRIES.iter().enumerate().map(|(i, a)| {
@@ -250,8 +291,8 @@ impl<'a> Drawing<'a> {
     }
 
     fn header(&self, title: &str, hint: &str, count: usize, after: Option<Node>) -> Node {
-        let kit = self.sheet.kit;
-        let press = if self.sheet.app.builder.form.touch() { "tap" } else { "click" };
+        let kit = self.on.kit;
+        let press = if self.on.app.builder.form.touch() { "tap" } else { "click" };
         let hint = kit.words_line(&format!("{press} {hint}"), true, skia_safe::textlayout::TextAlign::Left);
         let mut row = vec![kit.label(title, false), kit.label(&count.to_string(), true), hint.weighted(1.0, false)];
         row.extend(after);
@@ -259,13 +300,13 @@ impl<'a> Drawing<'a> {
     }
 
     fn when(&self) -> &'static str {
-        self.sheet.model.turn.words()
+        self.on.turn.words()
     }
 
     /// One copy, `width` pixels wide: marked where the plan moves it, and in its group's colour where it stands outside its
     /// pieces.
     fn copy(&self, section: &Section<'_>, place: usize, width: i32, grouped: bool) -> Node {
-        let (kit, app) = (self.sheet.kit, self.sheet.app);
+        let (kit, app) = (self.on.kit, self.on.app);
         let id = section.cards[place];
         let (into, marked) = (section.of == DeckSection::Side, section.marked[place]);
         let height = kotlin_round(width as f32 / CARD_RATIO);
@@ -277,8 +318,8 @@ impl<'a> Drawing<'a> {
         });
         let shown = Shown {
             dimmed: marked && !into,
-            hovered: self.sheet.page.hovered.as_deref() == Some(&*name),
-            corner: self.sheet.corner(id),
+            hovered: self.on.hovered == Some(&*name),
+            corner: corner(app, id),
             marker: colour,
             ..Shown::default()
         };
@@ -287,7 +328,7 @@ impl<'a> Drawing<'a> {
                 let slot = Slot::Board(section.of, id.0, place);
                 faces::face(kit, &app.faces, slot, card, width, height, shown)
             }
-            None => self.sheet.unknown(id, (width, height)),
+            None => unknown(kit, id, (width, height)),
         }];
         if marked {
             over.push(faces::footed(kit, if into { "In" } else { "Out" }, into));
@@ -309,7 +350,7 @@ impl<'a> Drawing<'a> {
     /// The Main Deck: each copy at its cell, whole gaps between its pieces, and the pieces outlined and named, `card` dp a
     /// card.
     fn main_grid(&self, layout: &PieceLayout, card: f32, tab: f32) -> Node {
-        let kit = self.sheet.kit;
+        let kit = self.on.kit;
         let d = kit.density;
         let height = card / CARD_RATIO;
         let gap = self.piece_gap();
@@ -338,7 +379,7 @@ impl<'a> Drawing<'a> {
             at: &places,
             card_width: card * d,
             card_height: height * d,
-            palette: markers::palette(&self.sheet.app.builder.prefs.group_palette),
+            palette: markers::palette(&self.on.app.builder.prefs.group_palette),
             tab: Some(tab * d),
             frame: FRAME * d,
             role: &tokens().types.label,
@@ -375,9 +416,9 @@ fn count(n: usize) -> i32 {
 }
 
 /// The board fitted whole to `room` pixels, the Side Deck beside the Main Deck.
-pub(super) fn fitted(sheet: &Sheet<'_>, room: (i32, i32)) -> Node {
-    let b = Drawing::of(sheet);
-    let kit = sheet.kit;
+pub(super) fn fitted(on: &Siding<'_>, room: (i32, i32)) -> Node {
+    let b = Drawing::of(on);
+    let kit = on.kit;
     let room = (room.0 as f32 / kit.density, room.1 as f32 / kit.density);
     let extra = if b.shows_extra { count(b.extra.cards.len()) } else { 0 };
     let plain = Board {
@@ -434,9 +475,9 @@ pub(super) fn fitted(sheet: &Sheet<'_>, room: (i32, i32)) -> Node {
 }
 
 /// The board's sections one under another, `width` pixels wide, as tall as they come.
-pub(super) fn stacked(sheet: &Sheet<'_>, width: i32) -> Node {
-    let b = Drawing::of(sheet);
-    let kit = sheet.kit;
+pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
+    let b = Drawing::of(on);
+    let kit = on.kit;
     let room = width as f32 / kit.density;
     // A pane of the screen's shape for a Fitted layout to be solved for; the width is what binds.
     let layout = b.layout((room, room * 0.62));

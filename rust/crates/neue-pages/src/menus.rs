@@ -69,6 +69,13 @@ pub enum Ask {
         /// What it holds.
         text: String,
     },
+    /// A document kept where the person says (`deliverFile`), called `name` until they say otherwise.
+    KeepDocument {
+        /// Its name.
+        name: String,
+        /// What it holds.
+        bytes: Vec<u8>,
+    },
     /// Words put on the clipboard (`copy`), and what is said once they are.
     Copy {
         /// The words.

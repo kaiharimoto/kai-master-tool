@@ -71,6 +71,9 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/shot.rs", &["no boxes or lines", "no fills but the grounds"]),
     // The crop box over a person's picture (`CropMarks.kt`, content): its veil, its edge and its handles.
     ("../neue-pages/src/crop_marks.rs", &["no boxes or lines"]),
+    // The decklist handed in at an event (`DecklistPdf.kt`, content): a document in Inter and JetBrains Mono, its own two
+    // families, which are embedded in it and never drawn with here.
+    ("../neue-pages/src/decklist_pdf.rs", &["one family"]),
     // The triangle cursor (`NeueCursor.kt`'s `CursorLayer`, NEUE-UI §8): the pointer's triangle, paper edged in ink, drawn
     // where the platform cannot show it as its own pointer.
     ("../neue-pages/src/cursor.rs", &["no boxes or lines"]),
