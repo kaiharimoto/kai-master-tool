@@ -704,8 +704,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-teach",
         file: BRIEF,
-        from: "kotlin::to_int_or_null",
-        to: "str::parse::<i32>",
+        from: "kotlin::to_int_or_null(&s)",
+        to: "s.parse::<i32>().ok()",
         what: "a key read as Rust reads a number",
     },
     Mutant {

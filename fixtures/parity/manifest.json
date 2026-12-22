@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"d1d935ba31e9d699074341051d38cb0fff9bbffd","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"409244fa97119dc860e39b8c6611f65a5f96c318","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -96,7 +96,7 @@
 "phone-deck":{"file":"phone-deck.json","kotlin":"com.kaiharimoto.mastertool.core.layout: PhoneCardSize (columns, poolColumns, pinch), PhoneDeck (gapRoom, sectionTop, reflow, dock)","cases":52,"sha256":"b13e91634ad5f04bcec376f9b38888ae296801343f63d4b67cd8522b00c4a9bb"},
 "pool-dock":{"file":"pool-dock.json","kotlin":"com.kaiharimoto.mastertool.core.layout.PoolDock (height, nearest, whileTyping, afterTyping, deckHeight), DockMetrics, PoolStop","cases":51,"sha256":"f6db436abbd3df7d80d79fe9616cb4303ebcb754eae0fd15f1baedc8d81dd083"},
 "pool-sync":{"file":"pool-sync.json","kotlin":"com.kaiharimoto.mastertool.core.data.PoolSync: PoolFreshness (isCurrent, compare, parseUtc), PoolProgress (fraction, words, expected and its constants), Sizes (grouped, megabytes, disk), PoolRecord.KEY, CardRepository.DEFAULT_MAX_AGE_MS","cases":366,"sha256":"c46181c91c1a65819a025f407b01a95d36368c37665aa0c4944545fb63477074"},
-"prep-day":{"file":"prep-day.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":526,"sha256":"ef865360e9a3853a847b55687bcc4fcefed04544524fdd197c161583eb9d01c1"},
+"prep-day":{"file":"prep-day.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":527,"sha256":"f76aab4e4f7a13bcaa2987f444d6b7393dee26d1ad4720d5540bf21e87e526d2"},
 "prep-odds":{"file":"prep-odds.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":338,"sha256":"ead3eacda1aacd2ff116a121212f3748a627e214904ec0172e2f4aefc2550b4c"},
 "search-battle":{"file":"search-battle.json","kotlin":"core/duel/search/BattlePlan.kt","cases":18,"sha256":"214477bd76798425ec59727364764323026ce3aabe4f5ed83a3f72889b9f54ef"},
 "search-ladder":{"file":"search-ladder.json","kotlin":"core/duel/search/SearchPlayer.kt, ladder/GreedyPlayer.kt, Carry.kt, Regret.kt; their doors as the ladder's match table answered them; how a game ends, core/duel/record/DuelResults.kt and match/MatchReferee.kt","cases":7,"sha256":"d92cd4140146692efa1b89c0cabeb33a9af421c2c2784ca76ea250e11957542e"},
@@ -117,8 +117,8 @@
 "shootout-results":{"file":"shootout-results.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults","cases":6,"sha256":"be9a772faa288a036bd7c2878fa37097a9878bb8b4d23be123acc606595a8d7c"},
 "shootout-run":{"file":"shootout-run.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutRun","cases":6,"sha256":"93ef99e5c34a11ae5b98c332e632cad0853fc28cbe48f8d6716b02f8bc9e05d6"},
 "shootout-sim":{"file":"shootout-sim.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.sim","cases":14,"sha256":"99ffad90528f5b2cad4b92cbb0fe7a9c64d98253c0fd035c549c4098337b969d"},
-"shootout-store":{"file":"shootout-store.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.store","cases":184,"sha256":"8cb8c013e9da3e6f03264643ef6c92354677bc125cbfd1d65f52e8ac4d309db6"},
-"shootout-teach":{"file":"shootout-teach.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.teach","cases":661,"sha256":"63e5d18710586334956b2380efd861983235cb422eae66aad789676217093ec3"},
+"shootout-store":{"file":"shootout-store.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.store","cases":185,"sha256":"bda3a10527160e698a5019182bd018a0bcd29f18f5f639fd93ea0842b64911d8"},
+"shootout-teach":{"file":"shootout-teach.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.teach","cases":669,"sha256":"4dbe65d1e35f7d9a2e0f645f8c864abb838f55b3f351afed903c24b742ee0906"},
 "shootout-trust":{"file":"shootout-trust.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.teach.Trust","cases":63,"sha256":"ce9567d16f895b9b1a15888d4144d3c263a006a462b8f03e6cdd21c31e522815"},
 "shootout-versus":{"file":"shootout-versus.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.versus","cases":5,"sha256":"0463137c39d4844e89ca942e17d781e90345e288636fdee178558fb1356064ce"},
 "shootout-words":{"file":"shootout-words.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWords","cases":273,"sha256":"c078854b8cea63cad98df9b4c768b1bd7ee9fffbfc921c9ab09761281da2a843"},

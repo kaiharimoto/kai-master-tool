@@ -124,6 +124,7 @@ internal object ParityShootoutTeach {
         "no version" to """{"deck":"d"}""", "version in words" to """{"version":"3","deck":"d"}""", "version no number" to """{"version":"x","deck":"d"}""", "version a part" to """{"version":1.5,"deck":"d"}""",
         "deck a number" to """{"version":1,"deck":4}""", "no deck" to """{"version":1}""", "deck null" to """{"deck":null}""",
         "opponent a number" to """{"deck":"d","opponent":4,"opponentName":true}""", "opponent null" to """{"deck":"d","opponent":null,"opponentName":null}""",
+        "both answers" to """{"deck":"d","trials":[{"id":"a","stratum":"G1_FIRST","kind":"compare","left":[1],"right":[2],"answer":"LEAN_WIN","prefer":"left"},{"id":"b","stratum":"G1_FIRST","kind":"compare","left":[1],"right":[2],"answer":"LEAN_WIN"},{"id":"c","stratum":"G1_FIRST","hand":[1],"prefer":"right"}]}""",
         "trials no list" to """{"deck":"d","trials":{"a":1},"notes":"none","trust":[],"versus":{"card":1}}""",
         "broken trials" to """{"deck":"d","trials":[1,null,"x",{},{"id":"a"},{"id":"b","stratum":"G1_FIRST","hand":"no"},{"id":"c","stratum":"NEVER","answer":"MAYBE"},{"id":"d","stratum":"G1_FIRST","kind":null,"hand":null,"judge":null},{"id":7,"stratum":8,"at":"12"},{"id":"e","stratum":"G1_FIRST","at":1.5},{"id":"f","stratum":"G1_FIRST","ai":{"sure":"0.5"}}]}""",
         "trust half" to """{"deck":"d","trust":{"bar":"0.8","solo":null}}""", "trust broken" to """{"deck":"d","trust":{"bar":"high"}}""",
@@ -294,6 +295,15 @@ internal object ParityShootoutTeach {
             }, buildJsonArray { ExampleBank.nearest(target, log.trials, similar, log.notes, k, asOf, exclude).forEach { e -> add(buildJsonObject { put("id", e.trial.id); put("like", bits(e.similarity)); put("notes", strings(e.notes.map { it.text })) }) } }))
             add(case("repeats/$i", "repeats", { put("log", logJson(log)) }, strings(Repeats.of(log.trials).sorted())))
         }
+        // Notes written before the hand, at its very moment and after it.
+        val noted = listOf(rated("a", 10), rated("b", 20, hand = cs(1, 2, 3, 4, 7)))
+        val written = listOf(TrialNote("a", "before", 11), TrialNote("b", "just before", 29), TrialNote("a", "at", 30), TrialNote("a", "after", 31))
+        val asked = rated("t", 0, null, hand = cs(1, 2, 3, 4, 8))
+        add(case("nearest/notes", "nearest", {
+            put("log", logJson(ShootoutLog(deck = "d", trials = noted, notes = written))); put("target", trialJson(asked)); put("asOf", 30L); put("exclude", strings(emptyList())); put("k", 6)
+        }, buildJsonArray { ExampleBank.nearest(Situation.of(asked)!!, noted, similar, written, 6, 30L, emptySet()).forEach { e -> add(buildJsonObject { put("id", e.trial.id); put("like", bits(e.similarity)); put("notes", strings(e.notes.map { it.text })) }) } }))
+        val twice = listOf(rated("a", 10), rated("b", 10), rated("c", 10, hand = cs(1, 2, 3, 4, 7)), rated("d", 11, hand = cs(7, 4, 3, 2, 1)))
+        add(case("repeats/one moment", "repeats", { put("log", logJson(ShootoutLog(deck = "d", trials = twice))) }, strings(Repeats.of(twice).sorted())))
         for (raw in listOf(null, "", "1", " 5 ", "0", "6", "Clear win", "lean-win", "COIN_FLIP", "coin flip", "Plays through", "bricks", "Likely Not", "clear", "+2", "-1", "\u0663", "Lean loss.")) add(case("answer/$raw", "parse-answer", { put("raw", raw) }, words(JudgeBrief.parseAnswer(raw)?.name)))
         for (h in listOf(emptyList(), cs(1), cs(2, 1, 2, 3, 1, 2))) add(case("names/${h.size}", "names", { put("ids", ints(h)) }, words(JudgeBrief.names(h, ::name))))
     }
@@ -320,6 +330,11 @@ internal object ParityShootoutTeach {
             }
         }
         add(pairsCase("pairs/bare", listOf(rated("a", 9), rated("a-ai", 10).copy(judge = "ai", of = "a"), rated("c", 7).copy(ai = AiVerdict("CLEAR_WIN", asked = 1)), rated("d", 6).copy(ai = AiVerdict()), compared("e", 9).copy(ai = AiVerdict(prefer = "right", sure = 0.4)), compared("f", 3), compared("f-ai", 4, "left").copy(judge = "ai", of = "f"), rated("f", 5))))
+        // Ai's trial and the verdict on it say two things: the trial's own answer is the one read.
+        add(pairsCase("pairs/two answers", listOf(
+            rated("a", 1), rated("a-ai", 2, "LEAN_WIN").copy(judge = "ai", of = "a", ai = AiVerdict("CLEAR_LOSS")), rated("b", 3, "CLEAR_LOSS"), rated("b-ai", 4, "LEAN_WIN").copy(judge = "ai", of = "b", ai = AiVerdict("CLEAR_LOSS")),
+            compared("c", 5), compared("c-ai", 6, "left").copy(judge = "ai", of = "c", ai = AiVerdict(prefer = "right")),
+        )))
         for (p in listOf(rated("a", 1), rated("a", 1, "CLEAR_LOSS"), rated("a", 1, null), compared("a", 1))) for (q in listOf(null, " ", "Is it?")) for (sure in listOf(null, 0.59, 0.6)) for (since in listOf(null, 3, 4)) {
             val v = AiVerdict("LEAN_WIN", "left", sure, question = q)
             add(case("asks/${p.kind}/${p.given}/$q/$sure/$since", "asks", { put("trial", trialJson(p)); put("verdict", verdictJson(v)); put("since", since) }, buildJsonObject { put("asks", Apprentice.asks(v, p, since)) }))
@@ -383,6 +398,8 @@ internal object ParityShootoutTeach {
         val notes = said.mapIndexed { i, s -> TrialNote("t$i", s, i.toLong()) }
         themes("three", notes, 3, 5); themes("two", notes, 2, 5); themes("one", notes, 1, 4); themes("one trial", notes.map { it.copy(trial = "t") }, 1, 5); themes("none", emptyList(), 1, 5)
         themes("twice on one", notes + notes.map { it.copy(text = it.text + " resolves") }, 2, 9)
+        val apart = listOf("alpha", "bravo", "cobalt", "delta").mapIndexed { i, s -> TrialNote("t$i", s, i.toLong()) }
+        for (max in listOf(1, 2, 3, 4, 5)) themes("apart $max", apart, 1, max)
         for (t in said + listOf("", "\u4e00\u4e8c\u4e09\u56db \u0661\u0662\u0663\u0664", "don't can't abcd", "\u0130stanbul")) add(case("words/${(said + "").indexOf(t)}/${t.length}", "note-words", { put("text", t) }, strings(RubricNotes.words(t))))
     }
 

@@ -139,7 +139,7 @@ internal object ParityPrep {
             }))
         }
         // Rounds and cuts the tables do not hold: only some of the undefeated, everyone, and a line that lands exactly.
-        for ((r, cut, players) in listOf(Triple(3, 1, 9), Triple(3, 2, 64), Triple(5, 40, 41), Triple(4, 16, 16), Triple(4, 5, 16), Triple(3, 4, 8), Triple(6, 7, 64), Triple(1, 1, 3), Triple(10, 11, 1024))) {
+        for ((r, cut, players) in listOf(Triple(3, 1, 9), Triple(3, 2, 64), Triple(5, 40, 41), Triple(4, 16, 16), Triple(4, 5, 16), Triple(3, 4, 8), Triple(6, 7, 64), Triple(1, 1, 3), Triple(10, 11, 1024), Triple(3, 8, 5))) {
             val s = Policy.Swiss(r, r, 0, cut)
             add(case("cut/$r/$cut/$players", "cut", { put("rounds", r); put("cut", cut); put("players", players) }, buildJsonObject {
                 put("record", Policy.cutRecord(s, players)); put("chance", Policy.cutChance(0.6, s, players)?.let(::bits) ?: JsonNull)
