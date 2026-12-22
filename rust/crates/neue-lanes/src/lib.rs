@@ -44,6 +44,8 @@ mod prep;
 mod runners;
 mod search;
 mod shootout;
+mod shootout_bench;
+mod shootout_teach;
 mod store;
 mod stored;
 mod typed;
@@ -179,6 +181,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "shootout-hands", at_least: 143, answer: shootout::shootout_hands },
     LaneRunner { name: "shootout-math", at_least: 127, answer: shootout::shootout_math },
     LaneRunner { name: "shootout-report", at_least: 81, answer: shootout::shootout_report },
+    LaneRunner { name: "shootout-bench", at_least: 130, answer: shootout_bench::shootout_bench },
+    LaneRunner { name: "shootout-results", at_least: 6, answer: shootout_bench::shootout_results },
+    LaneRunner { name: "shootout-run", at_least: 6, answer: shootout_bench::shootout_run },
+    LaneRunner { name: "shootout-sim", at_least: 14, answer: shootout_bench::shootout_sim },
+    LaneRunner { name: "shootout-versus", at_least: 5, answer: shootout_bench::shootout_versus },
+    LaneRunner { name: "shootout-words", at_least: 272, answer: shootout_bench::shootout_words },
+    LaneRunner { name: "shootout-store", at_least: 184, answer: shootout_teach::shootout_store },
+    LaneRunner { name: "shootout-teach", at_least: 660, answer: shootout_teach::shootout_teach },
+    LaneRunner { name: "shootout-trust", at_least: 63, answer: shootout_teach::shootout_trust },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
