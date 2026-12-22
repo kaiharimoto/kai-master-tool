@@ -7,7 +7,8 @@ use crate::ai::brain::brain_items::{BrainItem, BrainState};
 use crate::ai::{count, distinct, double_to_int, take};
 use crate::kotlin;
 use crate::kotlinx_class;
-use crate::prep::matchup_ledger::{self, BY_AI, LOSS, WIN};
+use crate::prep::matchup_ledger;
+use crate::prep::prep_model::{BY_AI, LOSS, WIN};
 use crate::stored::generated::TestGame;
 
 kotlinx_class! {

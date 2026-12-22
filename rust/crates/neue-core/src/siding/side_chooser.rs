@@ -9,11 +9,13 @@
 use crate::kotlin;
 use crate::model::card::CardId;
 use crate::model::deck::Deck;
-use crate::prep::matchup_ledger::{self, DRAW, WIN};
+use crate::prep::matchup_ledger;
+use crate::prep::prep_model::{DRAW, WIN};
 use crate::prep::test_stats::Rate;
 use crate::stored::generated::TestGame;
 
-use super::deck_siding::{SidePlan, counted, legal_after};
+use super::deck_siding::{SidePlan, counted};
+use super::legal_after::legal_after;
 
 /// `SideWorth.SHOOTOUT`: read off judged hands.
 pub const SHOOTOUT: &str = "shootout";

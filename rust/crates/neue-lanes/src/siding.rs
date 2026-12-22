@@ -17,9 +17,10 @@ use neue_core::prep::dates;
 use neue_core::search::card_index::CardIndex;
 use neue_core::siding::board_fit::{self, Board};
 use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
+use neue_core::siding::legal_after;
 use neue_core::siding::opponent_guess;
 use neue_core::siding::side_chooser::{self, SideWorth};
-use neue_core::siding::side_coverage::{self, Moved};
+use neue_core::siding::side_coverage::{self, Moved, SideCoverage};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
 use neue_core::sync::sha256::hex_text;
 use neue_core::web::deck_web;
@@ -230,13 +231,13 @@ pub fn siding_edits(input: &Value) -> Value {
             let deck = deck(field(input, "deck"));
             let plans: Vec<SidePlan> = texts(input, "plans").iter().map(|p| matchup(p).first).collect();
             json!({
-                "known": plans.iter().map(|p| deck_siding::legal_after(&deck, p, extra_of)).collect::<Vec<_>>(),
-                "unknown": plans.iter().map(|p| deck_siding::legal_after(&deck, p, |_| None)).collect::<Vec<_>>(),
+                "known": plans.iter().map(|p| legal_after::legal_after(&deck, p, extra_of)).collect::<Vec<_>>(),
+                "unknown": plans.iter().map(|p| legal_after::legal_after(&deck, p, |_| None)).collect::<Vec<_>>(),
             })
         }
         "check" => {
             let kept = deck(field(input, "kept"));
-            list(input, "proposed").iter().map(|d| json!(deck_siding::check(&kept, &deck(d), extra_of))).collect()
+            list(input, "proposed").iter().map(|d| json!(legal_after::check(&kept, &deck(d), extra_of))).collect()
         }
         other => panic!("no op {other:?}"),
     }
@@ -283,15 +284,27 @@ fn card_name(id: i32) -> String {
 /// `side-coverage`: `SideCoverage`.
 pub fn side_coverage(input: &Value) -> Value {
     match text(input, "op") {
-        "pct" => texts(input, "shares").iter().map(|s| json!(side_coverage::pct(double(s)))).collect(),
+        "pct" => texts(input, "shares").iter().map(|s| json!(neue_core::prep::pct(double(s)))).collect(),
         "field" => {
-            let field_of = |o: &Value| side_coverage::Opponent {
-                name: text(o, "name").to_string(),
-                share: whole(field(o, "share")),
-                matchup: field(o, "siding").as_str().map(matchup),
-            };
-            let opponents: Vec<_> = list(input, "field").iter().map(field_of).collect();
-            let c = side_coverage::of(&deck(field(input, "deck")), &opponents, extra_of);
+            let asked = list(input, "field");
+            let saved: Vec<_> = asked.iter().map(|o| field(o, "siding").as_str().map(matchup)).collect();
+            let opponents: Vec<_> = asked
+                .iter()
+                .zip(&saved)
+                .map(|(o, saved)| side_coverage::Opponent {
+                    name: text(o, "name"),
+                    share: whole(field(o, "share")),
+                    matchup: saved.as_ref(),
+                })
+                .collect();
+            let mut c = SideCoverage::of(&deck(field(input, "deck")), &opponents, extra_of);
+            // Cards at one share stand in no order of Kotlin's own: here, as in its answers, by turn and then passcode.
+            for moved in [&mut c.out_against_most, &mut c.in_against_most] {
+                moved.sort_by(|a, b| {
+                    let second = |m: &Moved| m.turn == Turn::Second;
+                    b.share.total_cmp(&a.share).then(second(a).cmp(&second(b))).then(a.card.0.cmp(&b.card.0))
+                });
+            }
             let moved = |all: &[Moved]| {
                 all.iter().map(|m| format!("{} {} {}", m.card.0, turn(m.turn), bits(m.share))).collect::<Vec<_>>()
             };

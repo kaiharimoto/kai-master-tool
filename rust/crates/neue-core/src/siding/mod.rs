@@ -2,6 +2,7 @@
 
 pub mod board_fit;
 pub mod deck_siding;
+pub mod legal_after;
 pub mod opponent_guess;
 pub mod side_chooser;
 pub mod side_coverage;

@@ -10,6 +10,7 @@ use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 use crate::prep::matchup_ledger::{self, Difference};
+use crate::prep::prep_model;
 use crate::prep::test_stats::Rate;
 use crate::stored::generated::TestGame;
 
@@ -280,10 +281,9 @@ pub fn outcome(p: &Proposal, games: &[TestGame]) -> Option<Outcome> {
         return None;
     }
     let rate = |print: &String| {
-        let decided =
-            |g: &&TestGame| g.deck_print.as_ref() == Some(print) && g.result != matchup_ledger::DRAW && marks(g);
+        let decided = |g: &&TestGame| g.deck_print.as_ref() == Some(print) && g.result != prep_model::DRAW && marks(g);
         let of = |won: bool| {
-            let n = games.iter().filter(decided).filter(|g| !won || g.result == matchup_ledger::WIN).count();
+            let n = games.iter().filter(decided).filter(|g| !won || g.result == prep_model::WIN).count();
             i32::try_from(n).unwrap_or(i32::MAX)
         };
         Rate { wins: of(true), games: of(false) }
@@ -299,7 +299,7 @@ pub fn outcome(p: &Proposal, games: &[TestGame]) -> Option<Outcome> {
 /// `Proposals.marks(g)`: whether a game may mark Ai's own suggestions: one against a person that Ai did not log itself.
 #[must_use]
 pub fn marks(g: &TestGame) -> bool {
-    matchup_ledger::people(g) && g.by.as_deref() != Some(matchup_ledger::BY_AI)
+    matchup_ledger::people(g) && g.by.as_deref() != Some(prep_model::BY_AI)
 }
 
 /// `Proposals.outcomeWords(o)`.

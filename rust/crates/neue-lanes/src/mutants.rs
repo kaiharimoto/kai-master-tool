@@ -48,11 +48,14 @@ mod library;
 mod mapper;
 mod phone;
 mod pool;
+mod prep;
 mod present;
 mod present_made;
 mod search;
 mod seminar;
 mod shootout;
+mod shootout_bench;
+mod shootout_teach;
 mod siding;
 mod takes;
 
@@ -68,6 +71,8 @@ pub const SETS: &[&[Mutant]] = &[
     deck::MUTANTS,
     duel::MUTANTS,
     shootout::MUTANTS,
+    shootout_bench::MUTANTS,
+    shootout_teach::MUTANTS,
     field::MUTANTS,
     siding::MUTANTS,
     effects::MUTANTS,
@@ -103,6 +108,7 @@ pub const SETS: &[&[Mutant]] = &[
     present_made::MUTANTS,
     takes::MUTANTS,
     frame::MUTANTS,
+    prep::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

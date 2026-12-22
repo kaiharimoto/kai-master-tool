@@ -211,9 +211,11 @@ class ParityFixturesTest {
     /** Answered twice, the lanes are the same bytes: nothing in them may lean on the clock, a hash's seed or a map's order. */
     @Test
     fun theLanesAreTheSameEveryTime() {
-        val first = export()
-        val second = export()
-        for ((name, bytes) in first.files) assertTrue(bytes.contentEquals(second.files.getValue(name)), "$name was different the second time it was written")
+        // The files alone: the first run's lanes beside the second's do not fit the test's memory.
+        val first = export().files
+        val second = export().files
+        assertEquals(first.keys, second.keys, "the lanes were others the second time")
+        for ((name, bytes) in first) assertTrue(bytes.contentEquals(second.getValue(name)), "$name was different the second time it was written")
     }
 
     /**

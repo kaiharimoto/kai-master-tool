@@ -4,7 +4,7 @@ use neue_core::ai::brain::brain_items::{BrainItem, BrainState};
 use neue_core::ai::brain::insight::hypotheses::{self, Hypothesis};
 use neue_core::ai::brain::insight::miners::{self, Candidate, Decision, Hand, Lift};
 use neue_core::ai::brain::insight::promotion;
-use neue_core::prep::matchup_ledger;
+use neue_core::prep::prep_model;
 use neue_parity::{Within, double_bits, near};
 use serde_json::{Value, json};
 
@@ -100,7 +100,7 @@ fn answer(input: &Value) -> Value {
             double_bits(hypotheses::FAMILY_ALPHA),
             hypotheses::NEED,
             promotion::KIND,
-            matchup_ledger::LOSS
+            prep_model::LOSS
         ]),
         op => tested(op, input, &name),
     }

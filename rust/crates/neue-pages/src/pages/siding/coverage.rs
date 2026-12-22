@@ -4,8 +4,9 @@
 //! (`SideChoice.kt`).
 
 use neue_core::model::card::CardId;
+use neue_core::prep::pct;
 use neue_core::siding::deck_siding::Turn;
-use neue_core::siding::side_coverage::{SideCard, SideCoverage, pct};
+use neue_core::siding::side_coverage::{SideCard, SideCoverage};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;

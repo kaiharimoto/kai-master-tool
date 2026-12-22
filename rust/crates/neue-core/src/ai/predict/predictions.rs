@@ -9,7 +9,7 @@ use crate::kotlin;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 use crate::prep::backtest::{self, Call, Score};
-use crate::prep::{matchup_ledger, prep_plan};
+use crate::prep::{prep_model, prep_plan};
 use crate::stored::generated::{PrepEvent, TestGame};
 
 /// `Prediction.DUEL`.
@@ -146,7 +146,7 @@ fn by_round(p: &Prediction, games: &[TestGame], events: &[PrepEvent], now: i64) 
     let played: Vec<&TestGame> =
         games.iter().filter(|g| g.event_id.as_deref() == Some(event) && g.round == round).collect();
     let of = |result: &str| played.iter().filter(|g| g.result == result).count();
-    let (wins, losses) = (of(matchup_ledger::WIN), of(matchup_ledger::LOSS));
+    let (wins, losses) = (of(prep_model::WIN), of(prep_model::LOSS));
     let settled = played.iter().map(|g| g.at).max();
     let day = prep_plan::epoch_day(events.iter().find(|e| e.id == event).map(|e| e.date.as_str()));
     let over = day.is_some_and(|d| now / MS_DAY > d + ROUND_DAYS);

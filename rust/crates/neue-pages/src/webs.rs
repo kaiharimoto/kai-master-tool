@@ -12,7 +12,7 @@ use neue_core::kotlin;
 use neue_core::model::card::Card;
 use neue_core::model::deck::Deck;
 use neue_core::siding::deck_siding::{self, DeckSiding, Turn};
-use neue_core::siding::side_coverage::{self, SideCoverage};
+use neue_core::siding::side_coverage::{Opponent, SideCoverage};
 use neue_core::stored::generated::{DeckWeb, WebLibrary};
 use neue_core::web::deck_web;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
@@ -345,19 +345,15 @@ impl Webs {
             }
             let matchup = siding.against(Some(&deck.entry.id), Some(&deck.entry.name));
             found.extend(matchup.map(|m| m.id.as_str()));
-            field.push(side_coverage::Opponent {
-                name: deck.entry.name.clone(),
+            field.push(Opponent {
+                name: &deck.entry.name,
                 share: web.entry(&deck.entry.id).and_then(|e| e.share).unwrap_or(0),
-                matchup: matchup.cloned(),
+                matchup,
             });
         }
         let loose = siding.matchups.iter().filter(|m| !found.contains(&m.id.as_str()));
-        field.extend(loose.map(|m| side_coverage::Opponent {
-            name: m.name.clone(),
-            share: 0,
-            matchup: Some(m.clone()),
-        }));
-        side_coverage::of(deck_of(app, me), &field, |id| app.builder.cards.by_id(id).map(Card::is_extra_deck))
+        field.extend(loose.map(|m| Opponent { name: &m.name, share: 0, matchup: Some(m) }));
+        SideCoverage::of(deck_of(app, me), &field, |id| app.builder.cards.by_id(id).map(Card::is_extra_deck))
     }
 
     /// `fileText`: a web as a `.ydkw`, every deck as its `.ydkx`, groups and all.

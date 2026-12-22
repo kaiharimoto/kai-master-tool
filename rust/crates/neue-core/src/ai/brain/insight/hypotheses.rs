@@ -8,7 +8,7 @@ use crate::ai::take;
 use crate::kotlin;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
-use crate::prep::matchup_ledger::LOSS;
+use crate::prep::prep_model::LOSS;
 use crate::stored::generated::TestGame;
 
 use super::miners::{self, Candidate, LOSSES};

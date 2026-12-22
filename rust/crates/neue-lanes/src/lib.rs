@@ -67,6 +67,7 @@ pub mod mutants;
 mod pdf;
 mod phone;
 mod pool;
+mod prep;
 mod present;
 mod present_edits;
 mod present_made;
@@ -76,6 +77,8 @@ mod search;
 mod seminar;
 mod sheets;
 mod shootout;
+mod shootout_bench;
+mod shootout_teach;
 mod siding;
 mod store;
 mod stored;
@@ -259,6 +262,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
+    LaneRunner { name: "prep-day", at_least: 525, answer: prep::prep_day },
+    LaneRunner { name: "prep-odds", at_least: 338, answer: prep::prep_odds },
     LaneRunner { name: "present-codec", at_least: 260, answer: present::present_codec },
     LaneRunner { name: "present-edits", at_least: 130, answer: present_edits::present_edits },
     LaneRunner { name: "present-layouts", at_least: 32, answer: present::present_layouts },
@@ -279,6 +284,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "shootout-hands", at_least: 143, answer: shootout::shootout_hands },
     LaneRunner { name: "shootout-math", at_least: 127, answer: shootout::shootout_math },
     LaneRunner { name: "shootout-report", at_least: 81, answer: shootout::shootout_report },
+    LaneRunner { name: "shootout-bench", at_least: 130, answer: shootout_bench::shootout_bench },
+    LaneRunner { name: "shootout-results", at_least: 6, answer: shootout_bench::shootout_results },
+    LaneRunner { name: "shootout-run", at_least: 6, answer: shootout_bench::shootout_run },
+    LaneRunner { name: "shootout-sim", at_least: 14, answer: shootout_bench::shootout_sim },
+    LaneRunner { name: "shootout-versus", at_least: 5, answer: shootout_bench::shootout_versus },
+    LaneRunner { name: "shootout-words", at_least: 272, answer: shootout_bench::shootout_words },
+    LaneRunner { name: "shootout-store", at_least: 184, answer: shootout_teach::shootout_store },
+    LaneRunner { name: "shootout-teach", at_least: 660, answer: shootout_teach::shootout_teach },
+    LaneRunner { name: "shootout-trust", at_least: 63, answer: shootout_teach::shootout_trust },
     LaneRunner { name: "side-chooser", at_least: 58, answer: siding::side_chooser },
     LaneRunner { name: "side-coverage", at_least: 40, answer: siding::side_coverage },
     LaneRunner { name: "siding", at_least: 23, answer: runners::siding },
