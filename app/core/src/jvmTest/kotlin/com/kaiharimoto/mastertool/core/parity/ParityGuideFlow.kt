@@ -120,6 +120,37 @@ internal object ParityGuideFlow {
 
     private val BOOKS = linkedMapOf("words" to WORDS, "play" to PLAY, "tables" to TABLES, "study" to STUDY, "every kind" to ParityGuide.one(ParityGuide.BLOCKS, ROLES))
 
+    /** What a guide's words are read for, to be put into them anywhere. */
+    private val SAID = listOf(
+        "**Their plan:** ", "**", "*", "[[Alpha Wisp]]", "[[", "]]", "[[#fig]]", "[[#tab]]", "[[#plan]]", "[[^src]]", "[[^n]]", "\n", "\n\n", "- ", "\n- ", "1. ", "\n12. ", " ", ", ", ". ", ": ", "Set", " Set ", "wisp", "Shade", "opener",
+        "12.5%", "3 \u2192 5", "\u2212", "frac(1, 2)", "binom(5, 2)", " = ", "|", "<b>", "&", "\"", "\u00b7", "Starters", "Going second", "Echo Gem", "India Fused", "Unpronounceablething", "|1|", "#",
+    )
+
+    /**
+     * Guides nobody wrote, for the lanes that lay one out: some of the blocks of all of these, in chapters and sections of
+     * their own, under the heads a book may have, then shaken as the document they are, until one can be read.
+     */
+    fun shaken(group: String, prefix: String, made: (index: Int, book: String) -> ParityCase): List<ParityCase> {
+        val blocks = (listOf(WORDS, PLAY, TABLES, STUDY) + ParityGuideExport.OTHERS).flatMap { b -> GuideBook.read(b)!!.chapters.flatMap { it.sections }.flatMap { it.blocks } }.map { GuideBook.json.encodeToString(Block.serializer(), it) } + ParityGuide.BLOCKS
+        val heads = listOf(
+            "\"subtitle\":\"A person \u00b7 Top 8\",", "\"bigIdea\":\"Set and pass, then win.\",", "\"sources\":[\"Made-up games\",\" \"],", "\"methodology\":\"By hand, with [[Alpha Wisp]].\",", "\"home\":{\"enabled\":true},",
+            "\"cardAliases\":{\"wisp\":\"Alpha Wisp\"},", "\"archetypes\":{\"Shade\":\"They hide.\"},", "\"keyTagline\":{\"template\":\"custom\",\"text\":\"$LONG\",\"value\":\"3 of 4\"},",
+        )
+        val names = listOf("", " ", "Opening", "The main line", "Set [[Alpha Wisp]] **up**", "What a long title is and why it wraps at any size at all")
+        fun one(r: SplitMix): String {
+            fun <T> pick(xs: List<T>): T = xs[r.below(xs.size)]
+            var n = 0
+            val chapters = List(1 + r.below(2)) { c ->
+                val sections = List(1 + r.below(3)) { s -> """{"id":"c$c/s$s","title":${JsonPrimitive(pick(names))},"blocks":[${List(r.below(5)) { pick(blocks).replaceFirst(Regex("\"id\":\"[^\"]*\""), "\"id\":\"z/${n++}\"") }.joinToString(",")}]}""" }
+                """{"id":"c$c","title":${JsonPrimitive(pick(names))},"part":${JsonPrimitive(pick(listOf("", "", " ", "One")))},"summary":${JsonPrimitive(pick(listOf("", " ", LONG)))},"sections":[${sections.joinToString(",")}]}"""
+            }
+            val book = """{"title":"Made-up deck",${if (r.below(4) > 0) ROLES else ""}${heads.filter { r.below(3) == 0 }.joinToString("")}"chapters":[${chapters.joinToString(",")}]}"""
+            return if (r.below(2) == 0) ParityStir.document(r, book, 1 + r.below(8), SAID) else ParityStir.loosened(r, book, setOf("type", "id", "chapters", "sections"))
+        }
+        return ParityStir.drawn(group) { r -> generateSequence { one(r) }.first { GuideBook.read(it) != null } }
+            .mapIndexed { i, book -> made(i, book).let { ParityCase("$prefix ${i + 1}", it.input, it.expect) } }
+    }
+
     private fun homed(book: String) = book.replaceFirst("\"chapters\"", "\"home\":{\"enabled\":true},\"chapters\"")
 
     // ---- a layout in words -----------------------------------------------------------------------------------------------
@@ -214,6 +245,15 @@ internal object ParityGuideFlow {
         for ((i, line) in lines.withIndex()) {
             val source = WORDS.replaceFirst("\"chapters\"", "\"keyTagline\":$line,\"chapters\"")
             cases += ParityCase("a tagline $i", input("tagline", "page", source, true), pieces(listOf("page", "slides", "desk").map { flowOf(GuideBook.read(source)!!, it, true).coverFigure() }))
+        }
+        cases += shaken("guides laid out", "shaken") { i, source ->
+            val f = flowOf(GuideBook.read(source)!!, WAYS[i % WAYS.size], i % 5 > 0)
+            ParityCase("", input("chapters", WAYS[i % WAYS.size], source, i % 5 > 0), laid(f))
+        }
+        cases += shaken("guides asked", "shaken, asked") { i, source ->
+            val op = if (i % 2 == 0) "asked" else "front"
+            val f = flowOf(GuideBook.read(source)!!, WAYS[i / 2 % WAYS.size], true)
+            ParityCase("", input(op, WAYS[i / 2 % WAYS.size], source, true), if (i % 2 == 0) asked(f) else front(f))
         }
         cases += ParityCase("words cut", buildJsonObject { put("op", "words"); put("heads", strs(HEADS)); put("words", strs(PHRASES)) }, buildJsonObject {
             put("whole", buildJsonArray { listOf(8, 20, 30, 200).forEach { n -> add(strs(HEADS.map { h -> BookFlow.whole(h) { it.length <= n } })) } })

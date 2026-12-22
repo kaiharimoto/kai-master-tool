@@ -43,7 +43,10 @@ included, and is the only one who merges.
 - **Random inputs.** A lane that reads text or JSON from outside also takes `ParityStir.texts` or `ParityStir.documents`
   in its exporter, and is named in `ParityStir.lanes()`. Hold your port to a few thousand of them before you hand over
   ([how](../../tools/mistakes/README.md#random-inputs)). A difference is a fault of the port, or a fault of Kotlin's to
-  report. Add a written case for each one you find.
+  report. Add a written case for each one you find. `ParityStir.loosened` makes the same document carelessly written:
+  fields blank, padded or empty, items twice.
+- **A list whose items Kotlin reads one at a time** (`decodeFromJsonElement` in a loop, or a serializer of its own) is
+  read from a tree: use `kotlinx::from_tree` for each. Read as text, a number in quotes with a space beside it is refused.
 - **The mistakes your lines could hold** are tried all at once by [`tools/mistakes`](../../tools/mistakes/README.md). Try it
   on your slice before the review does.
 - **The repository is public. Fixtures are synthetic only.** Card ids from 900000001 on, and made-up names.

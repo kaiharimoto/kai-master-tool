@@ -807,7 +807,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/book_flow/mod.rs", "ORDER", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "beside", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "pen", "a guide laid out, which guide-flow asks"),
-    ("ai/report/book/book_flow/mod.rs", "chapter", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "matchup_art", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "opener_abstract", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/textbook.rs", "lookup_table", "a guide laid out, which guide-flow asks"),

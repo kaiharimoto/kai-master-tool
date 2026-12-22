@@ -510,8 +510,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-flow",
         file: JAVAMAP,
-        from: "h.wrapping_mul(31).wrapping_add(i32::from(u))",
-        to: "h.wrapping_mul(33).wrapping_add(i32::from(u))",
+        from: "h.wrapping_mul(31).wrapping_add(i32::from(c))",
+        to: "h.wrapping_mul(33).wrapping_add(i32::from(c))",
         what: "a web's cards drawn in another order than Java's",
     },
     Mutant {

@@ -166,8 +166,11 @@ fn front(f: &BookFlow, input: &Value) -> Value {
     let all = &f.book.chapters;
     let length = |c: &Chapter| kotlin::length(&c.title).to_string();
     let nothing = |_: &Chapter| String::new();
-    let contents =
-        [f.contents(all, &back, &length), f.contents(&all[1..], &[], &nothing), f.contents(&[], &[], &nothing)];
+    let contents = [
+        f.contents(all, &back, &length),
+        f.contents(all.get(1..).unwrap_or_default(), &[], &nothing),
+        f.contents(&[], &[], &nothing),
+    ];
     let parts = [1, 2, 3, 4, 5, 40].map(|room| {
         let (parts, fits) = f.contents_parts(all, &back, room);
         let sizes: Vec<String> = parts.iter().map(|p| p.len().to_string()).collect();

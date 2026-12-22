@@ -16,7 +16,7 @@
 
 use std::path::Path;
 
-use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, run_lane, verify};
+use neue_parity::{FixtureError, LaneOutcome, control, diff, load_lane, read_manifest, run_lane, verify};
 use serde_json::Value;
 
 mod ai;
@@ -437,8 +437,13 @@ pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureErro
         picks.dedup();
         for pick in picks {
             let copy = scratch.join(format!("{}-{pick}", lane.name));
-            let changed = control::corrupted_copy(dir, &copy, lane.name, pick)?;
-            let copied = verify(&copy)?;
+            // The first folder is whole and held to be. The others hold the changed lane alone, which is all its run
+            // reads: whole ones cost every lane's file to be read again for each of them.
+            let (changed, copied) = if report.folders == 0 {
+                (control::corrupted_copy(dir, &copy, lane.name, pick)?, verify(&copy)?)
+            } else {
+                (control::changed_lane(dir, &copy, lane.name, pick)?, read_manifest(&copy)?)
+            };
             let outcome = run_lane(&copy, &copied, lane.name, &lane.answer)?;
             report.folders += 1;
             let named: Vec<&str> = outcome.mismatches.iter().map(|m| m.case.as_str()).collect();
