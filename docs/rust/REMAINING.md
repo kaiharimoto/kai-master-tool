@@ -42,7 +42,7 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.2 The guide's book: its model, writer, references, notes, suggestions and reviews | `core/ai/report` | R6.1b |
 | ☐ | R6.3 The guide's layout and its painters: pages, scroll, PDF, SVG and HTML | `core/ai/report/book`, `core/pdf` | R6.2 |
 | ☐ | R6.4a What Ai learns: playbook, proposals, skills, rules, brain, code, predictions, feedback | `core/ai` | R6.1b |
-| ☐ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
+| ☑ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
 | ☐ | R6.5 Crews, Heavy Swarm and the phone remote | `core/ai/crew`, `swarm`, `remote` | R6.4a |
 | ☐ | R6.6 Ai at the table: matches, the coach, the goldfish, effect checks, the playbook's move order | `core/duel/ai`, `match`, `coach`, `effects` | R6.4a, R7.3a |
 | ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4a, R6.4b, R6.6, and the pages' logic below |
@@ -60,7 +60,7 @@ First the logic of the pages, which needs no window and which Ai's tools answer 
 | ☐ | R7.3b The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
 | ☐ | R7.4a Prep and Shootout: the event, drills, the ledger; the bench, the picker, teaching and versus | `core/prep`, `core/shootout` | |
 | ☐ | R7.6a World: its boards, desk, maths and instruments | `core/world` | R6.6, R7.4a |
-| ☐ | R7.7a Present: presentations, their stage, edits, modules and takes | `core/present` | |
+| ☑ | R7.7a Present: presentations, their stage, edits, modules and takes | `core/present` | |
 
 Then the pages.
 
