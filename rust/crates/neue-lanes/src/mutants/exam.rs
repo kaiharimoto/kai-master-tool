@@ -385,8 +385,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "author-exam",
         file: EXAM,
         from: "if t.n < 1 || t.player != author {",
-        to: "if t.player != author {",
-        what: "what came before the first turn a turn",
+        to: "if t.n <= 1 || t.player != author {",
+        what: "the first turn of all never asked",
     },
     Mutant {
         lane: "author-exam",

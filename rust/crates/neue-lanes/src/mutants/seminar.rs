@@ -103,9 +103,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "seminars",
         file: CLOCK,
-        from: "if !self.started() {\n            self.started_at = now;",
-        to: "if true {\n            self.started_at = now;",
-        what: "a clock started again from nought",
+        from: "self.started_at >= 0",
+        to: "self.started_at > 0",
+        what: "a clock started at nought never started",
     },
     Mutant {
         lane: "seminars",

@@ -697,8 +697,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "harness-lab",
         file: FACTS,
         from: "} else if hand >= deck {",
-        to: "} else if hand > deck {",
-        what: "a deck all in hand worked out",
+        to: "} else if hand > deck + 1 {",
+        what: "a deck a card short of the hand worked out",
     },
     Mutant {
         lane: "harness-lab",
