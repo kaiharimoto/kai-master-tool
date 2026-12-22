@@ -231,7 +231,8 @@ fn entities(s: &str) -> String {
                 char::from_u32(u32::try_from(code).ok()?)
             };
             match r.strip_prefix('#') {
-                Some(n) => match n.strip_prefix(['x', 'X']) {
+                // Kotlin's pattern takes a small x alone.
+                Some(n) => match n.strip_prefix('x') {
                     Some(hex) => point(hex, 16),
                     None => point(n, 10),
                 }

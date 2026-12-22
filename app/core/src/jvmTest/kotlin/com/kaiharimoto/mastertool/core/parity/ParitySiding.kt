@@ -212,7 +212,7 @@ internal object ParitySiding {
             }
         }
         for ((name, field) in fields + made) add(coverageCase(name, deck, field))
-        add(coverageCase("no Side Deck", deck.copy(side = emptyList()), fields[4].second)); add(coverageCase("one card in the Side Deck", deck.copy(side = ids(5)), fields[4].second)); add(coverageCase("a Side Deck card also played", deck.copy(side = ids(1, 9, 9)), fields[2].second))
+        add(coverageCase("no Side Deck", deck.copy(side = emptyList()), fields[4].second)); add(coverageCase("one card in the Side Deck", deck.copy(side = ids(5)), fields[4].second)); add(coverageCase("one card in the Side Deck, asked for by nobody", deck.copy(side = ids(59)), fields[4].second)); add(coverageCase("a Side Deck card also played", deck.copy(side = ids(1, 9, 9)), fields[2].second))
         val shares = listOf(0.0, 0.005, 0.015, 0.025, 0.125, 0.495, 0.5, 0.996, 1.0)
         add(ParityCase("shares in words", ask("pct") { put("shares", strings(shares.map(::bits))) }, strings(shares.map(SideCoverage::pct))))
     }
@@ -262,6 +262,7 @@ internal object ParitySiding {
         val made = (1..30).map { n -> "made up, $n" to field.flatMap { o -> List(dice2.next(12)) { w(dice2.of(listOf(1, 2, 3, 10, 11, 12, 9, 5, 6, 50, 51, 52, 53, 54, 82)), o.id, (dice2.next(41) - 20) / 2.0, 1 + dice2.next(4), dice2.of(listOf("games", "shootout", "shootout-g1"))) } } }
         val none = deck.copy(side = emptyList())
         val runs = (worths + made).map { (name, ws) -> Triple(name, deck, field) to ws } + listOf(
+            Triple("a full Side Deck beside what is chosen", deck.copy(side = of(50, 3) + of(51, 3) + of(52, 3) + of(53, 3) + of(9, 3)), field) to worths[7].second, Triple("a copy chosen and more of it kept", deck.copy(side = of(50, 3) + of(51, 1)), field) to listOf(w(50, "a", 8.0), w(3, "a", -3.0)),
             Triple("no Side Deck", none, field) to worths[8].second, Triple("another printing in the Side Deck", deck.copy(side = ids(109, 9, 5, 5, 1)), field) to worths[1].second, Triple("nobody", deck, emptyList<SideChooser.Opponent>()) to worths[1].second,
             Triple("no shares", deck, field.map { it.copy(share = 0.0) }) to worths[8].second, Triple("nobody and nothing", none, emptyList<SideChooser.Opponent>()) to emptyList(), Triple("a Main Deck of thirty-nine", deck.copy(main = deck.main.drop(2)), field) to worths[8].second,
             Triple("an Extra Deck card in the Main Deck", deck.copy(main = deck.main + CardId(84)), field) to worths[8].second,
@@ -290,7 +291,7 @@ internal object ParitySiding {
         val fits = listOf(
             Fit("a desk", 1400f to 800f, 10, 4, 15, 15), Fit("a wide desk", 2400f to 700f, 10, 4, 15, 15), Fit("a tall room", 700f to 1600f, 10, 4, 15, 15), Fit("no Extra Deck", 1400f to 800f, 10, 4, 0, 15), Fit("no Side Deck", 1400f to 800f, 10, 4, 15, 0), Fit("nothing", 1400f to 800f, 0, 0, 0, 0),
             Fit("no room", 0f to 0f, 10, 4, 15, 15), Fit("cards held to their most", 9000f to 9000f, 10, 4, 15, 15, 96f), Fit("gaps between pieces", 1400f to 800f, 12, 5, 15, 15, span = 3 to 2, pieceGap = 11.5f, tab = 18f), Fit("gaps down a wide room", 3000f to 640f, 9, 6, 7, 3, span = 4 to 3, pieceGap = 9.25f, tab = 14f),
-            Fit("a wide room and no Extra Deck", 3000f to 500f, 10, 4, 0, 15), Fit("a wide room and no Side Deck", 3000f to 500f, 10, 4, 15, 0), Fit("a narrow room and no Side Deck", 600f to 900f, 10, 4, 0, 0),
+            Fit("gaps across a narrow room", 600f to 1600f, 12, 4, 15, 15, span = 3 to 1, pieceGap = 11.5f), Fit("a wide room and no Extra Deck", 3000f to 500f, 10, 4, 0, 15), Fit("a wide room and no Side Deck", 3000f to 500f, 10, 4, 15, 0), Fit("a narrow room and no Side Deck", 600f to 900f, 10, 4, 0, 0),
             Fit("sixty", 1400f to 800f, 10, 6, 15, 15), Fit("a row and one", 1100f to 500f, 10, 1, 11, 3), Fit("one card aside", 1100f to 500f, 10, 2, 0, 1), Fit("fewer than none", 1100f to 500f, -3, -2, -1, -4),
         )
         for (f in fits) {
@@ -329,11 +330,12 @@ internal object ParitySiding {
             c(14, "Glass-Heron's Nest", "Effect Monster", "effect", "Glass-Heron"), c(15, "Glass Heron", "Effect Monster", "effect", "Glass-Heron"), c(16, "marsh Reed", "Effect Monster", "effect", "marsh"), c(17, "\u00c9tude", "Effect Monster", "effect", "\u00c9tude"), c(18, "Skill Lamp", "Skill Card", "skill", "Lantern"),
             c(19, "Ox", "Effect Monster", "effect", "Ox"), c(20, "Box Ox", "Effect Monster", "effect", "Ox"), c(21, "Solo", "Effect Monster", "effect", null, "Alone."), c(22, "Solo Song", "Spell Card", "spell", null, "Read \"Solo\"."),
             c(23, "Quiet Kite", "Effect Monster", "effect", null, "It flies."), c(24, "Kite", "Spell Card", "spell", null, "Let go."),
+            c(25, "lantern page", "Effect Monster", "effect", "Lantern"), c(26, "A Fused Friend", "Fusion Monster", "fusion", "Lantern"), c(27, "Ox Cart", "Effect Monster", "effect", "Ox"), c(28, "Ox Bow", "Effect Monster", "effect", null, "It bends."),
         )
         val index = CardIndex.build(pool)
         val names = listOf(
             "Lantern", "lantern deck", "Marsh Lantern", "Lantern Marsh", "marsh and lantern", "Marsh", "Tin Orchard", "tin orchard", "\"Tin Orchard\"", "Tin", "Orchard", "Glass Heron", "Glass-Heron", "glassheron", "Glass Heron's nest", "Glass-Heron\u2019s Nest", "\u00e9tude", "ETUDE", "Ox", "box", "Boxes",
-            "Solo", "Solo Song", "nobody", "", "  ", "\"\"", "Lanterns", "Lantern Lantern", "alone", "Lantern Road", "Kite", "quiet", "Kite Quiet", "Qiet Kite", "uiet", "name: Kite", "text: flies", "\ud83d\ude00 Ox", "Ox\ud83d\ude00Marsh", "road",
+            "Solo", "Solo Song", "nobody", "", "  ", "\"\"", "Lanterns", "Lantern Lantern", "alone", "Lantern Road", "Ox Marsh Lantern", "Marsh Lantern Ox", "Tin\"Orchard", "\"Tin", " Ox ", "Kite", "quiet", "Kite Quiet", "Qiet Kite", "uiet", "name: Kite", "text: flies", "\ud83d\ude00 Ox", "Ox\ud83d\ude00Marsh", "road",
         )
         add(ParityCase("the archetypes a name spells", ask("archetypes") { put("names", strings(names)); put("archetypes", strings(index.archetypes)) }, buildJsonArray { names.forEach { add(strings(OpponentGuess.archetypesIn(it, index.archetypes))) } }))
         add(ParityCase("archetypes with nothing in them", ask("archetypes") { put("names", strings(listOf("a b", "-", "", "mos mo\u017f"))); put("archetypes", strings(listOf("", "-", "b", "A", "a", "A B", "Mos", "Mo\u017f"))) }, buildJsonArray { listOf("a b", "-", "", "mos mo\u017f").forEach { add(strings(OpponentGuess.archetypesIn(it, listOf("", "-", "b", "A", "a", "A B", "Mos", "Mo\u017f")))) } }))
@@ -357,11 +359,13 @@ internal object ParitySiding {
             "", "   ", "|", "&", "Lamps>=1 |", "| Lamps>=1", "Lamps>=1 | & Bells>=1", "Lamps>=1 &", "Lamps", "Lamps>=", ">=1", " >=1", "\"\">=1", "\">=1", "\" Lamps \">=1", "Lamps>=99999999999", "Lamps>2147483647", "Lamps>=-1", "Lamps>=1.5", "Lamps>=1 Bells>=1",
             "Lamps\t>=\t1\t&\nBells>=1\n", "La\nmps>=1", "Lamps\n>=1", "any(Lamps & Bells>=1, Salt)>=1", "any(Lamps & Bells)>=1", "any(Lamps>=1 & Bells)>=1", "(Lamps)>=1", "((Lamps>=1", ")Lamps>=1 & Bells>=1", "Lamps>=1) & Bells>=1", "\"Lamps>=1 & Bells>=1", "Nobody>=1", "any(Lamps, Nobody)>=1", "any()>=1", "reach(Lamps)>=1", "reach(Salt & Iron)>=2", "Reach (any(Lamps, Tin Cart))>=1",
             "Tin Cart>=1", "tin cart=0 & Lamps>=1", "Lamps>=1 & Lamps<=2", "Lamps>=1 & lamps<=2", "\u201cLamps\u201d>=1", "Lamps\u00a0>=1", "Lamps>=1\u2028", "Lamps>=1\u0085", "Lamps\u0085>=1", "\ud83d\ude00>=1", "Lamps>=1\u0085& Bells>=1", "band>=1 and Lamps>=1", "Lamps>=1  and  Bells>=1", "Lamps >= 1 or", "any(Lamps>=1", "Lamps>=1 | Bells>=1 | Bricks>=1 & Salt and Iron>=1", "Lamps>=1or Bells>=1", "Lamps>=7", "Lamps>=1 &Bells>=1", "Bells>=2 |||Lamps>=1",
+            "\"(\">=1 & Bells>=1", "\")\">=1 & Bells>=1", "Lamps1 & Bells>=1", "Lamps>= & Bells>=1", "Lamps>0 & Bells<3 & Bricks=0", "Lamps>=1 andBells>=1", "Lamps>=1and Bells>=1", "any(Lamps>=1 and Bells)>=1", "any(Lamps>=1 or Bells)>=1", "\"Lamps>=1 and Bells\">=1", "\"Lamps>=1 or Bells\">=1", "((Lamps>=1) & Bells>=1", "Lamps and Bells>=1", "Lamps or Bells>=1", "Lamps>=1\u2028& Bells>=1", "Lamps>=1\u2029& Bells>=1", "Lamps>=1\u2029", "Lamps\u2028>=1", "Lamps\u2029>=1", "La\rmps>=1",
+            "Lamps\u000b>=\u000c1\r& Bells>=1", "all(Lamps)>=1", "reacx(Lamps)>=1", "any\t(Lamps)>=1", "any\n(Lamps)>=1", "any\u000b\u000c\r(Lamps)>=1", "\"Lamps>=1 (\">=1 & Bells>=1", "Lamps)>=1 & Bells>=1", "Lamps==1&&Bells>=1", " any(Lamps)>=1",
         )
         add(ParityCase("conditions read", ask("read") { put("conditions", strings(conditions)) }, buildJsonArray {
             conditions.forEach { c -> add(try { val g = Goals.parse(c); buildJsonObject { put("text", g.text); put("any", buildJsonArray { g.any.forEach { all -> add(strings(all.map { "${it.word}~${it.min}~${it.max}" })) } }) } } catch (e: IllegalArgumentException) { thrown(e) }) }
         }))
-        val groups = DeckGroups(listOf(DeckGroup("b", "Bells", 1, 1), DeckGroup("a", "Lamps", 0, 0), DeckGroup("c", "Bricks", 2, 2), DeckGroup("e", "Nothing", 3, 3)), linkedMapOf(CardId(1) to "a", CardId(2) to "b", CardId(3) to "a", CardId(4) to "gone", CardId(5) to "c", CardId(6) to "b"), emptyList())
+        val groups = DeckGroups(listOf(DeckGroup("b", "Bells", 1, 1), DeckGroup("a", "Lamps", 0, 0), DeckGroup("c", "Bricks", 2, 2), DeckGroup("e", "Nothing", 3, 3), DeckGroup("f", "LAMPS", 4, 4)), linkedMapOf(CardId(1) to "a", CardId(2) to "b", CardId(3) to "a", CardId(4) to "gone", CardId(5) to "c", CardId(6) to "b"), emptyList())
         val names = mapOf(1 to "Lamp of Tin", 2 to "Bell of Tin", 3 to "Salt & Iron", 4 to "Tin Cart", 5 to "A Brick", 6 to "Salt and Iron", 7 to "Loose", 8 to "TIN CART", 9 to "Lamps")
         val name: (CardId) -> String? = { names[it.value] }
         val searches = mapOf(4 to setOf(1, 3), 7 to setOf(1), 30 to setOf(3), 1 to setOf(1), 2 to setOf(4))
@@ -398,7 +402,7 @@ internal object ParitySiding {
 
     private fun days(): List<ParityCase> {
         val typed = listOf(
-            "2025-05-01", "20250501", "2025 5 1", "2025/05/01", "2025.5.1", "2025 - 5 / 1", " 2025-5-1 ", "2025-5-01-", "-2025-5-1", "2024-02-29", "2025-02-29", "2000-2-29", "1900-2-29", "2025-02-30", "2025-04-31", "2025-06-30", "2025-09-31", "2025-11-30", "2025-11-31", "2025-12-31", "2025-1-32",
+            "2025-05-01", "20250501", "2025 5 1", "2025/05/01", "2025.5.1", "2025 - 5 / 1", " 2025-5-1 ", "2025-5-01-", "-2025-5-1", "2024-02-29", "2025-02-29", "2000-2-29", "1900-2-29", "2025-02-30", "2025-04-31", "2025-06-30", "2025-09-31", "2025-11-30", "2025-11-31", "2025-06-31", "2025-12-31", "2025-1-32",
             "2025-13-01", "2025-00-01", "2025-01-00", "2025-1", "2025", "", "   ", "25-5-1", "02025-5-1", "2025-005-1", "2025-5-001", "2025-5-1-1", "2025050", "202505011", "20251301", "2025050a", "2025-5-a", "2025,5,1", "1 May 2025", "0000-1-1", "0001-01-01", "9999-12-31", "0000-2-29", "0100-2-29", "0400-2-29",
             "\u0662\u0660\u0662\u0665-05-01", "2025-\u0665-\u0661", "2025\u0660\u0665\u0660\u0661", "\u0662\u0660\u0662\u0665\u0660\u0665\u0660\u0661", "2025-5-\ud835\udfcf", "\u00a02025-5-1", "2025\u2013 5-1", "2025-+5-1", "2025--5--1",
         )
