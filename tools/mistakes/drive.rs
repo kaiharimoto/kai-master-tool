@@ -32,7 +32,7 @@ fn child(f: impl FnOnce()) -> bool {
         let p = libc::fork();
         assert!(p >= 0, "no process to be had");
         if p == 0 {
-            let most = libc::rlimit { rlim_cur: 6 << 30, rlim_max: 6 << 30 };
+            let most = libc::rlimit { rlim_cur: 3 << 30, rlim_max: 3 << 30 };
             libc::setrlimit(libc::RLIMIT_AS, &raw const most);
             f();
             libc::_exit(0);

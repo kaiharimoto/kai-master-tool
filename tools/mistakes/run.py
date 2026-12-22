@@ -150,6 +150,9 @@ def attempt(lanes, shares, ids, stirred=None):
     env = dict(os.environ, LANES=lanes, GLIBC_TUNABLES='glibc.malloc.hugetlb=1')
     if stirred:
         fixtures, name = os.path.abspath(stirred), OUT + '/more'
+        # Not every lane has inputs to shake.
+        lanes = ','.join(l for l in lanes.split(',') if os.path.isfile(f'{fixtures}/{l}.json'))
+        env.update(LANES=lanes)
         ids = [row[0] for row in results(OUT + '/out') if row[1] != 'K']
         env.update(MOST='2000')
     else:

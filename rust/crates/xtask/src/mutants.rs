@@ -64,14 +64,16 @@ struct Run {
 }
 
 impl Copy {
-    /// Builds the copy. No lint stops it: a wrong port may leave a value unused.
-    fn build(&self, more: &[&str]) -> Result<Output, String> {
+    /// Builds the copy. No lint stops it: a wrong port may leave a value unused. `quick` is for one build that thousands of
+    /// runs share; a build for a single run is sooner done without it.
+    fn build(&self, quick: bool, more: &[&str]) -> Result<Output, String> {
         Command::new(env!("CARGO"))
             .args(["build", "--quiet", "--locked", "--package", "xtask"])
             .args(more)
             .current_dir(&self.rust)
             .env("CARGO_TARGET_DIR", &self.target)
             .env("RUSTFLAGS", "--cap-lints=allow")
+            .env("CARGO_PROFILE_DEV_OPT_LEVEL", if quick { "1" } else { "0" })
             .output()
             .map_err(|e| format!("cargo did not start: {e}"))
     }
@@ -91,7 +93,7 @@ impl Copy {
 
     /// Builds the copy as it stands and holds it to the lanes. `Err` when it does not build.
     fn parity(&self, lanes: &str) -> Result<Run, String> {
-        let build = self.build(&[])?;
+        let build = self.build(false, &[])?;
         if !build.status.success() {
             return Err(String::from_utf8_lossy(&build.stderr).into_owned());
         }
@@ -141,7 +143,7 @@ impl Copy {
                 *held = sources.get(root.as_str()).map_or_else(|| self.read(root), |source| Ok(source.text.clone()))?;
                 self.write(root, &format!("{held}{}", switched::MODULE))?;
             }
-            let build = self.build(&["--message-format=json"])?;
+            let build = self.build(true, &["--message-format=json"])?;
             // The crates' own files as they were: the next round, and what is built alone, begin from them.
             for (root, held) in &roots {
                 self.write(root, held)?;
@@ -168,21 +170,61 @@ impl Copy {
         Ok(run)
     }
 
-    /// Every wrong port in `ids`, each switched on in a run of its own, as many side by side as the machine has cores.
-    fn try_switched(&self, chosen: &[Placed<'_>], ids: &[usize]) -> Result<BTreeMap<usize, Run>, String> {
+    /// Every wrong port in `ids`, each switched on in a run of its own, as many side by side as the machine has cores,
+    /// and handed to `judge` as it ends.
+    fn try_switched(
+        &self,
+        chosen: &[Placed<'_>],
+        ids: &[usize],
+        judge: impl FnMut(&Mutant, &Run) + Send,
+    ) -> Result<(), String> {
         let next = AtomicUsize::new(0);
-        let runs = Mutex::new(BTreeMap::new());
+        let judge = Mutex::new((judge, Ok(())));
         std::thread::scope(|scope| {
             for _ in 0..std::thread::available_parallelism().map_or(1, std::num::NonZero::get) {
                 scope.spawn(|| {
                     while let Some(&id) = ids.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let run = self.run(chosen[id].mutant.lane, Some(id));
-                        runs.lock().expect("no run panics").insert(id, run);
+                        let mutant = chosen[id].mutant;
+                        let run = self.run(mutant.lane, Some(id));
+                        let mut judge = judge.lock().expect("no judging panics");
+                        match run {
+                            Ok(run) => judge.0(mutant, &run),
+                            Err(e) => judge.1 = Err(e),
+                        }
                     }
                 });
             }
         });
-        runs.into_inner().expect("no run panics").into_iter().map(|(id, run)| Ok((id, run?))).collect()
+        judge.into_inner().expect("no judging panics").1
+    }
+
+    /// Every wrong port in `ids`, each in a build of its own, handed to `judge` as it ends. What is said of those that do
+    /// not build.
+    fn try_alone(
+        &self,
+        chosen: &[Placed<'_>],
+        ids: &BTreeSet<usize>,
+        plain: &BTreeMap<&str, String>,
+        mut judge: impl FnMut(&Mutant, &Run),
+    ) -> Result<Vec<String>, String> {
+        let mut unbuilt = Vec::new();
+        for id in ids {
+            let mutant = chosen[*id].mutant;
+            match self.alone(&chosen[*id], &plain[mutant.file])? {
+                Err(errors) => unbuilt.push(format!(
+                    "{} \u{b7} {}: it does not build, so it checks nothing\n{errors}",
+                    mutant.lane, mutant.what
+                )),
+                Ok(run) => judge(mutant, &run),
+            }
+        }
+        // Every change was put back, so each was tried on its own.
+        for (file, text) in plain {
+            if self.read(file)? != *text {
+                return Err(format!("{file} was left changed, so what came after it was not tried on its own"));
+            }
+        }
+        Ok(unbuilt)
     }
 }
 
@@ -286,30 +328,19 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if !together.is_empty() {
         println!("mutants: {} in one build, {} in builds of their own", together.len(), left.len());
         unchanged(copy.run(&named, None))?;
-        for (id, run) in copy.try_switched(&chosen, &together)? {
-            judge(chosen[id].mutant, &run);
-        }
+        copy.try_switched(&chosen, &together, &mut judge)?;
     }
     for (file, text) in &plain {
         copy.write(file, text)?;
     }
 
     if !left.is_empty() {
-        unchanged(copy.parity(&named))?;
-        let mut unbuilt = Vec::new();
-        for id in left {
-            let mutant = chosen[id].mutant;
-            match copy.alone(&chosen[id], &plain[mutant.file])? {
-                Err(errors) => unbuilt.push(format!(
-                    "{} · {}: it does not build, so it checks nothing\n{errors}",
-                    mutant.lane, mutant.what
-                )),
-                Ok(run) => judge(mutant, &run),
-            }
+        // The one build, with none switched on, was these files, and every lane passed on it.
+        if together.is_empty() {
+            unchanged(copy.parity(&named))?;
         }
+        let unbuilt = copy.try_alone(&chosen, &left, &plain, &mut judge)?;
         wrong.extend(unbuilt);
-        // The copy as it was must pass again: every change was put back, and nothing else moved.
-        unchanged(copy.parity(&named))?;
     }
 
     println!(
