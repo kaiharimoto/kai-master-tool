@@ -660,3 +660,24 @@ fn a_web_with_one_deck_has_nobody_to_side_against() {
     window.is_set(&[("tq", "There is nobody else in this web to side against yet.")]);
     assert!(!window.says("When you go first"));
 }
+
+#[test]
+fn a_web_s_decks_are_left_out_of_the_decks_page_until_they_are_copied_out() {
+    let mut window = format();
+    window.keep("mine", "River Clock", &[0, 0, 1], None);
+    window.go(PageId::Decks);
+    says(&window, "River Clock");
+    assert!(NAMES.iter().all(|name| !window.mentions(name)), "{:?}", window.said());
+    window.go(PageId::Format);
+    window.right_click(&tile(&window, 1));
+    choose(&mut window, "tile", "copy");
+    window.go(PageId::Decks);
+    let shown = window.said().iter().filter(|said| *said == NAMES[1]).count();
+    assert_eq!(shown, 1, "the copy, and never the web's own");
+    // One taken into the web is a copy: the library keeps its own.
+    window.go(PageId::Format);
+    window.click("format:library");
+    choose(&mut window, "weblibrary", "mine");
+    window.go(PageId::Decks);
+    assert_eq!(window.said().iter().filter(|said| *said == "River Clock").count(), 1);
+}

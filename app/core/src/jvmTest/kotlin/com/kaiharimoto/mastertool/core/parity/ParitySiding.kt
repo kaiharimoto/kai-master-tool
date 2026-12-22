@@ -81,6 +81,9 @@ internal object ParitySiding {
         fun <T> of(all: List<T>): T = all[next(all.size)]
     }
 
+    /** The lanes read from a person's words, for [ParityStir]. */
+    fun stirred(): List<ParityLane> = lanes().filter { it.name in listOf("days-typed", "goal-count") }
+
     private fun ask(op: String, more: JsonObjectBuilder.() -> Unit = {}): JsonObject = buildJsonObject { put("op", op); more() }
 
     private fun strings(all: Iterable<String?>): JsonArray = buildJsonArray { all.forEach { add(it) } }
@@ -362,8 +365,9 @@ internal object ParitySiding {
             "\"(\">=1 & Bells>=1", "\")\">=1 & Bells>=1", "Lamps1 & Bells>=1", "Lamps>= & Bells>=1", "Lamps>0 & Bells<3 & Bricks=0", "Lamps>=1 andBells>=1", "Lamps>=1and Bells>=1", "any(Lamps>=1 and Bells)>=1", "any(Lamps>=1 or Bells)>=1", "\"Lamps>=1 and Bells\">=1", "\"Lamps>=1 or Bells\">=1", "((Lamps>=1) & Bells>=1", "Lamps and Bells>=1", "Lamps or Bells>=1", "Lamps>=1\u2028& Bells>=1", "Lamps>=1\u2029& Bells>=1", "Lamps>=1\u2029", "Lamps\u2028>=1", "Lamps\u2029>=1", "La\rmps>=1",
             "Lamps\u000b>=\u000c1\r& Bells>=1", "all(Lamps)>=1", "reacx(Lamps)>=1", "any\t(Lamps)>=1", "any\n(Lamps)>=1", "any\u000b\u000c\r(Lamps)>=1", "\"Lamps>=1 (\">=1 & Bells>=1", "Lamps)>=1 & Bells>=1", "Lamps==1&&Bells>=1", " any(Lamps)>=1",
         )
-        add(ParityCase("conditions read", ask("read") { put("conditions", strings(conditions)) }, buildJsonArray {
-            conditions.forEach { c -> add(try { val g = Goals.parse(c); buildJsonObject { put("text", g.text); put("any", buildJsonArray { g.any.forEach { all -> add(strings(all.map { "${it.word}~${it.min}~${it.max}" })) } }) } } catch (e: IllegalArgumentException) { thrown(e) }) }
+        val shaken = ParityStir.texts("conditions", conditions, listOf("Lamps", "Bells>=1", ">=", "<=", "=", " & ", " | ", " and ", " or ", "any(", "reach(", ")", "\"", ",", "2"))
+        for ((i, some) in (listOf(conditions) + shaken.chunked(20)).withIndex()) add(ParityCase(if (i == 0) "conditions read" else "shaken conditions, $i", ask("read") { put("conditions", strings(some)) }, buildJsonArray {
+            some.forEach { c -> add(try { val g = Goals.parse(c); buildJsonObject { put("text", g.text); put("any", buildJsonArray { g.any.forEach { all -> add(strings(all.map { "${it.word}~${it.min}~${it.max}" })) } }) } } catch (e: IllegalArgumentException) { thrown(e) }) }
         }))
         val groups = DeckGroups(listOf(DeckGroup("b", "Bells", 1, 1), DeckGroup("a", "Lamps", 0, 0), DeckGroup("c", "Bricks", 2, 2), DeckGroup("e", "Nothing", 3, 3), DeckGroup("f", "LAMPS", 4, 4)), linkedMapOf(CardId(1) to "a", CardId(2) to "b", CardId(3) to "a", CardId(4) to "gone", CardId(5) to "c", CardId(6) to "b"), emptyList())
         val names = mapOf(1 to "Lamp of Tin", 2 to "Bell of Tin", 3 to "Salt & Iron", 4 to "Tin Cart", 5 to "A Brick", 6 to "Salt and Iron", 7 to "Loose", 8 to "TIN CART", 9 to "Lamps")
@@ -406,6 +410,7 @@ internal object ParitySiding {
             "2025-13-01", "2025-00-01", "2025-01-00", "2025-1", "2025", "", "   ", "25-5-1", "02025-5-1", "2025-005-1", "2025-5-001", "2025-5-1-1", "2025050", "202505011", "20251301", "2025050a", "2025-5-a", "2025,5,1", "1 May 2025", "0000-1-1", "0001-01-01", "9999-12-31", "0000-2-29", "0100-2-29", "0400-2-29",
             "\u0662\u0660\u0662\u0665-05-01", "2025-\u0665-\u0661", "2025\u0660\u0665\u0660\u0661", "\u0662\u0660\u0662\u0665\u0660\u0665\u0660\u0661", "2025-5-\ud835\udfcf", "\u00a02025-5-1", "2025\u2013 5-1", "2025-+5-1", "2025--5--1",
         )
-        return typed.chunked(10).mapIndexed { i, some -> ParityCase("days typed, ${i + 1}", ask("days") { put("typed", strings(some)) }, buildJsonArray { some.forEach { t -> Dates.parseDay(t).let { d -> if (d == null) add(JsonNull) else add(d) } } }) }
+        val shaken = ParityStir.texts("typed days", typed, listOf("-", "/", ".", " ", "2025", "02", "29", "\u0665")).filter { runCatching { Dates.parseDay(it) }.isSuccess } // a month too long for a number throws
+        return (typed + shaken).chunked(10).mapIndexed { i, some -> ParityCase("days typed, ${i + 1}", ask("days") { put("typed", strings(some)) }, buildJsonArray { some.forEach { t -> Dates.parseDay(t).let { d -> if (d == null) add(JsonNull) else add(d) } } }) }
     }
 }

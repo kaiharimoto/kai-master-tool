@@ -52,6 +52,9 @@ internal object ParityField {
     /** Every field of a list, in their order. */
     private fun said(d: TournamentDeck): JsonArray = strings(listOf("${d.number}", d.name, d.event, d.placement, d.players?.toString(), d.pilot, d.format.name, "${d.daysAgo}", "${d.tier}", cards(d.deck.main), cards(d.deck.extra), cards(d.deck.side), d.url, d.date, d.day))
 
+    /** The lanes read from other people's words, for [ParityStir]. */
+    fun stirred(): List<ParityLane> = lanes().filter { it.name != "field-strategies" }
+
     // -- lists -----------------------------------------------------------------------------------------------------
 
     private fun lists(): List<ParityCase> = buildList {
@@ -79,6 +82,13 @@ internal object ParityField {
         )
         add(ParityCase("a day read", ask("days") { put("said", strings(days)) }, strings(days.map(TournamentDecks::eventDay))))
         val ages = listOf(null, "", "today", "8 hours ago", "1 minute ago", "Just now", "Yesterday", "3 days ago", "1 week ago", "2 Months ago", "1 year ago", "a week ago", "an year ago", "  a month ago", "days ago", "3 fortnights ago", "12", "99999999999 days ago", "a 99999999999 days", "two days ago", "-4 days", "10 weeks and 3 days ago", "\u0663 days ago", "seconds", "99999999 years", "about days ago", "another week ago", "about 1 week ago", "1 minute", "a second ago", "an hour ago", "a year and a day")
+        ParityStir.documents("lists", listOf("[$whole]")).chunked(20).forEachIndexed { i, some -> add(ParityCase("shaken pages, ${i + 1}", ask("parse") { put("bodies", strings(some)) }, buildJsonArray {
+            some.forEach { b -> add(runCatching { TournamentDecks.parse(b, 3) }.fold({ all -> buildJsonArray { all.forEach { add(said(it)) } } }, { e -> buildJsonObject { put("throws", e.message) } })) }
+        })) }
+        val marks = listOf("<p>", "</p>", "Tournament:", " \u2013 ", "&ndash;", "&#8211;", "&#x2013;", "&amp;", "<b>", "May 1st 2026", "Sept.", "2 October, 2025", "&", ";", "<", ">")
+        ParityStir.texts("dates", described.filterNotNull(), marks).chunked(20).forEachIndexed { i, some -> add(ParityCase("shaken dates, ${i + 1}", ask("dates") { put("said", strings(some)) }, strings(some.map(TournamentDecks::eventDate)))) }
+        ParityStir.texts("days", days.filterNotNull(), marks + listOf("th", "31", "Feb", " 2026", ",")).chunked(20).forEachIndexed { i, some -> add(ParityCase("shaken days, ${i + 1}", ask("days") { put("said", strings(some)) }, strings(some.map(TournamentDecks::eventDay)))) }
+        ParityStir.texts("ages", ages.filterNotNull(), listOf("day", "week", "a ", "an ", "3", "ago", "yesterday")).chunked(20).forEachIndexed { i, some -> add(ParityCase("shaken ages, ${i + 1}", ask("ages") { put("said", strings(some)) }, strings(some.map { "${TournamentDecks.daysAgo(it)}" }))) }
         add(ParityCase("how long ago", ask("ages") { put("said", strings(ages)) }, strings(ages.map { "${TournamentDecks.daysAgo(it)}" })))
         val places = listOf("Winner", "1st", "1st Place", "first", "First Place", "21st", "winners", "Runner-Up", "Runner up", "runners", "2nd", "22nd", "Finalist", "Top 4", "Top 48", "3rd", "4th", "13th", "Top 8", "Top 80", "Top 16", "Top 32", "Top 64", "", "TOP 8", "semi_top 4", "(top 4)", "Top  8", "3rd/4th", "Top 16 \u00e91st")
         add(ParityCase("what a placement says", ask("places") { put("said", strings(places)) }, strings(places.map { bits(TournamentDecks.placementWeight(it)) })))
@@ -188,8 +198,9 @@ internal object ParityField {
             // The ends of years, of leap days, of centuries and of the calendar's own four hundred years, before 1970 and after.
             10956L, 10957L, 11015L, 11016L, 11017L, 47540L, 47541L, 47542L, -719468L, -719469L, -719528L, -573372L, -573371L, -682945L, -682944L, -682943L, -718008L, -718007L, -718006L, -146098L, -146097L, -1L, 1L, 58L, 59L, 60L, 364L, 365L, 789L, 790L, 1460L, 1461L, 19722L, 19723L, 19782L, 19783L, 2932896L, 2932897L, 157113L, 157112L, 157114L, 120530L, 120529L, 84006L, 84005L,
         ).map { """{"readAt":${it * 86_400_000},"format":"TCG","tier":2,"days":45}""" }
-        add(ParityCase("read back", ask("read") { put("texts", strings(texts)) }, buildJsonArray {
-            texts.forEach { t -> add(FieldSnapshot.decode(t)?.let { s -> buildJsonObject { put("text", FieldSnapshot.encode(s)); put("name", FieldArchive.name(s)); put("decks", buildJsonArray { s.decks().forEach { add(json(it)) } }) } } ?: JsonNull as JsonElement) }
+        val shaken = ParityStir.documents("fields", texts.filter { it.length > 60 } + FieldSnapshot.encode(FieldSnapshot.of(1_782_000_000_000L, DeckFormat.TCG, 2, 45, null, decks)))
+        for ((i, some) in (listOf(texts) + shaken.chunked(20)).withIndex()) add(ParityCase(if (i == 0) "read back" else "shaken fields, $i", ask("read") { put("texts", strings(some)) }, buildJsonArray {
+            some.forEach { t -> add(FieldSnapshot.decode(t)?.let { s -> buildJsonObject { put("text", FieldSnapshot.encode(s)); put("name", FieldArchive.name(s)); put("decks", buildJsonArray { s.decks().forEach { add(json(it)) } }) } } ?: JsonNull as JsonElement) }
         }))
     }
 }
