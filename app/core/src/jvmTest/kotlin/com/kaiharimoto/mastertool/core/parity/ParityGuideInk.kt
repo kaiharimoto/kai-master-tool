@@ -227,7 +227,7 @@ internal object ParityGuideInk {
 
     private val MATHS = listOf(
         "x", "", "P = 1 - frac(binom(26, 5), binom(40, 5))", "frac(98,280, 658,008) = 14.9%", "sum(j = 1, 3, frac(binom(12, j) * binom(28, 5 - j), binom(40, 5)))", "sub(x, i) + sub(frac(a, b), n)", "((a), b)", "binom(frac(1, 2), sum(1, 2, x))", "P(at least one) = 1 - frac(28, 40) * frac(27, 39) * frac(26, 38) * frac(25, 37) * frac(24, 36) = 0.8506 ~= 85%",
-        "a very long run of words with no sign in it at all that will not fit on any phone", "one plus two + three plus four + five plus six + seven plus eight + nine plus ten + eleven", "frac(1, 2) = frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2)", " = start with a sign and go on for long enough to break + then + again", "frac(1", "binom(123456, 5) * binom(123456, 5) * binom(40, 5) = 123,456,789,012", "frac(a long numerator that is far too wide to stand, b)",
+        "a very long run of words with no sign in it at all that will not fit on any phone", "one plus two + three plus four + five plus six + seven plus eight + nine plus ten + eleven", "frac(1, 2) = frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2) + frac(1, 2)", " = start with a sign and go on for long enough to break + then + again", "frac(1", "one + two and three - four = five plus six and seven and eight = nine and ten and eleven", "binom(123456, 5) * binom(123456, 5) * binom(40, 5) = 123,456,789,012", "frac(a long numerator that is far too wide to stand, b)",
     )
 
     private fun drawings(): ParityLane {

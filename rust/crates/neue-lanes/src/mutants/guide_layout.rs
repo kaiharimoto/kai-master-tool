@@ -7,6 +7,7 @@ const CARDART: &str = "crates/neue-core/src/ai/report/book/guide_card_art.rs";
 const CHARTS: &str = "crates/neue-core/src/ai/report/book/book_charts.rs";
 const CSS: &str = "crates/neue-core/src/ai/report/book/book_html.css";
 const DECK: &str = "crates/neue-core/src/ai/report/book/book_flow/deck.rs";
+const DPAGE: &str = "crates/neue-core/src/pdf/decklist_page.rs";
 const ENGINE: &str = "crates/neue-core/src/ai/report/book/engine_layout.rs";
 const FIT: &str = "crates/neue-core/src/ai/report/book/guide_deck_fit.rs";
 const FLOW: &str = "crates/neue-core/src/ai/report/book/book_flow/mod.rs";
@@ -25,12 +26,15 @@ const PEN: &str = "crates/neue-core/src/ai/report/book/pen.rs";
 const PHRASES: &str = "crates/neue-core/src/ai/report/book/book_flow/words.rs";
 const PLAY: &str = "crates/neue-core/src/ai/report/book/book_flow/blocks_of_play.rs";
 const READING: &str = "crates/neue-core/src/ai/report/book/guide_reading_html.rs";
+const RPDF: &str = "crates/neue-core/src/ai/report/report_pdf.rs";
 const SLIDES: &str = "crates/neue-core/src/ai/report/book/book_slides.rs";
+const SREPORT: &str = "crates/neue-core/src/ai/report/session_report.rs";
 const SVG: &str = "crates/neue-core/src/ai/report/book/svg_ink.rs";
 const SYMBOLS: &str = "crates/neue-core/src/ai/report/book/glossary_symbols.rs";
 const TABLES: &str = "crates/neue-core/src/ai/report/book/book_flow/tables.rs";
 const TEXTBOOK: &str = "crates/neue-core/src/ai/report/book/book_flow/textbook.rs";
 const TTF: &str = "crates/neue-core/src/pdf/true_type.rs";
+const TYPESET: &str = "crates/neue-core/src/pdf/typeset.rs";
 const VISUALS: &str = "crates/neue-core/src/ai/report/book/book_visuals.rs";
 
 /// R6.3's wrong ports.
@@ -92,13 +96,7 @@ pub const MUTANTS: &[Mutant] = &[
         to: "        Ok(n)",
         what: "what is below the baseline read as above it",
     },
-    Mutant {
-        lane: "pdf",
-        file: TTF,
-        from: "/ 65536.0",
-        to: "/ 32768.0",
-        what: "a slant's part doubled",
-    },
+    Mutant { lane: "pdf", file: TTF, from: "/ 65536.0", to: "/ 32768.0", what: "a slant's part doubled" },
     Mutant {
         lane: "pdf",
         file: PDF,
@@ -169,13 +167,7 @@ pub const MUTANTS: &[Mutant] = &[
         to: "used.chunks(256)",
         what: "more than a hundred characters in one list",
     },
-    Mutant {
-        lane: "pdf",
-        file: PDF,
-        from: "i32::from(m.fixed_pitch) | 32",
-        to: "32",
-        what: "a fixed width not said",
-    },
+    Mutant { lane: "pdf", file: PDF, from: "i32::from(m.fixed_pitch) | 32", to: "32", what: "a fixed width not said" },
     Mutant {
         lane: "pdf",
         file: PDF,
@@ -489,9 +481,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-drawings",
         file: VISUALS,
-        from: "if x > 0.0 && x + need > width {",
-        to: "if x + need > width {",
-        what: "a key that wraps before its first name",
+        from: "let need = 20.0 + medium.width(name, label.size, 0.0) + 24.0;",
+        to: "let need = 20.0 + medium.width(name, label.size, 0.0);",
+        what: "a key's names run together",
     },
     Mutant {
         lane: "guide-drawings",
@@ -985,5 +977,133 @@ pub const MUTANTS: &[Mutant] = &[
         from: "shares && matches!(b, Block::Callout(_))",
         to: "matches!(b, Block::Callout(_))",
         what: "a ruling alone squeezed into the margin",
+    },
+    // ---- session-report ------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "value > 0.0 && value < 1.0",
+        to: "value > 0.0 && value <= 1.0",
+        what: "a score of 1 read as a hundred",
+    },
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "    out.sort_by_key(|r| r.at);\n    out\n",
+        to: "    out\n",
+        what: "a deck's reports in the order of the file",
+    },
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "if before.is_none_or(|b| r.at > b.at) {",
+        to: "if before.is_none() {",
+        what: "a score's change since the first report, not the last",
+    },
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "r.name == \"ask_user\" && !r.is_error && r.id == id",
+        to: "r.name == \"ask_user\" && r.id == id",
+        what: "a question that failed answered with why",
+    },
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "said = parts().filter_map(of).next_back()",
+        to: "said = parts().filter_map(of).next()",
+        what: "of two answers to a question, the first",
+    },
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "b.1.cmp(&a.1).then_with(",
+        to: "a.1.cmp(&b.1).then_with(",
+        what: "a guide's key cards the least named",
+    },
+    Mutant {
+        lane: "session-report",
+        file: SREPORT,
+        from: "    coerce_input_values: true,\n",
+        to: "",
+        what: "a report with a null field lost with the whole file",
+    },
+    Mutant {
+        lane: "session-report",
+        file: RPDF,
+        from: "owed = ends || (owed && kotlin::is_blank(&text));",
+        to: "owed = false;",
+        what: "a bold name run into the word before it",
+    },
+    Mutant {
+        lane: "session-report",
+        file: RPDF,
+        from: "if k < (value + 5) / 10 {",
+        to: "if k < value / 10 {",
+        what: "a meter a cell short",
+    },
+    Mutant {
+        lane: "session-report",
+        file: RPDF,
+        from: "if reports.len() >= 2 {",
+        to: "if !reports.is_empty() {",
+        what: "a history of one session",
+    },
+    Mutant {
+        lane: "session-report",
+        file: RPDF,
+        from: "blocks.get(i + 1).filter(|_| b.keep)",
+        to: "blocks.get(i + 1).filter(|_| false)",
+        what: "a heading alone at the foot of a page",
+    },
+    Mutant {
+        lane: "session-report",
+        file: RPDF,
+        from: "(text, if face == Face::Regular { Face::Bold } else { face })",
+        to: "(text, face)",
+        what: "a question set as its answer is",
+    },
+    Mutant {
+        lane: "session-report",
+        file: RPDF,
+        from: "if fresh { set.width(face, bare, size) } else { w }",
+        to: "w",
+        what: "a new line's first word taking its space with it",
+    },
+    // ---- sheet-pages ---------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "sheet-pages",
+        file: DPAGE,
+        from: "s.len().div_ceil(SIDE_ROWS)",
+        to: "s.len().div_ceil(MAIN_ROWS)",
+        what: "a long Side Deck cut at its first page",
+    },
+    Mutant {
+        lane: "sheet-pages",
+        file: DPAGE,
+        from: "self.index * c.most + r",
+        to: "r",
+        what: "a second page that says the first again",
+    },
+    Mutant {
+        lane: "sheet-pages",
+        file: DPAGE,
+        from: "size -= 0.25;",
+        to: "size -= 0.5;",
+        what: "a long name set smaller than it need be",
+    },
+    Mutant {
+        lane: "sheet-pages",
+        file: DPAGE,
+        from: "&total(c.rows).to_string()",
+        to: "&c.rows.len().to_string()",
+        what: "a section's total of names, not of cards",
+    },
+    Mutant {
+        lane: "sheet-pages",
+        file: TYPESET,
+        from: "if self.width(face, text, size) <= width {",
+        to: "if self.width(face, text, size) < width - 40.0 {",
+        what: "a name cut that fits",
     },
 ];

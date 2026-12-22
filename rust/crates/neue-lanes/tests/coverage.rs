@@ -715,6 +715,11 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/book/pen.rs", "Faces"),
     ("ai/report/book/pen.rs", "Setting"),
     ("ai/report/book/svg_ink.rs", "svg_ink"),
+    ("ai/report/session_report.rs", "session_report"),
+    ("ai/report/session_report.rs", "SessionReport"),
+    ("ai/report/report_measures.rs", "report_measures"),
+    ("ai/report/report_pdf.rs", "report_pdf"),
+    ("pdf/decklist_page.rs", "decklist_page"),
     ("ai/report/book/book_refs.rs", "BookRefs"),
     ("ai/report/book/book_refs.rs", "book_refs"),
     ("ai/report/book/book_review.rs", "book_review"),
@@ -786,6 +791,9 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("ai/report/session_report.rs", "TAUGHT", "every mode has its words, which session-report asks"),
+    ("ai/report/session_report.rs", "STUDIED", "every mode has its words, which session-report asks"),
+    ("ai/report/session_report.rs", "PRINCIPLES", "every mode has its words, which session-report asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "block", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "step_words", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "board", "a guide laid out, which guide-flow asks"),
