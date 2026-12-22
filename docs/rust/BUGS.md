@@ -77,6 +77,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B41 | A crash on one of Android's network threads is shown only when the app is next opened. | `neue-android` ([R5](R5.md)) | Rust only. Open. |
 | B42 | A deck file opened from another app is read whole, whatever its size. | `MainActivity.kt`; `neue-android` | Open in both |
 | B43 | The Rust banlist history reads every list again for every card. | `neue-core`, `banlists` (entry 86) | Rust only. Open. |
+| B91 | A line's "Fusion Summon" or "Ritual Summon" step counts as made when the card reaches the field in any way: "Pond Caller: Fusion Summon", a Normal Spell only activated, comes back verified. A line short of a step should be no proof. | `duel/mapper/LineFollow.kt:295`, `:305` | Open in both |
 
 ## Small
 
@@ -116,6 +117,8 @@ These need odd input, or are only words.
 | B60 | The Mapper sorts a board not counted yet below one counted as nought, and shows a phone as much as a desk. | `duel/mapper/MapperView.kt:69-74` | Open in both |
 | B61 | Comments that say something the code does not do: the unknown version's order, a card's hatches, the greedy player, the ladder's turn limit, a tap in a gap, two notes in the wrong place. | entries 82, 93; `duel/search/ladder/GreedyPlayer.kt:53-55`; `sync/SyncMerges.kt:113`; `docs/NEUE.md` | Open |
 | B62 | The duel's own cues to Ai do not say who made them. | entry 40 | Open in Kotlin |
+| B92 | Following a line, in small: a step with no verb refuses the card's own Set and then takes it as an arrival, so a Set verifies it. A line that spends a spare card in the End Phase is called leaning, where the same cost earlier in the turn is let by. | `duel/mapper/LineFollow.kt:218`, `:287-290` | Open in both |
+| B93 | "Go on" given to a crew's budget after the crew is over is still written in its log. | `ai/crew/CrewEngine.kt:620` | Open in both |
 
 ## In tests, CI and tools
 

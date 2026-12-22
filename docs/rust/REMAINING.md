@@ -43,9 +43,9 @@ Closed on 2026-12-22, on `0c2387f5` ([its exit](R5.md#exit)).
 | ☑ | R6.3 The guide's layout and its painters: pages, scroll, PDF, SVG and HTML | `core/ai/report/book`, `core/pdf` | R6.2 |
 | ☑ | R6.4a What Ai learns: playbook, proposals, skills, rules, brain, code, predictions, feedback | `core/ai` | R6.1b |
 | ☑ | R6.4b Studying: courses, exams, seminars, lab | `core/ai/course`, `exam`, `seminar`, `lab` | R6.1b |
-| ☐ | R6.5a Crews, first what R6.4a and R6.4b left for each other (the brain's measure, the lab's half that reads the book) | `core/ai/crew`, `lab`, `brain` | R6.4a |
+| ☑ | R6.5a Crews, first what R6.4a and R6.4b left for each other (the brain's measure, the lab's half that reads the book) | `core/ai/crew`, `lab`, `brain` | R6.4a |
 | ☐ | R6.5b Heavy Swarm and what the phone remote decides | `core/ai/swarm`, `remote` | R6.5a |
-| ☐ | R6.6a The goldfish, the library of effects, and following a line on the engine | `core/duel/effects`, `mapper/LineFollow` | R6.4a |
+| ☑ | R6.6a The goldfish, the library of effects, and following a line on the engine | `core/duel/effects`, `mapper/LineFollow` | R6.4a |
 | ☐ | R6.6b Ai at the table, matches and series, and the coach, with what a report counts from them (`ReportMeasures.of`) | `core/duel/ai`, `match`, `coach` | R6.6a, R7.3a |
 | ☐ | R6.7 The running harness: providers over HTTP, the command-line apps, the MCP server, every tool answered | `neue/ai` | R6.2, R6.4, R6.5, R6.6, and the pages' logic below |
 | ☐ | R6.8 The operator: its server, its reach, its records, unattended updates | `core/operator`, `neue/operator` | R6.7 |
@@ -73,7 +73,8 @@ Then the pages.
 | ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
 | ☑ | [R7.2b](R7.md#r72b-format-siding-and-the-rules) Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
 | ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel` | R7.1a, R7.3b |
-| ☐ | R7.4 Prep and Shootout, with Format's event tab and the games at each of a deck's versions | `neue/prep`, `shootout` | R7.1a, R7.4a |
+| ☑ | [R7.4b](R7.md#r74b-preps-page-and-the-event-a-web-is-played-at) Prep, with Format's event view and the field's cache | `neue/prep`, `pages` | R7.2b, R7.4a |
+| ☐ | R7.4c Shootout, with the games at each of a deck's versions | `neue/shootout` | R7.4b |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3 |
 | ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world` | R7.1a, R7.6a |
 | ☐ | R7.7 Present and recording | `neue/present` | R7.1a, R7.7a |
