@@ -36,11 +36,12 @@ use neue_core::shootout::sim::sim_judge::{Judging, SimJudge};
 use neue_core::shootout::sim::study;
 use neue_core::shootout::sim::synthetic_deck::{Matchup, PAIR_EFFECTS, SyntheticDeck};
 use neue_core::shootout::sim::trust_study::TrustStudy;
-use neue_core::shootout::store::shootout_log::{self, AiVerdict, ShootoutLog, StoredTrial, TrialNote};
+use neue_core::shootout::store::shootout_log::{self, AiVerdict, ShootoutLog, StoredTrial, TrialNote, TrustSettings};
 use neue_core::shootout::store::shootout_priors::{self, ShootoutPriors};
 use neue_core::shootout::teach::example_bank::Example;
 use neue_core::shootout::teach::hand_kinds::HandKind;
 use neue_core::shootout::teach::judge_brief::{self, Answered, Handed, Prediction};
+use neue_core::shootout::teach::trust::Calibration;
 use neue_core::shootout::teach::{calibration_set, priors_brief, teach_steps, trust};
 use neue_core::shootout::versus::versus_results::{self, VersusPartner, VersusResults, VersusSide};
 use neue_core::shootout::versus::versus_run::{FOCUS, VersusRun};
@@ -915,6 +916,13 @@ fn said(
         json!(keys)
     });
     json!({
+        "later": each(
+            [
+                Settled { known: 22, of: 24, half_width: 5.0, enough: true },
+                Settled { known: 3, of: 24, half_width: 1000.0, enough: false },
+            ],
+            |s| later(r, s, against),
+        ),
         "described": shootout_results_words::describe(r, "Made-up Deck", against, &name),
         "patternWords": shootout_patterns::describe(&r.patterns, &r.plans, &r.strata, b.alone(), against),
         "whatIf": what_if,
@@ -940,6 +948,49 @@ fn said(
 }
 
 /// The first of them, the last, and what the rest come to.
+/// The results with what a long log would say made up: enough known, and both plans of both turns worth something.
+fn later(r: &ShootoutResults, settled: Settled, against: Option<&str>) -> Value {
+    let e = |value: f64, sd: f64| Estimate { value, sd };
+    let plan = |stratum: Stratum, yours: Estimate, theirs: Option<Estimate>| PlanResult {
+        stratum,
+        yours: Some(yours),
+        theirs,
+        your_cards: Vec::new(),
+        their_cards: Vec::new(),
+        your_trials: 9,
+        their_trials: 9,
+    };
+    let (first, second) = (Stratum::SidedFirst, Stratum::SidedSecond);
+    let l = ShootoutResults {
+        strata: vec![first, second],
+        waiting: Vec::new(),
+        win_rates: vec![(first, e(55.25, 3.0)), (second, e(44.125, 3.0))],
+        checks: Vec::new(),
+        counts: Vec::new(),
+        kept: 90,
+        fitted: 80,
+        older_plans: 0,
+        settled,
+        in_play: r.strata.clone(),
+        patterns: Vec::new(),
+        plans: vec![
+            plan(first, e(8.25, 2.0), Some(e(-7.25, 2.0))),
+            plan(second, e(-9.25, 2.0), Some(e(6.25, 2.0))),
+            plan(second, e(1.0, 2.0), None),
+        ],
+        class_patterns: Vec::new(),
+        ..r.clone()
+    };
+    let about = About { opponent: against, name: &name, deck: "d", opponent_deck: None, print: "print", at: 88 };
+    let written = shootout_write_up::entries(&l, &about);
+    json!({
+        "toSettle": l.hands_to_settle(),
+        "roll": l.roll().map(|o| shootout_words::roll(&o)),
+        "described": shootout_results_words::describe(&l, "Made-up Deck", against, &name),
+        "writeUp": each(written.iter().flat_map(|w| [json!(w.text), json!(w.proof.input)]), |x| x),
+    })
+}
+
 fn to_classify(hands: &[(String, Vec<i32>)]) -> Value {
     let from = hands.len().saturating_sub(5);
     let sum: i64 =
@@ -956,7 +1007,23 @@ fn trust_report(b: &Bench<'_>, run: &ShootoutRun<'_, '_>) -> Value {
         with: Estimate { value: 1.0 + by, sd: 1.0 },
         without: Estimate { value: 1.0, sd: if k == 8 { 3.0 } else { 1.0 } },
     });
-    let much = TrustReport { moved: made.collect(), ..t.clone() };
+    // And a state made up: how many kinds are open, and what the rest still need.
+    let state = |closed: usize, sure_pairs: f64, solo: bool| {
+        let mut s = t.state.clone();
+        for (i, k) in s.kinds.iter_mut().enumerate() {
+            (k.open, k.sure_pairs) = (i >= closed, sure_pairs);
+        }
+        s.settings = TrustSettings { bar: 0.8, sure: 0.8, solo };
+        s.calibration = Calibration { n: 60, brier: 0.1, ece: 0.05, bins: Vec::new() };
+        (s.self_agree, s.repeats) = (Some(0.75), 12);
+        s
+    };
+    let headlines = each([0, 1, 2, t.state.kinds.len()], |n| {
+        each([(3.0, true), (3.0, false), (9.5, true), (9.5, false), (12.0, true), (12.0, false)], |(sure, solo)| {
+            json!(shootout_trust_words::headline(&state(n, sure, solo), "Ai"))
+        })
+    });
+    let much = TrustReport { state: state(1, 3.0, true), moved: made.collect(), ..t.clone() };
     json!({
         "share": bits(t.ai_share),
         "weighted": near(t.ai_weighted),
@@ -971,6 +1038,7 @@ fn trust_report(b: &Bench<'_>, run: &ShootoutRun<'_, '_>) -> Value {
         "said": shootout_trust_words::share(&t),
         "described":
             shootout_trust_words::describe("Made-up Deck", b, run.log(), Some("- One rule."), &t, &name),
+        "headlines": headlines,
         "muchFlagged": each(much.flagged(), |m| json!(m.card)),
         "muchDescribed": shootout_trust_words::describe("Made-up Deck", b, run.log(), None, &much, &name),
     })
@@ -1305,7 +1373,8 @@ fn surprise(input: &Value) -> Value {
     ];
     let (given, answers) = (text(input, "given"), size(input, "answers"));
     let chance = |readings: &[Prediction]| shootout_reasons::surprise(readings, given, answers).map(bits);
-    json!({ "chance": chance(&all), "none": chance(&[]), "short": chance(&[reading(0.5, 0.1, Vec::new())]) })
+    let low = [(0.03, 0.1), (0.06, 0.2), (0.01, 0.1)].map(|(win, sd)| reading(win, sd, even.to_vec()));
+    json!({ "chance": chance(&all), "low": chance(&low), "none": chance(&[]), "short": chance(&[reading(0.5, 0.1, Vec::new())]) })
 }
 
 // ---- the made-up matchup --------------------------------------------------------------------------------------------

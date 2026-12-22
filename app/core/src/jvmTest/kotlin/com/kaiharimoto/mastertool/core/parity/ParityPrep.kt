@@ -167,7 +167,7 @@ internal object ParityPrep {
         (texts + ParityStir.texts("dates", texts.filterNotNull(), listOf("-", "-0", "T", " ", "+", "2026", "12", "02-29"))).forEachIndexed { i, t ->
             add(case("date/$i", "date", { put("text", t) }, buildJsonObject { put("day", IsoDate.epochDay(t)); put("between", IsoDate.daysBetween("2026-12-22", t)); put("back", IsoDate.daysBetween(t, "2026-12-22")) }))
         }
-        for (d in listOf(0L, 1, -1, 59, 60, 365, 366, 11016, 11017, 20809, 20810, -719468, -719469, -719528, -800000, -25509, 2932896, 2932897, 40000000, 146097, -146097, -720200, -730000, -1100000)) {
+        for (d in listOf(1459L, 1460, 1461, 36523, 36524, 36525, 146095, 146096, 146098).map { it - 719_468 } + listOf(0L, 1, -1, 59, 60, 365, 366, 11016, 11017, 20809, 20810, -719468, -719469, -719528, -800000, -25509, 2932896, 2932897, 40000000, 146097, -146097, -720200, -730000, -1100000)) {
             add(case("day/$d", "day", { put("day", d) }, buildJsonObject { put("date", IsoDate.of(d)); put("words", IsoDate.words(d)) }))
         }
         listOf(2L, 3, -2, -40, Long.MAX_VALUE).forEach { d -> add(case("words/$d", "days-words", { put("days", d) }, buildJsonObject { put("words", IsoDate.words(d)) })) }
@@ -363,6 +363,9 @@ internal object ParityPrep {
         fun against(name: String, share: Int, first: SidePlan = SidePlan(), second: SidePlan = SidePlan()) = SideCoverage.Opponent(name, share, Matchup(name, name, first = first, second = second))
         val ones = plan(copies(1 to 1), copies(21 to 1))
         cover("none", deck, emptyList())
+        // Two cards moved against most of the field, the more often moved read last; and two plans that are not legal.
+        cover("two moved", deck, listOf(against("Made-up One", 60, plan(copies(3 to 1, 2 to 1), copies(24 to 1, 22 to 1))), against("Made-up Two", 40, plan(copies(2 to 1), copies(22 to 1)))))
+        cover("two not legal", deck, listOf(against("Made-up One", 60, plan(copies(2 to 2), copies(22 to 1))), against("Made-up Two", 40, plan(copies(2 to 1), copies(22 to 2)))))
         cover("no plans", deck, listOf(SideCoverage.Opponent("Made-up One", 30, null), SideCoverage.Opponent("Made-up Two", 20, null)))
         cover("no shares", deck, listOf(against("Made-up One", 0, first = ones), against("Made-up Two", 0, first = ones), against("Made-up Three", 0, second = good)))
         cover("shares", deck, listOf(against("Made-up One", 40, good, plan(copies(2 to 2), copies(22 to 2))), against("Made-up Two", 25, ones, uneven), against("Made-up Three", 10), SideCoverage.Opponent("Made-up Four", 7, null)))

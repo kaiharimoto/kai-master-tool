@@ -157,7 +157,8 @@ internal object ParityShootoutTeach {
             "bare" to "{}", "newer" to """{"version":3,"glow":1,"by":null,"at":null}""", "broken" to """{"roles":[{"card":1}]}""", "list" to "[]", "blank" to "  ", "none" to null, "lenient" to "{by: me, at: 3}",
             "one lean" to """{"leans":[{"role":"R","step":-2}]}""", "one pair" to """{"pairs":[{"a":1,"b":2}]}""", "one role" to """{"roles":[{"card":1,"role":"R"}]}""",
         )
-        for ((name, t) in priors + stirred("shootout priors", priors)) add(case("priors/$name", "read-priors", { put("text", t) }, buildJsonObject {
+        val blank = """{"summary":" ","roles":[{"card":900000001,"role":"R"},{"card":900000002,"role":"R"},{"card":900000003,"role":"S"}],"leans":[{"role":"R","step":1,"why":" "}],"pairs":[{"a":900000001,"b":900000002,"why":" \\n"}]}"""
+        for ((name, t) in priors + ("blank words" to blank) + stirred("shootout priors", priors)) add(case("priors/$name", "read-priors", { put("text", t) }, buildJsonObject {
             val p = ShootoutPriorsCodec.decode(t)
             put("written", p?.let(ShootoutPriorsCodec::encode)); put("empty", p?.isEmpty); put("inUse", p?.inUse)
             put("words", PriorsBrief.describe(p, ::name))
@@ -309,6 +310,8 @@ internal object ParityShootoutTeach {
         }, buildJsonArray { ExampleBank.nearest(Situation.of(asked)!!, noted, similar, written, 6, 30L, emptySet()).forEach { e -> add(buildJsonObject { put("id", e.trial.id); put("like", bits(e.similarity)); put("notes", strings(e.notes.map { it.text })) }) } }))
         val twice = listOf(rated("a", 10), rated("b", 10), rated("c", 10, hand = cs(1, 2, 3, 4, 7)), rated("d", 11, hand = cs(7, 4, 3, 2, 1)))
         add(case("repeats/one moment", "repeats", { put("log", logJson(ShootoutLog(deck = "d", trials = twice))) }, strings(Repeats.of(twice).sorted())))
+        val backwards = listOf(rated("late", 30), rated("early", 10), rated("middle", 20))
+        add(case("repeats/backwards", "repeats", { put("log", logJson(ShootoutLog(deck = "d", trials = backwards))) }, strings(Repeats.of(backwards).sorted())))
         for (raw in ParityStir.texts("answers", listOf("Clear win", "coin flip", "LEAN_LOSS", "Plays through"), listOf("_", "-", " ", "1", "5", "win", "loss", "+")).map { "$it " } + listOf(null, "", "1", " 5 ", "0", "6", "Clear win", "lean-win", "COIN_FLIP", "coin flip", "Plays through", "bricks", "Likely Not", "clear", "+2", "-1", "\u0663", "Lean loss.")) add(case("answer/$raw", "parse-answer", { put("raw", raw) }, words(JudgeBrief.parseAnswer(raw)?.name)))
         for (h in listOf(emptyList(), cs(1), cs(2, 1, 2, 3, 1, 2))) add(case("names/${h.size}", "names", { put("ids", ints(h)) }, words(JudgeBrief.names(h, ::name))))
     }
@@ -578,6 +581,10 @@ internal object ParityShootoutTeach {
         // The same hand met again by chance is no repeat; one shown again is.
         for (reason in listOf("plain", "chosen", "repeat")) trust("met again, $reason", ShootoutLog(deck = "d", trials = listOf(rated("a", 1), rated("b", 2).copy(reason = reason), rated("c", 3, "CLEAR_LOSS").copy(reason = reason))), false, null)
         trust("neither answered", ShootoutLog(deck = "d", trials = listOf(rated("p", 1, null).copy(mode = "supervised"), rated("a", 2, null).copy(judge = "ai", of = "p"), rated("q", 3).copy(mode = "supervised"), rated("b", 4).copy(judge = "ai", of = "q"))), false, null)
+        // A log not in order, hands on today's decks it was not sure of, and a miss that leaves enough.
+        for (i in 0..2) logOf(SplitMix(0x0DDL + i), 60, false, 0.9, true, eighty, 4).let { trust("backwards $i", it.copy(trials = it.trials.reversed()), false, "now") }
+        trust("older decks, unsure on today's", ShootoutLog(deck = "d", trials = (0 until 24).flatMap { pair(it, true, "calibration", "then") } + (24 until 30).flatMap { pair(it, true, "apprentice", "now", if (it < 26) 0.9 else 0.5) }, trust = eighty), false, "now")
+        trust("older decks, one of twelve missed", ShootoutLog(deck = "d", trials = (0 until 24).flatMap { pair(it, true, "calibration", "then") } + (24 until 36).flatMap { pair(it, it > 24, "apprentice") }, trust = eighty), false, "now")
         trust("half a hand", ShootoutLog(deck = "d", trials = (0 until 5).flatMap { pair(it, true, "apprentice", "then") } + pair(9, true, "apprentice"), trust = eighty), false, "now")
         trust("one half", ShootoutLog(deck = "d", trials = pair(1, true, "apprentice", "then") + pair(2, false, "apprentice", "then"), trust = eighty), false, "now")
         for (whole in listOf(true, false)) for (print in listOf("now", "then", null)) trust("exam $whole $print", ShootoutLog(deck = "d", trials = (0 until 4).flatMap { i -> pair(i, i > 0, "calibration", print).map { t -> if (t.judge == "ai") t.copy(mode = "exam") else t.copy(session = "x") } }.let { if (whole) it else it.dropLast(1) }), false, "now")
