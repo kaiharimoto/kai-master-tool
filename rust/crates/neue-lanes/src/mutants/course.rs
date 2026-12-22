@@ -711,7 +711,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "course-replays",
         file: REPLAY,
         from: "    \"thinking\",\n",
-        to: "",
+        to: "    \"think\",\n",
         what: "thinking read as a play",
     },
     Mutant {

@@ -67,6 +67,10 @@ internal object ParityAiExam {
     ))
 
     private val shapes = listOf(
+        // A second game dealt with its players the other way round, their decks of two sizes; and a card named twice, two ways.
+        ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 7, 1), listOf(play("Set ST", "Ada") { at(101); card("Ember 2") }, play("To GY", "Ada") { at(101); card("Ember 4") }, play("Begin next duel") { put("player1", seat("Bo", 500, 9, 3)); put("player2", seat("Ada", 600, 6, 1)) }, play("Set ST", "Ada") { at(602); card("Ember 6") }, play("Set ST", "Bo") { at(508); card("Heron 8") }, play("Mill", "Bo") { at(507); card("Heron 10") })),
+        // A second game whose players are named again and not numbered: the first deal's numbers hold.
+        ParityDuelingBook.doc(seat("Ada", 100, 8, 2), seat("Bo", 200, 8, 2), listOf(play("Set ST", "Ada") { at(101) }, play("Begin next duel") { put("player1", seat("Bo")); put("player2", seat("Ada")) }, play("Set ST", "Ada") { at(102) }, play("Mill", "Bo") { at(203); card("Heron 3") })),
         "{\"player1\":{\"username\":\" \"},\"player2\":{},\"plays\":[{\"play\":\"Set ST\"}]}", "{\"player1\":{\"username\":\"Ada\",\"start\":1,\"main_total\":3},\"plays\":[{\"play\":\"Set ST\",\"username\":\"Ada\",\"id\":2},{\"play\":\"Mill\",\"username\":\"Ada\",\"id\":3}]}",
         "{\"player1\":{\"username\":\"Ada\"},\"player2\":{\"username\":\"Bo\"},\"plays\":[{\"play\":\"Resolve\",\"username\":\"Cy\",\"id\":9,\"public_log\":\"x\"},{\"play\":\"Set ST\",\"username\":\"Bo\",\"id\":9,\"card\":{\"name\":\"Ember 9\"}},{\"play\":\"Summon token\",\"username\":\"Ada\",\"id\":9},{\"play\":\"Remove token\",\"username\":\"Ada\",\"id\":9}]}",
     )

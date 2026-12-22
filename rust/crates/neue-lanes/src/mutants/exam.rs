@@ -371,7 +371,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "replay-convert",
         file: CONVERT,
         from: "    \"preview skillback\",\n",
-        to: "",
+        to: "    \"previewed skillback\",\n",
         what: "a card back looked at a play",
     },
     Mutant {
