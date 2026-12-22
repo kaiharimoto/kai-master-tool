@@ -175,6 +175,8 @@ internal object ParityAiCourseStudy {
         // Longer than a part: cut at a blank line past the half, else at a line break, else at a word.
         "# T\n" + words(1_400) + "\n\n" + words(200, "p") + "\n \t\n" + words(800, "q") + "\n" + words(900, "r") + "\n\n" + words(100, "s") + "\n# U\n" + words(1_000) + "\n\n" + words(2_200, "v") + "\n" + words(400, "w"),
         "# T\r\n" + words(30) + "\r\n\r\n" + "# U\r\n" + words(50), words(2_990) + "\n" + words(20, "x") + "\u2003" + words(10, "y"), "# A\n" + words(3_100).replace(' ', '\n') + "\n# B\nz",
+        // The last word that fits holds an emoji: one word still.
+        words(2_999) + " a\ud83c\udccfb " + words(40, "x"),
     )
 
     private val notes = listOf(

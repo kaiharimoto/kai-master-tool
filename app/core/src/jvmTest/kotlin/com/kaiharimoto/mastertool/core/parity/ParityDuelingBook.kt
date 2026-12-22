@@ -171,6 +171,8 @@ internal object ParityDuelingBook {
         // One player, no player, four players.
         "{\"player1\":{\"username\":\"Ada\"},\"plays\":[{\"play\":\"Enter M1\",\"username\":\"Ada\"}]}", "{\"plays\":[{\"play\":\"Enter M1\",\"username\":\"Ada\"}]}",
         "{\"player1\":{\"username\":\"Ada\"},\"player2\":{\"username\":\"  \"},\"player3\":{\"username\":\"Cy\"},\"player4\":{\"username\":\"Ada\"},\"format\":7,\"plays\":[{\"play\":\"Enter M1\",\"username\":\"Cy\",\"public_log\":\"\\n Cy went\\nfirst \"},3]}",
+        // A format of spaces alone.
+        "{\"player1\":{\"username\":\"Ada\"},\"player2\":{\"username\":\"Bo\"},\"format\":\"  \",\"plays\":[{\"play\":\"Enter M1\",\"username\":\"Ada\"}]}",
         // Words only their own player saw, a card named in the words in another case, a player named late, and a card played by no one.
         doc(seat("Ada"), seat("Bo"), listOf(
             play("Enter M1", "Ada"), play("Draw card", "Ada") { log(null, "Drew \"Copper Heron 77\"") }, play("Normal Summon", "Ada") { card(A); log("Summoned \"${A.uppercase()}\" and \"$B\"") }, play("Resolve", "Ada") { log("One card is shown to Ada") }, play("Resolve") { card("Nobody's Moth"); log("A card moved") },
