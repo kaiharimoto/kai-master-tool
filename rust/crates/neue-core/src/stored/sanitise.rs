@@ -1,6 +1,7 @@
 //! `sanitised()`: what the app does to its settings each time it reads or writes them (`PreferencesRepository`),
 //! written by hand, since no serializer says it. Each value outside what the app shows is put back inside it.
 
+use crate::ai::crew::routes;
 use crate::deck::legality;
 use crate::kotlin;
 use crate::kotlinx::Map;
@@ -171,27 +172,24 @@ impl TierPrefs {
     }
 }
 
-/// `Routes.EFFORTS`, which `SleepProfile.EFFORTS` repeats.
-const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
-
 impl RoutePrefs {
     /// `RoutePrefs.sanitised()`.
     #[must_use]
     pub fn sanitised(self) -> Self {
         Self {
-            preset: one_of(self.preset, &["same", "balanced", "best", "cheapest", "custom"], "same"),
+            preset: one_of(self.preset, routes::PRESETS, routes::SAME),
             roles: Map(self
                 .roles
                 .0
                 .into_iter()
-                .filter(|(role, _)| ["scout", "worker", "advisor"].contains(&role.as_str()))
+                .filter(|(role, _)| routes::ROLES.contains(&role.as_str()))
                 .map(|(role, r)| {
                     let family = kotlin::lowercase(kotlin::trim(&r.family));
                     let route = Route {
                         connection: take(kotlin::trim(&r.connection), 80),
-                        family: one_of(family, &["haiku", "sonnet", "opus", "fable"], ""),
+                        family: one_of(family, routes::FAMILIES, ""),
                         model: take(kotlin::trim(&r.model), 120),
-                        effort: one_of(r.effort, EFFORTS, ""),
+                        effort: one_of(r.effort, routes::EFFORTS, ""),
                     };
                     (role, route)
                 })
@@ -210,7 +208,7 @@ impl SleepProfile {
             minutes: self.minutes.clamp(1, 240),
             dollars,
             connection: take(kotlin::trim(&self.connection), 80),
-            effort: one_of(self.effort, EFFORTS, "medium"),
+            effort: one_of(self.effort, routes::EFFORTS, "medium"),
             ..self
         };
         if !out.merges && !out.distils { Self { merges: true, ..out } } else { out }

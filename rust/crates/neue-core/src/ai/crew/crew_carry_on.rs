@@ -1,0 +1,151 @@
+//! `core/ai/crew/CrewCarryOn.kt`: a crew that keeps going until its work is done, not until its root says so. The
+//! supervisor cues the root on while its plan or the profile's parts have something open, or when it ran out of rounds;
+//! never past the person's Stop, an error or the budget, and never for ever.
+//!
+//! Parity lane: `crew-words`.
+
+use crate::ai::distinct_by;
+use crate::kotlin;
+
+/// `CrewCarryOn.BY`: the author of the supervisor's cue, never the person.
+pub const BY: &str = "app:crew";
+/// `CrewCarryOn.LEAD`: at the front of the cue.
+pub const LEAD: &str = "The app (the crew's supervisor): ";
+/// `CrewCarryOn.NO_CHANGE`: this many cues in a row that changed nothing end the run.
+pub const NO_CHANGE: i32 = 3;
+/// `CrewCarryOn.CUES_MAX`: cues a run.
+pub const CUES_MAX: i32 = 40;
+/// `CrewCarryOn.DONE`.
+pub const DONE: &str = "its work is done: every part and item of its plan is marked done";
+/// `CrewCarryOn.STOPPED`.
+pub const STOPPED: &str = "the person stopped it";
+/// `CrewCarryOn.FAILED`.
+pub const FAILED: &str = "its answer ended in an error";
+/// `CrewCarryOn.SPENT`.
+pub const SPENT: &str = "its budget is spent";
+
+/// `Memo`: what the supervisor remembers of a run's cues.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Memo {
+    /// How many.
+    pub cues: i32,
+    /// How many in a row changed nothing.
+    pub unchanged: i32,
+    /// The most work counted.
+    pub changes: i64,
+}
+
+impl Default for Memo {
+    fn default() -> Self {
+        Self { cues: 0, unchanged: 0, changes: -1 }
+    }
+}
+
+/// `Next`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Next {
+    /// `Next.End(why, reason)`: let the run end.
+    End {
+        /// Why it ended short, when it did.
+        why: Option<String>,
+        /// Why it ended, always, as the log keeps it.
+        reason: String,
+    },
+    /// `Next.Cue(words, memo)`: cue the root again.
+    Cue {
+        /// With these words.
+        words: String,
+        /// What is remembered.
+        memo: Memo,
+    },
+}
+
+/// How a root's answer ended, and what there is to go on with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct Ended {
+    /// It ran out of rounds.
+    pub out_of_steps: bool,
+    /// The budget is not spent.
+    pub budget_left: bool,
+    /// The person stopped it.
+    pub stopped: bool,
+    /// It ended in an error.
+    pub failed: bool,
+}
+
+/// `CrewCarryOn.next(parts, plan, …, changes, memo)`: what follows a root's answer.
+#[must_use]
+pub fn next(parts: &[String], plan: &[String], ended: Ended, changes: i64, memo: Memo) -> Next {
+    let end = |reason: &str| Next::End { why: None, reason: reason.to_string() };
+    let short = |why: String| Next::End { why: Some(why.clone()), reason: why };
+    if ended.stopped {
+        return end(STOPPED);
+    }
+    if ended.failed {
+        return end(FAILED);
+    }
+    if !ended.budget_left {
+        return end(SPENT);
+    }
+    let still = open(parts, plan);
+    if !ended.out_of_steps && still.is_empty() {
+        return end(DONE);
+    }
+    // A strict rise over the last cue: an undo and a write back again are no change.
+    let unchanged = if changes <= memo.changes { memo.unchanged.wrapping_add(1) } else { 0 };
+    if unchanged >= NO_CHANGE {
+        let rounds = if ended.out_of_steps { " (out of rounds)" } else { "" };
+        return short(format!("the supervisor stopped cueing: {NO_CHANGE} cues in a row changed nothing{rounds}"));
+    }
+    if memo.cues >= CUES_MAX {
+        return short(format!("the supervisor stopped cueing after {CUES_MAX} cues"));
+    }
+    let todo = still.iter().take(3).map(String::as_str).collect::<Vec<_>>().join("; ");
+    let words = if ended.out_of_steps {
+        let open = if still.is_empty() { String::new() } else { format!(" Still open: {todo}.") };
+        format!("You ran out of rounds mid-work and the swarm's budget is not spent: carry on where you were.{open}")
+    } else {
+        format!(
+            "Not done yet \u{2014} still open: {todo}. Carry on, and mark each part [x] in your plan (todo_write) once it is done."
+        )
+    };
+    Next::Cue {
+        words: lead(&words),
+        memo: Memo { cues: memo.cues.wrapping_add(1), unchanged, changes: memo.changes.max(changes) },
+    }
+}
+
+/// `CrewCarryOn.open(parts, plan)`: the parts not marked done in the plan, then the plan's own open items, each once.
+#[must_use]
+pub fn open(parts: &[String], plan: &[String]) -> Vec<String> {
+    let marked: Vec<String> = plan.iter().filter(|i| done(i)).map(|i| kotlin::lowercase(body(i))).collect();
+    let parts = parts.iter().map(|p| kotlin::trim(p)).filter(|p| {
+        let part = kotlin::lowercase(p);
+        !p.is_empty() && !marked.iter().any(|d| d.contains(&part))
+    });
+    let plan = plan.iter().filter(|i| !done(i)).map(|i| body(i)).filter(|i| !i.is_empty());
+    distinct_by(parts.chain(plan).map(str::to_string), |i| kotlin::lowercase(i))
+}
+
+/// `CrewCarryOn.seed(parts)`: the plan a run begins with when its profile has parts.
+#[must_use]
+pub fn seed(parts: &[String]) -> Vec<String> {
+    parts.iter().map(|p| kotlin::trim(p)).filter(|p| !p.is_empty()).map(|p| format!("[ ] {p}")).collect()
+}
+
+fn done(item: &str) -> bool {
+    let item = kotlin::trim_start(item);
+    item.starts_with("[x]") || item.starts_with("[X]")
+}
+
+fn body(item: &str) -> &str {
+    let marks = ["[ ]", "[>]", "[x]", "[X]"];
+    kotlin::trim(marks.iter().fold(kotlin::trim(item), |left, mark| left.strip_prefix(mark).unwrap_or(left)))
+}
+
+/// `CrewCarryOn.lead(words)`: led by [`LEAD`], once.
+#[must_use]
+pub fn lead(words: &str) -> String {
+    if words.starts_with(LEAD) { words.to_string() } else { format!("{LEAD}{words}") }
+}

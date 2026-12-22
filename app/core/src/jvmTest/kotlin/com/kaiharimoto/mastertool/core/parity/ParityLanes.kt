@@ -140,6 +140,9 @@ internal object ParityLanes {
             ParityLearning.lanes() +
             ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) +
             ParityLibrary.lanes() +
+            ParityCrewEngine.lanes() +
+            ParityCrew.lanes() +
+            ParityLabBook.lanes() +
             ParityPdf.lanes() +
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +
