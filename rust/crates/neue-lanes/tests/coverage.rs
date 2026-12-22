@@ -14,6 +14,22 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R6.6b, what Ai reads and may do at a duel.
+    ("duel/ai/brief.rs", "brief"),
+    ("duel/ai/cue.rs", "cue"),
+    ("duel/ai/ai_table.rs", "ai_table"),
+    ("duel/ai/duel_position.rs", "duel_position"),
+    ("duel/ai/duel_guide.rs", "duel_guide"),
+    ("duel/ai/duel_moves.rs", "duel_moves"),
+    ("duel/ai/secrets.rs", "secrets"),
+    ("duel/ai/secrets.rs", "Redactor"),
+    ("duel/ai/duel_triggers.rs", "triggers"),
+    ("duel/ai/duel_triggers.rs", "Trigger"),
+    ("duel/ai/combo_recorder.rs", "combo_recorder"),
+    ("duel/net/duel_host.rs", "duel_host"),
+    ("duel/net/duel_wire.rs", "duel_wire"),
+    ("duel/house_rulings.rs", "HouseRulingBook"),
+    ("duel/house_rulings.rs", "house_rulings"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),
@@ -918,6 +934,10 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/ai/brief.rs", "priority", "a line of `describe`, at every table"),
+    ("duel/ai/brief.rs", "facts", "a card's in `describe`, at its first mention"),
+    ("duel/ai/duel_triggers.rs", "fires", "`hits` asks it of every watch and happening"),
+    ("duel/ai/duel_triggers.rs", "ENTRIES", "`known` says every key, in order"),
     ("ai/report/session_report.rs", "TAUGHT", "every mode has its words, which session-report asks"),
     ("ai/report/session_report.rs", "STUDIED", "every mode has its words, which session-report asks"),
     ("ai/report/session_report.rs", "PRINCIPLES", "every mode has its words, which session-report asks"),
@@ -1306,7 +1326,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/mod.rs", "NO_SUCH_ELEMENT", "the rules answer a card the table does not hold with it"),
     ("duel/mod.rs", "STACK", "DuelView::of answers a card that is its own material with it"),
     ("duel/opening.rs", "decided", "before_turn_one and the opening roll read it"),
-    ("duel/provenance.rs", "PERSON", "a provenance's default is it, which duel-codec reads and writes"),
     ("duel/provenance.rs", "by_ai", "seal decides through it whether a move carries a fingerprint"),
     ("duel/provenance.rs", "seal", "DuelGame::act seals every entry it writes through it"),
     ("duel/reach.rs", "TAKE", "refusal answers a hidden card taken with it"),

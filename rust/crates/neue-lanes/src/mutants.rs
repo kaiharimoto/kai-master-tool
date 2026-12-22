@@ -18,6 +18,7 @@ mod course;
 mod crash;
 mod deck;
 mod duel;
+mod duel_ai;
 mod duel_search;
 mod duel_shortcuts;
 mod duel_talk;
@@ -80,6 +81,7 @@ pub const SETS: &[&[Mutant]] = &[
     field::MUTANTS,
     siding::MUTANTS,
     effects::MUTANTS,
+    duel_ai::MUTANTS,
     duel_search::MUTANTS,
     mapper::MUTANTS,
     ai::MUTANTS,

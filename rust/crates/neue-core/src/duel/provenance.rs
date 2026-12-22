@@ -46,6 +46,10 @@ impl Provenance {
     pub const PERSON: &str = "person";
     /// `AI`.
     pub const AI: &str = "ai";
+    /// `GUEST`: the player at the other end of a networked table.
+    pub const GUEST: &str = "guest";
+    /// `TABLE`: the table itself, or its referee.
+    pub const TABLE: &str = "table";
 
     /// `byAi`.
     #[must_use]

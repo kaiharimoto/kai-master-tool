@@ -26,6 +26,7 @@ mod crash;
 mod cursor;
 mod deck;
 mod duel;
+mod duel_ai;
 mod duel_search;
 mod duel_shortcuts;
 mod duel_tables;
@@ -170,6 +171,12 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-web", at_least: 9, answer: siding::deck_web },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
+    LaneRunner { name: "duel-brief", at_least: 1, answer: |i| effects::packed(duel_ai::duel_brief(i)) },
+    LaneRunner { name: "duel-combos", at_least: 1, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
+    LaneRunner { name: "duel-moves", at_least: 1, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
+    LaneRunner { name: "duel-secrets", at_least: 1, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
+    LaneRunner { name: "duel-table", at_least: 1, answer: |i| effects::packed(duel_ai::duel_table(i)) },
+    LaneRunner { name: "duel-triggers", at_least: 1, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },

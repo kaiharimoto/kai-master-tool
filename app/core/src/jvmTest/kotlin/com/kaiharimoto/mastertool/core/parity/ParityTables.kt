@@ -136,6 +136,9 @@ internal object ParityTables {
             if (info.link) put("link", true)
             if (info.pendulum) put("pendulum", true)
             info.handCost?.let { put("handCost", it.name) }
+            info.level?.let { put("level", it) }; info.linkRating?.let { put("linkRating", it) }; info.scale?.let { put("scale", it) }
+            if (info.xyz) put("xyz", true)
+            info.attribute?.let { put("attribute", it) }; info.race?.let { put("race", it) }; info.typeLine?.let { put("typeLine", it) }
         })
     }
 
