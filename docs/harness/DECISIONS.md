@@ -480,3 +480,12 @@ decisions are at the top of each section, each with its date (UTC).
 - **Every bug the rewrite finds goes on one list** (kai, 2026-12-22: "compile them into one list so we can start fixing
   them as soon as the rewrite is done"). It is `docs/rust/BUGS.md`, most serious first. Each review adds what the slice
   found before it merges. A Kotlin fault stays copied in Rust until it is fixed in both, with its fixture.
+- **What Ai learns, studying and Present's logic merged together** (2026-12-22). One gate covered all three: Kotlin's
+  fixtures, the tests, 26,896 parity cases and the pages' pictures. One build held every small mistake their lines could
+  carry, about 19,300 that compile, and the lanes caught 91% of them. The rest wait for more cases and did not hold up the
+  merge, because Kotlin agreed with every answer.
+- **Code that reads other people's words is held to random inputs too** (2026-12-22). Kotlin answers thousands of shaken
+  replays, pages and addresses in seconds and Rust must agree. On the first 24,938 it differed on two that do not occur in
+  use. Only inputs that catch a mistake nothing else did join the committed fixtures.
+- **No cloud session accepts a licence for kai** (2026-12-22). The Decks page's session asked to install the Android SDK
+  and accept its terms. The answer was no: this session has the SDK and draws Kotlin's pictures for it.

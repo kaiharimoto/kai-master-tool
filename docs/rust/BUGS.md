@@ -88,6 +88,7 @@ These need odd input, or are only words.
 | B53 | A playbook update answers with the id as Ai typed it. Sleep counts one thing in two ways, and says "from contradicted to null". | `ai/playbook/PlaybookEdits.kt:96`; `ai/brain/sleep/SleepAnswers.kt:172-174`; `ai/brain/sleep/SleepGate.kt:138` | Open in both |
 | B54 | A wiki heading that holds a template over several lines is lost. A ruling numbered -1 makes a section with no label. A skill saved as `skills/SKILL.md` is taken. | `ai/rules/Wikitext.kt:29`, `:46`, `:174`, `:295`; `ai/rules/YgoOrg.kt:145`; `ai/skills/Skills.kt:53` | Open in both |
 | B55 | A damaged sound file, or a take of 0 frames a second, throws. | `present/record/Wav.kt:62`; `present/record/Take.kt:154` | Open in both |
+| B68 | A kept DuelingBook replay whose file gives a deck an impossible number of cards throws when it is played, or fills the memory. Found by random inputs. DuelingBook has not been seen to send one. | `duel/replay/DbConvert.kt:200-203` | Open in both |
 | B56 | Half an emoji's character counts differently in the browser than on the desktop when the app hashes text. | `sync/Sha256.kt` (entry 85) | Open in Kotlin |
 | B57 | The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after it has an answer. A filter that is not an object is stored in another shape. | `duel/effects/CardScript.kt:546`; `duel/effects/FxSteps.kt:911`; `duel/effects/FxChain.kt:431-435`; `duel/effects/FxProcs.kt:230-238`; `duel/effects/FxCodec.kt:69`, `:109` | Open in both |
 | B58 | An attack whose target cannot be read is typed as a direct attack. Two places the search does not know count as one. | `duel/search/SearchPlayer.kt:146`; `duel/search/Carry.kt:36-40` | Open in both |
@@ -117,4 +118,4 @@ These need odd input, or are only words.
 | The preview did not show pictures it already had, lost a crash in native code, and read its start options twice. | `neue-android` | R5.2 |
 | The preview left a strip beside the camera on a phone lying down. | `neue-android` | R5.3 |
 | In the preview a phone's More could not be scrolled, a dialog opened already scrolled, and help opened over help. | `neue-host`, `neue-pages` | R7.1a |
-| Two of the Rust tests judged too finely for the machine they ran on. | `page_time.rs`, `mutants/frame.rs` | In review, with R7.7a |
+| Two of the Rust tests judged too finely for the machine they ran on. | `page_time.rs`, `mutants/frame.rs` | R7.7a |
