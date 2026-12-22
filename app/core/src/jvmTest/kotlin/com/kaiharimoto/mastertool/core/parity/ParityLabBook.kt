@@ -48,7 +48,7 @@ internal object ParityLabBook {
     private val main = listOf("Echo Gem", "Echo Gem", "Alpha Wisp", "Alpha Wisp", "Alpha Wisp", "Bravo Imp", "Moth", "Paper Lantern", "Lantern")
     private val deck = GuideMeasures.Deck(main, listOf("Tango Fused"), listOf("Delta Ox", "Delta Ox"))
     private val texts = mapOf(
-        "alpha wisp" to "Add 1 \"Echo\" card from your deck, or Special Summon Bravo Imp.", "echo gem" to "Draw 1 card.", "bravo imp" to "", "paper lantern" to "You can send 1 \"X\" card.", "tango fused" to "2 monsters", "lantern" to "Paper.", "alpha wisp prime" to "x",
+        "alpha wisp" to "Add 1 \"Echo\" card from your deck, or Special Summon Bravo Imp.", "echo gem" to "Draw 1 card.", "bravo imp" to "", "paper lantern" to "You can send 1 \"X\" card.", "tango fused" to "2 monsters", "lantern" to "Paper.", "elk" to "Draw.", "alpha wisp prime" to "x",
     )
 
     /** Every kind of block, worded and bare, for the judge's reading and the measures. */
@@ -82,6 +82,7 @@ internal object ParityLabBook {
 
     private val plain = """{"title":"Plain","chapters":[{"title":"Only","sections":[{"title":"S","blocks":[{"type":"text","text":"Words."}]}]}]}"""
     private val five = """{"title":"Five","chapters":[${(1..5).joinToString(",") { """{"title":"C$it","sections":[{"title":"s"}]}""" }}]}"""
+    private val loose = """{"title":"Loose","chapters":[{"title":"L1","summary":"Moreover, it goes.","sections":[{"title":"s","blocks":[{"type":"text","text":"Furthermore, delve into it. Moreover \u2014 it wins \u2014 it holds. Notably, it unlocks a landscape."},{"type":"line","line":{"name":"Strays","steps":[{"card":"Nobody","action":"Take Echo Gem and Elk."},{"card":"Echo Gem","action":"Draw [[ Alpha Wisp ]], then Elk."},{"card":"Stray 0","action":"Pass."},{"card":"Stray 1","action":"Pass."},{"card":"Stray 2","action":"Pass."},{"card":"Stray 3","action":"Pass."},{"card":"Stray 4","action":"Pass."},{"card":"Stray 5","action":"Pass."},{"card":"Stray 6","action":"Pass."},{"card":"Stray 7","action":"Pass."},{"card":"Stray 8","action":"Pass."},{"card":"Stray 9","action":"Pass."},{"card":"Stray 10","action":"Pass."},{"card":"Stray 11","action":"Pass."},{"card":"Stray 12","action":"Pass."},{"card":"Stray 13","action":"Pass."},{"card":"Stray 14","action":"Pass."},{"card":"Stray 15","action":"Pass."},{"card":"Stray 16","action":"Pass."},{"card":"Stray 17","action":"Pass."},{"card":"Stray 18","action":"Pass."},{"card":"Stray 19","action":"Pass."},{"card":"Stray 20","action":"Pass."},{"card":"Stray 21","action":"Pass."}]}}]}]},{"title":"L2","sections":[{"title":"s","blocks":[{"type":"choice","card":"Moth","count":"Three","why":"three"},{"type":"choice","card":"Echo Gem","why":"It opens."},{"type":"choice","card":"Bravo Imp","count":"Two"},{"type":"claim","claim":"It wins.","mechanism":"m","evidence":"By feel.","consequence":"c"}]}]},{"title":"L3","sections":[{"title":"s","blocks":[{"type":"worked","title":"w","steps":["a","b"]},{"type":"worked","title":"w","steps":["a","b"],"result":"5"},{"type":"worked","title":"w","steps":["a"],"result":"5"}]}]},{"title":"L4","sections":[{"title":"s"}]},{"title":"L5","sections":[{"title":"s"}]},{"title":"Planned","summary":"Not written yet."}]}"""
     private val none = """{"title":"Nothing yet"}"""
 
     private fun ctx(book: List<String>?) = BookWriter.Context(
@@ -102,7 +103,7 @@ internal object ParityLabBook {
     private val calls = listOf(
         """{"action":"outline"}""", """{"action":"nothing_like_it"}""", "{}", """{"action":"set_outline","chapters":[{"title":"One"},{"title":"Two"}]}""", """{"action":"set_front"}""", """{"action":"remove_chapter","id":"gone"}""", """{"action":"write_chapter"}""", """{"action":"write_chapter","chapter":"text"}""",
         """{"action":"write_chapter","chapter":{"title":"T"}}""", """{"action":"write_chapter","chapter":{"title":"In 55 %","sections":[]}}""",
-        chapter(section("Proven", "In 33.8 % and 40 % of hands."), section("Mine", "In 62.5 % of them.")), chapter(section("Said", "They win 71 % of games.")), chapter(section("Good", "It opens."), section("Bad", "In 55 % and 56 % of games."), section("", "In 57 % of games.")),
+        chapter(section("Proven", "In 33.8 % and 40 % of hands."), section("Mine", "In 62.5 % of them.")), chapter(section("Said", "They win 71 % of games.")), chapter(section("Good", "It opens."), section("Bad", "In 55 % and 56 % of games."), section("", "In 57 % of games.")), chapter(section("Good", "It opens."), """{"title":"Both","blocks":[{"type":"text","text":"In 55 % of games."},{"type":"text","text":" "}]}"""),
         chapter(section("Good", "It opens."), """{"title":7,"blocks":[{"type":"line","line":{"name":"L","steps":"none"}}]}""", section("Bad", "In 55 % of games.")), chapter(section("Bad", "In 55 % of games."), """{"title":null,"blocks":[{"type":"text","text":" "}]}"""), chapter(section("Fact", "In 88.1 % of hands."), section("Note", "In 21 % of hands.")),
         chapter(section("Bad", "In 55 % of games (estimate).")), chapter(section("Bad", "In 55 % of games."), "\"no section\""), """{"action":"write_chapter","chapter":{"sections":[${section("A", "Words.")},${section("B", "In 55 % of games.")}]}}""", chapter(section("A", "Again."), title = "Start"),
         """{"action":"replace_block","id":"c1","block":"1","with":{"type":"text","text":"In 55 % of hands."}}""", """{"action":"replace_block","id":"c1","block":"4","with":{"type":"lesson","maxim":"Go."}}""", """{"action":"add_section","id":"c1","section":${section("More", "Words.")}}""", """{"action":"read_chapter","id":"c1"}""",
@@ -133,12 +134,12 @@ internal object ParityLabBook {
         fun of(d: GuideMeasures.Deck) = JsonArray(listOf(strs(d.main), strs(d.extra), strs(d.side)))
         val proofs = listOf(LabBook.Proofs(listOf("33.8 %", "2 in 100", "12 %"), listOf("0.4", "60")), LabBook.Proofs(emptyList(), emptyList()))
         val fields = listOf(listOf("herons", "Newts", " ", "Lanes"), emptyList())
-        for (b in books) for (d in decks) for ((k, r) in records.withIndex()) for (p in proofs) for (f in fields) for (level in listOf("quick", "deep")) {
+        for (b in books + five + loose) for (d in decks + GuideMeasures.Deck(main + "Elk", emptyList(), emptyList())) for ((k, r) in records.withIndex()) for (p in proofs) for (f in fields) for (level in listOf("quick", "deep")) {
             if (k > 0 && (d != deck || f.isEmpty())) continue
             c.ask("measure", { put("book", b); put("deck", of(d)); put("field", strs(f)); put("record", small.encodeToString(RunRecord.serializer(), r)); put("sources", strs(p.sources)); put("calculated", strs(p.calculated)); put("intensity", level); put("texts", strs(texts.flatMap { listOf(it.key, it.value) })) },
                 strs(small.encodeToString(GuideMeasures.serializer(), GuideMeasures.of(read(b), d, f, r, p, level) { texts[it.lowercase()] }).split(",\"")))
         }
-        for (b in books + five) for (d in decks) {
+        for (b in books + five + loose) for (d in decks) {
             c.ask("book", { put("book", b); put("deck", of(d)) }, buildJsonObject {
                 val x = read(b)
                 put("words", GuideMeasures.words(x)); put("prose", strs(GuideMeasures.prose(x))); put("played", strs(GuideMeasures.played(x)))

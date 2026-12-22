@@ -42,7 +42,7 @@ fn all(input: &Value, key: &str) -> Vec<String> {
     words(field(input, key))
 }
 
-const TEXTS: [(&str, &str); 7] = [
+const TEXTS: [(&str, &str); 8] = [
     ("alpha wisp", "Add 1 \"Echo\" card from your deck, or Special Summon Bravo Imp."),
     ("echo gem", "Draw 1 card."),
     ("bravo imp", ""),
@@ -50,6 +50,7 @@ const TEXTS: [(&str, &str); 7] = [
     ("tango fused", "2 monsters"),
     ("alpha wisp prime", "x"),
     ("lantern", "Paper."),
+    ("elk", "Draw."),
 ];
 
 fn card_text(name: &str) -> Option<String> {

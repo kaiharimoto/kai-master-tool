@@ -87,6 +87,7 @@ internal object ParityCrewEngine {
         private val now get() = scope.testScheduler.currentTime
         private lateinit var e: CrewEngine
         private var board: ClaimBoard? = null
+        private val kept = ArrayList<CrewEntry>()
 
         private fun say(who: String, what: JsonElement) { said.add(JsonArray(listOf(JsonPrimitive(now), JsonPrimitive(who), what))) }
         private fun say(who: String, what: String?) = say(who, opt(what))
@@ -178,7 +179,7 @@ internal object ParityCrewEngine {
             if (script["board"] != null) board = ClaimBoard(alive = { it !in gone }, onLeak = { say("board", it) })
             delay(script["start"]?.jsonPrimitive?.long ?: 0)
             e = CrewEngine(
-                "c1", scope.backgroundScope, bounds, now = { now }, atOnce = { lane -> lanes[lane] ?: 4 },
+                "c1", scope.backgroundScope, bounds, now = { now }, persist = { kept += it }, atOnce = { lane -> lanes[lane] ?: 4 },
                 budget = script["budget"]?.jsonArray?.let { x -> CrewBudget(RunBudget(x.word(0), x[1].jsonPrimitive.int, x[2].jsonPrimitive.int, x.word(3).toDouble()), x.ms(4), x[5].jsonPrimitive.doubleOrNull) },
                 planNow = { plan.lastOrNull { it.ms(0) <= now }?.get(1)?.jsonPrimitive?.doubleOrNull },
                 ask = { q ->
@@ -193,7 +194,7 @@ internal object ParityCrewEngine {
             for (st in script.getValue("root").jsonArray) root(st.jsonArray)
             delay(script.getValue("until").jsonPrimitive.long - now)
             return buildJsonObject {
-                put("log", entries(e.entries.value)); put("said", JsonArray(said)); put("end", snapshot(e.snapshot())); put("used", double(e.shownUsed())); put("limited", opt(e.limited)); put("over", e.ended)
+                put("log", entries(e.entries.value)); put("said", JsonArray(said)); put("end", snapshot(e.snapshot())); put("used", double(e.shownUsed())); put("limited", opt(e.limited)); put("over", e.ended); put("kept", kept.joinToString(" ") { "${it.seq}" })
                 put("held", buildJsonArray { board?.holders().orEmpty().forEach { (h, cs) -> add(strs(listOf(h) + cs.map { "$it" })) } })
             }
         }
@@ -236,6 +237,9 @@ internal object ParityCrewEngine {
         "stalled, and done all the same" to """{"until":200001,"bounds":{"stall":44000},"works":{"a":[["deaf",100007],["return","Late."]],"b":[["deaf",100013],["fail","Late."]]},"root":[["spawn",{"work":"a"}],["spawn",{"work":"b"}]]}""",
         "quiet while the person thinks" to """{"until":200001,"bounds":{"stall":44000},"budget":["dollars",0,0,"1",0,null],"answers":[[10007,"yes"]],"works":{"a":[["sleep",58003],["return","x"]],"b":[["sleep",150000]]},"root":[["busy"],["spawn",{"work":"a"}],["spawn",{"work":"b"}],["sleep",25000],["spent",[1,1,0,0,0.85]]]}""",
         "two tools done at once, and the question between them" to """{"until":90001,"budget":["dollars",0,0,"1",0,null],"answers":[[0,"no"]],"works":{"a":[["tool",21911],["spent",[1,2,3,0,0.85]],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}],["spawn",{"work":"a"}]]}""",
+        "two claims nobody can make" to """{"until":9001,"board":true,"works":{},"root":[["spawn",{"work":"a","claims":["write ui","write nothing"]}],["spawn",{"work":"a","claims":["write guide:a","write nothing","write ui"]}]]}""",
+        "closed while it works" to """{"until":190001,"budget":["clock",3,0,"0",0,null],"works":{"a":[["sleep",180001],["tool",5],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",1000],["close"]]}""",
+        "a plan's share" to """{"until":90001,"budget":["plan",0,20,"0",0,30],"plan":[[0,30],[20000,44]],"works":{"a":[["tool",10007],["sleep",40000],["tool",5],["return","x"]]},"root":[["busy"],["used"],["spawn",{"work":"a"}],["sleep",30007],["used"],["tool"]]}""",
         "two tools done at once, and nobody answers" to """{"until":90001,"budget":["dollars",0,0,"1",0,null],"answers":[],"works":{"a":[["tool",21911],["spent",[1,2,3,0,0.85]],["tool",5],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}],["spawn",{"work":"a"}]]}""",
         "looks at the board again as its holder stalls" to """{"until":200001,"board":true,"lanes":{"plan":1},"bounds":{"stall":40000},"works":{"a":[["hang"]],"b":[["sleep",9],["return","b"]]},"root":[["spawn",{"work":"a","lane":"plan","claims":["write brain:a"]}],["spawn",{"work":"b","lane":"plan","claims":["write brain:a"]}],["spawn",{"work":"b","lane":"plan"}]]}""",
         "its agent reports as it stalls" to """{"until":200001,"bounds":{"stall":40000},"works":{"a":[["spawn",{"work":"b"}],["hang"]],"b":[["sleep",3],["sleep",39997],["return","b"]]},"root":[["spawn",{"work":"a","role":"lead"}]]}""",
@@ -359,6 +363,7 @@ internal object ParityCrewEngine {
         Closed("asked, answered and closed", """{"until":59001,"budget":["clock",1,0,"0",0,null],"answers":[[10,"yes"]],"works":{"a":[["tool",50000],["tool",9],["sleep",999],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}]]}""", 7, """{"until":200001,"start":100000,"budget":["clock",1,0,"0",0,null],"answers":[[50,"no"]],"works":{"a":[["tool",500],["return","x"]]},"root":[["used"],["resume","t1","scout","a"],["tool"],["used"]]}"""),
         Closed("in its second part", """{"until":9001,"works":{"a":[["part","one"],["sleep",10],["part","two"],["sleep",9000]]},"root":[["spawn",{"work":"a","claims":["write guide:a","read playbook:a"]}],["spawn",{"work":"a"}]],"board":true}""", 9, """{"until":200001,"start":100000,"board":true,"works":{"a":[["sleep",500],["return","x"]]},"root":[["hold","out",["write guide:a"]],["resume","t1","worker","a"],["resume","t1","scout","a"],["resume","t1","scout","a"],["sleep",100],["let","out"],["resume","t2","scout","a"],["resume","t9","scout","a"],["sleep",900],["resume","t2","scout","a"]]}"""),
         Closed("spent and closed", """{"until":9001,"budget":["dollars",0,0,"1",0,null],"works":{"a":[["spent",[1,0,0,0,2]],["sleep",9000]]},"root":[["spawn",{"work":"a"}]]}""", 4, """{"until":200001,"start":100000,"budget":["dollars",0,0,"1",0,null],"works":{"a":[["return","x"]]},"root":[["resume","t1","scout","a"],["spawn",{"work":"a"}],["tool"]]}"""),
+        Closed("over, and opened again", """{"until":59001,"budget":["clock",9,0,"0",0,null],"works":{"a":[["sleep",10],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",20],["done","answered"]]}""", 9, """{"until":200001,"start":100000,"budget":["clock",9,0,"0",0,null],"works":{"a":[["sleep",90000],["return","x"]]},"root":[["used"],["spawn",{"work":"a"}],["tool"],["busy"],["spawn",{"work":"a"}],["sleep",100],["done",null]]}"""),
         Closed("its transcript full", """{"until":9001,"works":{"a":[["full"],["sleep",9000]]},"root":[["spawn",{"work":"a"}],["spawn",{"work":"a"}]]}""", 5, """{"until":200001,"start":100000,"works":{"a":[["return","x"]]},"root":[["resume","t1","scout","a"],["resume","t2","keeper","a"],["cancel-all"],["done","x"]]}"""),
     )
 
@@ -368,7 +373,7 @@ internal object ParityCrewEngine {
     }
 
     /** Logs the scripts leave, for the lane that folds them. */
-    val logs: List<List<String>> by lazy { (written.take(24).map { scripted(it.second) } + drawn(0..20).map { it.second }).map { logOf(play(it)) } }
+    val logs: List<List<String>> by lazy { (written.take(24).map { scripted(it.second) } + drawn(0..20).map { it.second }).map { logOf(play(it)) }.filter { it.isNotEmpty() } }
 
     fun lanes(): List<ParityLane> = listOf(
         ParityLane(

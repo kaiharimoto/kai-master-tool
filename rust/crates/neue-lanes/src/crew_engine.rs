@@ -651,6 +651,7 @@ pub fn crew_engine(input: &Value) -> Value {
     });
     let e = &mut host.engine;
     let written = e.take_written();
+    let kept: Vec<String> = written.iter().map(|w| w.seq.to_string()).collect();
     assert!(e.entries().ends_with(&written) && e.take_written().is_empty(), "each entry is handed on once");
     json!({
         "log": lines(e.entries()),
@@ -659,6 +660,7 @@ pub fn crew_engine(input: &Value) -> Value {
         "used": double(e.shown_used(until)),
         "limited": e.limited(),
         "over": e.is_over(),
+        "kept": kept.join(" "),
         "held": holders.unwrap_or_default(),
     })
 }

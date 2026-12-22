@@ -185,6 +185,26 @@ internal object ParityCrew {
 {"seq":2,"at":6,"from":"t1","kind":"ended","state":"done"}""",
         """{"seq":1,"at":5,"from":"t1","kind":"spawned","role":"judge"}
 {"seq":2,"at":6,"from":"t1","kind":"ended","state":"stopped","text":"The app closed while it worked."}""",
+        // Waited on the person as it ended, and taken up again; the root the same; and one that ended with nothing neat to say.
+        """{"seq":1,"at":0,"from":"root","kind":"root-busy"}
+{"seq":2,"at":5,"from":"t1","kind":"spawned","role":"scout"}
+{"seq":3,"at":10,"from":"t1","kind":"started"}
+{"seq":4,"at":20,"from":"t1","to":"person","kind":"waiting","text":"May it?"}
+{"seq":5,"at":25,"from":"root","kind":"root-waiting"}
+{"seq":6,"at":30,"from":"t1","kind":"ended","state":"failed","text":"  It fell   over. "}
+{"seq":7,"at":40,"from":"root","kind":"root-idle"}
+{"seq":8,"at":100,"from":"t1","kind":"resumed"}
+{"seq":9,"at":130,"from":"root","kind":"root-busy"}
+{"seq":10,"at":400,"from":"t1","kind":"ended","state":"done"}
+{"seq":11,"at":900,"from":"root","kind":"root-idle"}""",
+        """{"seq":1,"at":5,"from":"t1","kind":"spawned","role":"scout"}
+{"seq":2,"at":6,"from":"t2","kind":"spawned","role":"match-seat"}
+{"seq":3,"at":7,"from":"t1","kind":"ended","state":"done"}
+{"seq":4,"at":8,"from":"t2","kind":"ended","state":"done"}""",
+        """{"seq":1,"at":5,"from":"t1","kind":"spawned","role":"scout"}
+{"seq":2,"at":6,"from":"t1","kind":"started"}
+{"seq":3,"at":7,"from":"t1","to":"person","kind":"waiting","text":"May it?"}
+{"seq":4,"at":8,"from":"t1","kind":"ended","state":"failed","text":"  It fell   over. "}""",
     )
 
     private fun entries(xs: List<CrewEntry>) = strs(xs.map(CrewLog::line))
@@ -257,7 +277,7 @@ internal object ParityCrew {
             val w = CrewFailure.word(m, auth, again)
             c.ask("failure", { put("message", m); put("auth", auth); put("retryable", again) }, buildJsonObject { put("word", w); put("is", flags(CrewFailure.keyRefused(w), CrewFailure.busy(w))) })
         }
-        val plans = listOf(emptyList(), listOf("[ ] The lines", "[>] The matchups", "[x] The odds", "  [X]  And more ", "bare", "[x]", "[ ] ", "[ ] the lines", "[ ][x] twice"), listOf("[x] All the lines, and the matchups"), listOf("[>] a", "[ ] b", "[ ] c", "[ ] d"))
+        val plans = listOf(emptyList(), listOf("[ ] The lines", "[>] The matchups", "[x] The odds", "  [X]  And more ", "bare", "[x]", "[ ] ", "[ ] the lines", "[ ][x] twice", "[ ][X] thrice", "[x y", "[X y", " [ ]  spaced ", "[x] THE ODDS"), listOf("[x] All the lines, and the matchups"), listOf("[>] a", "[ ] b", "[ ] c", "[ ] d"))
         val partsOf = listOf(emptyList(), listOf(" The Lines ", "", "matchups", "the lines"), listOf("Odds"))
         for (p in plans) for (q in partsOf) c.ask("open", { put("parts", strs(q)); put("plan", strs(p)) }, strs(CrewCarryOn.open(q, p) + "--" + CrewCarryOn.seed(q)))
         val memos = listOf(CrewCarryOn.Memo(), CrewCarryOn.Memo(3, 1, 5), CrewCarryOn.Memo(3, 2, 5), CrewCarryOn.Memo(39, 0, 2), CrewCarryOn.Memo(40, 0, 2), CrewCarryOn.Memo(41, 2, 9))
@@ -274,7 +294,7 @@ internal object ParityCrew {
         val tools = AiTools.all.map { it.name } + listOf("course_", "course", "mcp__neue__web_search", "mcp__neue_web", "mcp__other__read", "TodoWrite", " todo_write ", "WebSearch", "Bash", "Consulted its advisor", "", "replay_librarys")
         for (t in tools.distinct().chunked(20)) c.ask("reads", { put("tools", strs(t)) }, buildJsonArray { t.forEach { add(flags(Taint.readsOutside(it), Taint.providerReads(it))) } })
         val inputs = listOf(
-            input(), input("url" to "https://made.up/a b", "query" to "x"), input("q" to " what\nis it ", "name" to "n"), input("url" to " ", "player" to "Ada"), input("id" to "7", "course_id" to "c-1"), input("card" to "Paper [Lantern]"), input("query" to "long ".repeat(40)),
+            input(), input("url" to "https://made.up/a b", "query" to "x"), input("q" to " what\nis it ", "name" to "n"), input("url" to " ", "player" to "Ada"), input("id" to "7", "course_id" to "c-1"), input("card" to "Paper [Lantern]"), input("query" to "long ".repeat(40)), input("query" to "abcdefg".repeat(30)),
             JsonObject(mapOf("id" to JsonPrimitive(7), "other" to JsonPrimitive("x"))), input("text" to "none of them"),
         )
         for (i in inputs) for (t in listOf("web_search", "a\ntool")) c.ask("source", { put("tool", t); put("input", "$i") }, JsonPrimitive(Taint.source(t, i)))
@@ -385,7 +405,7 @@ internal object ParityCrew {
     // ---- crew-profile ----------------------------------------------------------------------------------------------------
 
     private val profileFiles = listOf(
-        "", "{}", "[]", """{"name":"free-hand","writeEffects":"allow"}""", """{"name":" ","tiers":{"write":"allow","outward":"yes","destructive":"allow"},"scope":[" deck:a ","","deck:a","web:w","settings"],"asks":"parent","resume":true}""",
+        "", "{}", "[]", """{"name":"free-hand","writeEffects":"allow"}""", """{"name":"  Mine ","scope":["deck:","deck:a"],"tiers":{"write":"allow","outward":"allow"},"insideOnly":true}""", """{"name":" ","tiers":{"write":"allow","outward":"yes","destructive":"allow"},"scope":[" deck:a ","","deck:a","web:w","settings"],"asks":"parent","resume":true}""",
         """{"name":"${"n".repeat(70)}","version":7,"budget":{"kind":"clock","minutes":0},"parallel":9,"depth":9,"consults":11,"rootSteps":401,"parts":[" a ","a","","${"p".repeat(210)}"],"effectsBudget":-3}""",
         """{"budget":{"kind":"clock","minutes":99999},"parallel":0,"depth":0,"consults":-1,"rootSteps":-5,"insideOnly":true,"tiers":{"outward":"allow"}}""", """{"budget":{"kind":"plan","planPercent":0},"insideOnly":false,"consults":3,"asks":"never","writeEffects":"loud"}""",
         """{"budget":{"kind":"plan","planPercent":101},"scope":["*","deck:a"]}""", """{"budget":{"kind":"dollars","dollars":0.001}}""", """{"budget":{"kind":"dollars","dollars":2.0},"tiers":{"write":"ask","outward":"ask","destructive":"ask"},"parts":["The lines","Matchups"],"rootSteps":24,"consults":5,"scope":["deck:a","notes:web:w"],"extra":1}""",
@@ -462,16 +482,17 @@ internal object ParityCrew {
         val lists = listOf(
             emptyList(), listOf("made-opus-4-1", "made-opus-5-5", "made-opus-5-5-20310405", "made-opus-5", "made-Opus-5-2", "opusx-9"), listOf("opus-4-20310405", "opus-4", "opus-4-20310406"), listOf("made-haiku-20310405", "made-haiku-3"), listOf("3-5-haiku", "haiku", "x/haiku-4.5", "haiku_4_5_1", "haiku:4.5.0"), listOf("haiku-4-5-20310405", "haiku-4-5-20310406"),
             listOf("sonnet-10", "sonnet-9-9"), listOf("sonnet-1234-9", "sonnet-0-1"), listOf("sonnet-4-x-9", "sonnet-4-1"), listOf("fable-5", "fable-5-0", "fable-05"),
+            listOf("sonnet-4-1", "SONNET-4-9"), listOf("sonnet-4-1", "sonnet.4.9"), listOf("sonnet-4-1", "sonnet:4:9"), listOf("sonnet-4-1", "sonnet/4/9"), listOf("sonnet-4-1", "sonnet-4-1234"), listOf("sonnet-4-1", "sonnet-4--9"), listOf("sonnet-4-1", "sonnet-4-9x"), listOf("sonnet-4-1-abcdefgh", "sonnet-4-1"),
         )
         for (l in lists) for (f in listOf("opus", "HAIKU", "sonnet", "fable", "")) c.ask("newest", { put("models", strs(l)); put("family", f) }, opt(Routes.newest(l, f)))
         val connections = listOf(AiConnection("c1", "anthropic", model = "claude-haiku-4-5"), AiConnection("c2", "made-up", label = "Paper"), AiConnection("c3", "claude-code", label = " "), AiConnection("c4", "compatible", model = "deepseek-chat", baseUrl = "https://api.deepseek.com/v1"), AiConnection("c5", "openai", label = "Heron", model = "gpt-5"), AiConnection("c6", "codex"))
-        val routes = listOf(Route(), Route("c1"), Route("c2", "opus", effort = "high"), Route("c1", "opus"), Route("c1", "sonnet"), Route("gone", "haiku"), Route("gone"), Route(model = "claude-sonnet-4-6"), Route("c3", "fable"), Route("c4", "opus"), Route(" ", "opus", effort = "low"), Route("c5", model = "nobody-knows"))
+        val routes = listOf(Route(), Route("c1"), Route("c2", "opus", effort = "high"), Route("c1", "opus"), Route("c1", "sonnet"), Route("gone", "haiku"), Route("gone"), Route(model = "claude-sonnet-4-6"), Route("c3", "fable"), Route("c4", "opus"), Route(" ", "opus", effort = "low"), Route("c5", model = "nobody-knows"), Route("c3"), Route("c2"), Route("  ", "  ", " ", " "), Route("c1", " ", " ", "\n"))
         val live = { k: AiConnection -> when (k.id) { "c1" -> listOf("made-opus-5", "made-haiku-4"); "c4", "c2" -> listOf("x"); else -> null } }
         for (r in routes) for (panel in listOf(null, connections[0], connections[1], connections[3], connections[4])) c.ask("resolve", { put("route", of(r)); put("connections", JsonArray(connections.map(::connText))); put("panel", connText(panel)) }, when (val x = Routes.resolve(r, connections, panel, live)) {
             is Routes.Resolved.Not -> JsonPrimitive(x.why)
             is Routes.Resolved.To -> strs(listOf(x.connection.id, x.model, x.effort, x.note, x.words))
         })
-        for (panel in connections) for (k in listOf(emptyList(), listOf(1), listOf(3, 5), listOf(4), listOf(7), listOf(8, 6))) {
+        for (panel in connections) for (k in listOf(emptyList(), listOf(1), listOf(3, 5), listOf(4), listOf(7), listOf(8, 6), listOf(12), listOf(13), listOf(1, 12), listOf(1, 13))) {
             val to = k.map { Routes.resolve(routes[it], connections, connections[0], { listOf("claude-opus-4-6") }) }
             c.ask("budgetable", { put("panel", connText(panel)); put("connections", JsonArray(connections.map(::connText))); put("routes", JsonArray(k.map { of(routes[it]) })) }, Routes.budgetable(panel, to).let { flags(it.first, it.second) })
         }
@@ -503,12 +524,12 @@ internal object ParityCrew {
                 put("forgotten", strs(listOf("d", " ", "").map { d -> Schedules.forget(all, d).joinToString(",") { it.id } })); put("ran", opt(all.firstOrNull()?.let { Schedules.write(listOf(Schedules.ran(it, 9, "conv"))) }))
             }
         })
-        for (w in listOf(null, "", " Daily ", "every day", "WEEKLY", "every week", "hourly", "every hour", "every 1 hour", "every 6 hours", "every 672 hours", "every 673 hours", "every 0 hours", "every 1000 hours", "every  6 hours", "every 6 hour", "every six hours", "every hours", "every 06 hours", "every 0006 hours", "every \u0663 hours", "every 6 hoursx", "now", "every -6 hours")) c.ask("rhythm", { put("words", opt(w)) }, Schedules.rhythm(w)?.let { JsonPrimitive(it) } ?: JsonNull)
+        for (w in listOf(null, "", " Daily ", "every day", "WEEKLY", "every week", "hourly", "every hour", "every 1 hour", "every 6 hours", "every 672 hours", "every 673 hours", "every 0 hours", "every 1000 hours", "every  6 hours", "every 6 hour", "every six hours", "every hours", "every 06 hours", "every 0006 hours", "every 6x hours", "every x6 hours", "every  hours", "every \u0663 hours", "every 6 hoursx", "now", "every -6 hours")) c.ask("rhythm", { put("words", opt(w)) }, Schedules.rhythm(w)?.let { JsonPrimitive(it) } ?: JsonNull)
         for (m in listOf(0, 1, 60, 61, 90, 120, 1_440, 2_880, 10_080, 40_320, -60)) c.ask("rhythm-words", { put("minutes", m) }, JsonPrimitive(Schedules.rhythmWords(m)))
         val confirmed = listOf("""{"a1b2c3d4":"0f1e2d3c4b5a6978","e5f6a7b8":"8796a5b4c3d2e1f0"}""", "", "[]", "{\"a\":1}", "{\"a\":null}")
         for (t in listOf<String?>(null) + confirmed + ParityStir.documents("crew yeses", confirmed)) c.ask("confirmed", { put("text", opt(t)) }, JsonPrimitive(Schedules.writeConfirmed(Schedules.readConfirmed(t))))
         val one = Schedules.read(old).single()
-        fun changes(s: Schedule) = listOf(s.copy(brief = "x"), s.copy(profile = s.profile.copy(resume = true)), s.copy(everyMinutes = 60), s.copy(desk = "e"), s.copy(paused = true, lastRun = 0, deskName = "", lastConversation = "", createdAt = 1), s.copy(profile = s.profile.copy(insideOnly = true)), s.copy(version = 2), s.copy(profile = s.profile.copy(effectsBudget = 2)))
+        fun changes(s: Schedule) = listOf(s.copy(brief = "x"), s.copy(profile = s.profile.copy(resume = true)), s.copy(everyMinutes = 60), s.copy(deskName = "  "), s.copy(desk = "e"), s.copy(paused = true, lastRun = 0, deskName = "", lastConversation = "", createdAt = 1), s.copy(profile = s.profile.copy(insideOnly = true)), s.copy(version = 2), s.copy(profile = s.profile.copy(effectsBudget = 2)))
         for (s in changes(one)) c.ask("file", { put("text", Schedules.write(listOf(s))) }, ParityJson.outcome {
             buildJsonObject {
                 put("changed", if (Schedules.confirmedHere(s, s.desk, mapOf(s.id to "0f1e"))) "1" else "0"); put("kept", Schedules.write(listOf(s))); put("next", JsonArray(listOf(JsonPrimitive(s.nextAt)))); put("print", strs(listOf(Schedules.print(s)))); put("card", strs(listOf(Schedules.card(s))))
