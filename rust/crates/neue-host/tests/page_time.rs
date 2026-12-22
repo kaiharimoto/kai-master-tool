@@ -121,7 +121,8 @@ fn a_page_that_asks_for_65_ms_is_ticked_then_and_not_before() {
     assert!(host.dispatch(Input::Key("t", false, false, false)).handled);
     let due = toy(&host).due.expect("asked");
     let looked = run(&mut host, |toy| !toy.ticks.is_empty());
-    assert!(before.elapsed() >= Duration::from_millis(65));
+    // The page's clock counts whole milliseconds, so 65 of them on it are more than 64 on this one.
+    assert!(before.elapsed() > Duration::from_millis(64));
     assert!(looked <= 2, "it slept through to it: {looked}");
     let ticks = &toy(&host).ticks;
     assert!(ticks.len() == 1 && ticks[0] >= due, "{ticks:?}, due {due}");
