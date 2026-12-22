@@ -10,6 +10,7 @@ const TRUST: &str = "crates/neue-core/src/duel/effects/fx_trust.rs";
 const ASKS: &str = "crates/neue-core/src/duel/effects/fx_asks.rs";
 const SUGGEST: &str = "crates/neue-core/src/duel/effects/fx_suggest.rs";
 const WORDS: &str = "crates/neue-core/src/duel/effects/fx_words.rs";
+const SAMPLES: &str = "crates/neue-core/src/duel/effects/fx_samples.rs";
 
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -1332,5 +1333,68 @@ pub const MUTANTS: &[Mutant] = &[
         from: "Spell & Trap Zones",
         to: "Spell and Trap Zones",
         what: "the zones' own words",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "plain(ORU, \"Gatekeeper Oru\", \"effect\", effect, 3",
+        to: "plain(ORU, \"Gatekeeper Oru\", \"effect\", effect, 4",
+        what: "a sample card of another Level",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "\"A keeper of the inner gate.\"",
+        to: "\"A keeper of the outer gate.\"",
+        what: "a sample card's text another's",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "level(None, Some(4))])",
+        to: "level(None, Some(5))])",
+        what: "a Call of Level 5",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "Join::Then",
+        to: "Join::And",
+        what: "a name declared as its card is added",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "kotlin::trim(w)",
+        to: "w",
+        what: "a name with a space before it not found",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "first: i32::from(!solo)",
+        to: "first: 0",
+        what: "the other seat not first",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "    if !solo {\n        lay.push(DuelAction::EndTurn);\n    }\n",
+        to: "",
+        what: "the sample table a turn early",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "lay.push(place(uid::WARDEN, zone(1, 1), def));",
+        to: "lay.push(place(uid::WARDEN, zone(1, 1), atk));",
+        what: "the Warden in attack",
+    },
+    Mutant {
+        lane: "fx-library",
+        file: SAMPLES,
+        from: "DuelGame { floor: done.game.cursor, ..done.game }",
+        to: "done.game",
+        what: "a layout that can be undone",
     },
 ];

@@ -27,6 +27,7 @@ mod effects;
 mod effects_library;
 mod exam;
 mod frame;
+mod goldfish;
 mod guide;
 mod guide_layout;
 mod input;
@@ -71,6 +72,7 @@ pub const SETS: &[&[Mutant]] = &[
     duel::MUTANTS,
     shootout::MUTANTS,
     effects_library::MUTANTS,
+    goldfish::MUTANTS,
     shootout_bench::MUTANTS,
     shootout_teach::MUTANTS,
     effects::MUTANTS,

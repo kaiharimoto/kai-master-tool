@@ -39,6 +39,8 @@ import com.kaiharimoto.mastertool.core.duel.effects.FxPlayed
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlayedUse
 import com.kaiharimoto.mastertool.core.duel.effects.FxRead
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
+import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.effects.FxReport
 import com.kaiharimoto.mastertool.core.duel.effects.FxRequest
 import com.kaiharimoto.mastertool.core.duel.effects.FxReview
@@ -326,7 +328,24 @@ internal object ParityEffectsLibrary {
         for ((name, e) in entries()) add(case("entry/$name", "entry", { put("entry", entryJson(e)) }, buildJsonObject { put("status", e.status.name); put("open", strings(e.open.map { it.key })); put("newer", e.newer); put("script", e.script?.card); put("compile", buildJsonArray { listOf(null, "h", SCOUT.source, "other").forEach { add(FxShelf.needsCompile(it, e.compiled)) } }) }))
         for (c in FxRef.cards) add(case("without/${c.id.value}", "without", { put("code", c.id.value) }, buildJsonObject { put("status", FxShelf.statusWithout(c).name) }))
         for (n in listOf(3, FxPaths.MOST_SCRIPTS, FxPaths.MOST_SCRIPTS + 2)) add(case("capped/$n", "capped", { put("n", n) }, FxShelf.capped((n downTo 1).toList()).let { (a, b) -> buildJsonObject { put("kept", ints(listOf(a.size, a.first(), a.last()))); put("past", ints(b)) } }))
-        fills(); trust(); asks(); offers(); suggestions()
+        fills(); samples(); trust(); asks(); offers(); suggestions()
+    }
+
+    /** The sample cards, their scripts and the table laid out with them: what a window shows of them, their texts by hash. */
+    private fun MutableList<ParityCase>.samples() {
+        fun hash(t: String) = ParityJson.sha256(t.encodeToByteArray())
+        add(case("samples/cards", "samples", { put("what", "cards") }, buildJsonObject {
+            put("cards", strings(FxSamples.cards.map { c -> listOf(c.id.value, c.type, c.frameType, c.race, c.attribute.name, c.atk, c.def, c.level, c.linkValue, c.linkMarkers, hash(c.name), hash(c.description)).joinToString("|") }))
+            put("scripts", strings(FxSamples.scripts.map { hash(FxCodec.encode(it)) }))
+            val names = FxSamples.written().names!!
+            put("names", strings(listOf("Gatekeeper Oru", " gatekeeper ECHO ", "Gatekeeper", "").map { names(it).joinToString() })); put("book", ints(FxSamples.book.cards.sorted()))
+            put("uids", ints(listOf(FxSamples.U.HERALD, FxSamples.U.VELL_HAND, FxSamples.U.ECHO_HAND, FxSamples.U.VELL_GY, FxSamples.U.ORU_BANISHED, FxSamples.U.TOLL, FxSamples.U.GATE, FxSamples.U.OATH, FxSamples.U.ORU_DECK, FxSamples.U.COLOSSUS_DECK, FxSamples.U.VELL_DECK, FxSamples.U.ECHO_DECK_1, FxSamples.U.ECHO_DECK_2, FxSamples.U.HERALD_DECK, FxSamples.U.ARBITER, FxSamples.U.SENTRY, FxSamples.U.WARDEN, FxSamples.U.SENTRY_GY, FxSamples.U.WARDEN_BANISHED)))
+        }))
+        for (solo in listOf(false, true)) for (seed in listOf(7L, -1L)) add(case("samples/$solo/$seed", "samples", { put("what", "game"); put("solo", solo); put("seed", "$seed") }, buildJsonObject {
+            val g = FxSamples.game(solo, seed)
+            put("game", hash(DuelCodec.encode(g.record()))); put("at", "${g.floor} ${g.cursor}")
+            put("offered", strings(g.state.cards.keys.filter { FxSamples.written().has(g.state, 0, it) }.map { u -> "$u: " + FxSamples.written().options(g.state, 0, u).joinToString { it.effect.toString() + " " + it.label } }))
+        }))
     }
 
     private fun MutableList<ParityCase>.fills() {

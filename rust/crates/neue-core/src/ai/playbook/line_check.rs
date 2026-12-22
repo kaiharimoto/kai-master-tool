@@ -1,16 +1,23 @@
 //! `core/ai/playbook/LineCheck.kt`: what checking a playbook line on the effects engine found, in words, and what it does
 //! to the entry: only a verified run sets [`Play::check`], and one that found the line does not follow lets an earlier
-//! engine check go.
+//! engine check go; and the run ([`run`]), the line followed by [`line_follow`] from a hand of its needs and cards that do
+//! nothing.
 //!
-//! The run itself (`LineCheck.run`) follows the line with `LineFollow`, which ends a turn by the goldfish's own search:
-//! that search is not ported, so the run is left to the harness's slice (R6.6).
-//!
-//! Parity lane: `ai-line-check`.
+//! Parity lanes: `ai-line-check`, `line-follow` (the run).
 
 use crate::ai::take;
+use crate::duel::effects::card_script::{Filter, filter};
+use crate::duel::effects::fx_library::FxStatus;
+use crate::duel::effects::goldfish::deck::GoldfishDeck;
+use crate::duel::effects::goldfish::end_board::{BoardCond, EndBoard, board_cond::Matched};
+use crate::duel::effects::goldfish::kit::GoldfishKit;
+use crate::duel::effects::goldfish::{goldfish_search, hands};
+use crate::duel::mapper::line_follow::{self, Line, follow};
+use crate::duel::mapper::map_deal::MapDeal;
+use crate::duel::mapper::{map_search, map_work, starter_table};
 
-use super::line_read;
-use super::playbook::{Check, Confidence, ENGINE, Play, Playbook, line_print};
+use super::line_read::{self, BoardCard, Cards, Read, Where};
+use super::playbook::{Check, Confidence, ENGINE, Going, Kind, Play, Playbook, line_print};
 
 /// `LineCheck.MOST`: entries one call checks at most.
 pub const MOST: i32 = 5;
@@ -18,6 +25,9 @@ pub const MOST: i32 = 5;
 pub const SECONDS: i32 = 60;
 /// `LineCheck.SEEDS`: deck orders a line must follow on when a script reads the Deck's order.
 pub const SEEDS: i32 = 3;
+
+/// `LineCheck.BUDGET`: engine moves a line may take.
+pub const BUDGET: i32 = goldfish_search::DEFAULT_BUDGET;
 
 /// `Verdict.Verified`: every step followed in order, the board met, no script with an open warning used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +98,280 @@ type Name<'a> = &'a dyn Fn(i32) -> String;
 
 fn names(cards: &[i32], name: Name<'_>) -> String {
     cards.iter().map(|c| name(*c)).collect::<Vec<_>>().join(", ")
+}
+
+/// A line read against a deck, ready to be followed: its deck by canonical card, what its words said, the target of its
+/// board and what is Set on it.
+pub(crate) struct Reading {
+    pub main: Vec<i32>,
+    pub extra: Vec<i32>,
+    pub read: Read,
+    pub target: EndBoard,
+    pub sets: Vec<BoardCard>,
+    pub first: bool,
+    pub ordered: bool,
+    pub zones: bool,
+}
+
+impl Reading {
+    /// `play` read for `deck`, its target called `id`.
+    pub fn of(id: &str, play: &Play, deck: &GoldfishDeck, kit: &GoldfishKit, by_name: ByName<'_>) -> Self {
+        let main: Vec<i32> = deck.main.iter().map(|c| kit.canonical(*c)).collect();
+        let extra: Vec<i32> = deck.extra.iter().map(|c| kit.canonical(*c)).collect();
+        let held = crate::ai::distinct(main.iter().chain(&extra).copied());
+        let names: Vec<(i32, String)> = held.into_iter().map(|c| (c, kit.name(c))).collect();
+        let cards = Cards {
+            deck: &names,
+            by_name: &|n| by_name(n).map(|c| kit.canonical(c)),
+            monster: &|c| kit.facts.get(c).is_some_and(|f| f.monster()),
+        };
+        let read = line_read::read(play, &cards);
+        let all = read.board.iter().filter_map(|b| {
+            let m = Matched { where_: Filter::Name(filter::Name { card: b.card }), n: b.n };
+            match b.place {
+                Where::Field => Some(BoardCond::Controls(m)),
+                Where::Gy => Some(BoardCond::InGy(m)),
+                Where::Hand => Some(BoardCond::Holds(m)),
+                Where::Banished => Some(BoardCond::Banished(m)),
+                Where::Set => None,
+            }
+        });
+        let target = EndBoard {
+            id: id.to_string(),
+            name: play.title.clone(),
+            deck: deck.id.clone().unwrap_or_default(),
+            all: all.collect(),
+            by: "person".to_string(),
+            at: 0,
+        };
+        Self {
+            sets: read.board.iter().filter(|b| b.place == Where::Set).copied().collect(),
+            first: play.going != Going::Second,
+            ordered: !map_work::order_free(&main, &extra, kit),
+            zones: map_work::zones_matter(&main, &extra, kit),
+            main,
+            extra,
+            read,
+            target,
+        }
+    }
+
+    /// The cards it names that this deck does not hold, in words.
+    pub fn outside(&self) -> Option<String> {
+        let each: Vec<String> = self.read.outside.iter().map(|(n, at)| format!("{n} ({at})")).collect();
+        (!each.is_empty()).then(|| format!("this deck holds no {}", each.join("; ")))
+    }
+
+    /// What of `play` could not be read.
+    pub fn unread(&self, play: &Play) -> Vec<String> {
+        let mut out = self.read.unread.clone();
+        if play.steps.is_empty() {
+            out.push("no steps".to_string());
+        }
+        if self.read.board.is_empty() && self.read.unread.is_empty() {
+            out.push("no end board to reach".to_string());
+        }
+        out
+    }
+
+    /// The cards it names, its needs first, then its steps and its board.
+    pub fn named(&self) -> Vec<i32> {
+        let r = &self.read;
+        let steps = r.steps.iter().map(|s| s.card);
+        r.needs.iter().copied().chain(steps).chain(r.board.iter().map(|b| b.card)).collect()
+    }
+
+    /// The cards it names that no trusted script plays, each once.
+    pub fn inert(&self, kit: &GoldfishKit) -> Vec<i32> {
+        crate::ai::distinct(self.named().into_iter().filter(|c| kit.inert(*c)))
+    }
+
+    /// The first card it needs more copies of than the Main Deck holds: the card, how many, and how many are held.
+    pub fn short(&self) -> Option<(i32, usize, usize)> {
+        let copies = |of: &[i32], c: i32| of.iter().filter(|x| **x == c).count();
+        let short = self.read.needs.iter().find(|c| copies(&self.read.needs, **c) > copies(&self.main, **c))?;
+        Some((*short, copies(&self.read.needs, *short), copies(&self.main, *short)))
+    }
+
+    /// What follows it, `fodder` dealt beside its needs.
+    pub fn line<'a>(
+        &'a self,
+        kit: &'a GoldfishKit,
+        budget: i32,
+        cancelled: &'a dyn Fn() -> bool,
+        fodder: &'a [i32],
+    ) -> Line<'a> {
+        Line {
+            kit,
+            steps: &self.read.steps,
+            target: &self.target,
+            sets: &self.sets,
+            budget,
+            depth: map_search::DEFAULT_DEPTH,
+            ordered: self.ordered,
+            zones_matter: self.zones,
+            cancelled,
+            fodder,
+        }
+    }
+}
+
+/// A card's passcode by its printed name.
+pub type ByName<'a> = &'a dyn Fn(&str) -> Option<i32>;
+
+/// `LineCheck.run(play, deck, kit, byName, seed, budget, cancelled)`: `play` followed step by step from a hand of its
+/// needs and the deck's cards that do nothing, on every deck order it must; anything short of every step and its board
+/// is no check.
+///
+/// # Panics
+///
+/// A hand the table refuses, where Kotlin's `check` throws.
+#[must_use]
+pub fn run(
+    play: &Play,
+    deck: &GoldfishDeck,
+    kit: &GoldfishKit,
+    by_name: ByName<'_>,
+    seed: i64,
+    budget: i32,
+    cancelled: &dyn Fn() -> bool,
+) -> Verdict {
+    if play.kind != Kind::Line {
+        let words = format!("{} is a {}: only a line is followed on the engine", play.id, play.kind.word());
+        return Verdict::Unread { words: vec![words] };
+    }
+    let line = Reading::of("line-check", play, deck, kit, by_name);
+    let undealt = |why: String| Verdict::Stopped { at: -1, why };
+    if let Some(why) = line.outside() {
+        return undealt(why);
+    }
+    let words = line.unread(play);
+    if !words.is_empty() {
+        return Verdict::Unread { words };
+    }
+    let cards = line.inert(kit);
+    if !cards.is_empty() {
+        return Verdict::NotDecidable { cards };
+    }
+    if let Some((c, n, held)) = line.short() {
+        let name = kit.name(c);
+        return undealt(if line.extra.contains(&c) {
+            format!("the hand cannot be dealt: {name} is an Extra Deck card, which no hand holds")
+        } else {
+            format!("the hand cannot be dealt: it needs {n} {name}, and the Main Deck holds {held}")
+        });
+    }
+    let (needs, room) = (&line.read.needs, hands::size(line.first));
+    if needs.len() > room {
+        let going = if line.first { "first" } else { "second" };
+        let n = needs.len();
+        return undealt(format!("the hand cannot be dealt: it needs {n} cards, and a hand going {going} holds {room}"));
+    }
+    follow_all(play, &line, kit, seed, budget, cancelled)
+}
+
+/// The line followed on each deck order it must follow on: one, or [`SEEDS`] when a script reads the Deck's order.
+fn follow_all(
+    play: &Play,
+    line: &Reading,
+    kit: &GoldfishKit,
+    seed: i64,
+    budget: i32,
+    cancelled: &dyn Fn() -> bool,
+) -> Verdict {
+    let steps = &line.read.steps;
+    let fodder = starter_table::fodder(&line.read.needs, &line.main, kit, line.first);
+    let orders = if line.ordered { SEEDS } else { 1 };
+    let seeds: Vec<i64> = (0..orders).map(|k| seed.wrapping_add(i64::from(k))).collect();
+    let (mut used, mut moves, mut spare) = (Vec::<i32>::new(), 0_i32, 0);
+    let dealt = "a hand the table deals";
+    for s in &seeds {
+        let on = if seeds.len() > 1 {
+            format!(
+                " (deck order {s}: this deck's scripts read the Deck's order, so every one of {} orders must follow)",
+                seeds.len()
+            )
+        } else {
+            String::new()
+        };
+        let deal = MapDeal::new(line.read.needs.clone(), line.first, *s, fodder.clone());
+        let table = deal.table(&line.main, &line.extra, kit).expect(dealt);
+        let out = follow(line.line(kit, budget, cancelled, &deal.fodder_uids(&table)), &table);
+        moves = moves.wrapping_add(out.moves);
+        if !out.reached {
+            return fell_short(&out, steps.len(), &on);
+        }
+        if out.spare == 0 && !fodder.is_empty() {
+            // Its needs alone must do it too: an effect may have counted the cards beside them.
+            let bare = line_follow::bare(&deal, &line.main, &line.extra, kit).expect(dealt);
+            let alone = follow(line.line(kit, budget, cancelled, &[]), &bare);
+            moves = moves.wrapping_add(alone.moves);
+            if !alone.reached {
+                return if !alone.complete && alone.warned.is_empty() && !alone.leaned {
+                    let why = alone.cut.unwrap_or_else(|| CUT.to_string()) + " with only its needs in hand" + &on;
+                    Verdict::Undecided { at: step(alone.furthest), why }
+                } else {
+                    let why = "it gets there only with other cards in hand beside its needs — an effect counts the hand \
+                               or asks it for a kind of card, and the cards dealt beside the needs happened to be \
+                               enough; with its needs alone it does not";
+                    Verdict::Leans { why: why.to_string() + &on }
+                };
+            }
+        }
+        for c in out.used {
+            if !used.contains(&c) {
+                used.push(c);
+            }
+        }
+        spare = spare.max(out.spare);
+    }
+    used.sort_unstable();
+    let mut all = used.clone();
+    all.extend(line.named());
+    let written: Vec<i32> = used.iter().copied().filter(|c| kit.book.has(*c)).collect();
+    let extra = written.iter().copied().filter(|c| steps.iter().all(|s| s.card != *c)).collect();
+    let untested = written.into_iter().filter(|c| kit.trust.status(*c) != Some(FxStatus::Verified)).collect();
+    Verdict::Verified(Verified {
+        seeds,
+        first: line.first,
+        steps: step(play.steps.len()),
+        used,
+        untested,
+        library: kit.trust.library(&all),
+        moves,
+        spare: step(spare),
+        extra,
+    })
+}
+
+const CUT: &str = "the search was cut short";
+
+fn step(n: usize) -> i32 {
+    i32::try_from(n).expect("a line's steps")
+}
+
+/// What following a line that did not get there found.
+fn fell_short(out: &line_follow::Outcome, steps: usize, on: &str) -> Verdict {
+    let at = step(out.furthest);
+    if !out.warned.is_empty() {
+        let mut cards = out.warned.clone();
+        cards.sort_unstable();
+        return Verdict::Warned { cards };
+    }
+    if out.leaned {
+        let why = "it gets there only by spending a card besides its needs that an effect asks for by its kind — the cards \
+                   dealt beside the needs happened to be such cards, and a real hand may hold none";
+        return Verdict::Leans { why: why.to_string() + on };
+    }
+    if !out.complete {
+        return Verdict::Undecided { at, why: out.cut.clone().unwrap_or_else(|| CUT.to_string()) + on };
+    }
+    let why = if out.furthest >= steps {
+        "every step was made, but no way of making them ended on the board it says"
+    } else {
+        "no way of making the steps before it lets it be made"
+    };
+    Verdict::Stopped { at, why: why.to_string() + on }
 }
 
 /// `LineCheck.note(v, name)`: what a verified check proves, in words: the check's note.

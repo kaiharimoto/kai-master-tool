@@ -12,13 +12,16 @@ use neue_core::duel::effects::fx_asks::{self, FxAsked, FxMeter, FxOffer, FxReque
 use neue_core::duel::effects::fx_check::{self, FxFinding, FxLevel, FxReport};
 use neue_core::duel::effects::fx_codec::{FxCodec, FxRead};
 use neue_core::duel::effects::fx_library::{self, FxEntry, FxReview, FxStatus};
+use neue_core::duel::effects::fx_samples::{self, uid};
 use neue_core::duel::effects::fx_suggest::{self, Suggesting};
 use neue_core::duel::effects::fx_trust::{self, FxPlayed, FxPlayedUse, FxTrust};
 use neue_core::duel::effects::{fx_lints, fx_ref, fx_words};
+use neue_core::duel::log::DuelCodec;
 use neue_core::duel::word::Word;
 use neue_core::json::Object;
 use neue_core::kotlinx;
 use neue_core::model::card::{Card, CardId};
+use neue_core::sync::sha256;
 use serde_json::{Value, json};
 
 use crate::prep::{bits, dbl_of, field, flag, int, int_of, ints, list, long, text, text_of, text_or_none, texts};
@@ -194,6 +197,61 @@ fn uses(input: &Value) -> Vec<FxPlayedUse> {
     list(input, "uses").iter().map(of).collect()
 }
 
+fn samples(input: &Value) -> Value {
+    let hash = sha256::hex_text;
+    let written = fx_samples::written(None);
+    if text(input, "what") == "game" {
+        let g = fx_samples::game(flag(input, "solo"), text(input, "seed").parse().expect("a seed"));
+        let offered = |u: i32| {
+            let options = written.options(&g.state, 0, u);
+            let said: Vec<String> = options.iter().map(|o| format!("{} {}", o.effect.as_str(), o.label)).collect();
+            format!("{u}: {}", said.join(", "))
+        };
+        let uids = g.state.cards.values().map(|c| c.uid);
+        return json!({
+            "game": hash(&DuelCodec::encode(&g.record("", None, None, 0)).expect("writes")),
+            "at": format!("{} {}", g.floor, g.cursor),
+            "offered": uids.filter(|u| written.has(&g.state, 0, *u)).map(offered).collect::<Vec<_>>(),
+        });
+    }
+    let or_null = |n: Option<i32>| n.map_or("null".to_string(), |n| n.to_string());
+    let line = |c: Card| {
+        [
+            c.id.0.to_string(),
+            c.type_name.clone(),
+            c.frame_type.clone(),
+            c.race.clone().unwrap_or("null".to_string()),
+            format!("{:?}", c.attribute).to_uppercase(),
+            or_null(c.atk),
+            or_null(c.def),
+            or_null(c.level),
+            or_null(c.link_value),
+            format!("[{}]", c.link_markers.join(", ")),
+            hash(&c.name),
+            hash(&c.description),
+        ]
+        .join("|")
+    };
+    let names = written.names.clone().expect("the samples' own");
+    let codes = |w: &str| names(w).iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+    let mut book: Vec<i32> = fx_samples::scripts().iter().map(|s| s.card).filter(|c| written.book.has(*c)).collect();
+    book.sort_unstable();
+    let u = [
+        [uid::HERALD, uid::VELL_HAND, uid::ECHO_HAND, uid::VELL_GY, uid::ORU_BANISHED, uid::TOLL].as_slice(),
+        &[uid::GATE, uid::OATH, uid::ORU_DECK, uid::COLOSSUS_DECK, uid::VELL_DECK],
+        &uid::ECHO_DECK,
+        &[uid::HERALD_DECK, uid::ARBITER, uid::SENTRY, uid::WARDEN, uid::SENTRY_GY, uid::WARDEN_BANISHED],
+    ];
+    let found = ["Gatekeeper Oru", " gatekeeper ECHO ", "Gatekeeper", ""].map(codes);
+    json!({
+        "cards": fx_samples::cards().into_iter().map(line).collect::<Vec<_>>(),
+        "scripts": fx_samples::scripts().iter().map(|s| hash(&FxCodec::encode(s))).collect::<Vec<_>>(),
+        "names": found,
+        "book": book,
+        "uids": u.concat(),
+    })
+}
+
 pub fn fx_library(input: &Value) -> Value {
     match text(input, "op") {
         "constants" => constants(),
@@ -249,6 +307,7 @@ pub fn fx_library(input: &Value) -> Value {
             json!({ "filled": FxCodec::encode(&fx_library::fill(&script(input), c.as_ref(), "the source")) })
         }
         "trust" => trusting(input),
+        "samples" => samples(input),
         "marks" => json!({ "written": FxPlayed::decode(text_or_none(input, "text")).encode() }),
         "mark" => {
             let played = FxPlayed::decode(Some(text(input, "played")));

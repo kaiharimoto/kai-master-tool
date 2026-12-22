@@ -22,6 +22,7 @@ pub mod fx_lints;
 pub mod fx_procs;
 pub mod fx_ref;
 pub mod fx_rules;
+pub mod fx_samples;
 pub mod fx_scribe;
 pub mod fx_state;
 pub mod fx_steps;

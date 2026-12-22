@@ -1,19 +1,25 @@
 //! `core/ai/playbook/LineReach.kt`: how often a playbook line follows on real hands, and what a run says of it: its rate
 //! with a range, whether it bears a claimed rate out, and the seed of its hands, which is the app's and never Ai's.
 //!
-//! The run itself (`LineReach.run`) follows the line with `LineFollow`, which ends a turn by the goldfish's own search:
-//! that search is not ported, so the run is left to the harness's slice (R6.6).
+//! Each hand is its needs and cards of the deck beside them, the line followed on it by [`follow`].
 //!
-//! Parity lane: `ai-line-check`.
+//! Parity lanes: `ai-line-check`, `line-follow` (the run).
 
 use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use crate::ai::evidence::numbers;
 use crate::ai::{double_to_int, fnv};
+use crate::duel::effects::goldfish::deck::GoldfishDeck;
+use crate::duel::effects::goldfish::hands;
+use crate::duel::effects::goldfish::kit::GoldfishKit;
+use crate::duel::mapper::line_follow::follow;
+use crate::duel::mapper::map_deal::MapDeal;
+use crate::duel::rules::DuelRandom;
 use crate::kotlin::{self, regex::Regex};
 
-use super::playbook::Play;
+use super::line_check::{self, ByName};
+use super::playbook::{Kind, Play};
 
 /// `LineReach.HANDS`: the hands a line is run on.
 pub const HANDS: i32 = 40;
@@ -133,6 +139,98 @@ pub fn conditional(p: &Play) -> bool {
 #[must_use]
 pub fn seed(deck_print: &str, item: &str) -> i64 {
     fnv(&format!("{deck_print}|{item}"))
+}
+
+/// `OTHERS`: what tells the seed of the cards beside the needs from the deck's.
+const OTHERS: i64 = 0x5e_ed0f_0711;
+
+/// `LineReach.run(play, deck, kit, byName, seed, hands, budget, cancelled)`: `play` followed on `hands` hands that hold
+/// its needs, the rest of each dealt from the deck.
+///
+/// # Panics
+///
+/// A hand the table refuses, where Kotlin's `check` throws.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn run(
+    play: &Play,
+    deck: &GoldfishDeck,
+    kit: &GoldfishKit,
+    by_name: ByName<'_>,
+    seed: i64,
+    hands: i32,
+    budget: i32,
+    cancelled: &dyn Fn() -> bool,
+) -> Reading {
+    let no = |why: String| Reading::Uncheckable { why, cards: Vec::new() };
+    if play.kind != Kind::Line {
+        return no(format!("{} is a {}: only a line is run on the engine", play.id, play.kind.word()));
+    }
+    let line = line_check::Reading::of("line-reach", play, deck, kit, by_name);
+    if let Some(why) = line.outside() {
+        return no(why);
+    }
+    let unread = line.unread(play);
+    if !unread.is_empty() {
+        return no(format!("its words could not be read: {}", unread.join("; ")));
+    }
+    let names = |cards: &[i32]| cards.iter().map(|c| kit.name(*c)).collect::<Vec<_>>().join(", ");
+    let cards = line.inert(kit);
+    if !cards.is_empty() {
+        let whose = if cards.len() == 1 { "'s effect isn't" } else { "' effects aren't" };
+        return Reading::Uncheckable { why: format!("{}{whose} written", names(&cards)), cards };
+    }
+    if let Some((c, n, held)) = line.short() {
+        let name = kit.name(c);
+        return no(format!("the hand cannot be dealt: it needs {n} {name}, and the Main Deck holds {held}"));
+    }
+    let (needs, room) = (&line.read.needs, hands::size(line.first));
+    if needs.len() > room {
+        return no(format!("the hand cannot be dealt: it needs {} cards, and a hand holds {room}", needs.len()));
+    }
+    let mut rest = line.main.clone();
+    for c in needs {
+        if let Some(i) = rest.iter().position(|x| x == c) {
+            rest.remove(i);
+        }
+    }
+    rest.sort_unstable();
+    let mut ran = Ran { hands, followed: 0, failed: 0, undecided: 0, failing: Vec::new(), first: line.first };
+    let mut warned: Vec<i32> = Vec::new();
+    for n in 0..hands {
+        if cancelled() {
+            ran.undecided += hands - n;
+            break;
+        }
+        let s = seed.wrapping_add(i64::from(n));
+        let mut hand = needs.clone();
+        hand.extend(DuelRandom::riffle(&rest, s ^ OTHERS).into_iter().take(room - needs.len()));
+        let table = MapDeal::new(hand, line.first, s, Vec::new())
+            .table(&line.main, &line.extra, kit)
+            .expect("a hand the table deals");
+        let out = follow(line.line(kit, budget, cancelled, &[]), &table);
+        if out.reached {
+            ran.followed += 1;
+        } else if !out.warned.is_empty() {
+            for c in out.warned {
+                if !warned.contains(&c) {
+                    warned.push(c);
+                }
+            }
+        } else if !out.complete {
+            ran.undecided += 1;
+        } else {
+            ran.failed += 1;
+            if ran.failing.len() < 8 {
+                ran.failing.push(s);
+            }
+        }
+    }
+    if !warned.is_empty() && ran.followed + ran.failed == 0 {
+        let why = format!("it goes only through effects with open warnings: {}", names(&warned));
+        return Reading::Uncheckable { why, cards: warned };
+    }
+    Reading::Ran(ran)
 }
 
 /// `LineReach.words(r, conditional)`.

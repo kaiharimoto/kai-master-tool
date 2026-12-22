@@ -8,6 +8,7 @@
 //! away: the wrong ports in `src/mutants.rs` are for that. Types, fields and what a trait gives (the words of an
 //! error) are not counted.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -760,6 +761,23 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/report/book/suggestions_tool.rs", "suggestions_tool"),
     ("ai/report/book/write_brief.rs", "write_brief"),
     ("ai/report/reader_guide.rs", "reader_guide"),
+    // R6.6a: the goldfish and what follows a line.
+    ("duel/ai/combos.rs", "combos"),
+    ("duel/ai/combos.rs", "ComboBook"),
+    ("duel/effects/goldfish/goldfish.rs", "run"),
+    ("duel/effects/goldfish/goldfish.rs", "GoldfishSetup"),
+    ("duel/effects/goldfish/goldfish.rs", "Progress"),
+    ("duel/effects/goldfish/goldfish_browse.rs", "browse"),
+    ("duel/effects/goldfish/goldfish_plan.rs", "goldfish_plan"),
+    ("duel/effects/goldfish/goldfish_replay.rs", "replay"),
+    ("duel/effects/goldfish/goldfish_result.rs", "store"),
+    ("duel/effects/goldfish/goldfish_result.rs", "GoldfishDoc"),
+    ("duel/effects/goldfish/goldfish_result.rs", "GoldfishResult"),
+    ("duel/effects/goldfish/target_draft.rs", "target_draft"),
+    ("duel/effects/goldfish/target_draft.rs", "TargetDraft"),
+    ("duel/effects/goldfish/target_draft.rs", "NeedKind"),
+    ("duel/effects/goldfish/target_draft.rs", "BoardPlace"),
+    ("duel/mapper/line_follow.rs", "line_follow"),
     ("duel/effects/fx_asks.rs", "fx_asks"),
     ("duel/effects/fx_asks.rs", "FxAsked"),
     ("duel/effects/fx_asks.rs", "FxOffer"),
@@ -771,6 +789,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/effects/fx_suggest.rs", "fx_suggest"),
     ("duel/effects/fx_trust.rs", "fx_trust"),
     ("duel/effects/fx_words.rs", "fx_words"),
+    ("duel/effects/fx_samples.rs", "fx_samples"),
+    ("duel/effects/fx_samples.rs", "uid"),
     ("duel/effects/fx_trust.rs", "FxPlayed"),
     ("duel/effects/fx_trust.rs", "FxTrust"),
     ("prep/mod.rs", "prep"),
@@ -884,7 +904,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/session_report.rs", "PRINCIPLES", "every mode has its words, which session-report asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "block", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "step_words", "a guide laid out, which guide-flow asks"),
-    ("ai/report/book/book_flow/blocks_of_play.rs", "board", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/blocks_of_play.rs", "new_after", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "CHUNK", "a guide laid out, which guide-flow asks"),
     ("ai/report/book/book_flow/mod.rs", "GLOSSARY", "a guide laid out, which guide-flow asks"),
@@ -937,7 +956,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/book_visuals.rs", "targets", "the visual drawn, which guide-drawings asks"),
     ("ai/report/book/book_visuals.rs", "paid", "the visual drawn, which guide-drawings asks"),
     ("ai/report/book/guide_card_art.rs", "new", "the guide to read, which guide-reading asks"),
-    ("ai/report/book/guide_card_art.rs", "library", "the guide to read, which guide-reading asks"),
     ("ai/report/book/guide_card_art.rs", "mention", "the guide to read, which guide-reading asks"),
     ("ai/report/book/guide_card_art.rs", "tile", "the guide to read, which guide-reading asks"),
     ("ai/report/book/guide_card_art.rs", "set_mark", "the guide to read, which guide-reading asks"),
@@ -966,7 +984,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/report/book/svg_ink.rs", "new", "the page written, which guide-export asks"),
     ("ai/report/book/svg_ink.rs", "fell_back", "the page written, which guide-export asks"),
     ("ai/report/book/svg_ink.rs", "indexed", "the page written, which guide-export asks"),
-    ("ai/report/book/svg_ink.rs", "library", "the page written, which guide-export asks"),
     ("ai/report/book/svg_ink.rs", "svg", "the page written, which guide-export asks"),
     (
         "kotlin.rs",
@@ -1200,7 +1217,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("model/card.rs", "parse_or_null", "ydk_codec::parse reads every line that is no marker through it"),
     ("ydk/deck_exports.rs", "YDKE_PREFIX", "ydke_encode writes it and ydke_decode reads it"),
-    ("kotlin.rs", "equals_ignore_case", "Card's attribute, frame and kind are matched through it"),
     ("kotlin.rs", "contains_ignore_case", "Card's category, Extra Deck and playability are read through it"),
     ("json.rs", "parse_stream", "card_dto::decode reads a card through it"),
     ("json.rs", "decode_long", "decode_int reads through it"),
@@ -1290,6 +1306,30 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "TARGETS",
         "the fold and the steps bind a link's targets under it, which fx-state and fx-moves hold",
     ),
+    ("ai/playbook/line_check.rs", "of", "a line read against a deck, which both runs begin with"),
+    ("ai/playbook/line_check.rs", "outside", "both runs say by it what the deck does not hold"),
+    ("ai/playbook/line_check.rs", "inert", "both runs say by it whose effect nobody wrote"),
+    ("duel/effects/goldfish/deck.rs", "toward", "a run reduces its hands toward its target"),
+    ("duel/effects/goldfish/goldfish.rs", "hands_per_second", "browse::progress_words says it"),
+    ("duel/effects/goldfish/goldfish.rs", "hand", "a replay searches its hand by it"),
+    ("duel/effects/goldfish/goldfish_plan.rs", "play", "a run with a combo plays every hand by it"),
+    ("duel/effects/goldfish/goldfish_plan.rs", "needs_inert", "a run with a combo asks it what the combo needs"),
+    ("duel/effects/goldfish/goldfish_search.rs", "new", "a run searches every hand by it"),
+    ("duel/effects/goldfish/target_draft.rs", "EXTRA_FRAMES", "NeedKind::filter reads it"),
+    ("duel/effects/goldfish/target_draft.rs", "need", "TargetDraft::of reads a condition by it"),
+    ("duel/effects/goldfish/target_draft.rs", "need_words", "TargetDraft::suggested_name says a need by it"),
+    ("duel/effects/goldfish/words.rs", "headline", "words::all says it"),
+    ("duel/effects/goldfish/words.rs", "lines", "words::all says it"),
+    ("duel/effects/goldfish/words.rs", "trust", "words::all says it"),
+    ("duel/effects/goldfish/words.rs", "not_computable", "words::all says it"),
+    ("duel/effects/goldfish/words.rs", "skeleton", "a replay names its line by it"),
+    ("duel/effects/goldfish/goldfish_browse.rs", "count", "browse::title counts by it"),
+    ("duel/effects/goldfish/goldfish_browse.rs", "end_words", "browse::title says an end by it"),
+    ("duel/effects/fx_samples.rs", "VELL", "fx_samples::cards makes the card by it"),
+    ("duel/effects/fx_samples.rs", "ORU", "fx_samples::cards makes the card by it"),
+    ("duel/effects/fx_samples.rs", "ECHO", "fx_samples::cards makes the card by it"),
+    ("duel/effects/fx_samples.rs", "COLOSSUS", "fx_samples::cards makes the card by it"),
+    ("duel/effects/fx_samples.rs", "facts", "fx_samples::written reads the cards by it"),
     ("duel/effects/card_script.rs", "MOST", "the steps clamp a pick's count to it"),
     (
         "duel/effects/card_script.rs",
@@ -1430,8 +1470,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/verbs.rs", "NEVER_SHOWN", "name_of names a card a converted replay never showed with it"),
     ("duel/verbs.rs", "name_of", "DuelTally::of and DuelBattle::words name cards through it"),
     // R4.3, the duel's search: each reached through what its lanes ask.
-    ("duel/effects/goldfish/end_board.rs", "field", "board_read::of counts a seat's face-up monsters over it"),
-    ("duel/effects/goldfish/end_board.rs", "set", "board_read::of counts a seat's Set cards through it"),
     (
         "duel/effects/goldfish/end_board.rs",
         "answers",
@@ -1461,18 +1499,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/effects/goldfish/hands.rs", "order", "hands::hand deals from it"),
     ("duel/effects/goldfish/hands.rs", "keyed", "hands::order orders deal 2's deck by it"),
     ("duel/effects/goldfish/hands.rs", "size", "hands::hand takes the opening hand's size from it"),
-    ("duel/effects/goldfish/hands.rs", "hand", "mapper::run and version_compare::run deal every hand through it"),
-    (
-        "duel/effects/goldfish/words.rs",
-        "pct",
-        "mapper_report::starters, mapper_view::pct and mapper_words::share write a share through it",
-    ),
-    ("duel/effects/goldfish/words.rs", "count", "mapper_report and mapper_words::share write a count through it"),
-    (
-        "duel/effects/goldfish/words.rs",
-        "interval",
-        "mapper_words::share writes a share's range through it, which mapper_report::library says",
-    ),
     (
         "duel/mapper/board_query.rs",
         "dominates",
@@ -1617,7 +1643,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/search/search_version.rs", "DOWN", "search_version::apply moves a weight down by it"),
     ("duel/search/search_version.rs", "HOLD_STEP", "search_version::apply moves the hold by it"),
     ("duel/search/seen.rs", "fingerprint", "Seen::of seeds the worlds through it"),
-    ("duel/search/turn_line.rs", "move_text", "turn_line::play says a move it could not make again through it"),
     ("duel/search/turn_search.rs", "DEFAULT_BUDGET", "a search's default budget is it"),
     ("duel/search/turn_search.rs", "DEFAULT_DEPTH", "a search's default depth is it, which search-turn asks"),
     ("duel/search/turn_value.rs", "WIN", "TurnValue::of answers a won game with it"),
@@ -1715,7 +1740,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("shootout/select/picker.rs", "chosen", "next asks for the most telling hand through it"),
     ("shootout/select/picker.rs", "plain", "next deals a plain hand through it"),
     ("shootout/select/real_world.rs", "check", "ShootoutResults::read checks the plain hands through it"),
-    ("shootout/sim/sim_judge.rs", "rate", "answer rates every hand through it"),
     ("shootout/teach/agreement.rs", "held_out", "JudgedPair::all holds every pair out through it"),
     ("shootout/teach/rubric.rs", "title", "read titles a blank rubric with it"),
     ("shootout/teach/teach_steps.rs", "taught", "tally asks it"),
@@ -2030,14 +2054,17 @@ fn unasked(
         port.iter().map(|(file, text)| (file.as_str(), shipped(&tokens(text)))).collect();
     // The port's own code, and the crates built on it (the store), use a name; only the port offers one.
     let others: Vec<Vec<String>> = users.iter().map(|(_, text)| shipped(&tokens(text))).collect();
-    let count_of = |name: &str| {
-        files
-            .iter()
-            .map(|(_, code)| code)
-            .chain(others.iter())
-            .map(|code| code.iter().filter(|t| *t == name).count())
-            .sum::<usize>()
-    };
+    // Each word of the port and its users once with how often it stands, and where each word of the runners stands.
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for word in files.iter().map(|(_, code)| code).chain(others.iter()).flatten() {
+        *counts.entry(word).or_default() += 1;
+    }
+    let count_of = |name: &str| counts.get(name).copied().unwrap_or(0);
+    let mut stands: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, word) in runners.iter().enumerate() {
+        stands.entry(word).or_default().push(i);
+    }
+    let places_of = |word: &str| stands.get(word).map_or(&[][..], Vec::as_slice);
     let mut out = Vec::new();
     for (file, code) in &files {
         let offers = offered(code);
@@ -2048,8 +2075,10 @@ fn unasked(
         }
         for item in &offers {
             let name = item.name.as_str();
-            let by_path = paths.iter().any(|path| (0..runners.len()).any(|i| is(&runners, i, &[path, ":", ":", name])));
-            let as_method = item.method && (0..runners.len()).any(|i| is(&runners, i, &[".", name, "("]));
+            let by_path =
+                paths.iter().any(|path| places_of(path).iter().any(|i| is(&runners, *i, &[path, ":", ":", name])));
+            let as_method =
+                item.method && places_of(name).iter().any(|i| *i > 0 && is(&runners, *i - 1, &[".", name, "("]));
             let reached = through.iter().any(|(f, n, _)| f == file && *n == name);
             match (by_path || as_method, reached) {
                 // Asked by a runner, or reached through one that is and used by the port.
