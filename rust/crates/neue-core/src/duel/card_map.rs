@@ -206,7 +206,11 @@ impl Cards {
             *self = Self::built(self.uids.to_vec(), std::mem::take(&mut self.held), true);
         }
         if let Some(p) = self.position(uid) {
-            f(Rc::make_mut(&mut self.held[p]));
+            let card = Rc::make_mut(&mut self.held[p]);
+            let was = (card.uid, card.code, card.token);
+            f(card);
+            // What is printed on it is kept for every table that shares its position ([`Printed`]).
+            debug_assert_eq!(was, (card.uid, card.code, card.token), "a card made another in its place");
         }
     }
 

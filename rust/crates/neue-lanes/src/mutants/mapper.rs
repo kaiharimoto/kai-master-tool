@@ -321,8 +321,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-library",
         file: BOARD_LIBRARY,
-        from: "    a.len().cmp(&b.len()).then_with(|| kotlin::compare(&text(a), &text(b)))",
-        to: "    kotlin::compare(&text(a), &text(b))",
+        from: "    a.len().cmp(&b.len()).then_with(|| differ().unwrap_or(std::cmp::Ordering::Equal))",
+        to: "    differ().unwrap_or_else(|| a.len().cmp(&b.len()))",
         what: "starters by their text alone, not smallest first",
     },
     Mutant {

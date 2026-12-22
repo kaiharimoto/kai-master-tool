@@ -117,17 +117,15 @@ fn line_order(a: &MapLine, b: &MapLine) -> std::cmp::Ordering {
     a.cost().cmp(&b.cost()).then_with(|| a.text_order(b))
 }
 
-/// Smallest first, then by text. Two starters read the same as far as their cards are the same, so only the first card
-/// that differs is written out: what follows it, a comma or nothing, sorts below a digit, as the shorter number does.
-/// Where one begins the other, the longer goes on with a comma.
-fn starter_order(a: &Vec<i32>, b: &Vec<i32>) -> std::cmp::Ordering {
-    let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    let text = |v: &Vec<i32>| match v.get(same) {
-        None => String::new(),
-        Some(_) if same == a.len() || same == b.len() => ",".to_string(),
-        Some(card) => card.to_string(),
+/// Smallest first, then by text. Two starters as long read the same as far as their cards are the same, so only the
+/// first card that differs is written out: what follows it, a comma or nothing, sorts below a digit, as the shorter
+/// number does.
+pub(crate) fn starter_order(a: &[i32], b: &[i32]) -> std::cmp::Ordering {
+    let differ = || {
+        let (x, y) = a.iter().zip(b).find(|(x, y)| x != y)?;
+        Some(kotlin::compare(&x.to_string(), &y.to_string()))
     };
-    a.len().cmp(&b.len()).then_with(|| kotlin::compare(&text(a), &text(b)))
+    a.len().cmp(&b.len()).then_with(|| differ().unwrap_or(std::cmp::Ordering::Equal))
 }
 
 /// `distinct()`: each once, in the order first met.
@@ -150,7 +148,7 @@ fn kept_lines(lines: Vec<MapLine>) -> Vec<MapLine> {
 
 fn kept_starters(starters: Vec<Vec<i32>>) -> Vec<Vec<i32>> {
     let mut out = distinct(starters);
-    out.sort_by(starter_order);
+    out.sort_by(|a, b| starter_order(a, b));
     out
 }
 

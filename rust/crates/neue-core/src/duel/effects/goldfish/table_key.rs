@@ -143,7 +143,7 @@ pub struct TableKey<'a> {
 }
 
 /// A card's canonical passcode, where it stands and its position.
-type Told = (i32, Spot, CardPosition);
+pub(crate) type Told = (i32, Spot, CardPosition);
 
 const A0: i64 = -0x340d_631b_7bdd_dcdb;
 const B0: i64 = 0x2545_F491_4F6C_DD1D;
@@ -298,7 +298,7 @@ impl<'a> TableKey<'a> {
 
     /// What the token of a card that is no token and lies under no other is written from: two such cards have the same
     /// token exactly when these are the same.
-    fn told(&self, uid: i32) -> Option<Told> {
+    pub(crate) fn told(&self, uid: i32) -> Option<Told> {
         let s = &self.t.state;
         let p = s.cards.position(uid)?;
         let c = s.cards.card_at(p);
