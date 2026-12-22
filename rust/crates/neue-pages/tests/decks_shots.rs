@@ -14,31 +14,11 @@ use neue_specimen::page;
 use neue_specimen::picture::Picture;
 
 /// The shots the studio has yet to draw.
-const NOT_DRAWN: &[&str] = &[
-    "decks",
-    "decks-dark",
-    "decks-material",
-    "decks-empty",
-    "decks-phone",
-    "decks-phone-360",
-    "decks-lying",
-    "decks-tablet",
-    "versions",
-    "versions-phone",
-    "qr",
-    "qr-dark",
-    "qr-phone",
-    "export",
-    "history",
-    "crop-empty",
-    "crop",
-    "crop-dark",
-    "crop-phone",
-    "picture",
-    "picture-dark",
-    "picture-groups",
-    "picture-bands",
-];
+const NOT_DRAWN: &[&str] = &[];
+
+/// The shots of something not brought over whole yet: a deck's versions say the games played at each, which are read from
+/// Prep's ledger (R7.4b). Each must still differ, so one that has come right is taken off.
+const WAITING: &[&str] = &["versions", "versions-phone"];
 
 /// What the studio's files of a shot are called.
 fn files(shot: &Shot) -> Vec<String> {
@@ -73,6 +53,12 @@ fn window(shot: &Shot) -> Vec<String> {
     let Some(theirs) = studio(&shot.name) else { return Vec::new() };
     let scene = shot.scene();
     let size = scene.framed.size;
+    let drawn = scene.framed.drawn();
+    let whole = |area: [i32; 4]| past(&theirs, &drawn, area, true).map(|why| format!("{}: {why}", shot.name));
+    // The trees read what stands behind a dialog too, so where that is not judged the dialog is held by its pixels.
+    if let Some(parts) = shot.parts() {
+        return parts.into_iter().filter_map(whole).collect();
+    }
     let edge = milli([size.0, size.1, size.0, size.1]);
     let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
     let within = |(property, words, b): Read| (property, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
@@ -82,10 +68,9 @@ fn window(shot: &Shot) -> Vec<String> {
     let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
     let mut wrong: Vec<String> = kotlin.difference(&rust).map(|r| said("the studio has", r)).collect();
     wrong.extend(rust.difference(&kotlin).map(|r| said("we have", r)));
-    let drawn = scene.framed.drawn();
-    // zlib is the platform's, so a code's modules are not the studio's: only the words round it are held to them.
+    // A code's modules are not the studio's ([`Shot::parts`]): only the words round it are held to them.
     if !shot.name.starts_with("qr") {
-        wrong.extend(past(&theirs, &drawn, [0, 0, size.0, size.1], true).map(|why| format!("{}: {why}", shot.name)));
+        wrong.extend(whole([0, 0, size.0, size.1]));
     }
     let words = kotlin.iter().filter(|r| r.0 == "Text");
     wrong.extend(
@@ -96,7 +81,15 @@ fn window(shot: &Shot) -> Vec<String> {
 
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let wrong: Vec<String> = shots().iter().filter(|shot| !shot.of_the_deck()).flat_map(window).collect();
+    let mut wrong = Vec::new();
+    for shot in shots().iter().filter(|shot| !shot.of_the_deck()) {
+        let differs = window(shot);
+        if !WAITING.contains(&shot.name.as_str()) {
+            wrong.extend(differs);
+        } else if differs.is_empty() {
+            wrong.push(format!("{} is as the studio draws it: take it off WAITING", shot.name));
+        }
+    }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 

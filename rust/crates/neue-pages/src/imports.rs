@@ -33,7 +33,7 @@ fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String
         n => format!(" ({n} lines skipped)"),
     };
     let said = format!("Imported {} cards{warning}.", state.deck.total_cards());
-    state.toast = Some(said.clone());
+    state.say_undo(said.clone());
     said
 }
 
@@ -48,7 +48,7 @@ pub fn is_deck(name: &str) -> bool {
 pub fn document(state: &mut BuilderState, name: &str, text: &str) -> String {
     if web_codec::is_web(text) {
         let said = format!("{name} is a web of decks: the Format page that opens it is not in the preview yet");
-        state.toast = Some(said.clone());
+        state.say(said.clone());
         return said;
     }
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
@@ -62,7 +62,7 @@ pub fn document(state: &mut BuilderState, name: &str, text: &str) -> String {
 pub fn code(state: &mut BuilderState, text: &str) -> String {
     match deck_exports::read_codes(text, &Miniz) {
         None => {
-            state.toast = Some(NO_DECK.to_string());
+            state.say(NO_DECK);
             NO_DECK.to_string()
         }
         Some(found) => {
