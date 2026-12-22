@@ -98,6 +98,12 @@ fn lines(entries: &[CrewEntry]) -> Value {
     json!(entries.iter().map(|e| crew_log::line(e).expect("a line")).collect::<Vec<_>>())
 }
 
+/// "write playbook:a" or "read playbook:a", whether or not it is a thing a claim can hold.
+pub fn claim(word: &str) -> Claim {
+    let resource = word.strip_prefix("write ").unwrap_or(word);
+    Claim::new(resource.strip_prefix("read ").unwrap_or(resource), word.starts_with("write "))
+}
+
 fn number(v: &Value) -> Option<f64> {
     v.as_f64().or_else(|| v.as_str().and_then(|t| t.parse().ok()))
 }
@@ -198,10 +204,7 @@ impl Host<'_> {
         let work = a.get("work").map_or("null", str_of);
         let brief = a.get("brief").map_or_else(|| format!("Look at {work}"), |b| str_of(b).to_string());
         let claims = a.get("claims").map(words).unwrap_or_default();
-        let claims = claims
-            .iter()
-            .map(|c| c.strip_prefix("write ").map_or_else(|| Claim::new(c, false), |r| Claim::new(r, true)))
-            .collect();
+        let claims = claims.iter().map(|c| claim(c)).collect();
         let now = self.at();
         let spawned = self.engine.spawn(
             Spawn {

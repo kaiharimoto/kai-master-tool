@@ -42,13 +42,14 @@ fn all(input: &Value, key: &str) -> Vec<String> {
     words(field(input, key))
 }
 
-const TEXTS: [(&str, &str); 6] = [
+const TEXTS: [(&str, &str); 7] = [
     ("alpha wisp", "Add 1 \"Echo\" card from your deck, or Special Summon Bravo Imp."),
     ("echo gem", "Draw 1 card."),
     ("bravo imp", ""),
     ("paper lantern", "You can send 1 \"X\" card."),
     ("tango fused", "2 monsters"),
     ("alpha wisp prime", "x"),
+    ("lantern", "Paper."),
 ];
 
 fn card_text(name: &str) -> Option<String> {
@@ -59,7 +60,8 @@ fn card_text(name: &str) -> Option<String> {
 fn run(input: &Value) -> Value {
     let main = field(input, "deck").as_array().map(|_| all(input, "deck"));
     let known = |name: &str| {
-        let cards = ["Echo Gem", "Alpha Wisp", "Bravo Imp", "Moth", "Paper Lantern", "Tango Fused", "Delta Ox"];
+        let cards =
+            ["Echo Gem", "Alpha Wisp", "Bravo Imp", "Moth", "Paper Lantern", "Lantern", "Tango Fused", "Delta Ox"];
         let mut cards = cards.iter().chain(["Stray Card"].iter());
         cards.find(|c| kotlin::equals_ignore_case(c, kotlin::trim(name))).map(ToString::to_string)
     };

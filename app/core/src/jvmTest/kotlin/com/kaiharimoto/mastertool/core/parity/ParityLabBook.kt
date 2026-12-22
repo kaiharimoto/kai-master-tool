@@ -45,10 +45,10 @@ internal object ParityLabBook {
     private fun long(t: String): String = if (t.length <= 600) t else held(t)
     private fun read(t: String): GuideBook = GuideBook.json.decodeFromString(GuideBook.serializer(), t)
 
-    private val main = listOf("Echo Gem", "Echo Gem", "Alpha Wisp", "Alpha Wisp", "Alpha Wisp", "Bravo Imp", "Moth", "Paper Lantern")
+    private val main = listOf("Echo Gem", "Echo Gem", "Alpha Wisp", "Alpha Wisp", "Alpha Wisp", "Bravo Imp", "Moth", "Paper Lantern", "Lantern")
     private val deck = GuideMeasures.Deck(main, listOf("Tango Fused"), listOf("Delta Ox", "Delta Ox"))
     private val texts = mapOf(
-        "alpha wisp" to "Add 1 \"Echo\" card from your deck, or Special Summon Bravo Imp.", "echo gem" to "Draw 1 card.", "bravo imp" to "", "paper lantern" to "You can send 1 \"X\" card.", "tango fused" to "2 monsters", "alpha wisp prime" to "x",
+        "alpha wisp" to "Add 1 \"Echo\" card from your deck, or Special Summon Bravo Imp.", "echo gem" to "Draw 1 card.", "bravo imp" to "", "paper lantern" to "You can send 1 \"X\" card.", "tango fused" to "2 monsters", "lantern" to "Paper.", "alpha wisp prime" to "x",
     )
 
     /** Every kind of block, worded and bare, for the judge's reading and the measures. */
@@ -77,10 +77,11 @@ internal object ParityLabBook {
 {"type":"claim","id":"43","claim":"It is fast.","kind":"thesis","mechanism":"By drawing.","evidence":"In 40 % of games.","consequence":"Go first."},{"type":"claim","id":"44","claim":"It is slow.","evidence":"See [[#seven]]."},{"type":"claim","id":"45","claim":"It is odd.","kind":" ","evidence":"Said so.","mechanism":"m","consequence":"c"},
 {"type":"choice","id":"46","card":"Moth","copies":1,"why":"It flies.","count":"One is enough.","instead":["Delta Ox","Zed"]},{"type":"choice","id":"47","card":"MOTH","why":"Same","count":"same"},{"type":"choice","id":"48","card":"Delta Ox","why":"w"},
 {"type":"abstract","id":"49","text":"All of it, furthermore, in short."},{"type":"objectives","id":"50","items":["Count to 7."]},{"type":"objectives","id":"51","title":"You can","items":["a","b"]},{"type":"term","id":"52","term":"Combo piece","definition":"A card that is one.","also":["piece"]},{"type":"term","id":"53","term":"Brick-hand","definition":"No brick is good."},
-{"type":"term","id":"54","term":" ","definition":"d"},{"type":"term","id":"55","term":"Lantern","definition":"A Paper Lantern."},{"type":"caption","id":"56","text":"Said below.","ref":"r"},{"type":"note","id":"57","text":"A note.","source":"a judge"},{"type":"note","id":"58","text":"Bare."},{"type":"text","id":"59","text":"A brick-hands is not it, nor re-Lantern."},
+{"type":"term","id":"54","term":" ","definition":"d"},{"type":"term","id":"55","term":"Lantern","definition":"A Paper Lantern."},{"type":"caption","id":"56","text":"Said below.","ref":"r"},{"type":"note","id":"57","text":"A note.","source":"a judge"},{"type":"note","id":"58","text":"Bare."},{"type":"text","id":"59","text":"A brick-hands is not it, nor re-Lantern, unnested, re-nested or nested-in. It wins 60 % of games."},{"type":"term","id":"61","term":"Nested","definition":"Inside."},
 {"type":"later-kind","id":"60","term":"x","words":"Unknown [[Newer Card]] 77 %"}]}]},{"id":"c4","title":"Planned"}]}"""
 
     private val plain = """{"title":"Plain","chapters":[{"title":"Only","sections":[{"title":"S","blocks":[{"type":"text","text":"Words."}]}]}]}"""
+    private val five = """{"title":"Five","chapters":[${(1..5).joinToString(",") { """{"title":"C$it","sections":[{"title":"s"}]}""" }}]}"""
     private val none = """{"title":"Nothing yet"}"""
 
     private fun ctx(book: List<String>?) = BookWriter.Context(
@@ -130,14 +131,14 @@ internal object ParityLabBook {
         c.ask("actions", {}, strs(LabBook.ACTIONS + LabBook.WRITES))
         val decks = listOf(deck, GuideMeasures.Deck(emptyList(), emptyList(), emptyList()), GuideMeasures.Deck(listOf("Moth", "moth", "Zed"), emptyList(), listOf("Lost Card")))
         fun of(d: GuideMeasures.Deck) = JsonArray(listOf(strs(d.main), strs(d.extra), strs(d.side)))
-        val proofs = listOf(LabBook.Proofs(listOf("33.8 %", "2 in 100"), listOf("0.4", "7")), LabBook.Proofs(emptyList(), emptyList()))
+        val proofs = listOf(LabBook.Proofs(listOf("33.8 %", "2 in 100", "12 %"), listOf("0.4", "60")), LabBook.Proofs(emptyList(), emptyList()))
         val fields = listOf(listOf("herons", "Newts", " ", "Lanes"), emptyList())
         for (b in books) for (d in decks) for ((k, r) in records.withIndex()) for (p in proofs) for (f in fields) for (level in listOf("quick", "deep")) {
             if (k > 0 && (d != deck || f.isEmpty())) continue
             c.ask("measure", { put("book", b); put("deck", of(d)); put("field", strs(f)); put("record", small.encodeToString(RunRecord.serializer(), r)); put("sources", strs(p.sources)); put("calculated", strs(p.calculated)); put("intensity", level); put("texts", strs(texts.flatMap { listOf(it.key, it.value) })) },
                 strs(small.encodeToString(GuideMeasures.serializer(), GuideMeasures.of(read(b), d, f, r, p, level) { texts[it.lowercase()] }).split(",\"")))
         }
-        for (b in books) for (d in decks) {
+        for (b in books + five) for (d in decks) {
             c.ask("book", { put("book", b); put("deck", of(d)) }, buildJsonObject {
                 val x = read(b)
                 put("words", GuideMeasures.words(x)); put("prose", strs(GuideMeasures.prose(x))); put("played", strs(GuideMeasures.played(x)))

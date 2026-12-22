@@ -849,6 +849,8 @@ impl CrewEngine {
             cut: None,
         };
         self.runs.insert(task.clone(), run);
+        // Whoever a claim was let go for woke before this task was asked for.
+        self.hear_the_board();
         self.steps.push_back(Step::Start(task));
     }
 
@@ -938,6 +940,10 @@ impl CrewEngine {
     /// A lane's place given back: to the next in its queue, else free.
     fn leave_lane(&mut self, task: &str) {
         let Some(lane) = self.runs.get(task).and_then(|r| self.lanes.get_mut(&r.lane)) else { return };
+        // One stopped while it queued is out of the queue already, though its end is still to be said.
+        while lane.queue.front().is_some_and(|next| self.runs.get(next).is_none_or(|r| r.cancelled)) {
+            lane.queue.pop_front();
+        }
         match lane.queue.pop_front() {
             Some(next) => {
                 if let Some(run) = self.runs.get_mut(&next) {
@@ -1018,6 +1024,7 @@ impl CrewEngine {
                 all.push(id.to_string());
             }
         }
+        self.hear_the_board();
         let crew = self.snapshot();
         let mut all = Vec::new();
         for id in ids {

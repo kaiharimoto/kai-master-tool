@@ -208,8 +208,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
-        from: "(None, Some(cut), _) => {",
-        to: "(_, Some(cut), _) => {",
+        from: "match (outcome, run.cut, run.why) {",
+        to: "match (outcome.filter(|_| run.cut.is_none()), run.cut, run.why) {",
         what: "a report that came in time thrown away with the cut",
     },
     Mutant {
@@ -236,9 +236,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-engine",
         file: ENGINE,
-        from: "_ if run.pending => {}",
-        to: "_ if run.pending && run.stage != Stage::Queued => {}",
-        what: "a task cancelled as its turn came ended twice over",
+        from: "is_none_or(|r| r.cancelled)",
+        to: "is_none_or(|_| false)",
+        what: "a place in the lane given to a task already stopped",
     },
     Mutant {
         lane: "crew-engine",
@@ -895,9 +895,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "crew-claims",
         file: ROLE,
-        from: "!claim_scope::HEADLESS.contains(&t.as_str())",
-        to: "!t.is_empty()",
-        what: "a worker that drives the screen",
+        from: "most_steps: 30,\n        looks_only: false,",
+        to: "most_steps: 30,\n        looks_only: true,",
+        what: "a worker that only looks",
     },
     Mutant {
         lane: "crew-claims",
@@ -1268,7 +1268,7 @@ pub const MUTANTS: &[Mutant] = &[
         file: SCHED,
         from: "(1..=3).contains(&h.len()) && h.bytes()",
         to: "h.bytes()",
-        what: "a rhythm of a thousand hours",
+        what: "a rhythm of four digits",
     },
     Mutant {
         lane: "crew-schedules",
@@ -1316,7 +1316,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "crew-schedules",
         file: SCHED,
         from: "kotlin::is_blank(desk) || s.desk != desk",
-        to: "s.desk != desk || desk.is_empty()",
+        to: "s.desk != desk",
         what: "a desk with no name that forgets",
     },
     Mutant {

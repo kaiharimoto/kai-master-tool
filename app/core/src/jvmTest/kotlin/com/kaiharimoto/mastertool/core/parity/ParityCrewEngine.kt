@@ -96,7 +96,7 @@ internal object ParityCrewEngine {
             fun word(k: String) = a[k]?.jsonPrimitive?.content
             val s = e.spawn(
                 word("parent") ?: who, word("by")?.let(::role) ?: if (who == CrewEntry.ROOT) null else LEAD, role(word("role") ?: "scout"), word("brief") ?: "Look at ${word("work")}", a["steps"]?.jsonPrimitive?.int, word("lane") ?: "api", word("model").orEmpty(),
-                a["claims"]?.jsonArray?.map { c -> c.jsonPrimitive.content.let { Claim(it.removePrefix("write "), it.startsWith("write ")) } }.orEmpty(), a["wait"]?.jsonPrimitive?.boolean ?: true,
+                a["claims"]?.jsonArray?.map { c -> c.jsonPrimitive.content.let { Claim(it.removePrefix("write ").removePrefix("read "), it.startsWith("write ")) } }.orEmpty(), a["wait"]?.jsonPrimitive?.boolean ?: true,
             ) { w -> work(word("work").orEmpty(), w) }
             say(who, JsonArray(listOf(opt(s.task), opt(s.refused))))
         }
@@ -245,6 +245,10 @@ internal object ParityCrewEngine {
         "alive once a minute" to """{"until":250001,"budget":["clock",60,0,"0",0,null],"works":{"a":[["sleep",130000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",200000],["spawn",{"work":"a"}],["close"]]}""",
         "over as the clock itself asks" to """{"until":160001,"budget":["clock",2,0,"0",0,null],"answers":[[20000,"yes"]],"works":{"a":[["sleep",107000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",100000],["done","x"],["sleep",20500],["tool"],["used"]]}""",
         "over as the clock itself asks, and a second question" to """{"until":100001,"budget":["plan",0,10,"0",0,10.0],"plan":[[0,10.0],[14000,18.5]],"answers":[[20000,"yes"],[10,"no"]],"works":{"a":[["sleep",16000],["return","1"]]},"root":[["busy"],["spawn",{"work":"a"}],["sleep",15500],["done","x"],["sleep",3000],["tool"]]}""",
+        "a grandchild, and all of a line cancelled" to """{"until":100001,"board":true,"works":{"top":[["spawn",{"work":"mid","role":"lead","claims":["read playbook:a"]}],["sleep",50000]],"mid":[["spawn",{"work":"w","claims":["write playbook:a"]}],["spawn",{"work":"w","claims":["write guide:a"]}],["sleep",50000]],"w":[["sleep",40000],["return","Wrote."]]},"root":[["spawn",{"work":"top","role":"lead","claims":["write playbook:a"]}],["sleep",3000],["cancel",["t1"]],["sleep",10],["wait",["t1","t2","t3"],true,5]]}""",
+        "cancelled as it is woken" to """{"until":60001,"works":{"self":[["wait",["t1"],true,30000],["return","woke"]],"w":[["sleep",9],["return","w"]]},"root":[["spawn",{"work":"self"}],["sleep",3000],["spawn",{"work":"w"}],["cancel",["t1"]],["sleep",5]]}""",
+        "cancelled as its turn comes" to """{"until":60001,"lanes":{"api":1},"works":{"w":[["sleep",3000],["return","w"]]},"root":[["spawn",{"work":"w"}],["spawn",{"work":"w"}],["sleep",3000],["cancel",["t2"]],["sleep",5],["spawn",{"work":"w"}],["wait",["t3"],true,9000]]}""",
+        "who waits first hears first, again and again" to """{"until":100001,"board":true,"works":{"w":[["sleep",300],["return","Wrote."]]},"root":[["hold","x",["write brain:a"]],["spawn",{"work":"w","claims":["write brain:a"]}],["sleep",1000],["let","x"],["sleep",1000],["hold","x",["write brain:a"]],["spawn",{"work":"w","claims":["write brain:a"]}],["spawn",{"work":"w","claims":["write brain:a"]}],["spawn",{"work":"w","claims":["write brain:a"]}],["sleep",1000],["let","x"]]}""",
         "claims" to """{"until":100001,"board":true,"works":{"w":[["sleep",10000],["return","Wrote."]],"lead":[["spawn",{"work":"w","claims":["write playbook:a"]}],["sleep",100],["spawn",{"work":"mid","role":"lead","claims":["read playbook:a"]}],["sleep",40000]],"mid":[["spawn",{"work":"w","claims":["write playbook:a"]}],["sleep",100]]},"root":[["spawn",{"work":"w","claims":["write playbook:a","read guide:a"]}],["spawn",{"work":"w","claims":["write guide:b","write playbook:a"]}],["spawn",{"work":"w","claims":["write playbook:a"],"wait":false}],["spawn",{"work":"w","claims":["write playbook a"]}],["spawn",{"work":"w","claims":["read playbook:a"]}],["sleep",1],["spawn",{"work":"w","claims":["write playbook:a"],"wait":false}],["sleep",2000],["cancel",["t2"]],["sleep",20000],["spawn",{"work":"lead","role":"lead","claims":["write playbook:a"]}]]}""",
         "a claim held outside" to """{"until":100001,"board":true,"gone":["left/t9"],"works":{"w":[["sleep",1000],["return","Wrote."]]},"root":[["hold","sleep/a#1",["write brain:a","write playbook:a"]],["hold","study/b",["write brain:a"]],["hold","left/t9",["write guide:z"]],["spawn",{"work":"w","claims":["write brain:a"]}],["spawn",{"work":"w","claims":["write playbook:a"]}],["spawn",{"work":"w","claims":["write brain:a"]}],["spawn",{"work":"w","claims":["write guide:z"]}],["sleep",12500],["let","sleep/a#1"],["sleep",4000],["let","nobody"],["hold","sleep/a#1",["write guide:z","read brain:a"]],["cancel-all"]]}""",
         "many wait for one" to """{"until":100001,"board":true,"lanes":{"api":2},"works":{"w":[["sleep",3000],["return","Wrote."]]},"root":[["hold","x",["write brain:a"]],["spawn",{"work":"w","claims":["write brain:a"]}],["spawn",{"work":"w","claims":["write brain:a"]}],["sleep",1000],["spawn",{"work":"w","claims":["write brain:a"]}],["sleep",1000],["spawn",{"work":"w","claims":["write brain:a"]}],["spawn",{"work":"w","claims":["write brain:a"]}],["sleep",7300],["cancel",["t2"]],["sleep",200],["let","x"]]}""",
@@ -340,13 +344,29 @@ internal object ParityCrewEngine {
         }
     }
 
+    /** A crew whose app closed [at] so many entries in, and what is done with it once it is opened again. */
+    private class Closed(val name: String, val first: String, val at: Int, val then: String)
+
+    private val closed = listOf(
+        Closed("asked, closed and asked again", """{"until":59001,"budget":["clock",1,0,"0",0,null],"answers":[],"works":{"a":[["tool",50000],["tool",9],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}]]}""", 6, """{"until":200001,"start":100000,"budget":["clock",1,0,"0",0,null],"answers":[[50,"no"]],"works":{"a":[["tool",500],["return","x"]]},"root":[["used"],["resume","t1","scout","a"],["tool"],["used"]]}"""),
+        Closed("asked, answered and closed", """{"until":59001,"budget":["clock",1,0,"0",0,null],"answers":[[10,"yes"]],"works":{"a":[["tool",50000],["tool",9],["sleep",999],["return","x"]]},"root":[["busy"],["spawn",{"work":"a"}]]}""", 7, """{"until":200001,"start":100000,"budget":["clock",1,0,"0",0,null],"answers":[[50,"no"]],"works":{"a":[["tool",500],["return","x"]]},"root":[["used"],["resume","t1","scout","a"],["tool"],["used"]]}"""),
+        Closed("in its second part", """{"until":9001,"works":{"a":[["part","one"],["sleep",10],["part","two"],["sleep",9000]]},"root":[["spawn",{"work":"a","claims":["write guide:a","read playbook:a"]}],["spawn",{"work":"a"}]],"board":true}""", 9, """{"until":200001,"start":100000,"board":true,"works":{"a":[["sleep",500],["return","x"]]},"root":[["hold","out",["write guide:a"]],["resume","t1","worker","a"],["resume","t1","scout","a"],["resume","t1","scout","a"],["sleep",100],["let","out"],["resume","t2","scout","a"],["resume","t9","scout","a"],["sleep",900],["resume","t2","scout","a"]]}"""),
+        Closed("spent and closed", """{"until":9001,"budget":["dollars",0,0,"1",0,null],"works":{"a":[["spent",[1,0,0,0,2]],["sleep",9000]]},"root":[["spawn",{"work":"a"}]]}""", 4, """{"until":200001,"start":100000,"budget":["dollars",0,0,"1",0,null],"works":{"a":[["return","x"]]},"root":[["resume","t1","scout","a"],["spawn",{"work":"a"}],["tool"]]}"""),
+        Closed("its transcript full", """{"until":9001,"works":{"a":[["full"],["sleep",9000]]},"root":[["spawn",{"work":"a"}],["spawn",{"work":"a"}]]}""", 5, """{"until":200001,"start":100000,"works":{"a":[["return","x"]]},"root":[["resume","t1","scout","a"],["resume","t2","keeper","a"],["cancel-all"],["done","x"]]}"""),
+    )
+
+    private fun reopened(): List<Pair<String, JsonObject>> = closed.flatMap { c ->
+        val first = scripted(c.first)
+        listOf(c.name + ", before" to first, c.name to JsonObject(scripted(c.then) + ("history" to JsonPrimitive(logOf(play(first)).take(c.at).joinToString("\n")))))
+    }
+
     /** Logs the scripts leave, for the lane that folds them. */
     val logs: List<List<String>> by lazy { (written.take(24).map { scripted(it.second) } + drawn(0..20).map { it.second }).map { logOf(play(it)) } }
 
     fun lanes(): List<ParityLane> = listOf(
         ParityLane(
             "crew-engine", "com.kaiharimoto.mastertool.core.ai.crew.CrewEngine, ClaimBoard, CrewBudget",
-            (written.map { (n, s) -> n to scripted(s) } + drawn(0..119) + ParityStir.many?.let(::drawn).orEmpty()).distinctBy { it.first }.map { (n, s) -> ParityCase(n, s, play(s)) },
+            (written.map { (n, s) -> n to scripted(s) } + reopened() + drawn(0..119) + ParityStir.many?.let(::drawn).orEmpty()).distinctBy { it.first }.map { (n, s) -> ParityCase(n, s, play(s)) },
         ),
     )
 }

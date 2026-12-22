@@ -32,7 +32,7 @@ use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
 use crate::course::{field, flag, int, list, long, maybe, text, word};
-use crate::crew_engine::{double, snapshot};
+use crate::crew_engine::{claim, double, snapshot};
 use crate::guide::{object_of, words};
 
 /// `Json { ignoreUnknownKeys = true }`, as the exporter reads and writes.
@@ -78,8 +78,9 @@ fn logged(t: &str) -> Value {
     let children = who.map(|w| live.children(w).map(|t| t.id.as_str()).collect::<Vec<_>>().join(","));
     let mut ends: Vec<String> = live.tasks.iter().map(|t| crew_ends::task_line("c1", t, "", "")).collect();
     ends.extend([crew_ends::crew_line("c1", &live), crew_ends::crew_line("c1", &later)]);
-    let history = ["chat-1", "match-1"]
-        .map(|c| crew_history::of(c, "log-1", &later, 77).map(|h| held(&crew_history::write(&h).expect("a history"))));
+    let history = [("chat-1", &later), ("match-1", &later), ("chat-1", &live)].map(|(c, crew)| {
+        crew_history::of(c, "log-1", crew, 77).map(|h| held(&crew_history::write(&h).expect("a history")))
+    });
     json!({
         "lines": held(&log_text(&read)),
         "live": snapshot(&live),
@@ -281,10 +282,6 @@ pub fn crew_words(input: &Value) -> Value {
 }
 
 // ---- crew-claims -----------------------------------------------------------------------------------------------------
-
-fn claim(word: &str) -> Claim {
-    word.strip_prefix("write ").map_or_else(|| Claim::new(word, false), |r| Claim::new(r, true))
-}
 
 fn ops(input: &Value) -> Vec<Vec<String>> {
     list(input, "ops").iter().map(words).collect()
@@ -697,10 +694,16 @@ fn scheduled(input: &Value) -> Value {
             format!("{}|{}", ids(&due.run), ids(&due.skipped))
         })
     });
+    let mut other = Confirmed::default();
+    for s in &all {
+        other.0.retain(|(id, _)| *id != s.id);
+        other.0.push((s.id.clone(), "0f1e".to_string()));
+    }
     let here =
         ["d", "other", "", "5f0c-desk"].map(|d| marks(all.iter().map(|s| schedules::confirmed_here(s, d, &yes))));
-    let forgotten = ["d", " "].map(|d| ids(&schedules::forget(&all, d)));
+    let forgotten = ["d", " ", ""].map(|d| ids(&schedules::forget(&all, d)));
     json!({
+        "changed": marks(all.iter().map(|s| schedules::confirmed_here(s, &s.desk, &other))),
         "kept": kept(&all),
         "next": all.iter().map(Schedule::next_at).collect::<Vec<_>>(),
         "print": all.iter().map(schedules::print).collect::<Vec<_>>(),
