@@ -74,7 +74,7 @@ fn each<T>(xs: impl IntoIterator<Item = T>, to: impl FnMut(T) -> Value) -> Value
     Value::Array(xs.into_iter().map(to).collect())
 }
 
-fn size(input: &Value, key: &str) -> usize {
+pub(crate) fn size(input: &Value, key: &str) -> usize {
     usize::try_from(int(input, key)).unwrap_or_else(|_| panic!("{key:?} is under 0: {input}"))
 }
 

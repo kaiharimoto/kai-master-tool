@@ -24,6 +24,7 @@ mod duel_talk;
 mod duel_verbs;
 mod duel_words;
 mod effects;
+mod effects_library;
 mod exam;
 mod frame;
 mod guide;
@@ -68,6 +69,7 @@ pub const SETS: &[&[Mutant]] = &[
     deck::MUTANTS,
     duel::MUTANTS,
     shootout::MUTANTS,
+    effects_library::MUTANTS,
     shootout_bench::MUTANTS,
     shootout_teach::MUTANTS,
     effects::MUTANTS,

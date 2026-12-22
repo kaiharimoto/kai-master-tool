@@ -9,19 +9,25 @@
 //! gate, which has the engine make every move of Kotlin's walks itself.
 
 pub mod card_script;
+pub mod fx_asks;
 pub mod fx_chain;
+pub mod fx_check;
 pub mod fx_codec;
 pub mod fx_engine;
 pub mod fx_facts;
 pub mod fx_filters;
 pub mod fx_fold;
+pub mod fx_library;
+pub mod fx_lints;
 pub mod fx_procs;
 pub mod fx_ref;
 pub mod fx_rules;
 pub mod fx_scribe;
 pub mod fx_state;
 pub mod fx_steps;
+pub mod fx_suggest;
 pub mod fx_summons;
+pub mod fx_trust;
 pub mod fx_walk;
 pub mod goldfish;
 pub mod script_book;
