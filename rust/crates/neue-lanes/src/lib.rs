@@ -21,12 +21,19 @@ use serde_json::Value;
 
 mod ai;
 mod ai_tools;
+mod course;
 mod crash;
 mod cursor;
 mod deck;
 mod duel;
 mod duel_search;
+mod duel_shortcuts;
+mod duel_tables;
+mod duel_talk;
+mod duel_verbs;
+mod duel_words;
 mod effects;
+mod exam;
 mod frame;
 mod guide;
 mod guide_names;
@@ -35,19 +42,40 @@ mod guide_style;
 mod guide_suggestions;
 mod guide_writer;
 mod input;
+mod lab;
 mod layout;
+mod learn;
+mod learn_brain;
+mod learn_code;
+mod learn_insight;
+mod learn_line_check;
+mod learn_line_read;
+mod learn_merges;
+mod learn_playbook;
+mod learn_predict;
+mod learn_proposals;
+mod learn_rules;
+mod learn_skills;
+mod learn_sleep;
+mod library;
 mod mapper;
 pub mod mutants;
 mod phone;
 mod pool;
 mod prep;
+mod present;
+mod present_edits;
+mod present_made;
+mod present_stage;
 mod runners;
 mod search;
+mod seminar;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
 mod store;
 mod stored;
+mod takes;
 mod typed;
 
 pub use effects::laid as reference_table;
@@ -67,16 +95,27 @@ pub struct LaneRunner {
 /// Every lane the port answers. A lane in the fixtures with no runner here fails [`run_all`], and so does a runner
 /// with no lane.
 pub const LANES: &[LaneRunner] = &[
+    LaneRunner { name: "ai-brain", at_least: 105, answer: learn_brain::ai_brain },
     LaneRunner { name: "ai-calc", at_least: 219, answer: ai::ai_calc },
     LaneRunner { name: "ai-catalogue", at_least: 316, answer: ai_tools::ai_catalogue },
+    LaneRunner { name: "ai-code", at_least: 95, answer: learn_code::ai_code },
     LaneRunner { name: "ai-compaction", at_least: 129, answer: ai::ai_compaction },
     LaneRunner { name: "ai-evidence", at_least: 591, answer: ai_tools::ai_evidence },
+    LaneRunner { name: "ai-insight", at_least: 61, answer: learn_insight::ai_insight },
+    LaneRunner { name: "ai-line-check", at_least: 41, answer: learn_line_check::ai_line_check },
+    LaneRunner { name: "ai-line-read", at_least: 10, answer: learn_line_read::ai_line_read },
     LaneRunner { name: "ai-loop", at_least: 72, answer: ai::ai_loop },
     LaneRunner { name: "ai-memory", at_least: 164, answer: ai_tools::ai_memory },
+    LaneRunner { name: "ai-playbook", at_least: 107, answer: learn_playbook::ai_playbook },
+    LaneRunner { name: "ai-predict", at_least: 112, answer: learn_predict::ai_predict },
     LaneRunner { name: "ai-prompt", at_least: 160, answer: ai_tools::ai_prompt },
+    LaneRunner { name: "ai-proposals", at_least: 86, answer: learn_proposals::ai_proposals },
     LaneRunner { name: "ai-providers", at_least: 66, answer: ai_tools::ai_providers },
+    LaneRunner { name: "ai-rules", at_least: 101, answer: learn_rules::ai_rules },
     LaneRunner { name: "ai-session", at_least: 555, answer: ai::ai_session },
     LaneRunner { name: "ai-settings", at_least: 1218, answer: ai_tools::ai_settings },
+    LaneRunner { name: "ai-skills", at_least: 78, answer: learn_skills::ai_skills },
+    LaneRunner { name: "ai-sleep", at_least: 203, answer: learn_sleep::ai_sleep },
     LaneRunner { name: "ai-text", at_least: 123, answer: ai_tools::ai_text },
     LaneRunner { name: "ai-tiers", at_least: 442, answer: ai::ai_tiers },
     LaneRunner { name: "ai-trace", at_least: 241, answer: ai::ai_trace },
@@ -84,12 +123,15 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-wire", at_least: 152, answer: ai::ai_wire },
     LaneRunner { name: "ai-words", at_least: 27, answer: ai_tools::ai_words },
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
+    LaneRunner { name: "art-crop", at_least: 60, answer: library::art_crop },
     LaneRunner { name: "art-frame", at_least: 33, answer: phone::art_frame },
+    LaneRunner { name: "author-exam", at_least: 444, answer: exam::author_exam },
     LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "banlist-plan", at_least: 77, answer: runners::banlist_plan },
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
     LaneRunner { name: "backup-paths", at_least: 127, answer: stored::backup_paths },
     LaneRunner { name: "base45", at_least: 126, answer: runners::base45 },
+    LaneRunner { name: "card-art", at_least: 7, answer: library::card_art },
     LaneRunner { name: "card-filter", at_least: 146, answer: search::card_filter },
     LaneRunner { name: "card-identity", at_least: 14, answer: runners::card_identity },
     LaneRunner { name: "card-index", at_least: 84, answer: search::card_index },
@@ -97,23 +139,48 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
     LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
+    LaneRunner { name: "course-guard", at_least: 1270, answer: course::course_guard },
+    LaneRunner { name: "course-kept", at_least: 322, answer: course::course_kept },
+    LaneRunner { name: "course-replays", at_least: 274, answer: course::course_replays },
+    LaneRunner { name: "course-study", at_least: 1652, answer: course::course_study },
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-fit", at_least: 104, answer: layout::deck_fit },
     LaneRunner { name: "deck-groups", at_least: 35, answer: runners::deck_groups },
     LaneRunner { name: "deck-history", at_least: 48, answer: deck::deck_history },
+    LaneRunner { name: "deck-library", at_least: 28, answer: library::deck_library },
     LaneRunner { name: "deck-marks", at_least: 50, answer: deck::deck_marks },
     LaneRunner { name: "deck-qr", at_least: 68, answer: runners::deck_qr },
     LaneRunner { name: "deck-reorder", at_least: 37, answer: layout::deck_reorder },
     LaneRunner { name: "deck-rules", at_least: 56, answer: runners::deck_rules },
     LaneRunner { name: "deck-sort", at_least: 30, answer: deck::deck_sort },
     LaneRunner { name: "deck-text", at_least: 10, answer: runners::deck_text },
+    LaneRunner { name: "deck-versions", at_least: 58, answer: library::deck_versions },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
-    LaneRunner { name: "duel-codec", at_least: 2853, answer: duel::duel_codec },
+    LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
+    LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
+    LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
+    LaneRunner { name: "duel-lookup", at_least: 8, answer: |i| effects::packed(duel_words::duel_lookup(i)) },
+    LaneRunner { name: "duel-names", at_least: 16, answer: |i| effects::packed(duel_words::duel_names(i)) },
+    LaneRunner { name: "duel-notation", at_least: 9, answer: |i| effects::packed(duel_words::duel_notation(i)) },
+    LaneRunner { name: "duel-preview", at_least: 50, answer: |i| effects::packed(duel_words::duel_preview(i)) },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
+    LaneRunner { name: "duel-selection", at_least: 8, answer: |i| effects::packed(duel_verbs::duel_selection(i)) },
+    LaneRunner {
+        name: "duel-shortcut-window",
+        at_least: 19,
+        answer: |i| effects::packed(duel_shortcuts::duel_shortcut_window(i)),
+    },
+    LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
+    LaneRunner { name: "duel-speech", at_least: 14, answer: |i| effects::packed(duel_talk::duel_speech(i)) },
+    LaneRunner { name: "duel-spotlight", at_least: 33, answer: |i| effects::packed(duel_talk::duel_spotlight(i)) },
+    LaneRunner { name: "duel-typed", at_least: 8, answer: |i| effects::packed(duel_talk::duel_typed(i)) },
+    LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
+    LaneRunner { name: "duel-vocabulary", at_least: 5, answer: |i| effects::packed(duel_words::duel_vocabulary(i)) },
+    LaneRunner { name: "duel-words", at_least: 32, answer: |i| effects::packed(duel_words::duel_log_words(i)) },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
@@ -128,6 +195,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
+    LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -164,7 +232,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
     LaneRunner { name: "kotlin-numbers", at_least: 659, answer: runners::kotlin_numbers },
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
-    LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
+    LaneRunner { name: "kotlinx-json", at_least: 102, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
     LaneRunner { name: "material-ground", at_least: 82, answer: frame::material_ground },
     LaneRunner { name: "page-gestures", at_least: 200, answer: frame::page_gestures },
@@ -174,7 +242,20 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "prep-day", at_least: 525, answer: prep::prep_day },
     LaneRunner { name: "prep-odds", at_least: 338, answer: prep::prep_odds },
+    LaneRunner { name: "present-codec", at_least: 260, answer: present::present_codec },
+    LaneRunner { name: "present-edits", at_least: 130, answer: present_edits::present_edits },
+    LaneRunner { name: "present-layouts", at_least: 32, answer: present::present_layouts },
+    LaneRunner { name: "present-modules", at_least: 98, answer: present_made::present_modules },
+    LaneRunner { name: "present-report", at_least: 22, answer: present_made::present_report },
+    LaneRunner { name: "present-shapes", at_least: 93, answer: present_edits::present_shapes },
+    LaneRunner { name: "present-show", at_least: 100, answer: present_stage::present_show },
+    LaneRunner { name: "present-stage", at_least: 237, answer: present_stage::present_stage },
+    LaneRunner { name: "present-text", at_least: 44, answer: present_edits::present_text },
+    LaneRunner { name: "present-themes", at_least: 36, answer: present::present_themes },
+    LaneRunner { name: "present-writer", at_least: 187, answer: present_made::present_writer },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
+    LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
+    LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "shootout-fit", at_least: 263, answer: shootout::shootout_fit },
@@ -194,6 +275,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "store-rows", at_least: 49, answer: store::store_rows },
     LaneRunner { name: "stored-docs", at_least: 1419, answer: stored::stored_docs },
     LaneRunner { name: "stored-schema", at_least: 7, answer: stored::stored_schema },
+    LaneRunner { name: "sync-merges", at_least: 133, answer: learn_merges::sync_merges },
+    LaneRunner { name: "take-log", at_least: 111, answer: takes::take_log },
+    LaneRunner { name: "take-media", at_least: 57, answer: takes::take_media },
     LaneRunner { name: "tap-burst", at_least: 50, answer: cursor::tap_burst },
     LaneRunner { name: "text-matching", at_least: 194, answer: runners::text_matching },
     LaneRunner { name: "touch-metrics", at_least: 3, answer: cursor::touch_metrics },

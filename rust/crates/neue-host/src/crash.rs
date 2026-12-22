@@ -102,7 +102,7 @@ fn now() -> i64 {
 fn stamp(ms: i64) -> String {
     let seconds = ms.div_euclid(1_000);
     let (days, rest) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
-    let (year, month, day) = crate::builder::civil(days);
+    let (year, month, day) = neue_pages::library::civil(days);
     format!("{year:04}{month:02}{day:02}-{:02}{:02}{:02}", rest / 3_600, rest % 3_600 / 60, rest % 60)
 }
 

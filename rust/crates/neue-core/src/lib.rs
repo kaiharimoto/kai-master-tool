@@ -38,6 +38,7 @@ pub mod json;
 pub mod kotlin;
 pub mod kotlinx;
 pub mod layout;
+pub mod library;
 pub mod look;
 pub mod model;
 pub mod motion;

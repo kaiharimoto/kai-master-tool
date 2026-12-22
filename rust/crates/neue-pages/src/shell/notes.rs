@@ -7,6 +7,7 @@ use neue_kit::layout::{Bias, Modifier, Node};
 
 use super::app::App;
 use super::menu::Deed;
+use crate::builder::Toast;
 use neue_kit::press::Press;
 
 /// How long a note of the window's own stands (`Note.lastsMs`), and the builder's, in milliseconds.
@@ -57,7 +58,7 @@ impl Note {
 pub struct Notes {
     own: Option<Note>,
     own_until: Option<i64>,
-    toast_until: Option<(String, i64)>,
+    toast_until: Option<(Toast, i64)>,
 }
 
 impl Notes {
@@ -79,16 +80,16 @@ impl Notes {
     }
 
     /// Whether a note stands.
-    fn standing(&self, toast: Option<&String>) -> bool {
+    fn standing(&self, toast: Option<&Toast>) -> bool {
         self.own.is_some() || toast.is_some()
     }
 
     /// When the next one goes, `toast` the builder's; at once for one just said, which is not given its time yet.
-    pub(super) fn next(&self, toast: Option<&String>) -> Option<i64> {
+    pub(super) fn next(&self, toast: Option<&Toast>) -> Option<i64> {
         const NOW: i64 = i64::MIN;
         let own = self.own.as_ref().map(|_| self.own_until.unwrap_or(NOW));
         let toast = toast.map(|said| match &self.toast_until {
-            Some((words, until)) if words == said => *until,
+            Some((toast, until)) if toast == said => *until,
             _ => NOW,
         });
         own.into_iter().chain(toast).min()
@@ -108,7 +109,7 @@ pub(super) fn tick(app: &mut App, time: i64) -> bool {
     }
     match (&app.builder.toast, &app.notes.toast_until) {
         (None, _) => app.notes.toast_until = None,
-        (Some(said), Some((words, until))) if said == words => {
+        (Some(said), Some((toast, until))) if said == toast => {
             if time >= *until {
                 app.builder.toast = None;
                 app.notes.toast_until = None;
@@ -129,11 +130,12 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
     if let Some(note) = &app.notes.own {
         column.push(notice(kit, &note.words, note.action.as_ref().map(|(words, _)| words.as_str()), NOTE));
     }
-    if let Some(words) = &app.builder.toast {
-        column.push(notice(kit, words, None, UNDO));
+    if let Some(toast) = &app.builder.toast {
+        column.push(notice(kit, &toast.words, toast.undo().then_some("Undo"), UNDO));
     }
     let phone = app.builder.form.phone();
-    let (end, bottom) = if phone { (12.0, under + 12.0) } else { (24.0, 24.0) };
+    // Clear of the tabs where they stand, on an upright phone.
+    let (end, bottom) = (if phone { 12.0 } else { 24.0 }, if under > 0.0 { under + 12.0 } else { 24.0 });
     Some(
         Node::stack((Bias::END, Bias::END), vec![Node::column(kit.px(8.0), Bias::END, column)])
             .with(Modifier::FillMaxSize)

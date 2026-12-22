@@ -97,5 +97,8 @@
 {"name":"text 96","input":{"text":"{\"s\":a\u0001}"},"expect":{"throws":"JsonDecodingException"}},
 {"name":"text 97","input":{"text":"[~,\u007f]"},"expect":{"ok":{"written":"[\"~\",\"\u007f\"]","object":false}}},
 {"name":"text 98","input":{"text":"{\"a\":1\u007f}"},"expect":{"ok":{"written":"{\"a\":\"1\u007f\"}","object":true}}},
-{"name":"text 99","input":{"text":"{\"a\":[[[[[[[[[[1]]]]]]]]]]}"},"expect":{"ok":{"written":"{\"a\":[[[[[[[[[[1]]]]]]]]]]}","object":true}}}
+{"name":"text 99","input":{"text":"{\"a\":[[[[[[[[[[1]]]]]]]]]]}"},"expect":{"ok":{"written":"{\"a\":[[[[[[[[[[1]]]]]]]]]]}","object":true}}},
+{"name":"text 100","input":{"text":"{\"a\":b\\c}"},"expect":{"throws":"JsonDecodingException"}},
+{"name":"text 101","input":{"text":"\\n"},"expect":{"throws":"JsonDecodingException"}},
+{"name":"text 102","input":{"text":"{a\\u00e9:1}"},"expect":{"throws":"JsonDecodingException"}}
 ]}

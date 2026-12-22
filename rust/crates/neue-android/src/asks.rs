@@ -12,9 +12,9 @@ use neue_core::ydk::deck_exports;
 use neue_core::ydk::deck_qr::{DeckQrParts, Offer};
 use neue_core::ydk::ydk_codec;
 use neue_host::Host;
+use neue_pages::imports::{self, Reading};
 use neue_pages::menus::Ask;
 
-use crate::imports::{self, Reading};
 use crate::log::{ASK, say};
 use crate::platform;
 
@@ -117,18 +117,31 @@ impl Asks {
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
         for asked in host.take_window_asks() {
-            let what = match asked {
-                Ask::ImportFile => Some(what::OPEN_DOCUMENT),
-                Ask::ScanCamera => Some(what::SCAN_CAMERA),
+            match asked {
+                Ask::ImportFile => ask(app, what::OPEN_DOCUMENT, "", ""),
+                Ask::ScanCamera => ask(app, what::SCAN_CAMERA, "", ""),
                 Ask::ScanPicture => {
                     self.reading = Some(Reading::default());
-                    Some(what::SCAN_PICTURE)
+                    ask(app, what::SCAN_PICTURE, "", "");
+                }
+                Ask::Keep { name, text } => ask(app, what::CREATE_DOCUMENT, &name, &text),
+                Ask::ShareText { text, name } => ask(app, what::SHARE_TEXT, &text, &name),
+                Ask::ShareFile { name, text } => ask(app, what::SHARE_FILE, &name, &text),
+                // The clipboard is Java's, and nothing there is asked for it yet.
+                Ask::Copy { .. } => {
+                    host.app.missing("Copying a deck");
+                    host.invalidate();
+                }
+                // A picture's bytes have no way through Java yet: words alone do.
+                Ask::ChoosePicture | Ask::PastePicture | Ask::KeepPicture { .. } => {
+                    host.app.missing(match asked {
+                        Ask::KeepPicture { .. } => "Sharing the deck's picture",
+                        _ => "Choosing a picture",
+                    });
+                    host.invalidate();
                 }
                 // The host's own, done as they were asked.
-                Ask::Companion | Ask::Rotate => None,
-            };
-            if let Some(what) = what {
-                ask(app, what, "", "");
+                Ask::Companion | Ask::Rotate => {}
             }
         }
         let answers = std::mem::take(&mut *lock(&ANSWERS));
@@ -173,7 +186,7 @@ impl Asks {
                 } else {
                     let more = reading.more();
                     say(ASK, &format!("codes: {more}"));
-                    host.app.builder.toast = Some(more);
+                    host.app.builder.say(more);
                     // A picture holds what a camera sweeps: another is asked for until the parts are whole.
                     if from == what::SCAN_PICTURE {
                         ask(app, what::SCAN_PICTURE, "", "");
@@ -198,7 +211,7 @@ impl Asks {
                     other => format!("ended as {other}: {text}"),
                 };
                 if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
-                    host.app.builder.toast = Some(said.clone());
+                    host.app.builder.say(said.clone());
                 }
                 say(ASK, &format!("{}: {said}", source(from)));
             }

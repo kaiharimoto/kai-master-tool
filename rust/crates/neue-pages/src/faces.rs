@@ -67,6 +67,10 @@ pub enum Slot {
     Gallery(i32),
     /// The companion's one card, shown to the other player.
     Reader,
+    /// A deck's cover in the library's list, by passcode.
+    Cover(i32),
+    /// A card of the cover picker, by passcode.
+    Picker(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
@@ -90,6 +94,12 @@ pub struct Faces {
     /// The one card shown alone, its whole original by its passcode (`ArtLibrary`'s file), as its file decodes.
     whole: Option<(i32, Image)>,
     drawn: RefCell<(Vec<i32>, HashSet<i32>)>,
+    /// The card whose whole original is wanted though none is drawn alone: the one being given the person's own art.
+    wanted: Option<i32>,
+    /// The picture each card is drawn with where that is not its own, by the card's passcode (`LocalArts`).
+    worn: HashMap<i32, i32>,
+    /// The person's own pictures, each a file: its place here is its number ([`Faces::own`]).
+    own: Vec<String>,
     /// When each picture kept was last drawn, by [`Faces::settle`]'s count.
     seen: HashMap<i32, u64>,
     settled: u64,
@@ -162,6 +172,60 @@ impl Faces {
         if (width, height) == source { Some(original.clone()) } else { scaled(original, width, height) }
     }
 
+    /// The number the person's own picture `file` is held by, beside the passcodes: below every one of theirs, and never
+    /// asked of anyone.
+    pub fn own(&mut self, file: &str) -> i32 {
+        let at = self.own.iter().position(|kept| kept == file).unwrap_or_else(|| {
+            self.own.push(file.to_string());
+            self.own.len() - 1
+        });
+        i32::MIN + at as i32
+    }
+
+    /// The pictures the cards are drawn with where they are not their own, by the cards' passcodes.
+    pub(crate) fn wear(&mut self, worn: HashMap<i32, i32>) {
+        self.worn = worn;
+    }
+
+    /// The picture the card `passcode` is drawn with.
+    pub fn worn(&self, passcode: i32) -> i32 {
+        self.worn.get(&passcode).copied().unwrap_or(passcode)
+    }
+
+    /// The picture `card` is drawn with in `slot`: the companion shows every card as printed.
+    fn drawn_in(&self, slot: Slot, card: &Card) -> i32 {
+        if matches!(slot, Slot::Gallery(_) | Slot::Reader) { card.id.0 } else { self.worn(card.id.0) }
+    }
+
+    /// `card` as it is drawn (`CustomArt.drawn`): the same card, by its picture's number.
+    pub fn wearing(&self, card: &Card) -> Card {
+        Card { id: neue_core::model::card::CardId(self.worn(card.id.0)), ..card.clone() }
+    }
+
+    /// The whole original of `passcode` asked for, as the one shown alone is, until another is or none.
+    pub fn want_whole(&mut self, passcode: Option<i32>) {
+        // One that failed before is asked for again.
+        if let Some(passcode) = passcode {
+            self.failed.remove(&whole(passcode));
+        }
+        self.wanted = passcode;
+    }
+
+    /// The card whose whole original is wanted, while it is neither here nor known to be nowhere.
+    pub fn wanted_whole(&self) -> Option<i32> {
+        self.wanted.filter(|passcode| !self.has_whole(*passcode) && !self.failed(whole(*passcode)))
+    }
+
+    /// The whole original of `passcode`, when it is here.
+    pub fn whole(&self, passcode: i32) -> Option<Image> {
+        self.whole.as_ref().filter(|(p, _)| *p == passcode).map(|(_, image)| image.clone())
+    }
+
+    /// The best picture here for `passcode`: its whole original, else its small render.
+    pub fn best(&self, passcode: i32) -> Option<Image> {
+        self.whole(passcode).or_else(|| self.originals.get(&passcode).cloned())
+    }
+
     /// Whether there is a picture for `passcode`.
     pub fn has(&self, passcode: i32) -> bool {
         self.originals.contains_key(&passcode)
@@ -197,12 +261,15 @@ impl Faces {
                 self.seen.insert(*passcode, self.settled);
             }
         }
-        self.failed.retain(|p| on_screen.contains(p) || (*p < 0 && on_screen.contains(&whole(*p))));
+        let wanted = self.wanted.map(whole);
+        self.failed
+            .retain(|p| on_screen.contains(p) || (*p < 0 && on_screen.contains(&whole(*p))) || Some(*p) == wanted);
         if self.originals.len() > KEPT {
             let mut old: Vec<(u64, i32)> = self
                 .originals
                 .keys()
-                .filter(|p| !on_screen.contains(p))
+                // One of the person's own is not asked for again, so it is kept.
+                .filter(|p| **p >= 0 && !on_screen.contains(p))
                 .map(|p| (self.seen.get(p).copied().unwrap_or(0), *p))
                 .collect();
             old.sort_unstable();
@@ -308,7 +375,7 @@ pub struct Shown {
 /// `card`'s picture in `slot`, for a face `width` pixels wide: the faint ink behind it and the picture fitted over it, or
 /// the faint ink alone while there is none.
 pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32) -> Painter {
-    let small = faces.decoded(slot, card.id.0, width);
+    let small = faces.decoded(slot, faces.drawn_in(slot, card), width);
     // The card shown alone is drawn from its whole original once it is here, as smoothly as Compose draws it
     // (`FilterQuality.High`); every other from its small render, at Compose's default, `FilterQuality.Low`: bilinear, no
     // mipmaps.
@@ -352,7 +419,8 @@ pub(crate) fn picture(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: 
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
 pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
     let draw = picture(kit, faces, slot, card, width);
-    let failed = !faces.has(card.id.0) && faces.failed(card.id.0);
+    let drawn = faces.drawn_in(slot, card);
+    let failed = !faces.has(drawn) && faces.failed(drawn);
     let mut marks = Vec::new();
     if failed {
         marks.push(unavailable(kit, &card.name));
@@ -462,7 +530,7 @@ fn copies(kit: &Kit, count: usize) -> Node {
     ])
 }
 
-fn skia_rect(r: Rect) -> skia_safe::Rect {
+pub(crate) fn skia_rect(r: Rect) -> skia_safe::Rect {
     skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32)
 }
 

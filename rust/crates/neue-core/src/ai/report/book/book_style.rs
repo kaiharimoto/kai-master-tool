@@ -9,8 +9,8 @@ use crate::ai::style::writing_style;
 use crate::json::{self, Element};
 use crate::kotlin;
 
-/// `BookStyle.EDITORIAL`.
-const EDITORIAL: &str = concat!(
+/// `BookStyle.EDITORIAL`: the book's part of the one writing style, which the `write-guide` skill says too.
+pub const EDITORIAL: &str = concat!(
     "Use sentence case for headings, labels, captions and table headers. ",
     "Preserve the author's spelling of their name, printed card names, game terms and acronyms. ",
     "Lead with a decision that changes a play. Show which card, cost or timing window changes the answer. ",

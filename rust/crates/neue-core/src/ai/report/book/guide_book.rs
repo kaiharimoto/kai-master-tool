@@ -197,7 +197,7 @@ pub(crate) fn text_of<T: Typed>(value: &T) -> Result<String, Failure> {
 
 /// `GuideBook.json.decodeFromJsonElement(serializer, element)`.
 pub(crate) fn from_tree<T: Typed>(element: &Element) -> Result<T, Failure> {
-    T::read(&kotlinx::as_tree(element), &JSON)
+    kotlinx::from_tree(element, &JSON)
 }
 
 /// Ids given out once each.
@@ -1191,11 +1191,11 @@ macro_rules! blocks {
 
         impl Typed for Block {
             fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-                let (kind, rest) = kotlinx::discriminated(element, config)?;
+                let (kind, rest, config) = &kotlinx::discriminated(element, config)?;
                 match kind.as_str() {
-                    $( $serial => <$body>::read(&rest, config).map(Self::$kind), )*
+                    $( $serial => <$body>::read(rest, config).map(Self::$kind), )*
                     "unknown" => {
-                        let json = object_of(&rest)?;
+                        let json = object_of(rest)?;
                         Ok(Self::Unknown(json))
                     }
                     other => Err(Failure::new(format!("{other:?} is no subclass of Block"))),

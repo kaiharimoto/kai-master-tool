@@ -107,12 +107,12 @@ fn empty() -> Element {
 
 impl Typed for Place {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        let (kind, rest) = kotlinx::discriminated(element, config)?;
+        let (kind, rest, config) = &kotlinx::discriminated(element, config)?;
         match kind.as_str() {
-            "zone" => Zone::read(&rest, config).map(Self::Zone),
-            "pile" => Pile::read(&rest, config).map(Self::Pile),
-            "under" => Under::read(&rest, config).map(Self::Under),
-            "void" => read_object(&rest, config).map(|()| Self::Void),
+            "zone" => Zone::read(rest, config).map(Self::Zone),
+            "pile" => Pile::read(rest, config).map(Self::Pile),
+            "under" => Under::read(rest, config).map(Self::Under),
+            "void" => read_object(rest, config).map(|()| Self::Void),
             other => Err(Failure::new(format!("{other:?} is no place"))),
         }
     }
@@ -527,6 +527,12 @@ kotlinx_class! {
 
 /// `PING_LOOK`: "look at this".
 pub const PING_LOOK: &str = "look";
+/// `PING_OK`.
+pub const PING_OK: &str = "ok";
+/// `PING_NO`.
+pub const PING_NO: &str = "no";
+/// `PING_WAIT`.
+pub const PING_WAIT: &str = "wait";
 
 /// `DuelAction`: everything that can be done to the table.
 #[derive(Debug, Clone, PartialEq)]
@@ -633,8 +639,8 @@ fn read_kind(kind: &str, rest: &Element, config: &Config) -> Result<DuelAction, 
 /// `DuelAction.serializer()`: the action read alone, an action this build does not know a failure.
 impl Typed for DuelAction {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        let (kind, rest) = kotlinx::discriminated(element, config)?;
-        read_kind(&kind, &rest, config)
+        let (kind, rest, config) = &kotlinx::discriminated(element, config)?;
+        read_kind(kind, rest, config)
     }
 
     fn write(&self, config: &Config) -> Result<Element, Failure> {

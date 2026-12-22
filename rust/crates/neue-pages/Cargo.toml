@@ -13,11 +13,16 @@ neue-core = { workspace = true }
 neue-kit = { workspace = true }
 # The library's own connection, which pages read and write through ([`shell::App::library`]).
 neue-store = { workspace = true }
+# The preview's own folder, where a deck's versions are kept ([`shell::App::folder`]): every path in it is checked.
+neue-profile = { workspace = true }
 serde_json = { workspace = true }
 # The toolkit (docs/rust/R0.md): the card faces' pictures are decoded and drawn by Skia, as the kit's words are.
 skia-safe = { workspace = true }
 
 [dev-dependencies]
+# A library and a data folder of a test's own.
+tempfile = { workspace = true }
+neue-profile = { workspace = true, features = ["testing"] }
 # The page's pixels are judged by the specimen's comparison in the crate's own tests.
 neue-specimen = { workspace = true }
 

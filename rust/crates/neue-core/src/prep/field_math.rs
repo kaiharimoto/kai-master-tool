@@ -1,10 +1,8 @@
-//! Two pieces of `core/ai/meta` Prep reads, whose slice is Ai's: `FieldBuilder.similarity` and `FieldShares.newcombe`.
+//! `FieldBuilder.similarity` of `core/ai/meta`, borrowed: the field itself is the meta's slice.
 //!
 //! Parity lane: `prep-odds`.
 
-use super::test_stats::Rate;
 use crate::model::card::CardId;
-use crate::shootout::double;
 
 /// `FieldBuilder.similarity(a, b, weights)`: weighted Jaccard, a card with no weight counting 1. Each side its distinct
 /// cards in order, since the sums are taken in it.
@@ -24,20 +22,4 @@ pub fn similarity(a: &[CardId], b: &[CardId], weights: &[(CardId, f64)]) -> f64 
         }
     }
     if either == 0.0 { 1.0 } else { shared / either }
-}
-
-/// `FieldShares.newcombe(x1, n1, x2, n2, z)`: Newcombe's method 10 for two independent proportions, p2 less p1.
-#[must_use]
-pub fn newcombe(one: Rate, two: Rate, z: f64) -> (f64, f64) {
-    if one.games == 0 || two.games == 0 {
-        return (-1.0, 1.0);
-    }
-    let p1 = double(one.wins) / double(one.games);
-    let p2 = double(two.wins) / double(two.games);
-    let (l1, u1) = one.wilson(z);
-    let (l2, u2) = two.wilson(z);
-    let d = p2 - p1;
-    let low = d - ((p2 - l2) * (p2 - l2) + (u1 - p1) * (u1 - p1)).sqrt();
-    let high = d + ((u2 - p2) * (u2 - p2) + (p1 - l1) * (p1 - l1)).sqrt();
-    (low.clamp(-1.0, 1.0), high.clamp(-1.0, 1.0))
 }

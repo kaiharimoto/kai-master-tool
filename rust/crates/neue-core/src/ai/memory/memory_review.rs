@@ -117,7 +117,7 @@ fn lines(path: &str, text: Option<&str>) -> Vec<String> {
         Some(t) if skills::is_path(path) => {
             let name = path.strip_prefix("skills/").unwrap_or(path);
             let name = name.split('/').next().unwrap_or(name);
-            skills::parse(t, Some(name))
+            skills::parse(t, Some(name), false)
                 .map(|skill| {
                     let mut out = vec![format!("When to use it: {}", skill.description)];
                     out.extend(

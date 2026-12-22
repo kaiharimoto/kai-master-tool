@@ -1,58 +1,26 @@
 //! `core/ai/DeckLearning.kt`: what Ai learned about one deck, as files: one list, read by everything that deletes a deck,
 //! copies its learning, shows it in the Library or forgets everything.
 //!
-//! Each store's own path is borrowed here, as the smallest piece of it (the stores themselves are later slices): the
-//! reader's guide, its notes and suggestions, the reports, proposals, playbook, exams, the brain's checks, Sleep, Ai's
-//! code, seminars, the crews' history and Ai's combos.
+//! The paths of the stores that are later slices are borrowed here, as the smallest piece of each: the reports, the crews'
+//! history and Ai's combos.
 //!
 //! Parity lane: `ai-words`.
 
+use crate::ai::brain::brain_checks;
+use crate::ai::brain::sleep::sleep;
+use crate::ai::code::code_package;
 use crate::ai::evidence::ledger;
+use crate::ai::exam::author_exam;
 use crate::ai::memory::ai_memory::{self, MemoryKind, safe_id};
+use crate::ai::playbook::playbook;
+use crate::ai::proposals::proposals;
+use crate::ai::report::book::{book_notes, book_suggestions, guide_book};
+use crate::ai::seminar::seminar;
 use crate::kotlin;
-
-/// `ExamLog.DIR`.
-const EXAMS: &str = "exams";
-
-/// `GuideBook.path(deckId)`.
-fn guide_book(deck_id: &str) -> String {
-    format!("guides/{}.book.json", safe_id(deck_id))
-}
-
-/// `BookNotes.path(deckId)`.
-fn book_notes(deck_id: &str) -> String {
-    format!("guides/{}.notes.json", safe_id(deck_id))
-}
-
-/// `BookSuggestions.path(deckId)`.
-fn book_suggestions(deck_id: &str) -> String {
-    format!("guides/{}.suggestions.json", safe_id(deck_id))
-}
 
 /// `ReportLog.path(deckId)`.
 fn report_log(deck_id: &str) -> String {
     format!("reports/{}.json", safe_id(deck_id))
-}
-
-/// `ProposalPaths.of(deckId)`: a blank safe id is `deck`.
-fn proposals(deck_id: &str) -> String {
-    let id = safe_id(deck_id);
-    format!("proposals/{}.json", if kotlin::is_blank(&id) { "deck" } else { &id })
-}
-
-/// `PlaybookPaths.of(deckId)`.
-fn playbook(deck_id: &str) -> String {
-    format!("playbooks/{}.json", safe_id(deck_id))
-}
-
-/// `ExamLog.path(deckId)`.
-fn exam_log(deck_id: &str) -> String {
-    format!("{EXAMS}/{}.json", safe_id(deck_id))
-}
-
-/// `BrainChecks.path(deckId)`.
-fn brain_checks(deck_id: &str) -> String {
-    format!("brain/{}.checks.json", safe_id(deck_id))
 }
 
 /// `ComboCodec.path(deckId)`: the id's letters, digits, dashes and underscores (a unit at a time, so half of a pair
@@ -69,7 +37,7 @@ fn combos(deck_id: &str) -> String {
 /// `DeckLearning.playbookWords(deckId)`: the playbook's words beside its data (`<deck>.md`).
 #[must_use]
 pub fn playbook_words(deck_id: &str) -> String {
-    let data = playbook(deck_id);
+    let data = playbook::path(deck_id);
     format!("{}.md", data.strip_suffix(".json").unwrap_or(&data))
 }
 
@@ -80,21 +48,21 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
     let mut out = vec![
         ai_memory::path(MemoryKind::Deck, Some(deck_id)),
         ai_memory::path(MemoryKind::Guide, Some(deck_id)),
-        guide_book(deck_id),
-        book_notes(deck_id),
-        book_suggestions(deck_id),
+        guide_book::path(deck_id),
+        book_notes::path(deck_id),
+        book_suggestions::path(deck_id),
         report_log(deck_id),
-        proposals(deck_id),
+        proposals::path(deck_id),
         ledger::path(deck_id),
-        playbook(deck_id),
+        playbook::path(deck_id),
         playbook_words(deck_id),
-        exam_log(deck_id),
-        brain_checks(deck_id),
+        author_exam::path(deck_id),
+        brain_checks::path(deck_id),
     ];
     out.extend(
         exam_files
             .iter()
-            .map(|f| format!("{EXAMS}/{}", f.rsplit_once('/').map_or(f.as_str(), |(_, name)| name)))
+            .map(|f| format!("{}/{}", author_exam::DIR, f.rsplit_once('/').map_or(f.as_str(), |(_, name)| name)))
             .filter(|p| sitting(deck_id, p)),
     );
     out
@@ -104,19 +72,14 @@ pub fn paths(deck_id: &str, exam_files: &[String]) -> Vec<String> {
 /// library's and its seminars'.
 #[must_use]
 pub fn folders(deck_id: &str) -> Vec<String> {
-    let seminar = if kotlin::is_blank(deck_id) { "no-deck" } else { deck_id };
-    vec![
-        format!("brain/{}", safe_id(deck_id)),
-        format!("code/{}", safe_id(deck_id)),
-        format!("seminars/{}", safe_id(seminar)),
-    ]
+    vec![sleep::dir(deck_id), code_package::dir(deck_id), seminar::dir(deck_id)]
 }
 
 /// `DeckLearning.sitting(deckId, path)`: whether `path` is one of the deck's unfinished exam sittings
 /// (`exams/<deck>[.<course>][.control].sitting.json`).
 #[must_use]
 pub fn sitting(deck_id: &str, path: &str) -> bool {
-    let prefix = format!("{EXAMS}/");
+    let prefix = format!("{}/", author_exam::DIR);
     let name = path.strip_prefix(&prefix).unwrap_or(path);
     if name.contains('/') || !name.ends_with(".sitting.json") {
         return false;
@@ -131,12 +94,12 @@ pub fn sitting(deck_id: &str, path: &str) -> bool {
 pub fn carried(from: &str, to: &str) -> Vec<(String, String)> {
     let each: [fn(&str) -> String; 8] = [
         |d| ai_memory::path(MemoryKind::Guide, Some(d)),
-        guide_book,
-        book_notes,
-        book_suggestions,
+        guide_book::path,
+        book_notes::path,
+        book_suggestions::path,
         report_log,
         ledger::path,
-        playbook,
+        playbook::path,
         playbook_words,
     ];
     each.iter().map(|f| (f(from), f(to))).collect()
@@ -155,12 +118,12 @@ pub const FORGOTTEN: [&str; 17] = [
     "cache",
     "playbooks",
     "evidence",
-    EXAMS,
+    author_exam::DIR,
     "crews",
     "crewhistory",
-    "proposals",
-    "brain",
-    "code",
+    proposals::FOLDER,
+    brain_checks::FOLDER,
+    code_package::FOLDER,
 ];
 
 /// `DeckLearning.outside(deckId)`: the deck's files outside `<data>/ai/` that Ai's learning reads: its combos.

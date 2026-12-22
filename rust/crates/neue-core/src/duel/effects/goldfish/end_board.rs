@@ -1,14 +1,132 @@
 //! `core/duel/effects/goldfish/EndBoard.kt`: the end board read off a table. Only what a turn's value reads is here,
-//! a seat's field and its Set cards (`BoardCheck.field`, `BoardCheck.set`) and its interruptions (`Interruptions`); a
-//! target's conditions and their words are the goldfish's, a later slice.
+//! a seat's field and its Set cards (`BoardCheck.field`, `BoardCheck.set`) and its interruptions (`Interruptions`),
+//! and a target as it is stored ([`EndBoard`], its conditions [`BoardCond`]), which Ai's `target` packages answer.
+//! Judging a target on a table is the goldfish's, a later slice.
 //!
-//! Parity lane: `search-value`.
+//! Parity lanes: `search-value` (the board), `ai-code` (a target as stored).
 
 use crate::duel::state::DuelState;
 use crate::duel::word::Word;
+use crate::json::{Element, Object};
+use crate::kotlinx::{Config, Failure, Typed};
+use crate::kotlinx_class;
 
-use super::super::card_script::{Area, CardType, Dest, Effect, Event, Kind, Op, Opt, Pick, Rel, Step, Where};
+use super::super::card_script::{
+    Area, CardType, Dest, Effect, Event, Filter, Kind, Op, Opt, Pick, Rel, Step, Where, kept, lenient, written,
+};
 use super::super::fx_state::FxTable;
+
+kotlinx_class! {
+    /// `EndBoard`: a target, every condition of `all` holding on the end board.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct EndBoard {
+        /// `id`.
+        "id" => pub id: String,
+        /// `name`.
+        "name" => pub name: String,
+        /// `deck`: the deck it is for.
+        "deck" => pub deck: String,
+        /// `all`.
+        "all" => pub all: Vec<BoardCond> = Vec::new(),
+        /// `by`: whose it is, the person's or Ai's.
+        "by" => pub by: String = "person".to_string(),
+        /// `at`.
+        "at" => pub at: i64 = 0,
+    }
+}
+
+/// The payloads of [`BoardCond`]'s subclasses.
+pub mod board_cond {
+    use super::{BoardCond, Filter};
+    use crate::kotlinx_class;
+
+    kotlinx_class! {
+        /// Cards a filter matches, in one place, and how many at least.
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct Matched {
+            /// `where`.
+            "where" => pub where_: Filter = Filter::Any,
+            /// `n`.
+            "n" => pub n: i32 = 1,
+        }
+    }
+    kotlinx_class! {
+        /// How many at least.
+        #[derive(Debug, Clone, PartialEq, Eq)]
+        pub struct Count {
+            /// `n`.
+            "n" => pub n: i32 = 1,
+        }
+    }
+    kotlinx_class! {
+        /// `BoardCond.AnyOf`.
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct AnyOf {
+            /// `any`.
+            "any" => pub any: Vec<BoardCond>,
+        }
+    }
+}
+
+/// `BoardCond`: one condition on the end board, read forgivingly (`LenientBoardCond`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum BoardCond {
+    /// `controls`.
+    Controls(board_cond::Matched),
+    /// `set`.
+    SetCards(board_cond::Count),
+    /// `holds`.
+    Holds(board_cond::Matched),
+    /// `gy`.
+    InGy(board_cond::Matched),
+    /// `banished`.
+    Banished(board_cond::Matched),
+    /// `interruptions`.
+    Interruptions(board_cond::Count),
+    /// `any-of`.
+    AnyOf(board_cond::AnyOf),
+    /// `?`: a newer build's condition, kept as written.
+    Unknown(Object),
+}
+
+impl Typed for BoardCond {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        use board_cond as b;
+        Ok(lenient(
+            element,
+            config,
+            |kind, rest, config| match kind {
+                "controls" => b::Matched::read(rest, config).map(Self::Controls),
+                "set" => b::Count::read(rest, config).map(Self::SetCards),
+                "holds" => b::Matched::read(rest, config).map(Self::Holds),
+                "gy" => b::Matched::read(rest, config).map(Self::InGy),
+                "banished" => b::Matched::read(rest, config).map(Self::Banished),
+                "interruptions" => b::Count::read(rest, config).map(Self::Interruptions),
+                "any-of" => b::AnyOf::read(rest, config).map(Self::AnyOf),
+                "?" => kept(rest, config).map(Self::Unknown),
+                other => Err(Failure::new(format!("{other:?} is no condition"))),
+            },
+            Self::Unknown,
+        ))
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        match self {
+            Self::Controls(c) => written("controls", c.write(config)?, config),
+            Self::SetCards(c) => written("set", c.write(config)?, config),
+            Self::Holds(c) => written("holds", c.write(config)?, config),
+            Self::InGy(c) => written("gy", c.write(config)?, config),
+            Self::Banished(c) => written("banished", c.write(config)?, config),
+            Self::Interruptions(c) => written("interruptions", c.write(config)?, config),
+            Self::AnyOf(c) => written("any-of", c.write(config)?, config),
+            Self::Unknown(raw) => Ok(Element::Object(raw.clone())),
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self == other
+    }
+}
 
 /// `BoardCheck.field(t, seat)`: its Monster Zones, the Extra Monster Zone it holds, its Spell & Trap Zones and Field
 /// Zone.

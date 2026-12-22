@@ -14,6 +14,7 @@ pub mod carry;
 pub mod deciders;
 pub mod ladder;
 pub mod play_around;
+pub mod playbook_order;
 pub mod regret;
 pub mod search_player;
 pub mod search_version;

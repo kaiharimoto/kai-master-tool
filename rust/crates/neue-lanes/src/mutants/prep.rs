@@ -15,6 +15,7 @@ const BACKTEST: &str = "crates/neue-core/src/prep/backtest.rs";
 const LEDGER: &str = "crates/neue-core/src/prep/matchup_ledger.rs";
 const OPPONENT: &str = "crates/neue-core/src/prep/opponent_match.rs";
 const FIELD: &str = "crates/neue-core/src/prep/field_math.rs";
+const SHARES: &str = "crates/neue-core/src/ai/meta/field_shares.rs";
 const RECORD: &str = "crates/neue-core/src/prep/ledger_record.rs";
 const PREP: &str = "crates/neue-core/src/prep/mod.rs";
 const COVER: &str = "crates/neue-core/src/siding/side_coverage.rs";
@@ -1084,7 +1085,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "prep-odds",
-        file: FIELD,
+        file: SHARES,
         from: "let low = d - ((p2 - l2) * (p2 - l2) + (u1 - p1) * (u1 - p1)).sqrt();",
         to: "let low = d - ((p2 - l2) * (p2 - l2) + (p1 - l1) * (p1 - l1)).sqrt();",
         what: "Newcombe's lower end from both lower limits",

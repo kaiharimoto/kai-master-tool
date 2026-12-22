@@ -14,14 +14,7 @@ use super::stress::stress_suite;
 
 /// `DuelPhase.label`.
 pub(crate) fn phase_label(p: DuelPhase) -> &'static str {
-    match p {
-        DuelPhase::Draw => "Draw",
-        DuelPhase::Standby => "Standby",
-        DuelPhase::Main1 => "Main 1",
-        DuelPhase::Battle => "Battle",
-        DuelPhase::Main2 => "Main 2",
-        DuelPhase::End => "End",
-    }
+    p.label()
 }
 
 /// `head(h, name)`: a trait's name as the page shows it; a stress key names its cards through `name` when given.

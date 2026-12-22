@@ -105,7 +105,7 @@ internal object ParityGuideReview {
     }
 
     private fun notes(cases: MutableList<ParityCase>) {
-        for ((name, text) in files) cases += ParityCase("notes: $name", buildJsonObject { put("op", "notes"); put("text", opt(text)); put("book", book) }, held(BookNotes.read(text)))
+        for ((name, text) in files + ParityStir.documents("notes", files.mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) cases += ParityCase("notes: $name", buildJsonObject { put("op", "notes"); put("text", opt(text)); put("book", book) }, held(BookNotes.read(text)))
         for ((name, text, walk) in walks) cases += ParityCase("kept: $name", buildJsonObject { put("op", "steps"); put("text", opt(text)); put("steps", walk) }, buildJsonArray {
             var n = BookNotes.read(text)
             walk.forEach { s -> n = step(n, s as JsonArray); add(thrown { JsonPrimitive(BookNotes.write(n)) }) }

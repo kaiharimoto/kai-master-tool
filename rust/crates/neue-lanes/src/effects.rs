@@ -91,7 +91,7 @@ fn nodes(v: &Value) -> usize {
 
 /// `ParityEffects.packed`: an answer too large for the controls to copy node by node, its parts of at most
 /// [`MOST_PACKED`] nodes written as their canonical text (keys sorted, no spaces), as the exporter writes them.
-fn packed(answer: Value) -> Value {
+pub(crate) fn packed(answer: Value) -> Value {
     fn pack(v: &Value) -> Value {
         match v {
             Value::Object(_) | Value::Array(_) if nodes(v) <= MOST_PACKED => Value::String(v.to_string()),
@@ -139,7 +139,7 @@ pub fn fx_moves(input: &Value) -> Value {
 }
 
 /// A script as the exporter wrote it, whatever its vocabulary: a book is handed scripts, not files.
-fn script(text: &str) -> CardScript {
+pub(crate) fn script(text: &str) -> CardScript {
     kotlinx::decode(text, &FxCodec::JSON).unwrap_or_else(|e| panic!("the port does not read the script {text}: {e}"))
 }
 
@@ -276,7 +276,7 @@ fn positions_el(ps: &[CardPosition]) -> Value {
 }
 
 /// `ParityEffects.decisionEl`.
-fn decision_el(d: &Decision) -> Value {
+pub(crate) fn decision_el(d: &Decision) -> Value {
     match d {
         Decision::Cards(c) => json!({
             "t": "cards", "why": c.why, "among": c.among, "min": c.min, "max": c.max, "purpose": c.purpose.name(),
@@ -503,7 +503,7 @@ fn derived(c: &FxCard) -> Value {
     })
 }
 
-fn card_in(v: &Value) -> Card {
+pub(crate) fn card_in(v: &Value) -> Card {
     let attribute = Attribute::value_of(text(v, "attribute")).expect("an attribute");
     Card {
         id: CardId(int(v, "id")),

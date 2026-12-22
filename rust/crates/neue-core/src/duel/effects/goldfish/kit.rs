@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::duel::state::CardInst;
-use crate::duel::verbs::{DuelCardInfo, DuelCatalog};
+use crate::duel::verbs::{CachedCatalog, DuelCardInfo, DuelCatalog};
 use crate::model::card::Card;
 use crate::sync::sha256;
 
@@ -24,12 +24,12 @@ use super::super::script_book::ScriptBook;
 /// `DuelCatalog.cached { code -> cards(code)?.let(DuelCardInfo::of) }`: the catalogue over a pool of cards.
 #[derive(Debug, Clone)]
 pub struct PoolCatalog {
-    by_id: Rc<HashMap<i32, Card>>,
+    known: Rc<CachedCatalog>,
 }
 
 impl DuelCatalog for PoolCatalog {
     fn info(&self, code: i32) -> Option<DuelCardInfo> {
-        self.by_id.get(&code).map(DuelCardInfo::of)
+        self.known.info(code)
     }
 }
 
@@ -73,7 +73,8 @@ impl GoldfishKit {
         }
         let list: Vec<CardScript> = entries.iter().map(|(_, s)| s.clone()).collect();
         let book = Rc::new(ScriptBook::trusted(&list, canon));
-        Self { book, facts, catalog: PoolCatalog { by_id: Rc::new(by_id) }, trusted: Rc::new(entries) }
+        let known = Rc::new(CachedCatalog::new(Box::new(move |code| by_id.get(&code).map(DuelCardInfo::of))));
+        Self { book, facts, catalog: PoolCatalog { known }, trusted: Rc::new(entries) }
     }
 
     /// `canonical(code)`.
@@ -111,8 +112,8 @@ impl GoldfishKit {
         if code == BLANK {
             return "a blank card".to_string();
         }
-        if let Some(c) = self.catalog.by_id.get(&code) {
-            return c.name.clone();
+        if let Some(c) = self.catalog.info(code) {
+            return c.name;
         }
         self.facts.get(code).map_or_else(|| format!("#{code}"), |f| f.name.clone())
     }

@@ -1,13 +1,13 @@
 //! `core/prep/MatchupLedger.kt`: one ledger of a deck's results. People's games by default; the games against Ai, with
 //! both seats one person's, and Ai vs Ai stand beside them and are added only when asked.
 
-use super::field_math::newcombe;
 use super::ledger_record::{AI_VS_AI, LOUNGE, Record};
 use super::prep_model::{
     DRAW, FIRST, LOSS, SECOND, SOURCE_AI, SOURCE_AI_VS_AI, SOURCE_LOUNGE, SOURCE_PERSON, SOURCE_SELF, WIN,
 };
 use super::test_stats::{Rate, grouped};
 use super::{hundred, pct};
+use crate::ai::meta::field_shares;
 use crate::duel::provenance::Provenance;
 use crate::kotlin;
 use crate::layout::double_to_int;
@@ -180,7 +180,7 @@ pub fn difference(a: Rate, b: Rate) -> Option<Difference> {
     if a.games == 0 || b.games == 0 {
         return None;
     }
-    let (low, high) = newcombe(a, b, 1.96);
+    let (low, high) = field_shares::newcombe(a.wins, a.games, b.wins, b.games, 1.96);
     Some(Difference { points: 100.0 * (b.pct() - a.pct()), low: 100.0 * low, high: 100.0 * high })
 }
 

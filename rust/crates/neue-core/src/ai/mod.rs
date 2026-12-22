@@ -12,14 +12,21 @@
 //! R6.2 ports the reader's guide without its drawing ([`report`]), with the writing style it is measured by ([`style`])
 //! and the one-line rule ([`web`]) that keeps a writer's words from reading as the person's.
 //!
-//! Each borrows the least of the rest of `core/ai` it needs, said where it is: a fact-check's stored shape
-//! ([`check`]), the rules primer and the duel table's skill ([`rules`], [`skills`]), and the constants the catalogue names.
+//! R6.4a ports what Ai learns of a deck: the playbook ([`playbook`]), its proposals and how they fared ([`proposals`]),
+//! what is known of a deck, item by item, and what keeps it compact ([`brain`]), Ai's own code and what admits it
+//! ([`code`]), its stated chances and their score ([`predict`]), the person's one-tap word on its work ([`feedback`]),
+//! its skills ([`skills`]), and where its rulings come from ([`rules`]). R6.4b ports how it studies: a course
+//! ([`course`]), the exam ([`exam`]) and the harness lab ([`lab`]).
+//!
+//! Each borrows the least of the rest of `core/ai` it needs, said where it is: a fact-check's stored shape ([`check`]),
+//! the names a picture's words are matched to ([`vision`]), and the constants the catalogue names.
 
 pub mod agent_loop;
 pub mod ai_modes;
 pub mod ai_settings;
 pub mod ai_tools;
 pub mod blind_work;
+pub mod brain;
 pub mod brain_tools;
 pub mod calc;
 pub mod card_words;
@@ -29,12 +36,16 @@ pub mod claude_tools;
 pub mod code;
 pub mod compaction;
 pub mod context_windows;
+pub mod course;
 pub mod course_tools;
 pub mod crew;
 pub mod crew_tools;
 pub mod deck_learning;
 pub mod evidence;
+pub mod exam;
+pub mod feedback;
 pub mod fx_tools;
+pub mod lab;
 pub mod learn_tools;
 pub mod mapper_tools;
 pub mod memory;
@@ -49,6 +60,7 @@ pub mod queued;
 pub mod report;
 pub mod rules;
 pub mod schedule_tools;
+pub mod seminar;
 pub mod seminar_tools;
 pub mod shootout_tools;
 pub mod skills;
@@ -60,9 +72,13 @@ pub mod trace;
 pub mod train_tools;
 pub mod tune_intensity;
 pub mod usage_tools;
+pub mod vision;
+pub mod voice;
 pub mod web;
 pub mod wire;
 pub mod work_notice;
+
+use crate::kotlin;
 
 /// `Double.toLong()`: towards zero, saturating, a NaN 0.
 pub(crate) fn double_to_long(x: f64) -> i64 {
@@ -73,8 +89,22 @@ pub(crate) fn double_to_long(x: f64) -> i64 {
     } else if x <= -9_223_372_036_854_775_808.0 {
         i64::MIN
     } else {
-        crate::kotlin::round_to_long(x.trunc())
+        kotlin::round_to_long(x.trunc())
     }
+}
+
+/// `Double.toInt()`: towards zero, saturating, a NaN 0.
+pub(crate) fn double_to_int(x: f64) -> i32 {
+    long_to_int(double_to_long(x))
+}
+
+/// `Double.roundToInt()`: a half up, saturating.
+pub(crate) fn round_to_int(x: f64) -> i32 {
+    long_to_int(kotlin::round_to_long(x))
+}
+
+fn long_to_int(n: i64) -> i32 {
+    i32::try_from(n).unwrap_or(if n > 0 { i32::MAX } else { i32::MIN })
 }
 
 /// `Long.toDouble()`: the nearest double, ties to even, which reading the number's text gives.
@@ -103,4 +133,54 @@ pub(crate) fn take(text: &str, n: usize) -> String {
 pub(crate) fn take_last(text: &str, n: usize) -> String {
     let all = units(text);
     if all.len() <= n { text.to_string() } else { text_of(&all[all.len() - n..]) }
+}
+
+/// `distinctBy`: the first of each key, in order.
+pub(crate) fn distinct_by<T, K: PartialEq>(items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> K) -> Vec<T> {
+    let mut seen: Vec<K> = Vec::new();
+    let mut out = Vec::new();
+    for item in items {
+        let k = key(&item);
+        if !seen.contains(&k) {
+            seen.push(k);
+            out.push(item);
+        }
+    }
+    out
+}
+
+/// `distinct()`, and `toSet()` in the order a `LinkedHashSet` keeps.
+pub(crate) fn distinct<T: PartialEq + Clone>(items: impl IntoIterator<Item = T>) -> Vec<T> {
+    distinct_by(items, Clone::clone)
+}
+
+/// A count as a double.
+pub(crate) fn count(n: usize) -> f64 {
+    f64::from(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// `maxByOrNull`: the first of the greatest.
+pub(crate) fn first_max<T, K: PartialOrd>(items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> K) -> Option<T> {
+    items.into_iter().fold(None, |best, item| match best {
+        Some(b) if key(&item) <= key(&b) => Some(b),
+        _ => Some(item),
+    })
+}
+
+/// `minByOrNull`: the first of the least.
+pub(crate) fn first_min<T, K: PartialOrd>(items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> K) -> Option<T> {
+    items.into_iter().fold(None, |best, item| match best {
+        Some(b) if key(&item) >= key(&b) => Some(b),
+        _ => Some(item),
+    })
+}
+
+/// The app's own sixty-four bit FNV-1a, over a text's UTF-16 units: a guide entry's id, a line's seed, a package's.
+pub(crate) fn fnv(text: &str) -> i64 {
+    units(text).iter().fold(-0x340d_631b_7bdd_dcdb, |h: i64, c| (h ^ i64::from(*c)).wrapping_mul(0x100_0000_01b3))
+}
+
+/// `split(' ')` with its blank pieces left out, as every reading of a name does.
+pub(crate) fn spaced(text: &str) -> impl Iterator<Item = &str> {
+    kotlin::split(text, ' ').filter(|w| !kotlin::is_blank(w))
 }

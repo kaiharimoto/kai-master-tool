@@ -194,7 +194,8 @@ enum Class {
 fn class(c: char) -> Class {
     match c {
         ' ' | '\n' | '\r' | '\t' => Class::Space,
-        '{' | '}' | '[' | ']' | ',' | ':' | '"' => Class::Token,
+        // A backslash is an escape's beginning, which no word holds: `{"a":b\c}` is refused.
+        '{' | '}' | '[' | ']' | ',' | ':' | '"' | '\\' => Class::Token,
         '\0'..='\u{1f}' => Class::Invalid,
         _ => Class::Other,
     }

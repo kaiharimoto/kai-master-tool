@@ -27,12 +27,19 @@ import kotlin.test.fail
  *   and `cargo xtask parity --fresh` compares it with the committed folder and answers from it, so the comparison
  *   never rests on this test alone.
  *
+ * With the folder, `NEUE_PARITY_STIR=<first>-<last>` writes the lanes that read other people's words, on those shaken
+ * inputs of each kind (`ParityStir`): for a port held to far more than is committed. 1,000 at a time fit the test's memory.
+ *
  * The two variables and the folder are declared as inputs of `jvmTest` in `core/build.gradle.kts`: the build cache
  * would otherwise restore a pass that never looked. With either variable set the task is never up to date and never
  * cached, because it was asked to write and a skipped task writes nothing.
  */
 class ParityFixturesTest {
     private val json = Json
+
+    init {
+        ParityStir.many = System.getenv("NEUE_PARITY_STIR")?.takeIf { it.isNotEmpty() }?.let { it.substringBefore('-').toInt()..it.substringAfter('-').toInt() }
+    }
 
     private val root: File by lazy {
         var dir: File? = File("").absoluteFile
@@ -60,10 +67,11 @@ class ParityFixturesTest {
 
     @Test
     fun theFixturesAreWhatKotlinAnswers() {
-        val export = export()
         val out = System.getenv("NEUE_PARITY_OUT").orEmpty()
         val write = System.getenv("NEUE_PARITY_WRITE").orEmpty()
         if (write.isNotEmpty() && write != "1") fail("NEUE_PARITY_WRITE is \"$write\": it is 1, or it is not set")
+        if (ParityStir.many != null && out.isEmpty()) fail("NEUE_PARITY_STIR writes a fresh copy and nothing else: set NEUE_PARITY_OUT to an empty folder")
+        val export = if (ParityStir.many == null) export() else null
         if (out.isNotEmpty() && write.isNotEmpty()) fail("NEUE_PARITY_OUT and NEUE_PARITY_WRITE are both set: one writes a fresh copy and the other the committed folder")
         when {
             out.isNotEmpty() -> {
@@ -71,9 +79,11 @@ class ParityFixturesTest {
                 assertTrue(target.isAbsolute, "NEUE_PARITY_OUT must be an absolute folder, and is $out")
                 assertTrue(target.canonicalFile != committed.canonicalFile, "NEUE_PARITY_OUT is the committed folder: set NEUE_PARITY_WRITE=1 to write that")
                 assertTrue(!target.exists() || target.list().isNullOrEmpty(), "NEUE_PARITY_OUT must be a new or an empty folder, and $out holds files")
+                if (export == null) return stir(target)
                 write(target, export, head())
                 println("parity fixtures: ${export.lanes.size} lanes, ${export.lanes.sumOf { it.cases.size }} cases, written fresh to $target")
             }
+            export == null -> Unit
             write == "1" -> {
                 val before = existing()
                 // The commit is for people reading the manifest. It moves only when an answer does, so writing the
@@ -85,6 +95,18 @@ class ParityFixturesTest {
             }
             else -> compare(export)
         }
+    }
+
+    /** The shaken inputs' answers, a lane at a time: all of them together do not fit the test's memory. */
+    private fun stir(target: File) {
+        target.mkdirs()
+        val listed = ParityStir.lanes().map { lane ->
+            val bytes = ParityJson.lane(lane)
+            File(target, ParityJson.file(lane)).writeBytes(bytes)
+            ParityJson.listed(lane, bytes)
+        }.toList()
+        File(target, MANIFEST).writeBytes(ParityJson.manifest(GENERATOR, head(), listed))
+        println("parity fixtures: ${listed.size} lanes, ${listed.sumOf { it.cases }} cases, stirred and written to $target")
     }
 
     private class Existing(val commit: String, val files: Map<String, ByteArray>)
@@ -182,9 +204,11 @@ class ParityFixturesTest {
     /** Answered twice, the lanes are the same bytes: nothing in them may lean on the clock, a hash's seed or a map's order. */
     @Test
     fun theLanesAreTheSameEveryTime() {
-        val first = export()
-        val second = export()
-        for ((name, bytes) in first.files) assertTrue(bytes.contentEquals(second.files.getValue(name)), "$name was different the second time it was written")
+        // The files alone: the first run's lanes beside the second's do not fit the test's memory.
+        val first = export().files
+        val second = export().files
+        assertEquals(first.keys, second.keys, "the lanes were others the second time")
+        for ((name, bytes) in first) assertTrue(bytes.contentEquals(second.getValue(name)), "$name was different the second time it was written")
     }
 
     /**

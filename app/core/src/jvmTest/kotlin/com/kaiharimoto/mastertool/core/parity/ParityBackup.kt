@@ -84,7 +84,7 @@ internal object ParityBackup {
         "backup-paths",
         "core.sync.InboundPath (safe, restorable), TakePaths.syncs, FxPaths.syncs, SwarmPaths.backedUp; BackupCenter.restore's routes; BackupManifest and BackupDeck through Backups.json; Backups.fileName, toDelete, due; WebLibrary.put as Webs.restore folds it",
         buildList {
-            names.forEachIndexed { i, name ->
+            (names + ParityStir.texts("backup entries", names, listOf("/", "..", "../", "./", "\\", "ai/", "decks/", ".json", "secrets/", "C:", "\u0000", "neue", "~"))).forEachIndexed { i, name ->
                 add(ParityCase(
                     "entry ${i + 1}", buildJsonObject { put("op", "entry"); put("name", name) },
                     buildJsonObject {
@@ -94,7 +94,7 @@ internal object ParityBackup {
                     },
                 ))
             }
-            manifests.forEachIndexed { i, text ->
+            (manifests + ParityStir.documents("manifests", manifests)).forEachIndexed { i, text ->
                 add(ParityCase(
                     "manifest ${i + 1}", buildJsonObject { put("op", "manifest"); put("text", text) },
                     buildJsonObject {
@@ -150,7 +150,7 @@ internal object ParityBackup {
                     buildJsonObject { put("written", webs.encodeToString(WebLibrary.serializer(), restored)) },
                 ))
             }
-            decks.forEachIndexed { i, text ->
+            (decks + ParityStir.documents("backed decks", decks)).forEachIndexed { i, text ->
                 add(ParityCase(
                     "deck ${i + 1}", buildJsonObject { put("op", "deck"); put("text", text) },
                     buildJsonObject {

@@ -1,0 +1,509 @@
+//! The person's saved decks as every page reads them (`DeckRepository` as `DecksPage.kt`, `DeckVersionStore.kt` and
+//! `VersionsWiring.kt` use it): read, saved, opened, duplicated and deleted, with the versions kept beside them.
+//!
+//! What a page shows of them is [`Library`], read again when what it was read from may have changed. The words the page
+//! finds decks by, and the tag it keeps to, are kept here too, so they stand while another page is looked at.
+
+use std::collections::HashMap;
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use neue_core::deck::deck_groups_codec;
+use neue_core::deck::deck_versions::{self, DeckVersion, Saved};
+use neue_core::kotlin;
+use neue_core::library::deck_library::starting_deck;
+use neue_core::library::deck_tags;
+use neue_core::model::card::CardId;
+use neue_core::model::deck::DeckEntry;
+use neue_profile::DataRoot;
+use neue_store::Database;
+use neue_store::decks::{self, StoredDeck};
+
+use crate::builder::BuilderState;
+use crate::shell::{App, Field, Held};
+
+/// `DeckBuilderState`'s first name, a deck saved with no name of its own.
+pub const UNTITLED: &str = "Untitled Deck";
+
+/// A deck in the list, and the cards in it the search found it by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// Its place in [`Library::decks`].
+    pub at: usize,
+    /// The names of the cards, when it was not only its name or a tag that matched.
+    pub cards: Vec<String>,
+}
+
+/// The saved decks as the Decks page shows them.
+pub struct Library {
+    /// Every deck, the last changed first; none until they are read.
+    decks: Option<Vec<StoredDeck>>,
+    /// Each deck's tags, in the same order.
+    tags: Vec<Vec<String>>,
+    /// Every tag there is and how many decks carry it, the most used first.
+    all_tags: Vec<(String, usize)>,
+    /// The decks that answer the search and the tag, in order.
+    found: Vec<Found>,
+    /// When they were read, which each row's age is counted from.
+    read_at: i64,
+    /// What they were read from.
+    from: Option<Stamp>,
+    /// What the page finds decks by.
+    pub filter: Field,
+    /// Whether that field has the keys.
+    pub finding: bool,
+    /// The tag kept to.
+    pub tag: Option<String>,
+    /// The deck whose row the pointer is on, by its id.
+    pub hovered: Option<String>,
+    /// The time, in epoch milliseconds.
+    pub clock: fn() -> i64,
+}
+
+/// What a reading was made from: the deck on the builder, whether it is saved, and the pool.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Stamp(Option<String>, bool, usize);
+
+impl Stamp {
+    fn of(app: &App) -> Self {
+        Stamp(app.builder.deck_id.clone(), app.builder.dirty, app.builder.cards.cards().len())
+    }
+}
+
+impl Held for Library {
+    fn make(_: &App) -> Self {
+        Library {
+            decks: None,
+            tags: Vec::new(),
+            all_tags: Vec::new(),
+            found: Vec::new(),
+            read_at: 0,
+            from: None,
+            filter: Field::default(),
+            finding: false,
+            tag: None,
+            hovered: None,
+            clock: now,
+        }
+    }
+}
+
+impl Library {
+    /// Every deck, the last changed first; none until they are read.
+    pub fn decks(&self) -> Option<&[StoredDeck]> {
+        self.decks.as_deref()
+    }
+
+    /// The deck called `id`.
+    pub fn deck(&self, id: &str) -> Option<&StoredDeck> {
+        self.decks.as_ref()?.iter().find(|d| d.entry.id == id)
+    }
+
+    /// The decks that answer the search and the tag, in order.
+    pub fn found(&self) -> &[Found] {
+        &self.found
+    }
+
+    /// The tags of the deck at `at`.
+    pub fn tags(&self, at: usize) -> &[String] {
+        self.tags.get(at).map_or(&[], Vec::as_slice)
+    }
+
+    /// Every tag and how many decks carry it, the most used first.
+    pub fn all_tags(&self) -> &[(String, usize)] {
+        &self.all_tags
+    }
+
+    /// When the decks were read, in epoch milliseconds.
+    pub fn read_at(&self) -> i64 {
+        self.read_at
+    }
+
+    /// The decks read again, their tags and what is found among them with them.
+    pub fn read(&mut self, app: &App) {
+        self.from = Some(Stamp::of(app));
+        self.read_at = (self.clock)();
+        let read = app.library.as_ref().map(decks::all).transpose();
+        // A library that cannot be read shows what was read before it.
+        let Ok(read) = read else { return };
+        let all = read.unwrap_or_default();
+        let cards = &app.builder.cards;
+        self.tags = all.iter().map(|d| deck_tags::of(&d.entry.deck, |id| cards.by_id(id))).collect();
+        self.all_tags = counted(&self.tags);
+        self.decks = Some(all);
+        self.find(app);
+    }
+
+    /// The same when what they were read from has changed since. Whether it had.
+    pub fn follow(&mut self, app: &App) -> bool {
+        let stale = self.from.as_ref() != Some(&Stamp::of(app));
+        if stale {
+            self.read(app);
+        }
+        stale
+    }
+
+    /// What is found among them, after the words or the tag changed.
+    pub fn find(&mut self, app: &App) {
+        let cards = &app.builder.cards;
+        let words = self.filter.text();
+        let blank = kotlin::is_blank(words);
+        let mut found = Vec::new();
+        for (at, stored) in self.decks.iter().flatten().enumerate() {
+            let own = self.tags(at);
+            if self.tag.as_ref().is_some_and(|tag| !own.contains(tag)) {
+                continue;
+            }
+            let entry = &stored.entry;
+            if let Some(why) = deck_tags::search(&entry.name, &entry.deck, own, words, |id| cards.by_id(id)) {
+                found.push(Found { at, cards: if blank { Vec::new() } else { why.cards } });
+            }
+        }
+        self.found = found;
+    }
+
+    /// Keeps to `tag`, or to every deck when it is the one kept to already.
+    pub fn keep_to(&mut self, app: &App, tag: Option<&str>) {
+        self.tag = tag.filter(|t| self.tag.as_deref() != Some(*t)).map(String::from);
+        self.find(app);
+    }
+}
+
+/// Every tag and how many decks carry it: the most used first, then by name.
+fn counted(tags: &[Vec<String>]) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for tag in tags.iter().flatten() {
+        match out.iter_mut().find(|(seen, _)| seen == tag) {
+            Some((_, n)) => *n += 1,
+            None => out.push((tag.clone(), 1)),
+        }
+    }
+    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| kotlin::compare(&a.0, &b.0)));
+    out
+}
+
+/// The decks read again and shown as they are now, after something changed them.
+pub fn reread(app: &mut App) {
+    app.with(|library: &mut Library, app| library.read(app));
+}
+
+/// The deck on the builder saved whole (`DeckBuilderState.save`): under its id, or a new one on its first save, its name or
+/// Untitled Deck, its groups written into its payload beside every key the builder does not own, and its notes kept.
+///
+/// # Errors
+///
+/// The library cannot be written, said in words.
+pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> {
+    let id = state.deck_id.clone().unwrap_or_else(new_id);
+    let name = named(&state.name);
+    let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
+    let notes = decks::by_id(library, &id).map_err(|why| why.to_string())?;
+    let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
+    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| format!("{why:?}"))?;
+    state.deck_id = Some(id);
+    state.extended = extended;
+    state.dirty = false;
+    Ok(())
+}
+
+/// The deck on the builder saved, and its version kept. Why not, when it was not.
+///
+/// # Errors
+///
+/// The library cannot be written, said in words.
+pub fn save_builder(app: &mut App) -> Result<(), String> {
+    let Some(library) = &app.library else { return Err("there is no library to save it in".into()) };
+    save(library, &mut app.builder)?;
+    keep_version(app);
+    Ok(())
+}
+
+/// A deck's name, or what one with none is called.
+pub fn named(name: &str) -> &str {
+    if kotlin::is_blank(name) { UNTITLED } else { name }
+}
+
+/// The deck called `id` put on the builder (`DeckBuilderState.load`). Whether it was there.
+pub fn load(app: &mut App, id: &str) -> bool {
+    let stored = app.library.as_ref().and_then(|library| decks::by_id(library, id).ok().flatten());
+    let Some(stored) = stored else { return false };
+    app.builder.load(stored);
+    true
+}
+
+/// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
+/// version. Its new id.
+///
+/// # Errors
+///
+/// The library cannot be written, said in words.
+pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
+    let library = app.library.as_ref().ok_or("there is no library")?;
+    let stored = decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+    let (entry, copy) = (&stored.entry, new_id());
+    decks::save(
+        library,
+        &copy,
+        &format!("{} copy", entry.name),
+        &entry.deck,
+        stored.extended.as_ref(),
+        &entry.notes,
+        now(),
+    )
+    .map_err(|why| format!("{why:?}"))?;
+    carry(app, id, &copy);
+    let own = covers(app, id).to_vec();
+    if !own.is_empty() {
+        set_covers(app, &copy, Some(own));
+    }
+    Ok(copy)
+}
+
+/// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version. Shootout's trials, the
+/// goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
+fn carry(app: &App, from: &str, to: &str) {
+    let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
+    let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
+    let Some(copy) = by_id(to) else { return };
+    let source = by_id(from);
+    let find = |id: CardId| app.builder.cards.by_id(id);
+    let known = !app.builder.cards.cards().is_empty();
+    let cards: Option<deck_versions::Cards<'_, '_>> = if known { Some(&find) } else { None };
+    if let (true, Some(source)) = (known, &source) {
+        record(root, &of_entry(&source.entry), cards);
+    }
+    let print = source.map(|s| neue_core::ai::evidence::ledger::fingerprint(&s.entry.deck, cards));
+    let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
+    record(root, &saved, cards);
+}
+
+/// The cards chosen for a deck's cover (`prefs.covers`).
+pub fn covers<'a>(app: &'a App, id: &str) -> &'a [i32] {
+    app.settings().covers.0.iter().find(|(deck, _)| deck == id).map_or(&[], |(_, cards)| cards.as_slice())
+}
+
+/// A deck's covers set, or let go of; one already there keeps its place, as Kotlin's map does.
+pub fn set_covers(app: &mut App, id: &str, cards: Option<Vec<i32>>) {
+    app.update_settings(|s| {
+        let all = &mut s.covers.0;
+        match (cards, all.iter().position(|(deck, _)| deck == id)) {
+            (Some(cards), Some(at)) => all[at].1 = cards,
+            (Some(cards), None) => all.push((id.to_string(), cards)),
+            (None, Some(at)) => {
+                all.remove(at);
+            }
+            (None, None) => {}
+        }
+    });
+}
+
+/// The deck called `id` deleted, and everything kept for it; the builder opens the next one when it was on it
+/// (`NeueApp.kt`'s `Delete the deck`).
+///
+/// # Errors
+///
+/// The library cannot be written, said in words.
+pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
+    let library = app.library.as_ref().ok_or("there is no library")?;
+    decks::delete(library, id).map_err(|why| why.to_string())?;
+    forget(app, id);
+    let settings = app.settings();
+    if settings.default_deck_id.as_deref() == Some(id) || settings.covers.0.iter().any(|(deck, _)| deck == id) {
+        app.update_settings(|s| {
+            s.default_deck_id = s.default_deck_id.take().filter(|d| d != id);
+            s.covers.0.retain(|(deck, _)| deck != id);
+        });
+    }
+    // The builder is never left empty while the library has a deck to open.
+    if app.builder.deck_id.as_deref() == Some(id) {
+        let left = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let left: Vec<DeckEntry> = left.into_iter().map(|d| d.entry).collect();
+        let next = starting_deck(&left, app.settings().default_deck_id.as_deref()).map(String::from);
+        if !next.is_some_and(|next| load(app, &next)) {
+            app.builder.new_deck();
+        }
+    }
+    Ok(())
+}
+
+/// Everything kept for a deck deleted with it: its versions. What Ai learned about it goes through one list in Kotlin
+/// (`DeckLearning`, R6.4a), with Shootout's trials, the goldfish's, the Mapper's and its guide on the site; that list is
+/// called from here once it is brought over.
+fn forget(app: &App, id: &str) {
+    let Some(root) = &app.folder else { return };
+    for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
+        // One that cannot be removed is a version of a deck nobody can open; the rest still go.
+        let _ = root.remove_file(&file);
+    }
+}
+
+/// A deck as its last save left it.
+pub(crate) fn of_entry(entry: &DeckEntry) -> Saved<'_> {
+    Saved {
+        deck_id: &entry.id,
+        deck: &entry.deck,
+        name: &entry.name,
+        at: entry.updated_at,
+        parent_deck: None,
+        parent_print: None,
+    }
+}
+
+/// The versions kept of the deck called `id`, the oldest first (`DeckVersionStore.of`). A file that does not read is passed
+/// by.
+pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
+    let read = |file: &String| {
+        let text = String::from_utf8(root.read(file).ok()?).ok()?;
+        deck_versions::decode(&text)
+    };
+    let mut all: Vec<DeckVersion> = root
+        .files(&deck_versions::dir(id))
+        .unwrap_or_default()
+        .iter()
+        .filter(|f| f.strip_suffix(".json").is_some())
+        .filter_map(read)
+        .collect();
+    all.sort_by_key(|v| v.at);
+    all
+}
+
+/// A save's version kept, when its cards changed by card (`DeckVersionStore.record`). Whether one was. A deck with no Main
+/// Deck has none.
+pub fn record(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::Cards<'_, '_>>) -> bool {
+    if saved.deck.main.is_empty() {
+        return false;
+    }
+    let Some(made) = deck_versions::next(&versions(root, saved.deck_id), saved, cards) else { return false };
+    let Ok(text) = deck_versions::encode(&made) else { return false };
+    let written = root
+        .create_dir(&deck_versions::dir(&made.deck_id))
+        .and_then(|()| root.write(&deck_versions::path(&made.deck_id, &made.print), text.as_bytes()));
+    written.is_ok()
+}
+
+/// The version of the deck the builder just saved (`keepVersion`): only once the pool is read, since prints are by card.
+fn keep_version(app: &App) {
+    let state = &app.builder;
+    let (Some(root), Some(id)) = (&app.folder, &state.deck_id) else { return };
+    if state.cards.cards().is_empty() {
+        return;
+    }
+    let saved = Saved {
+        deck_id: id,
+        deck: &state.deck,
+        name: named(&state.name),
+        at: now(),
+        parent_deck: None,
+        parent_print: None,
+    };
+    record(root, &saved, Some(&|id| state.cards.by_id(id)));
+}
+
+/// Every deck given a version for the cards it holds now (`sweepVersions`): the deck as the person left it.
+pub fn sweep_versions(app: &App) {
+    let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
+    let cards = &app.builder.cards;
+    if cards.cards().is_empty() {
+        return;
+    }
+    for stored in decks::all(library).unwrap_or_default() {
+        record(root, &of_entry(&stored.entry), Some(&|id| cards.by_id(id)));
+    }
+}
+
+/// The names of the decks there are, by id.
+pub fn names(app: &App) -> HashMap<String, String> {
+    let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    all.into_iter().map(|d| (d.entry.id, d.entry.name)).collect()
+}
+
+/// `UUID.randomUUID()`'s shape, from the system's own randomness (`RandomState`'s keys) and the clock.
+pub fn new_id() -> String {
+    let mut bits = [0u8; 16];
+    for (i, half) in bits.chunks_mut(8).enumerate() {
+        let mut hasher = RandomState::new().build_hasher();
+        hasher.write_i64(now());
+        hasher.write_usize(i);
+        half.copy_from_slice(&hasher.finish().to_le_bytes());
+    }
+    bits[6] = (bits[6] & 0x0f) | 0x40;
+    bits[8] = (bits[8] & 0x3f) | 0x80;
+    let hex: String = bits.iter().fold(String::new(), |mut out, b| {
+        out.push(char::from_digit(u32::from(b >> 4), 16).unwrap_or('0'));
+        out.push(char::from_digit(u32::from(b & 0x0f), 16).unwrap_or('0'));
+        out
+    });
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
+/// Now, in epoch milliseconds.
+pub fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The calendar day `days` after 1 January 1970, in the proleptic Gregorian calendar.
+pub fn civil(days: i64) -> (i64, i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let of_era = z.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1_460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let day_of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted + 2) / 5 + 1;
+    let month = if shifted < 10 { shifted + 3 } else { shifted - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+/// A moment's day, `yyyy-MM-dd`, in UTC (`IsoDate.of`).
+pub fn day(ms: i64) -> String {
+    let (year, month, day) = civil(ms.div_euclid(86_400_000));
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day, which is Kotlin's in the system's own time
+/// zone and here in UTC.
+pub fn ago(at: i64, now: i64) -> String {
+    match (now - at) / 1000 {
+        s if s < 60 => "just now".to_string(),
+        s if s < 3600 => format!("{}m ago", s / 60),
+        s if s < 86_400 => format!("{}h ago", s / 3600),
+        s if s < 86_400 * 14 => format!("{}d ago", s / 86_400),
+        _ => day(at),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_day_count_is_its_calendar_day() {
+        assert_eq!(civil(0), (1970, 1, 1));
+        assert_eq!(civil(11_016), (2000, 2, 29));
+        assert_eq!(civil(20_802), (2026, 12, 15));
+        assert_eq!(civil(-1), (1969, 12, 31));
+        assert_eq!((day(0), day(-1)), ("1970-01-01".to_string(), "1969-12-31".to_string()));
+    }
+
+    #[test]
+    fn a_new_id_has_a_random_uuid_s_shape() {
+        let id = new_id();
+        let parts: Vec<&str> = id.split('-').collect();
+        assert_eq!(parts.iter().map(|p| p.len()).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        assert!(parts[2].starts_with('4'), "{id}");
+        assert!(id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()), "{id}");
+        assert_ne!(new_id(), id);
+    }
+
+    #[test]
+    fn how_long_ago_turns_at_the_minute_the_hour_the_day_and_the_fortnight() {
+        let now = 1_800_000_000_000;
+        let said = |seconds: i64| ago(now - seconds * 1000, now);
+        assert_eq!([said(-5), said(0), said(59)], ["just now"; 3]);
+        assert_eq!([said(60), said(3599), said(3600)], ["1m ago", "59m ago", "1h ago"]);
+        assert_eq!([said(86_399), said(86_400), said(86_400 * 14 - 1)], ["23h ago", "1d ago", "13d ago"]);
+        assert_eq!(said(86_400 * 14), "2027-01-01");
+    }
+}

@@ -223,6 +223,12 @@ pub trait Page {
         Outcome::default()
     }
 
+    /// The menu of something of its own was asked for, `at` a point of the window: a right-click, or a finger held on what
+    /// said it has one ([`Press::with_menu`](neue_kit::press::Press::with_menu)), or on anything standing on it.
+    fn menu(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _at: (f32, f32)) -> Outcome {
+        Outcome::default()
+    }
+
     /// A pointer, a finger, the wheel, typing or a tick the window's own chrome did not take, `time` in milliseconds on any
     /// steady clock.
     fn input(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _input: Input<'_>, _time: i64) -> Outcome {

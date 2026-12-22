@@ -5,6 +5,7 @@ use super::Mutant;
 const RULES: &str = "crates/neue-core/src/duel/rules.rs";
 const STATE: &str = "crates/neue-core/src/duel/state.rs";
 const ACTION: &str = "crates/neue-core/src/duel/action.rs";
+const KOTLINX: &str = "crates/neue-core/src/kotlinx.rs";
 const LOG: &str = "crates/neue-core/src/duel/log.rs";
 const OPENING: &str = "crates/neue-core/src/duel/opening.rs";
 const VIEW: &str = "crates/neue-core/src/duel/view.rs";
@@ -207,6 +208,27 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- duel-codec: the duel file --------------------------------------------------------------------------
     Mutant {
         lane: "duel-codec",
+        file: KOTLINX,
+        from: "Ok((named(kind)?, Element::Object(rest), Config { tree: true, ..*config }))",
+        to: "Ok((named(kind)?, Element::Object(rest), *config))",
+        what: "a move whose kind stands last read as one whose kind stands first",
+    },
+    Mutant {
+        lane: "duel-codec",
+        file: KOTLINX,
+        from: "return Ok((kind, Element::Object(rest), *config));",
+        to: "return Ok((kind, Element::Object(rest), Config { tree: true, ..*config }));",
+        what: "a move whose kind stands first read as one whose kind stands last",
+    },
+    Mutant {
+        lane: "duel-codec",
+        file: KOTLINX,
+        from: "rest.put(key, as_tree(value));",
+        to: "rest.put(key, value.clone());",
+        what: "a key given twice inside a move whose kind stands last kept twice",
+    },
+    Mutant {
+        lane: "duel-codec",
         file: LOG,
         from: "        coerce_input_values: true,\n        pretty_print: false,\n        class_discriminator: \"t\",",
         to: "        coerce_input_values: false,\n        pretty_print: false,\n        class_discriminator: \"t\",",
@@ -236,9 +258,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-codec",
         file: LOG,
-        from: "            Element::Object(_) => Object::read(element, config).map(Element::Object)?,",
-        to: "            Element::Object(_) => element.clone(),",
-        what: "an action read as a stream, a kind given twice its first",
+        from: "kotlinx::from_tree::<DuelAction>(&tree, config)",
+        to: "DuelAction::read(&tree, config)",
+        what: "an action read as text is, not as the tree Kotlin has already made of it",
     },
     Mutant {
         lane: "duel-codec",

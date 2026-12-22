@@ -101,12 +101,14 @@ internal object ParityAiEvidence {
 
     private fun evidence(): ParityLane {
         val cases = ArrayList<ParityCase>()
-        for (t in texts) {
+        val figures = listOf("%", " percent", "1 in 3", "40", "0.5", ".5", "1,000", "-", "(estimate)", "(per Ann)", "~", "about ", " to ", "/", "out of ", "half", "twice", "\u2013", "\u00d7", "5", "odds ", " of ", "74.2%", ".", ",", "Turn 1", "3 copies")
+        val shaken = ParityStir.texts("figures", texts + sourcesText, figures)
+        for (t in texts + shaken) {
             cases += ParityCase("claimed \"$t\"", buildJsonObject { put("op", "claimed"); put("text", t) }, buildJsonArray { Numbers.claimed(t).forEach { add(claim(it)) } })
             cases += ParityCase("estimate \"$t\"", buildJsonObject { put("op", "estimate"); put("text", t) }, JsonPrimitive(Numbers.isEstimate(t)))
             cases += ParityCase("attributed \"$t\"", buildJsonObject { put("op", "attributed"); put("text", t) }, JsonPrimitive(Evidence.attributed(t)))
         }
-        for (s in (sourcesText + texts).distinct()) {
+        for (s in (sourcesText + texts + shaken).distinct()) {
             for (bare in listOf(false, true)) {
                 cases += ParityCase("values $bare \"$s\"", buildJsonObject { put("op", "values"); put("text", s); put("bare", bare) }, doubles(Numbers.values(s, bare)))
             }
@@ -136,13 +138,13 @@ internal object ParityAiEvidence {
             "made that board in 0.3", "reaches the board 50%", "reached its end board 50%", "forgets there 40%", "get there40%",
             "it got  there 10%", "going\noff 5%", "Make The Board 9%", "makes a board 9%", "\u00e9gets there 9%", "x_gets there 9%",
         )
-        for (t in lineTexts) cases += ParityCase("lineClaims \"$t\"", buildJsonObject { put("op", "lineClaims"); put("text", t) }, JsonPrimitive(Evidence.lineClaims(t)))
+        for (t in lineTexts + ParityStir.texts("line claims", lineTexts, figures + listOf("gets there", "goes off", "makes the board", "reaches the end board", "its", "the"))) cases += ParityCase("lineClaims \"$t\"", buildJsonObject { put("op", "lineClaims"); put("text", t) }, JsonPrimitive(Evidence.lineClaims(t)))
         val attributions = listOf(
             "(per Joe, chapter 3)", "(PER Joe)", "(per)", "(per\tJoe)", "(per Joe", "(quoting Ann) 5%", "(quoted a page)", "(source: video)",
             "(SOURCE: video)", "(\u017Fource: video)", "(source:video)", "(from the course)", "according to Ann", "ACCORDING  TO Ann",
             "\u00e9according to x", "xaccording to", "according tox", "once per turn", "(\u0131n per)", "(qu\u0130ting x)", "(quot\u0130ng x)",
         )
-        for (t in attributions) cases += ParityCase("attribution \"$t\"", buildJsonObject { put("op", "attributed"); put("text", t) }, JsonPrimitive(Evidence.attributed(t)))
+        for (t in attributions + ParityStir.texts("attributions", attributions, listOf("(per ", "(", "quoting ", "source:", "according to ", ")", "from the course", "per ", "quoted "))) cases += ParityCase("attribution \"$t\"", buildJsonObject { put("op", "attributed"); put("text", t) }, JsonPrimitive(Evidence.attributed(t)))
         // Which sources play the deck out, by tool and input.
         val toolSources = listOf(
             src("goldfish", "", ""), src("world_tool", "{\"name\":\"goldfish\"}", ""), src("world_tool", "{\"name\" : \"goldfish\",\"x\":1}", ""),
@@ -262,7 +264,7 @@ internal object ParityAiEvidence {
             "[{\"entry\":\"g\",\"proofs\":[{\"tool\":\"t\"}]}]",
             "[{\"entry\":\"h\"},{\"entry\":\"h\",\"status\":\"ESTIMATE\"}]",
         )
-        for (t in stored) {
+        for (t in stored + ParityStir.documents("ledgers", stored)) {
             val read = Ledger.read(t)
             cases += ParityCase("ledger read \"$t\"", buildJsonObject { put("op", "ledgerRead"); put("text", t) }, buildJsonObject {
                 put("read", buildJsonArray { read.forEach { add(proven(it)) } })

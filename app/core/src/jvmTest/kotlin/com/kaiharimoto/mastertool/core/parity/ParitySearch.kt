@@ -338,7 +338,7 @@ internal object ParitySearch {
         "search-query", "com.kaiharimoto.mastertool.core.search.SearchQuery: parse, isEmpty, termCount; SearchScope",
         buildList {
             add(ParityCase("scopes", buildJsonObject { put("op", "scopes") }, buildJsonObject { put("names", buildJsonArray { SearchScope.entries.forEach { add(it.name) } }) }))
-            queries.forEachIndexed { i, raw -> add(ParityCase("parse ${i + 1}", buildJsonObject { put("op", "parse"); put("raw", raw) }, queryJson(SearchQuery.parse(raw)))) }
+            (queries + ParityStir.texts("queries", queries, listOf("\"", "text:", "effect:", "name:", " ", ":", "-", "\u201c", "\u201d", "ritual"))).forEachIndexed { i, raw -> add(ParityCase("parse ${i + 1}", buildJsonObject { put("op", "parse"); put("raw", raw) }, queryJson(SearchQuery.parse(raw)))) }
         },
     )
 
@@ -385,7 +385,8 @@ internal object ParitySearch {
             add(ParityCase("constants", buildJsonObject { put("op", "constants") }, buildJsonObject {
                 put("PHRASE", EffectMatching.PHRASE); put("TERMS", EffectMatching.TERMS); put("MIN_LENGTH", EffectMatching.MIN_LENGTH)
             }))
-            runs.forEachIndexed { i, r ->
+            val needles = ParityStir.texts("needles", runs.map { it.needle } + runs.map { it.text }, listOf(" ", "-", "\u0130", "a", "b", "ab", "\u00e9", "s", "\""))
+            (runs + needles.mapIndexed { i, n -> Run(runs[i % runs.size].text + " " + n.uppercase(), n.lowercase(), i % 2 == 0) }).forEachIndexed { i, r ->
                 add(ParityCase("run ${i + 1}", buildJsonObject { put("op", "run"); put("text", r.text); put("needle", r.needle); put("prefix", r.prefix) },
                     buildJsonObject { put("contains", EffectMatching.containsRun(r.text, r.needle, r.prefix)) }))
             }
@@ -483,7 +484,7 @@ internal object ParitySearch {
             add(ParityCase("kinds", buildJsonObject { put("op", "kinds") }, buildJsonObject {
                 put("kinds", buildJsonArray { EffectKind.entries.forEach { add(buildJsonArray { add(it.name); add(it.label) }) } })
             }))
-            kindTexts.forEachIndexed { i, (type, text) ->
+            (kindTexts + ParityStir.texts("effects", kindTexts.map { it.second }, listOf("add 1 ", "from your Deck to your hand", "Special Summon", "destroy", "banish", "draw 2 cards", "negate", "(Quick Effect)", "GY", "opponent", "cannot be", ". ", ": ", "; ", "gain ", "ATK", "return it to the hand", "discard", "send ", "Set 1 ", "once per turn", "target")).mapIndexed { i, t -> kindTexts[i % kindTexts.size].first to t }).forEachIndexed { i, (type, text) ->
                 val card = Card(CardId(i + 1), "Made-up ${i + 1}", type, "effect", text)
                 add(ParityCase("text ${i + 1}", buildJsonObject { put("op", "of"); put("type", type); put("text", text) },
                     buildJsonObject { put("kinds", buildJsonArray { EffectKinds.of(card).forEach { add(it.name) } }) }))

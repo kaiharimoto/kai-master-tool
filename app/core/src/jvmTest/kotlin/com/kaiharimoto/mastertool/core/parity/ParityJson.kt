@@ -79,7 +79,15 @@ internal object ParityJson {
      * The manifest: every lane with its file, its count and its hash, lanes in name order. [commit] is the commit the
      * tree stood at when an answer last moved, for people reading the folder's history; no check reads it.
      */
-    fun manifest(generator: String, commit: String, lanes: List<ParityLane>, files: Map<String, ByteArray>): ByteArray = buildString {
+    fun manifest(generator: String, commit: String, lanes: List<ParityLane>, files: Map<String, ByteArray>): ByteArray =
+        manifest(generator, commit, lanes.map { listed(it, files.getValue(file(it))) })
+
+    /** A lane as the manifest names it. */
+    class Listed(val name: String, val file: String, val kotlin: String, val cases: Int, val sha256: String)
+
+    fun listed(lane: ParityLane, bytes: ByteArray) = Listed(lane.name, file(lane), lane.kotlin, lane.cases.size, sha256(bytes))
+
+    fun manifest(generator: String, commit: String, lanes: List<Listed>): ByteArray = buildString {
         append("{\"format\":").append(FORMAT)
         append(",\"generator\":"); quote(generator)
         append(",\"commit\":"); quote(commit)
@@ -87,10 +95,10 @@ internal object ParityJson {
         val sorted = lanes.sortedBy { it.name }
         sorted.forEachIndexed { i, lane ->
             quote(lane.name)
-            append(":{\"file\":"); quote(file(lane))
+            append(":{\"file\":"); quote(lane.file)
             append(",\"kotlin\":"); quote(lane.kotlin)
-            append(",\"cases\":").append(lane.cases.size)
-            append(",\"sha256\":"); quote(sha256(files.getValue(file(lane))))
+            append(",\"cases\":").append(lane.cases)
+            append(",\"sha256\":"); quote(lane.sha256)
             append(if (i == sorted.lastIndex) "}\n" else "},\n")
         }
         append("}}\n")
