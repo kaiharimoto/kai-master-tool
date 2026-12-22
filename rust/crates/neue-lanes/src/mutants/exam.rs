@@ -140,8 +140,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "replay-convert",
         file: CONVERT,
         from: "                refused.get_or_insert(why);",
-        to: "                refused = Some(why);\n                break;",
-        what: "what a play could still do left undone",
+        to: "                drop(why);",
+        what: "a play the table refuses passed over in silence",
     },
     Mutant {
         lane: "replay-convert",
