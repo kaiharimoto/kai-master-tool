@@ -19,3 +19,4 @@ pub mod genesys_rules;
 pub mod group_marks;
 pub mod group_sets;
 pub mod legality;
+pub mod play_choice;

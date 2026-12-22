@@ -1,0 +1,237 @@
+//! What a page asks of a desk's system: its file dialogs and its clipboard (`SystemDialogs`, `Files.kt`, `Platform.copy`,
+//! `pastedPicture`). The window gives the host a [`System`]; the host answers what was asked from it, and says what
+//! Kotlin's says. Android's are Java's, and it asks for them itself.
+//!
+//! A dialog runs the system's own loop until it closes, so one is never opened inside a frame, nor waited for in one: it is
+//! asked for between two events ([`Host::answer_asks`]) and what it ended with arrives as an event of its own
+//! ([`Host::answered`]).
+
+use neue_pages::imports;
+use neue_pages::menus::{Ask, From};
+use neue_pages::webs;
+use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
+
+use crate::Host;
+
+/// What a file is opened for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Opens {
+    /// A deck, for the builder.
+    Deck,
+    /// A web, or a deck for the one with this id.
+    Web(Option<String>),
+    /// A picture, for a card.
+    Picture,
+}
+
+impl Opens {
+    /// The dialog's title.
+    pub fn title(&self) -> &'static str {
+        match self {
+            Opens::Deck | Opens::Web(_) => "Import deck",
+            Opens::Picture => "Choose a picture for this card",
+        }
+    }
+
+    /// The kinds of file it offers, by their extensions.
+    pub fn kinds(&self) -> &'static [&'static str] {
+        match self {
+            Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
+            Opens::Picture => &neue_pages::own_art::EXTENSIONS,
+        }
+    }
+}
+
+/// What a file is saved for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Saves {
+    /// A deck's file.
+    Deck,
+    /// The deck's picture, so many of whose cards had none to put in it.
+    Picture(usize),
+}
+
+impl Saves {
+    /// The dialog's title.
+    pub fn title(self) -> &'static str {
+        match self {
+            Saves::Deck => "Export deck",
+            Saves::Picture(_) => "Save a picture of the deck",
+        }
+    }
+}
+
+/// How a dialog ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// It was put away with nothing chosen.
+    Closed,
+    /// A file was chosen: what for, its name and what it holds, or why it could not be read.
+    Opened(Opens, String, Result<Vec<u8>, String>),
+    /// A file was written: what for, the name it was given, or why it could not be.
+    Saved(Saves, String, Result<(), String>),
+}
+
+/// A picture found on the clipboard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pasted {
+    /// A picture's file that was copied, whole.
+    File(Vec<u8>),
+    /// A picture itself: its width and height, and its pixels, red, green, blue and alpha, not multiplied.
+    Pixels(usize, usize, Vec<u8>),
+}
+
+/// A desk's dialogs and its clipboard. A dialog is opened and left: how it ended is handed to [`Host::answered`].
+pub trait System {
+    /// A file asked for.
+    fn open(&mut self, what: Opens);
+
+    /// Where to keep `bytes`, offered as `name`, asked for, and they written there.
+    fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>);
+
+    /// Words put on the clipboard, or why they could not be.
+    fn copy(&mut self, words: &str) -> Result<(), String>;
+
+    /// The picture on the clipboard, none when there is none, or why it could not be looked at.
+    fn paste(&mut self) -> Result<Option<Pasted>, String>;
+}
+
+impl Host {
+    /// The window's own dialogs and clipboard, for [`Host::answer_asks`].
+    pub fn set_system(&mut self, system: Box<dyn System>) {
+        self.system = Some(system);
+    }
+
+    /// What was asked of the window, answered from its system: called between two events, never while a frame is drawn. With
+    /// no system, what is written out goes to the preview's own folder.
+    pub fn answer_asks(&mut self) {
+        let mut system = self.system.take();
+        for asked in self.take_window_asks() {
+            self.answer(asked, system.as_deref_mut());
+            self.invalidate();
+        }
+        self.system = system;
+    }
+
+    fn answer(&mut self, asked: Ask, system: Option<&mut (dyn System + 'static)>) {
+        let Some(system) = system else {
+            match asked {
+                Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
+                Ask::KeepPicture { name, png, .. } => self.export(&name, &png),
+                Ask::ImportFile | Ask::ChoosePicture | Ask::Web { from: From::File, .. } => {
+                    self.app.note("Drop the file on the window: there is no file dialog here");
+                }
+                Ask::Copy { .. } => self.app.missing("Copying a deck"),
+                Ask::PastePicture => self.app.missing("Pasting a picture"),
+                _ => self.app.missing("Reading a deck's code"),
+            }
+            return;
+        };
+        match asked {
+            // One dialog at a time, as Kotlin's hold the window while they stand.
+            Ask::ImportFile
+            | Ask::ChoosePicture
+            | Ask::Keep { .. }
+            | Ask::KeepPicture { .. }
+            | Ask::Web { from: From::File, .. }
+                if self.dialog => {}
+            Ask::ImportFile => self.opening(system, Opens::Deck),
+            Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
+            Ask::ChoosePicture => self.opening(system, Opens::Picture),
+            Ask::Keep { name, text } => {
+                self.dialog = true;
+                system.save(Saves::Deck, &name, text.into_bytes());
+            }
+            Ask::KeepPicture { name, png, missing } => {
+                self.dialog = true;
+                system.save(Saves::Picture(missing), &name, png);
+            }
+            Ask::Copy { text, said } => match system.copy(&text) {
+                Ok(()) => self.app.note(said),
+                Err(why) => self.app.note(format!("That could not be copied: {why}")),
+            },
+            Ask::PastePicture => match system.paste() {
+                Ok(Some(pasted)) => match pasted.file() {
+                    Some(bytes) => self.app.given("pasted.png", &bytes),
+                    None => self.app.note("There is no picture on the clipboard."),
+                },
+                Ok(None) => self.app.note("There is no picture on the clipboard."),
+                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
+            },
+            // A finger's: a desk offers none of them.
+            Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
+                self.app.missing("Reading a deck's code");
+            }
+            Ask::Companion | Ask::Rotate => {}
+        }
+    }
+
+    fn opening(&mut self, system: &mut (dyn System + 'static), what: Opens) {
+        self.dialog = true;
+        system.open(what);
+    }
+
+    /// How a dialog ended: the file opened made the builder's deck or a card's picture, or the one written said so.
+    pub fn answered(&mut self, answer: Answer) {
+        self.dialog = false;
+        match answer {
+            Answer::Closed => return,
+            Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
+            Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
+                imports::document(&mut self.app, &name, &String::from_utf8_lossy(&bytes));
+                self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+            }
+            Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
+                webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
+            }
+            Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
+            Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
+            Answer::Saved(Saves::Picture(0), name, Ok(())) => self.app.note(format!("Saved {name}")),
+            Answer::Saved(Saves::Picture(missing), name, Ok(())) => {
+                self.app.note(format!("Saved {name} \u{b7} {missing} without a picture"));
+            }
+            Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
+            Answer::Saved(Saves::Picture(_), _, Err(why)) => {
+                self.app.note(format!("The picture could not be saved: {why}"));
+            }
+        }
+        self.invalidate();
+    }
+
+    /// A file kept in the preview's own `exports` folder under `name`, over one of the same name, and said so: what a window
+    /// with no file dialog does with one. The folder is the preview's own, so nothing of the person's is written over.
+    pub fn export(&mut self, name: &str, bytes: &[u8]) {
+        const FOLDER: &str = "exports";
+        let name = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], " ");
+        let kept = self.app.folder.as_ref().ok_or_else(|| "this window has no folder of its own".to_string());
+        let kept = kept.and_then(|folder| {
+            folder.create_dir(FOLDER).map_err(|why| why.to_string())?;
+            folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
+        });
+        self.app.note(match kept {
+            Ok(()) => format!("Saved {name} in the preview\u{2019}s exports folder"),
+            Err(why) => format!("{name} could not be saved: {why}"),
+        });
+        self.invalidate();
+    }
+}
+
+impl Pasted {
+    /// The picture as a file, a PNG for one that was only pixels; none when it is none.
+    fn file(self) -> Option<Vec<u8>> {
+        let (width, height, pixels) = match self {
+            Pasted::File(bytes) => return Some(bytes),
+            Pasted::Pixels(width, height, pixels) => (width, height, pixels),
+        };
+        let size = (i32::try_from(width).ok()?, i32::try_from(height).ok()?);
+        let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Unpremul, None);
+        let image = images::raster_from_data(&info, Data::new_copy(&pixels), width.checked_mul(4)?)?;
+        Some(image.encode(None, EncodedImageFormat::PNG, None)?.as_bytes().to_vec())
+    }
+}
+
+/// A picture's name with the extension its file is given, where the person left it out (`DeckShots.ask`).
+pub fn named_png(name: &str) -> String {
+    let has = name.rsplit_once('.').is_some_and(|(_, kind)| kind.eq_ignore_ascii_case("png"));
+    if has { name.to_string() } else { format!("{name}.png") }
+}

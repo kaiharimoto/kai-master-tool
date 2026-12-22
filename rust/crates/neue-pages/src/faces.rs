@@ -8,10 +8,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use neue_core::deck::card_marks::CornerMark;
 use neue_core::model::card::Card;
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node, Painter, Rect};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::textlayout::TextAlign;
 use skia_safe::{
@@ -71,6 +72,16 @@ pub enum Slot {
     Cover(i32),
     /// A card of the cover picker, by passcode.
     Picker(i32),
+    /// A card a deck of a web is known by, on its tile, by passcode.
+    Tile(i32),
+    /// The same in a row of a table or a list.
+    Mark(i32),
+    /// A card of an opponent being made, by passcode.
+    Foe(i32),
+    /// A card on the siding board: its section, its passcode and which copy.
+    Board(DeckSection, i32, usize),
+    /// A card a menu or a dialog of the siding editor shows.
+    Side(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's
@@ -359,9 +370,35 @@ fn good_enough(image: &Image, sampled: bool, wanted: (i32, i32)) -> bool {
     off <= 1 || across.min(down) <= 1.0
 }
 
+/// What stands in a card's top left corner ([`neue_core::deck::card_marks::CornerMark`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Corner {
+    /// It fails where it stands under the rules in force.
+    Fails,
+    /// Its Genesys points.
+    Points(i32),
+    /// The copies the list allows.
+    Limit(usize),
+}
+
+impl Corner {
+    /// The mark as it is drawn.
+    pub fn of(mark: Option<CornerMark>) -> Option<Self> {
+        mark.map(|mark| match mark {
+            CornerMark::Fails(_) => Corner::Fails,
+            CornerMark::Points(points) => Corner::Points(points),
+            CornerMark::Limit(copies) => Corner::Limit(copies),
+        })
+    }
+}
+
 /// What a face shows besides its picture.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Shown {
+    /// What stands in its top left corner.
+    pub corner: Option<Corner>,
+    /// The colour of the group it is in, in its bottom left corner.
+    pub marker: Option<skia_safe::Color>,
     /// Copies of it in the deck, said in the corner when there are any (the pool's cards).
     pub copies: usize,
     /// Whether every copy it may have is in the deck.
@@ -425,8 +462,14 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
     if failed {
         marks.push(unavailable(kit, &card.name));
     }
+    if let Some(mark) = shown.corner {
+        marks.push(on_face((Bias::START, Bias::START), corner(kit, mark)));
+    }
     if shown.copies > 0 {
         marks.push(copies(kit, shown.copies));
+    }
+    if let Some(colour) = shown.marker {
+        marks.push(on_face((Bias::START, Bias::END), chip(kit, colour)));
     }
     // Rings are drawn last and inside the card, so they never change its size: over everything on it.
     if shown.hovered && !shown.selected {
@@ -503,15 +546,18 @@ fn frame(kit: &Kit) -> Painter {
     }))
 }
 
-/// The copy count, `×3`: Label ink in a paper block with an ink edge a pixel wide, 3 dp in from the corner and 3 dp
-/// either side of its words.
-fn copies(kit: &Kit, count: usize) -> Node {
+/// Words on a block on a card's face (`CountMark`, the corner's marks): in ink on paper with an ink edge a pixel wide, or
+/// turned over; at least `least` dp either way, 3 dp either side of its words.
+fn block(kit: &Kit, words: &str, turned: bool, least: f32) -> Node {
     let (paper, ink) = (kit.colors.paper, kit.colors.ink);
     let edge = kit.px(1.0);
-    let block = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+    let ground = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
         let mut paint = Paint::default();
-        paint.set_color(paper);
+        paint.set_color(if turned { ink } else { paper });
         canvas.draw_rect(skia_rect(bounds), &paint);
+        if turned {
+            return;
+        }
         // `border(1.dp, ink)`: a stroke its own width wide, inside the box's edge.
         let half = edge as f32 / 2.0;
         let mut line = Paint::default();
@@ -522,12 +568,96 @@ fn copies(kit: &Kit, count: usize) -> Node {
         let r = skia_rect(bounds);
         canvas.draw_rect(skia_safe::Rect::new(r.left + half, r.top + half, r.right - half, r.bottom - half), &line);
     }));
-    let inset = kit.px(MARK_INSET);
-    kit.label(&format!("\u{d7}{count}"), false).outside(vec![
-        Modifier::Padding(inset, inset, inset, inset),
-        Modifier::Draw(block),
+    let (inset, least) = (kit.px(MARK_INSET), kit.px(least));
+    let said = kit.nu_text(words, Role::Label, if turned { paper } else { ink }, Some(1), TextAlign::Left);
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![said]).outside(vec![
+        Modifier::Draw(ground),
+        Modifier::WidthIn(least, INFINITY),
+        Modifier::HeightIn(least, INFINITY),
         Modifier::Padding(inset, 0, inset, 0),
     ])
+}
+
+/// The copy count, `×3`, 3 dp in from the corner.
+fn copies(kit: &Kit, count: usize) -> Node {
+    let inset = kit.px(MARK_INSET);
+    let mark = block(kit, &format!("\u{d7}{count}"), false, 0.0);
+    mark.outside(vec![Modifier::Padding(inset, inset, inset, inset)])
+}
+
+/// How wide and high a corner's mark is at least, in dp.
+const MARK_LEAST: f32 = 16.0;
+
+/// A cross on ink. The app's own type has no `\u{2715}`, which Kotlin's window takes from whatever font the system has, so it
+/// is drawn: two strokes the weight of a Label's. Read as the sign it is.
+fn crossed(kit: &Kit) -> Node {
+    let (paper, ink) = (kit.colors.paper, kit.colors.ink);
+    let (reach, weight) = (kit.density * 3.25, kit.density * 1.3);
+    let cross = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let r = skia_rect(bounds);
+        let mut paint = Paint::default();
+        paint.set_color(ink);
+        canvas.draw_rect(r, &paint);
+        paint.set_color(paper);
+        paint.set_anti_alias(true);
+        paint.set_style(PaintStyle::Stroke);
+        paint.set_stroke_width(weight);
+        let (x, y) = (r.center_x(), r.center_y());
+        canvas.draw_line((x - reach, y - reach), (x + reach, y + reach), &paint);
+        canvas.draw_line((x - reach, y + reach), (x + reach, y - reach), &paint);
+    }));
+    let square = kit.px(MARK_LEAST);
+    let read = Modifier::Describes("\u{2715}".to_string());
+    Node::space().outside(vec![Modifier::Width(square), Modifier::Height(square), Modifier::Draw(cross), read])
+}
+
+/// What stands in a card's top left corner (`CardMarks`): its limit or a cross on ink, its Genesys points on paper.
+fn corner(kit: &Kit, mark: Corner) -> Node {
+    let inset = kit.px(MARK_INSET);
+    let turned = |words: &str| {
+        // A square whatever stands in it.
+        let square = kit.px(MARK_LEAST);
+        block(kit, words, true, 0.0).outside(vec![Modifier::Width(square), Modifier::Height(square)])
+    };
+    let mark = match mark {
+        Corner::Limit(copies) => turned(&copies.to_string()),
+        Corner::Fails => crossed(kit),
+        Corner::Points(points) => {
+            block(kit, &points.to_string(), false, 0.0).outside(vec![Modifier::HeightIn(kit.px(MARK_LEAST), INFINITY)])
+        }
+    };
+    mark.outside(vec![Modifier::Padding(inset, inset, inset, inset)])
+}
+
+/// A card's group, its colour in the corner (`MarkerChip` with no letters).
+fn chip(kit: &Kit, colour: skia_safe::Color) -> Node {
+    let ground = Painter(Rc::new(move |canvas: &skia_safe::Canvas, bounds: Rect| {
+        let mut paint = Paint::default();
+        paint.set_color(colour);
+        canvas.draw_rect(skia_rect(bounds), &paint);
+    }));
+    let inset = kit.px(MARK_INSET);
+    kit.label("", false).outside(vec![
+        Modifier::Padding(inset, inset, inset, inset),
+        Modifier::Draw(ground),
+        Modifier::Padding(inset, 0, inset, 0),
+    ])
+}
+
+/// `mark` over a whole face, standing `at` its place on it.
+fn on_face(at: (Bias, Bias), mark: Node) -> Node {
+    Node::stack(at, vec![mark]).with(Modifier::FillMaxSize)
+}
+
+/// A mark on the foot of a card on the siding board (`CountMark`): `In`, or `Out`.
+pub(crate) fn footed(kit: &Kit, words: &str, turned: bool) -> Node {
+    let mark = block(kit, words, turned, MARK_LEAST);
+    on_face((Bias::CENTER, Bias::END), mark.outside(vec![Modifier::Padding(0, 0, 0, kit.px(3.0))]))
+}
+
+/// The selected card's line round what is not raised for it (`selectedLine`).
+pub(crate) fn lined(kit: &Kit) -> Modifier {
+    Modifier::Draw(frame(kit))
 }
 
 pub(crate) fn skia_rect(r: Rect) -> skia_safe::Rect {

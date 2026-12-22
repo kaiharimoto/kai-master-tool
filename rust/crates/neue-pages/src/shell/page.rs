@@ -170,6 +170,8 @@ pub struct More {
     pub apart: bool,
     /// After the other pages and before the deck's.
     pub then: Vec<Row>,
+    /// After New deck and before its files.
+    pub last: Vec<Row>,
 }
 
 /// A page. All of it is optional but what it is and how it is drawn; a page says only what it needs.

@@ -231,6 +231,8 @@ pub struct Confirm {
     pub words: String,
     /// The action's words.
     pub does: String,
+    /// How wide it is, in dp.
+    pub width: f32,
     /// What it does.
     pub deed: super::menu::Deed,
 }
@@ -245,7 +247,7 @@ impl Dialog for Confirm {
     }
 
     fn width(&self) -> f32 {
-        384.0
+        self.width
     }
 
     fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {

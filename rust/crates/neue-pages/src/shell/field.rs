@@ -39,6 +39,12 @@ impl Field {
         true
     }
 
+    /// A line broken at the caret, in a field of several.
+    pub fn broken(&mut self) {
+        self.text.insert(self.caret, '\n');
+        self.caret += 1;
+    }
+
     /// One of the editing keys. Whether it was one of them.
     pub fn key(&mut self, key: &str) -> bool {
         let before = self.text[..self.caret].char_indices().next_back().map(|(at, _)| at);

@@ -3,10 +3,12 @@
 
 #![allow(dead_code)]
 
+pub mod compare;
 pub mod decks;
 pub mod frame;
 pub mod gestures;
 pub mod hands;
+pub mod window;
 
 use std::collections::BTreeSet;
 use std::fs;

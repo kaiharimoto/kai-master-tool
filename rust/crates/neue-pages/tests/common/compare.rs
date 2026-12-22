@@ -1,0 +1,127 @@
+//! A page's shot held to the studio's: the whole window and every word of it, within the bounds the frame's are held to.
+
+use std::collections::BTreeSet;
+
+use neue_specimen::page;
+use neue_specimen::picture::Picture;
+
+use super::decks::{Part, Shot, folder_of};
+use super::{Read, covering, milli, ours, pixels, semantics_at};
+
+/// The most a point of a page may differ by under a drawer's veil, which leaves an eighth of it to be seen: past that, what
+/// differs is the drawer's own.
+const VEILED: u8 = 32;
+
+/// Whether a word is a time or a day, which the studio's say of the moment they are shot.
+fn dated(words: &str) -> bool {
+    let day = |part: &str| part.len() == 10 && part.bytes().filter(|b| *b == b'-').count() == 2;
+    words == "Just now" || words.contains(" ago") || words.split(' ').any(day)
+}
+
+/// How `ours` is drawn against `theirs` within `area`; words where it is past the bound.
+pub fn past(theirs: &Picture, ours: &Picture, area: [i32; 4], whole: bool) -> Option<String> {
+    let raster = page::compare_within(theirs, ours, area.map(|v| v as u32)).expect("compared");
+    let within = if whole { raster.within_bound() } else { raster.element_within_bound() };
+    (!within).then(|| format!("{area:?}: {raster:?}"))
+}
+
+/// What the studio's picture of `shot` and ours do not share, and where ours is drawn past the bound; nothing while it has not
+/// drawn it.
+pub fn window(shot: &Shot) -> Vec<String> {
+    let Some(theirs) = shot.studio(&shot.name) else { return Vec::new() };
+    let scene = shot.scene();
+    let size = scene.framed.size;
+    let drawn = scene.framed.drawn();
+    // `NEUE_SHOTS_OUT=<folder>`: each window written there too, to be laid beside the studio's.
+    if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+        let png = drawn.encode().expect("a PNG");
+        std::fs::write(std::path::Path::new(&out).join(format!("{}.png", shot.name)), png).expect("written");
+    }
+    // The trees read what stands behind a dialog too, so where that is not judged the dialog is held by its pixels.
+    if let Some(parts) = shot.parts() {
+        let judged = |part: Part| {
+            let ours = shifted(&drawn, part.moved);
+            if !part.over {
+                return past(&theirs, &ours, part.at, true);
+            }
+            let raster = page::compare_within(&theirs, &ours, part.at.map(|v| v as u32)).expect("compared");
+            (raster.max > VEILED).then(|| format!("{:?}: {raster:?}", part.at))
+        };
+        return parts.into_iter().filter_map(judged).map(|why| format!("{}: {why}", shot.name)).collect();
+    }
+    let asides = shot.aside();
+    let edge = milli([size.0, size.1, size.0, size.1]);
+    let shows = |r: &Read| r.2[0] < r.2[2] && r.2[1] < r.2[3] && !dated(&r.1);
+    let within = |(property, words, b): Read| (property, words, [0, 1, 2, 3].map(|i| b[i].clamp(0, edge[i])));
+    let read = |all: Vec<Read>| -> BTreeSet<Read> { all.into_iter().map(within).filter(shows).collect() };
+    let semantics = semantics_at(&folder_of(&shot.page).join(format!("{}.semantics.jsonl", shot.name)));
+    let (mut kotlin, mut rust) = (read(semantics.into_iter().collect()), read(ours(&scene.framed.lay_out())));
+    let said = |who: &str, r: &Read| format!("{}: {who} {} {:?} at {}", shot.name, r.0, r.1, pixels(r.2));
+    crosses_agree(&mut kotlin, &mut rust);
+    // Words set aside are the same ones, wherever among them each stands.
+    let anywhere = |all: &BTreeSet<Read>| -> BTreeSet<Read> {
+        let loose = |r: &Read| r.0 == "Text" && asides.iter().any(|a| holds(milli(*a), r.2));
+        all.iter().map(|r| if loose(r) { (r.0.clone(), r.1.clone(), [0; 4]) } else { r.clone() }).collect()
+    };
+    let (theirs_read, ours_read) = (anywhere(&kotlin), anywhere(&rust));
+    let mut wrong: Vec<String> = theirs_read.difference(&ours_read).map(|r| said("the studio has", r)).collect();
+    wrong.extend(ours_read.difference(&theirs_read).map(|r| said("we have", r)));
+    // A code's modules are not the studio's ([`Shot::parts`]): only the words round it are held to them.
+    if !shot.name.starts_with("qr") {
+        let drawn = with_aside(&theirs, &drawn, &asides);
+        wrong.extend(past(&theirs, &drawn, [0, 0, size.0, size.1], true).map(|why| format!("{}: {why}", shot.name)));
+    }
+    let words = theirs_read.iter().filter(|r| r.0 == "Text" && r.2 != [0; 4]);
+    wrong.extend(
+        words.filter_map(|r| past(&theirs, &drawn, covering(r.2), false)).map(|w| format!("{}: {w}", shot.name)),
+    );
+    wrong
+}
+
+/// Whether `outer` holds the whole of `inner`.
+fn holds(outer: [i64; 4], inner: [i64; 4]) -> bool {
+    outer[0] <= inner[0] && outer[1] <= inner[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
+}
+
+/// The crosses of cards that fail taken out of both trees, each of the studio's with the one of ours about the same middle:
+/// Kotlin's is a letter of whatever font the system has, read as words as wide as that letter, and ours is drawn and read as
+/// the square it stands in (`faces::crossed`).
+fn crosses_agree(kotlin: &mut BTreeSet<Read>, rust: &mut BTreeSet<Read>) {
+    let theirs: Vec<Read> = kotlin.iter().filter(|r| r.1 == "\u{2715}").cloned().collect();
+    for cross in theirs {
+        let same = |r: &&Read| {
+            r.1 == cross.1
+                && r.2[1] == cross.2[1]
+                && r.2[3] == cross.2[3]
+                && holds([r.2[0], 0, r.2[2], 1], [cross.2[0], 0, cross.2[2], 1])
+        };
+        if let Some(own) = rust.iter().find(same).cloned() {
+            rust.remove(&own);
+            kotlin.remove(&cross);
+        }
+    }
+}
+
+/// `ours` as it is read `by` pixels right and down of each place.
+fn shifted(ours: &Picture, by: (i32, i32)) -> Picture {
+    let mut out = ours.clone();
+    for y in 0..ours.height() {
+        for x in 0..ours.width() {
+            let from = (x.saturating_add_signed(by.0), y.saturating_add_signed(by.1));
+            out.set_rgb(x, y, ours.rgb(from.0.min(ours.width() - 1), from.1.min(ours.height() - 1)));
+        }
+    }
+    out
+}
+
+/// `ours` with what is set aside as `theirs` has it, so none of it counts in how much differs.
+fn with_aside(theirs: &Picture, ours: &Picture, asides: &[[i32; 4]]) -> Picture {
+    let mut out = ours.clone();
+    for area in asides {
+        let [left, top, right, bottom] = area.map(|v| v as u32);
+        for (x, y) in (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y))) {
+            out.set_rgb(x, y, theirs.rgb(x, y));
+        }
+    }
+    out
+}

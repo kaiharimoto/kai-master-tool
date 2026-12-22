@@ -7,11 +7,12 @@
 
 use neue_core::ai::evidence::ledger::fingerprint;
 use neue_core::deck::deck_versions::{self, DeckVersion};
+use neue_core::deck::play_choice::PlayChoice;
 use neue_core::input::desk_shortcuts::DeskAction;
-use neue_core::model::card::Format;
 
 use crate::deck_files::{self, Which};
 use crate::library;
+use crate::rules;
 use crate::shell::{App, Menu, Row};
 
 /// The builder's things to press, by what they do: `action:import`, `action:more`.
@@ -21,11 +22,29 @@ pub const IMPORT: &str = "action:import";
 /// The More action, a narrower bar's and a phone's.
 pub const MORE: &str = "action:more";
 
+/// Where a deck for a web is read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum From {
+    /// A file, from the system's picker.
+    File,
+    /// Its QR code, with the camera.
+    Camera,
+    /// A picture of its code, from the system's picker.
+    Picture,
+}
+
 /// What was asked of the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
     /// A `.ydk` or `.ydkx` file, from the system's picker (`importFile`).
     ImportFile,
+    /// A web, or a deck for one (`openFile`, `scanInto`): handed back to [`crate::webs::file`] or [`crate::webs::code`].
+    Web {
+        /// The web a deck goes into; none for a web alone.
+        into: Option<String>,
+        /// Where it is read from.
+        from: From,
+    },
     /// A deck's QR code, with the camera (`scan(QrSource.CAMERA)`).
     ScanCamera,
     /// A picture of a deck's QR code, from the system's picker (`scan(QrSource.PICTURE)`).
@@ -77,25 +96,15 @@ pub enum Ask {
     Rotate,
 }
 
-/// What a person may play (`PlayChoice`), and the format each is; Genesys, which is TCG cards by points, is not here yet.
-pub(crate) const PLAY: [(&str, Option<Format>); 3] =
-    [("TCG", Some(Format::Tcg)), ("OCG", Some(Format::Ocg)), ("Genesys", None)];
-
-/// Plays `format` from now on (`setPlay`).
-pub(crate) fn play(app: &mut App, label: &str, format: Option<Format>) {
-    match format {
-        Some(format) => app.builder.format = format,
-        None => app.missing(label),
-    }
-}
-
 /// What is played, the one in force in medium, each with what it is when `hints` says so (`playMenu`; the bar's own choices
 /// are the words alone).
 pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
-    let rows = PLAY.into_iter().map(|(label, format)| {
-        let row = Row::new(label.to_lowercase(), label, move |app: &mut App| play(app, label, format))
-            .chosen(format == Some(app.builder.format));
-        if hints && format.is_none() { row.hint("Points, no list") } else { row }
+    let now = rules::played(app);
+    let rows = PlayChoice::ENTRIES.into_iter().map(|choice| {
+        let label = choice.label();
+        let row =
+            Row::new(label.to_lowercase(), label, move |app: &mut App| rules::play(app, choice)).chosen(choice == now);
+        if hints && choice.genesys() { row.hint("Points, no list") } else { row }
     });
     Menu::new("play", at, rows.collect())
 }
@@ -202,7 +211,7 @@ fn saved_versions(app: &App) -> Vec<Row> {
 
 /// What is played, opening its choices `at` the same place (`playEntry`).
 pub(crate) fn played(app: &App, at: (f32, f32)) -> Row {
-    Row::new("play", format!("Play: {}", app.builder.format.name()), move |app: &mut App| {
+    Row::new("play", format!("Play: {}", rules::played(app).label()), move |app: &mut App| {
         app.menu = Some(play_menu(app, at, true));
     })
     .hint("The region, or Genesys")
@@ -332,7 +341,7 @@ mod tests {
         let play = app.menu.take().expect("what is played");
         assert_eq!((play.name.as_str(), play.at, play.rows[0].entry.chosen), ("play", at, true));
         choose(&mut app, &play, "ocg");
-        assert_eq!(app.builder.format, Format::Ocg);
+        assert_eq!(app.builder.format, neue_core::model::card::Format::Ocg);
         choose(&mut app, &menu, "auto-save");
         assert!(!app.settings().auto_save_on && !app.builder.prefs.auto_save);
         app.builder.form = Form::Desk;

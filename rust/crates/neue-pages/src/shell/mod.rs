@@ -275,6 +275,7 @@ impl Shell {
             outcome.redraw = true;
         }
         app.follow_builder();
+        outcome.redraw |= app.follow_rules();
     }
 
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
@@ -333,7 +334,7 @@ mod tests {
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
             let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            let here = [PageId::Builder, PageId::Decks].contains(&page);
+            let here = [PageId::Builder, PageId::Decks, PageId::Format, PageId::Siding].contains(&page);
             assert_eq!(words.contains(&missing), !here, "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };

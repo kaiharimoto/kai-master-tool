@@ -421,7 +421,7 @@ impl<'a> BookFlow<'a> {
             // With the deck known, a board whose total the Extra Deck cannot make says so; without it, how to see it.
             let words = match &b.position {
                 Some(pos) if b.of == lookups::CANNONS && self.known.extra.is_some() => {
-                    let n = pos.you.hand + pos.you.field() + pos.them.hand + pos.them.field();
+                    let n = lookups::in_all(pos);
                     format!(
                         "This board counts {n} cards in both hands and on the field, and this Extra Deck has no pair that makes {n}: [[{}]] cannot resolve here.",
                         lookups::CARD_NAME

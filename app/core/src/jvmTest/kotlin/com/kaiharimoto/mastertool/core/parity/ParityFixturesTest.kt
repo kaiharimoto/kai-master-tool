@@ -215,6 +215,7 @@ class ParityFixturesTest {
         fun written() = export().files.mapValues { (_, bytes) -> java.security.MessageDigest.getInstance("SHA-256").digest(bytes).toList() }
         val first = written()
         val second = written()
+        assertEquals(first.keys, second.keys, "the lanes were others the second time")
         for ((name, hash) in first) assertEquals(hash, second.getValue(name), "$name was different the second time it was written")
     }
 

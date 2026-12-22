@@ -1,39 +1,35 @@
-//! `core/prep/Backtest.kt`, borrowed: a list of calls scored, by which Ai's own stated chances are. Calling each round at
-//! an event from the games before it, and the score in Prep's words, are Prep's slice.
-//!
-//! Parity lane: `ai-predict`.
+//! `core/prep/Backtest.kt`: every round at an event against what the odds said before it, scored by Brier.
 
-use crate::ai::count;
-use crate::kotlin;
+use super::pct;
+use super::prep_model::LOSS;
+use super::test_stats::{Prior, grouped, last_name, match_against, matrix};
+use crate::kotlin::{self, double_to_string};
+use crate::shootout::double_of;
+use crate::stored::generated::TestGame;
 
-/// `Backtest.EDGES`: the bins' edges: most calls sit near a half, so the middle is split finer.
-pub const EDGES: &[f64] = &[0.0, 0.35, 0.5, 0.65, 1.000_000_1];
-/// `Backtest.COIN`: a coin's Brier score.
-pub const COIN: f64 = 0.25;
-
-/// `Backtest.Call`: what was called before it was played, and how it went.
+/// `Call`: one round, called before it was played.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Call {
-    /// `event`.
+    /// The event.
     pub event: String,
-    /// `round`.
+    /// The round.
     pub round: i32,
-    /// `opponent`.
+    /// The opponent's key.
     pub opponent: String,
-    /// `name`.
+    /// Its name.
     pub name: String,
-    /// `at`.
+    /// When its first game was logged.
     pub at: i64,
-    /// `said`: the chance called.
+    /// The match win said.
     pub said: f64,
-    /// `won`: whether it went as called.
+    /// How it went.
     pub won: bool,
-    /// `before`: the games logged before it.
-    pub before: i32,
+    /// The games logged before it.
+    pub before: usize,
 }
 
 impl Call {
-    /// `error`: the squared gap between what was said and what happened.
+    /// `error`: the squared gap.
     #[must_use]
     pub fn error(&self) -> f64 {
         let gap = self.said - if self.won { 1.0 } else { 0.0 };
@@ -41,99 +37,211 @@ impl Call {
     }
 }
 
-/// `Backtest.Bin`: the calls said between two chances.
+/// `Bin`: the calls said between two edges.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bin {
-    /// `from`.
+    /// From.
     pub from: f64,
-    /// `to`.
+    /// To.
     pub to: f64,
-    /// `n`.
+    /// How many.
     pub n: usize,
-    /// `said`: the mean chance said.
+    /// The mean said.
     pub said: f64,
-    /// `won`: the share that went as called.
+    /// The share won.
     pub won: f64,
 }
 
-/// `Backtest.Matchup`: one opponent's calls scored.
+/// `Matchup`: one opponent's rounds scored.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Matchup {
-    /// `opponent`.
+    /// The opponent's key.
     pub opponent: String,
-    /// `name`.
+    /// Its name in the last of them.
     pub name: String,
-    /// `calls`.
+    /// Its rounds.
     pub calls: usize,
-    /// `brier`.
+    /// Their Brier score.
     pub brier: f64,
-    /// `said`.
+    /// The mean said.
     pub said: f64,
-    /// `won`.
+    /// The share won.
     pub won: f64,
 }
 
-/// `Backtest.Score`.
+/// `Score`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Score {
-    /// `calls`.
+    /// Every round called.
     pub calls: Vec<Call>,
-    /// `brier`: 0 perfect, a coin's 0.25.
+    /// The mean squared gap.
     pub brier: f64,
-    /// `skill`: against always saying a half.
+    /// Against always saying a half.
     pub skill: f64,
-    /// `ece`: how far, on average, a bin's said sits from what happened in it.
+    /// How far a bin's said sits from what happened in it.
     pub ece: f64,
-    /// `bins`.
+    /// The bins.
     pub bins: Vec<Bin>,
-    /// `matchups`.
+    /// By opponent.
     pub matchups: Vec<Matchup>,
-    /// `undecided`: what was left out, neither won nor lost.
+    /// Rounds neither won nor lost.
     pub undecided: usize,
 }
 
-fn mean(of: &[&Call], x: impl Fn(&Call) -> f64) -> f64 {
-    of.iter().map(|c| x(c)).fold(0.0, |a, b| a + b) / count(of.len())
+/// `EDGES`.
+pub const EDGES: [f64; 5] = [0.0, 0.35, 0.5, 0.65, 1.000_000_1];
+/// `COIN`: a coin's Brier score.
+pub const COIN: f64 = 0.25;
+/// `ENOUGH`: fewer rounds and the score is said, never judged.
+pub const ENOUGH: usize = 10;
+
+/// `rounds(games, deckId)`: every round at an event, each called from the same deck's games against the same opponent
+/// logged before its first game; and the rounds left out as undecided.
+#[must_use]
+pub fn rounds(games: &[TestGame], deck_id: Option<&str>) -> (Vec<Call>, usize) {
+    let mine: Vec<&TestGame> = games.iter().filter(|g| deck_id.is_none() || g.deck_id.as_deref() == deck_id).collect();
+    let mut undecided = 0;
+    let mut calls = Vec::new();
+    let played = mine.iter().copied().filter(|g| g.event_id.is_some() && g.round.is_some());
+    for ((event, round, opponent), list) in grouped(played, |g| (g.event_id.as_deref(), g.round, g.opponent.as_str())) {
+        let (Some(event), Some(round), Some(one)) = (event, round, list.first()) else { continue };
+        let wins = list.iter().filter(|g| g.won()).count();
+        let losses = list.iter().filter(|g| g.result == LOSS).count();
+        if wins == losses {
+            undecided += 1;
+            continue;
+        }
+        let start = list.iter().map(|g| g.at).min().unwrap_or(one.at);
+        let before: Vec<TestGame> = mine
+            .iter()
+            .filter(|g| g.at < start && g.opponent == opponent && g.deck_id == one.deck_id)
+            .map(|g| (*g).clone())
+            .collect();
+        calls.push(Call {
+            event: event.to_string(),
+            round,
+            opponent: opponent.to_string(),
+            name: last_name(&list, opponent),
+            at: start,
+            said: match_against(matrix(&before, None).first(), Prior::default(), false),
+            won: wins > losses,
+            before: before.len(),
+        });
+    }
+    calls.sort_by_key(|c| c.at);
+    (calls, undecided)
 }
 
-fn won(of: &[&Call]) -> f64 {
-    count(of.iter().filter(|c| c.won).count()) / count(of.len())
+/// `score(games, deckId)`.
+#[must_use]
+pub fn score_games(games: &[TestGame], deck_id: Option<&str>) -> Score {
+    let (calls, undecided) = rounds(games, deck_id);
+    score(calls, undecided)
 }
 
-/// `Backtest.score(calls, undecided)`.
+/// The mean of `each` over the calls.
+fn mean<'c>(calls: impl ExactSizeIterator<Item = &'c Call>, each: impl Fn(&Call) -> f64) -> f64 {
+    let n = calls.len();
+    if n == 0 { 0.0 } else { calls.fold(0.0, |sum, c| sum + each(c)) / double_of(n) }
+}
+
+fn won(c: &Call) -> f64 {
+    if c.won { 1.0 } else { 0.0 }
+}
+
+/// `score(calls, undecided)`.
 #[must_use]
 pub fn score(calls: Vec<Call>, undecided: usize) -> Score {
     if calls.is_empty() {
-        return Score { calls, brier: 0.0, skill: 0.0, ece: 0.0, bins: Vec::new(), matchups: Vec::new(), undecided };
+        let (bins, matchups) = (Vec::new(), Vec::new());
+        return Score { calls, brier: 0.0, skill: 0.0, ece: 0.0, bins, matchups, undecided };
     }
-    let all: Vec<&Call> = calls.iter().collect();
-    let brier = mean(&all, Call::error);
-    let bin = |edges: &[f64]| {
-        let (from, to) = (edges[0], edges[1]);
-        let inside: Vec<&Call> = all.iter().copied().filter(|c| c.said >= from && c.said < to).collect();
-        let (said, came) = if inside.is_empty() { (0.0, 0.0) } else { (mean(&inside, |c| c.said), won(&inside)) };
-        Bin { from, to: if to > 1.0 { 1.0 } else { to }, n: inside.len(), said, won: came }
-    };
-    let bins: Vec<Bin> = EDGES.windows(2).map(bin).collect();
-    let ece = bins.iter().fold(0.0, |sum, b| sum + count(b.n) / count(all.len()) * (b.said - b.won).abs());
+    let brier = mean(calls.iter(), Call::error);
+    let bins: Vec<Bin> = EDGES
+        .iter()
+        .zip(&EDGES[1..])
+        .map(|(from, to)| {
+            let inside: Vec<&Call> = calls.iter().filter(|c| c.said >= *from && c.said < *to).collect();
+            Bin {
+                from: *from,
+                to: if *to > 1.0 { 1.0 } else { *to },
+                n: inside.len(),
+                said: mean(inside.iter().copied(), |c| c.said),
+                won: mean(inside.iter().copied(), won),
+            }
+        })
+        .collect();
+    let ece = bins.iter().fold(0.0, |sum, b| sum + double_of(b.n) / double_of(calls.len()) * (b.said - b.won).abs());
     let mut by: Vec<(&str, Vec<&Call>)> = Vec::new();
-    for c in &all {
+    for c in &calls {
         match by.iter_mut().find(|(o, _)| *o == c.opponent) {
-            Some((_, of)) => of.push(c),
+            Some((_, list)) => list.push(c),
             None => by.push((&c.opponent, vec![c])),
         }
     }
-    let scored = |(opponent, of): (&str, Vec<&Call>)| Matchup {
-        opponent: opponent.to_string(),
-        name: of.last().map(|c| c.name.clone()).unwrap_or_default(),
-        calls: of.len(),
-        brier: mean(&of, Call::error),
-        said: mean(&of, |c| c.said),
-        won: won(&of),
-    };
-    let mut matchups: Vec<Matchup> = by.into_iter().map(scored).collect();
+    let mut matchups: Vec<Matchup> = by
+        .into_iter()
+        .map(|(opponent, list)| Matchup {
+            opponent: opponent.to_string(),
+            name: list.last().map(|c| c.name.clone()).unwrap_or_default(),
+            calls: list.len(),
+            brier: mean(list.iter().copied(), Call::error),
+            said: mean(list.iter().copied(), |c| c.said),
+            won: mean(list.iter().copied(), won),
+        })
+        .collect();
     matchups.sort_by(|a, b| {
         b.calls.cmp(&a.calls).then_with(|| kotlin::compare(&kotlin::lowercase(&a.name), &kotlin::lowercase(&b.name)))
     });
-    Score { brier, skill: 1.0 - brier / COIN, ece, bins, matchups, undecided, calls }
+    Score { calls, brier, skill: 1.0 - brier / COIN, ece, bins, matchups, undecided }
+}
+
+fn rounds_word(n: usize) -> &'static str {
+    if n == 1 { "round" } else { "rounds" }
+}
+
+/// `words(s)`: the score in words, for Prep and Ai.
+#[must_use]
+pub fn words(s: &Score) -> String {
+    let n = s.calls.len();
+    if n == 0 {
+        return "No round logged at an event yet: once one is, what the odds said before it is scored against how it \
+                went."
+            .to_string();
+    }
+    let dec = |x: f64| double_to_string((x * 1000.0).round_ties_even() / 1000.0);
+    let mut out =
+        format!("{n} {} called before they were played: Brier {} against a coin's 0.25", rounds_word(n), dec(s.brier));
+    out += &if n < ENOUGH {
+        " — too few rounds to say whether the odds are better than a coin.".to_string()
+    } else if s.skill > 0.0 {
+        format!(" — better than a coin by {}.", pct(s.skill))
+    } else {
+        " — no better than a coin.".to_string()
+    };
+    if s.undecided > 0 {
+        let were = if s.undecided == 1 { "round was" } else { "rounds were" };
+        out += &format!(" {} {were} neither won nor lost and are not counted.", s.undecided);
+    }
+    for m in &s.matchups {
+        out += &format!(
+            "\n- {}: {} {}, said {} on average, won {}; Brier {}",
+            m.name,
+            m.calls,
+            rounds_word(m.calls),
+            pct(m.said),
+            pct(m.won),
+            dec(m.brier)
+        );
+    }
+    let filled: Vec<String> = s
+        .bins
+        .iter()
+        .filter(|b| b.n > 0)
+        .map(|b| format!("said {}–{}: {} called at {}, won {}", pct(b.from), pct(b.to), b.n, pct(b.said), pct(b.won)))
+        .collect();
+    if !filled.is_empty() {
+        out += &format!("\nCalibration: {}", filled.join("; "));
+    }
+    out
 }

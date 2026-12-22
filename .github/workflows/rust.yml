@@ -80,6 +80,19 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
+      # The lines rust/crates/neue-lanes/tests/webs_pins.rs holds Format, Siding and the rules to (R7.2b).
+      - 'app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/YgoProDeckDecks.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/banlist/BanlistCenter.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/LegalityRules.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/FormatPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/Matchups.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/OpponentDialog.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideChoice.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideCoveragePanel.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingBoard.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/web/Webs.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -149,6 +162,19 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
+      # The lines rust/crates/neue-lanes/tests/webs_pins.rs holds Format, Siding and the rules to (R7.2b).
+      - 'app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/remote/YgoProDeckDecks.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/banlist/BanlistCenter.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/LegalityRules.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/FormatPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/Matchups.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/OpponentDialog.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideChoice.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SideCoveragePanel.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingBoard.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingEditor.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SidingPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/web/Webs.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
