@@ -106,13 +106,24 @@ pub fn scan_offer(text: &str) -> String {
     }
 }
 
+/// Whose what is being read is.
+#[derive(Default)]
+enum Whose {
+    /// The builder's deck.
+    #[default]
+    Builder,
+    /// A web's own file.
+    WebFile,
+    /// A deck for the web of this id.
+    Web(String),
+}
+
 /// The asks in flight and the codes read so far.
 #[derive(Default)]
 pub struct Asks {
     /// A picture's reading, across the pictures a split deck takes.
     reading: Option<Reading>,
-    /// Whose what is being read is: a web's, by its id, or a web's own file; none for the builder's deck.
-    web: Option<Option<String>>,
+    whose: Whose,
 }
 
 impl Asks {
@@ -123,7 +134,7 @@ impl Asks {
             // What a web asked for is read as the builder's is, and goes to the web.
             let asked = match asked {
                 Ask::Web { into, from } => {
-                    self.web = Some(into);
+                    self.whose = into.map_or(Whose::WebFile, Whose::Web);
                     match from {
                         From::File => Ask::ImportFile,
                         From::Camera => Ask::ScanCamera,
@@ -132,7 +143,7 @@ impl Asks {
                 }
                 other => {
                     if matches!(other, Ask::ImportFile | Ask::ScanCamera | Ask::ScanPicture) {
-                        self.web = None;
+                        self.whose = Whose::Builder;
                     }
                     other
                 }
@@ -182,8 +193,13 @@ impl Asks {
                 }
                 host.pinned(asked);
             }
-            Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text } if self.web.is_some() => {
-                let into = self.web.take().flatten();
+            Answer::Ended { ask: what::OPEN_DOCUMENT, outcome: outcome::DONE, name, text }
+                if !matches!(self.whose, Whose::Builder) =>
+            {
+                let into = match std::mem::take(&mut self.whose) {
+                    Whose::Web(id) => Some(id),
+                    Whose::Builder | Whose::WebFile => None,
+                };
                 say(ASK, &format!("document: {name} read for a web, {} characters", text.chars().count()));
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
             }
@@ -205,7 +221,7 @@ impl Asks {
                 let reading = self.reading.get_or_insert_with(Reading::default);
                 if let Some(whole) = reading.read(&texts) {
                     self.reading = None;
-                    if let Some(into) = self.web.take().flatten() {
+                    if let Whose::Web(into) = std::mem::take(&mut self.whose) {
                         say(ASK, "codes: a whole deck's code, for a web");
                         webs::code(&mut host.app, &into, &whole);
                         host.invalidate();

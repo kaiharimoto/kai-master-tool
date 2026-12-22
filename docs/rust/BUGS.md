@@ -145,3 +145,4 @@ These need odd input, or are only words.
 | In Rust, a debug build stopped on a guide whose Cannons board gave a hand of about two thousand million cards. A shipped build would have counted as Kotlin does. | `neue-core`, `ai/report/book/lookups` | R7.2b |
 | CI could not run one share of the wrong ports: it read a style sheet as Rust. It was fixed on 22 December and undone by the next merge, a few minutes later. | `xtask/src/mutants.rs` | R7.2b, with a test |
 | On Windows the Rust preview had no clipboard, so nothing could be copied or pasted there (B87). | `neue-app/src/system.rs` | R7.2b, once kai allowed BSL-1.0 |
+| The Android preview did not build in CI on `3e78b3dd`: a lint only its own job runs. The lead's gate now runs it before a merge. | `neue-android/src/asks.rs` | 22 December |
