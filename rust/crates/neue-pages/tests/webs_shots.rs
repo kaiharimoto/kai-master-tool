@@ -1,5 +1,5 @@
-//! The Format and Siding pages and the rules a deck is judged by, against the studio's (`fixtures/ui/format/`, `siding/` and
-//! `rules/`): each shot's whole window and every word of it, within the bounds the frame's are held to. A shot the studio has
+//! The Format, Siding and Prep pages and the rules a deck is judged by, against the studio's (`fixtures/ui/format/`,
+//! `siding/`, `prep/` and `rules/`): each shot's whole window and every word of it, within the bounds the frame's are held to. A shot the studio has
 //! not drawn yet is named in [`NOT_DRAWN`]; one drawn since fails until its name is taken off. Linux only: the references are
 //! Linux's text.
 #![cfg(target_os = "linux")]
@@ -30,6 +30,13 @@ const NOT_DRAWN: &[(&str, &[&str])] = &[
             "format-empty-phone",
             "switch",
             "switch-narrow",
+            "event",
+            "event-dark",
+            "event-material",
+            "event-phone",
+            "event-tablet",
+            "event-field",
+            "event-unplayed",
         ],
     ),
     (
@@ -56,6 +63,33 @@ const NOT_DRAWN: &[(&str, &[&str])] = &[
             "choose",
             "choose-dark",
             "choose-phone",
+        ],
+    ),
+    (
+        "prep",
+        &[
+            "plan",
+            "plan-dark",
+            "plan-phone",
+            "plan-lying",
+            "plan-tablet",
+            "practice",
+            "practice-dark",
+            "practice-material",
+            "practice-phone",
+            "ledger",
+            "ledger-phone",
+            "drills",
+            "drills-dark",
+            "drills-phone",
+            "drills-lying",
+            "decklist",
+            "decklist-phone",
+            "day",
+            "day-dark",
+            "day-phone",
+            "none",
+            "none-phone",
         ],
     ),
     (
@@ -92,10 +126,15 @@ fn every_window_drawn_is_as_the_studio_draws_it() {
 
 #[test]
 fn every_shot_of_the_list_is_a_state_of_its_own() {
+    // With `NEUE_SHOTS_OUT` naming a folder, each is kept there to be looked at.
     for (page, _) in NOT_DRAWN {
         let mut seen = BTreeSet::new();
         for shot in shots_of(page) {
             let drawn = shot.scene().framed.drawn();
+            if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
+                let png = drawn.encode().expect("a picture");
+                std::fs::write(format!("{out}/{page}-{}.png", shot.name), png).expect("kept");
+            }
             assert!(seen.insert(drawn.sha256()), "{page}: {} is drawn as another is", shot.name);
         }
     }

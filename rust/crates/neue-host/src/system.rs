@@ -54,13 +54,25 @@ pub enum Saves {
 }
 
 impl Saves {
-    /// The dialog's title.
-    pub fn title(self) -> &'static str {
+    /// The dialog's title, over a file offered as `name`.
+    pub fn title(self, name: &str) -> String {
         match self {
-            Saves::Deck => "Export deck",
-            Saves::Picture(_) => "Save a picture of the deck",
-            Saves::Document => "Save the decklist",
+            Saves::Deck => "Export deck".to_string(),
+            Saves::Picture(_) => "Save a picture of the deck".to_string(),
+            Saves::Document => format!("Save {name}"),
         }
+    }
+
+    /// The name a file is written under where the person chose `chosen` for one offered as `offered`: a picture and a
+    /// document keep their kind where it was left out (`DeckShots.ask`, `deliverFile`).
+    pub fn named(self, offered: &str, chosen: &str) -> String {
+        let kind = match self {
+            Saves::Deck => return chosen.to_string(),
+            Saves::Picture(_) => "png",
+            Saves::Document => offered.rsplit_once('.').map_or("", |(_, kind)| kind),
+        };
+        let has = chosen.rsplit_once('.').is_some_and(|(_, own)| own.eq_ignore_ascii_case(kind));
+        if has || kind.is_empty() { chosen.to_string() } else { format!("{chosen}.{kind}") }
     }
 }
 
@@ -241,10 +253,4 @@ impl Pasted {
         let image = images::raster_from_data(&info, Data::new_copy(&pixels), width.checked_mul(4)?)?;
         Some(image.encode(None, EncodedImageFormat::PNG, None)?.as_bytes().to_vec())
     }
-}
-
-/// A picture's name with the extension its file is given, where the person left it out (`DeckShots.ask`).
-pub fn named_png(name: &str) -> String {
-    let has = name.rsplit_once('.').is_some_and(|(_, kind)| kind.eq_ignore_ascii_case("png"));
-    if has { name.to_string() } else { format!("{name}.png") }
 }

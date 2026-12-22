@@ -209,6 +209,7 @@ mod tests {
     fn only_the_preview_s_hosts_over_https_are_asked() {
         assert!(allowed("https://db.ygoprodeck.com/api/v7/cardinfo.php?misc=yes"));
         assert!(allowed("https://images.ygoprodeck.com/images/cards_small/900000001.jpg"));
+        assert!(allowed("https://ygoprodeck.com/api/decks/getDecks.php?tournament=tier-2&offset=0"));
         assert!(allowed("https://yugipedia.com/api.php?action=query"));
         let refused = text("https://example.com/").expect_err("no other host");
         assert!(refused.illegal_state && refused.message.expect("said").contains("not one of the preview's hosts"));

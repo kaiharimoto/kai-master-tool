@@ -32,7 +32,7 @@ pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
-pub use notes::Note;
+pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
 pub use waker::Waker;
@@ -334,7 +334,7 @@ mod tests {
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
             let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            let here = [PageId::Builder, PageId::Decks, PageId::Format, PageId::Siding].contains(&page);
+            let here = [PageId::Builder, PageId::Decks, PageId::Format, PageId::Siding, PageId::Prep].contains(&page);
             assert_eq!(words.contains(&missing), !here, "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };

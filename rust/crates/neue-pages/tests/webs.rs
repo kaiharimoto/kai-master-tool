@@ -375,7 +375,8 @@ fn matchups_with_no_deck_marked_say_how_to_mark_one() {
     window.click("format:view:2");
     says(&window, "None of these decks is marked as yours.");
     window.click("format:view:1");
-    says(&window, "The event is not in this version yet.");
+    says(&window, "None of these decks is marked as yours.");
+    says(&window, "Mark the deck you play \u{2014} Mine, on its tile \u{2014} and the event is read from its side");
     window.click("format:view:0");
     assert!(window.has(&tile(&window, 0)));
 }

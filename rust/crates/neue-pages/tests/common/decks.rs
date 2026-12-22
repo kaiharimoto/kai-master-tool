@@ -26,6 +26,7 @@ use neue_profile::DataRoot;
 use neue_specimen::picture::Picture;
 use tempfile::TempDir;
 
+use super::demo::{self, bare};
 use super::frame::Framed;
 
 /// The day the pictures are said to be of; the studio's say the day they are shot.
@@ -142,6 +143,7 @@ impl Shot {
         }
         webs::start(&mut framed.app);
         self.field(&mut framed.app);
+        self.prepared(&mut framed.app);
         framed.app.update_settings(|s| {
             s.genesys = self.says("genesys", "true");
             s.legal_as_of = self.arg("legal-as-of").unwrap_or_default().to_string();
@@ -150,6 +152,7 @@ impl Shot {
             Some("decks") => Some(PageId::Decks),
             Some("format") => Some(PageId::Format),
             Some("siding") => Some(PageId::Siding),
+            Some("prep") => Some(PageId::Prep),
             _ => None,
         };
         if let Some(page) = page {
@@ -201,6 +204,25 @@ impl Shot {
                 webs.side(app, &id, against.as_deref());
             }
         });
+    }
+
+    /// An event, its practice and the field last read, as the studio makes them up.
+    fn prepared(&self, app: &mut App) {
+        if self.says("prep-demo", "true") {
+            demo::prep(app);
+        }
+        if let Some(name) = self.arg("prep-tab") {
+            app.with(|prep: &mut Prep, _| prep.tab = demo::tab(name));
+        }
+        if self.says("ledger-demo", "true") {
+            demo::ledger(app);
+        }
+        if self.says("field-demo", "true") {
+            demo::lists(app);
+        }
+        if self.says("event", "true") {
+            app.with(|webs: &mut Webs, _| webs.view = View::Event);
+        }
     }
 
     /// What stands over the page, or how the deck stands on it.
@@ -256,11 +278,6 @@ impl Shot {
         };
         [("picture", Style::Picture), ("list", Style::List)].map(drawn).into()
     }
-}
-
-/// A game with nothing said of it.
-fn bare() -> TestGame {
-    kotlinx::constant(r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#)
 }
 
 /// The studio's practice for `--side-choose=demo`: against each deck of the field sixteen games with their opening hands, one

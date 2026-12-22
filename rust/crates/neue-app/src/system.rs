@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
 
-use neue_host::system::{Answer, Opens, Pasted, Saves, System, named_png};
+use neue_host::system::{Answer, Opens, Pasted, Saves, System};
 use rfd::{AsyncFileDialog, FileHandle};
 
 /// The most a file that is opened may hold: no deck and no picture is as large.
@@ -89,9 +89,10 @@ impl System for Desk {
     }
 
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
-        let dialog = AsyncFileDialog::new().set_title(what.title()).set_file_name(name).save_file();
+        let dialog = AsyncFileDialog::new().set_title(what.title(name)).set_file_name(name).save_file();
+        let offered = name.to_string();
         self.wait(dialog, move |path| {
-            let name = if matches!(what, Saves::Picture(_)) { named_png(&name_of(&path)) } else { name_of(&path) };
+            let name = what.named(&offered, &name_of(&path));
             let wrote = std::fs::write(path.with_file_name(&name), bytes);
             Answer::Saved(what, name, wrote.map_err(|why| why.to_string()))
         });

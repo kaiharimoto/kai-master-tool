@@ -782,3 +782,88 @@ fn a_phone_s_board_is_its_sections_one_under_another() {
     window.tap("siding:card:main:0");
     assert_eq!(gap(&window), before + 1);
 }
+
+/// Hands of the first deck against `against`, judged as Shootout's page will judge them, and kept where it keeps them.
+fn judge(window: &Window, against: usize, hands: usize) {
+    use neue_core::deck::deck_groups_codec;
+    use neue_core::shootout::bench::deck_bench::{Bench, BenchInput, Given, Opponent};
+    use neue_core::shootout::bench::shootout_reasons::TrialMarks;
+    use neue_core::shootout::bench::shootout_run::ShootoutRun;
+    use neue_core::shootout::bench::trial_draws::SeenDraws;
+    use neue_core::shootout::model::trial::Answer;
+    use neue_core::shootout::select::proposal::Proposal;
+    use neue_core::shootout::store::shootout_log::{self, ShootoutLog};
+    use neue_core::shootout::store::shootout_paths;
+    let ids = window.ids();
+    let (mine, theirs) = (window.deck(&ids[0]), window.deck(&ids[against]));
+    let plans = |of: &neue_store::decks::StoredDeck, with: usize| {
+        let siding = deck_siding::read(of.extended.as_ref());
+        let matchup = siding.against(Some(&ids[with]), Some(&window.deck(&ids[with]).entry.name)).cloned();
+        Turn::ENTRIES.map(|turn| matchup.as_ref().map(|m| m.plan(turn).clone()))
+    };
+    let (my, their) = (plans(&mine, against), plans(&theirs, 0));
+    let cards = &window.hands.app.builder.cards;
+    let find = |id: CardId| cards.by_id(id);
+    let input = BenchInput {
+        deck: &mine.entry.deck,
+        cards: &find,
+        groups: &deck_groups_codec::read(mine.extended.as_ref()).groups,
+        opponent: Some(Opponent { id: &ids[against], name: &theirs.entry.name, deck: &theirs.entry.deck }),
+        mine: [my[0].as_ref(), my[1].as_ref()],
+        theirs: [their[0].as_ref(), their[1].as_ref()],
+        trials: &[],
+        swap: None,
+        priors: None,
+    };
+    let bench = Bench::of(&input).expect("a bench");
+    let mut run = ShootoutRun::new(&bench, ShootoutLog::new(ids[0].as_str()), None, 7, true).expect("a run");
+    for n in 0..hands {
+        let Proposal::Rate(p) = run.next_proposal().expect("a hand") else { continue };
+        let given = Given {
+            id: &format!("t{n}"),
+            at: 1_000 + n as i64,
+            ms: None,
+            session: None,
+            saw_ai: false,
+            mode: None,
+            draws: SeenDraws::default(),
+            marks: TrialMarks::default(),
+        };
+        let answer = if n % 3 == 0 { Answer::LeanLoss } else { Answer::ClearWin };
+        run.answer(&p, answer, &given).expect("kept");
+    }
+    let root = window.hands.app.folder.as_ref().expect("a folder");
+    root.create_dir(&shootout_paths::folder(&ids[0])).expect("made");
+    let text = shootout_log::encode(run.log()).expect("written");
+    root.write(&shootout_paths::file(&ids[0], Some(&ids[against])), text.as_bytes()).expect("kept");
+}
+
+#[test]
+fn hands_judged_on_shootout_are_evidence_too() {
+    let mut window = siding(1);
+    window.click("siding:to:coverage");
+    window.click("siding:choose");
+    says(&window, "Nothing rates");
+    window.click("choice:close");
+    judge(&window, 1, 24);
+    window.click("siding:choose");
+    let said = window.said();
+    let unrated = said.iter().find(|s| s.starts_with("Nothing rates a card against ")).expect("the others");
+    assert!(!unrated.contains("Marsh Choir") && unrated.contains("Glass Heron"), "{unrated}");
+    // The same hands kept for a deck nobody can read say nothing.
+    window.click("choice:close");
+    let ids = window.ids();
+    let path = neue_core::shootout::store::shootout_paths::file(&ids[0], Some(&ids[1]));
+    window.hands.app.folder.as_ref().expect("a folder").write(&path, b"{").expect("kept");
+    window.click("siding:choose");
+    says(&window, "Nothing rates");
+    never_rated(&window, "Marsh Choir");
+}
+
+fn never_rated(window: &Window, name: &str) {
+    let said = window.said();
+    assert!(
+        said.iter().any(|s| s.starts_with("Nothing rates") && (s.contains(name) || !s.contains("against "))),
+        "{said:?}"
+    );
+}
