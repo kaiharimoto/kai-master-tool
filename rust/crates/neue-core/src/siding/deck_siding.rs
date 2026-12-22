@@ -557,6 +557,45 @@ pub fn post_side(deck: &Deck, plan: &SidePlan, is_extra: impl Fn(CardId) -> bool
     Deck { main, extra, side }
 }
 
+/// `LoungeMatch.check`: whether `proposed` is a legal siding of `kept`, the problem in words, or none: card for card, the
+/// Side Deck the same size, 40 to 60 in the Main Deck (or no smaller than it came), at most 15 in the Extra Deck, and each
+/// card where it belongs. `is_extra` is none for a card not known, which is not judged.
+pub fn check(kept: &Deck, proposed: &Deck, is_extra: impl Fn(CardId) -> Option<bool>) -> Option<String> {
+    let all = |deck: &Deck| {
+        let mut cards: Vec<CardId> = [&deck.main, &deck.extra, &deck.side].into_iter().flatten().copied().collect();
+        cards.sort_by_key(|id| id.0);
+        cards
+    };
+    if all(kept) != all(proposed) {
+        return Some("Siding moves cards between your decks: none may come in or go out".to_string());
+    }
+    if proposed.side.len() != kept.side.len() {
+        return Some(format!("Side card for card: your Side Deck stays at {}", kept.side.len()));
+    }
+    let least = kept.main.len().min(40);
+    if proposed.main.len() < least {
+        return Some(format!("Your Main Deck needs at least {least} cards"));
+    }
+    if proposed.main.len() > 60 {
+        return Some("Your Main Deck holds at most 60 cards".to_string());
+    }
+    if proposed.extra.len() > 15 {
+        return Some("Your Extra Deck holds at most 15 cards".to_string());
+    }
+    if proposed.main.iter().any(|id| is_extra(*id) == Some(true)) {
+        return Some("An Extra Deck card cannot go in the Main Deck".to_string());
+    }
+    if proposed.extra.iter().any(|id| is_extra(*id) == Some(false)) {
+        return Some("Only Extra Deck cards go in the Extra Deck".to_string());
+    }
+    None
+}
+
+/// `SidingMath.legalAfter`: what is wrong with the deck `plan` leaves of `deck`, or none.
+pub fn legal_after(deck: &Deck, plan: &SidePlan, is_extra: impl Fn(CardId) -> Option<bool>) -> Option<String> {
+    check(deck, &post_side(deck, plan, |id| is_extra(id) == Some(true)), is_extra)
+}
+
 /// `SidingMarks.ordinals`: each position's place among the copies of its card.
 #[must_use]
 pub fn ordinals(cards: &[CardId]) -> Vec<usize> {

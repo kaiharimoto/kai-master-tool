@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"8936553f7521bf7155a9eb185496aaab13aced75","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"0c95ebc77c96d20cc315dd51f4e75571fc5b081c","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -109,7 +109,7 @@
 "guide-book":{"file":"guide-book.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideBook, Block, BlockList, GuideLink; core.ai.report.ReaderGuide","cases":119,"sha256":"a916f92dc43ba6c0afc9b7913783031f68cea58acb8c61efb90392dbb068ee90"},
 "guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":69,"sha256":"adc7dab911c7f53dc311ded7696866d3a8d1c06e49064aeb93571505396d6d0f"},
 "guide-export":{"file":"guide-export.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookPdf, BookSlides, BookHtml, SvgInk, PdfInk, GuideCardLinks, GuideMethodologyHtml","cases":41,"sha256":"b67ab06c48587b6066623449deda04cce24059035d85d41806108ed7c9b900cd"},
-"guide-facts":{"file":"guide-facts.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts, Lookups, KeyTagline","cases":237,"sha256":"3d7670dae4b9eae8fc2be603a7120afe1a986ac3de510089acce6a28bbac925e"},
+"guide-facts":{"file":"guide-facts.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts, Lookups, KeyTagline","cases":243,"sha256":"41535b81d473fd12b33c75213db5b429a1dff59b9deff32f8217609e796783fa"},
 "guide-flow":{"file":"guide-flow.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookFlow","cases":71,"sha256":"44214bfc52fd99395e509e3f3b2d76c57a7ae8d4d9f30ef7648310d2427dd515"},
 "guide-home":{"file":"guide-home.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideHome","cases":32,"sha256":"c8afda8e9d3550cb5fd3b40d53dbf0e7b564bf406b9dc7f767ef32be0926c4f6"},
 "guide-ink":{"file":"guide-ink.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.Ink, Drawing, Face, Pen, BookGrid, BookMarks, MarkedWords, BookColors, BookGlossary, BookKinds, EngineLayout","cases":22,"sha256":"c17a458fc84020bfe8b1ceedf3f912a4d6b2597eb6e65f81640b742a1f59676f"},

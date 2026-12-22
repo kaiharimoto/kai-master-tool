@@ -140,14 +140,14 @@ internal object ParityLanes {
             ParityLearning.lanes() +
             ParityTables.light(ParityDuelText.lanes() + ParityDuelVerbs.lanes() + ParityDuelShortcuts.lanes()) +
             ParityLibrary.lanes() +
-            ParitySiding.lanes() +
-            ParityField.lanes() +
-            ParityPrepKept.lanes() +
             ParityPdf.lanes() +
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +
             ParityGuideExport.lanes() +
-            ParitySheets.lanes()
+            ParitySheets.lanes() +
+            ParitySiding.lanes() +
+            ParityField.lanes() +
+            ParityPrepKept.lanes()
 
     // ---------------------------------------------------------------------------------------------------------
     // Kotlin's own text rules, which every port leans on. Recorded whole, not sampled, where the domain is small.

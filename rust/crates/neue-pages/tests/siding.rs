@@ -473,7 +473,7 @@ fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
     assert!(coverage.dead_copies > 0 && !coverage.unplanned.is_empty());
     says(&window, &format!("{} dead", coverage.dead_copies));
     window.click("siding:to:coverage");
-    says(&window, "By each opponent\u{2019}s share of the field");
+    says(&window, "By each opponent's share of the field");
     // Each side card's row: its name, who it comes in against, its counts and each turn's share, from the left.
     let left = |words: &str| {
         let all = window.hands.page.readings();

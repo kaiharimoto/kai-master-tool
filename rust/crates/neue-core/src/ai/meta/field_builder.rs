@@ -185,8 +185,9 @@ pub(super) fn cards_of(deck: &TournamentDeck, cards: Cards) -> Vec<CardId> {
     card_identity::distinct(&both, cards)
 }
 
-/// `FieldBuilder.similarity`: the weight two lists share over the weight either has.
-pub(super) fn similarity(a: &[CardId], b: &[CardId], weights: &JavaHashMap<i32, f64>) -> f64 {
+/// `FieldBuilder.similarity`: the weight two lists share over the weight either has, each list its distinct cards in order.
+#[must_use]
+pub fn similarity(a: &[CardId], b: &[CardId], weights: &JavaHashMap<i32, f64>) -> f64 {
     let (mut shared, mut either) = (0.0, 0.0);
     let mut add = |card: &CardId, both: bool| {
         let w = weights.get(card.0).copied().unwrap_or(1.0);

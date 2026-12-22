@@ -128,12 +128,12 @@ fn last(kit: &Kit, action: Option<Node>) -> Node {
 }
 
 fn heads(kit: &Kit) -> Node {
-    let cells = vec![
-        kit.label("Against", false).weighted(1.3, true),
-        cell(kit, kit.label("When you go first", false)),
-        cell(kit, kit.label("When you go second", false)),
-        last(kit, None),
-    ];
+    let across = kit.px(12.0);
+    let turn = |words: &str| {
+        kit.label(words, false).outside(vec![Modifier::Padding(across, 0, across, 0)]).weighted(1.0, true)
+    };
+    let against = kit.label("Against", false).weighted(1.3, true);
+    let cells = vec![against, turn("When you go first"), turn("When you go second"), last(kit, None)];
     Node::row(0, Bias::CENTER, cells).with(Modifier::FillMaxWidth).with(Modifier::Padding(0, kit.px(4.0), 0, 0))
 }
 

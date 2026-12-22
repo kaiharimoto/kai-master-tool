@@ -405,9 +405,10 @@ pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> N
         (1, _) => format!("An issue stop this deck being played in {words}. Click to read them"),
         (issues, _) => format!("{issues} issues stop this deck being played in {words}. Click to read them"),
     };
-    let mark = kit.label(&state.standing(), issues == 0);
+    let (words, tag) = state.standing();
+    let marks = [Some(words), tag].into_iter().flatten().map(|words| kit.label(&words, issues == 0));
     let press = Press::new(STANDING).caption("Legality").tip(&tip, keys);
-    Node::row(kit.px(tokens().grid.unit as f32), Bias::CENTER, vec![mark]).pressing(press)
+    Node::row(kit.px(tokens().grid.unit as f32), Bias::CENTER, marks.collect()).pressing(press)
 }
 
 /// What the standing in the bar is called.

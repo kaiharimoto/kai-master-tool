@@ -338,7 +338,7 @@ impl<'a> Drawing<'a> {
             (false, true) => "Bring in",
             (false, false) => "Side out",
         };
-        let mut chain = vec![Modifier::Width(width), Modifier::Height(height)];
+        let mut chain = vec![Modifier::Width(width), Modifier::AspectRatio(CARD_RATIO)];
         if marked && into {
             chain.push(faces::lined(kit));
         }

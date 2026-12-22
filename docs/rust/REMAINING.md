@@ -71,7 +71,7 @@ Then the pages.
 | ☑ | R7.1a The frame every page stands in: the rail and bars, turning to a page, dialogs, menus, the palette, help, the three looks with High contrast | `neue/shell`, `NeueApp`, `NeueKeys`, `NeuePalette`, `core/look` | |
 | ☐ | R7.1b Settings, setup steps, backups, immersive mode, notes and the crash screen on the desk | `neue/pages`, `start`, `backup` | R7.1a |
 | ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
-| ☐ | R7.2b Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
+| ☑ | [R7.2b](R7.md#r72b-format-siding-and-the-rules) Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
 | ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel` | R7.1a, R7.3b |
 | ☐ | R7.4 Prep and Shootout, with Format's event tab and the games at each of a deck's versions | `neue/prep`, `shootout` | R7.1a, R7.4a |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3 |

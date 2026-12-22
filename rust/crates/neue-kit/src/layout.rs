@@ -169,6 +169,9 @@ pub enum Modifier {
     WidthIn(i32, i32),
     /// `heightIn(min, max)`; [`INFINITY`] for no most.
     HeightIn(i32, i32),
+    /// `aspectRatio(ratio)`: as big as comes in allows, this many times as wide as high; past what comes in, and centred on
+    /// the room it has, when no such size fits.
+    AspectRatio(f32),
     /// `fillMaxWidth()`.
     FillMaxWidth,
     /// `fillMaxHeight()`.
@@ -266,9 +269,9 @@ pub enum Along {
 
 /// Where each of `sizes` starts along `total` pixels, `space` apart, as Compose's `Arrangement`s place them.
 fn arranged(sizes: &[i32], space: i32, total: i32, along: Along) -> Vec<i32> {
-    let taken: i32 = sizes.iter().sum::<i32>() + space * (sizes.len() as i32 - 1).max(0);
     match along {
         Along::Between => {
+            let taken = sizes.iter().sum::<i32>() + space * (sizes.len() as i32 - 1).max(0);
             let gap = (total - taken) as f32 / (sizes.len() as i32 - 1).max(1) as f32;
             let mut at = 0.0f32;
             let mut out = Vec::with_capacity(sizes.len());
@@ -279,14 +282,23 @@ fn arranged(sizes: &[i32], space: i32, total: i32, along: Along) -> Vec<i32> {
             out
         }
         Along::Start | Along::At(_) => {
-            let mut at = match along {
-                Along::At(bias) if taken < total => bias.place(0, total - taken),
-                _ => 0,
-            };
+            // The room after a child is cut where less is left, and none starts past where it would still fit.
+            let (mut at, mut after) = (0, 0);
             let mut out = Vec::with_capacity(sizes.len());
             for size in sizes {
-                out.push(at);
-                at += size + space;
+                let start = at.min(total - size);
+                out.push(start);
+                after = space.min(total - start - size);
+                at = start + size + after;
+            }
+            let taken = at - after;
+            if let Along::At(bias) = along
+                && taken < total
+            {
+                let shift = bias.place(0, total - taken);
+                for start in &mut out {
+                    *start += shift;
+                }
             }
             out
         }
@@ -824,6 +836,7 @@ fn chain(node: &Node, modifiers: &[Modifier], constraints: Constraints) -> Place
         Modifier::Height(height) => sized(node, rest, constraints, None, Some((*height, *height))),
         Modifier::WidthIn(min, max) => sized(node, rest, constraints, Some((*min, *max)), None),
         Modifier::HeightIn(min, max) => sized(node, rest, constraints, None, Some((*min, *max))),
+        Modifier::AspectRatio(ratio) => in_ratio(node, rest, constraints, *ratio),
         Modifier::FillMaxWidth | Modifier::FillMaxHeight | Modifier::FillMaxSize => {
             let mut c = constraints;
             if *first != Modifier::FillMaxHeight && c.max_width != INFINITY {
@@ -916,6 +929,26 @@ fn wrapped(node: &Node, rest: &[Modifier], constraints: Constraints, then: impl 
     let mut placed = Placed::around(inner, w, h);
     then(&mut placed);
     placed
+}
+
+/// `aspectRatio(ratio)`: what is inside at exactly the size found. As a `Placeable` it is read as big as it may be, and what
+/// is bigger than that placed about its middle.
+fn in_ratio(node: &Node, rest: &[Modifier], constraints: Constraints, ratio: f32) -> Placed {
+    let Some((w, h)) = aspect(constraints, ratio) else { return chain(node, rest, constraints) };
+    let mut inner = chain(node, rest, Constraints { min_width: w, max_width: w, min_height: h, max_height: h });
+    let (width, height) = (constraints.constrain_width(w), constraints.constrain_height(h));
+    inner.moved((width - w) / 2, (height - h) / 2);
+    Placed::around(inner, width, height)
+}
+
+/// `AspectRatioNode.findSize`, its width asked first: the first of the four sides' sizes that fits what comes in, else the
+/// first there is; none when every side is open or nothing.
+fn aspect(c: Constraints, ratio: f32) -> Option<(i32, i32)> {
+    let across = |w: i32| (w != INFINITY).then(|| (w, kotlin_round(w as f32 / ratio))).filter(|(_, h)| *h > 0);
+    let down = |h: i32| (h != INFINITY).then(|| (kotlin_round(h as f32 * ratio), h)).filter(|(w, _)| *w > 0);
+    let sizes = [across(c.max_width), down(c.max_height), across(c.min_width), down(c.min_height)];
+    let fits = |(w, h): &(i32, i32)| c.constrain_width(*w) == *w && c.constrain_height(*h) == *h;
+    sizes.iter().flatten().find(|size| fits(size)).or_else(|| sizes.iter().flatten().next()).copied()
 }
 
 /// `SizeNode` with `enforceIncoming`: the size asked for, held within what comes in; a side it does not size is left as
@@ -1064,25 +1097,33 @@ fn line(children: &[Node], (space, along): (i32, Along), across: Bias, constrain
     let cross_of = |p: &Placed| if row { p.bounds.height } else { p.bounds.width };
 
     let mut placed: Vec<Option<Placed>> = (0..children.len()).map(|_| None).collect();
+    // What the children without a weight take, each with the room after it, which is cut where there is less.
     let mut fixed = 0i32;
+    let mut after = 0i32;
     let mut weights = 0.0f32;
-    let gaps = space * (children.len() as i32 - 1).max(0);
+    let mut weighted = 0i32;
     for (i, child) in children.iter().enumerate() {
         if let Some(w) = child.weight {
             weights += w.weight;
+            weighted += 1;
             continue;
         }
-        let left = if main_max == INFINITY { INFINITY } else { (main_max - fixed - gaps).max(0) };
-        let p = measure(child, child_constraints(left, 0));
-        fixed += main_of(&p);
+        let left = if main_max == INFINITY { INFINITY } else { main_max - fixed };
+        let p = measure(child, child_constraints(left.max(0), 0));
+        after = if main_max == INFINITY { space } else { space.min((left - main_of(&p)).max(0)) };
+        fixed += main_of(&p) + after;
         placed[i] = Some(p);
     }
-    if weights > 0.0 {
+    if weighted == 0 {
+        fixed -= after;
+    } else {
+        let gaps = space * (weighted - 1);
         let target = if main_max == INFINITY { main_min } else { main_max };
         let room = (target - fixed - gaps).max(0);
         let unit = room as f32 / weights;
         let shares: i32 = children.iter().filter_map(|c| c.weight).map(|w| kotlin_round(w.weight * unit)).sum();
         let mut remainder = room - shares;
+        let mut taken = gaps;
         for (i, child) in children.iter().enumerate() {
             let Some(w) = child.weight else { continue };
             // What rounding left over goes a pixel at a time to the first weighted children.
@@ -1090,12 +1131,13 @@ fn line(children: &[Node], (space, along): (i32, Along), across: Bias, constrain
             remainder -= step;
             let share = (kotlin_round(w.weight * unit) + step).max(0);
             let p = measure(child, child_constraints(share, if w.fill { share } else { 0 }));
-            fixed += main_of(&p);
+            taken += main_of(&p);
             placed[i] = Some(p);
         }
+        fixed += if main_max == INFINITY { taken } else { taken.clamp(0, (main_max - fixed).max(0)) };
     }
     let mut placed: Vec<Placed> = placed.into_iter().map(|p| p.expect("every child measured")).collect();
-    let main = (fixed + gaps).max(main_min);
+    let main = fixed.max(main_min);
     let cross_content = placed.iter().map(cross_of).max().unwrap_or(0);
     let (width, height) = if row {
         (constraints.constrain_width(main), constraints.constrain_height(cross_content))
@@ -1132,6 +1174,51 @@ mod tests {
         assert_eq!((a.x, a.y), (0, 0));
         // (20 - 7) / 2 = 6.5, which Kotlin rounds up.
         assert_eq!((b.x, b.y), (18, 7));
+    }
+
+    #[test]
+    fn a_row_with_no_room_left_cuts_the_room_between_and_what_comes_after() {
+        // `RowColumnMeasurePolicy`: the first takes all there is, and the second stands at the end with nothing.
+        let row = Node::row(8, Bias::START, vec![boxed(100, 5), boxed(20, 5)]);
+        let placed = measure(&row, Constraints::up_to(60, 10));
+        assert_eq!(placed.bounds.width, 60);
+        assert_eq!(
+            placed.children.iter().map(|c| (c.bounds.x, c.bounds.width)).collect::<Vec<_>>(),
+            [(0, 60), (60, 0)]
+        );
+        // Room for four of the eight between them, and none for the second.
+        let row = Node::row(8, Bias::START, vec![boxed(56, 5), boxed(20, 5)]);
+        let placed = measure(&row, Constraints::up_to(60, 10));
+        assert_eq!(
+            placed.children.iter().map(|c| (c.bounds.x, c.bounds.width)).collect::<Vec<_>>(),
+            [(0, 56), (60, 0)]
+        );
+        // A weighted child has what the others and the room after each leave it.
+        let row = Node::row(8, Bias::START, vec![Node::space().weighted(1.0, true), boxed(20, 5), boxed(10, 5)]);
+        let placed = measure(&row, Constraints::up_to(60, 10));
+        assert_eq!(
+            placed.children.iter().map(|c| (c.bounds.x, c.bounds.width)).collect::<Vec<_>>(),
+            [(0, 14), (22, 20), (50, 10)]
+        );
+    }
+
+    #[test]
+    fn a_ratio_fits_what_comes_in_and_stands_past_it_when_it_cannot() {
+        let sized = |width: i32, room: (i32, i32)| {
+            let node = Node::space().with(Modifier::Width(width)).with(Modifier::AspectRatio(59.0 / 86.0));
+            let node = node.with(Modifier::Named("box".to_string()));
+            let placed = measure(&node, Constraints::up_to(room.0, room.1));
+            let mut named = Vec::new();
+            placed.named(&mut named);
+            let Rect { x, y, width, height } = named[0].1;
+            ((placed.bounds.width, placed.bounds.height), (x, y, width, height))
+        };
+        assert_eq!(sized(82, (500, 500)), ((82, 120), (0, 0, 82, 120)));
+        // A pixel short, the height gives and its width is still the one asked for.
+        assert_eq!(sized(82, (500, 119)), ((82, 119), (0, 0, 82, 119)));
+        // Shorter, no height gives that width: it is as high as it wants, about the middle of what it has.
+        assert_eq!(sized(82, (500, 118)), ((82, 118), (0, -1, 82, 120)));
+        assert_eq!(sized(82, (500, 100)), ((82, 100), (0, -10, 82, 120)));
     }
 
     #[test]

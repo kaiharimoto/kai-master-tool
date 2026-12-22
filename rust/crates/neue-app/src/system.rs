@@ -19,18 +19,13 @@ type Tell = Arc<dyn Fn(Answer) + Send + Sync>;
 pub struct Desk {
     tell: Tell,
     /// Kept while the window lives: on X11 what was copied is given out by whoever copied it.
-    #[cfg(not(windows))]
     clipboard: Option<arboard::Clipboard>,
 }
 
 impl Desk {
     /// Its dialogs' ends told to `tell`.
     pub fn new(tell: impl Fn(Answer) + Send + Sync + 'static) -> Self {
-        Desk {
-            tell: Arc::new(tell),
-            #[cfg(not(windows))]
-            clipboard: None,
-        }
+        Desk { tell: Arc::new(tell), clipboard: None }
     }
 
     /// `dialog` waited for on a thread of its own, and what was `chosen` with it told.
@@ -53,7 +48,6 @@ impl Desk {
         }
     }
 
-    #[cfg(not(windows))]
     fn clipboard(&mut self) -> Result<&mut arboard::Clipboard, String> {
         if self.clipboard.is_none() {
             self.clipboard = Some(arboard::Clipboard::new().map_err(|why| why.to_string())?);
@@ -98,17 +92,10 @@ impl System for Desk {
         });
     }
 
-    #[cfg(not(windows))]
     fn copy(&mut self, words: &str) -> Result<(), String> {
         self.clipboard()?.set_text(words).map_err(|why| why.to_string())
     }
 
-    #[cfg(windows)]
-    fn copy(&mut self, _: &str) -> Result<(), String> {
-        Err(NOT_ON_WINDOWS.into())
-    }
-
-    #[cfg(not(windows))]
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         use arboard::Error::ContentNotAvailable;
         let clipboard = self.clipboard()?;
@@ -127,18 +114,9 @@ impl System for Desk {
             Err(why) => Err(why.to_string()),
         }
     }
-
-    #[cfg(windows)]
-    fn paste(&mut self) -> Result<Option<Pasted>, String> {
-        Err(NOT_ON_WINDOWS.into())
-    }
 }
 
-/// Why nothing is copied or pasted there.
-#[cfg(windows)]
-const NOT_ON_WINDOWS: &str = "the preview has no clipboard on Windows yet";
-
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", windows)))]
 mod tests {
     use super::*;
 
@@ -150,10 +128,10 @@ mod tests {
         assert!(read(&here.join("Cargo.toml")).is_ok_and(|bytes| bytes.starts_with(b"[package]")));
     }
 
-    /// `xvfb-run -a cargo test -p neue-app -- --ignored`: another holder of the clipboard is given what was copied, and what
-    /// it copies is pasted.
+    /// Another holder of the clipboard is given what was copied, and what it copies is pasted. Windows has a clipboard
+    /// wherever tests run; on Linux: `xvfb-run -a cargo test -p neue-app -- --ignored`.
     #[test]
-    #[ignore = "needs a display of its own"]
+    #[cfg_attr(target_os = "linux", ignore = "needs a display of its own")]
     fn the_clipboard_goes_both_ways() {
         let mut desk = Desk::new(|_| {});
         let mut other = arboard::Clipboard::new().expect("a clipboard");

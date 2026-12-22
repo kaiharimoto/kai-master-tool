@@ -13,8 +13,7 @@ use crate::prep::test_stats::Rate;
 use crate::shootout::bench::shootout_results::ShootoutResults;
 use crate::stored::generated::TestGame;
 
-use super::deck_siding::{SidePlan, counted};
-use super::legal_after::legal_after;
+use super::deck_siding::{SidePlan, counted, legal_after};
 
 /// `SideWorth.SHOOTOUT`: read off judged hands.
 pub const SHOOTOUT: &str = "shootout";

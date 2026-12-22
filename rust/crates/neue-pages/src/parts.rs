@@ -171,11 +171,10 @@ pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Opti
     }
     let scroll = format!("scroll:{name}");
     let line = (20.0 * kit.sp()).round() as i32;
-    let typed = kit.typed(said, caret, None).outside(vec![
-        Modifier::FillMaxWidth,
-        Modifier::Editable(said.to_string()),
-        Modifier::Silent,
-    ]);
+    // A note with nothing in it is a line tall, where a field of one line is a pixel more (`Words::tall`).
+    let tall = said.is_empty().then_some(Modifier::Height(line));
+    let read = [Modifier::FillMaxWidth, Modifier::Editable(said.to_string()), Modifier::Silent];
+    let typed = kit.typed(said, caret, None).outside(read.into_iter().chain(tall).collect());
     let typed = typed
         .outside(vec![Modifier::HeightIn(0, line * NOTE_LINES), Modifier::VerticalScrolled(0, app.scrolled(&scroll))]);
     inside.push(typed.named(scroll));

@@ -9,8 +9,7 @@ use crate::deck::deck_validator::{DeckValidation, IssueSeverity};
 use crate::kotlin;
 use crate::model::card::{Card, CardCategory, CardId};
 use crate::model::deck::Deck;
-use crate::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn, balance_words, counted, stale};
-use crate::siding::legal_after::legal_after;
+use crate::siding::deck_siding::{DeckSiding, Matchup, SidePlan, Turn, balance_words, counted, legal_after, stale};
 use crate::siding::side_coverage::SideCoverage;
 use crate::stored::generated::{PrepEvent, PrepProfile};
 

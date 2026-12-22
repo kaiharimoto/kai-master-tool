@@ -32,6 +32,16 @@ use super::frame::Framed;
 /// The day the pictures are said to be of; the studio's say the day they are shot.
 pub const DAY: i64 = 1_797_300_000_000;
 
+/// A part of the window that is judged.
+pub struct Part {
+    /// Where the studio has it.
+    pub at: [i32; 4],
+    /// How far right and down of there ours is.
+    pub moved: (i32, i32),
+    /// Whether what stands behind it shows faintly through, and is not the studio's.
+    pub over: bool,
+}
+
 /// One shot: what the studio is asked for, read from the list itself so the two cannot part.
 pub struct Shot {
     /// The page's folder of `fixtures/ui`.
@@ -94,14 +104,45 @@ impl Shot {
         self.arg("deckshot").is_some()
     }
 
-    /// The only parts of the window that are judged, when it is not the whole of it. Behind a dialog on an upright phone
-    /// stands the phone's builder, whose dock is not the studio's yet (R7.11), and the dialogs are as wide as the window.
-    /// zlib is the platform's, so a code's modules are not the studio's: what is above and below it is judged.
-    pub fn parts(&self) -> Option<Vec<[i32; 4]>> {
+    /// The only parts of the window that are judged, by their pixels, when it is not the whole of it.
+    pub fn parts(&self) -> Option<Vec<Part>> {
+        let still = |at: [i32; 4]| Part { at, moved: (0, 0), over: false };
+        let over = |at: [i32; 4]| Some(vec![Part { at, moved: (0, 0), over: true }]);
+        let moved = |at: [i32; 4], down: i32| Some(vec![Part { at, moved: (0, down), over: false }]);
         match self.name.as_str() {
-            "qr-phone" => Some(vec![[0, 454, 1080, 780], [0, 1600, 1080, 1946]]),
-            "crop-phone" => Some(vec![[0, 95, 1080, 2305]]),
+            // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
+            // as wide as the window. zlib is the platform's, so a code's modules are not the studio's: what is above and below
+            // it is judged.
+            "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
+            "crop-phone" => Some(vec![still([0, 95, 1080, 2305])]),
+            "legality-phone" | "genesys-drawer-phone" => over([196, 180, 1060, 2260]),
+            "genesys-drawer-lying" => over([519, 180, 2380, 1060]),
+            // The bar and its way through the web. The builder in a window this narrow keeps its pool behind "Show cards",
+            // which is R7.11's.
+            "switch-narrow" => Some(vec![still([0, 0, 1000, 48])]),
+            // Kotlin's siding editor puts its dialogs in the page's own column, under its bar, so they stand lower than every
+            // other dialog, and one of an opponent leaves the page under it no room. Ours stand over the window as the rest
+            // do: each is judged where it is.
+            "opponent" => moved([616, 304, 1304, 878], -52),
+            "opponent-phone" => moved([0, 505, 1080, 1900], -309),
+            // The same, down to the last line of the suggestion: what Shootout knows and playing it out come with R7.4c, and a
+            // line stands for them until then.
+            "choose" | "choose-dark" => moved([576, 292, 1344, 716], -32),
+            "choose-phone" => moved([0, 309, 1080, 1673], -17),
             _ => None,
+        }
+    }
+
+    /// What of the window is left out of how much of it differs, where Kotlin's own answer is not one to port.
+    pub fn aside(&self) -> Vec<[i32; 4]> {
+        match self.name.as_str() {
+            // The findings weigh alike, and Kotlin's stand as a hash of two enums has them, which is another at each start
+            // (B79).
+            "coverage" | "coverage-dark" => vec![[240, 842, 1080, 1064]],
+            // Four cards the builder drew just before, whose pictures came out of Coil's cache in whichever decode of theirs
+            // was finished last.
+            "format" | "format-dark" | "format-on-builder" => vec![[554, 250, 640, 312], [972, 250, 1060, 312]],
+            _ => Vec::new(),
         }
     }
 

@@ -6,8 +6,6 @@ use super::Mutant;
 const WEB: &str = "crates/neue-core/src/web/deck_web.rs";
 const PLAY: &str = "crates/neue-core/src/deck/play_choice.rs";
 const SIDING: &str = "crates/neue-core/src/siding/deck_siding.rs";
-const LEGAL: &str = "crates/neue-core/src/siding/legal_after.rs";
-const PCT: &str = "crates/neue-core/src/prep/mod.rs";
 const COVERAGE: &str = "crates/neue-core/src/siding/side_coverage.rs";
 const CHOOSER: &str = "crates/neue-core/src/siding/side_chooser.rs";
 const BOARD: &str = "crates/neue-core/src/siding/board_fit.rs";
@@ -133,28 +131,28 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "siding-edits",
-        file: LEGAL,
+        file: SIDING,
         from: "kept.main.len().min(40)",
         to: "40",
         what: "a test deck under forty refused",
     },
     Mutant {
         lane: "siding-edits",
-        file: LEGAL,
+        file: SIDING,
         from: "is_extra(*id) == Some(false)",
         to: "is_extra(*id) != Some(true)",
         what: "a card nobody knows judged in the Extra Deck",
     },
     Mutant {
         lane: "siding-edits",
-        file: LEGAL,
+        file: SIDING,
         from: "proposed.side.len() != kept.side.len()",
         to: "proposed.side.len() < kept.side.len()",
         what: "a Side Deck let grow",
     },
     Mutant {
         lane: "siding-edits",
-        file: LEGAL,
+        file: SIDING,
         from: "proposed.main.len() > 60",
         to: "proposed.main.len() > 61",
         what: "sixty-one cards let through",
@@ -162,15 +160,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "side-coverage",
         file: COVERAGE,
-        from: "*share > MOST && (sided",
-        to: "*share >= MOST && (sided",
+        from: "m.share > MOST && keep(m.card)",
+        to: "m.share >= MOST && keep(m.card)",
         what: "half the field counted as most of it",
     },
     Mutant {
         lane: "side-coverage",
         file: COVERAGE,
-        from: "(sided || !deck.side.contains(card))",
-        to: "(sided || deck.side.len() < 99)",
+        from: "outs.most(|card| !has(card))",
+        to: "outs.most(|_| true)",
         what: "a side card also played called sided out",
     },
     Mutant {
@@ -183,8 +181,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "side-coverage",
         file: COVERAGE,
-        from: "if names.iter().any(|n| n == o.name) => {}",
-        to: "if names.len() > 99 => {}",
+        from: "if !against[at].1.contains(&o.name) {",
+        to: "if true {",
         what: "an opponent named twice for one card",
     },
     Mutant {
@@ -204,8 +202,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "side-coverage",
         file: COVERAGE,
-        from: "if plan.out.len() == plan.into.len() {",
-        to: "if plan.out.len() >= plan.into.len() {",
+        from: "    if plan.balance() != 0 {",
+        to: "    if plan.balance() > 0 {",
         what: "a plan with more out judged as a deck",
     },
     Mutant {
@@ -217,7 +215,7 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "side-coverage",
-        file: PCT,
+        file: COVERAGE,
         from: "(x * 100.0).round_ties_even()",
         to: "x * 100.0",
         what: "a half per cent rounded up",
@@ -232,8 +230,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "side-coverage",
         file: COVERAGE,
-        from: "needed.iter().map(|(card, _)| CardId(*card))",
-        to: "against.iter().map(|(card, _)| *card)",
+        from: "needed.iter().map(|(c, _)| (CardId(*c), 0))",
+        to: "against.iter().map(|(c, _)| (*c, 0))",
         what: "cards not held in the order the plans name them",
     },
     Mutant {

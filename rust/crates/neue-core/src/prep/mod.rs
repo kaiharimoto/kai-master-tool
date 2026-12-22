@@ -10,7 +10,6 @@ pub mod dates;
 pub mod decklist_sheet;
 pub mod drill;
 pub mod event_odds;
-pub mod field_math;
 pub mod ledger_record;
 pub mod matchup_ledger;
 pub mod opponent_match;

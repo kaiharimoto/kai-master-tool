@@ -4,9 +4,8 @@
 //! (`SideChoice.kt`).
 
 use neue_core::model::card::CardId;
-use neue_core::prep::pct;
 use neue_core::siding::deck_siding::Turn;
-use neue_core::siding::side_coverage::{SideCard, SideCoverage};
+use neue_core::siding::side_coverage::{SideCard, SideCoverage, pct};
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -60,7 +59,7 @@ pub(super) fn panel(sheet: &Sheet<'_>, width: i32, tagged: bool) -> Node {
     let line = if coverage.equal_weights {
         "No deck of the web has a share yet, so every matchup weighs alike. Give the decks their shares on Format."
     } else {
-        "By each opponent\u{2019}s share of the field: how much of the room each side card is brought in against, from \
+        "By each opponent's share of the field: how much of the room each side card is brought in against, from \
          every saved plan."
     };
     parts.push(kit.words(line, false, true));

@@ -456,15 +456,23 @@ impl BuilderState {
         (stops, issues.len() - stops)
     }
 
-    /// Whether the deck may be played, in the bar's words (`Standing`, compact).
-    pub fn standing(&self) -> String {
-        match self.failing() {
+    /// The deck's Genesys points, while Genesys is played.
+    pub fn points(&self) -> Option<i32> {
+        self.rules().points(&self.deck, |id: CardId| self.cards.by_id(id)).map(|result| result.points)
+    }
+
+    /// Whether the deck may be played, in the bar's words, and what it is checked against where that is a choice made
+    /// (`Standing`, compact).
+    pub fn standing(&self) -> (String, Option<String>) {
+        let (rules, points) = (self.rules(), self.points());
+        let words = match self.failing() {
+            (0, 0) => return (format!("Legal in {}", rules.short(points)), None),
             (1, _) => "1 issue".to_string(),
-            (0, 0) => format!("Legal in {}", self.rules().short(None)),
             (0, 1) => "Legal \u{b7} 1 note".to_string(),
             (0, n) => format!("Legal \u{b7} {n} notes"),
             (n, _) => format!("{n} issues"),
-        }
+        };
+        (words, rules.tag(points).map(|tag| format!("\u{b7} {tag}")))
     }
 }
 
