@@ -203,6 +203,7 @@ fn deck_of(v: &Value) -> GoldfishDeck {
         id: v.get("id").and_then(Value::as_str).map(ToString::to_string),
         fingerprint: text(v, "fingerprint").to_string(),
         name: String::new(),
+        also: Vec::new(),
         key_as: v.get("keyAs").map(ints_of),
     }
 }

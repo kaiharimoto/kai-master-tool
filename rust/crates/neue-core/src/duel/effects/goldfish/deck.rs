@@ -1,9 +1,8 @@
 //! `core/duel/effects/goldfish/GoldfishDeck.kt`'s `GoldfishDeck` and `GoldfishReduce`: a deck as the goldfish deals
-//! it, and what the scripts in play let a search skip. The Mapper builds `GoldfishReduce` with no target (an
-//! `EndBoard` without conditions), and that is the only reduction here: a target's conditions are the goldfish's, a
-//! later slice.
+//! it, and what the scripts in play and the target let a search skip. The Mapper builds `GoldfishReduce` with no target
+//! (an `EndBoard` without conditions).
 //!
-//! Parity lanes: `mapper-run`, `mapper-compare`.
+//! Parity lanes: `goldfish-run`, `mapper-run`, `mapper-compare`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -18,6 +17,7 @@ use crate::duel::effects::fx_state::{FxState, FxTable};
 use crate::duel::effects::fx_walk;
 use crate::duel::state::DuelState;
 
+use super::end_board::{self, BoardCond};
 use super::kit::{BLANK, GoldfishKit};
 
 /// `GoldfishDeck`: a Main Deck in the order listed and an Extra Deck, by passcode.
@@ -33,6 +33,8 @@ pub struct GoldfishDeck {
     pub fingerprint: String,
     /// `name`.
     pub name: String,
+    /// `also`: earlier prints of the same deck, never stale.
+    pub also: Vec<String>,
     /// `keyAs`: a variant's Main Deck keyed as another's, entry for entry; none for a deck as it is.
     pub key_as: Option<Vec<i32>>,
 }
@@ -45,24 +47,33 @@ impl GoldfishDeck {
     }
 }
 
-/// `GoldfishReduce(kit, deck, EndBoard(…))` with no target condition: the deck's blanks, and whether the Deck's order is
-/// read and zones matter.
+/// `GoldfishReduce(kit, deck, target)`: the deck's blanks, whether the Deck's order is read and zones matter.
 pub struct GoldfishReduce<'k> {
     kit: &'k GoldfishKit,
     deck: GoldfishDeck,
     looks: Vec<Filter>,
+    /// `named`: the filters the target judges cards by.
+    named: Vec<Filter>,
     table: FxTable,
     blanks: RefCell<Option<HashMap<i32, bool>>>,
     /// `orderFree`: no script in play draws, mills from the top or waits for a draw.
     pub order_free: bool,
     /// `zonesMatter`: a Link Monster in the deck.
     pub zones_matter: bool,
+    /// `endTriggers`: an effect in play triggers in the End Phase.
+    pub end_triggers: bool,
 }
 
 impl<'k> GoldfishReduce<'k> {
     /// `GoldfishReduce(kit, deck, EndBoard(id, name, ""))`.
     #[must_use]
     pub fn new(kit: &'k GoldfishKit, deck: &GoldfishDeck) -> Self {
+        Self::toward(kit, deck, &[])
+    }
+
+    /// `GoldfishReduce(kit, deck, target)`, of the target's conditions: no card one of them could count is a blank.
+    #[must_use]
+    pub fn toward(kit: &'k GoldfishKit, deck: &GoldfishDeck, target: &[BoardCond]) -> Self {
         let mut codes: Vec<i32> = Vec::new();
         for c in deck.main.iter().chain(deck.extra.iter()).map(|c| kit.canonical(*c)) {
             if !codes.contains(&c) {
@@ -80,6 +91,9 @@ impl<'k> GoldfishReduce<'k> {
                 })
             })
         });
+        let end_triggers = in_play
+            .iter()
+            .any(|s| s.effects.iter().any(|e| e.trigger.as_ref().is_some_and(|t| t.on.event == Event::EndPhase)));
         let mut seen: Vec<i32> = Vec::new();
         let zones_matter = deck.main.iter().chain(deck.extra.iter()).any(|c| {
             if seen.contains(c) {
@@ -123,7 +137,9 @@ impl<'k> GoldfishReduce<'k> {
             facts: kit.facts.clone(),
             seed: 0,
         };
-        Self { kit, deck: deck.clone(), looks, table, blanks: RefCell::new(None), order_free, zones_matter }
+        let named = target.iter().flat_map(end_board::filters).cloned().collect();
+        let (deck, blanks) = (deck.clone(), RefCell::new(None));
+        Self { kit, deck, looks, named, table, blanks, order_free, zones_matter, end_triggers }
     }
 
     fn work(&self, c: i32) -> bool {
@@ -135,7 +151,7 @@ impl<'k> GoldfishReduce<'k> {
         }
         let Some(facts) = self.kit.facts.get(c) else { return false };
         let scope = FxScope::new(&self.table, 0, None);
-        !self.looks.iter().any(|f| could_match(f, &facts, &scope))
+        !self.looks.iter().chain(&self.named).any(|f| could_match(f, &facts, &scope))
     }
 
     /// `blank(code)`: whether `code` is a blank, a card no effect in play could pick and no target names.

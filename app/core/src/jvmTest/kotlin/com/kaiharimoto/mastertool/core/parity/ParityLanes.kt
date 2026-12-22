@@ -89,6 +89,8 @@ internal object ParityLanes {
     fun all(): List<ParityLane> =
         listOf(kotlinChars(), kotlinStrings(), kotlinIntParse(), base45(), appVersion(), handOdds(), sha256(), kotlinNumbers(), kotlinxJson(), ydk(), ydke(), deckText(), cards(), deckGroups(), cardIdentity(), legality(), webs(), siding(), deckQr(), deckRules(), textMatching(), htmlText(), banlists(), banlistPlan(), decks(), ParityTyped.lane(), ParityStore.lane(), ParityBackup.lane()) +
             ParityStored.lanes() +
+            ParityEffectsLibrary.lanes() +
+            ParityGoldfish.lanes() +
             ParityInput.lanes() +
             ParityPool.lanes() +
             ParitySearch.lanes() +

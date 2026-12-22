@@ -35,9 +35,11 @@ mod duel_talk;
 mod duel_verbs;
 mod duel_words;
 mod effects;
+mod effects_library;
 mod exam;
 mod field;
 mod frame;
+mod goldfish;
 mod guide;
 mod guide_export;
 mod guide_flow;
@@ -202,6 +204,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "field-strategies", at_least: 71, answer: field::field_strategies },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
+    LaneRunner { name: "fx-check", at_least: 1500, answer: effects_library::fx_check },
+    LaneRunner { name: "fx-library", at_least: 400, answer: effects_library::fx_library },
+    LaneRunner { name: "goldfish-board", at_least: 200, answer: goldfish::goldfish_board },
+    LaneRunner { name: "goldfish-combos", at_least: 100, answer: goldfish::goldfish_combos },
+    LaneRunner { name: "goldfish-run", at_least: 100, answer: goldfish::goldfish_run },
+    LaneRunner { name: "goldfish-store", at_least: 100, answer: goldfish::goldfish_store },
+    LaneRunner { name: "line-follow", at_least: 200, answer: goldfish::follow },
+    LaneRunner { name: "fx-words", at_least: 900, answer: effects_library::fx_words },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
     LaneRunner { name: "fx-filters", at_least: 18, answer: effects::fx_filters },

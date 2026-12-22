@@ -102,6 +102,9 @@ impl Element {
 #[derive(Debug, Clone, Default)]
 pub struct Object {
     entries: Vec<(String, Element)>,
+    /// Two of its entries stood without a comma between them, which kotlinx's typed reader lets by in a class and
+    /// nowhere else.
+    loose: bool,
 }
 
 impl PartialEq for Object {
@@ -131,6 +134,12 @@ impl Object {
     /// a key given twice twice.
     pub fn push(&mut self, key: impl Into<String>, value: Element) {
         self.entries.push((key.into(), value));
+    }
+
+    /// Whether a comma was missing between two of its entries (see [`parse_stream`]).
+    #[must_use]
+    pub(crate) fn is_loose(&self) -> bool {
+        self.loose
     }
 
     /// The keys, in their order.
@@ -394,6 +403,7 @@ impl Reader<'_> {
                     self.at += 1;
                     return Ok(Element::Object(object));
                 }
+                Some(c) if self.stream && !matches!(c, ']' | ':') => object.loose = true,
                 _ => return Err(self.fail("expected ',' or '}'")),
             }
         }
@@ -434,7 +444,8 @@ pub fn parse(text: &str) -> Result<Element, DecodingError> {
 
 /// The text as kotlinx's typed reader meets it: [`parse`]'s tree, but every object keeps each entry in the order it
 /// came, a key given twice twice, so a decoder can read each in turn as kotlinx does (the last one stands, and a bad
-/// first one still fails). [`Object::get`] answers the first of them; read such an object through [`Object::entries`].
+/// first one still fails), and an object may miss a comma between two entries, for its reader to judge: a class lets it
+/// by, a map and a tree do not. [`Object::get`] answers the first of them; read such an object through [`Object::entries`].
 pub fn parse_stream(text: &str) -> Result<Element, DecodingError> {
     read(text, true, false)
 }

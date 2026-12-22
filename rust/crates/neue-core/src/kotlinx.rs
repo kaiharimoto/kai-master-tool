@@ -174,7 +174,7 @@ pub fn unknown(key: &str, config: &Config) -> Result<(), Failure> {
 ///
 /// What kotlinx's own refuses.
 pub fn from_tree<T: Typed>(element: &Element, config: &Config) -> Result<T, Failure> {
-    T::read(&as_tree(element), &Config { tree: true, ..*config })
+    T::read(&as_tree(element)?, &Config { tree: true, ..*config })
 }
 
 /// A whole number as kotlinx's reader is handed it: from a tree, without the white space round it.
@@ -304,26 +304,35 @@ impl Typed for bool {
     }
 }
 
-/// A key given twice in `element`, anywhere in it, kept once: its first place and its last value, as kotlinx's tree
-/// keeps a `JsonObject` it reads.
-pub(crate) fn as_tree(element: &Element) -> Element {
-    match element {
+/// `decodeJsonElement()`: `element` as kotlinx's tree keeps it: a key given twice, anywhere in it, kept once, its first
+/// place and its last value.
+///
+/// # Errors
+///
+/// A comma is missing somewhere in it, which only a class's own reader lets by.
+pub(crate) fn as_tree(element: &Element) -> Result<Element, Failure> {
+    Ok(match element {
         Element::Object(object) => {
             let mut out = Object::default();
-            for (key, value) in object.entries() {
-                out.put(key, as_tree(value));
+            for (key, value) in commas(object)?.entries() {
+                out.put(key, as_tree(value)?);
             }
             Element::Object(out)
         }
-        Element::Array(items) => Element::Array(items.iter().map(as_tree).collect()),
+        Element::Array(items) => Element::Array(items.iter().map(as_tree).collect::<Result<_, _>>()?),
         other => other.clone(),
-    }
+    })
+}
+
+/// An object whose reader wants a comma between every two entries.
+fn commas(object: &Object) -> Result<&Object, Failure> {
+    if object.is_loose() { Err(Failure::new("a comma is missing")) } else { Ok(object) }
 }
 
 /// `JsonObject`: whatever object stands there, kept as JSON (a deck's `#ydkx-extended` payload in a backup).
 impl Typed for Object {
     fn read(element: &Element, _: &Config) -> Result<Self, Failure> {
-        match as_tree(element) {
+        match as_tree(element)? {
             Element::Object(object) => Ok(object),
             _ => Err(Failure::new("not an object")),
         }
@@ -523,7 +532,7 @@ impl<K, V> Default for Map<K, V> {
 impl<K: Key, V: Typed> Typed for Map<K, V> {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         let mut out: Vec<(K, V)> = Vec::new();
-        for (key, value) in object(element)?.entries() {
+        for (key, value) in commas(object(element)?)?.entries() {
             let key = if config.tree { K::read_tree_key(key)? } else { K::read_key(key)? };
             let value = V::read(value, config)?;
             match out.iter_mut().find(|(k, _)| *k == key) {
@@ -764,11 +773,11 @@ pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Elem
         return Ok((kind, Element::Object(rest), *config));
     }
     let mut kind: Option<&Element> = None;
-    for (key, value) in source.entries() {
+    for (key, value) in commas(source)?.entries() {
         if key == config.class_discriminator {
             kind = Some(value);
         } else {
-            rest.put(key, as_tree(value));
+            rest.put(key, as_tree(value)?);
         }
     }
     let kind = kind.ok_or_else(|| Failure::new("no class discriminator"))?;
