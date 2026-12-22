@@ -1,10 +1,11 @@
 //! `core/duel/text`: a duel's language (R7.3a): what a person types or says at the table, and what the table says back.
 //!
 //! The words: the verb letters ([`letters`]), the piles' words ([`pile_words`]), table notation ([`notation`]) and the
-//! position glyphs ([`position_glyphs`]). The line: a command read ([`command`], [`reader`], [`lookup`]), its dry run ([`preview`]), a question
-//! answered ([`answer`]), what completes it ([`complete`]), how a name sounds ([`phonetic`]), the box it is typed in
-//! ([`spotlight`]) and every mouse gesture's typed form ([`coverage`]). The log in words ([`words`]). A Shortcut's line
-//! and its answers ([`shortcut_line`]) and its window ([`shortcut_window`]).
+//! position glyphs ([`position_glyphs`]). The line: a command read ([`command`], [`reader`], [`lookup`]), its dry run
+//! ([`preview`]), a question answered ([`answer`]), what completes it ([`complete`]), how a name sounds ([`phonetic`]),
+//! the box it is typed in ([`spotlight`]), the list of what may be typed ([`command_help`]) and every mouse gesture's
+//! typed form ([`coverage`]). The log in words ([`words`]). A Shortcut's line and its answers ([`shortcut_line`]) and its
+//! window ([`shortcut_window`]).
 //!
 //! **Nothing hidden is ever named**: every name passes [`super::view::DuelSight`] first.
 

@@ -780,6 +780,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("kotlinx.rs", "enum_coercible", "kotlinx_enum! says which names coerceInputValues coerces through it"),
     ("kotlinx.rs", "ENTRIES", "kotlinx_enum! declares it on each enum and reads every value through it"),
     ("kotlinx.rs", "NAMES", "kotlinx_enum! declares it on each enum and matches every name against it"),
+    ("kotlinx.rs", "from_tree", "guide_book, present_codec and present_writer read what is already a tree through it"),
     ("json.rs", "parse_stream_quoted", "kotlinx::decode reads every document that is not lenient through it"),
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),

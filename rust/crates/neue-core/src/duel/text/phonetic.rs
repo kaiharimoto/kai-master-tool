@@ -5,7 +5,8 @@
 //! Parity lane: `duel-names`.
 
 use super::letter_or_digit;
-use crate::ai::vision::name_match::{self, size};
+use crate::ai::count;
+use crate::ai::vision::name_match;
 use crate::kotlin;
 
 const QUIET: [&str; 4] = ["and", "the", "of", "n"];
@@ -197,7 +198,7 @@ pub(crate) fn sounds_like(hk: &str, name: &str) -> f64 {
             }
         }
     }
-    let near = |k: &str| 1.0 - size(name_match::distance(hk, k)) / size(long.max(kotlin::length(k)));
+    let near = |k: &str| 1.0 - count(name_match::distance(hk, k)) / count(long.max(kotlin::length(k)));
     let whole = near(&nk);
     // Near a run of the name's words: a choice to offer, never sure.
     let mut part = 0.0_f64;

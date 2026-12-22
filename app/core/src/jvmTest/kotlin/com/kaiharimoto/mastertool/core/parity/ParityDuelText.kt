@@ -275,6 +275,19 @@ internal object ParityDuelText {
     private fun foundCases(op: String, list: List<ParityFound.At>, ask: (ParityTables.Table, Int, String, DuelState) -> JsonElement): List<ParityCase> =
         list.groupBy { it.table }.map { (t, at) -> atTable("${t.name}, lines a mistake turned on", t, at.map { Ask(op, it.seat, strings(it.lines)) { s, line -> ask(t, it.seat, line.string, s) } }, twin = t === T.leak) }
 
+    /** What the lines [stirred] shakes are made of: every line a lane types, and their words. */
+    private val seeds by lazy { (L.table + L.asks + L.coordinates + L.chance + L.several + L.prying + L.starts + L.said + L.names.take(40) + ParityFound.classified).filter { it.isNotBlank() }.distinct() }
+    private val pieces by lazy { seeds.flatMap { it.split(' ', ';', ',') }.filter { it.isNotEmpty() }.distinct() }
+
+    /** Lines shaken for each of these tables (`ParityStir`), twenty a case; none in an ordinary run. */
+    private fun stirred(op: String, make: (ParityTables.Table, Int, List<String>) -> ParityCase): List<ParityCase> =
+        listOf(T.main to 0, T.main to 1, T.crowd to 0, T.leak to 0, T.leak to 1, T.battle to 0, T.chain to 1, T.solo to 0, T.full to 0, T.bareLink to 0, T.stranger to 1, T.opening to 0, T.proposal to 1).flatMap { (t, seat) ->
+            ParityStir.texts("duel $op ${t.name} $seat", seeds, pieces).chunked(20).mapIndexed { i, lines -> make(t, seat, lines).let { ParityCase("${it.name}, $op, shaken $seat.$i", it.input, it.expect) } }
+        }
+
+    private fun stirredAsk(op: String, ask: (ParityTables.Table, Int, String, DuelState) -> JsonElement): List<ParityCase> =
+        stirred(op) { t, seat, lines -> atTable(t.name, t, listOf(Ask(op, seat, strings(lines)) { s, line -> ask(t, seat, line.string, s) })) }
+
     // ---- duel-vocabulary ------------------------------------------------------------------------------------------
 
     private fun vocabulary(): ParityLane = ParityLane(
@@ -464,7 +477,7 @@ internal object ParityDuelText {
         buildList {
             fun parsed(t: ParityTables.Table, seat: Int, line: String, s: DuelState) = parsedJson(DuelCommand.parse(line, s, seat, T.catalog, t.secret))
             addAll(typedCases("parse", "lines typed", ask = ::parsed)); addAll(turnedCases("parse", "a word turned", ask = ::parsed))
-            addAll(foundCases("parse", ParityFound.parsed, ::parsed))
+            addAll(foundCases("parse", ParityFound.parsed, ::parsed)); addAll(stirredAsk("parse", ::parsed))
             addAll(priedCases("parse", "lines typed", ask = ::parsed))
             val either = listOf("wyrm to gy", "blue-iced white wyrm to gy", "send wyrm to gy", "wyrm to gy; wyrm to gy", "sheep to gy", "wyrm attacks directly", "target wyrm", "attach bloom to wyrm", "u wyrm", "read wyrm", "?wyrm", "p wyrm", "pos wyrm")
             // A pile's card named after a chance move, and words that begin a line of several.
@@ -529,7 +542,7 @@ internal object ParityDuelText {
             fun shown(t: ParityTables.Table, seat: Int, line: String, s: DuelState) = previewed(line, s, seat, t.secret)
             // Every other line: `duel-command` asks them all.
             addAll(typedCases("preview", "previewed", { it % 2 == 0 }, ::shown)); addAll(turnedCases("preview", "a word turned", { it % 3 == 0 }, ::shown))
-            addAll(foundCases("preview", ParityFound.previewed, ::shown))
+            addAll(foundCases("preview", ParityFound.previewed, ::shown)); addAll(stirredAsk("preview", ::shown))
             for (t in listOf(T.odd, T.crowd, T.leak, T.opening)) add(atTable("${t.name}, moves no line writes", t, (0..1).map { seat ->
                 Ask("of", seat, unwritten(t).filterIndexed { i, _ -> i % 2 == seat }.map { actionTexts(it) }) { s, line ->
                     val list = (line as JsonArray).map { DuelCodec.json.decodeFromString(DuelAction.serializer(), it.string) }
@@ -714,6 +727,7 @@ internal object ParityDuelText {
             add(completeCase(T.leakBattle, listOf(0 to attacks), twin = true))
             add(completeCase(T.leakTheirs, listOf(1 to attacks), twin = true))
             for ((t, list) in ParityFound.completed.groupBy { it.table }) add(completeCase(t, list.map { it.seat to emptyList() }, twin = t === T.leak, "completed where a mistake turned on it", list.map { it.lines }))
+            addAll(stirred("complete") { t, seat, lines -> completeCase(t, listOf(seat to lines)) })
             for (t in listOf(T.leak, T.crowd, T.bare, T.solo, T.full)) add(atTable("every card in reach at ${t.name}", t, (0..1).map { seat -> Ask("reach", seat, listOf(JsonNull)) { s, _ -> T.ints(DuelComplete.reach(s, seat, T.catalog, t.secret)) } }, twin = t === T.leak))
             val taken = listOf(
                 DuelComplete.Suggestion("m3", "M3", DuelComplete.Kind.ZONE, 5), DuelComplete.Suggestion("draw 2", "draw 2", DuelComplete.Kind.HISTORY), DuelComplete.Suggestion("bp", "Battle Phase", DuelComplete.Kind.PHASE, 0), DuelComplete.Suggestion("om1", "x", DuelComplete.Kind.CARD, 2),
@@ -765,6 +779,7 @@ internal object ParityDuelText {
             add(viewCase(T.leakBattle, listOf(0 to spotLines.filter { it.startsWith("a") || it.length < 3 }, 1 to listOf("", "s ")), twin = true))
             add(viewCase(T.leakTheirs, listOf(1 to spotLines.filter { it.startsWith("a") || it.length < 3 }), twin = true))
             for ((t, list) in ParityFound.viewed.groupBy { it.table }) add(viewCase(t, list.map { it.seat to emptyList() }, twin = t === T.leak || t === T.leakBattle, "shown where a mistake turned on it", list.map { it.lines }))
+            addAll(stirred("view") { t, seat, lines -> viewCase(t, listOf(seat to lines)) })
             // What moves come to, asked of actions the line would never write too.
             for (t in listOf(T.battle, T.leakBattle, T.crowd, T.stranger)) {
                 val lists = actionLists(t)
@@ -864,11 +879,30 @@ internal object ParityDuelText {
         is DuelSpeech.Spoken.Unknown -> JsonPrimitive("is unknown ${p.text}")
     }
 
+    /** Said short, cut off or with its number missing: what each rule asks for more than the words before it. */
+    private val cutShort = listOf(
+        "go 1st", "I'll go 1st", "I will go 1st", "we'll go second", "well go second", "ill go second", "I will go second", "let me go second",
+        "let me go 2nd", "go 2nd", "I'll go 2", "I will go first, and then draw", "lp minus", "life points minus a lot", "minus", "plus", "lp plus",
+        "counter m1 plus", "take damage", "lose life points", "gain life points", "gain", "set their life points to", "set their lp to zero",
+        "their lp -", "my lp +", "deal damage to them", "do two hundred points", "inflict 300 points of damage", "what is our life points",
+        "whats the lp", "how many life points", "what are their life points", "card in my hand", "card number of their hand", "hand card number 2",
+        "their hand number 3", "my hand 1", "the 3 monster", "their 2 spell zone", "my 4 trap slot", "their monster number 2", "my s 2", "their h 1",
+        "their graveyard", "my graveyard", "their banished cards", "my banished pile", "my extra deck", "their extra deck", "their field spell zone",
+        "my field zone", "banish face down", "banish  face down", "set face down", "with attack m1", "with m1 attack", "m1 attack", "m1 attack ",
+        "attack using m1", "attack om1 using", "attack om1 using m1 using m2", "respond with", "draw cards", "draw one card", "draw a card",
+        "change position of", "change battle position of ", "change to attack", "switch to defense position", "switch m1 to defense", "check",
+        "look at", "inspect", "read chain", "the chain", "read the chain", "uhm summon h1 to m3", "ummm draw", "umm draw", "erm draw",
+        "well and so draw", "so well then draw", "go ahead and", "hey ok ai", "okay ai what now", "ok hey ai draw", "hey ai", "ai", "ai,",
+        "ai draw, then pass", "one hundred and", "a hundred and five", "hundred", "thousand", "two thousand and", "lp twenty hundred", "; draw ;",
+        "draw ;", "?", "m1?", "x", "m", "draw and then", "and then draw", "draw then then pass", "draw after that pass", "the other player's hand",
+        "his monster 2", "her graveyard", "opponents hand", "my opponents hand", "theirs", "no hand", "yes and",
+    )
+
     private fun speech(): ParityLane = ParityLane(
         "duel-speech",
         "DuelSpeech normalize, classify, hints, COMMANDS, WORDS",
         buildList {
-            val said = (L.said + ParitySaid.all + DuelSpeech.WORDS + ParityFound.heard + L.names.take(60) + L.coordinates.filterIndexed { i, _ -> i % 5 == 0 }).distinct()
+            val said = (L.said + cutShort + ParitySaid.all + DuelSpeech.WORDS + ParityFound.heard + L.names.take(60) + L.coordinates.filterIndexed { i, _ -> i % 5 == 0 }).distinct()
             add(ParityCase("heard, in the line's language", buildJsonObject { put("op", "normalize"); put("heard", T.words(said)) }, T.words(said.map { DuelSpeech.normalize(it) })))
             add(ParityCase("the words a voice begins a line with", buildJsonObject { put("op", "words") }, buildJsonObject { put("commands", T.words(DuelSpeech.COMMAND_HEADS)); put("words", T.words(DuelSpeech.WORDS)) }))
             fun sorted(t: ParityTables.Table, seat: Int, lines: List<String>) = Ask("classify", seat, strings(lines)) { s, line ->
@@ -876,6 +910,8 @@ internal object ParityDuelText {
                 val ai = spokenJson(DuelSpeech.classify(line.string, s, seat, T.catalog, true, t.secret))
                 if (alone == ai) alone else JsonArray(listOf(alone, ai))
             }
+            addAll(stirred("classify") { t, seat, lines -> atTable(t.name, t, listOf(sorted(t, seat, lines), sorted(t, seat, lines.map { DuelSpeech.normalize(it) }.distinct()))) })
+            for ((i, heard) in ParityStir.texts("duel normalize", seeds, pieces).chunked(20).withIndex()) add(ParityCase("heard, shaken $i", buildJsonObject { put("op", "normalize"); put("heard", T.words(heard)) }, T.words(heard.map { DuelSpeech.normalize(it) })))
             // The transcriber's hint ends in the game's own list of words, real cards' among them: held by its digest, and
             // the part before that list as it is.
             fun hinted(t: ParityTables.Table, seat: Int) = Ask("hints", seat, hintSizes.map { JsonPrimitive(it) }) { s, line -> held(DuelSpeech.hints(s, seat, T.catalog, line.string.toInt())) }

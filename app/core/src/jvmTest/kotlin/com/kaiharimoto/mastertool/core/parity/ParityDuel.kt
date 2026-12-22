@@ -241,6 +241,7 @@ internal object ParityDuel {
                 "kind a number" to """{"t":5}""",
                 "kind an object" to """{"t":{}}""",
                 "kind of a newer build" to """{"t":"hologram","glow":3,"list":[1,2.50,1e2,true,null,"s"]}""",
+                "kind of a newer build, a key twice" to """{"t":"hologram","glow":3,"dim":1,"glow":4}""",
                 "unknown with raw" to """{"t":"?","raw":{"t":"later","a":1}}""",
                 "unknown with null raw" to """{"t":"?","raw":null}""",
                 "unknown with a list raw" to """{"t":"?","raw":[1]}""",

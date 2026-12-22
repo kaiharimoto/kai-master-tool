@@ -258,9 +258,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-codec",
         file: LOG,
-        from: "            Element::Object(_) => Object::read(element, config).map(Element::Object)?,",
-        to: "            Element::Object(_) => element.clone(),",
-        what: "an action read as a stream, a kind given twice its first",
+        from: "kotlinx::from_tree::<DuelAction>(&tree, config)",
+        to: "DuelAction::read(&tree, config)",
+        what: "an action read as text is, not as the tree Kotlin has already made of it",
     },
     Mutant {
         lane: "duel-codec",

@@ -145,15 +145,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-names",
         file: NAME_MATCH,
-        from: "if rl >= 6 && n.starts_with(&r) {",
+        from: "if r.len() >= 6 && n.starts_with(&r) {",
         to: "if n.starts_with(&r) {",
         what: "a name's first letters taken for the name cut short",
     },
     Mutant {
         lane: "duel-names",
         file: NAME_MATCH,
-        from: "let share = 0.6 + 0.4 * size(rl) / size(nl);",
-        to: "let share = 1.0;",
+        from: "return 0.9 * (0.6 + 0.4 * count(r.len()) / count(n.len()));",
+        to: "return 0.9;",
         what: "a start of a name as sure as the whole of it",
     },
     Mutant {
