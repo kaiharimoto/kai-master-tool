@@ -133,6 +133,14 @@ internal object ParityField {
             "a bridge" to listOf(list(1, "A", (1..8).toList(), "Winner"), list(2, "AB", (1..5).toList() + (21..24), "Top 4"), list(3, "B", (21..28).toList(), "Top 8"), list(4, "BA", (21..25).toList() + (1..3), "Top 16"), list(5, "A", (1..7).toList() + 30, "Top 32")),
             "illegal ones" to listOf(list(1, "Forbidden", listOf(7)), list(2, "Two of one", listOf(8, 8)), list(3, "Over three sections", listOf(9, 9), side = listOf(9)), list(4, "Four", listOf(1, 1001, 1, 1001)), list(5, "Unknown", List(9) { 4000 }), list(6, "Fine", listOf(1, 1, 1001, 8, 9, 9, 12))),
             "one event's many" to (1..8).map { list(it, "Deck", listOf(1, 2, 3), listOf("Winner", "Runner-Up", "Top 4", "Top 4", "Top 8")[(it - 1).coerceAtMost(4)], if (it == 1) null else 200, event = " The CUP ", ago = -3) } + list(20, "Other", listOf(11, 12, 13), "Top 8", 1000, event = "the cup", ago = 60),
+            "a name with two spaces in it" to listOf(list(1, " Alone  Again ", listOf(1, 2, 3))),
+            "a word in two cases" to listOf(list(1, "The Bell rite", listOf(1, 2, 3, 4)), list(2, "bell Rite of Marsh", listOf(1, 2, 3, 4))),
+            "one event said two ways" to listOf(list(1, "Deck", listOf(1, 2, 3), "Winner", 200, event = " The CUP "), list(2, "Deck", listOf(1, 2, 3), "Top 8", null, event = "the cup"), list(3, "Other", listOf(11, 12, 13), "Top 8", 1000, event = "a cup")),
+            "a side in two printings" to listOf(list(1, "Deck", listOf(1, 2, 3), side = listOf(1, 1001, 2, 1005)), list(2, "Deck", listOf(1, 2, 3), side = listOf(1001, 5))),
+            // The winner's list lacks a card the other two hold, and wins all the same: a result breaks what is all but a tie.
+            "the best result, a shade less like the rest" to listOf(list(1, "Deck", (101..400).toList(), "Winner", 1000), list(2, "Deck", (100..400).toList(), "Top 64", 4), list(3, "Deck", (100..400).toList(), "Top 64", 4)),
+            // Cards in every one of sixty lists count for the least a card can, which is just enough to make one strategy of them.
+            "a hundred cards everyone plays" to (1..60).map { list(it, "Deck", (101..200).toList() + if (it <= 30) 1 else 2) },
             "a small field" to field(12, 7), "a field" to field(40, 11), "a big field" to field(150, 23), "another" to field(60, 101),
         )
         for ((what, decks) in fields) {

@@ -296,8 +296,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "field-strategies",
         file: PROFILE,
         from: "if !both.iter().any(|had| had.card == c.card) {",
-        to: "if true {",
-        what: "a card both a trap and a negate counted twice in the field",
+        to: "if both.is_empty() {",
+        what: "only a strategy's commonest interruption counted in the field",
     },
     Mutant {
         lane: "field-strategies",
