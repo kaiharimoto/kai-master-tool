@@ -15,8 +15,8 @@ pub type Deed = Rc<dyn Fn(&mut App)>;
 
 /// What every row's name starts with: `menu:<menu>:<row>`.
 pub const MENU: &str = "menu:";
-/// The scrolling box a menu taller than the window is in.
-const SCROLL: &str = "scroll:menu";
+/// What the scrolling box a menu taller than the window is in starts with.
+pub(super) const SCROLL: &str = "scroll:menu:";
 /// The widest a menu is (`widthIn(max = 320.dp)`).
 const MENU_MOST: f32 = 320.0;
 
@@ -97,6 +97,11 @@ impl Menu {
         Menu { name: name.into(), at, rows }
     }
 
+    /// What its scrolling box is called: its own, so where one menu was left says nothing of another.
+    pub(super) fn scroll(&self) -> String {
+        format!("{SCROLL}{}", self.name)
+    }
+
     /// The row a press called `name` is on.
     pub(super) fn row(&self, name: &str) -> Option<&Row> {
         let key = name.strip_prefix(MENU)?.strip_prefix(self.name.as_str())?.strip_prefix(':')?;
@@ -105,14 +110,19 @@ impl Menu {
 
     /// The menu over a window `width` × `height` pixels, on a layer that takes every other press (`AnchoredBox`).
     pub(super) fn draw(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
+        let scroll = self.scroll();
         let rows: Vec<Node> = self.rows.iter().enumerate().map(|(i, row)| self.line(kit, i, row)).collect();
         let gaps: Vec<bool> =
             self.rows.iter().enumerate().map(|(i, row)| i > 0 && row.entry.separator_before).collect();
         let menu = kit
             .menu_of(rows, &gaps, vec![Modifier::WidthIn(kit.px(MENU_MIN), kit.px(MENU_MOST))])
             .outside(vec![Modifier::Press(Press::hold())])
-            .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(SCROLL))])
-            .named(SCROLL);
+            .outside(vec![
+                // No taller than the window, or there is nothing of it to scroll: what places it lets it be any height.
+                Modifier::HeightIn(0, height),
+                Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(&scroll)),
+            ])
+            .named(&scroll);
         // Kept inside the window: across always, and down only when it would run past the foot (`AnchoredBox`).
         let size = measure(&menu, Constraints::up_to(width, height)).bounds;
         let (across, down) = (self.at.0 as i32, self.at.1 as i32);

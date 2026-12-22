@@ -8,7 +8,7 @@ use neue_core::input::key_chord::KeyChord;
 
 use super::app::App;
 use super::commands;
-use super::dialog::After;
+use super::dialog::{After, Dialog};
 use super::help::Help;
 use super::page::{Drawn, PageId};
 use super::palette::{self, Palette};
@@ -142,8 +142,12 @@ impl Shell {
                 };
             }
             DeskAction::Help => {
-                app.scrolls.remove(super::help::SCROLL);
-                app.open_dialog(Help);
+                // Open already (`helpOpen = true`), it stays the one it is.
+                let title = Help.title(app);
+                if !app.dialogs.iter().any(|dialog| dialog.title(app) == title) {
+                    app.scrolls.remove(super::help::SCROLL);
+                    app.open_dialog(Help);
+                }
             }
             DeskAction::Dismiss => {
                 let mut flags = BackFlags { top: app.covered(), ..BackFlags::default() };

@@ -101,6 +101,8 @@ centre() {
   layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' |
     awk -F, '{ printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
 }
+# The form the page is laid out as now.
+form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
@@ -157,6 +159,24 @@ tap_name() {
   if [ -z "${x:-}" ]; then fail "no $1 on the page to tap (layout: $(layout | tr ' ' '\n' | grep -E '^(action|menu):' | tr '\n' ' '))"; return 1; fi
   adb shell input tap "$x" "$y"
 }
+# The bar's More opened, and its row <name> tapped. More is taller than a phone: a row not on show has no height in the
+# layout, one at the foot only a part of its own, so a finger draws the menu up until the row stands whole.
+more() {
+  local x y
+  read -r x y <<< "$(centre action:more)"
+  tap_name action:more || return 1
+  sleep 2
+  for _ in 1 2 3 4 5 6; do
+    if [ "$(tall "menu:more:$1")" -ge 80 ]; then break; fi
+    adb shell input swipe "$x" "$(page_at 3 4)" "$x" "$(page_at 1 4)" 600
+    sleep 1
+  done
+  tap_name "menu:more:$1"
+}
+# How tall the box <name> is on show, in pixels.
+tall() { layout | tr ' ' '\n' | grep "^$1=" | head -1 | sed 's/^[^=]*=//' | awk -F, '{ h = $4 - $2 } END { print h + 0 }'; }
+# How far down the screen <n> parts in <of> of the page's height are.
+page_at() { layout | sed -n 's/.* ends: form .* page [0-9]*x\([0-9]*\) at [0-9]*,\([0-9]*\);.*/\1 \2/p' | awk -v n="$1" -v of="$2" '{ printf "%d", $2 + $1 * n / of }'; }
 # A file into the app's own files, as the app's own user writes it: pushed, then copied by run-as.
 into_files() {
   adb push "$1" "/data/local/tmp/$2" > /dev/null 2>&1 && adb shell run-as "$pkg" cp "/data/local/tmp/$2" "files/$2"
@@ -174,7 +194,7 @@ open_import() {
   if [ -n "$(centre action:import)" ]; then
     tap_name action:import
   else
-    tap_name action:more && sleep 2 && tap_name menu:more:import
+    more import
   fi
   sleep 2
 }
@@ -334,7 +354,7 @@ expect "$m" NeueFrame 'viewing [0-9]+' 10 "a card held at $x,$y opens large"
 sleep 1
 m=$(mark)
 adb shell input keyevent KEYCODE_BACK
-expect "$m" NeueBack 'closed the card opened large' 10 "Back closed the card"
+expect "$m" NeueBack 'put away what was on top' 10 "Back closed the card"
 expect "$m" NeueFrame 'viewing nothing' 10 "the card no longer open"
 sleep 2
 if after "$m" NeueLife | grep -q 'stopped'; then fail "the first Back left the app"; else pass "the app stayed for the first Back"; fi
@@ -508,7 +528,7 @@ back_says() {
 # clock started and run on across Home; a total changed and undone; the match kept by a new process, opened from nothing.
 if [ -n "$(centre action:more)" ] && [ "$form" != tablet ]; then
   n=$(count NeueFrame)
-  tap_name action:more && sleep 2 && tap_name menu:more:companion
+  more companion
   cexpect "$n" NeueFrame 'companion match clock 50:00 paused you 8000 opponent 8000 game 1 changes 0; dialog none' 15 "the companion opened from More on a match just begun"
   sleep 1
   back_says 'closed the companion' "Back closes the companion"
@@ -652,7 +672,6 @@ back_says 'closed the companion' "Back closes the companion"
 # by itself, Auto follows the system, Portrait stands it up. A tablet lies down whichever way it is held.
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
 wait_form() {
   local end=$((SECONDS + $2))
   while [ "$SECONDS" -lt "$end" ]; do
@@ -664,7 +683,7 @@ wait_form() {
 rotate() {
   local n
   n=$(count NeueScreen)
-  tap_name action:more && sleep 2 && tap_name menu:more:rotate
+  more rotate
   cexpect "$n" NeueScreen "asked for: $1 " 10 "More's Rotate asks for $1"
 }
 turned() { if wait_form "$1" 15; then pass "$2: laid out as $1"; else fail "$2: laid out as $(form_now), not $1"; fi; }

@@ -2,7 +2,7 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -13,8 +13,8 @@ use neue_kit::tokens::Look;
 use neue_store::Database;
 
 use super::ambient::Ambient;
-use super::dialog::{After, Dialog};
-use super::menu::Menu;
+use super::dialog::{self, After, Dialog};
+use super::menu::{self, Menu};
 use super::notes::{Note, Notes};
 use super::page::PageId;
 use super::palette::Palette;
@@ -100,6 +100,8 @@ pub struct App {
     unsaved: bool,
     /// What pages share, by its type.
     held: HashMap<TypeId, Box<dyn Any>>,
+    /// What of it is being changed now, off its shelf.
+    out: HashSet<TypeId>,
     /// The page asked for, and what it is asked to open.
     going: Option<(PageId, Option<String>)>,
     /// The desk's actions asked for from a menu, a dialog or the palette, in order.
@@ -131,6 +133,7 @@ impl App {
             settings,
             unsaved: false,
             held: HashMap::new(),
+            out: HashSet::new(),
             going: None,
             doing: Vec::new(),
         }
@@ -211,16 +214,24 @@ impl App {
     }
 
     /// What pages share of type `T`, with the app beside it, made now if no page asked for it before.
+    ///
+    /// # Panics
+    ///
+    /// Asked for `T` again from inside `change`: there is one of it, and the second would be lost without a word.
     pub fn with<T: Held, R>(&mut self, change: impl FnOnce(&mut T, &mut App) -> R) -> R {
+        let of = TypeId::of::<T>();
+        assert!(self.out.insert(of), "{} is asked for inside itself", std::any::type_name::<T>());
         // Out of the shelf while it is changed, so the app beside it is whole.
-        let kept = self.held.remove(&TypeId::of::<T>()).and_then(|kept| kept.downcast::<T>().ok());
+        let kept = self.held.remove(&of).and_then(|kept| kept.downcast::<T>().ok());
         let mut kept = kept.unwrap_or_else(|| Box::new(T::make(self)));
-        let out = change(&mut kept, self);
-        self.held.insert(TypeId::of::<T>(), kept);
-        out
+        let done = change(&mut kept, self);
+        self.held.insert(of, kept);
+        self.out.remove(&of);
+        done
     }
 
-    /// What pages share of type `T`, to be read; none until a page has asked for it with [`App::with`].
+    /// What pages share of type `T`, to be read; none until a page has asked for it with [`App::with`], and none from inside
+    /// that.
     pub fn held<T: Held>(&self) -> Option<&T> {
         self.held.get(&TypeId::of::<T>())?.downcast_ref()
     }
@@ -264,7 +275,15 @@ impl App {
 
     /// Closes the newest dialog. Whether there was one.
     pub fn close_dialog(&mut self) -> bool {
-        self.dialogs.pop().is_some()
+        let closed = self.dialogs.pop().is_some();
+        self.scrolls.remove(&dialog::scroll(self.dialogs.len()));
+        closed
+    }
+
+    /// Where a menu was scrolled to, forgotten once it is not the one open: the next opens at its top.
+    pub(super) fn forget_menus(&mut self) {
+        let open = self.menu.as_ref().map(Menu::scroll);
+        self.scrolls.retain(|name, _| !name.starts_with(menu::SCROLL) || open.as_ref() == Some(name));
     }
 
     /// The newest dialog, changed with the app beside it; it closes when `change` says so. None when no dialog is open.
@@ -275,6 +294,8 @@ impl App {
         if after == After::Stays {
             // Under any it opened itself.
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
+        } else {
+            self.scrolls.remove(&dialog::scroll(at));
         }
         Some(said)
     }
@@ -353,6 +374,12 @@ mod tests {
         });
         assert_eq!(app.held::<Tally>().map(|t| t.0), Some(4));
         assert_eq!(app.with(|tally: &mut Tally, _| tally.0), 4, "made once");
+    }
+
+    #[test]
+    #[should_panic(expected = "Tally is asked for inside itself")]
+    fn what_pages_share_is_never_asked_for_inside_itself() {
+        app().with(|_: &mut Tally, app| app.with(|tally: &mut Tally, _| tally.0 += 1));
     }
 
     #[test]

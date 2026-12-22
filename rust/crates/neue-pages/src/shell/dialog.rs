@@ -93,11 +93,16 @@ pub trait Dialog {
     }
 }
 
+/// What the scrolling box of the dialog `at` from the first is called.
+pub(super) fn scroll(at: usize) -> String {
+    format!("scroll:dialog:{at}")
+}
+
 /// `dialog` over a window `width` × `height` pixels: the veil, and it on that.
 pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width, height): (i32, i32)) -> Node {
     let over = match dialog.stands() {
-        Stands::Middle => middle(kit, app, dialog, &format!("scroll:dialog:{at}"), (width, height)),
-        Stands::Right => right(kit, app, dialog, &format!("scroll:dialog:{at}"), width),
+        Stands::Middle => middle(kit, app, dialog, &scroll(at), (width, height)),
+        Stands::Right => right(kit, app, dialog, &scroll(at), width),
     };
     let across = if dialog.stands() == Stands::Middle { Bias::CENTER } else { Bias::END };
     Node::stack((across, Bias::CENTER), vec![over])
