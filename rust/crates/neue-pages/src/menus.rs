@@ -21,11 +21,29 @@ pub const IMPORT: &str = "action:import";
 /// The More action, a narrower bar's and a phone's.
 pub const MORE: &str = "action:more";
 
+/// Where a deck for a web is read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum From {
+    /// A file, from the system's picker.
+    File,
+    /// Its QR code, with the camera.
+    Camera,
+    /// A picture of its code, from the system's picker.
+    Picture,
+}
+
 /// What was asked of the window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ask {
     /// A `.ydk` or `.ydkx` file, from the system's picker (`importFile`).
     ImportFile,
+    /// A web, or a deck for one (`openFile`, `scanInto`): handed back to [`crate::webs::file`] or [`crate::webs::code`].
+    Web {
+        /// The web a deck goes into; none for a web alone.
+        into: Option<String>,
+        /// Where it is read from.
+        from: From,
+    },
     /// A deck's QR code, with the camera (`scan(QrSource.CAMERA)`).
     ScanCamera,
     /// A picture of a deck's QR code, from the system's picker (`scan(QrSource.PICTURE)`).

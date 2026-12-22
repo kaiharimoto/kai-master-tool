@@ -7,34 +7,36 @@
 //! ([`Host::answered`]).
 
 use neue_pages::imports;
-use neue_pages::menus::Ask;
-use neue_pages::shell::PageId;
+use neue_pages::menus::{Ask, From};
+use neue_pages::webs;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
 use crate::Host;
 
 /// What a file is opened for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Opens {
     /// A deck, for the builder.
     Deck,
+    /// A web, or a deck for the one with this id.
+    Web(Option<String>),
     /// A picture, for a card.
     Picture,
 }
 
 impl Opens {
     /// The dialog's title.
-    pub fn title(self) -> &'static str {
+    pub fn title(&self) -> &'static str {
         match self {
-            Opens::Deck => "Import deck",
+            Opens::Deck | Opens::Web(_) => "Import deck",
             Opens::Picture => "Choose a picture for this card",
         }
     }
 
     /// The kinds of file it offers, by their extensions.
-    pub fn kinds(self) -> &'static [&'static str] {
+    pub fn kinds(&self) -> &'static [&'static str] {
         match self {
-            Opens::Deck => &["ydk", "ydkx"],
+            Opens::Deck | Opens::Web(_) => &["ydk", "ydkx", "ydkw"],
             Opens::Picture => &neue_pages::own_art::EXTENSIONS,
         }
     }
@@ -116,7 +118,7 @@ impl Host {
             match asked {
                 Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
                 Ask::KeepPicture { name, png, .. } => self.export(&name, &png),
-                Ask::ImportFile | Ask::ChoosePicture => {
+                Ask::ImportFile | Ask::ChoosePicture | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
                 Ask::Copy { .. } => self.app.missing("Copying a deck"),
@@ -127,8 +129,14 @@ impl Host {
         };
         match asked {
             // One dialog at a time, as Kotlin's hold the window while they stand.
-            Ask::ImportFile | Ask::ChoosePicture | Ask::Keep { .. } | Ask::KeepPicture { .. } if self.dialog => {}
+            Ask::ImportFile
+            | Ask::ChoosePicture
+            | Ask::Keep { .. }
+            | Ask::KeepPicture { .. }
+            | Ask::Web { from: From::File, .. }
+                if self.dialog => {}
             Ask::ImportFile => self.opening(system, Opens::Deck),
+            Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::Keep { name, text } => {
                 self.dialog = true;
@@ -151,7 +159,7 @@ impl Host {
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
             // A finger's: a desk offers none of them.
-            Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } => {
+            Ask::ScanCamera | Ask::ScanPicture | Ask::ShareText { .. } | Ask::ShareFile { .. } | Ask::Web { .. } => {
                 self.app.missing("Reading a deck's code");
             }
             Ask::Companion | Ask::Rotate => {}
@@ -170,9 +178,11 @@ impl Host {
             Answer::Closed => return,
             Answer::Opened(_, name, Err(why)) => self.app.note(format!("{name} could not be read: {why}")),
             Answer::Opened(Opens::Deck, name, Ok(bytes)) => {
-                imports::document(&mut self.app.builder, &name, &String::from_utf8_lossy(&bytes));
-                self.app.go(PageId::Builder, None);
+                imports::document(&mut self.app, &name, &String::from_utf8_lossy(&bytes));
                 self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+            }
+            Answer::Opened(Opens::Web(into), name, Ok(bytes)) => {
+                webs::file(&mut self.app, into.as_deref(), &name, &String::from_utf8_lossy(&bytes));
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),

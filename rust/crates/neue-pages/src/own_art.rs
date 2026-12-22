@@ -148,6 +148,7 @@ pub fn ask_remove(app: &mut App, card: &Card) {
         title: "Remove your picture".into(),
         words,
         does: "Remove the picture".into(),
+        width: 384.0,
         deed: std::rc::Rc::new(move |app: &mut App| {
             choose(app, &card, card.id.0);
             let own = app.held::<OwnArt>().and_then(|own| own.0.get(&card.id.0));

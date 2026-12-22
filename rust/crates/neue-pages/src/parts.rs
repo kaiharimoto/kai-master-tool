@@ -1,0 +1,200 @@
+//! What several pages are made of (`kit/Parts.kt`, `pages/PageHeader.kt`): a page with nothing on it, its head where no bar
+//! has it, a deck's faces, a grid as wide as it can be, and a line being written.
+
+use neue_core::library::deck_library::deck_covers;
+use neue_core::model::card::{Card, CardId};
+use neue_core::siding::deck_siding::counted;
+use neue_kit::kit::{Kit, Role};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use neue_store::decks::StoredDeck;
+use skia_safe::textlayout::TextAlign;
+
+use crate::desk::Input;
+use crate::faces::{self, Shown, Slot};
+use crate::library;
+use crate::shell::{App, Field, Room};
+
+/// Under this many dp a page's head stands on the page and not in the bar (`PageHeader`).
+const HEADED: f32 = 600.0;
+
+/// Whether a page's head stands on the page: a phone's, whose bar names the page, and a narrow window's.
+pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
+    app.builder.form.phone() || (room.width as f32 / kit.density) < HEADED
+}
+
+/// `PageHeader` where no bar has it: its subject, then its actions, wrapping.
+pub(crate) fn head(kit: &Kit, subject: &str, actions: Vec<Node>) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    let (margin, down, between) = (px(grid.phone_margin), px(grid.unit * 3), px(grid.unit * 2));
+    let actions = Node::flow(px(grid.phone_gutter), Along::Start, between, actions);
+    Node::column(between, Bias::START, vec![kit.words(subject, false, true), actions])
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Padding(margin, down, margin, down))
+}
+
+/// Nothing to show (`EmptyState`): a sentence, a line under it, and what to do about it.
+pub(crate) fn empty(kit: &Kit, title: &str, line: &str, action: Option<Node>) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    let title = kit
+        .nu_text(title, Role::Title, kit.colors.ink, Some(3), TextAlign::Left)
+        .outside(vec![Modifier::WidthIn(0, px(672))]);
+    let line = kit.words(line, false, false).outside(vec![Modifier::WidthIn(0, px(448))]);
+    let mut said = vec![title, line];
+    said.extend(action.map(|node| node.outside(vec![Modifier::Padding(0, px(grid.unit * 2), 0, 0)])));
+    let (across, down) = (px(32), px(grid.line * 2));
+    Node::column(px(grid.unit * 2), Bias::START, said).with(Modifier::Padding(across, down, across, down))
+}
+
+/// How wide each column of `room` pixels is: as many as fit at their least, the pixels left over to the first of them
+/// (`GridCells.Adaptive`).
+pub(crate) fn columns(room: i32, least: i32, between: i32) -> Vec<i32> {
+    let n = ((room + between) / (least + between)).max(1);
+    let cells = room - between * (n - 1);
+    (0..n).map(|i| cells / n + i32::from(i < cells % n)).collect()
+}
+
+/// The cards a deck in a web is known by: those chosen for its cover that are still in it, else its three most-played of the
+/// Main Deck.
+pub(crate) fn known_by<'a>(app: &'a App, stored: &StoredDeck) -> Vec<&'a Card> {
+    let (chosen, deck) = (library::covers(app, &stored.entry.id), &stored.entry.deck);
+    let ids: Vec<CardId> = if chosen.is_empty() {
+        let mut played = counted(&deck.main);
+        played.sort_by(|a, b| b.1.cmp(&a.1));
+        played.into_iter().map(|(id, _)| id).take(deck_covers::MAX).collect()
+    } else {
+        deck_covers::shown(chosen, deck)
+    };
+    ids.into_iter().filter_map(|id| app.builder.cards.by_id(id)).collect()
+}
+
+/// A card's face, `size` dp, as a small mark of a deck: no foil and nothing on it.
+pub(crate) fn small(kit: &Kit, app: &App, slot: Slot, card: &Card, size: (f32, f32)) -> Node {
+    faces::face(kit, &app.faces, slot, card, kit.px(size.0), kit.px(size.1), Shown::default())
+}
+
+/// A line, or a few, being written on a page: which, its words and where its caret is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Writing {
+    /// What the page calls the field.
+    pub name: String,
+    /// Its words.
+    pub field: Field,
+    /// Whether it may be several lines.
+    lines: bool,
+}
+
+/// What an input did to what is being written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wrote {
+    /// It was not for the field.
+    Nothing,
+    /// The caret moved.
+    Moved,
+    /// The words are others.
+    Changed,
+    /// It is done with: Enter on a field of one line.
+    Done,
+}
+
+impl Writing {
+    /// The keys put in the field called `name`, which says `text`, the caret after it.
+    pub fn new(name: &str, text: &str, lines: bool) -> Self {
+        Writing { name: name.to_string(), field: Field::new(text), lines }
+    }
+
+    /// An input, while the field has the keys.
+    pub fn takes(&mut self, input: &Input<'_>) -> Wrote {
+        let was = self.field.text().to_string();
+        let took = match *input {
+            Input::Key("enter", false, _, false) | Input::Again("enter", false, _, false) if self.lines => {
+                self.field.broken();
+                true
+            }
+            Input::Key("enter", false, _, false) => return Wrote::Done,
+            Input::Key(key, false, _, false) | Input::Again(key, false, _, false) => self.field.key(key),
+            Input::Typed(words) => self.field.typed(words),
+            Input::Query(words) => {
+                self.field = Field::new(if self.lines { words.to_string() } else { words.replace('\n', " ") });
+                true
+            }
+            _ => false,
+        };
+        match (took, self.field.text() == was) {
+            (false, _) => Wrote::Nothing,
+            (true, true) => Wrote::Moved,
+            (true, false) => Wrote::Changed,
+        }
+    }
+}
+
+/// The words of the field called `name`, and its caret while it is the one being written.
+pub(crate) fn written<'a>(writing: Option<&'a Writing>, name: &str, kept: &'a str) -> (&'a str, Option<usize>) {
+    match writing.filter(|w| w.name == name) {
+        Some(w) => (w.field.text(), Some(w.field.caret())),
+        None => (kept, None),
+    }
+}
+
+/// How many lines of a note are in sight before it scrolls.
+const NOTE_LINES: i32 = 6;
+
+/// A few lines kept as they are typed (`NotesField`): `placeholder` in quiet while there are none. `scrolled` is how far
+/// down it stands, in the box called `scroll:…` its name says.
+pub(crate) fn notes(kit: &Kit, app: &App, name: &str, (said, caret): (&str, Option<usize>), placeholder: &str) -> Node {
+    let mut inside = Vec::new();
+    if said.is_empty() {
+        inside.push(kit.nu_text(placeholder, Role::Text, kit.colors.quiet, Some(2), TextAlign::Left));
+    }
+    let scroll = format!("scroll:{name}");
+    let line = (20.0 * kit.sp()).round() as i32;
+    let typed = kit.typed(said, caret, None).outside(vec![
+        Modifier::FillMaxWidth,
+        Modifier::Editable(said.to_string()),
+        Modifier::Silent,
+    ]);
+    let typed = typed
+        .outside(vec![Modifier::HeightIn(0, line * NOTE_LINES), Modifier::VerticalScrolled(0, app.scrolled(&scroll))]);
+    inside.push(typed.named(scroll));
+    let (across, down) = (kit.px(10.0), kit.px(8.0));
+    Node::stack((Bias::START, Bias::START), inside).outside(vec![
+        Modifier::FillMaxWidth,
+        Modifier::HeightIn(kit.px(56.0), neue_kit::layout::INFINITY),
+        Modifier::Press(Press::field(name)),
+        Modifier::Named(name.to_string()),
+        Modifier::Padding(across, down, across, down),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn as_many_columns_as_fit_and_the_pixels_left_over_to_the_first() {
+        assert_eq!(columns(868, 96, 8), [102, 102, 102, 102, 101, 101, 101, 101]);
+        assert_eq!(columns(95, 96, 8), [95], "never none");
+        assert_eq!(columns(200, 96, 8), [96, 96]);
+        assert_eq!(columns(199, 96, 8), [199]);
+    }
+
+    #[test]
+    fn enter_ends_a_line_and_breaks_a_note() {
+        let mut line = Writing::new("name", "Spring", false);
+        assert_eq!(line.takes(&Input::Typed("s")), Wrote::Changed);
+        assert_eq!(line.takes(&Input::Key("left", false, false, false)), Wrote::Moved);
+        assert_eq!(line.takes(&Input::Key("a", false, false, false)), Wrote::Nothing);
+        assert_eq!(line.takes(&Input::Query("a\nb")), Wrote::Changed);
+        assert_eq!(line.field.text(), "a b");
+        assert_eq!(line.takes(&Input::Key("enter", false, false, false)), Wrote::Done);
+        let mut note = Writing::new("notes", "ab", true);
+        note.takes(&Input::Key("left", false, false, false));
+        assert_eq!(note.takes(&Input::Key("enter", false, false, false)), Wrote::Changed);
+        assert_eq!((note.field.text(), note.field.caret()), ("a\nb", 2));
+        assert_eq!(note.takes(&Input::Query("c\nd")), Wrote::Changed);
+        assert_eq!(note.field.text(), "c\nd");
+    }
+}

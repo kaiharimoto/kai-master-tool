@@ -12,9 +12,10 @@ use neue_pages::deck_files::{self, Format, Which};
 use neue_pages::desk::Input;
 use neue_pages::library;
 use neue_pages::menus;
-use neue_pages::shell::{Drawn, PageId, Shell};
+use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::versions::Versions;
+use neue_pages::webs::{self, View, Webs};
 use neue_profile::DataRoot;
 use neue_specimen::picture::Picture;
 use tempfile::TempDir;
@@ -37,12 +38,22 @@ pub struct Scene {
 }
 
 pub fn folder() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/decks")
+    folder_of("decks")
+}
+
+/// The fixtures of the page called `page`.
+pub fn folder_of(page: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui").join(page)
 }
 
 /// Every shot, in the list's order.
 pub fn shots() -> Vec<Shot> {
-    let list = fs::read_to_string(folder().join("shots.json")).expect("the list");
+    shots_of("decks")
+}
+
+/// Every shot of the page called `page`.
+pub fn shots_of(page: &str) -> Vec<Shot> {
+    let list = fs::read_to_string(folder_of(page).join("shots.json")).expect("the list");
     let list: serde_json::Value = serde_json::from_str(&list).expect("a list");
     let words = |v: &serde_json::Value| v.as_str().expect("words").to_string();
     let one = |shot: &serde_json::Value| Shot {
@@ -103,13 +114,52 @@ impl Shot {
             framed.app.update_settings(|s| s.default_deck_id = Some(id));
             framed.app.builder.toast = None;
         }
-        if self.says("page", "decks") {
-            framed.app.go(PageId::Decks, None);
-            framed.dispatch(Input::Tick);
+        webs::start(&mut framed.app);
+        self.field(&mut framed.app);
+        let page = match self.arg("page") {
+            Some("decks") => Some(PageId::Decks),
+            Some("format") => Some(PageId::Format),
+            Some("siding") => Some(PageId::Siding),
+            _ => None,
+        };
+        if let Some(page) = page {
+            framed.app.go(page, None);
         }
+        framed.dispatch(Input::Tick);
         self.set(&mut framed);
         settle(&mut framed);
         Scene { framed, _dir: dir }
+    }
+
+    /// The web opened, the deck of it on the builder, and what its page and the siding editor show.
+    fn field(&self, app: &mut App) {
+        let Some(path) = self.arg("ydkw") else { return };
+        let text = fs::read_to_string(repo(path)).expect("the web");
+        let ids: Vec<String> = app.with(|webs: &mut Webs, app| {
+            webs.open(app, &text).expect("kept").expect("a web");
+            webs.selected().expect("the web").entries.iter().map(|e| e.deck_id.clone()).collect()
+        });
+        let at = |name: &str| self.arg(name).and_then(|n| n.parse::<usize>().ok()).map(|n| ids[n].clone());
+        if let Some(id) = at("web-deck") {
+            library::step_to(app, &id);
+        }
+        app.update_settings(|s| {
+            if let Some(view) = self.arg("siding-view") {
+                s.siding_view = view.to_string();
+            }
+            if self.says("siding-extra", "true") {
+                s.siding_extra = true;
+            }
+        });
+        app.with(|webs: &mut Webs, app| {
+            if self.says("matchups", "true") {
+                webs.view = View::Matchups;
+            }
+            if let Some(id) = at("siding") {
+                let against = at("against").or_else(|| self.arg("against").map(String::from));
+                webs.side(app, &id, against.as_deref());
+            }
+        });
     }
 
     /// What stands over the page, or how the deck stands on it.
@@ -139,10 +189,7 @@ impl Shot {
         if let Some(at) = self.arg("crop") {
             let id = app.builder.deck.main[at.parse::<usize>().expect("a place")];
             let card = app.builder.cards.by_id(id).cloned().expect("a card");
-            let picture = self.arg("crop-picture").map(|file| {
-                let file = file.replace("<repo>", concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."));
-                fs::read(file).expect("the picture")
-            });
+            let picture = self.arg("crop-picture").map(|file| fs::read(repo(file)).expect("the picture"));
             // The scene's one picture of a card stands for its original too.
             let whole = app.faces.best(id.0).expect("its picture");
             app.faces.put_whole(id.0, whole);
@@ -167,6 +214,11 @@ impl Shot {
         };
         [("picture", Style::Picture), ("list", Style::List)].map(drawn).into()
     }
+}
+
+/// A file named from the repository's own folder.
+fn repo(file: &str) -> String {
+    file.replace("<repo>", concat!(env!("CARGO_MANIFEST_DIR"), "/../../.."))
 }
 
 /// The window laid out until nothing of it asks to be laid out again, as its first frames settle it.

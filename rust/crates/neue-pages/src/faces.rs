@@ -71,6 +71,16 @@ pub enum Slot {
     Cover(i32),
     /// A card of the cover picker, by passcode.
     Picker(i32),
+    /// A card a deck of a web is known by, on its tile, by passcode.
+    Tile(i32),
+    /// The same in a row of a table or a list.
+    Mark(i32),
+    /// A card of an opponent being made, by passcode.
+    Foe(i32),
+    /// A card on the siding board: its section, its passcode and which copy.
+    Board(DeckSection, i32, usize),
+    /// A card a menu or a dialog of the siding editor shows.
+    Side(i32),
 }
 
 /// The card pictures, by passcode, as Coil hands them to the boxes that draw them: each as its file decodes; Coil's

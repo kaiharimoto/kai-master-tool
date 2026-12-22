@@ -10,6 +10,8 @@ use neue_core::ydk::deck_qr::{DeckQrParts, Miniz, Offer};
 use neue_core::ydk::ydk_codec::{self, YdkParseResult};
 
 use crate::builder::BuilderState;
+use crate::shell::{App, PageId};
+use crate::webs;
 
 /// `importFrom`'s name for a scanned deck that carried none.
 pub const SCANNED: &str = "Scanned deck";
@@ -43,18 +45,18 @@ pub fn is_deck(name: &str) -> bool {
     kind.is_some_and(|kind| ["ydk", "ydkx", "ydkw"].contains(&&*kind))
 }
 
-/// `importFromFile`: a file's words, named `name`, made the builder's deck; a web of decks is the Format page's, which
-/// is R7's, and is said so and left.
-pub fn document(state: &mut BuilderState, name: &str, text: &str) -> String {
+/// `importFromFile`: a file's words, named `name`, made the builder's deck, and the builder turned to; a web of decks is
+/// opened, and the Format page turned to. What was said, for the log.
+pub fn document(app: &mut App, name: &str, text: &str) -> String {
     if web_codec::is_web(text) {
-        let said = format!("{name} is a web of decks: the Format page that opens it is not in the preview yet");
-        state.toast = Some(said.clone());
-        return said;
+        webs::open_text(app, text);
+        return format!("{name} is a web of decks");
     }
+    app.go(PageId::Builder, None);
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
-    adopt(state, ydk_codec::parse(text), deck_name)
+    adopt(&mut app.builder, ydk_codec::parse(text), deck_name)
 }
 
 /// `importFrom`'s reading: a code's whole text made the builder's deck, under the name it carried, else
@@ -110,6 +112,7 @@ impl Reading {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::faces::Faces;
     use neue_core::deck::deck_groups_codec::StoredGroups;
     use neue_core::model::deck::Deck;
     use neue_core::ydk::deck_qr;
@@ -125,19 +128,19 @@ mod tests {
 
     #[test]
     fn a_file_is_the_builders_deck_named_by_its_file() {
-        let mut s = state();
+        let mut app = App::new(state(), Faces::new());
         assert_eq!(
-            document(&mut s, "made-up.ydk", "#main\n900000001\n900000002\nnot a card\n"),
+            document(&mut app, "made-up.ydk", "#main\n900000001\n900000002\nnot a card\n"),
             "Imported 2 cards (1 line skipped)."
         );
-        assert_eq!(s.name, "made-up");
-        assert_eq!(s.deck.main.len(), 2);
-        assert!(s.history.can_undo());
-        assert_eq!(document(&mut s, ".ydk", "#main\n900000001\n"), "Imported 1 cards.");
-        assert_eq!(s.name, IMPORTED);
+        assert_eq!(app.builder.name, "made-up");
+        assert_eq!(app.builder.deck.main.len(), 2);
+        assert!(app.builder.history.can_undo());
+        assert_eq!(document(&mut app, ".ydk", "#main\n900000001\n"), "Imported 1 cards.");
+        assert_eq!(app.builder.name, IMPORTED);
         assert!(is_deck("a.b.YDKX") && !is_deck("ydk") && !is_deck("a.txt"));
-        assert!(document(&mut s, "w.ydkw", "#ydkw\n").ends_with("not in the preview yet"));
-        assert_eq!(s.deck.main.len(), 1, "a web is left");
+        assert!(document(&mut app, "w.ydkw", "#ydkw\n").ends_with("is a web of decks"));
+        assert_eq!(app.builder.deck.main.len(), 1, "a web is left");
     }
 
     #[test]

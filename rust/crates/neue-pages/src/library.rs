@@ -22,6 +22,7 @@ use neue_store::decks::{self, StoredDeck};
 
 use crate::builder::BuilderState;
 use crate::shell::{App, Field, Held};
+use crate::webs::Webs;
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
 pub const UNTITLED: &str = "Untitled Deck";
@@ -63,10 +64,10 @@ pub struct Library {
 
 /// What a reading was made from: the deck on the builder, whether it is saved, and the pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Stamp(Option<String>, bool, usize);
+pub(crate) struct Stamp(Option<String>, bool, usize);
 
 impl Stamp {
-    fn of(app: &App) -> Self {
+    pub(crate) fn of(app: &App) -> Self {
         Stamp(app.builder.deck_id.clone(), app.builder.dirty, app.builder.cards.cards().len())
     }
 }
@@ -127,7 +128,10 @@ impl Library {
         let read = app.library.as_ref().map(decks::all).transpose();
         // A library that cannot be read shows what was read before it.
         let Ok(read) = read else { return };
-        let all = read.unwrap_or_default();
+        // A web's decks are left to their web.
+        let webs = app.held::<Webs>().map(Webs::library);
+        let mut all = read.unwrap_or_default();
+        all.retain(|d| !webs.is_some_and(|webs| webs.holds(&d.entry.id)));
         let cards = &app.builder.cards;
         self.tags = all.iter().map(|d| deck_tags::of(&d.entry.deck, |id| cards.by_id(id))).collect();
         self.all_tags = counted(&self.tags);
@@ -232,6 +236,33 @@ pub fn load(app: &mut App, id: &str) -> bool {
     true
 }
 
+/// A deck of a web put on the builder, and the builder turned to (`openDeck`): a web's decks are gone through without a
+/// question, so what is on the builder and not kept is saved as it goes.
+pub fn open_kept(app: &mut App, id: &str) {
+    app.go(crate::shell::PageId::Builder, None);
+    step_to(app, id);
+}
+
+/// The same with the page left as it is. Whether the deck is on the builder now.
+pub fn step_to(app: &mut App, id: &str) -> bool {
+    let state = &app.builder;
+    if state.deck_id.as_deref() == Some(id) {
+        return true;
+    }
+    if state.dirty
+        && (state.deck_id.is_some() || state.deck.total_cards() > 0)
+        && let Err(why) = save_builder(app)
+    {
+        app.note(format!("The deck was not saved: {why}"));
+        return false;
+    }
+    let there = load(app, id);
+    if !there {
+        app.with(|webs: &mut Webs, app| webs.reread(app));
+    }
+    there
+}
+
 /// The deck called `id` duplicated (`duplicate`): a copy after its name, with its payload, its notes, its covers and its
 /// version. Its new id.
 ///
@@ -262,7 +293,7 @@ pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version. Shootout's trials, the
 /// goldfish's runs, the Mapper's library, the combos and what Ai learned go too in Kotlin; each joins here with its page.
-fn carry(app: &App, from: &str, to: &str) {
+pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let by_id = |id: &str| decks::by_id(library, id).ok().flatten();
     let Some(copy) = by_id(to) else { return };

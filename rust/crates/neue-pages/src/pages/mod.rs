@@ -4,6 +4,7 @@
 
 mod builder;
 mod decks;
+mod format;
 mod unported;
 
 use crate::shell::{Page, PageId};
@@ -18,7 +19,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::new(Unported(PageId::Siding)),
         //
-        Box::new(Unported(PageId::Format)),
+        Box::<format::Format>::default(),
         //
         Box::new(Unported(PageId::Prep)),
         //

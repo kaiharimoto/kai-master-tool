@@ -15,6 +15,7 @@ use neue_pages::faces::Faces;
 use neue_pages::library::{self, UNTITLED};
 use neue_pages::scene;
 use neue_pages::shell::App;
+use neue_pages::webs;
 use neue_profile::DataRoot;
 
 /// Where the builder's cards come from.
@@ -97,6 +98,7 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     let mut app = App::new(state, Faces::new()).with_settings(stored);
     app.library = Some(connection);
     app.folder = Some(root.clone());
+    webs::start(&mut app);
     library::sweep_versions(&app);
     Ok(app)
 }

@@ -226,6 +226,7 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));
     rows.push(act("new", "New deck", DeskAction::NewDeck));
+    rows.extend(own.last);
     rows.extend(menus::files(app, at));
     rows.push(
         Row::new("rotate", format!("Rotate: {}", now.next().label()), |app: &mut App| app.asked.push(Ask::Rotate))

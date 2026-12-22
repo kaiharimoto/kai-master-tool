@@ -115,6 +115,7 @@ fn a_dialog_opens_at_its_top_whatever_the_last_one_was_left_at() {
             title: title.into(),
             words: "A line. ".repeat(600),
             does: "Do it".into(),
+            width: 384.0,
             deed: Rc::new(|_| ()),
         });
         h.lay_out();

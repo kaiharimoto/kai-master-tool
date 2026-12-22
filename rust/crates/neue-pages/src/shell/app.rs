@@ -300,8 +300,7 @@ impl App {
         }
         match std::str::from_utf8(bytes) {
             Ok(text) if imports::is_deck(name) => {
-                imports::document(&mut self.builder, name, text);
-                self.go(PageId::Builder, None);
+                imports::document(self, name, text);
             }
             _ => self.note("That is not a deck file or a picture Neue can read."),
         }

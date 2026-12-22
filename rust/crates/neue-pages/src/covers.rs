@@ -11,6 +11,7 @@ use neue_store::decks::StoredDeck;
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::library;
+use crate::parts::columns;
 use crate::shell::{After, App, Dialog};
 
 /// The grid's scrolling box, a card in it by its passcode, and the two actions.
@@ -59,14 +60,6 @@ impl Covers {
             Modifier::Press(press),
         ])
     }
-}
-
-/// How wide each column of `room` pixels is: as many as fit at their least, the pixels left over to the first of them
-/// (`GridCells.Adaptive`).
-fn columns(room: i32, least: i32, between: i32) -> Vec<i32> {
-    let n = ((room + between) / (least + between)).max(1);
-    let cells = room - between * (n - 1);
-    (0..n).map(|i| cells / n + i32::from(i < cells % n)).collect()
 }
 
 impl Dialog for Covers {
@@ -131,18 +124,5 @@ impl Dialog for Covers {
             None => {}
         }
         After::Stays
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::columns;
-
-    #[test]
-    fn as_many_columns_as_fit_and_the_pixels_left_over_to_the_first() {
-        assert_eq!(columns(868, 96, 8), [102, 102, 102, 102, 101, 101, 101, 101]);
-        assert_eq!(columns(95, 96, 8), [95], "never none");
-        assert_eq!(columns(200, 96, 8), [96, 96]);
-        assert_eq!(columns(199, 96, 8), [199]);
     }
 }
