@@ -12,7 +12,10 @@ use super::app::App;
 use super::commands;
 use super::keys::choose_command;
 use super::page::{Drawn, PageId};
-use super::{FULL, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette, turn};
+use super::{
+    After, FULL, GRIP, Grip, HELP, MENU, MORE, PIN, PLACE, SEARCH, Shell, THEME, UPDATE, VEIL, WORK, notes, palette,
+    turn,
+};
 use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
@@ -37,6 +40,8 @@ pub(super) struct Hands {
     /// Fingers on the glass, and the tap they may be making together.
     on: Vec<i32>,
     tap: Tap,
+    /// The part of a dialog that is held ([`super::GRIP`]), by its name, until every hand has let go.
+    grip: Option<String>,
     /// What was last chosen, for a window's log.
     chose: Option<String>,
     /// Pixels a dp, as the window was last drawn.
@@ -95,6 +100,10 @@ impl Shell {
         let mut outcome = Outcome { redraw: self.reach(app, drawn), ..Outcome::default() };
         if self.hands.page {
             outcome.with(self.shown_mut().input(app, drawn, Input::Moved(at.0, at.1), time));
+            return outcome;
+        }
+        if self.hands.grip.is_some() {
+            outcome.with(self.grip(app, drawn, |to| Grip::Moved(0, to(at))));
             return outcome;
         }
         if self.hands.down.is_some() {
@@ -193,6 +202,9 @@ impl Shell {
             if let Some(name) = menu_at(app, drawn, at) {
                 outcome.with(self.shown_mut().menu(app, drawn, &name, at));
             }
+        } else if button == Button::Primary && press.name.starts_with(GRIP) {
+            self.hands.grip = Some(press.name.clone());
+            outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
         }
@@ -221,6 +233,11 @@ impl Shell {
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
         }
+        if button == Button::Primary && self.hands.grip.is_some() {
+            let outcome = self.grip(app, drawn, |_| Grip::Up(0));
+            self.hands.grip = None;
+            return outcome;
+        }
         let Some(down) = self.hands.down.take_if(|_| button == Button::Primary) else { return Outcome::default() };
         let over = drawn.placed.pressed(at.0, at.1).is_some_and(|(press, _)| press.name == down.name);
         if down.name.is_empty() || !over {
@@ -231,6 +248,13 @@ impl Shell {
 
     /// The wheel: the list under the pointer, else the page's own.
     pub(super) fn wheel(&mut self, app: &mut App, drawn: &Drawn<'_>, wheel: Wheel, time: i64) -> Outcome {
+        let over = self.hands.pointer.and_then(|at| Some((at, drawn.placed.pressed(at.0, at.1)?.0)));
+        if let Some((at, press)) = over.filter(|(_, press)| press.name.starts_with(GRIP)) {
+            let held = self.hands.grip.replace(press.name.clone());
+            let outcome = self.grip(app, drawn, |to| Grip::Wheel(to(at), wheel.notches));
+            self.hands.grip = held;
+            return outcome;
+        }
         let list = self.hands.pointer.and_then(|at| list_at(app, drawn, at));
         if let Some(list) = list {
             let tall = drawn.placed.targets(&list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
@@ -249,6 +273,9 @@ impl Shell {
         let at = (finger.x, finger.y);
         let slop = SLOP_DP * drawn.density;
         let mut outcome = Outcome::default();
+        if let Some(outcome) = self.gripping(app, drawn, finger) {
+            return outcome;
+        }
         match finger.phase {
             FingerPhase::Down => {
                 if self.hands.on.is_empty() {
@@ -300,6 +327,46 @@ impl Shell {
             (self.hands.page, self.hands.list) = (false, None);
         }
         outcome
+    }
+
+    /// The part held, told of a hand on it in its own pixels.
+    fn grip(
+        &self,
+        app: &mut App,
+        drawn: &Drawn<'_>,
+        what: impl Fn(&dyn Fn((f32, f32)) -> (f32, f32)) -> Grip,
+    ) -> Outcome {
+        let corner = self.hands.grip.as_ref().and_then(|name| drawn.placed.press_at(name));
+        let Some(corner) = corner else { return Outcome::taken() };
+        let grip = what(&|at| (at.0 - corner[0], at.1 - corner[1]));
+        let took = app.with_dialog(|dialog, app| (After::Stays, dialog.gripped(app, grip, drawn.density)));
+        if took == Some(true) { Outcome::done() } else { Outcome::taken() }
+    }
+
+    /// A finger on a part that is held: every finger is, once the first took hold of it, until they have all let go. None
+    /// for any other.
+    fn gripping(&mut self, app: &mut App, drawn: &Drawn<'_>, finger: Finger) -> Option<Outcome> {
+        let at = (finger.x, finger.y);
+        if self.hands.grip.is_none() {
+            let first = finger.phase == FingerPhase::Down && self.hands.on.is_empty();
+            let (press, _) =
+                drawn.placed.pressed(at.0, at.1).filter(|(press, _)| first && press.name.starts_with(GRIP))?;
+            self.hands.grip = Some(press.name.clone());
+        }
+        match finger.phase {
+            FingerPhase::Down => self.hands.on.push(finger.id),
+            FingerPhase::Moved => {}
+            FingerPhase::Up | FingerPhase::Cancelled => self.hands.on.retain(|id| *id != finger.id),
+        }
+        let outcome = self.grip(app, drawn, |to| match finger.phase {
+            FingerPhase::Down => Grip::Down(finger.id, to(at)),
+            FingerPhase::Moved => Grip::Moved(finger.id, to(at)),
+            FingerPhase::Up | FingerPhase::Cancelled => Grip::Up(finger.id),
+        });
+        if self.hands.on.is_empty() {
+            self.hands.grip = None;
+        }
+        Some(outcome)
     }
 
     /// The first finger down: on the window's chrome, or the page's.

@@ -8,12 +8,15 @@ use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use crate::art_crop::ArtCrop;
 use crate::builder::{self, Arrangement};
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
+use crate::inspector::{ART_BACK, ART_ON, ART_OWN, ART_REMOVE};
 use crate::legality::{self, Legality, STANDING};
 use crate::menus::{self, Ask, IMPORT, MORE};
 use crate::shell::{App, Bar, Drawn, More, Page, PageId, Room, keys};
+use crate::{own_art, shot};
 
 /// The builder. Its state is the app's own ([`App::builder`], [`App::desk`]), which every page may read.
 pub(super) struct Builder;
@@ -100,6 +103,15 @@ impl Page for Builder {
                 let least = drawn.placed.press_at(UNDO).is_none();
                 app.menu = Some(menus::builder_more(app, drawn.below(MORE), least));
             }
+            ART_BACK | ART_ON | ART_REMOVE | ART_OWN => {
+                let Some(card) = app.builder.inspected().cloned() else { return Outcome::default() };
+                match name {
+                    ART_BACK => own_art::step(app, &card, -1),
+                    ART_ON => own_art::step(app, &card, 1),
+                    ART_REMOVE => own_art::ask_remove(app, &card),
+                    _ => ArtCrop::open(app, &card, None),
+                }
+            }
             _ => return Outcome::default(),
         }
         Outcome::done()
@@ -166,6 +178,16 @@ impl Page for Builder {
                 } else {
                     app.open_dialog(Legality);
                 }
+                return Outcome::done();
+            }
+            DeskAction::NextArt | DeskAction::PreviousArt => {
+                if let Some(card) = app.builder.inspected().cloned() {
+                    own_art::step(app, &card, if action == DeskAction::NextArt { 1 } else { -1 });
+                }
+                return Outcome::done();
+            }
+            DeskAction::Screenshot => {
+                shot::take(app);
                 return Outcome::done();
             }
             // The search is the builder's wherever it is asked for.

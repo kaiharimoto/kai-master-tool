@@ -30,6 +30,19 @@ pub enum Ask {
     ScanCamera,
     /// A picture of a deck's QR code, from the system's picker (`scan(QrSource.PICTURE)`).
     ScanPicture,
+    /// A picture for a card, from the system's picker (`Platform.pick`): handed back to [`crate::shell::App::given`].
+    ChoosePicture,
+    /// The picture on the clipboard (`pastedPicture`), handed back the same.
+    PastePicture,
+    /// The deck's picture kept where the person says (`DeckShots.export`).
+    KeepPicture {
+        /// Its name.
+        name: String,
+        /// The picture, a PNG.
+        png: Vec<u8>,
+        /// How many of its cards had no picture to put in it.
+        missing: usize,
+    },
     /// A file kept where the person says (`exportDeck`), called `name` until they say otherwise.
     Keep {
         /// Its name.
@@ -129,7 +142,7 @@ const VERSIONS_SHOWN: usize = 6;
 /// The history (`historyMenu`): the steps redo would put back, then those undo would take back, the newest first, each in
 /// words, and a press on one goes to the deck as it was just after it; then the deck's saved versions, each put back as one
 /// step of undo.
-pub(crate) fn history_menu(app: &App, at: (f32, f32)) -> Menu {
+pub fn history_menu(app: &App, at: (f32, f32)) -> Menu {
     let state = &app.builder;
     let (done, undone) = state.told();
     let to =

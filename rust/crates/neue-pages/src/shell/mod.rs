@@ -29,7 +29,7 @@ use neue_kit::tokens::tokens;
 pub use ambient::Ambient;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
-pub use dialog::{After, Confirm, Dialog, Stands};
+pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::Note;
@@ -280,7 +280,8 @@ impl Shell {
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let caption = self.rest(app, drawn);
-        self.shown_mut().settle(app, drawn) || caption
+        let dressed = crate::own_art::dress(app);
+        self.shown_mut().settle(app, drawn) || caption || dressed
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was

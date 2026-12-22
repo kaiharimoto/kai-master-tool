@@ -118,6 +118,14 @@ impl Shelf {
         self.click_at(self.at(name), Button::Primary);
     }
 
+    /// The mouse's button held from one place to another.
+    fn click_drag(&mut self, from: (f32, f32), to: (f32, f32)) {
+        self.point(from);
+        self.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+        self.point(to);
+        self.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    }
+
     /// A row's own action, which the pointer brings out.
     fn act(&mut self, action: &str, deck: &str) {
         self.point(self.at(&format!("decks:row:{deck}")));
@@ -956,4 +964,350 @@ fn the_palette_shows_the_builders_deck_as_it_stands_there() {
     );
     shelf.hands.lay_out();
     assert!(shelf.says("Renamed") && shelf.says("Copy the YDKe code"));
+}
+
+// ---- the marks a reader has --------------------------------------------------------------------------------------------
+
+/// How dark the words are drawn, all their ink together.
+fn weight(shelf: &mut Shelf, words: &str) -> i32 {
+    let r = stands(shelf, words);
+    let dark = black(shelf);
+    (r[1]..r[3]).flat_map(|y| (r[0]..r[2]).map(move |x| (x, y))).filter(|(x, y)| dark(*x, *y)).count() as i32
+}
+
+#[test]
+fn the_deck_on_the_builder_is_the_one_named_in_medium() {
+    let mut shelf = Shelf::desk();
+    let plain = weight(&mut shelf, "Marsh Choir");
+    library::load(&mut shelf.hands.app, "b");
+    shelf.hands.app.go(PageId::Decks, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.point((5.0, 1000.0));
+    shelf.hands.lay_out();
+    assert!(weight(&mut shelf, "Marsh Choir") > plain, "it is set heavier than it was");
+}
+
+#[test]
+fn a_rows_actions_say_what_opens_something_and_what_goes_somewhere() {
+    let mut shelf = Shelf::desk();
+    shelf.point(shelf.at("decks:row:b"));
+    // How much further an action reaches past its words than before them: the mark after them, which is not read aloud.
+    let tail = |words: &str, name: &str| {
+        let press = shelf.hands.page.press_at(&format!("decks:{name}:b")).expect("the action").map(|v| v as i32);
+        let said = stands(&shelf, words);
+        (press[2] - said[2]) - (said[0] - press[0])
+    };
+    assert_eq!((tail("Duplicate", "copy"), tail("Make default", "default")), (0, 0), "these only do something");
+    let opens = tail("Export", "export");
+    assert_eq!((tail("Versions", "versions"), tail("Delete", "delete")), (opens, opens));
+    assert!(opens > 0 && tail("Open", "open") > opens, "an arrow is wider than three dots");
+}
+
+#[test]
+fn a_phones_rows_say_their_counts_their_age_and_their_tags_with_a_mark_only_between() {
+    let shelf = Shelf::phone();
+    for words in ["6 \u{b7} 1 \u{b7} 1 \u{b7} 5m ago", "3 \u{b7} 0 \u{b7} 0 \u{b7} 1h ago"] {
+        assert!(shelf.says(words), "{words}: {:?}", shelf.said());
+    }
+    for shelf in [&Shelf::desk(), &shelf] {
+        let marks = shelf.hands.page.readings().into_iter().filter(|r| r.value == " \u{b7} ").collect::<Vec<_>>();
+        let all = shelf.hands.page.readings();
+        for mark in marks {
+            let before = all.iter().any(|r| r.value != mark.value && r.bounds.x + r.bounds.width == mark.bounds.x);
+            assert!(before, "a mark with no tag before it at {:?}", mark.bounds);
+        }
+    }
+}
+
+// ---- the deck's picture ------------------------------------------------------------------------------------------------
+
+/// The picture asked to be kept: its name, its size and how many cards had none.
+fn taken(shelf: &mut Shelf) -> (String, (i32, i32), usize) {
+    let asked = shelf.asked();
+    let [Ask::KeepPicture { name, png, missing }] = asked.as_slice() else { panic!("{} asked", asked.len()) };
+    let image = skia_safe::Image::from_encoded(skia_safe::Data::new_copy(png)).expect("a picture");
+    (name.clone(), (image.width(), image.height()), *missing)
+}
+
+#[test]
+fn the_builders_deck_is_taken_as_a_picture_in_the_shape_the_settings_say() {
+    let mut shelf = Shelf::desk();
+    library::load(&mut shelf.hands.app, "a");
+    shelf.hands.app.builder.name = " Lantern: \"Parade\"/2 ".into();
+    shelf.hands.app.go(PageId::Builder, None);
+    shelf.hands.dispatch(Input::Tick);
+    shelf.hands.lay_out();
+    shelf.click("action:picture");
+    let (name, size, missing) = taken(&mut shelf);
+    assert_eq!(name, "Lantern   Parade  2 2026-09-21.png");
+    assert_eq!((size.0, missing), (3200, 0));
+    let six = size.1;
+    // A row more of cards is as much taller as a card is; ten stand in a row.
+    shelf.hands.app.builder.deck.main = ids(&shelf.hands, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    shelf.key("nothing");
+    shelf.hands.app.run(neue_core::input::desk_shortcuts::DeskAction::Screenshot);
+    shelf.hands.dispatch(Input::Tick);
+    assert_eq!(taken(&mut shelf).1.1, six);
+    let eleventh = ids(&shelf.hands, &[10])[0];
+    shelf.hands.app.builder.deck.main.push(eleventh);
+    shelf.hands.app.run(neue_core::input::desk_shortcuts::DeskAction::Screenshot);
+    shelf.hands.dispatch(Input::Tick);
+    let taller = taken(&mut shelf).1.1 - six;
+    assert!((taller - 432).abs() <= 1, "148.15 dp of a card at 86 to 59, twice: {taller}");
+    // A list is a column of rows, half as wide.
+    shelf.hands.app.update_settings(|s| s.shot_style = "list".into());
+    shelf.hands.app.run(neue_core::input::desk_shortcuts::DeskAction::Screenshot);
+    shelf.hands.dispatch(Input::Tick);
+    assert_eq!(taken(&mut shelf).1.0, 3240);
+}
+
+#[test]
+fn a_picture_counts_the_cards_that_had_none_and_an_empty_deck_is_still_one() {
+    let mut shelf = Shelf::desk();
+    let mut card = shelf.hands.app.builder.cards.cards()[0].clone();
+    card.id = CardId(900_000_999);
+    let mut pool = shelf.hands.app.builder.cards.cards().to_vec();
+    pool.push(card);
+    shelf.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    shelf.hands.app.builder.deck = Deck { main: vec![CardId(900_000_999)], ..Deck::default() };
+    neue_pages::shot::take(&mut shelf.hands.app);
+    assert_eq!(taken(&mut shelf).2, 1);
+    shelf.hands.app.builder.deck = Deck::default();
+    shelf.hands.app.builder.name = "  ".into();
+    neue_pages::shot::take(&mut shelf.hands.app);
+    let (name, size, missing) = taken(&mut shelf);
+    assert!(name.starts_with("Deck ") && size.0 == 3200 && missing == 0);
+}
+
+// ---- a card's artwork --------------------------------------------------------------------------------------------------
+
+/// A made-up picture's file, `width` by `height`: red to its left half, blue to its right.
+fn two_colours(width: i32, height: i32) -> Vec<u8> {
+    let info = skia_safe::ImageInfo::new_n32_premul((width, height), None);
+    let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::RED);
+    let mut paint = skia_safe::Paint::default();
+    paint.set_color(skia_safe::Color::BLUE);
+    surface.canvas().draw_rect(skia_safe::Rect::new(width as f32 / 2.0, 0.0, width as f32, height as f32), &paint);
+    let png = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None);
+    png.expect("a PNG").as_bytes().to_vec()
+}
+
+/// The builder with its first card read, that card having a second printing of its own.
+fn reading() -> (Shelf, neue_core::model::card::Card) {
+    let mut shelf = Shelf::desk();
+    let mut pool = shelf.hands.app.builder.cards.cards().to_vec();
+    pool[0].alternate_ids = vec![CardId(900_000_901)];
+    shelf.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(pool));
+    library::load(&mut shelf.hands.app, "a");
+    shelf.hands.app.go(PageId::Builder, None);
+    shelf.hands.dispatch(Input::Tick);
+    let card = shelf.hands.app.builder.cards.cards()[0].clone();
+    let at = neue_core::model::deck::DeckSection::Main;
+    shelf.hands.app.builder.selection = Some(neue_pages::builder::Selection::InDeck(card.id, at, 0));
+    shelf.point((3.0, 700.0));
+    shelf.hands.lay_out();
+    (shelf, card)
+}
+
+fn art_of(shelf: &Shelf, card: CardId) -> Option<i32> {
+    shelf.hands.app.settings().arts.0.iter().find(|(of, _)| *of == card.0).map(|(_, choice)| *choice)
+}
+
+#[test]
+fn a_key_or_the_arrows_step_a_cards_artwork_round_and_its_own_is_no_choice() {
+    let (mut shelf, card) = reading();
+    assert!(shelf.says("1 / 2"), "{:?}", shelf.said());
+    shelf.key("a");
+    assert_eq!(art_of(&shelf, card.id), Some(900_000_901));
+    assert_eq!(shelf.hands.app.faces.worn(card.id.0), 900_000_901, "and it is drawn with it");
+    assert!(shelf.says("2 / 2"), "{:?}", shelf.said());
+    assert_eq!(shelf.hands.app.builder.deck.main[0], card.id, "the deck keeps the card it was built with");
+    shelf.key("a");
+    assert_eq!((art_of(&shelf, card.id), shelf.hands.app.faces.worn(card.id.0)), (None, card.id.0));
+    // The arrows, where the card part shows them, step the same, back round the end.
+    let window = shelf.hands.size;
+    shelf.hands.size = (window.0, 2400);
+    shelf.hands.lay_out();
+    shelf.click("art:back");
+    assert_eq!(art_of(&shelf, card.id), Some(900_000_901));
+    shelf.click("art:on");
+    assert_eq!(art_of(&shelf, card.id), None);
+}
+
+#[test]
+fn a_card_with_one_artwork_says_so() {
+    let (mut shelf, _) = reading();
+    let other = shelf.hands.app.builder.cards.cards()[1].clone();
+    let at = neue_core::model::deck::DeckSection::Main;
+    shelf.hands.app.builder.selection = Some(neue_pages::builder::Selection::InDeck(other.id, at, 3));
+    shelf.key("a");
+    assert!(shelf.noted(&format!("{} has one artwork", other.name)), "{:?}", shelf.said());
+    assert!(!shelf.has("art:on"));
+}
+
+/// The files the person's own pictures are kept in.
+fn kept_art(shelf: &Shelf) -> Vec<String> {
+    shelf.hands.app.folder.as_ref().expect("a folder").files("custom-art").unwrap_or_default()
+}
+
+#[test]
+fn a_picture_dropped_is_cropped_into_the_cards_art_box_and_kept_as_its_own() {
+    let (mut shelf, card) = reading();
+    // The card's own original: green all over, at the render's size.
+    let info = skia_safe::ImageInfo::new_n32_premul((813, 1185), None);
+    let mut green = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    green.canvas().clear(skia_safe::Color::GREEN);
+    let original = green.image_snapshot();
+    shelf.hands.app.given("art.png", &two_colours(800, 400));
+    shelf.hands.lay_out();
+    assert!(shelf.says("Your own art"), "{:?}", shelf.said());
+    // While the original is on its way there is nothing to put it in, and the action says why.
+    let asked = shelf.hands.app.faces.wanted_whole();
+    assert_eq!(asked, Some(card.id.0));
+    shelf.click("crop:replace");
+    assert!(shelf.has("crop:replace") && kept_art(&shelf).is_empty(), "it does nothing yet");
+    shelf.hands.app.faces.put_whole(card.id.0, original);
+    shelf.hands.lay_out();
+    // The box dragged to the picture's right edge: all blue.
+    let r = shelf.hands.page.press_at("grip:crop").expect("the picture");
+    let middle = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    shelf.point(middle);
+    shelf.hands.dispatch(Input::Pressed(middle.0, middle.1, Button::Primary, false));
+    shelf.point((middle.0 + 2_000.0, middle.1));
+    shelf.hands.dispatch(Input::Released(middle.0 + 2_000.0, middle.1, Button::Primary));
+    shelf.click("crop:replace");
+    assert!(!shelf.has("crop:replace"), "it closes");
+    assert_eq!(kept_art(&shelf), [format!("custom-art/{}/{NOW}.png", card.id.0)]);
+    assert_eq!(art_of(&shelf, card.id), Some(-1));
+    assert!(shelf.says("3 / 3"), "{:?}", shelf.said());
+    let drawn = shelf.hands.app.faces.best(shelf.hands.app.faces.worn(card.id.0)).expect("the picture kept");
+    assert_eq!((drawn.width(), drawn.height()), (813, 1185));
+    let pixels = drawn.peek_pixels().expect("its pixels");
+    let colour = |x: i32, y: i32| pixels.get_color((x, y));
+    assert_eq!(colour(5, 5), skia_safe::Color::GREEN, "the frame stays as printed");
+    assert_eq!((colour(200, 500), colour(600, 500)), (skia_safe::Color::BLUE, skia_safe::Color::BLUE));
+}
+
+#[test]
+fn the_crop_is_resized_by_its_corner_the_wheel_and_a_pinch_and_put_back_by_auto_align() {
+    let (mut shelf, _) = reading();
+    shelf.hands.app.given("art.png", &two_colours(400, 400));
+    shelf.hands.lay_out();
+    let whole = weight_of_box(&mut shelf);
+    // The wheel toward the person grows it, and it is already as large as it goes; away, it shrinks about the pointer.
+    let r = shelf.hands.page.press_at("grip:crop").expect("the picture");
+    let middle = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    shelf.point(middle);
+    let turn = |notches| {
+        let system = neue_pages::desk::WheelSystem::Linux;
+        Input::Wheel(neue_pages::desk::Wheel { notches, shift: false, system, lines: 3.0 })
+    };
+    shelf.hands.dispatch(turn(1.0));
+    assert_eq!(weight_of_box(&mut shelf), whole);
+    shelf.hands.dispatch(turn(-3.0));
+    let small = weight_of_box(&mut shelf);
+    assert!(small[0] > whole[0] && small[2] < whole[2], "{small:?} in {whole:?}");
+    // Its corner taken hold of is dragged alone, the other three keeping its shape.
+    shelf.click_drag((small[2] as f32, small[3] as f32), (small[2] as f32 - 60.0, small[3] as f32 - 60.0));
+    let smaller = weight_of_box(&mut shelf);
+    assert!((smaller[0], smaller[1]) == (small[0], small[1]) && smaller[2] < small[2], "{smaller:?} in {small:?}");
+    shelf.click("crop:auto");
+    assert_eq!(weight_of_box(&mut shelf)[0], whole[0], "nothing plain round it: all of it");
+}
+
+/// Where the crop box stands: from the first of its edges to the last, along the middle of the picture and down it.
+fn weight_of_box(shelf: &mut Shelf) -> [i32; 4] {
+    let r = shelf.hands.page.press_at("grip:crop").expect("the picture").map(|v| v as i32);
+    let dark = black(shelf);
+    let square = |x: i32, y: i32| dark(x, y);
+    let mut found = [i32::MAX, i32::MAX, 0, 0];
+    for (x, y) in (r[1]..r[3]).flat_map(|y| (r[0]..r[2]).map(move |x| (x, y))) {
+        if square(x, y) {
+            found = [found[0].min(x), found[1].min(y), found[2].max(x), found[3].max(y)];
+        }
+    }
+    // From the middle of one handle's outer edge, 4.5 dp out, to the box.
+    [found[0] + 4, found[1] + 4, found[2] - 4, found[3] - 4]
+}
+
+#[test]
+fn whole_card_keeps_the_picture_as_it_is_and_remove_asks_before_it_is_deleted() {
+    let (mut shelf, card) = reading();
+    shelf.hands.size = (1920, 2400);
+    shelf.hands.lay_out();
+    shelf.click("art:own");
+    assert!(shelf.says("Drop a picture here"), "{:?}", shelf.said());
+    shelf.click("crop:whole");
+    assert!(kept_art(&shelf).is_empty() && shelf.has("crop:whole"), "with no picture it does nothing");
+    shelf.click("crop:choose");
+    shelf.click("crop:paste");
+    shelf.hands.dispatch(Input::Key("v", true, false, false));
+    assert_eq!(shelf.asked(), [Ask::ChoosePicture, Ask::PastePicture, Ask::PastePicture]);
+    shelf.hands.app.given("words.png", b"not a picture");
+    assert!(shelf.has("crop:whole"));
+    let picture = two_colours(300, 500);
+    shelf.hands.app.given("mine", &picture);
+    shelf.hands.lay_out();
+    shelf.click("crop:whole");
+    let kept = kept_art(&shelf);
+    let folder = shelf.hands.app.folder.clone().expect("a folder");
+    assert_eq!(folder.read(&kept[0]).expect("the file"), picture, "to the byte");
+    assert_eq!(art_of(&shelf, card.id), Some(-1));
+    shelf.click("art:remove");
+    assert!(shelf.noted("This cannot be undone.") && shelf.says("Remove your picture"));
+    shelf.click("confirm:cancel");
+    assert_eq!(kept_art(&shelf).len(), 1);
+    shelf.click("art:remove");
+    shelf.click("confirm:do");
+    assert!(kept_art(&shelf).is_empty() && art_of(&shelf, card.id).is_none());
+    assert!(shelf.says("1 / 2") && !shelf.has("art:remove"), "{:?}", shelf.said());
+}
+
+#[test]
+fn a_finger_pinches_the_crop_smaller_and_the_picture_is_not_scrolled_from_under_it() {
+    let mut shelf = Shelf::phone();
+    library::load(&mut shelf.hands.app, "a");
+    let card = shelf.hands.app.builder.cards.cards()[0].clone();
+    neue_pages::art_crop::ArtCrop::open(&mut shelf.hands.app, &card, Some(two_colours(400, 400)));
+    shelf.hands.lay_out();
+    let before = weight_of_box(&mut shelf);
+    let r = shelf.hands.page.press_at("grip:crop").expect("the picture");
+    let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
+    shelf.hands.finger(1, FingerPhase::Down, (x - 40.0, y));
+    shelf.hands.finger(2, FingerPhase::Down, (x + 40.0, y));
+    for apart in [40.0, 50.0, 60.0] {
+        shelf.hands.finger(1, FingerPhase::Moved, (x - apart, y));
+        shelf.hands.finger(2, FingerPhase::Moved, (x + apart, y));
+    }
+    shelf.hands.finger(1, FingerPhase::Up, (x - 60.0, y));
+    // The one left holds nothing.
+    let pinched = weight_of_box(&mut shelf);
+    shelf.hands.finger(2, FingerPhase::Moved, (x - 200.0, y));
+    shelf.hands.finger(2, FingerPhase::Up, (x - 200.0, y));
+    assert_eq!(weight_of_box(&mut shelf), pinched);
+    let (was, now) = (before[2] - before[0], pinched[2] - pinched[0]);
+    assert!((now * 3 - was * 2).abs() < 40, "two thirds as wide: {now} of {was}");
+    assert_eq!(shelf.hands.page.press_at("grip:crop"), Some(r), "nothing scrolled");
+}
+
+// ---- a file dropped on the window --------------------------------------------------------------------------------------
+
+#[test]
+fn a_deck_file_dropped_is_the_builders_next_deck_and_anything_else_says_why_not() {
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.given("Reed Boat.YDK", b"#main\n900000003\n900000004\n!side\n900000005\n");
+    shelf.hands.dispatch(Input::Tick);
+    assert_eq!(shelf.hands.shell.page(), PageId::Builder);
+    let builder = &shelf.hands.app.builder;
+    assert_eq!((builder.name.as_str(), builder.deck.main.len(), builder.deck.side.len()), ("Reed Boat", 2, 1));
+    assert!(builder.history.can_undo(), "a step back from it");
+    shelf.hands.app.given("notes.txt", b"#main\n900000003\n");
+    shelf.hands.lay_out();
+    assert!(shelf.noted("That is not a deck file or a picture Neue can read."));
+    assert_eq!(shelf.hands.app.builder.name, "Reed Boat");
+    shelf.hands.app.builder.selection = None;
+    shelf.hands.app.given("a.png", &two_colours(10, 10));
+    shelf.hands.lay_out();
+    assert!(shelf.noted("Point at a card, then drop the picture"), "{:?}", shelf.said());
 }

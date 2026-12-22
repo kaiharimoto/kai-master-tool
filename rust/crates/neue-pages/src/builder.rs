@@ -7,6 +7,7 @@
 //! from `CardIndex`: ported, held to Kotlin by their lanes, and never written here.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use neue_core::data::pool_sync;
@@ -40,6 +41,7 @@ use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups::{Bands, Keying, Placer, main_bands, roles};
 use crate::markers::{self, Outlines};
+use crate::own_art::Artwork;
 use crate::phone::{self, PhoneCardSize, PoolStop};
 use crate::{inspector, panel};
 
@@ -242,6 +244,8 @@ pub enum Selection {
 /// toolkit: a test or the window builds it, and [`page`] lays it out.
 #[allow(clippy::struct_excessive_bools)] // `DeckBuilderState`'s own flags, each read alone.
 pub struct BuilderState {
+    /// Which artwork each card is drawn with, for those not drawn as printed ([`crate::own_art`]).
+    pub artworks: HashMap<i32, Artwork>,
     /// The card pool.
     pub cards: CardIndex,
     /// The deck.
@@ -313,6 +317,7 @@ impl BuilderState {
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
+            artworks: HashMap::new(),
             cards: CardIndex::build(cards),
             deck,
             name: name.to_string(),
@@ -1494,6 +1499,8 @@ fn section_pane(
             card_height: fit.card_height,
             palette: markers::palette(&state.prefs.group_palette),
             tab: Some(pieces.tab),
+            frame: kit.density * markers::FRAME,
+            role: &tokens().types.label,
         };
         if let Some(painter) = markers::outlines(kit, &outlines) {
             grid = grid.with(Modifier::Draw(painter));

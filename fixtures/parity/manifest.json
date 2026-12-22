@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"d1d935ba31e9d699074341051d38cb0fff9bbffd","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"53842cb4127ca162d25f71745a895ef1a27332d6","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -44,7 +44,7 @@
 "deck-rules":{"file":"deck-rules.json","kotlin":"com.kaiharimoto.mastertool.core.deck: DeckRules, DeckValidator, GenesysRules","cases":56,"sha256":"54d0efaad9ffa822100d65e6ffb12f14e7bf50ff5d041e0a2f0d9d10d42e6567"},
 "deck-sort":{"file":"deck-sort.json","kotlin":"com.kaiharimoto.mastertool.core.deck: DeckSorter.sort, SortMode, DeckStatistics (of, total, openingHandOdds)","cases":30,"sha256":"671f3e4c517ab0c1ecc6bd62267e70fe8dad3ceddb116bf07d6f16eea43b1e22"},
 "deck-text":{"file":"deck-text.json","kotlin":"com.kaiharimoto.mastertool.core.ydk.DeckText.write","cases":10,"sha256":"276be323599c60d71874ec3b342cb41a6228b544500ecea3539a1cd40179fc57"},
-"deck-versions":{"file":"deck-versions.json","kotlin":"com.kaiharimoto.mastertool.core.deck: DeckVersion, DeckVersionCodec, DeckVersions","cases":58,"sha256":"c03109f180d5dd45f0d8fe00605c06afc3847c47134fcf45419682d4972d3837"},
+"deck-versions":{"file":"deck-versions.json","kotlin":"com.kaiharimoto.mastertool.core.deck: DeckVersion, DeckVersionCodec, DeckVersions","cases":58,"sha256":"d4cc8968d065bf2c9ed5bf6f90def6d847022c7860a8684b7a7e3f5703fd3e04"},
 "decks":{"file":"decks.json","kotlin":"com.kaiharimoto.mastertool.core.model.Deck: get, with, copiesOf, totalCards, isEmpty, EMPTY, MAX_COPIES","cases":6,"sha256":"c2ff063885d8b691af67f6b8813cc2878497ccd2dccf12523086dc6764369468"},
 "desk-menu-bar":{"file":"desk-menu-bar.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskMenuBar: menus, accelerated, enabled; ActionEcho","cases":52,"sha256":"68cdaeb988d1c69dd48282db9c44169d4901ee77c8fa3f71b6db34bf1e70da8d"},
 "desk-mouse":{"file":"desk-mouse.json","kotlin":"com.kaiharimoto.mastertool.core.input.DeskMouse: all, resolve, forPool, gestureFor; MouseTarget, MouseGesture, MouseAction","cases":71,"sha256":"cbb7930325099ad3d3c085a519a2251b6a8bc1a68d3b7ab3ec60ba3c57dea4bf"},

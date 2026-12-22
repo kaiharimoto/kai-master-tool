@@ -12,12 +12,14 @@ use neue_core::model::card_identity;
 use neue_core::model::deck::DeckSection;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
+use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
 use crate::builder::{BuilderState, CARD_RATIO, SCROLL_REACH, flow};
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::groups;
+use crate::own_art::Artwork;
 
 /// `CARD_PART_CARD`: the card part's card, its words standing from 16 past it.
 const CARD: f32 = 140.0;
@@ -205,7 +207,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
     // `aspectRatio(CARD_RATIO)`: the height that goes with the width, rounded.
     let height = kotlin_round(width as f32 / CARD_RATIO);
     let face = faces::face(kit, faces, Slot::Inspector, card, width, height, Shown::default());
-    let arts = card.passcodes().len();
+    let art = state.artworks.get(&card.id.0).copied().unwrap_or_else(|| Artwork::printed(card));
     let beside = Node::column(
         kit.px(unit * 2.0),
         Bias::START,
@@ -217,7 +219,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
                     deck_validator::copy_limit(card, state.format, None)
                 }),
             ),
-            figure(kit, "Artwork", &format!("1 / {arts}")),
+            figure(kit, "Artwork", &format!("{} / {}", art.at, art.of)),
         ],
     )
     .outside(vec![Modifier::Padding(kit.px(tokens().grid.gutter as f32), 0, 0, 0)]);
@@ -276,18 +278,7 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         worth.push(Node::column(kit.px(6.0), Bias::START, more.into_iter().collect()));
     }
     let in_deck = Node::column(kit.px(16.0), Bias::START, worth);
-    let art = Node::row(
-        kit.px(unit * 2.0),
-        Bias::CENTER,
-        vec![
-            kit.label("Artwork", false),
-            lines(kit, &if arts > 1 { format!("1 / {arts}") } else { "1".to_string() }, Role::Text, false, 1)
-                .weighted(1.0, true),
-            kit.action("Your own", ActionStyle { opens: true, ..ActionStyle::default() }),
-        ],
-    )
-    .with(Modifier::FillMaxWidth)
-    .with(Modifier::Height(kit.px(32.0)));
+    let art = art_switch(kit, art, state.form.touch());
     vec![
         Node::row(0, Bias::START, vec![face, beside]),
         Node::column(kit.px(unit), Bias::START, says),
@@ -303,4 +294,32 @@ fn read(kit: &Kit, state: &BuilderState, faces: &Faces, card: &Card, column: i32
         )
         .outside(vec![Modifier::Padding(0, kit.px(unit * 2.0), 0, 0)]),
     ]
+}
+
+/// What the artwork's own controls are called: a step back, a step on, the person's own picture off the card, and one added.
+pub const ART_BACK: &str = "art:back";
+/// A step on.
+pub const ART_ON: &str = "art:on";
+/// The person's own picture deleted.
+pub const ART_REMOVE: &str = "art:remove";
+/// A picture of the person's own added.
+pub const ART_OWN: &str = "art:own";
+
+/// Which of a card's artworks is drawn, and a step either way (`ArtSwitch`). On a finger's screen taking a picture off is
+/// not beside the arrows.
+fn art_switch(kit: &Kit, art: Artwork, touch: bool) -> Node {
+    let unit = tokens().grid.unit as f32;
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    let counted = if art.of > 1 { format!("{} / {}", art.at, art.of) } else { "1".to_string() };
+    let mut said = vec![kit.label("Artwork", false), lines(kit, &counted, Role::Text, false, 1).weighted(1.0, true)];
+    if art.own && !touch {
+        said.push(kit.action("Remove", opens).pressing(Press::new(ART_REMOVE)));
+    }
+    said.push(kit.action("Your own", opens).pressing(Press::new(ART_OWN)));
+    if art.of > 1 {
+        said.push(kit.glyph("\u{2039}", false, false).pressing(Press::labelled(ART_BACK, "Previous art")));
+        said.push(kit.glyph("\u{203a}", false, false).pressing(Press::labelled(ART_ON, "Next art")));
+    }
+    let row = Node::row(kit.px(unit * 2.0), Bias::CENTER, said).with(Modifier::FillMaxWidth);
+    row.with(Modifier::Height(kit.px(if touch { 40.0 } else { 32.0 })))
 }

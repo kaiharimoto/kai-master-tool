@@ -163,7 +163,7 @@ internal object ParityLibrary {
         }, buildJsonObject {
             val changes = DeckVersions.changes(decks[a].second, decks[b].second, if (known) find else null)
             put("changes", strings(changes.map { "${it.section.name} ${it.card.value} ${it.delta}" }))
-            put("words", strings(listOf(0, 1, 3, Int.MAX_VALUE).map { DeckVersions.words(changes, { id -> find(id)?.name ?: "#${id.value}" }, it) }))
+            put("words", strings(listOf(0, 1, 2, 3, 4, 5, 6, Int.MAX_VALUE).map { DeckVersions.words(changes, { id -> find(id)?.name ?: "#${id.value}" }, it) }))
         }))
         val families = mapOf(
             "a" to listOf(v("a2", 9), v("a1", 1, "b1", "b")), "b" to listOf(v("b1", 1, "c1", "c"), v("b0", 1, "x", "x")), "c" to listOf(v("c1", 5)), "round" to listOf(v("r", 1, "s", "about")), "about" to listOf(v("s", 1, "r", "round")),

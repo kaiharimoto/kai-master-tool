@@ -27,6 +27,7 @@ use std::time::{Duration, Instant};
 use neue_core::companion::session::RoundInstant;
 use neue_core::layout::form_factor::{FormFactor, ScreenOrientation};
 use neue_core::model::card::{CardId, Format};
+use neue_core::model::card_art;
 use neue_core::motion::lean_pose::LeanPose;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -461,7 +462,14 @@ impl Host {
     /// what was asked before; whether a card drawn has no address to ask, and so failed now.
     fn ask_pictures(&mut self) -> bool {
         let drawn = self.app.faces.settle();
-        let Some(pictures) = &mut self.pictures else { return false };
+        let Some(pictures) = &mut self.pictures else {
+            // A scene has its own pictures and no originals.
+            if let Some(passcode) = self.app.faces.wanted_whole() {
+                self.app.faces.fail(whole(passcode));
+                return true;
+            }
+            return false;
+        };
         let mut wanted = Vec::new();
         let mut failed = false;
         for passcode in drawn {
@@ -469,9 +477,11 @@ impl Host {
                 continue;
             }
             // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
-            let card = self.app.builder.cards.by_id(CardId(passcode));
-            match card.and_then(|c| c.image_url_small.as_ref().or(c.image_url.as_ref())) {
-                Some(url) if pictures.may_ask(url) => wanted.push((passcode, url.clone())),
+            // An alternate artwork's is its own (`CardArt.show`).
+            let card =
+                self.app.builder.cards.by_id(CardId(passcode)).map(|c| card_art::show(c, Some(CardId(passcode))));
+            match card.and_then(|c| c.image_url_small.or(c.image_url)) {
+                Some(url) if pictures.may_ask(&url) => wanted.push((passcode, url)),
                 _ => {
                     self.app.faces.fail(passcode);
                     failed = true;
@@ -488,6 +498,17 @@ impl Host {
         {
             wanted.push((whole(id.0), url.clone()));
         }
+        // So is the one whose frame is kept round the person's own art, whichever of its artworks that is.
+        if let Some(passcode) = self.app.faces.wanted_whole() {
+            let card =
+                self.app.builder.cards.by_id(CardId(passcode)).map(|c| card_art::show(c, Some(CardId(passcode))));
+            if let Some(url) = card.and_then(|c| c.image_url).filter(|url| pictures.may_ask(url)) {
+                wanted.push((whole(passcode), url));
+            } else {
+                self.app.faces.fail(whole(passcode));
+                failed = true;
+            }
+        }
         pictures.want(wanted);
         failed
     }
@@ -499,6 +520,23 @@ impl Host {
             Some(image) => self.app.faces.put(passcode, image),
             None => self.app.faces.fail(passcode),
         }
+        self.invalidate();
+    }
+
+    /// A file kept in the preview's own `exports` folder under `name`, over one of the same name, and said so: what a window
+    /// with no file dialog does with one. The folder is the preview's own, so nothing of the person's is written over.
+    pub fn export(&mut self, name: &str, bytes: &[u8]) {
+        const FOLDER: &str = "exports";
+        let name = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], " ");
+        let kept = self.app.folder.as_ref().ok_or_else(|| "this window has no folder of its own".to_string());
+        let kept = kept.and_then(|folder| {
+            folder.create_dir(FOLDER).map_err(|why| why.to_string())?;
+            folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
+        });
+        self.app.note(match kept {
+            Ok(()) => format!("Saved {name} in the preview\u{2019}s exports folder"),
+            Err(why) => format!("{name} could not be saved: {why}"),
+        });
         self.invalidate();
     }
 

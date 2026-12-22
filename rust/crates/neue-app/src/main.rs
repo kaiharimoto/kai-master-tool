@@ -117,6 +117,28 @@ impl App {
         let _ = buffer.present();
     }
 
+    /// A file is held over the window, or no longer is.
+    fn dropping(&mut self, dropping: bool) {
+        if std::mem::replace(&mut self.host.app.dropping, dropping) != dropping {
+            self.host.invalidate();
+        }
+    }
+
+    /// A file dropped on the window: a deck, or a picture for a card. One too large to be either is not read.
+    fn dropped(&mut self, path: &std::path::Path) {
+        const MOST: u64 = 64 * 1024 * 1024;
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let read = std::fs::metadata(path).ok().filter(|file| file.is_file() && file.len() <= MOST);
+        if let Some(bytes) = read.and_then(|_| std::fs::read(path).ok()) {
+            self.host.app.given(&name, &bytes);
+        } else {
+            self.host.app.dropping = false;
+            self.host.app.note(format!("{name} could not be read"));
+        }
+        self.host.invalidate();
+        self.host.edited(Outcome { edited: self.host.app.builder.dirty, ..Outcome::default() });
+    }
+
     /// One input to the builder's hands, against the page as it is drawn; then a frame asked for if it changed.
     fn dispatch(&mut self, input: Input<'_>) -> Outcome {
         if !self.measure() {
@@ -198,6 +220,9 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.dispatch(Input::Moved(position.x as f32, position.y as f32));
             }
+            WindowEvent::HoveredFile(_) => self.dropping(true),
+            WindowEvent::HoveredFileCancelled => self.dropping(false),
+            WindowEvent::DroppedFile(path) => self.dropped(&path),
             WindowEvent::CursorLeft { .. } => {
                 self.dispatch(Input::Left);
             }
@@ -258,13 +283,18 @@ impl ApplicationHandler<AppEvent> for App {
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed.
         let next = if self.measure() { self.host.tick() } else { None };
         for asked in self.host.take_window_asks() {
-            // A desk's file dialogs and its clipboard need a library that is not one of ours yet.
-            self.host.app.missing(match asked {
-                Ask::ImportFile => "Opening a deck from a file",
-                Ask::Keep { .. } => "Keeping a deck as a file",
-                Ask::Copy { .. } => "Copying a deck",
-                _ => "Reading a deck's code",
-            });
+            // A desk's file dialogs and its clipboard need a library that is not one of ours yet: what is written out goes
+            // to the preview's own folder, and a file is brought in by dropping it on the window.
+            match asked {
+                Ask::Keep { name, text } => self.host.export(&name, text.as_bytes()),
+                Ask::KeepPicture { name, png, .. } => self.host.export(&name, &png),
+                Ask::ImportFile | Ask::ChoosePicture => {
+                    self.host.app.note("Drop the file on the window: the preview has no file dialog yet");
+                }
+                Ask::Copy { .. } => self.host.app.missing("Copying a deck"),
+                Ask::PastePicture => self.host.app.missing("Pasting a picture"),
+                _ => self.host.app.missing("Reading a deck's code"),
+            }
             self.host.invalidate();
         }
         // The look or the size may be another since the last event.

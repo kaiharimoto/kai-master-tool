@@ -211,7 +211,7 @@ pub fn deck_versions(input: &Value) -> Value {
             let cards: Option<deck_versions::Cards<'_, '_>> = if flag(input, "known") { Some(&known) } else { None };
             let all = deck_versions::changes(&deck(field(input, "from")), &deck(field(input, "to")), cards);
             let name = |id: CardId| known(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());
-            let words = [0, 1, 3, usize::MAX].map(|most| deck_versions::words(&all, name, most));
+            let words = [0, 1, 2, 3, 4, 5, 6, usize::MAX].map(|most| deck_versions::words(&all, name, most));
             json!({
                 "changes": all.iter().map(|c| format!("{} {} {}", c.section.name(), c.card.0, c.delta)).collect::<Vec<_>>(),
                 "words": words.to_vec(),

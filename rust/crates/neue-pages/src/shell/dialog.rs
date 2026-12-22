@@ -31,6 +31,22 @@ pub enum Stands {
     Right,
 }
 
+/// What the names of the parts of a dialog that are held and dragged begin with, rather than pressed.
+pub const GRIP: &str = "grip:";
+
+/// A hand on such a part, in its own pixels: the pointer, which is finger 0, or a finger by its number.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Grip {
+    /// It took hold.
+    Down(i32, (f32, f32)),
+    /// It moved.
+    Moved(i32, (f32, f32)),
+    /// It let go.
+    Up(i32),
+    /// The wheel turned over it, so many notches, positive toward the person.
+    Wheel((f32, f32), f32),
+}
+
 /// A dialog. What it shows is read from the app as it is drawn; what a press on it does is [`Dialog::chose`]'s.
 pub trait Dialog {
     /// Its title.
@@ -89,6 +105,21 @@ pub trait Dialog {
 
     /// Its field's whole text as an input method holds it now. Whether it took it.
     fn said(&mut self, _app: &mut App, _words: &str) -> bool {
+        false
+    }
+
+    /// Ctrl V, or Command V, while it is the newest and has no field. Whether it was its.
+    fn pastes(&mut self, _app: &mut App) -> bool {
+        false
+    }
+
+    /// A picture dropped on the window, chosen or pasted while it is the newest, as its file's bytes. Whether it took it.
+    fn given(&mut self, _app: &mut App, _picture: &[u8]) -> bool {
+        false
+    }
+
+    /// A hand on the part of it named [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
+    fn gripped(&mut self, _app: &mut App, _grip: Grip, _density: f32) -> bool {
         false
     }
 
