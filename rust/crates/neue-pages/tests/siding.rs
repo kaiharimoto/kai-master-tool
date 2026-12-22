@@ -532,7 +532,20 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     says(&window, "Marsh Choir +");
     says(&window, "kept from your Side Deck");
     says(&window, "Nothing rates a card against Glass Heron");
-    says(&window, "playing a choice out are not in this version yet");
+    let points = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out \
+                  before keeping any of it.";
+    let not_yet = "Shootout\u{2019}s hands and playing a choice out are not in this version yet: this is from your \
+                   games alone. The app you have now has them.";
+    window.is_set(&[
+        ("l", "The Side Deck, 15"),
+        ("tq", "kept from your Side Deck"),
+        ("l", "The plans"),
+        ("tq", points),
+        ("tq", not_yet),
+    ]);
+    let set = window.set();
+    let said = |start: &str| set.iter().any(|s| s.starts_with(start));
+    assert!(said("t Against Marsh Choir: ") && said("t Nothing rates a card against Glass Heron"), "{set:#?}");
     window.click("choice:close");
     assert_eq!(kept(&window), before, "and nothing is written");
 }
