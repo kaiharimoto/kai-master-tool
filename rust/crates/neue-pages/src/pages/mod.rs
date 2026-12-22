@@ -1,0 +1,47 @@
+//! The pages, each in a file of its own under this folder: **the one list**. A page not brought over yet is an
+//! [`unported::Unported`], which says so. To add one, write it in its own file, name the file here and put it in its line
+//! of [`all`]; nothing else in the window changes.
+
+mod builder;
+mod unported;
+
+use crate::shell::{Page, PageId};
+use unported::Unported;
+
+/// Every page, in the index's order.
+pub fn all() -> Vec<Box<dyn Page>> {
+    vec![
+        Box::new(builder::Builder),
+        //
+        Box::new(Unported(PageId::Decks)),
+        //
+        Box::new(Unported(PageId::Siding)),
+        //
+        Box::new(Unported(PageId::Format)),
+        //
+        Box::new(Unported(PageId::Prep)),
+        //
+        Box::new(Unported(PageId::Present)),
+        //
+        Box::new(Unported(PageId::Duel)),
+        //
+        Box::new(Unported(PageId::World)),
+        //
+        Box::new(Unported(PageId::Shootout)),
+        //
+        Box::new(Unported(PageId::Mapper)),
+        //
+        Box::new(Unported(PageId::Settings)),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_page_is_listed_once_in_the_index_s_order() {
+        let listed: Vec<PageId> = all().iter().map(|page| page.id()).collect();
+        assert_eq!(listed, PageId::ALL);
+    }
+}

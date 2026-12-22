@@ -142,7 +142,7 @@ impl App {
 
     /// The pointer's place now, for a button that went down or up.
     fn pointer(&self) -> Option<(f32, f32)> {
-        self.host.desk.pointer()
+        self.host.app.desk.pointer()
     }
 }
 
@@ -274,7 +274,7 @@ impl ApplicationHandler<AppEvent> for App {
         // The pool brought up to date is the builder's, unless it shows a scene.
         if done
             && matches!(self.source, builder::Source::Own)
-            && let Err(why) = builder::reload_pool(&mut self.host.state)
+            && let Err(why) = builder::reload_pool(&mut self.host.app.builder)
         {
             eprintln!("{TITLE}: the card pool: {why}");
         }

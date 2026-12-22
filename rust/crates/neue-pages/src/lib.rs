@@ -4,6 +4,8 @@
 //! never from numbers written here; what is placed by hand is what Kotlin's own composables place, modifier for
 //! modifier.
 //!
+//! - [`shell`]: the frame every page stands in, and what a page is to it ([`shell::Page`]).
+//! - [`pages`]: the pages, listed once.
 //! - [`scene`]: a pool and a deck read from their files with the ported codecs, as the studio's `--scene` reads them.
 //! - [`faces`]: a card's face, its picture decoded and drawn as Coil and Compose draw it, and its copy count.
 //! - [`decode`]: the sizes a picture is decoded at and drawn in (`DecodeSize`, Coil's own steps).
@@ -38,6 +40,8 @@ pub mod groups;
 pub mod inspector;
 pub mod markers;
 pub mod menus;
+pub mod pages;
 pub mod panel;
 pub mod phone;
 pub mod scene;
+pub mod shell;

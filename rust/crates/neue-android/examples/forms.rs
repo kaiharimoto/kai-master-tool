@@ -9,10 +9,10 @@ use std::path::PathBuf;
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, measure};
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::builder::{Form, page};
+use neue_pages::builder::Form;
 use neue_pages::scene;
+use neue_pages::shell::Shell;
 use skia_safe::{EncodedImageFormat, surfaces};
 
 fn main() -> Result<(), String> {
@@ -28,15 +28,14 @@ fn main() -> Result<(), String> {
         ("phone-upright-typing", 1080, 2400, 2.625, true),
         ("phone-lying", 2400, 1080, 2.625, false),
     ] {
-        let (mut state, faces) =
-            scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", "2026-12-17", |p| {
-                fs::read(dir.join(format!("art/{p}.png"))).ok()
-            })?;
-        state.form = Form::of(width as f32 / density, height as f32 / density, true);
+        let mut app = scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", "2026-12-17", |p| {
+            fs::read(dir.join(format!("art/{p}.png"))).ok()
+        })?;
+        app.builder.form = Form::of(width as f32 / density, height as f32 / density, true);
         // The search with the keys: an upright phone's dock takes the screen.
-        state.search_focused = typing;
+        app.builder.search_focused = typing;
         let kit = Kit::new(fonts.clone(), *tokens().colors(Look::Light, false), density);
-        let mut placed = measure(&page(&kit, &state, &faces, width, height), Constraints::fixed(width, height));
+        let mut placed = Shell::new().lay_out(&kit, &app, width, height);
         let mut surface = surfaces::raster_n32_premul((width, height)).ok_or("a surface")?;
         neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
         placed.paint(surface.canvas());
@@ -44,7 +43,7 @@ fn main() -> Result<(), String> {
         let data = image.encode(None, EncodedImageFormat::PNG, None).ok_or("PNG")?;
         let file = out.join(format!("{name}.png"));
         fs::write(&file, data.as_bytes()).map_err(|e| e.to_string())?;
-        println!("{}: {} ({width}x{height} at {density})", file.display(), state.form.name());
+        println!("{}: {} ({width}x{height} at {density})", file.display(), app.builder.form.name());
     }
     Ok(())
 }

@@ -11,8 +11,9 @@ use neue_core::ydk::ydk_codec::{self, YdkDocument};
 use neue_kit::kit::Kit;
 use neue_kit::tokens::Look;
 
-use crate::builder::{self, Arrangement, BuilderState, Selection};
+use crate::builder::{Arrangement, BuilderState, Selection};
 use crate::faces::Faces;
+use crate::shell::{App, Shell};
 
 /// The studio's shots of the scene (`fixtures/ui/builder/shots/`), each the builder in one state, by the name of its
 /// picture.
@@ -57,9 +58,9 @@ impl Shot {
     /// The builder as the studio shoots it in a window `width` × `height` pixels: opened on the scene and settled as it
     /// opens, its first frames deciding how wide each face's box has reached (a box keeps its sharpest decode), then set
     /// as the shot's flags set it.
-    pub fn settle(self, kit: &Kit, state: &mut BuilderState, faces: &Faces, width: i32, height: i32) {
-        drop(builder::page(kit, state, faces, width, height));
-        self.set(state);
+    pub fn settle(self, kit: &Kit, app: &mut App, width: i32, height: i32) {
+        drop(Shell::new().draw(kit, app, width, height));
+        self.set(&mut app.builder);
     }
 
     /// The builder set as the shot's flags set it.
@@ -112,7 +113,7 @@ pub fn builder(
     file: &str,
     today: &str,
     mut art: impl FnMut(i32) -> Option<Vec<u8>>,
-) -> Result<(BuilderState, Faces), String> {
+) -> Result<App, String> {
     let cards = cards_of(pool)?;
     let document = deck_of(deck);
     let mut faces = Faces::new();
@@ -128,7 +129,7 @@ pub fn builder(
     state.dirty = false;
     state.toast = None;
     state.prefs.foil = false;
-    Ok((state, faces))
+    Ok(App::new(state, faces))
 }
 
 /// The windows the studio shot the Duel Companion in (`fixtures/ui/companion/`), inside the system bars: a phone upright, as

@@ -30,12 +30,12 @@ use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::builder::{BuilderState, Frame, page};
 use neue_pages::companion::{Ask, Companion, page as companion_page};
 use neue_pages::cursor;
-use neue_pages::desk::{Button, Desk, Input, Outcome, View};
-use neue_pages::faces::{Faces, whole};
+use neue_pages::desk::{Button, Input, Outcome};
+use neue_pages::faces::whole;
 use neue_pages::menus;
+use neue_pages::shell::{App, Drawn, Shell};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::{Loaded, Store};
@@ -85,26 +85,30 @@ pub struct Window {
 pub struct Laid {
     /// The page, placed.
     pub placed: Placed,
-    /// Where its panes and the deck's cards stand.
-    pub frame: Frame,
     /// The kit it was laid out with.
     pub kit: Kit,
     /// The size it was laid out at, in pixels.
     pub size: (u32, u32),
 }
 
-/// The builder hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
+impl Laid {
+    /// As the pages read it.
+    fn drawn(&self) -> Drawn<'_> {
+        let size = (self.size.0 as i32, self.size.1 as i32);
+        Drawn { placed: &self.placed, size, density: self.kit.density }
+    }
+}
+
+/// The app hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
 /// saved.
 pub struct Host {
     fonts: Fonts,
-    /// The builder's state.
-    pub state: BuilderState,
-    /// Its cards' pictures.
-    pub faces: Faces,
+    /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
+    pub app: App,
+    /// The window's frame and its pages.
+    pub shell: Shell,
     /// Where the deck is saved: the preview's own library; none for a scene.
     pub store: Option<Store>,
-    /// The builder's hands.
-    pub desk: Desk,
     /// Where the cards' pictures are asked for; none for a scene, whose pictures are its own.
     pictures: Option<Box<dyn Pictures>>,
     /// The window, once it has a size.
@@ -143,10 +147,9 @@ impl Host {
     pub fn new(fonts: Fonts, loaded: Loaded, pictures: Option<Box<dyn Pictures>>, say: Box<dyn Fn(&str)>) -> Self {
         Host {
             fonts,
-            state: loaded.state,
-            faces: loaded.faces,
+            app: loaded.app,
+            shell: Shell::new(),
             store: loaded.store,
-            desk: Desk::new(),
             pictures,
             window: None,
             laid: None,
@@ -175,10 +178,10 @@ impl Host {
     /// The Duel Companion opened over the builder on the match as it stands (`openCompanion`): the menu put away, and the
     /// search let go of. Open already, it stays as it is.
     pub fn open_companion(&mut self) {
-        self.state.menu = None;
-        self.state.let_go_of_search();
+        self.app.builder.menu = None;
+        self.app.builder.let_go_of_search();
         if self.companion.is_none() {
-            let foil = self.state.prefs.foil && self.state.prefs.foil_tilt;
+            let foil = self.app.builder.prefs.foil && self.app.builder.prefs.foil_tilt;
             let mut opened = Companion::new(Some(self.matches.session.clone()), (self.clocks)(), foil);
             opened.problem.clone_from(&self.matches.problem);
             opened.pinnable = self.pinnable;
@@ -301,8 +304,8 @@ impl Host {
         let (Some(open), Some(laid)) = (&mut self.companion, &self.laid) else { return Outcome::default() };
         open.now = (self.clocks)();
         let did = match input {
-            Input::Finger(finger) => open.finger(finger, &laid.placed, &self.state, laid.kit.density, time),
-            Input::Released(x, y, Button::Primary) => open.click((x, y), &laid.placed, &self.state, time),
+            Input::Finger(finger) => open.finger(finger, &laid.placed, &self.app.builder, laid.kit.density, time),
+            Input::Released(x, y, Button::Primary) => open.click((x, y), &laid.placed, &self.app.builder, time),
             _ => return handled,
         };
         if did.tapped.is_some() {
@@ -328,7 +331,7 @@ impl Host {
         let time = self.now();
         let open = self.companion.as_mut()?;
         let mut next = None;
-        let mut changed = open.search(&self.state.cards, time);
+        let mut changed = open.search(&self.app.builder.cards, time);
         if let Some(at) = open.search_at {
             next = Some(Instant::now() + Duration::from_millis(u64::try_from(at - time).unwrap_or(0)));
         }
@@ -351,15 +354,15 @@ impl Host {
 
     /// How the screen may turn (`NeueState.orientation`): what the settings say, else the form's own way.
     pub fn orientation(&self) -> ScreenOrientation {
-        let form = if self.state.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
-        ScreenOrientation::resolve(self.state.prefs.orientation.as_deref(), form, false)
+        let form = if self.app.builder.form.phone() { FormFactor::Phone } else { FormFactor::Tablet };
+        ScreenOrientation::resolve(self.app.builder.prefs.orientation.as_deref(), form, false)
     }
 
     /// The next of the three ways the screen may turn (`NeueState.rotate`), kept in the settings.
     fn rotate(&mut self) {
         let next = self.orientation().next();
-        self.state.prefs.orientation = Some(next.key().to_string());
-        self.state.toast = Some(format!("Screen: {}", next.label()));
+        self.app.builder.prefs.orientation = Some(next.key().to_string());
+        self.app.builder.toast = Some(format!("Screen: {}", next.label()));
         if let Some(store) = &self.store
             && let Err(why) = store.save_orientation(next.key())
         {
@@ -411,26 +414,21 @@ impl Host {
             let mut placed = self.placed(&kit, width, height);
             // A card with no address to ask is a failed picture at once; drawn again, it shows its name.
             let failed = self.ask_pictures();
-            if self.companion.as_mut().is_some_and(|open| open.picture_failed(&self.faces)) || failed {
+            if self.companion.as_mut().is_some_and(|open| open.picture_failed(&self.app.faces)) || failed {
                 placed = self.placed(&kit, width, height);
-                self.faces.settle();
+                self.app.faces.settle();
             }
-            let frame = Frame::of(&self.state, width, height, window.density);
-            self.laid = Some(Laid { placed, frame, kit, size: (window.width, window.height) });
+            self.laid = Some(Laid { placed, kit, size: (window.width, window.height) });
         }
         self.laid.as_ref()
     }
 
     /// The page on show, placed in a window `width` × `height` pixels: the companion while it is open, else the builder.
     fn placed(&self, kit: &Kit, width: i32, height: i32) -> Placed {
-        let page = match &self.companion {
-            Some(open) => {
-                self.faces.frame();
-                let kit = kit.clone().for_touch(self.state.form.touch());
-                companion_page(&kit, open, &self.state, &self.faces, width, height)
-            }
-            None => page(kit, &self.state, &self.faces, width, height),
-        };
+        let Some(open) = &self.companion else { return self.shell.lay_out(kit, &self.app, width, height) };
+        self.app.faces.frame();
+        let kit = kit.clone().for_touch(self.app.builder.form.touch());
+        let page = companion_page(&kit, open, &self.app.builder, &self.app.faces, width, height);
         measure(&page, Constraints::fixed(width, height))
     }
 
@@ -442,20 +440,20 @@ impl Host {
     /// The pictures of the cards just drawn that are not here, asked for in the order they were drawn, in place of
     /// what was asked before; whether a card drawn has no address to ask, and so failed now.
     fn ask_pictures(&mut self) -> bool {
-        let drawn = self.faces.settle();
+        let drawn = self.app.faces.settle();
         let Some(pictures) = &mut self.pictures else { return false };
         let mut wanted = Vec::new();
         let mut failed = false;
         for passcode in drawn {
-            if self.faces.has(passcode) || self.faces.failed(passcode) {
+            if self.app.faces.has(passcode) || self.app.faces.failed(passcode) {
                 continue;
             }
             // `card.imageUrlSmall ?: card.imageUrl` (`NeueCard.kt:399`); none, or one the preview may not ask, fails.
-            let card = self.state.cards.by_id(CardId(passcode));
+            let card = self.app.builder.cards.by_id(CardId(passcode));
             match card.and_then(|c| c.image_url_small.as_ref().or(c.image_url.as_ref())) {
                 Some(url) if pictures.may_ask(url) => wanted.push((passcode, url.clone())),
                 _ => {
-                    self.faces.fail(passcode);
+                    self.app.faces.fail(passcode);
                     failed = true;
                 }
             }
@@ -463,9 +461,9 @@ impl Host {
         // The card shown alone is drawn from its whole original, once it is here (`ArtLibrary.want`).
         let alone = self.companion.as_ref().filter(|open| !open.words).and_then(|open| open.reading);
         if let Some(id) = alone
-            && !self.faces.has_whole(id.0)
-            && !self.faces.failed(whole(id.0))
-            && let Some(url) = self.state.cards.by_id(id).and_then(|card| card.image_url.as_ref())
+            && !self.app.faces.has_whole(id.0)
+            && !self.app.faces.failed(whole(id.0))
+            && let Some(url) = self.app.builder.cards.by_id(id).and_then(|card| card.image_url.as_ref())
             && pictures.may_ask(url)
         {
             wanted.push((whole(id.0), url.clone()));
@@ -477,9 +475,9 @@ impl Host {
     /// A card's picture arrived, or (`None`) could not be had: the page is laid out again with it.
     pub fn picture(&mut self, passcode: i32, image: Option<Image>) {
         match image {
-            Some(image) if passcode < 0 => self.faces.put_whole(whole(passcode), image),
-            Some(image) => self.faces.put(passcode, image),
-            None => self.faces.fail(passcode),
+            Some(image) if passcode < 0 => self.app.faces.put_whole(whole(passcode), image),
+            Some(image) => self.app.faces.put(passcode, image),
+            None => self.app.faces.fail(passcode),
         }
         self.invalidate();
     }
@@ -491,7 +489,7 @@ impl Host {
         neue_kit::grounds::page(canvas, laid.kit.colors.paper);
         laid.placed.paint(canvas);
         // The cursor's caption over everything; the triangle is the system's own pointer.
-        if let Some(caption) = &self.desk.caption {
+        if let Some(caption) = &self.app.desk.caption {
             cursor::draw_caption(canvas, &laid.kit, caption, (laid.size.0 as i32, laid.size.1 as i32));
         }
     }
@@ -507,27 +505,26 @@ impl Host {
             return Outcome::default();
         }
         let Some(laid) = &self.laid else { return Outcome::default() };
-        let outcome =
-            self.desk.dispatch(&mut self.state, &View { page: &laid.placed, frame: &laid.frame }, input, time);
+        let outcome = self.shell.input(&mut self.app, &laid.drawn(), input, time);
         if outcome.redraw {
             self.invalidate();
             // The card under a pointer that did not move, once the page is laid out again.
             if self.lay_out().is_some()
                 && let Some(laid) = &self.laid
-                && self.desk.settle(&mut self.state, &View { page: &laid.placed, frame: &laid.frame })
+                && self.shell.settle(&mut self.app, &laid.drawn())
             {
                 self.invalidate();
             }
         }
         self.edited(outcome);
         // More's entries that are the host's own to do; a picker and the camera are the window's.
-        match self.state.asked {
+        match self.app.builder.asked {
             Some(menus::Ask::Companion) => {
-                self.state.asked = None;
+                self.app.builder.asked = None;
                 self.open_companion();
             }
             Some(menus::Ask::Rotate) => {
-                self.state.asked = None;
+                self.app.builder.asked = None;
                 self.rotate();
                 self.invalidate();
             }
@@ -539,7 +536,7 @@ impl Host {
     /// After an input the window ran itself on the builder's state: the save put off as an edit puts it off, and the
     /// deck saved at once when asked.
     pub fn edited(&mut self, outcome: Outcome) {
-        if outcome.edited && self.store.is_some() && self.state.prefs.auto_save {
+        if outcome.edited && self.store.is_some() && self.app.builder.prefs.auto_save {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         if outcome.save {
@@ -550,7 +547,7 @@ impl Host {
     /// Time passed: a press held still is looked at for a hold, and a save that is owed is made. When the window should
     /// look again, if it should.
     pub fn tick(&mut self) -> Option<Instant> {
-        if self.desk.pressing() {
+        if self.shell.waits(&self.app) {
             self.dispatch(Input::Tick);
         }
         if self.save_at.is_some_and(|at| Instant::now() >= at) {
@@ -558,7 +555,7 @@ impl Host {
         }
         let companion = self.companion_tick();
         // Asleep until something happens, but for a press held for a hold, a save that is owed or the round clock.
-        let tick = self.desk.pressing().then(|| Instant::now() + HOLD_TICK);
+        let tick = self.shell.waits(&self.app).then(|| Instant::now() + HOLD_TICK);
         tick.into_iter().chain(self.save_at).chain(companion).min()
     }
 
@@ -567,10 +564,10 @@ impl Host {
     pub fn save(&mut self) {
         self.save_at = None;
         let Some(store) = &self.store else { return };
-        if !self.state.dirty || (self.state.deck_id.is_none() && self.state.deck.total_cards() == 0) {
+        if !self.app.builder.dirty || (self.app.builder.deck_id.is_none() && self.app.builder.deck.total_cards() == 0) {
             return;
         }
-        match store.save(&mut self.state) {
+        match store.save(&mut self.app.builder) {
             Ok(()) => self.invalidate(),
             Err(why) => (self.say)(&format!("the deck was not saved: {why}")),
         }

@@ -176,7 +176,7 @@ pub fn run(app: &AndroidApp) {
     if let Some(said) = &loaded.said {
         say(START, said);
     }
-    let state = &loaded.state;
+    let state = &loaded.app.builder;
     say(
         START,
         &format!(
@@ -323,7 +323,7 @@ impl Shell {
                 // Leaving the app saves the deck (`MainActivity.onStop`, touch swarm rec 5): a tablet is put down and
                 // killed in the background, and nothing warns.
                 self.save("the activity stopped");
-                say(LIFE, &format!("stopped; deck main {}", self.host.state.deck.main.len()));
+                say(LIFE, &format!("stopped; deck main {}", self.host.app.builder.deck.main.len()));
             }
             MainEvent::Destroy => {
                 self.save("the activity is destroyed");
@@ -337,8 +337,8 @@ impl Shell {
 
     /// Whatever field has the keys lets go of them; what it holds stays.
     fn let_go_of_keys(&mut self) {
-        if self.host.state.search_focused {
-            self.host.state.let_go_of_search();
+        if self.host.app.builder.search_focused {
+            self.host.app.builder.let_go_of_search();
             self.host.invalidate();
         }
         if let Some(open) = &mut self.host.companion
@@ -351,7 +351,7 @@ impl Shell {
 
     /// A changed deck saved now, as Auto save would a moment later.
     fn save(&mut self, why: &str) {
-        if self.host.state.dirty {
+        if self.host.app.builder.dirty {
             self.host.save();
         }
         self.saved(why);
@@ -359,9 +359,9 @@ impl Shell {
 
     /// Whether the deck went from changed to saved; said when it did.
     fn saved(&mut self, why: &str) {
-        let dirty = self.host.state.dirty;
+        let dirty = self.host.app.builder.dirty;
         if self.dirty && !dirty {
-            let s = &self.host.state;
+            let s = &self.host.app.builder;
             say(
                 SAVE,
                 &format!(
@@ -442,8 +442,8 @@ impl Shell {
         let (width, height) = ((size.0 - left - right).max(1), (size.1 - top - bottom).max(1));
         // `FormFactor` from the window as Kotlin reads it, in dp: a touch screen.
         let form = Form::of(size.0 as f32 / self.density, size.1 as f32 / self.density, true);
-        if form != self.host.state.form {
-            self.host.state.form = form;
+        if form != self.host.app.builder.form {
+            self.host.app.builder.form = form;
             self.host.invalidate();
         }
         self.host.set_window(width as u32, height as u32, self.density);
@@ -496,10 +496,10 @@ impl Shell {
             fingers.push(Finger { id: pointer.pointer_id(), phase, x: at.0, y: at.1, time });
         }
         for finger in fingers {
-            let before = self.host.state.deck.total_cards();
+            let before = self.host.app.builder.deck.total_cards();
             let outcome = self.host.dispatch(Input::Finger(finger));
             if finger.phase != FingerPhase::Moved {
-                let s = &self.host.state;
+                let s = &self.host.app.builder;
                 say(
                     TOUCH,
                     &format!(
@@ -515,7 +515,7 @@ impl Shell {
                         before,
                         s.deck.total_cards(),
                         s.carry.is_some(),
-                        self.host.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
+                        self.host.app.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
                     ),
                 );
             }
@@ -586,7 +586,7 @@ impl Shell {
     /// What Back unwinds (`BackChain.back`): never the focus or the selection. The Java activity hands Back over only
     /// while something is to close.
     fn back_flags(&self) -> BackFlags {
-        BackFlags { top: self.host.desk.viewing.is_some(), ..BackFlags::default() }
+        BackFlags { top: self.host.app.desk.viewing.is_some(), ..BackFlags::default() }
     }
 
     fn back(&mut self) {
@@ -597,7 +597,7 @@ impl Shell {
         }
         match back_chain::back(&self.back_flags()) {
             Some(Unwind::Top) => {
-                self.host.desk.viewing = None;
+                self.host.app.desk.viewing = None;
                 self.host.invalidate();
                 say(BACK, "closed the card opened large");
             }
@@ -627,12 +627,12 @@ impl Shell {
             }
             return InputStatus::Handled;
         }
-        if !self.host.state.search_focused || self.measure().is_none() {
+        if !self.host.app.builder.search_focused || self.measure().is_none() {
             return InputStatus::Handled;
         }
         self.host.dispatch(Input::Query(&state.text));
-        if self.host.state.composing != composing {
-            self.host.state.composing = composing;
+        if self.host.app.builder.composing != composing {
+            self.host.app.builder.composing = composing;
             self.host.invalidate();
         }
         InputStatus::Handled
@@ -643,7 +643,7 @@ impl Shell {
         if let Some(open) = &self.host.companion {
             return open.field.map(|field| (Keys::Companion(field), open.text(), open.caret));
         }
-        let state = &self.host.state;
+        let state = &self.host.app.builder;
         state.search_focused.then_some((Keys::Search, state.query.as_str(), state.query.len()))
     }
 
@@ -745,7 +745,7 @@ impl Shell {
             ),
             // Counted only where they are on show: a whole pool is thirteen thousand cards, and this is said every frame.
             None if open.page == Page::Cards => open
-                .shown(&self.host.state)
+                .shown(&self.host.app.builder)
                 .0
                 .map_or(String::new(), |cards| format!("; {} cards for {:?}", cards.len(), open.needle())),
             None => String::new(),
@@ -802,8 +802,10 @@ impl Shell {
                 Found::Pool(words, changed) => {
                     say(NET, &format!("the card pool: {words}"));
                     if changed && let Some(root) = &self.root {
-                        match builder::reload_pool_in(&mut self.host.state, root) {
-                            Ok(()) => say(NET, &format!("the pool read again: {} cards", self.host.state.cards.size())),
+                        match builder::reload_pool_in(&mut self.host.app.builder, root) {
+                            Ok(()) => {
+                                say(NET, &format!("the pool read again: {} cards", self.host.app.builder.cards.size()))
+                            }
                             Err(why) => say(NET, &format!("the pool was not read again: {why}")),
                         }
                         self.host.invalidate();
@@ -849,9 +851,9 @@ impl Shell {
         // that has it, since pictures come from the preview's folder or the network after the page is up.
         let mut read =
             if self.frames == 1 { format!("; {}", self.read_paper(paper, (left, top))) } else { String::new() };
-        let first = self.host.state.deck.main.first().copied();
+        let first = self.host.app.builder.deck.main.first().copied();
         let builder = self.host.companion.is_none();
-        if builder && !self.pictured && first.is_some_and(|card| self.host.faces.has(card.0)) {
+        if builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
@@ -860,7 +862,7 @@ impl Shell {
         if let Err(why) = gl.present(target) {
             say(FRAME, &why);
         }
-        let s = &self.host.state;
+        let s = &self.host.app.builder;
         let (shown, matched) = s.results();
         say(
             FRAME,
@@ -881,8 +883,8 @@ impl Shell {
                 s.query,
                 if s.search_focused { " (typing)" } else { "" },
                 s.selection,
-                self.host.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
-                self.host.laid().and_then(|l| l.frame.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
+                self.host.app.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
+                self.host.app.builder.frame().and_then(|f| f.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
                 s.menu.map_or("none", |m| m.kind.name()),
                 self.companion_said(),
             ),
@@ -912,7 +914,7 @@ impl Shell {
             }
         }
         // The pool's cards in view a finger can still add to the Main Deck: copies left, and the Main Deck theirs.
-        let state = &self.host.state;
+        let state = &self.host.app.builder;
         let (results, _) = state.results();
         let mut addable: Vec<usize> = page
             .targets("card:pool:")

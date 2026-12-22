@@ -107,8 +107,8 @@ fn every_card_and_word_stands_where_the_studio_put_it() {
     assert!(within, "the list of what is not drawn yet grew: {}", NOT_YET_DRAWN.len());
     let mut report = Vec::new();
     for shot in Shot::ALL {
-        let (state, faces) = common::shot(shot);
-        let ours = common::ours(&common::laid_out_in(shot.look(), &state, &faces));
+        let app = common::shot(shot);
+        let ours = common::ours(&common::laid_out_in(shot.look(), &app));
         let theirs = common::reference(shot.name());
         let waiting = Waiting::of(shot.name());
         let wrong = differences(&theirs, &ours, &waiting);
@@ -130,8 +130,8 @@ fn every_card_and_word_stands_where_the_studio_put_it() {
 
 #[test]
 fn a_card_said_twice_a_word_moved_or_one_too_many_is_noticed() {
-    let (state, faces) = common::scene();
-    let ours = common::ours(&common::laid_out(&state, &faces));
+    let app = common::scene();
+    let ours = common::ours(&common::laid_out(&app));
     let theirs = common::reference("plain");
     let none = Waiting { strict: true, ..Waiting::default() };
     assert!(differences(&theirs, &ours, &none).is_empty());
@@ -164,8 +164,8 @@ fn a_card_said_twice_a_word_moved_or_one_too_many_is_noticed() {
 
 #[test]
 fn at_twice_the_density_the_deck_and_the_pool_stand_twice_as_far() {
-    let (state, faces) = common::scene();
-    let ours = common::ours(&common::laid_out_at(&state, &faces, 3840, 2160, 2.0));
+    let app = common::scene();
+    let ours = common::ours(&common::laid_out_at(&app, 3840, 2160, 2.0));
     let cards: Vec<&Read> =
         ours.iter().filter(|(p, v, _)| p == "ContentDescription" && v.starts_with("Made-up")).collect();
     // The Main Deck from the deck's edge to the column's other edge, under the bar and the deck's row.
@@ -179,6 +179,6 @@ fn at_twice_the_density_the_deck_and_the_pool_stand_twice_as_far() {
     // A card 2 × 163.254 high: its first row ends at 326.508, rounded to 327.
     assert!(main.contains(&[800, 160, 1024, 487]), "{main:?}");
     // The pool's first card, its cell twice the studio's.
-    let first = state.results().0[0].name.clone();
+    let first = app.builder.results().0[0].name.clone();
     assert!(cards.contains(&&read("ContentDescription", &first, [144, 384, 424, 792])), "{cards:?}");
 }

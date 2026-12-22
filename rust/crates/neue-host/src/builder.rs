@@ -17,6 +17,7 @@ use neue_core::model::deck::Deck;
 use neue_pages::builder::{BuilderState, Preferences};
 use neue_pages::faces::Faces;
 use neue_pages::scene;
+use neue_pages::shell::App;
 use neue_profile::DataRoot;
 
 /// Where the builder's cards come from.
@@ -92,10 +93,8 @@ fn now() -> i64 {
 /// The builder as it opens: its state, its cards' pictures, where its edits are saved (the preview's own library; a
 /// scene is never written), and what to say about how it opened, when there is something.
 pub struct Loaded {
-    /// The builder's state.
-    pub state: BuilderState,
-    /// The pictures it has from the start.
-    pub faces: Faces,
+    /// The app, on the builder and the pictures it has from the start.
+    pub app: App,
     /// Where its edits are saved.
     pub store: Option<Store>,
     /// Why it starts empty, when the preview's own folder could not be used.
@@ -106,9 +105,7 @@ pub struct Loaded {
 /// empty builder that is not saved, and says why.
 pub fn load(source: &Source) -> Result<Loaded, String> {
     match source {
-        Source::Scene(folder) => {
-            from_scene(Path::new(folder)).map(|(state, faces)| Loaded { state, faces, store: None, said: None })
-        }
+        Source::Scene(folder) => from_scene(Path::new(folder)).map(|app| Loaded { app, store: None, said: None }),
         Source::Own => {
             let root = DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"));
             Ok(own(root.as_ref()))
@@ -121,12 +118,11 @@ pub fn load(source: &Source) -> Result<Loaded, String> {
 /// why, when the folder or its database cannot be used.
 pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
     match root.map_err(String::clone).and_then(from_root) {
-        Ok((state, faces, store)) => Loaded { state, faces, store, said: None },
+        Ok((app, store)) => Loaded { app, store, said: None },
         Err(why) => {
             let state = BuilderState::new(Vec::new(), Deck::default(), UNTITLED, StoredGroups::default(), &today());
             Loaded {
-                state,
-                faces: Faces::new(),
+                app: App::new(state, Faces::new()),
                 store: None,
                 said: Some(format!("Neue (Rust preview): the builder starts empty: {why}")),
             }
@@ -135,7 +131,7 @@ pub fn own(root: Result<&DataRoot, &String>) -> Loaded {
 }
 
 /// The scene in `folder`, read as the studio's `--scene` reads it.
-fn from_scene(folder: &Path) -> Result<(BuilderState, Faces), String> {
+fn from_scene(folder: &Path) -> Result<App, String> {
     let read = |name: &str| fs::read_to_string(folder.join(name)).map_err(|e| format!("{name}: {e}"));
     scene::builder(&read("pool.json")?, &read("deck.ydkx")?, "deck.ydkx", &today(), |passcode| {
         fs::read(folder.join(format!("art/{passcode}.png"))).ok()
@@ -143,12 +139,12 @@ fn from_scene(folder: &Path) -> Result<(BuilderState, Faces), String> {
 }
 
 /// The preview's own pool, its settings and the deck it saved last (`StartingDeck`'s fallback), or an empty deck.
-fn from_own() -> Result<(BuilderState, Faces, Option<Store>), String> {
+fn from_own() -> Result<(App, Option<Store>), String> {
     from_root(&DataRoot::open().map_err(|why| format!("the preview's folder cannot be used: {why}"))?)
 }
 
 /// The pool, settings and last deck kept in `root`.
-fn from_root(root: &DataRoot) -> Result<(BuilderState, Faces, Option<Store>), String> {
+fn from_root(root: &DataRoot) -> Result<(App, Option<Store>), String> {
     let connection = neue_store::open(root).map_err(|why| format!("the preview's database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
@@ -166,7 +162,7 @@ fn from_root(root: &DataRoot) -> Result<(BuilderState, Faces, Option<Store>), St
     state.prefs = Preferences::of(&stored, classic.search_effects);
     // The format played is the classic row's (`UiPreferences`), as the Kotlin app still reads it.
     state.format = classic.format;
-    Ok((state, Faces::new(), Some(Store { connection })))
+    Ok((App::new(state, Faces::new()), Some(Store { connection })))
 }
 
 /// Today by the system's clock, `yyyy-MM-dd`, in UTC: what the deck's legality is read on.
@@ -193,7 +189,7 @@ pub(crate) fn civil(days: i64) -> (i64, i64, i64) {
 /// The preview's own pool again, after the pool's thread has brought it up to date.
 pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
     let (fresh, ..) = from_own()?;
-    state.renew_pool(fresh.cards);
+    state.renew_pool(fresh.builder.cards);
     Ok(())
 }
 
@@ -201,7 +197,7 @@ pub fn reload_pool(state: &mut BuilderState) -> Result<(), String> {
 /// (Android hands its own internal one).
 pub fn reload_pool_in(state: &mut BuilderState, root: &DataRoot) -> Result<(), String> {
     let (fresh, ..) = from_root(root)?;
-    state.renew_pool(fresh.cards);
+    state.renew_pool(fresh.builder.cards);
     Ok(())
 }
 

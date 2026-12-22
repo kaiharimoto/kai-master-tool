@@ -5,11 +5,11 @@ use std::fs;
 
 use neue_core::kotlin::trim;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, Placed, measure};
+use neue_kit::layout::Placed;
 use neue_kit::tokens::Look;
-use neue_pages::builder::{self, Arrangement, BuilderState, Frame, Selection};
-use neue_pages::desk::{Button, Desk, Input, View, Wheel, WheelSystem};
-use neue_pages::faces::Faces;
+use neue_pages::builder::{self, Arrangement, BuilderState, Selection};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::shell::{App, Drawn, Shell};
 
 /// One studio frame (`FrameClock`'s 16,666,667 ns), in nanoseconds.
 const FRAME_NANOS: i64 = 16_666_667;
@@ -95,9 +95,8 @@ pub fn rust_log(state: &BuilderState, wheeled: bool) -> Logged {
 /// The builder and its hands, played as the studio plays a script: an input, then frames.
 pub struct Driver {
     pub kit: Kit,
-    pub state: BuilderState,
-    pub faces: Faces,
-    pub desk: Desk,
+    pub app: App,
+    pub shell: Shell,
     /// How the wheel's notches become pixels, and how many lines a notch says: the studio's, Linux and one line.
     pub wheel: (WheelSystem, f32),
     nanos: i64,
@@ -105,29 +104,29 @@ pub struct Driver {
 
 impl Driver {
     pub fn new(script: &Script) -> Self {
-        let (mut state, faces) = super::scene();
+        let mut app = super::scene();
         let kit = super::kit_in(Look::Light);
+        let shell = Shell::new();
         // Settled as it opens, as the studio's scene is before its flags.
-        drop(builder::page(&kit, &state, &faces, super::WIDTH, super::HEIGHT));
+        drop(shell.draw(&kit, &app, super::WIDTH, super::HEIGHT));
         if let Some(query) = &script.query {
-            state.query.clone_from(query);
+            app.builder.query.clone_from(query);
         }
-        Driver { kit, state, faces, desk: Desk::new(), wheel: (WheelSystem::Linux, 1.0), nanos: 0 }
+        Driver { kit, app, shell, wheel: (WheelSystem::Linux, 1.0), nanos: 0 }
     }
 
-    pub fn laid_out(&self) -> (Placed, Frame) {
-        let node = builder::page(&self.kit, &self.state, &self.faces, super::WIDTH, super::HEIGHT);
-        let placed = measure(&node, Constraints::fixed(super::WIDTH, super::HEIGHT));
-        (placed, Frame::of(&self.state, super::WIDTH, super::HEIGHT, self.kit.density))
+    pub fn laid_out(&self) -> Placed {
+        self.shell.lay_out(&self.kit, &self.app, super::WIDTH, super::HEIGHT)
     }
 
     pub fn input(&mut self, input: Input<'_>) {
-        let (page, frame) = self.laid_out();
-        let view = View { page: &page, frame: &frame };
-        self.desk.dispatch(&mut self.state, &view, input, self.nanos / 1_000_000);
+        let (size, density) = ((super::WIDTH, super::HEIGHT), self.kit.density);
+        let placed = self.laid_out();
+        let drawn = Drawn { placed: &placed, size, density };
+        self.shell.input(&mut self.app, &drawn, input, self.nanos / 1_000_000);
         // The page laid out again, as the next frame lays it out, and the card under a still pointer told.
-        let (page, frame) = self.laid_out();
-        self.desk.settle(&mut self.state, &View { page: &page, frame: &frame });
+        let placed = self.laid_out();
+        self.shell.settle(&mut self.app, &Drawn { placed: &placed, size, density });
     }
 
     fn frames(&mut self, n: i64) {
@@ -200,9 +199,11 @@ impl Driver {
                 let ms: i64 = where_.parse().expect("milliseconds");
                 self.frames(ms * 1_000_000 / FRAME_NANOS + 10);
                 // What the wall's clock times has happened: the note has gone and Auto save has written the deck.
-                self.state.toast = None;
-                if self.state.prefs.auto_save && !(self.state.deck_id.is_none() && self.state.deck.total_cards() == 0) {
-                    self.state.dirty = false;
+                self.app.builder.toast = None;
+                if self.app.builder.prefs.auto_save
+                    && !(self.app.builder.deck_id.is_none() && self.app.builder.deck.total_cards() == 0)
+                {
+                    self.app.builder.dirty = false;
                 }
             }
             press => {
@@ -246,7 +247,7 @@ pub fn play(mut driver: Driver, script: &Script) -> (Driver, Vec<(String, Logged
     let wheeled = script.gestures.contains("wheel@");
     for step in script.gestures.split(';').map(trim).filter(|s| !s.is_empty()) {
         driver.step(step);
-        log.push((step.to_string(), rust_log(&driver.state, wheeled)));
+        log.push((step.to_string(), rust_log(&driver.app.builder, wheeled)));
     }
     (driver, log)
 }

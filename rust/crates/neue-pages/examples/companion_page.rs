@@ -31,10 +31,10 @@ fn draw(out: &Path) -> Result<(), String> {
     for (form, size, density) in scene::COMPANION_FORMS {
         let folder = out.join(form);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        let (builder, faces) = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-21", |passcode| {
+        let app = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-21", |passcode| {
             fs::read(ui.join(format!("builder/art/{passcode}.png"))).ok()
         })?;
-        let mut stage = Stage::new(builder, faces, size, density)?;
+        let mut stage = Stage::new(app.builder, app.faces, size, density)?;
         let mut wrong = None;
         stage.play(&read(ui.join(format!("companion/{form}.txt")))?, |name, placed, kit| {
             let info = ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None);

@@ -1,35 +1,35 @@
 //! The builder in a window, its clock kept by hand, touched by fingers as a touch screen hands them over.
 
+use std::rc::Rc;
+
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, Placed, measure};
+use neue_kit::layout::Placed;
 use neue_kit::tokens::{Look, tokens};
-use neue_pages::builder::{self, BuilderState, Form, Frame};
-use neue_pages::desk::{Desk, Input, Outcome, View};
-use neue_pages::faces::Faces;
+use neue_pages::builder::{Form, Frame};
+use neue_pages::desk::{Input, Outcome};
 use neue_pages::fingers::{Finger, FingerPhase};
+use neue_pages::shell::{App, Drawn, Shell};
 
 /// The builder in a window, with a clock kept by hand and touched by fingers.
 pub struct Hands {
-    pub state: BuilderState,
-    pub faces: Faces,
-    pub desk: Desk,
+    pub app: App,
+    pub shell: Shell,
     pub kit: Kit,
     pub size: (i32, i32),
     pub page: Placed,
-    pub frame: Frame,
     pub clock: i64,
 }
 
 impl Hands {
     /// The scene at `width` × `height` pixels and `density`, as `form`.
     pub fn new(form: Form, width: i32, height: i32, density: f32) -> Self {
-        let (mut state, faces) = super::scene();
-        state.form = form;
+        let mut app = super::scene();
+        app.builder.form = form;
         let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), density);
-        let page = measure(&builder::page(&kit, &state, &faces, width, height), Constraints::fixed(width, height));
-        let frame = Frame::of(&state, width, height, density);
-        Hands { state, faces, desk: Desk::new(), kit, size: (width, height), page, frame, clock: 1_000 }.laid()
+        let shell = Shell::new();
+        let page = shell.lay_out(&kit, &app, width, height);
+        Hands { app, shell, kit, size: (width, height), page, clock: 1_000 }.laid()
     }
 
     pub fn laid(mut self) -> Self {
@@ -39,16 +39,12 @@ impl Hands {
 
     pub fn lay_out(&mut self) {
         let (width, height) = self.size;
-        self.page = measure(
-            &builder::page(&self.kit, &self.state, &self.faces, width, height),
-            Constraints::fixed(width, height),
-        );
-        self.frame = Frame::of(&self.state, width, height, self.kit.density);
+        self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
     }
 
     pub fn dispatch(&mut self, input: Input<'_>) -> Outcome {
-        let outcome =
-            self.desk.dispatch(&mut self.state, &View { page: &self.page, frame: &self.frame }, input, self.clock);
+        let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
+        let outcome = self.shell.input(&mut self.app, &drawn, input, self.clock);
         if outcome.redraw {
             self.lay_out();
         }
@@ -94,6 +90,11 @@ impl Hands {
         self.finger(0, FingerPhase::Up, to);
     }
 
+    /// Where the builder's panes and cards stand.
+    pub fn frame(&self) -> Rc<Frame> {
+        self.app.builder.frame().expect("the builder drawn")
+    }
+
     /// The middle of the box named `name`.
     pub fn middle(&self, name: &str) -> (f32, f32) {
         let r = self.rect(name);
@@ -110,10 +111,10 @@ impl Hands {
     }
 
     pub fn main(&self) -> usize {
-        self.state.deck.main.len()
+        self.app.builder.deck.main.len()
     }
 
     pub fn total(&self) -> usize {
-        self.state.deck.total_cards()
+        self.app.builder.deck.total_cards()
     }
 }

@@ -7,6 +7,7 @@
 //! from `CardIndex`: ported, held to Kotlin by their lanes, and never written here.
 
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use neue_core::data::pool_sync;
 use neue_core::deck::deck_groups_codec::StoredGroups;
@@ -32,7 +33,6 @@ use neue_core::stored::generated::NeuePreferences;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::tokens::tokens;
-use skia_safe::textlayout::TextAlign;
 
 use crate::carry::Carry;
 use crate::edits::History;
@@ -259,6 +259,8 @@ pub struct BuilderState {
     /// How tall the pool's header was last laid out on an upright phone, in dp: what the dock's Split keeps room for
     /// (`TallBuilder`'s `header`).
     pub pool_header: Cell<f32>,
+    /// Where the page's panes and the deck's cards stood when it was last drawn.
+    frame: RefCell<Option<Rc<Frame>>>,
     /// The last search and what it found, kept until the search or the pool changes, as Kotlin keeps its `results`
     /// (`DeckBuilderState.runSearch`): a search of the whole pool is tens of milliseconds, and a page asks for the
     /// results many times an input.
@@ -304,8 +306,14 @@ impl BuilderState {
             menu: None,
             asked: None,
             pool_header: Cell::new(0.0),
+            frame: RefCell::new(None),
             found: RefCell::new(None),
         }
+    }
+
+    /// Where the page's panes and the deck's cards stood when it was last drawn; none before it is.
+    pub fn frame(&self) -> Option<Rc<Frame>> {
+        self.frame.borrow().clone()
     }
 
     /// The search lets go of the keys (`clearFocus`), and an upright phone's dock comes down from the whole screen, never
@@ -692,11 +700,9 @@ impl Dock {
 }
 
 impl Frame {
-    /// The page `width` × `height` pixels at `density`, laid out for the builder's form.
-    pub fn of(state: &BuilderState, width: i32, height: i32, density: f32) -> Self {
+    /// The page `width` × `under` pixels at `density` (the window under its bar), laid out for the builder's form.
+    pub fn of(state: &BuilderState, width: i32, under: i32, density: f32) -> Self {
         let px = |dp: i32| kotlin_round(dp as f32 * density);
-        let grid = tokens().grid;
-        let under = height - px(grid.bar);
         let form = state.form;
         let nothing = pane_budget::Panes {
             pool: 0,
@@ -777,10 +783,9 @@ impl Frame {
     }
 }
 
-/// The whole page for a window `width` × `height` pixels at the kit's density.
-pub fn page(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, height: i32) -> Node {
-    // A frame: the pictures' requests made in the frames before are in Coil's memory cache now.
-    faces.frame();
+/// The page under its bar (`BuilderPage`), `width` × `height` pixels. What stands where in it is kept for the hands and for
+/// the bar ([`BuilderState::frame`]).
+pub(crate) fn body(kit: &Kit, state: &BuilderState, faces: &Faces, (width, height): (i32, i32)) -> Node {
     // An upright phone's dock keeps room for the pool's header as it was last laid out (`TallBuilder`'s `header`): it
     // is measured first, so the frame here and the one the window hits against are the same.
     if state.form == (Form::Phone { tall: true }) {
@@ -788,22 +793,18 @@ pub fn page(kit: &Kit, state: &BuilderState, faces: &Faces, width: i32, height: 
         let tall = measure(&header, Constraints::up_to(width, INFINITY)).bounds.height;
         state.pool_header.set(tall as f32 / kit.density);
     }
-    let frame = Frame::of(state, width, height, kit.density);
-    let (bar, body) = match state.form {
-        Form::Desk | Form::Tablet => (bar(kit, state, &frame, width), body(kit, state, faces, &frame)),
-        Form::Phone { tall } => (
-            phone_bar(kit, state),
-            if tall { upright(kit, state, faces, &frame) } else { lying(kit, state, faces, &frame) },
-        ),
-    };
-    let page = Node::column(0, Bias::START, vec![bar, body.weighted(1.0, true)]).with(Modifier::FillMaxSize);
-    // Over the page: a menu a finger opened, then a card it carries.
-    let over: Vec<Node> =
-        [menus::overlay(kit, state, width, height), carried(kit, state, faces)].into_iter().flatten().collect();
-    if over.is_empty() {
-        return page;
+    let frame = Rc::new(Frame::of(state, width, height, kit.density));
+    *state.frame.borrow_mut() = Some(Rc::clone(&frame));
+    match state.form {
+        Form::Desk | Form::Tablet => panes(kit, state, faces, &frame),
+        Form::Phone { tall: true } => upright(kit, state, faces, &frame),
+        Form::Phone { tall: false } => lying(kit, state, faces, &frame),
     }
-    Node::stack((Bias::START, Bias::START), std::iter::once(page).chain(over).collect()).with(Modifier::FillMaxSize)
+}
+
+/// Over the page, in a window of `window` pixels: a menu a finger opened, then a card it carries.
+pub(crate) fn over(kit: &Kit, state: &BuilderState, faces: &Faces, window: (i32, i32)) -> Vec<Node> {
+    [menus::overlay(kit, state, window.0, window.1), carried(kit, state, faces)].into_iter().flatten().collect()
 }
 
 /// The card a finger carries, over everything, above the finger where a drop lands (`CarryOffset.carried`). A mouse's
@@ -818,36 +819,8 @@ fn carried(kit: &Kit, state: &BuilderState, faces: &Faces) -> Option<Node> {
     Some(Node::place(vec![at], vec![face]).with(Modifier::FillMaxSize))
 }
 
-/// The window's one bar with the builder's items (`TitleBar` with `BuilderBar`): where you are, the deck's name on the
-/// deck's edge and whether it may be played, the deck's actions in groups, and Full screen.
-fn bar(kit: &Kit, state: &BuilderState, frame: &Frame, width: i32) -> Node {
-    let grid = tokens().grid;
-    let px = |dp: i32| kit.px(dp as f32);
-    // Where you are (`Place`): the page's numeral and name, which open the index.
-    let place = Node::row(
-        px(grid.unit * 3),
-        Bias::CENTER,
-        vec![kit.label("01", false), kit.words_line("Builder", false, TextAlign::Left)],
-    )
-    .with(Modifier::Describes("Builder: Open the index".into()));
-    // `toEdge`: widened so the deck's name starts on the deck's edge (the deck's row, in pixels), capped to keep the
-    // actions in view.
-    let edge = frame.deck_left + frame.inset;
-    let window = width as f32 / kit.density;
-    let limit = kit.px((window / 3.0).min(window - 1136.0));
-    let want = (edge - px(grid.margin) - px(grid.gutter)).min(limit);
-    let place = Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY));
-    let room = width - 2 * px(grid.margin) - want.max(0) - 3 * px(grid.gutter) - px(grid.line);
-    let builder = builder_bar(kit, state, room as f32 / kit.density);
-    let full_screen = kit.glyph("\u{2197}", false, false).with(Modifier::Describes("Full screen".into()));
-    Node::row(px(grid.gutter), Bias::CENTER, vec![place, builder.weighted(1.0, true), Node::space(), full_screen])
-        .with(Modifier::FillMaxWidth)
-        .with(Modifier::Height(px(grid.bar)))
-        .with(Modifier::Padding(px(grid.margin), 0, px(grid.margin), 0))
-}
-
 /// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
-fn builder_bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
+pub(crate) fn bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let full = room >= 900.0;
@@ -918,8 +891,8 @@ fn builder_bar(kit: &Kit, state: &BuilderState, room: f32) -> Node {
     Node::row(px(grid.gutter), Bias::CENTER, items).with(Modifier::FillMaxWidth)
 }
 
-/// The page under the bar (`BuilderPage`): the pool, the deck and the side column, a pane's gap apart.
-fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
+/// The desk's page: the pool, the deck and the side column, a pane's gap apart.
+fn panes(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let px = |dp: i32| kit.px(dp as f32);
     let budget = frame.budget;
     let mut row = Vec::new();
@@ -965,26 +938,20 @@ fn body(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     ))
 }
 
-/// A phone's bar (`PhoneBar`): one line of the deck's name and its standing, Guide and More, the phone's margins either
-/// side. Undo and Redo are at the start of More, which the preview does not open yet.
-fn phone_bar(kit: &Kit, state: &BuilderState) -> Node {
-    let grid = tokens().grid;
-    let px = |dp: i32| kit.px(dp as f32);
+/// The builder's items in a phone's bar (`PhoneBar`): the deck's name and its standing, Guide and More. Undo and Redo are at
+/// the start of More, which the preview does not open yet.
+pub(crate) fn phone_bar(kit: &Kit, state: &BuilderState) -> Vec<Node> {
     let name = Node::stack((Bias::START, Bias::CENTER), vec![kit.title(&state.name, false).with(Modifier::Silent)])
         .with(Modifier::Editable(state.name.clone()))
         .weighted(1.0, true);
     let words = state.standing();
     let stops = !words.starts_with("Legal");
-    let items = vec![
+    vec![
         name,
         kit.label(&words, !stops),
         kit.action("Guide", ActionStyle::default()),
         kit.action("More", ActionStyle { opens: true, ..ActionStyle::default() }).named(menus::MORE),
-    ];
-    Node::row(px(grid.unit * 3), Bias::CENTER, items)
-        .with(Modifier::FillMaxWidth)
-        .with(Modifier::Height(px(pane_budget::PHONE_BAR)))
-        .with(Modifier::Padding(px(phone::MARGIN_DP), 0, px(phone::MARGIN_DP), 0))
+    ]
 }
 
 /// A row of tabs a finger's height (`DockTab`), each sharing the row: the one in use in Medium ink, the others quiet,
@@ -1694,7 +1661,7 @@ mod tests {
     #[test]
     fn the_panes_and_the_deck_stand_where_kotlin_s_do_in_a_1920_by_1080_window() {
         let state = scene();
-        let frame = Frame::of(&state, 1920, 1080, 1.0);
+        let frame = Frame::of(&state, 1920, 1080 - 48, 1.0);
         assert_eq!((frame.budget.pool, frame.budget.deck, frame.budget.column), (344, 1120, 344));
         assert_eq!((frame.deck_left, frame.deck_width, frame.height, frame.inset), (400, 1120, 1032, 0));
         let main = frame.fit.fit.sections[0];
@@ -1774,7 +1741,7 @@ mod tests {
     #[test]
     fn at_twice_the_density_the_deck_is_fitted_in_pixels() {
         let state = scene();
-        let frame = Frame::of(&state, 3840, 2160, 2.0);
+        let frame = Frame::of(&state, 3840, 2160 - 96, 2.0);
         assert_eq!((frame.budget.pool, frame.budget.deck, frame.budget.column), (344, 1120, 344));
         assert_eq!((frame.deck_left, frame.deck_width, frame.height, frame.inset), (800, 2240, 2064, 0));
         let main = frame.fit.fit.sections[0];
