@@ -839,6 +839,34 @@ fn numbers(r: &ShootoutResults) -> Value {
     })
 }
 
+/// The guide's lines from a session's results, and again with each siding plan a hundred times as sure.
+fn written_up(r: &ShootoutResults, about: &About<'_>) -> (Value, Value) {
+    let write_up = each(shootout_write_up::entries(r, about), |e| {
+        let proven = e.proven(5);
+        json!([
+            e.text,
+            e.proof.tool,
+            e.proof.input,
+            e.proof.excerpt,
+            e.proof.deck,
+            e.proof.at.to_string(),
+            shootout_write_up::is_ours(&e.text, about.opponent).to_string(),
+            format!("{:?}", proven.status).to_uppercase(),
+            proven.checked_at.to_string(),
+            proven.proofs.len().to_string()
+        ])
+    });
+    // The siding plans again, each a hundred times as sure, so that they are called.
+    let sharp = |e: Option<Estimate>| e.map(|e| Estimate { value: e.value, sd: e.sd / 100.0 });
+    let mut sure = r.clone();
+    for p in &mut sure.plans {
+        (p.yours, p.theirs) = (sharp(p.yours), sharp(p.theirs));
+    }
+    let write_up_sure =
+        each(shootout_write_up::entries(&sure, about), |e| json!([e.text, e.proof.input, e.proof.excerpt]));
+    (write_up, write_up_sure)
+}
+
 fn said(
     b: &Bench<'_>,
     run: &ShootoutRun<'_, '_>,
@@ -876,21 +904,7 @@ fn said(
         print: "print",
         at: 88,
     };
-    let write_up = each(shootout_write_up::entries(r, &about), |e| {
-        let proven = e.proven(5);
-        json!([
-            e.text,
-            e.proof.tool,
-            e.proof.input,
-            e.proof.excerpt,
-            e.proof.deck,
-            e.proof.at.to_string(),
-            shootout_write_up::is_ours(&e.text, against).to_string(),
-            format!("{:?}", proven.status).to_uppercase(),
-            proven.checked_at.to_string(),
-            proven.proofs.len().to_string()
-        ])
-    });
+    let (write_up, write_up_sure) = written_up(r, &about);
     let canon = |c: i32| b.canonical(c);
     let counts = ReasonCounts::of(&log.trials, &canon);
     let bricks = |c: i32, s: Stratum| {
@@ -927,6 +941,7 @@ fn said(
         "patternWords": shootout_patterns::describe(&r.patterns, &r.plans, &r.strata, b.alone(), against),
         "whatIf": what_if,
         "writeUp": write_up,
+        "writeUpSure": write_up_sure,
         "reasons": {
             "any": counts.any(),
             "words": counts.words(name),

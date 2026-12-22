@@ -1418,9 +1418,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "line-follow",
         file: FOLLOW,
-        from: "Some(Verb::Fusion | Verb::Ritual) => false,",
-        to: "Some(Verb::Fusion | Verb::Ritual) => owns,",
-        what: "a card's own move its Fusion Summon",
+        from: "Some(Verb::Fusion | Verb::Ritual) => take_out(&mut arrived, step.card),",
+        to: "Some(Verb::Fusion | Verb::Ritual) => false,",
+        what: "a Fusion Summon no move makes",
     },
     Mutant {
         lane: "line-follow",

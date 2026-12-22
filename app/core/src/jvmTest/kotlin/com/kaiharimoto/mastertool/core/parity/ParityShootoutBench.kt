@@ -520,7 +520,7 @@ internal object ParityShootoutBench {
             Read(SETUPS[0], 11, 11), Read(SETUPS[0], 10, 12),
             Read(STARTERS, 30, 8), Read(SETUPS[1], 80, 9, ai = true, against = true),
         )
-        reads.forEachIndexed { n, x ->
+        fun read(n: String, x: Read) {
             val log = logOf(x.setup, 0xE5A1L * x.seed, x.n, x.ai, x.older, x.against)
             val s = x.setup.with(log.trials)
             val b = s.bench
@@ -563,6 +563,11 @@ internal object ParityShootoutBench {
                 put("described", ShootoutResultsWords.describe(r, "Made-up Deck", against, ::name)); put("patternWords", PatternWords.describe(r.patterns, r.plans, r.strata, b.alone, against))
                 put("whatIf", list(listOf(1 to 4, 4 to null, null to 101, 1 to 101, 199 to 1, 1 to 21, null to null)) { (from, to) -> run.whatIf(from?.let(::c), to?.let(::c))?.let { by -> buildJsonObject { put("by", list(by.entries) { (k, v) -> buildJsonArray { add(k.name); add(est(v)) } }); put("words", ShootoutResultsWords.whatIf("a change", by)) } } ?: JsonNull })
                 put("writeUp", list(ShootoutWriteUp.entries(r, against, ::name, "d", if (b.alone) null else "o-2", "print", 88)) { e -> strings(listOf(e.text, e.proof.tool, e.proof.input, e.proof.excerpt, e.proof.deck, "${e.proof.at}", "${ShootoutWriteUp.isOurs(e.text, against)}", e.proven(5).status.name, "${e.proven(5).checkedAt}", "${e.proven(5).proofs.size}")) })
+                // The siding plans again, each a hundred times as sure, so that they are called.
+                val sharp = { e: Estimate? -> e?.let { Estimate(it.value, it.sd / 100) } }
+                val plans = r.plans.map { PlanResult(it.stratum, sharp(it.yours), sharp(it.theirs), it.yourCards, it.theirCards, it.yourTrials, it.theirTrials) }
+                val sure = ShootoutResults(r.strata, r.waiting, r.cards, r.pairs, r.winRates, r.checks, r.counts, r.kept, r.fitted, r.olderPlans, r.settled, r.noise, r.steadiness, r.inPlay, r.patterns, plans)
+                put("writeUpSure", list(ShootoutWriteUp.entries(sure, against, ::name, "d", if (b.alone) null else "o-2", "print", 88)) { e -> strings(listOf(e.text, e.proof.input, e.proof.excerpt)) })
                 put("reasons", buildJsonObject { put("any", counts.any); put("words", counts.words(::name)); put("named", list(b.strata) { st -> ints(cs(1, 2, 4, 6).map { counts.named(it, st) }) }); put("bricks", list(b.strata) { st -> list(cs(1, 2, 6)) { k -> counts.bricks(k, st)?.let { q -> buildJsonArray { add(ints(listOf(q.with, q.withOf, q.without, q.withoutOf))); add(bits(q.withShare)); add(bits(q.withoutShare)) } } ?: JsonNull } }) })
                 put("behind", list(behind) { (_, q) -> strings(ShootoutResults.trialsBehind(log.trials, q, kindOf, b::canonical, sorter).map { it.id }) })
                 put("toClassify", buildJsonObject {
@@ -596,6 +601,12 @@ internal object ParityShootoutBench {
                 put("steps", list(TeachSteps.of(b, log, "Ai").steps) { t -> strings(listOf("${t.number}", t.name, t.state.name, t.status, t.words, t.action.name, t.label)) })
             }))
         }
+        reads.forEachIndexed { n, x -> read("$n", x) }
+        // A reading is a fit, some seconds of Kotlin's time, so one in ten of those asked for.
+        ParityStir.made("results", 10) { i, r ->
+            read("random $i", Read(SETUPS[r.below(SETUPS.size)], 2 + r.below(70), 100 + r.below(1_000_000).toLong(), ai = r.below(2) == 0, older = r.below(4) == 0, classes = r.below(4) == 0, against = r.below(8) == 0))
+            emptyList<ParityCase>()
+        }
     }
 
     // ---- card against card ------------------------------------------------------------------------------------------
@@ -605,15 +616,15 @@ internal object ParityShootoutBench {
             Triple(SETUPS[11], 40, null), Triple(SETUPS[12], 50, null), Triple(SETUPS[11], 0, null), Triple(SETUPS[12], 26, Stratum.G1_SECOND), Triple(Setup("swap in", MINE, GROUPS, swap = CardSwap(CardId(c(2)), CardId(c(23)))), 30, Stratum.SIDED_FIRST),
             Triple(SETUPS[12], 24, null),
         )
-        swaps.forEachIndexed { n, (setup, from, pin) ->
-            // Hands of both decks, so the two cards have each been judged.
+        fun one(name: String, n: Int, setup: Setup, from: Int, pin: Stratum?, both: Boolean = true) {
+            // Hands of both decks, so the two cards have each been judged; or of one, so the next is dealt from the other.
             val b0 = setup.bench
             val swap = b0.swap!!
             val mix = SplitMix(0x5A9L + n)
             // The last session was all of one stratum, and nearly all of the deck as built.
             val trials = (0 until from).map { i ->
                 val st = b0.strata[if (n == 5) 0 else i % b0.strata.size]
-                val pool = Pool.deal(if (i % 4 < 2 || n == 5) b0.decks else swap.decks, st, 1, 100L * n + i)
+                val pool = Pool.deal(if (i % 4 < 2 || !both || n == 5) b0.decks else swap.decks, st, 1, 100L * n + i)
                 b0.rated(Proposal.Rate(pool.hands[0], pool.opponents[0], st, Reason.CHOSEN), answerOf(opinion(b0, pool.hands[0], pool.opponents[0], mix) + 1.5 * pool.hands[0][swap.substitute]), "t$i", 10L * i, null, "s")
             } + listOf(StoredTrial("junk", stratum = "NEVER"))
             val s = setup.with(trials)
@@ -632,7 +643,7 @@ internal object ParityShootoutBench {
                 put("telling", strings(r.telling.map { (st, p) -> "$st ${p.partner}" })); put("verdict", VersusWords.verdict(r.alone, "A", "B")); put("overallWords", VersusWords.verdict(r.overall, "A", "B"))
             }
             val answers = List(14) { mix.below(5) }
-            add(case("versus/$n", "versus", { put("setup", s.json(whole = false)); put("log", logJson(ShootoutLog(deck = "d", trials = trials))); put("pin", pin?.name); put("seed", 31L + n); put("answers", ints(answers)) }, buildJsonObject {
+            add(case("versus/$name", "versus", { put("setup", s.json(whole = false)); put("log", logJson(ShootoutLog(deck = "d", trials = trials))); put("pin", pin?.name); put("seed", 31L + n); put("answers", ints(answers)) }, buildJsonObject {
                 put("pinned", run.pinned?.name); put("strata", strings(run.strata.map { it.name })); put("fitted", run.fitted); put("held", ints(run.held().toList())); put("before", side(run.progress()))
                 // A session pinned to what its decks cannot deal keeps that stratum all the same, and fails at its first hand.
                 put("steps", list(if (run.strata.all { it in b.strata }) answers.withIndex() else emptyList()) { (i, a) ->
@@ -645,6 +656,11 @@ internal object ParityShootoutBench {
                 run.rewrite { it.erased(setOf("n0", "t1")).log }
                 put("rewritten", digest(run.fit)); put("count", run.log.trials.size); put("fittedThen", run.fitted)
             }))
+        }
+        swaps.forEachIndexed { n, (setup, from, pin) -> one("$n", n, setup, from, pin) }
+        ParityStir.made("versus", 10) { i, r ->
+            one("random $i", 2 + r.below(1_000_000), SETUPS[11 + r.below(2)], r.below(60), if (r.below(3) == 0) Stratum.entries[r.below(Stratum.entries.size)] else null, r.below(2) == 0)
+            emptyList<ParityCase>()
         }
     }
 

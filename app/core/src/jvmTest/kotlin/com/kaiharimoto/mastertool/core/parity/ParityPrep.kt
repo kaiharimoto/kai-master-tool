@@ -373,10 +373,17 @@ internal object ParityPrep {
         cover("past the side", deck, listOf(against("Made-up One", 60, plan(copies(3 to 4), copies(24 to 2, 25 to 1, 41 to 1)), mainForExtra), against("Made-up One", 5, ones)))
         cover("one side card, half the field", Deck(main, emptyList(), ids(21)), listOf(against("Made-up One", 50, ones), against("Made-up Two", 50, plan(copies(2 to 1), copies(22 to 1)))))
         cover("every copy used", Deck(main, emptyList(), ids(21, 21)), listOf(against("Made-up One", 9, plan(copies(1 to 2), copies(21 to 2)), plan(copies(1 to 1), copies(21 to 1)))))
+        cover("two plans past the deck", deck, listOf(against("Made-up One", 60, plan(copies(3 to 4), copies(24 to 2, 25 to 1, 41 to 1)), mainForExtra), against("Made-up Two", 30, second = plan(copies(4 to 5), copies(24 to 5)))))
         cover("a side card sided out", deck.copy(main = main + ids(21)), listOf(against("Made-up One", 9, plan(copies(21 to 1), copies(22 to 1)))))
         cover("none sided in, held apart", Deck(main, emptyList(), ids(21, 22, 23, 23, 24, 24, 24)), listOf(against("Made-up One", 9, plan(copies(1 to 1), copies(22 to 1)))))
         // Cards the side does not hold stand in the order a table of sixteen buckets walks them.
         cover("many past the side", Deck(main, emptyList(), ids(21)), listOf(against("Made-up One", 9, plan(copies(9 to 7), ids(57, 40, 33, 24, 41, 25, 58)))))
+        ParityStir.made("sidings") { i, r ->
+            fun some(from: List<CardId>, most: Int) = List(r.below(most + 1)) { from[r.below(from.size)] }
+            fun plan() = SidePlan(some(main + deck.extra, 6), some(deck.side + ids(1, 41), 6))
+            cover("random $i", deck, List(1 + r.below(6)) { k -> SideCoverage.Opponent("Made-up ${k + 1}", r.below(5) * 7, if (r.below(6) == 0) null else Matchup("$k", "$k", first = if (r.below(4) == 0) SidePlan() else plan(), second = if (r.below(4) == 0) SidePlan() else plan())) })
+            emptyList<ParityCase>()
+        }
     }
 
     private fun sheets(): List<ParityCase> = buildList {
@@ -513,8 +520,7 @@ internal object ParityPrep {
     private fun logs(): List<ParityCase> = buildList {
         val sets = listOf(emptyMap(), mapOf("o1" to 30, "o2" to 20, "Made-up Mine" to 15), mapOf("o2" to 60, "nobody" to 40), mapOf("o1" to 0, "o3" to -4), mapOf("o1" to 100))
         val sizes = listOf(0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 90, 150)
-        sizes.forEachIndexed { i, n ->
-            val games = log(0x10A0L + i, n, reach = 2 + i % 5)
+        fun of(n: String, games: List<TestGame>): List<ParityCase> = buildList {
             for (deck in listOf(null, "d1")) {
                 val rows = TestStats.matrix(games, deck)
                 add(case("log/$n/$deck", "log", { put("games", gamesJson(games)); put("deck", deck); put("shares", buildJsonArray { sets.forEach { add(shares(it)) } }) }, buildJsonObject {
@@ -545,6 +551,8 @@ internal object ParityPrep {
                 } ?: JsonNull))
             }
         }
+        sizes.forEachIndexed { i, n -> addAll(of("$n", log(0x10A0L + i, n, reach = 2 + i % 5))) }
+        addAll(ParityStir.made("games") { i, r -> of("random $i", log(r.next(), r.below(60), rounds = r.below(2) == 0, reach = 1 + r.below(6))) })
         // Two games at one moment, the first keeps the name; a card named twice in a game counts once.
         val tied = listOf(
             game("a", 5, name = "Made-up First"), game("b", 5, name = "Made-up Second", result = "D"), game("c", 4, name = "Made-up Third", result = "L"),
@@ -568,10 +576,7 @@ internal object ParityPrep {
     private fun events(): List<ParityCase> = buildList {
         val field = listOf(WebEntry("o1", share = 30), WebEntry("o2", share = 25), WebEntry("d1", mine = true, share = 15), WebEntry("o4", share = 12), WebEntry("o5"))
         val evs = listOf(event("2027-01-10"), event("2027-01-10", attendance = 180, tier = 3), event("2027-01-10", attendance = 60, otherShare = 18, otherWin = 44, countTime = true), event("2027-01-10", attendance = 5, otherShare = 5, otherWin = 130), event("2027-01-10", attendance = 900, tier = 2, otherShare = -3, otherWin = 90))
-        var i = 0
-        for (n in listOf(0, 12, 60)) for ((e, es) in evs.map { it to field } + (evs[1] to emptyList())) for ((mine, name) in listOf("d1" to "Made-up Mine", null to null)) {
-            i++
-            val games = log(0xE0L + n + i % 3, n, rounds = i % 2 == 0, reach = 6)
+        fun read(i: String, games: List<TestGame>, es: List<WebEntry>, e: PrepEvent, mine: String?, name: String?) {
             val r = EventOdds.read(games, es, e, mine, name, draws = 200)
             add(case("event/$i", "event", { put("games", gamesJson(games)); put("entries", entriesJson(es)); put("event", eventJson(e)); put("mine", mine); put("name", name) }, buildJsonObject {
                 put("rows", buildJsonArray { r.rows.forEach { add(rowJson(it)) } }); put("shares", shares(r.shares)); put("interval", r.interval?.let { intervalJson(it) } ?: JsonNull)
@@ -580,6 +585,17 @@ internal object ParityPrep {
                 put("calls", buildJsonArray { r.calls.forEach { (k, c) -> add(buildJsonObject { put("opponent", k); put("better", near(c.secondBetter)); put("games", c.games) }) } })
                 put("nextWords", r.next?.let(PracticePlan::words))
             }))
+        }
+        var i = 0
+        for (n in listOf(0, 12, 60)) for ((e, es) in evs.map { it to field } + (evs[1] to emptyList())) for ((mine, name) in listOf("d1" to "Made-up Mine", null to null)) {
+            i++
+            read("$i", log(0xE0L + n + i % 3, n, rounds = i % 2 == 0, reach = 6), es, e, mine, name)
+        }
+        ParityStir.made("events") { n, r ->
+            val e = event("2027-01-10", tier = r.below(5), attendance = r.below(4) * r.below(400), otherShare = r.below(3) * r.below(60), otherWin = r.below(101), countTime = r.below(2) == 0)
+            val es = field.filter { r.below(5) > 0 }.map { it.copy(share = if (r.below(5) == 0) null else r.below(60)) }
+            read("random $n", log(r.next(), r.below(80), rounds = r.below(2) == 0, reach = 1 + r.below(6)), es, e, listOf("d1", "o2", null)[r.below(3)], listOf("Made-up Mine", "Made-up One", null)[r.below(3)])
+            emptyList<ParityCase>()
         }
         add(case("event/defaults", "event-defaults", { put("games", gamesJson(log(0xE0L, 40))); put("entries", entriesJson(field)); put("event", eventJson(evs[1])) },
             EventOdds.read(log(0xE0L, 40), field, evs[1], "d1", "Made-up Mine").interval!!.let { intervalJson(it) }))
@@ -596,8 +612,8 @@ internal object ParityPrep {
     }
 
     private fun rounds(): List<ParityCase> = buildList {
-        for ((i, n) in listOf(0, 3, 10, 25, 60, 120, 200).withIndex()) {
-            val games = log(0xBACL + i, n, rounds = true, reach = 2 + i % 5)
+        val written = listOf(0, 3, 10, 25, 60, 120, 200).withIndex().map { (i, n) -> "$n" to log(0xBACL + i, n, rounds = true, reach = 2 + i % 5) }
+        for ((n, games) in written + ParityStir.made("rounds") { i, r -> listOf("random $i" to log(r.next(), r.below(90), rounds = true, reach = 1 + r.below(6))) }) {
             for (deck in listOf(null, "d1")) add(case("rounds/$n/$deck", "rounds", { put("games", gamesJson(games)); put("deck", deck) }, scoreJson(Backtest.score(games, deck))))
         }
         fun called(said: Double, won: Boolean, o: String = "o1", name: String = "Made-up $o") = Backtest.Call("e", 1, o, name, 5, said, won, 0)

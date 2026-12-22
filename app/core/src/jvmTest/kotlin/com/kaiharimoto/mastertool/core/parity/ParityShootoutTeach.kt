@@ -128,6 +128,8 @@ internal object ParityShootoutTeach {
         "numbers in words" to """{"deck":"d","trials":[{"id":"a","at":" 5 ","stratum":"G1_FIRST","hand":[" 1","2 ","\t3"],"answer":"LEAN_WIN","ms":"\n7"},{"id":"b","stratum":"G1_FIRST","hand":["1 2"]}],"notes":[{"trial":"a","text":"n","at":" 9"}],"trust":{"bar":" 0.85 "},"versus":{"card":" 1 ","substitute":"2"}}""",
         "trials no list" to """{"deck":"d","trials":{"a":1},"notes":"none","trust":[],"versus":{"card":1}}""",
         "broken trials" to """{"deck":"d","trials":[1,null,"x",{},{"id":"a"},{"id":"b","stratum":"G1_FIRST","hand":"no"},{"id":"c","stratum":"NEVER","answer":"MAYBE"},{"id":"d","stratum":"G1_FIRST","kind":null,"hand":null,"judge":null},{"id":7,"stratum":8,"at":"12"},{"id":"e","stratum":"G1_FIRST","at":1.5},{"id":"f","stratum":"G1_FIRST","ai":{"sure":"0.5"}}]}""",
+        // A log's entries are read off the tree, which reads a number in quotes with a space about it as the text does not.
+        "a number between spaces" to """{"deck":"d","trials":[{"id":"a","stratum":"G1_FIRST","at":" 12 ","hand":[" 1",2],"answer":"LEAN_WIN"}],"notes":[{"trial":"a","text":"n","at":" 5"}],"trust":{"bar":" 0.7 "}}""",
         "trust half" to """{"deck":"d","trust":{"bar":"0.8","solo":null}}""", "trust broken" to """{"deck":"d","trust":{"bar":"high"}}""",
         "lenient" to """{deck: d, trials: []}""", "lenient quoted" to """{"deck": "d", trials: [{id: a, stratum: G1_FIRST, answer: LEAN_WIN}]}""",
         "list" to "[]", "words" to "\"d\"", "cut" to """{"deck":"d","trials":[""", "blank" to " \n ", "empty" to "", "twice" to """{"deck":"a","deck":"b"}""", "after" to """{"deck":"d"} x""",
@@ -138,7 +140,8 @@ internal object ParityShootoutTeach {
         ParityStir.documents(group, texts.mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }
 
     private fun reading(): List<ParityCase> = buildList {
-        for ((name, t) in TEXTS + ("none" to null) + stirred("shootout logs", TEXTS)) add(case("read/$name", "read", { put("text", t) }, buildJsonObject {
+        val retold = ParityStir.drawn("logs retold") { r -> ParityStir.loosened(r, TEXTS[r.below(TEXTS.size)].second, setOf("version", "stratum", "kind")) }.mapIndexed { i, t -> "retold ${i + 1}" to t }
+        for ((name, t) in TEXTS + ("none" to null) + stirred("shootout logs", TEXTS) + retold) add(case("read/$name", "read", { put("text", t) }, buildJsonObject {
             val log = ShootoutCodec.decode(t)
             put("written", log?.let(ShootoutCodec::encode))
             if (log != null) {
@@ -563,6 +566,12 @@ internal object ParityShootoutTeach {
             val narrow = i % 4 != 0
             val n = listOf(5, 12, 24, 40, 60, 90)[i % 6]
             trust("$i", logOf(mix, n, i % 5 == 1, listOf(1.0, 0.95, 0.8, 0.5)[i % 4], narrow, bars[(i / 2) % 6], if (i % 3 == 0) 100 else 3), i % 5 == 1, if (i % 7 == 6) null else "now")
+        }
+        ParityStir.made("trusts") { i, r ->
+            val alone = r.below(5) == 0
+            val settings = if (r.below(5) == 0) null else TrustSettings(0.5 + r.below(10) * 0.05, 0.5 + r.below(10) * 0.05, r.below(3) > 0)
+            trust("random $i", logOf(r, r.below(70), alone, 0.5 + r.below(6) * 0.1, r.below(4) > 0, settings, if (r.below(3) == 0) 100 else 2 + r.below(5)), alone, listOf("now", "now", "then", null)[r.below(4)])
+            emptyList<ParityCase>()
         }
         // One kind of hand, answer by answer: open at the tenth it is sure of, closed by its second miss, earned again.
         fun pair(i: Int, agrees: Boolean, mode: String, print: String? = "now", sure: Double = 0.9) = listOf(
