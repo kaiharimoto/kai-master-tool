@@ -224,6 +224,7 @@ impl DuelCodec {
         coerce_input_values: true,
         pretty_print: false,
         class_discriminator: "t",
+        tree: false,
     };
 
     /// `encode(record)`.

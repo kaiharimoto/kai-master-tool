@@ -406,6 +406,82 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/shootout_tools.rs", "shootout_tools"),
     ("ai/train_tools.rs", "train_tools"),
     ("ai/usage_tools.rs", "usage_tools"),
+    // R7.7a, Present without its window.
+    ("present/class.rs", "Element"),
+    ("present/mod.rs", "Thrown"),
+    ("present/chart_inks.rs", "chart_inks"),
+    ("present/placeholders.rs", "placeholders"),
+    ("present/present_codec.rs", "present_codec"),
+    ("present/present_codec.rs", "geometry"),
+    ("present/present_model.rs", "present_model"),
+    ("present/present_model.rs", "Presentation"),
+    ("present/present_model.rs", "DeckSnapshot"),
+    ("present/present_model.rs", "DeckFocus"),
+    ("present/present_model.rs", "Slide"),
+    ("present/present_model.rs", "Element"),
+    ("present/present_model.rs", "Para"),
+    ("present/present_model.rs", "Fill"),
+    ("present/present_model.rs", "Stroke"),
+    ("present/present_model.rs", "Chart"),
+    ("present/present_model.rs", "Stat"),
+    ("present/present_model.rs", "Anim"),
+    ("present/present_model.rs", "Transition"),
+    ("present/slide_layouts.rs", "slide_layouts"),
+    ("present/slide_layouts.rs", "present_ids"),
+    ("present/slide_layouts.rs", "ease"),
+    ("present/themes.rs", "themes"),
+    ("present/themes.rs", "Theme"),
+    ("present/themes.rs", "slide_fonts"),
+    ("present/themes.rs", "slide_color"),
+    ("present/stage/webcam_layout.rs", "webcam_layout"),
+    ("present/stage/webcam_layout.rs", "Box"),
+    ("present/stage/webcam_layout.rs", "WebcamZone"),
+    ("present/stage/slide_camera.rs", "slide_camera"),
+    ("present/stage/deck_stage.rs", "deck_stage"),
+    ("present/stage/deck_stage.rs", "StageFrame"),
+    ("present/play/builds.rs", "builds"),
+    ("present/play/builds.rs", "ElementState"),
+    ("present/play/morph.rs", "morph"),
+    ("present/play/present_show.rs", "present_show"),
+    ("present/play/present_show.rs", "Cursor"),
+    ("present/play/present_show.rs", "CompiledShow"),
+    ("present/edit/snap.rs", "snap"),
+    ("present/edit/align.rs", "align"),
+    ("present/edit/edit_history.rs", "EditHistory"),
+    ("present/edit/transform.rs", "transform"),
+    ("present/edit/transform.rs", "Handle"),
+    ("present/edit/slide_zoom.rs", "slide_zoom"),
+    ("present/edit/slide_zoom.rs", "SlideZoom"),
+    ("present/edit/rich_text.rs", "rich_text"),
+    ("present/edit/present_edits.rs", "present_edits"),
+    ("present/edit/present_edits.rs", "slide_clip"),
+    ("present/edit/editor_edits.rs", "editor_edits"),
+    ("present/edit/editor_edits.rs", "SlidePicks"),
+    ("present/modules/mod.rs", "modules"),
+    ("present/ai/present_brief.rs", "present_brief"),
+    ("present/ai/present_brief.rs", "PresentBrief"),
+    ("present/ai/restyle_brief.rs", "restyle_brief"),
+    ("present/ai/restyle_brief.rs", "RestyleBrief"),
+    ("present/ai/present_report.rs", "present_report"),
+    ("present/ai/present_writer.rs", "present_writer"),
+    ("present/record/take.rs", "take"),
+    ("present/record/take.rs", "Take"),
+    ("present/record/take.rs", "TakeEvent"),
+    ("present/record/take.rs", "TakeState"),
+    ("present/record/take_log.rs", "take_log"),
+    ("present/record/take_log.rs", "TakeLog"),
+    ("present/record/render_plan.rs", "render_plan"),
+    ("present/record/render_plan.rs", "Frame"),
+    ("present/record/chapters.rs", "chapters"),
+    ("present/record/take_paths.rs", "take_paths"),
+    ("present/record/camera_fit.rs", "camera_fit"),
+    ("present/record/camera_names.rs", "camera_names"),
+    ("present/record/synthetic_camera.rs", "synthetic_camera"),
+    ("present/record/yuv420.rs", "yuv420"),
+    ("present/record/wav.rs", "wav"),
+    ("present/record/wav.rs", "Info"),
+    ("present/record/encoder_pick.rs", "encoder_pick"),
+    ("present/record/take_rate.rs", "take_rate"),
 ];
 
 /// What no runner names, each with the asked function that reaches it: `(file, name, how)`.
@@ -1153,6 +1229,26 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/schedule_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
     ("ai/seminar_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
     ("ai/usage_tools.rs", "all", "ai_tools::all joins it in Kotlin's order, which ai-catalogue asks tool by tool"),
+    ("present/edit/editor_edits.rs", "one", "SlidePicks::click picks one slide with neither key held"),
+    ("present/edit/present_edits.rs", "fresh", "present_edits::duplicate_slides gives each copy its ids through it"),
+    (
+        "present/edit/present_edits.rs",
+        "fresh_element",
+        "present_edits::duplicate_elements gives each copy its ids through it",
+    ),
+    ("present/placeholders.rs", "table", "placeholders::untouched compares an element's table with it"),
+    ("present/placeholders.rs", "chart", "placeholders::untouched compares an element's chart with it"),
+    ("present/play/builds.rs", "SHOWN", "builds::state answers it for an element with no builds"),
+    ("present/play/builds.rs", "HIDDEN", "builds::state answers it for an entrance that waits"),
+    (
+        "present/present_codec.rs",
+        "element_of",
+        "present_codec::decode reads each element of a broken slide by it, and Ai's writer every one",
+    ),
+    ("present/record/take.rs", "at_start", "take::state_at replays from it"),
+    ("present/stage/slide_camera.rs", "fold_slide", "slide_camera::fold folds each slide by it"),
+    ("present/stage/webcam_layout.rs", "canvas", "webcam_layout::safe is it inside its margin"),
+    ("present/themes.rs", "hex", "slide_color::argb reads a colour that is no token by it"),
 ];
 
 /// A source text's code as tokens: words and single marks. Comments and what is inside a string or a character
@@ -1292,13 +1388,15 @@ const OUTSIDE: &[(&str, &str)] = &[
     ("companion/session.rs", "RoundTimer"),
     ("companion/tilt.rs", "tilt"),
     ("companion/tilt.rs", "CompanionTilt"),
+    // R7.7a: in `:core`, but the exporter's source may not hold the word its name ends in.
+    ("present/record/take_clock.rs", "TakeClock"),
 ];
 
 /// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.
-const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";
+const OUTSIDE_TESTS: &[&str] = &["../neue-core/tests/companion.rs", "../neue-core/tests/take_clock.rs"];
 
 /// Where the Kotlin lines [`OUTSIDE`] was read from are pinned, and that they are pinned by name.
-const OUTSIDE_PINS: &str = "tests/companion_pins.rs";
+const OUTSIDE_PINS: &[&str] = &["tests/companion_pins.rs", "tests/present_pins.rs"];
 
 /// A public function or constant, and whether it is called on a value (`.name(`) and not by a path.
 #[derive(Debug, PartialEq, Eq)]
@@ -1462,13 +1560,16 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     // What the exporter cannot reach is asked by its own tests, as a lane's runner asks, and its Kotlin pinned.
     let (outside, port): (Vec<_>, Vec<_>) =
         port.into_iter().partition(|(file, _)| OUTSIDE.iter().any(|(named, _)| named == file));
-    let transcribed = fs::read_to_string(here.join(OUTSIDE_TESTS)).expect("the transcribed tests");
+    let read = |files: &[&str]| {
+        files.iter().map(|f| fs::read_to_string(here.join(f)).expect("a test file")).collect::<String>()
+    };
+    let transcribed = read(OUTSIDE_TESTS);
     let wrong = unasked(&outside, &[], &transcribed, OUTSIDE, &[]);
-    assert!(wrong.is_empty(), "\nof {OUTSIDE_TESTS}:\n{}\n", wrong.join("\n"));
-    let pins = fs::read_to_string(here.join(OUTSIDE_PINS)).expect("the pins of what no lane can reach");
+    assert!(wrong.is_empty(), "\nof {OUTSIDE_TESTS:?}:\n{}\n", wrong.join("\n"));
+    let pins = read(OUTSIDE_PINS);
     for (file, _) in OUTSIDE {
         let kotlin = file.trim_end_matches(".rs");
-        assert!(pins.contains(kotlin), "{OUTSIDE_PINS} pins no Kotlin for {kotlin}");
+        assert!(pins.contains(kotlin), "{OUTSIDE_PINS:?} pins no Kotlin for {kotlin}");
     }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));

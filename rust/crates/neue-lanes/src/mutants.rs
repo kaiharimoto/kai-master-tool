@@ -24,8 +24,11 @@ mod layout;
 mod mapper;
 mod phone;
 mod pool;
+mod present;
+mod present_made;
 mod search;
 mod shootout;
+mod takes;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
 /// `mutants/`, so work on two areas at once adds to two files.
@@ -45,6 +48,9 @@ pub const SETS: &[&[Mutant]] = &[
     ai_tools::MUTANTS,
     crash::MUTANTS,
     phone::MUTANTS,
+    present::MUTANTS,
+    present_made::MUTANTS,
+    takes::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
