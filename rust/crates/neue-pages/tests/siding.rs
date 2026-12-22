@@ -297,11 +297,11 @@ fn how_they_side_follows_the_turn_and_offers_to_side_as_them() {
         window.click("siding:theirs");
     }
     says(&window, "How Marsh Choir sides against you");
-    assert!(window.says("You go first") && window.says("They go second"));
+    window.is_set(&[("tm", "You go first"), ("t", "\u{2192}"), ("t", "They go second")]);
     window.click("siding:turn:1");
     assert!(window.says("You go second") && window.says("They go first"));
     window.click(&format!("siding:to:{}", window.ids()[4]));
-    says(&window, "Quiet Harbour has no plan against you for this turn yet.");
+    window.is_set(&[("tq", "Quiet Harbour has no plan against you for this turn yet.")]);
     window.click("siding:side-as");
     window.settled();
     says(&window, "vs Lantern Parade");
@@ -490,9 +490,8 @@ fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
 }
 
 /// Games against a deck with a card in hand or not, won as `won` says.
-fn practice(window: &Window, against: usize, card: CardId, source: Option<&str>) {
+fn practice(window: &mut Window, against: usize, card: CardId, source: Option<&str>) {
     let ids = window.ids();
-    let library = window.hands.app.library.as_ref().expect("a library");
     let mut doc: PrepDoc = kotlinx::constant("{}");
     for k in 0..16 {
         let game = r#"{"id":"","at":0,"deckId":null,"opponent":"","opponentName":"","turn":"","result":""}"#;
@@ -507,7 +506,7 @@ fn practice(window: &Window, against: usize, card: CardId, source: Option<&str>)
             ..kotlinx::constant(game)
         });
     }
-    neue_store::prefs::save_prep(library, &doc).expect("kept");
+    window.prepare(doc);
 }
 
 #[test]
@@ -521,11 +520,11 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     assert!(!window.has("choice:close"));
     let good = card(&window, "side", 0);
     // Games Ai played with itself are no evidence of a person's.
-    practice(&window, 1, good, Some("ai-vs-ai"));
+    practice(&mut window, 1, good, Some("ai-vs-ai"));
     window.click("siding:choose");
     says(&window, none);
     window.click("choice:close");
-    practice(&window, 1, good, None);
+    practice(&mut window, 1, good, None);
     let before = kept(&window);
     window.click("siding:choose");
     says(&window, "The Side Deck, 15");
@@ -534,8 +533,7 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     says(&window, "Nothing rates a card against Glass Heron");
     let points = "Points of win chance with their 95 % ranges; a range across zero is not a verdict. Play them out \
                   before keeping any of it.";
-    let not_yet = "Shootout\u{2019}s hands and playing a choice out are not in this version yet: this is from your \
-                   games alone. The app you have now has them.";
+    let not_yet = "Playing a choice out is not in this version yet. The app you have now has it.";
     window.is_set(&[
         ("l", "The Side Deck, 15"),
         ("tq", "kept from your Side Deck"),
@@ -546,8 +544,24 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     let set = window.set();
     let said = |start: &str| set.iter().any(|s| s.starts_with(start));
     assert!(said("t Against Marsh Choir: ") && said("t Nothing rates a card against Glass Heron"), "{set:#?}");
+    // How many, the card, and at the end what it rests on.
+    let edge = |words: &str| {
+        let found = window.hands.page.readings().into_iter().find(|r| r.value.starts_with(words));
+        found.unwrap_or_else(|| panic!("no {words}")).exact
+    };
+    assert!((edge("kept from your Side Deck")[2] - edge("Marsh Choir +")[2]).abs() <= 1.0, "at one edge");
     window.click("choice:close");
     assert_eq!(kept(&window), before, "and nothing is written");
+    // A plan that would leave no legal deck is said to.
+    let mut long = window.deck(&window.ids()[0]);
+    let more: Vec<CardId> = long.entry.deck.main.iter().copied().cycle().take(61).collect();
+    long.entry.deck.main = more;
+    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &long).expect("kept");
+    neue_pages::webs::reread(&mut window.hands.app);
+    window.settled();
+    window.click("siding:choose");
+    let set = window.set();
+    assert!(set.iter().any(|s| s == "t Against Marsh Choir: Your Main Deck holds at most 60 cards"), "{set:#?}");
 }
 
 #[test]
@@ -742,6 +756,7 @@ fn their_plan_shows_what_they_bring_in_and_take_out_and_their_deck_by_its_groups
     let groups = neue_core::deck::deck_groups_codec::read(lantern.extended.as_ref()).groups;
     let first = groups.ordered()[0].clone();
     window.is_set(&[("l", "Lantern Parade, by its groups")]);
+    assert!(window.set().iter().any(|s| s.starts_with("t Made-up openers \u{b7} Made-up Lantern")));
     let line = window.said().into_iter().find(|s| s.starts_with(&format!("{} \u{b7} ", first.name))).expect("its line");
     let cards = &window.hands.app.builder.cards;
     let own = |id: &CardId| groups.group_of(*id) == Some(first.id.as_str());
@@ -783,4 +798,256 @@ fn a_phone_s_board_is_its_sections_one_under_another() {
     let before = gap(&window);
     window.tap("siding:card:main:0");
     assert_eq!(gap(&window), before + 1);
+}
+
+/// Hands of the first deck against `against`, judged as Shootout's page will judge them, and kept where it keeps them.
+fn judge(window: &Window, against: usize, hands: usize) {
+    use neue_core::deck::deck_groups_codec;
+    use neue_core::shootout::bench::deck_bench::{Bench, BenchInput, Given, Opponent};
+    use neue_core::shootout::bench::shootout_reasons::TrialMarks;
+    use neue_core::shootout::bench::shootout_run::ShootoutRun;
+    use neue_core::shootout::bench::trial_draws::SeenDraws;
+    use neue_core::shootout::model::trial::Answer;
+    use neue_core::shootout::select::proposal::Proposal;
+    use neue_core::shootout::store::shootout_log::{self, ShootoutLog};
+    use neue_core::shootout::store::shootout_paths;
+    let ids = window.ids();
+    let (mine, theirs) = (window.deck(&ids[0]), window.deck(&ids[against]));
+    let plans = |of: &neue_store::decks::StoredDeck, with: usize| {
+        let siding = deck_siding::read(of.extended.as_ref());
+        let matchup = siding.against(Some(&ids[with]), Some(&window.deck(&ids[with]).entry.name)).cloned();
+        Turn::ENTRIES.map(|turn| matchup.as_ref().map(|m| m.plan(turn).clone()))
+    };
+    let (my, their) = (plans(&mine, against), plans(&theirs, 0));
+    let cards = &window.hands.app.builder.cards;
+    let find = |id: CardId| cards.by_id(id);
+    let input = BenchInput {
+        deck: &mine.entry.deck,
+        cards: &find,
+        groups: &deck_groups_codec::read(mine.extended.as_ref()).groups,
+        opponent: Some(Opponent { id: &ids[against], name: &theirs.entry.name, deck: &theirs.entry.deck }),
+        mine: [my[0].as_ref(), my[1].as_ref()],
+        theirs: [their[0].as_ref(), their[1].as_ref()],
+        trials: &[],
+        swap: None,
+        priors: None,
+    };
+    let bench = Bench::of(&input).expect("a bench");
+    let mut run = ShootoutRun::new(&bench, ShootoutLog::new(ids[0].as_str()), None, 7, true).expect("a run");
+    for n in 0..hands {
+        let Proposal::Rate(p) = run.next_proposal().expect("a hand") else { continue };
+        let given = Given {
+            id: &format!("t{n}"),
+            at: 1_000 + n as i64,
+            ms: None,
+            session: None,
+            saw_ai: false,
+            mode: None,
+            draws: SeenDraws::default(),
+            marks: TrialMarks::default(),
+        };
+        let answer = if n % 3 == 0 { Answer::LeanLoss } else { Answer::ClearWin };
+        run.answer(&p, answer, &given).expect("kept");
+    }
+    let root = window.hands.app.folder.as_ref().expect("a folder");
+    root.create_dir(&shootout_paths::folder(&ids[0])).expect("made");
+    let text = shootout_log::encode(run.log()).expect("written");
+    root.write(&shootout_paths::file(&ids[0], Some(&ids[against])), text.as_bytes()).expect("kept");
+}
+
+#[test]
+fn hands_judged_on_shootout_are_evidence_too() {
+    let mut window = siding(1);
+    window.click("siding:to:coverage");
+    window.click("siding:choose");
+    says(&window, "Nothing rates");
+    window.click("choice:close");
+    judge(&window, 1, 24);
+    window.click("siding:choose");
+    let said = window.said();
+    window.is_set(&[("tq", "Playing a choice out is not in this version yet. The app you have now has it.")]);
+    let unrated = said.iter().find(|s| s.starts_with("Nothing rates a card against ")).expect("the others");
+    assert!(!unrated.contains("Marsh Choir") && unrated.contains("Glass Heron"), "{unrated}");
+    // The same hands kept for a deck nobody can read say nothing.
+    window.click("choice:close");
+    let ids = window.ids();
+    let path = neue_core::shootout::store::shootout_paths::file(&ids[0], Some(&ids[1]));
+    window.hands.app.folder.as_ref().expect("a folder").write(&path, b"{").expect("kept");
+    window.click("siding:choose");
+    says(&window, "Nothing rates");
+    never_rated(&window, "Marsh Choir");
+}
+
+fn never_rated(window: &Window, name: &str) {
+    let said = window.said();
+    assert!(
+        said.iter().any(|s| s.starts_with("Nothing rates") && (s.contains(name) || !s.contains("against "))),
+        "{said:?}"
+    );
+}
+
+/// Where a copy is pressed: its left, top, right and bottom.
+fn cell(window: &Window, section: &str, at: usize) -> [f32; 4] {
+    let name = format!("siding:card:{section}:{at}");
+    window.hands.page.press_at(&name).unwrap_or_else(|| panic!("no {name}"))
+}
+
+/// The first deck with no Side Deck, sided on `form`.
+fn with_no_side(form: Form, size: (i32, i32), density: f32) -> Window {
+    let mut window = Window::over(form, size, density, PageId::Format);
+    let ids = window.ids();
+    let mut deck = window.deck(&ids[0]);
+    deck.entry.deck.side.clear();
+    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &deck).expect("kept");
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    window
+}
+
+#[test]
+fn the_pieces_stand_whole_gaps_apart_under_their_names() {
+    let mut window = siding(3);
+    // The space to the next card along, and down, between every two cards beside each other.
+    let spaces = |window: &Window| {
+        let cells: Vec<[f32; 4]> = (0..40).map(|at| cell(window, "main", at)).collect();
+        for (n, a) in cells.iter().enumerate() {
+            for b in &cells[n + 1..] {
+                let apart = a[2] <= b[0] + 0.5 || b[2] <= a[0] + 0.5 || a[3] <= b[1] + 0.5 || b[3] <= a[1] + 0.5;
+                assert!(apart, "{a:?} lies over {b:?}");
+            }
+        }
+        let next = |from: usize, to: usize| {
+            let across = 1 - from;
+            let mut out = Vec::new();
+            for a in &cells {
+                let on = cells.iter().filter(|b| (b[across] - a[across]).abs() < 1.0 && b[from] > a[from] + 1.0);
+                out.extend(on.map(|b| b[from] - a[to]).min_by(f32::total_cmp));
+            }
+            out
+        };
+        (next(0, 2), next(1, 3))
+    };
+    let widest = |spaces: &[f32]| spaces.iter().copied().fold(0.0, f32::max);
+    if window.hands.app.settings().siding_groups {
+        window.click("siding:groups");
+    }
+    let (along, down) = spaces(&window);
+    assert!(widest(&along) < 10.0 && widest(&down) < 10.0, "{along:?} {down:?}");
+    assert!((cell(&window, "main", 0)[1] - cell(&window, "side", 0)[1]).abs() < 1.0, "no names over a plain deck");
+    for arranged in 0..3 {
+        window.click(&format!("siding:arranged:{arranged}"));
+        let (along, down) = spaces(&window);
+        assert!(widest(&along).max(widest(&down)) >= 20.0, "{arranged}: {along:?} {down:?}");
+        let highest = (0..40).map(|at| cell(&window, "main", at)[1]).fold(f32::MAX, f32::min);
+        assert!(highest >= cell(&window, "side", 0)[1] + 14.0, "{arranged}: room for the names");
+    }
+}
+
+#[test]
+fn a_side_deck_card_in_a_group_wears_its_colour_on_the_board() {
+    let mut window = siding(3);
+    let ids = window.ids();
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    if !window.hands.app.settings().siding_groups {
+        window.click("siding:groups");
+    }
+    let deck = window.deck(&ids[0]).entry.deck;
+    let at = (0..deck.side.len()).find(|at| !deck.main.contains(&deck.side[*at])).expect("a card of the side alone");
+    let id = deck.side[at];
+    let own = window.hands.app.builder.groups.groups.clone();
+    let group = own.groups[0].id.clone();
+    let mut drawn = |groups: DeckGroups| {
+        window.hands.app.builder.groups.groups = groups;
+        window.hands.lay_out();
+        let area = cell(&window, "side", at).map(|v| v.round() as i32);
+        (area, window.dark(area))
+    };
+    let mut out = own;
+    out.assignments.retain(|(card, _)| *card != id);
+    let mut within = out.clone();
+    within.assignments.push((id, group));
+    let (place, worn) = drawn(within);
+    let (same, bare) = drawn(out);
+    assert_eq!(place, same);
+    assert_ne!(worn, bare);
+}
+
+#[test]
+fn an_empty_side_deck_is_said_beside_the_board_and_under_it() {
+    let window = with_no_side(Form::Desk, (1920, 1080), 1.0);
+    window.is_set(&[("tq", "Empty"), ("tq", "click to bring in")]);
+    let window = with_no_side(Form::Phone { tall: true }, (1080, 6000), 2.625);
+    window.is_set(&[("tq", "The Side Deck is empty."), ("tq", "tap to bring in, going first")]);
+}
+
+#[test]
+fn fifteen_stand_across_from_six_hundred_on() {
+    let row = |width: i32| {
+        let window = over(Form::Phone { tall: true }, (width, 3000), 1.0, 3);
+        let top = cell(&window, "side", 0)[1];
+        (0..15).filter(|at| (cell(&window, "side", *at)[1] - top).abs() < 1.0).count()
+    };
+    let margins = 2 * cell(&over(Form::Phone { tall: true }, (500, 3000), 1.0, 3), "side", 0)[0].round() as i32;
+    assert_eq!((row(599 + margins), row(600 + margins)), (10, 15));
+}
+
+#[test]
+fn the_coverage_is_set_as_kotlin_sets_it_to_its_foot() {
+    let mut window = over(Form::Desk, (1920, 2000), 1.0, 1);
+    window.click("siding:to:coverage");
+    window.is_set(&[
+        ("lq", "Side card"),
+        ("t", "Made-up Saddle"),
+        ("t", "2 \u{b7} 2"),
+        ("t", "67%"),
+        ("tq", "--"),
+        ("tq", "Made-up Yoke"),
+        ("t", "Choose for the field\u{2026}"),
+        ("t", "Plan Quiet Harbour"),
+        ("t", "Out going first against 67%: Made-up Abacus \u{2014} a candidate for the Side Deck."),
+        ("t", "In going first against 67%: Made-up Saddle \u{2014} a candidate for the Main Deck."),
+    ]);
+    let set = window.set();
+    let starts = |how: &str| assert!(set.iter().any(|s| s.starts_with(how)), "{how:?} is not in {set:#?}");
+    starts("t No plan against Tin Orchard, ");
+    starts("tq A card is \"asked\" for as many copies as any one plan brings in; ");
+    // Its face before its name.
+    let all = window.hands.page.readings();
+    let saddle: Vec<[f32; 4]> = all.into_iter().filter(|r| r.value == "Made-up Saddle").map(|r| r.exact).collect();
+    assert_eq!((saddle[0][2] - saddle[0][0]).round() as i32, 22, "{saddle:?}");
+    assert!(saddle[1][0] >= saddle[0][2] + 7.0, "{saddle:?}");
+}
+
+#[test]
+fn a_deck_with_no_plans_has_nothing_to_change_places_and_every_opponent_to_plan() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let whole = kept(&window);
+    let save = |window: &mut Window, plans: &DeckSiding| {
+        window.hands.app.with(|webs: &mut Webs, app| {
+            webs.save_siding(app, &ids[0], plans).expect("kept");
+            webs.reread(app);
+        });
+        window.settled();
+    };
+    let emptied = |which: &dyn Fn(&Matchup) -> bool| {
+        let mut plans = whole.clone();
+        for m in plans.matchups.iter_mut().filter(|m| which(m)) {
+            (m.first, m.second) = Default::default();
+        }
+        plans
+    };
+    save(&mut window, &emptied(&|_| true));
+    window.click("siding:to:coverage");
+    silent(&window, "Moved against most of the field");
+    let set = window.set();
+    assert!(set.iter().any(|s| s.starts_with("t Every saved plan leaves a legal deck")), "{set:#?}");
+    // An opponent made here is gone to as a web's deck is.
+    save(&mut window, &emptied(&|m| m.name == "River Clock"));
+    let me = window.hands.app.with(|webs: &mut Webs, app| webs.coverage(app, webs.deck(&ids[0]).expect("kept")));
+    let at = me.unplanned.iter().position(|name| name == "River Clock").expect("made here, with no plan");
+    window.click(&format!("siding:plan:{at}"));
+    says(&window, "vs River Clock");
 }

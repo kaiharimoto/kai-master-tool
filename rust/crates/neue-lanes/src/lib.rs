@@ -68,6 +68,7 @@ mod pdf;
 mod phone;
 mod pool;
 mod prep;
+mod prep_kept;
 mod present;
 mod present_edits;
 mod present_made;
@@ -192,6 +193,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-words", at_least: 32, answer: |i| effects::packed(duel_words::duel_log_words(i)) },
     LaneRunner { name: "field-lists", at_least: 6, answer: field::field_lists },
     LaneRunner { name: "field-store", at_least: 6, answer: field::field_store },
+    LaneRunner { name: "strategy-ratios", at_least: 68, answer: field::strategy_ratios },
+    LaneRunner { name: "misplay-drills", at_least: 13, answer: prep_kept::misplay_drills },
+    LaneRunner { name: "ledger-records", at_least: 3, answer: prep_kept::ledger_records },
     LaneRunner { name: "field-strategies", at_least: 71, answer: field::field_strategies },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },

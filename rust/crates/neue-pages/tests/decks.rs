@@ -75,6 +75,7 @@ impl Shelf {
         hands.app.library = Some(db);
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
+        neue_pages::webs::start(&mut hands.app);
         hands.app.with(|library: &mut Library, _| library.clock = || NOW);
         hands.app.go(PageId::Decks, None);
         hands.dispatch(Input::Tick);
@@ -691,7 +692,10 @@ fn a_duplicate_s_versions_say_where_it_came_from() {
     let copy = shelf.kept()[0].entry.id.clone();
     shelf.act("versions", &copy);
     let said = shelf.said();
-    assert!(shelf.says("Duplicated from \u{201c}Lantern Parade\u{201d} at its v1."), "{said:?}");
+    assert!(
+        shelf.says("Duplicated from \u{201c}Lantern Parade\u{201d} at its v1: its games at that list count here too."),
+        "{said:?}"
+    );
     // Its print is its source's, so Kotlin finds its parent in itself.
     assert!(shelf.says("From v1: no change by card"), "{said:?}");
     shelf.click("versions:close");

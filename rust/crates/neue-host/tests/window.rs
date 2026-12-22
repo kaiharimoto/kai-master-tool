@@ -153,3 +153,41 @@ fn back_puts_away_one_thing_at_a_time_and_then_goes_to_the_builder() {
     key(&mut host, "escape", false);
     assert!(!says(&mut host, "Keyboard and mouse") && !host.may_go_back());
 }
+
+#[test]
+fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
+    use neue_pages::prep::Prep;
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let stored = || neue_store::prefs::prep(&neue_store::open(&root).expect("the database")).expect("read").value;
+    host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    host.app.go(PageId::Prep, None);
+    host.dispatch(Input::Tick);
+    assert_eq!(stored().events.len(), 1, "a click is written at once");
+    host.tick();
+    host.keep_settings();
+    assert_eq!(host.tick(), None, "nothing is owed");
+    let at = host.lay_out().expect("a page").placed.press_at("prep:in:name").expect("the name");
+    let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+    host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
+    host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
+    host.dispatch(Input::Typed("!"));
+    let wake = host.tick().expect("it is owed");
+    assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
+    assert_eq!(stored().events[0].name, "New event", "not yet");
+    // A key more puts it off, and a pointer that only moves does not.
+    std::thread::sleep(Duration::from_millis(20));
+    host.dispatch(Input::Typed("!"));
+    let later = host.tick().expect("still owed");
+    assert!(later > wake);
+    std::thread::sleep(Duration::from_millis(20));
+    host.dispatch(Input::Moved(1_500.0, 800.0));
+    assert_eq!(host.tick(), Some(later));
+    std::thread::sleep(neue_host::KEEP_SETTINGS);
+    host.tick();
+    assert_eq!(stored().events[0].name, "New event!!");
+    // And as the window closes.
+    host.dispatch(Input::Typed("?"));
+    host.keep_settings();
+    assert_eq!(stored().events[0].name, "New event!!?");
+}

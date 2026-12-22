@@ -899,11 +899,11 @@ fun neueMain(args: Array<String>) {
                     checked = listOf("id", "dice"),
                     otherShare = 10, otherWin = 45,
                 )
-                var doc = h.prep.doc.put(event).copy(active = event.id, profile = PrepProfile("Kai Harimoto", "0412345678", "USA"))
+                var doc = h.prep.doc.put(event).copy(active = event.id, profile = PrepProfile(prepPlayer(map), "0412345678", "USA"))
                 // A week of practice: the mirror close, the loose matchup worse going second.
                 val results = listOf("W", "L", "W", "W", "L", "W", "L", "L", "W", "D", "W", "L")
                 val names = foes.map { f -> f.deckId to (h.webs.decks(web!!).firstOrNull { it.entry.id == f.deckId }?.entry?.name ?: "Opponent") } +
-                    listOf("Snake-Eye Fire King" to "Snake-Eye Fire King")
+                    listOf(prepLoose(map).let { it to it })
                 results.forEachIndexed { n, r ->
                     val (key, name) = names[n % names.size]
                     doc = doc.record(
@@ -2757,6 +2757,12 @@ private fun studioReview(h: NeueHolders, g: DuelGame, at: Int, how: String) {
         h.duel.libraryOpen = true
     }
 }
+
+/** Who `--prep-demo`'s last games are against, a deck of no web: a made-up one with `--prep-names=made-up`, for the pictures the Rust rewrite keeps. */
+private fun prepLoose(map: Map<String, String>): String = if (map["prep-names"] == "made-up") "Paper Comet" else "Snake-Eye Fire King"
+
+/** Whose decklist it is, the same way. Out here because `neueMain` is at the JVM's limit for one method. */
+private fun prepPlayer(map: Map<String, String>): String = if (map["prep-names"] == "made-up") "Robin Example" else "Kai Harimoto"
 
 /**
  * Neue UI's studio flags (slices 2–4c): `--measure-open`, `--sweep`, `--open`, `--open-at`, `--point`. Their own function: with

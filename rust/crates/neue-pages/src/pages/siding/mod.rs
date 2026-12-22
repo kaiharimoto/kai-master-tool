@@ -5,22 +5,18 @@
 //!
 //! Every change is written as it is made ([`Webs::save_siding`]), under the deck's own `siding` key.
 
-mod board;
 mod choice;
 mod coverage;
 mod opponent;
 mod plans;
 mod theirs;
 
-use neue_core::deck::card_marks::CardMarks;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
-use neue_core::deck::deck_rules::DeckRules;
 use neue_core::hand::goal_count::{self, Over};
 use neue_core::hand::hand_goal::HandGoal;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
-use neue_core::layout::group_bands::GroupArrangement;
 use neue_core::model::card::{Card, CardId};
 use neue_core::model::card_identity;
 use neue_core::model::deck::Deck;
@@ -36,9 +32,9 @@ use skia_safe::textlayout::TextAlign;
 
 use crate::cursor;
 use crate::desk::{Input, Outcome};
-use crate::faces::Corner;
 use crate::groups::pct_bare;
 use crate::library;
+use crate::pages::board;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Menu, Note, Page, PageId, Room, Row};
 use crate::webs::{self, Webs};
@@ -181,7 +177,9 @@ impl Page for Siding {
     /// A right-click on a card of the board takes a copy of it back.
     fn menu(&mut self, app: &mut App, _drawn: &Drawn<'_>, name: &str, _at: (f32, f32)) -> Outcome {
         self.writing = None;
-        if board::take_back(app, name) { Outcome::done() } else { Outcome::default() }
+        let Some(plan) = moved(app, name, board::taken_back) else { return Outcome::default() };
+        keep_plan(app, plan);
+        Outcome::done()
     }
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
@@ -247,6 +245,10 @@ impl Siding {
             change_plan(app, turn, |plan| plan.minus_out(card, None));
         } else if let Some((turn, card)) = of(IN).and_then(copy_at) {
             change_plan(app, turn, |plan| plan.minus_in(card, None));
+        } else if name.starts_with(board::CARD) {
+            if let Some(plan) = moved(app, name, board::pressed) {
+                keep_plan(app, plan);
+            }
         } else if !board::chose(app, name) && !coverage::chose(app, name) {
             return Outcome::default();
         }
@@ -413,6 +415,15 @@ fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePla
     });
 }
 
+/// What `does` makes of the plan of the turn it is on, for the copy of the board called `name`.
+fn moved(app: &App, name: &str, does: fn(&Deck, &SidePlan, &str) -> Option<SidePlan>) -> Option<(Turn, SidePlan)> {
+    read(app, |m| Some((m.turn, does(m.deck, &m.plan(m.turn), name)?)))
+}
+
+fn keep_plan(app: &mut App, (turn, plan): (Turn, SidePlan)) {
+    change_plan(app, turn, |_| plan);
+}
+
 /// The matchup taken away, until its note undoes it.
 fn remove(app: &mut App) {
     let Some((deck, before, matchup)) =
@@ -529,7 +540,7 @@ fn tall(node: &Node, width: i32) -> i32 {
     measure(node, Constraints::up_to(width, INFINITY)).bounds.height
 }
 
-impl Sheet<'_> {
+impl<'a> Sheet<'a> {
     fn px(&self, dp: f32) -> i32 {
         self.kit.px(dp)
     }
@@ -646,7 +657,7 @@ impl Sheet<'_> {
         let width = room.0 - 2 * pad;
         let mut parts = vec![self.tags()];
         parts.extend(self.plans(width, true));
-        parts.push(board::stacked(self, width));
+        parts.push(board::stacked(&self.sided(), width));
         if self.app.settings().siding_theirs {
             parts.push(theirs::plan(self, width));
         }
@@ -678,7 +689,7 @@ impl Sheet<'_> {
             .named(PLANS);
         let between = self.px(12.0);
         let left = room.1 - height - between - 2 * foot;
-        let board = board::fitted(self, (width, left.max(0)))
+        let board = board::fitted(&self.sided(), (width, left.max(0)))
             .with(Modifier::FillMaxSize)
             .outside(vec![Modifier::Padding(across, foot, across, foot)]);
         let space = Node::space().with(Modifier::Height(between));
@@ -820,24 +831,19 @@ impl Sheet<'_> {
         Some(said.collect::<Vec<_>>().join(" \u{b7} ")).filter(|words| !words.is_empty())
     }
 
-    /// What stands in a card's corner by the list in force.
-    fn corner(&self, id: CardId) -> Option<Corner> {
-        let state = &self.app.builder;
-        // The region's own list, whatever else the builder checks against: `NeueCard(format = …)` with no marks.
-        let rules = DeckRules { format: state.format, ..DeckRules::default() };
-        state.corner(&CardMarks { rules, ..CardMarks::default() }, state.cards.by_id(id)?, None)
+    /// The deck as the board sides it.
+    fn sided(&self) -> board::Siding<'a> {
+        let model = &self.model;
+        board::Siding {
+            kit: self.kit,
+            app: self.app,
+            deck: model.deck,
+            plan: model.plan(model.turn),
+            turn: model.turn,
+            groups: model.groups(),
+            hovered: self.page.hovered.as_deref(),
+        }
     }
-
-    /// Whether a card belongs in the Extra Deck, when it is known.
-    fn is_extra(&self, id: CardId) -> bool {
-        self.app.builder.cards.by_id(id).is_some_and(Card::is_extra_deck)
-    }
-}
-
-/// How the board's arrangement is stored.
-fn arrangement(app: &App) -> GroupArrangement {
-    let kept = &app.settings().siding_arrangement;
-    GroupArrangement::ENTRIES.iter().copied().find(|a| a.name() == kept).unwrap_or(GroupArrangement::Fitted)
 }
 
 /// The copies of a card a deck may move out, or in.

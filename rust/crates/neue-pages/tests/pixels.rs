@@ -67,14 +67,8 @@ fn within(r: [i32; 4]) -> [u32; 4] {
 /// shot's page and of the elements held to their own bound. An entry within its bound now fails until it is taken off.
 /// `cargo xtask builder-page` keeps the same lists, held to these by
 /// `the_builder_page_command_leaves_out_what_this_test_does`.
-///
-/// "New question": Skia here measures its words exactly 88 pixels wide and Compose's a hair over, so the studio centres
-/// them in a box of 89, half a pixel to the right (`tests/bounds.rs`).
-pub const NOT_YET: &[(&str, [i32; 4])] = &[
-    ("groups-as-is", [1560, 134, 1649, 154]),
-    ("groups-fitted", [1560, 134, 1649, 154]),
-    ("groups-separate", [1560, 134, 1649, 154]),
-];
+/// None now.
+pub const NOT_YET: &[(&str, [i32; 4])] = &[];
 
 /// What is within its own bound, and held to it, but left out of its shot's page, by shot and bounds. An entry the page
 /// is within its bound with, counted, fails until it is taken off.
@@ -91,7 +85,7 @@ pub const NOT_IN_PAGE: &[(&str, [i32; 4])] = &[
 ];
 
 /// The most entries [`NOT_YET`] and [`NOT_IN_PAGE`] may hold together: lowered as they shrink, never raised.
-const NOT_YET_MOST: usize = 7;
+const NOT_YET_MOST: usize = 4;
 
 fn listed(list: &[(&str, [i32; 4])], shot: Shot) -> Vec<[i32; 4]> {
     list.iter().filter(|(s, _)| *s == shot.name()).map(|(_, b)| *b).collect()
@@ -381,9 +375,8 @@ fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
 }
 
 /// What a gesture script's last page does not yet draw within its bound, by script and bounds, left out of its page
-/// and of the regions held to their own bound: "New question", as in the groups shots ([`NOT_YET`]).
-const GESTURES_NOT_YET: &[(&str, [i32; 4])] =
-    &[("groups-keys", [1560, 134, 1649, 154]), ("groups-gap", [1560, 134, 1649, 154])];
+/// and of the regions held to their own bound. None now.
+const GESTURES_NOT_YET: &[(&str, [i32; 4])] = &[];
 
 /// The strips round a card a gesture script's last page draws outside their bound, by script and the strip's bounds:
 /// still in their page, which is within its bound, and left out of the regions held to their own. None now: the seven
@@ -392,11 +385,11 @@ const GESTURES_NOT_YET: &[(&str, [i32; 4])] =
 const GESTURES_STRIPS: &[(&str, [i32; 4])] = &[];
 
 /// The most entries [`GESTURES_NOT_YET`] and [`GESTURES_STRIPS`] may hold together: lowered as they shrink.
-const GESTURES_MOST: usize = 2;
+const GESTURES_MOST: usize = 0;
 
 #[test]
 fn every_gesture_script_ends_within_the_bound() {
-    assert!(GESTURES_NOT_YET.len() + GESTURES_STRIPS.len() <= GESTURES_MOST, "the lists grew");
+    assert_eq!(GESTURES_NOT_YET.len() + GESTURES_STRIPS.len(), GESTURES_MOST, "the lists grew");
     let mut failed = Vec::new();
     for script in common::gestures::scripts() {
         let (driver, _) = common::gestures::played(&script);

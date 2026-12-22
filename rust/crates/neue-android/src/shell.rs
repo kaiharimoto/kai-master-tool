@@ -208,6 +208,8 @@ pub fn run(app: &AndroidApp) {
     host.app.waker.bind(platform::wake);
     // The banlists and where cards were printed, on threads of their own.
     neue_pages::banlists::fetched_by(&mut host.app, Arc::new(neue_net::text));
+    // The field, when somebody asks for it.
+    neue_pages::field::fetched_by(&mut host.app, Arc::new(neue_net::text));
     if let Some(root) = &root {
         keep_match(&mut host, root);
     }

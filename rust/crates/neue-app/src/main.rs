@@ -398,6 +398,8 @@ fn main() -> std::process::ExitCode {
     // The banlists and where cards were printed, for the preview's own pool; a scene fetches nothing.
     if own {
         neue_pages::banlists::fetched_by(&mut host.app, std::sync::Arc::new(neue_net::text));
+        // The field, when somebody asks for it.
+        neue_pages::field::fetched_by(&mut host.app, std::sync::Arc::new(neue_net::text));
     }
     let mut app = App {
         fonts,

@@ -49,15 +49,30 @@ pub enum Saves {
     Deck,
     /// The deck's picture, so many of whose cards had none to put in it.
     Picture(usize),
+    /// A document made from a deck: the sheet handed in at an event.
+    Document,
 }
 
 impl Saves {
-    /// The dialog's title.
-    pub fn title(self) -> &'static str {
+    /// The dialog's title, over a file offered as `name`.
+    pub fn title(self, name: &str) -> String {
         match self {
-            Saves::Deck => "Export deck",
-            Saves::Picture(_) => "Save a picture of the deck",
+            Saves::Deck => "Export deck".to_string(),
+            Saves::Picture(_) => "Save a picture of the deck".to_string(),
+            Saves::Document => format!("Save {name}"),
         }
+    }
+
+    /// The name a file is written under where the person chose `chosen` for one offered as `offered`: a picture and a
+    /// document keep their kind where it was left out (`DeckShots.ask`, `deliverFile`).
+    pub fn named(self, offered: &str, chosen: &str) -> String {
+        let kind = match self {
+            Saves::Deck => return chosen.to_string(),
+            Saves::Picture(_) => "png",
+            Saves::Document => offered.rsplit_once('.').map_or("", |(_, kind)| kind),
+        };
+        let has = chosen.rsplit_once('.').is_some_and(|(_, own)| own.eq_ignore_ascii_case(kind));
+        if has || kind.is_empty() { chosen.to_string() } else { format!("{chosen}.{kind}") }
     }
 }
 
@@ -117,7 +132,9 @@ impl Host {
         let Some(system) = system else {
             match asked {
                 Ask::Keep { name, text } => self.export(&name, text.as_bytes()),
-                Ask::KeepPicture { name, png, .. } => self.export(&name, &png),
+                Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
+                    self.export(&name, &bytes);
+                }
                 Ask::ImportFile | Ask::ChoosePicture | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
@@ -133,6 +150,7 @@ impl Host {
             | Ask::ChoosePicture
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
+            | Ask::KeepDocument { .. }
             | Ask::Web { from: From::File, .. }
                 if self.dialog => {}
             Ask::ImportFile => self.opening(system, Opens::Deck),
@@ -145,6 +163,10 @@ impl Host {
             Ask::KeepPicture { name, png, missing } => {
                 self.dialog = true;
                 system.save(Saves::Picture(missing), &name, png);
+            }
+            Ask::KeepDocument { name, bytes } => {
+                self.dialog = true;
+                system.save(Saves::Document, &name, bytes);
             }
             Ask::Copy { text, said } => match system.copy(&text) {
                 Ok(()) => self.app.note(said),
@@ -186,11 +208,14 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
-            Answer::Saved(Saves::Picture(0), name, Ok(())) => self.app.note(format!("Saved {name}")),
+            Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
             Answer::Saved(Saves::Picture(missing), name, Ok(())) => {
                 self.app.note(format!("Saved {name} \u{b7} {missing} without a picture"));
             }
             Answer::Saved(Saves::Deck, name, Err(why)) => self.app.note(format!("{name} could not be saved: {why}")),
+            Answer::Saved(Saves::Document, name, Err(_)) => {
+                self.app.note(format!("{name} could not be saved there"));
+            }
             Answer::Saved(Saves::Picture(_), _, Err(why)) => {
                 self.app.note(format!("The picture could not be saved: {why}"));
             }
@@ -228,10 +253,4 @@ impl Pasted {
         let image = images::raster_from_data(&info, Data::new_copy(&pixels), width.checked_mul(4)?)?;
         Some(image.encode(None, EncodedImageFormat::PNG, None)?.as_bytes().to_vec())
     }
-}
-
-/// A picture's name with the extension its file is given, where the person left it out (`DeckShots.ask`).
-pub fn named_png(name: &str) -> String {
-    let has = name.rsplit_once('.').is_some_and(|(_, kind)| kind.eq_ignore_ascii_case("png"));
-    if has { name.to_string() } else { format!("{name}.png") }
 }

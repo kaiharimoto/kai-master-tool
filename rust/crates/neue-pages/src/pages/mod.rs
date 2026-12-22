@@ -2,9 +2,11 @@
 //! [`unported::Unported`], which says so. To add one, write it in its own file, name the file here and put it in its line
 //! of [`all`]; nothing else in the window changes.
 
+mod board;
 mod builder;
 mod decks;
 mod format;
+mod prep;
 mod siding;
 mod unported;
 
@@ -23,7 +25,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::<format::Format>::default(),
         //
-        Box::new(Unported(PageId::Prep)),
+        Box::<prep::Prep>::default(),
         //
         Box::new(Unported(PageId::Present)),
         //

@@ -164,9 +164,10 @@ impl Asks {
                     host.invalidate();
                 }
                 // A picture's bytes have no way through Java yet: words alone do.
-                Ask::ChoosePicture | Ask::PastePicture | Ask::KeepPicture { .. } => {
+                Ask::ChoosePicture | Ask::PastePicture | Ask::KeepPicture { .. } | Ask::KeepDocument { .. } => {
                     host.app.missing(match asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
+                        Ask::KeepDocument { .. } => "Saving the decklist",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();
