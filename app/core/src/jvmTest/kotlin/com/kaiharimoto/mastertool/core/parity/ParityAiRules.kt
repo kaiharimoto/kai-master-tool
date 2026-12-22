@@ -68,7 +68,8 @@ internal object ParityAiRules {
             "a decklist" to "{{Decklist|My [[Fox]] list|monsters = * 3 Ember Fox\n* 2 {{card|Glass Moth}}\n|spells=One Gate|empty = |2nd part = x|a.b = c| = d|\u00df = sharp|traps=1. a}}", "a combo named with an underscore" to "{{Combo_steps|Summon|end = Tide Herald}}", "counts within counts" to "# one\n## in\n## in two\n# two\n## in\n### deep\n## in two\n### deep", "a combo" to "Before {{Combo steps|\n# Summon\n# Draw\n|end = Tide Herald}} after",
             "a ruling in the text" to "{{Ruling|Q=Can it?|A=No.}} {{Ruling|A=Only so.}} {{ruling|in order|not read here}}", "a template that is no card's" to "{{card|a{{b}}", "wide" to "\ud83c\udccf '''\ud83c\udccf''' [[\ud83c\udccf|\u00e9\ud83c\udccf]] {{card|\ud83c\udccf}}\n== \ud83c\udccf ==",
         )
-        for ((what, t) in texts) {
+        val marks = listOf("[[", "]]", "{{", "}}", "|", "''", "'''", "<ref>", "</ref>", "<ref name=\"x\" />", "<ref name=\"x\">", "<br>", "<!--", "-->", "\n* ", "\n** ", "\n# ", "\n## ", "\n== A ==\n", "\n=== B ===\n", "==", "{{Ruling|", "{{card|", "\n| Q = ", "| A = ", "| cite = ", "[https://example.org/x ", "]", "\n", "{|", "|}", "{{Decklist|", "{{Combo steps|", "&amp;", "&lt;", "__TOC__", "=", "{{Ruby|a|b}}", ":", ";", "No.12", "<", ">")
+        for ((what, t) in texts + ParityStir.texts("wikitext", texts.map { it.second }, marks).mapIndexed { i, t -> "shaken ${i + 1}" to t }) {
             a.ask("as words: $what", "plain", "text" to t) { Wikitext.plain(t) }
             a.ask("in sections: $what", "sections", "text" to t) { Wikitext.sections(t).map { listOf(it.level, it.title, it.body) } }
         }
@@ -77,7 +78,7 @@ internal object ParityAiRules {
             "headings that hold none" to "== SOURCES ==\n* a\n== External links ==\n* b\n== Navigation ==\n* c\n== Sources of truth ==\n* d", "a heading over two lines" to "== {{card|a\nb}} ==\n* x", "a line that begins with a template" to "== A ==\n* a\n{{card|x}}\n** b\n  {{Ruling|q|r}} trailing\n{{Ruling|x",
             "numbers and names" to "* a<ref>12</ref>\n* b<ref>\u0661\u0662</ref>\n* c<ref>Q12</ref>\n* d<ref>'''7'''</ref>\n* e<ref></ref>\n* f<ref name=\"n\"> </ref>\n* g<ref name=\"n\"/>\n* h<ref name=\"n\">late</ref>", "empty bullets between" to "* a\n*\n** b\n\n** c\ntext\n** d",
         )
-        for ((what, t) in rulings) a.ask("its rulings: $what", "rulings", "text" to t) { Wikitext.rulings(t).map(::shown) }
+        for ((what, t) in rulings + ParityStir.texts("rulings", rulings.map { it.second }, marks).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("its rulings: $what", "rulings", "text" to t) { Wikitext.rulings(t).map(::shown) }
     }
 
     private fun yugipedia(a: Asking) {
@@ -133,7 +134,7 @@ internal object ParityAiRules {
         val answers = listOf(
             "whole" to faq, "Japanese alone" to """{"cardId":"12","cardData":{"ja":{"name":"\u86fe"}},"faqData":{"entries":{"0":[]}}}""", "no FAQ" to """{"cardId":5,"cardData":{"en":{"name":7}}}""", "nothing known" to """{"cardId":77}""", "no id" to """{"cardData":{}}""", "an id that is none" to """{"cardId":"x"}""", "a list" to "[]", "torn" to "{",
         )
-        for ((what, t) in answers) a.ask("a card's FAQ: $what", "card", "text" to t) {
+        for ((what, t) in answers + ParityStir.documents("faqs", answers.map { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("a card's FAQ: $what", "card", "text" to t) {
             YgoOrg.card(t).fold({ c -> listOf(c.id, c.name, c.sections.map { s -> listOf(s.label, s.notes.map { listOf(it.text, it.translated, it.tcg) }) }, c.faqDate, c.translatedDate, c.outdatedNotes, c.qaIds) }, { it.message })
         }
         fun qa(id: Int, en: String? = null, ja: String? = null, extra: String = "") = """{"qaData":{${listOfNotNull(en?.let { "\"en\":{\"id\":$id,$it}" }, ja?.let { "\"ja\":{\"id\":$id,$it}" }).joinToString(",")}}$extra}"""
@@ -145,7 +146,7 @@ internal object ParityAiRules {
             "its own date alone" to qa(7, """"question":"Q","answer":"A","thisSrc":{"date":"2022-12-30"}"""), "no question" to qa(1, """"answer":"A","translationStatus":"confirmed""""), "no answer at all" to qa(1, null, """"question":"Q""""), "no id" to """{"qaData":{"en":{"question":"Q","answer":"A"}}}""", "an id in Japanese alone" to """{"qaData":{"en":{"question":"Q","answer":"A"},"ja":{"id":44}}}""",
             "nothing" to """{"qaData":{}}""", "no Q&A" to "{}", "a list" to "[1]", "no date" to qa(2, """"question":"Q","answer":"A","translationStatus":"confirmed""""), "an empty date" to qa(20, """"question":"Q","answer":"A","translationStatus":"confirmed","tlSrc":{"date":""}"""),
         )
-        for ((what, t) in qas) a.ask("a Q&A: $what", "qa", "text" to t) {
+        for ((what, t) in qas + ParityStir.documents("qas", qas.map { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("a Q&A: $what", "qa", "text" to t) {
             YgoOrg.qa(t).fold({ q -> listOf(q.id, q.cards, q.question, q.answer, q.date, q.status.word, q.translated, q.tcg, q.precedent) }, { it.message })
         }
         val read = qas.mapNotNull { (_, t) -> t.takeIf { YgoOrg.qa(t).isSuccess } }

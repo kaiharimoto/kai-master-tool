@@ -136,7 +136,7 @@ internal object ParityTakes {
             """{"id":"t1790000000000","presentationId":"p1","name":"Take 2","startedAt":1790000000000,"durationMs":2300,"events":[{"at":0,"kind":"GO"},{"at":1100,"kind":"GO","slide":1}],"camera":"camera.frames","audio":"audio.wav",
             "rendered":"Take 2.mp4","renderedCodec":"h264_mediacodec","renderedAt":1790000060000,"mirror":false,"cameraOffsetMs":-3,"fps":60,"version":2}""",
         )
-        add(ParityCase("files", ask("files") { put("files", strings(files)) }, buildJsonArray { files.forEach { add(reread(it)) } }))
+        for (some in listOf(files) + ParityStir.documents("takes", files.filterNotNull()).map { listOf(it) }) add(ParityCase("files", ask("files") { put("files", strings(some)) }, buildJsonArray { some.forEach { add(reread(it)) } }))
         for ((name, views) in shows) {
             val log = TakeLog()
             views.forEachIndexed { i, (at, view) -> log.observe(at, view); if (i == 1) log.mark(at + 1, "Here") }
@@ -250,7 +250,7 @@ internal object ParityTakes {
             "[AVFoundation indev @ 0x7f8] AVFoundation video devices:\n[AVFoundation indev @ 0x7f8] [0] Lid Camera\n[AVFoundation indev @ 0x7f8] [1] Capture screen 0\n[AVFoundation indev @ 0x7f8] [12]  Phone Camera \n[AVFoundation indev @ 0x7f8] avfoundation audio devices:\n[AVFoundation indev @ 0x7f8] [0] Lid Microphone\n: Input/output error",
             "[0] Not yet\nAVFoundation video devices:\n[0] Lid Camera\n[0] Lid Camera\n[x] Not one\n[3]NoSpace\n[4] capture SCREEN 1\n [5] Indented",
         )
-        logs.forEachIndexed { i, log -> add(ParityCase("cameras printed, ${i + 1}", ask("printed") { put("log", log) }, buildJsonObject {
+        (logs + ParityStir.texts("cameras", logs, listOf("\n", "\"", "(video)", "(audio)", "[0] ", "[12] ", " video devices:\n", "audio devices", "[dshow @ 0x1] ", "\"Eye\"", "Alternative name ", "none", " ", "\r\n", "Capture screen 1", "(audio, video)"))).forEachIndexed { i, log -> add(ParityCase("cameras printed, ${i + 1}", ask("printed") { put("log", log) }, buildJsonObject {
             put("cameras", strings(CameraNames.dshow(log).map { "${it.name} = ${it.input}" })); put("microphones", strings(CameraNames.dshow(log, true).map { "${it.name} = ${it.input}" })); put("mac", strings(CameraNames.avfoundation(log).map { "${it.name} = ${it.input}" }))
         })) }
         val nodes = listOf("video10" to "Later Eye", "video2" to "Desk Eye\n", "video3" to " Desk Eye", "audio" to "Odd", "video0" to " ", "video1" to "", "7" to "Bare")

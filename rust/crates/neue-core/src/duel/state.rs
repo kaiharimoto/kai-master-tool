@@ -77,6 +77,20 @@ kotlinx_enum! {
     }
 }
 
+impl PileKind {
+    /// `label`.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hand => "Hand",
+            Self::Deck => "Deck",
+            Self::Extra => "Extra Deck",
+            Self::Gy => "GY",
+            Self::Banished => "Banished",
+        }
+    }
+}
+
 kotlinx_class! {
     /// `CardInst`: one physical card or token. `code` is its passcode, 0 for a token without one.
     #[derive(Debug, Clone)]

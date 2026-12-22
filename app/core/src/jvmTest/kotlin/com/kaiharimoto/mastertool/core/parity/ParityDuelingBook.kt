@@ -55,9 +55,9 @@ internal object ParityDuelingBook {
 
     /**
      * A duel of [games] games drawn from [seed], [length] plays a game: ordinary turns with odd plays between them.
-     * [numbered]: the document carries its cards' numbers.
+     * [numbered]: the document carries its cards' numbers. [among]: the only plays it draws from, when it draws from few.
      */
-    fun made(seed: Long, games: Int = 2, length: Int = 40, numbered: Boolean = true, wild: Boolean = false): String {
+    fun made(seed: Long, games: Int = 2, length: Int = 40, numbered: Boolean = true, wild: Boolean = false, among: List<String>? = null): String {
         val r = SplitMix(seed)
         fun <T> pick(xs: List<T>): T = xs[r.below(xs.size)]
         val names = listOf("Ada", "Bo")
@@ -103,7 +103,7 @@ internal object ParityDuelingBook {
                         plays += play("Draw card", names[turn]) { put("id", u); log("Drew a card", "Drew \"${name(u)}\""); if (r.below(2) == 0) card(name(u), 900_000_000 + u) }
                     }
                     else -> {
-                        val key = pick(if (wild || r.below(3) == 0) TABLE else ORDINARY)
+                        val key = pick(among ?: if (wild || r.below(3) == 0) TABLE else ORDINARY)
                         val u = id()
                         plays += play(if (r.below(9) == 0) key.uppercase() else key, who) {
                             put("seconds", if (r.below(7) == 0) JsonPrimitive("$seconds.5") else JsonPrimitive(seconds))
@@ -181,6 +181,13 @@ internal object ParityDuelingBook {
         // Names in quotes: closed by a stop, a bracket, a dash, the end; too short, too long, over a line.
         doc(seat("Ada"), seat("Bo"), listOf(play("Resolve", "Ada") { log("\"A\" \"Ab\" (\"In brackets\") [\"Boxed\"] \"Dashed\"-x \"Stuck\"x \"$B\", \"Moth \"CDEF\"\" \"over\nline\" \"" + "y".repeat(80) + "\" \"" + "z".repeat(81) + "\" \"Owner\"'s \"Curly\"\u2019s \"End\"") })),
     )
+
+    /** Short duels of a few kinds of play each, so that one play meets what another left, some of them shaken after. */
+    fun stirred(): List<String> = ParityStir.drawn("duels") { r ->
+        val among = List(3 + r.below(9)) { TABLE[r.below(TABLE.size)] }
+        val t = made(r.next(), games = 1 + r.below(6) / 5, length = 8 + r.below(16), numbered = r.below(3) > 0, wild = r.below(2) == 0, among = among)
+        if (r.below(2) == 0) t else ParityStir.document(r, t, 1 + r.below(5))
+    }
 
     /** Made duels, numbered and not. */
     val drawn: List<String> = (1L..14L).map { made(it, games = 1 + (it % 3).toInt(), length = 24 + (it % 4).toInt() * 12, numbered = it % 4 != 0L, wild = it % 3 == 0L) }

@@ -53,10 +53,12 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     let narrow = window < NARROW;
     let (edge, switches) = match &bar {
         Bar::Own { edge, switches, .. } => (*edge, *switches),
-        // The deck's pane is where the page's own would be (`toEdge`'s fallback): the margin, three modules and a gap.
+        // The deck's pane is where the page's own would be (`toEdge`'s fallback): the margin, three modules and a gap, and
+        // the rail's width when it is pinned, which on a tablet is more than the strip that stands there.
         Bar::Claim(claim) => {
             let fallback = kit.px((grid.margin + 3 * grid.module + 2 * grid.gutter + grid.pane) as f32);
-            (claim.subject.as_ref().map(|_| room.left + fallback), true)
+            let rail = if index.pinned { px(grid.rail) } else { 0 };
+            (claim.subject.as_ref().map(|_| rail + fallback), true)
         }
     };
     // The page's own items start with a subject that stands on the page's edge (`edged`): the builder's deck name.

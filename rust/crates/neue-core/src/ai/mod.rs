@@ -73,6 +73,7 @@ pub mod train_tools;
 pub mod tune_intensity;
 pub mod usage_tools;
 pub mod vision;
+pub mod voice;
 pub mod web;
 pub mod wire;
 pub mod work_notice;

@@ -83,12 +83,12 @@ internal object ParityAiCourseStudy {
             "https://www.duelingbook.com/Replay?id=900000001", "https://www.duelingbook.com/replay?ID=900000001", "https://www.duelingbook.com/replay?x=1;id=2", "https://www.duelingbook.com/deck?id=5", "ftp://www.duelingbook.com/replay?id=1", "https://www.duelingbook.com.evil.example/replay?id=1", "https://a_@www.duelingbook.com/replay?id=1", "https://notduelingbook.com/replay?id=900000001",
             "https://www.duelingbook.com/replay?id=900000001-", "https://www.duelingbook.com/replay?id=-9", "https://WWW.DuelingBook.com/replay?id=900000009",
         )
-        for (u in urls) c.ask("url", { put("url", u) }, buildJsonObject { put("is", DbReplays.isReplay(u)); put("id", opt(DbReplays.id(u))); put("normal", opt(DbReplays.normal(u))) })
+        for (u in urls + ParityStir.texts("replay addresses", urls, listOf("?", "&", "=", "/", "id=", "#", "-", "game=2", "&match=3", "www.", "duelingbook.com", "replay", "900000001", "https://", ":", "@"))) c.ask("url", { put("url", u) }, buildJsonObject { put("is", DbReplays.isReplay(u)); put("id", opt(DbReplays.id(u))); put("normal", opt(DbReplays.normal(u))) })
         val said = "Watch ${replay("900000012")}. Or (http://duelingbook.com/replay?id=900000013&game=1), <${replay("900000014")}>, HTTPS://WWW.DUELINGBOOK.COM/replay?id=900000015 and \"${replay("900000012")}\" [${replay("900000016")}] https://www.duelingbook.com/deck?id=1"
         for ((xs, t) in listOf(emptyList<Pair<String, String>>() to "", urls.map { "x" to it } to "", listOf("Game 1" to replay("900000012"), "Shop" to "https://courses.example/shop") to said)) {
             c.ask("found", { put("links", ParityAiCourse.links(xs)); put("text", t) }, strs(DbReplays.found(xs, t)))
         }
-        val docs = ParityDuelingBook.written + ParityDuelingBook.drawn
+        val docs = ParityDuelingBook.written + ParityDuelingBook.drawn + ParityStir.documents("replays", ParityDuelingBook.written) + ParityDuelingBook.stirred()
         for (d in docs) {
             c.ask("parse", { put("raw", d) }, buildJsonObject { put("error", opt(DbReplays.error(d))); put("replay", dump(DbReplays.parse(d))) })
             val r = DbReplays.parse(d) ?: continue
@@ -97,7 +97,7 @@ internal object ParityAiCourseStudy {
             for (p in listOf(true, false)) c.ask("reading", { put("raw", d); put("private", p) }, buildJsonObject { put("reading", reading(ReplayReading.of(r, p))); put("cards", strs(ReplayReading.cards(r))) })
         }
         // What a course's replays show together.
-        val read = docs.mapNotNull { d -> DbReplays.parse(d)?.let { d to it } }
+        val read = (ParityDuelingBook.written + ParityDuelingBook.drawn).mapNotNull { d -> DbReplays.parse(d)?.let { d to it } }
         val some = read.filter { it.first in ParityDuelingBook.written }
         val sets = listOf(emptyList(), some.take(1), some, some.filter { it.second.players.isEmpty() }, some.takeLast(2) + read.filter { it.first in ParityDuelingBook.drawn.take(3) }.reversed())
         for (xs in sets) for (who in listOf(null, "Bo", "Nobody")) for (top in listOf(25, 3)) {
@@ -217,17 +217,19 @@ internal object ParityAiCourseStudy {
             for (g in listOf(false, true)) c.ask("replayFailed", { put("course", text(bare)); put("n", n); put("why", why); put("giveUp", g) }, text(StudyQueue.replayFailed(bare, n, why, g)))
         }
         // In parts.
-        for (t in texts) {
+        val shaken = ParityStir.texts("sections", texts + notes, listOf("\n# ", "\n## ", "#", " #\n", "\n\n", "\n", "\u00a71", "\u00a7 2", "ch. 7", "(", ")", "[", "]", "replay 3", words(20), words(45, "v"), "chapter 4", "\n###### ", "\n####### ", "x".repeat(1_300)))
+        for (t in texts + shaken) {
             c.ask("sections", { put("text", t) }, buildJsonArray { Sections.of(t).forEach { add(JsonObject(section(it) + ("text" to JsonPrimitive(held(it.text))))) } })
             c.ask("numbered", { put("text", t) }, buildJsonObject { put("numbered", held(Sections.numbered(t))); put("only", held(Sections.only(t, 2, 3))) })
             c.ask("parts", { put("text", t) }, buildJsonObject {
                 put("parts", buildJsonArray { StudyChunks.parts(t).forEach { add(part(it)) } }); put("small", buildJsonArray { StudyChunks.parts(t, 60).forEach { add(part(it)) } }); put("next", buildJsonArray { listOf(0, 1, 2, 3, 99).forEach { add(part(StudyChunks.next(t, it))) } })
             })
+            if (t in shaken) { c.ask("covered", { put("text", t); put("notes", notes[3]); put("unit", "ch. 7") }, buildJsonObject { put("uncovered", ints(Sections.uncovered(t, notes[3], "ch. 7").map { it.n })); val (a, b) = Sections.coverage(t, notes[3], "ch. 7"); put("coverage", ints(listOf(a, b))) }); continue }
             for (n in notes) for (u in listOf(null, "ch. 7", "replay 3", "chapter 4", "nothing")) if (t.length < 1_200) c.ask("covered", { put("text", t); put("notes", n); put("unit", opt(u)) }, buildJsonObject {
                 put("uncovered", ints(Sections.uncovered(t, n, u).map { it.n })); val (a, b) = Sections.coverage(t, n, u); put("coverage", ints(listOf(a, b)))
             })
         }
-        for (n in notes) for (u in listOf(null, "ch. 7", "replay 3", "chapter 4", "nothing", "replay")) c.ask("cited", { put("notes", n); put("unit", opt(u)) }, ints(Sections.cited(n, u).sorted()))
+        for (n in notes + ParityStir.texts("cited", notes, listOf("\u00a7", "\u00a71", "\u00a7 12", " ch. 7", "CH 4", "chapter", "replay 3", "(", ")", "[", "]", "\n", ",", "7", " ", "x".repeat(90)))) for (u in listOf(null, "ch. 7", "replay 3", "chapter 4", "nothing", "replay")) c.ask("cited", { put("notes", n); put("unit", opt(u)) }, ints(Sections.cited(n, u).sorted()))
         for (n in listOf("", "Kept.\n\nHalf a part", "Kept.   \n\n  x", "  ", "abc")) for (m in listOf(-1, 0, 2, 7, 9, 99)) c.ask("setBack", { put("notes", n); put("mark", m) }, JsonPrimitive(StudyChunks.setBack(n, m)))
         for (x in listOf(full, bare, full.copy(consolidateDone = listOf("line", "ruling", "decision"), distilDone = listOf("ch:1-6", "ch:7-13")), full.copy(consolidateDone = StudyChunks.consolidateParts, distilDone = StudyChunks.distilParts(full)))) {
             c.ask("chunks", { put("course", text(x)) }, buildJsonObject { put("consolidate", opt(StudyChunks.nextConsolidate(x))); put("distil", opt(StudyChunks.nextDistil(x))); put("parts", strs(StudyChunks.distilParts(x))); put("kinds", strs(StudyChunks.consolidateParts)) })
@@ -236,11 +238,13 @@ internal object ParityAiCourseStudy {
             put("range", StudyChunks.range(p)?.let { (k, a, b) -> strs(listOf(k, "$a", "$b")) } ?: JsonNull); put("words", StudyChunks.words(p))
         })
         // Tried again.
-        for (m in messages) for ((a, b) in listOf(false to false, false to true, true to false)) c.ask("retry", { put("message", m); put("auth", a); put("retryable", b) }, buildJsonObject { put("kind", StudyRetry.kind(m, a, b).name); put("offline", StudyRetry.offline(m)) })
+        val shakenMessages = ParityStir.texts("messages", messages, messages.filter { it.length < 24 } + listOf("net::ERR_", "500", " 429 ", "login", "log in", "limit", "rate ", "/", ".", "v"))
+        for (m in messages + shakenMessages) for ((a, b) in listOf(false to false, false to true, true to false)) c.ask("retry", { put("message", m); put("auth", a); put("retryable", b) }, buildJsonObject { put("kind", StudyRetry.kind(m, a, b).name); put("offline", StudyRetry.offline(m)) })
         for (k in StudyRetry.Kind.entries) for (t in listOf(0, 1, 4, 5, 9)) for (m in listOf("", "net::ERR_INTERNET_DISCONNECTED", "net::ERR_TIMED_OUT")) c.ask("givesUp", { put("kind", k.name); put("tries", t); put("message", m) }, buildJsonArray { add(JsonPrimitive(StudyRetry.givesUp(k, t))); add(JsonPrimitive(StudyRetry.unitGivesUp(k, t, m))) })
         c.ask("waits", { put("tries", ints(listOf(-3, 0, 1, 2, 3, 6, 7, 8, 11, 12, 99, Int.MAX_VALUE))) }, buildJsonArray { listOf(-3, 0, 1, 2, 3, 6, 7, 8, 11, 12, 99, Int.MAX_VALUE).forEach { add(JsonPrimitive(StudyRetry.waitMs(it))) } })
         for ((w, m) in listOf(" The model was busy " to 0L, "x" to 1L, "x" to 2L, "x" to 59L, "x" to 60L, "y".repeat(300) to 5L)) c.ask("note", { put("why", w); put("minutes", m) }, JsonPrimitive(StudyRetry.note(w, m)))
         // Read closely.
+        for (t in ParityStir.texts("mentions", cards + "Open Paper Lantern, then paper lantern fusion; the Lantern! moth c and Moth \"C\", an ox", cards + listOf("-", "'s", "s", ", "))) c.ask("mentions", { put("text", t); put("names", strs(cards)) }, strs(CardMentions.find(t, cards)))
         for (t in listOf("", "Open Paper Lantern, then paper lantern fusion; the Lantern! moth c and Moth \"C\", an ox", "Copper Heron the Late \u00e9tude ETUDE", "Owl X owl-x fusion paper Paper Lantern", "lanterns paper-lantern")) for (ns in listOf(cards, cards.reversed(), emptyList())) {
             c.ask("mentions", { put("text", t); put("names", strs(ns)) }, strs(CardMentions.find(t, ns)))
         }
@@ -248,6 +252,8 @@ internal object ParityAiCourseStudy {
             CourseSearch.Doc("ch. 2", "The plan", "Open with the lantern.\n  Then the heron line,  \nif they hold a moth.\n\n" + "long ".repeat(100) + "heron"), CourseSearch.Doc("ch. 2 notes", "The plan", "The heron line beats the moth.\nHeron."),
             CourseSearch.Doc("replay 12", "Ada vs Bo", "- Ada: \"Copper Heron\"\n- Bo says: \u201cthe line\u201d"), CourseSearch.Doc("ch. 10", "", "heron\nline\nheron line heron line"),
         )
+        for (q in ParityStir.texts("queries", listOf("heron line", "\"heron line\" moth", "the lantern", "copper heron"), listOf("\"", " ", "the", "moth", "heron", "lin", "long", "if"))) c.ask("search", { put("query", q); put("limit", 20); put("docs", buildJsonArray { shelf.forEach { add(strs(listOf(it.ref, it.title, it.text))) } }) }, buildJsonArray { CourseSearch.search(shelf, q, 20).forEach { h -> add(buildJsonArray { add(JsonPrimitive(h.ref)); add(JsonPrimitive(h.title)); add(JsonPrimitive(h.line)); add(JsonPrimitive(h.excerpt)); add(JsonPrimitive(h.score)) }) } })
+        for (t in ParityStir.texts("shelf", shelf.map { it.text }, listOf("heron", "line", "\n", "long ".repeat(30), ". ", "\n\n", "heron line"))) { val d = listOf(CourseSearch.Doc("ch. 1", "A page", t)); c.ask("search", { put("query", "heron line"); put("limit", 9); put("docs", buildJsonArray { d.forEach { add(strs(listOf(it.ref, it.title, it.text))) } }) }, buildJsonArray { CourseSearch.search(d, "heron line", 9).forEach { h -> add(buildJsonArray { add(JsonPrimitive(h.ref)); add(JsonPrimitive(h.title)); add(JsonPrimitive(h.line)); add(JsonPrimitive(h.excerpt)); add(JsonPrimitive(h.score)) }) } }) }
         for (q in listOf("", "the", "a b", "heron", "heron line", "HERON  Line moth", "\"heron line\"", "\"heron line\" moth", "\"line heron\"", "\"\" heron", "\"the\"", "\"unclosed heron", "the heron of the line", "lin", "zzz", "\"heron\" \"moth\"", "heron heron")) for (l in listOf(20, 2, 0, 100)) {
             c.ask("search", { put("query", q); put("limit", l); put("docs", buildJsonArray { shelf.forEach { add(strs(listOf(it.ref, it.title, it.text))) } }) }, buildJsonArray { CourseSearch.search(shelf, q, l).forEach { h -> add(buildJsonArray { add(JsonPrimitive(h.ref)); add(JsonPrimitive(h.title)); add(JsonPrimitive(h.line)); add(JsonPrimitive(h.excerpt)); add(JsonPrimitive(h.score)) }) } })
         }
@@ -258,7 +264,7 @@ internal object ParityAiCourseStudy {
         )
         for (ps in pieces) for (t in listOf(240, 40)) { val x = Transcript.of(ps, t); c.ask("transcript", { put("pieces", buildJsonArray { ps.forEach { add(line(it)) } }); put("target", t) }, buildJsonObject { put("lines", buildJsonArray { x.lines.forEach { add(line(it)) } }); put("render", x.render("A video")); put("plain", x.render(" ")); put("words", x.words) }) }
         for (m in listOf(-1L, 0L, 999L, 59_999L, 60_000L, 3_599_999L, 3_600_000L, 36_610_000L)) c.ask("clock", { put("ms", m) }, JsonPrimitive(Transcript.clock(m)))
-        for (t in listOf("", vtt, "1\n0:01.5 --> 0:02.5\nWords\n\n\n2\n10:00,250 --> 10:01,000\nMore words", "99:01.0 --> 99:02.0\nx")) c.ask("cues", { put("text", t) }, buildJsonArray { CaptionCues.parse(t).forEach { add(line(it)) } })
+        for (t in ParityStir.texts("cues", listOf(vtt), listOf("-->", " --> ", "00:01.0", "\n\n", "\n", "&amp;", "&lt;", "<b>", "</v>", "1:00:00.5", "2", "NOTE", ":", "&nbsp;", "Hello there")) + listOf("", vtt, "1\n0:01.5 --> 0:02.5\nWords\n\n\n2\n10:00,250 --> 10:01,000\nMore words", "99:01.0 --> 99:02.0\nx")) c.ask("cues", { put("text", t) }, buildJsonArray { CaptionCues.parse(t).forEach { add(line(it)) } })
         for (t in listOf("1.5", "01:02.345", "1:02:03,004", "0:00.0005", "1:2:3:4.5", "x", "1:x", "a:1:2", "", "1:99")) c.ask("ms", { put("text", t) }, ParityJson.outcome { JsonPrimitive(CaptionCues.ms(t)) }.let { o -> if ("ok" in o) o else buildJsonObject { put("throws", true) } })
         val f = SplitMix(9)
         fun shots(n: Int, gap: Long, same: Int): List<Pair<Long, ByteArray>> { var b = f.bytes(6); return (0 until n).map { i -> if (f.below(same) == 0) b = f.bytes(6); (i * gap + f.below(500)) to b } }

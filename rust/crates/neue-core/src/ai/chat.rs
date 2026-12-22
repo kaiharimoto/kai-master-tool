@@ -285,16 +285,16 @@ impl Part {
 
 impl Typed for Part {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        let (kind, rest) = kotlinx::discriminated(element, config)?;
+        let (kind, rest, config) = &kotlinx::discriminated(element, config)?;
         match kind.as_str() {
-            "text" => Text::read(&rest, config).map(Self::Text),
-            "context" => Context::read(&rest, config).map(Self::Context),
-            "tool_use" => ToolUse::read(&rest, config).map(Self::ToolUse),
-            "tool_result" => ToolResult::read(&rest, config).map(Self::ToolResult),
-            "activity" => Activity::read(&rest, config).map(Self::Activity),
-            "opaque" => Opaque::read(&rest, config).map(Self::Opaque),
-            "reasoning" => Reasoning::read(&rest, config).map(Self::Reasoning),
-            "image" => Image::read(&rest, config).map(Self::Image),
+            "text" => Text::read(rest, config).map(Self::Text),
+            "context" => Context::read(rest, config).map(Self::Context),
+            "tool_use" => ToolUse::read(rest, config).map(Self::ToolUse),
+            "tool_result" => ToolResult::read(rest, config).map(Self::ToolResult),
+            "activity" => Activity::read(rest, config).map(Self::Activity),
+            "opaque" => Opaque::read(rest, config).map(Self::Opaque),
+            "reasoning" => Reasoning::read(rest, config).map(Self::Reasoning),
+            "image" => Image::read(rest, config).map(Self::Image),
             other => Err(Failure::new(format!("{other:?} is no subclass of Part"))),
         }
     }

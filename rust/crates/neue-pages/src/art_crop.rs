@@ -151,8 +151,7 @@ impl ArtCrop {
         }));
         let mut chain = vec![Modifier::FillMaxWidth, Modifier::Height(high)];
         if crop.is_some() {
-            chain
-                .push(Modifier::Press(Press::labelled(EDITOR, "The part of the picture that is used").caption("Move")));
+            chain.push(Modifier::Press(Press::new(EDITOR).caption("Move")));
         }
         chain.extend([Modifier::Clip, Modifier::Draw(draw)]);
         Node::space().outside(chain)

@@ -27,6 +27,11 @@ mod cursor;
 mod deck;
 mod duel;
 mod duel_search;
+mod duel_shortcuts;
+mod duel_tables;
+mod duel_talk;
+mod duel_verbs;
+mod duel_words;
 mod effects;
 mod exam;
 mod field;
@@ -154,10 +159,29 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-versions", at_least: 58, answer: library::deck_versions },
     LaneRunner { name: "deck-web", at_least: 9, answer: siding::deck_web },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
-    LaneRunner { name: "duel-codec", at_least: 2853, answer: duel::duel_codec },
+    LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
+    LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
+    LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
+    LaneRunner { name: "duel-lookup", at_least: 8, answer: |i| effects::packed(duel_words::duel_lookup(i)) },
+    LaneRunner { name: "duel-names", at_least: 16, answer: |i| effects::packed(duel_words::duel_names(i)) },
+    LaneRunner { name: "duel-notation", at_least: 9, answer: |i| effects::packed(duel_words::duel_notation(i)) },
+    LaneRunner { name: "duel-preview", at_least: 50, answer: |i| effects::packed(duel_words::duel_preview(i)) },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
+    LaneRunner { name: "duel-selection", at_least: 8, answer: |i| effects::packed(duel_verbs::duel_selection(i)) },
+    LaneRunner {
+        name: "duel-shortcut-window",
+        at_least: 19,
+        answer: |i| effects::packed(duel_shortcuts::duel_shortcut_window(i)),
+    },
+    LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
+    LaneRunner { name: "duel-speech", at_least: 14, answer: |i| effects::packed(duel_talk::duel_speech(i)) },
+    LaneRunner { name: "duel-spotlight", at_least: 33, answer: |i| effects::packed(duel_talk::duel_spotlight(i)) },
+    LaneRunner { name: "duel-typed", at_least: 8, answer: |i| effects::packed(duel_talk::duel_typed(i)) },
+    LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
+    LaneRunner { name: "duel-vocabulary", at_least: 5, answer: |i| effects::packed(duel_words::duel_vocabulary(i)) },
+    LaneRunner { name: "duel-words", at_least: 32, answer: |i| effects::packed(duel_words::duel_log_words(i)) },
     LaneRunner { name: "field-lists", at_least: 6, answer: field::field_lists },
     LaneRunner { name: "field-store", at_least: 6, answer: field::field_store },
     LaneRunner { name: "field-strategies", at_least: 71, answer: field::field_strategies },
@@ -177,7 +201,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
     LaneRunner { name: "opponent-guess", at_least: 6, answer: siding::opponent_guess },
-    LaneRunner { name: "replay-convert", at_least: 60, answer: exam::replay_convert },
+    LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -214,7 +238,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-int-parse", at_least: 56, answer: runners::kotlin_int_parse },
     LaneRunner { name: "kotlin-numbers", at_least: 659, answer: runners::kotlin_numbers },
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
-    LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
+    LaneRunner { name: "kotlinx-json", at_least: 102, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
     LaneRunner { name: "material-ground", at_least: 82, answer: frame::material_ground },
     LaneRunner { name: "page-gestures", at_least: 200, answer: frame::page_gestures },

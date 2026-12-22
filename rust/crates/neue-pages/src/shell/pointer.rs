@@ -534,6 +534,10 @@ impl Shell {
                     does(app);
                 }
             }
+            notes::UNDO => {
+                app.builder.take_back();
+                return Outcome { edited: true, ..Outcome::done() };
+            }
             name if name.starts_with("shell:") => {}
             name if app.dialog_open() => {
                 app.with_dialog(|dialog, app| (dialog.chose(app, name), ()));

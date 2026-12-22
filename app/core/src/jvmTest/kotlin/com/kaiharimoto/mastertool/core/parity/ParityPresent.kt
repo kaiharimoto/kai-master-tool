@@ -235,7 +235,7 @@ internal object ParityPresent {
             }))
         }
         val whole = listOf("a full one" to doc(full()), "with nothing" to doc(Presentation("p", "n"))) + older.map { "from ${it.first}" to it.second }
-        for ((name, text) in whole + broken) add(ParityCase(name, ask("decode") { put("text", text) }, buildJsonObject {
+        for ((name, text) in whole + broken + ParityStir.documents("presentations", (whole + broken).mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) add(ParityCase(name, ask("decode") { put("text", text) }, buildJsonObject {
             put("read", reread(text))
             put("pretty", PresentCodec.decode(text)?.let { JsonPrimitive(PresentCodec.encode(it)) } ?: JsonNull)
         }))
@@ -259,7 +259,9 @@ internal object ParityPresent {
             SlideClip.slides(listOf(Slide("s", elements = listed), Slide("t"))), SlideClip.ELEMENTS + """[{"id":"e","type":"TEXT"},{"id":"bad"}]""", SlideClip.SLIDES + """[{"id":"s","elements":[7]}]""",
             SlideClip.ELEMENTS + """[{"id":"c","type":"CAMERA","w":-5}]""", SlideClip.ELEMENTS + SlideClip.elements(listed),
         )
-        clips.forEachIndexed { i, text ->
+        val pasted = clips.filterNotNull().filter { SlideClip.readElements(it) != null || SlideClip.readSlides(it) != null }
+        val shaken = ParityStir.documents("pastes", pasted.map { it.removePrefix(SlideClip.ELEMENTS).removePrefix(SlideClip.SLIDES) })
+        (clips + shaken.map { SlideClip.ELEMENTS + it } + shaken.map { SlideClip.SLIDES + it }).forEachIndexed { i, text ->
             add(ParityCase("a paste, ${i + 1}", ask("paste") { put("text", text) }, buildJsonObject {
                 put("elements", SlideClip.readElements(text)?.let { es -> strings(es.map(::doc)) } ?: JsonNull)
                 put("slides", SlideClip.readSlides(text)?.let { ss -> strings(ss.map(::doc)) } ?: JsonNull)

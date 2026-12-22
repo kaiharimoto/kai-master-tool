@@ -87,7 +87,7 @@ internal object ParityAiInsight {
             """[{"id":"h1","candidate":"loss:1","statement":"s","shows":"w","card":1,"registeredAt":5,"alpha":0.025}]""",
             """[{"id":"h1","candidate":"loss:1","statement":"s","shows":"w","card":1,"registeredAt":5,"alpha":0.025,"p":null,"status":"judged","later":{"a":[1]}}]""", """[{"id":"h1"}]""", """[{"id":"h1","candidate":"c","statement":"s","shows":"w","card":1,"registeredAt":5,"alpha":0.1,"need":null}]""",
         )
-        for (t in stored) a.ask("stored", "stored", "text" to t) { Hypotheses.read(t).let { listOf(it.size, Hypotheses.write(it)) } }
+        for (t in stored + ParityStir.documents("hypotheses", stored.filterNotNull())) a.ask("stored", "stored", "text" to t) { Hypotheses.read(t).let { listOf(it.size, Hypotheses.write(it)) } }
         a.ask("alphas", "alphas", "ks" to listOf(0, 1, 2, 9, 60, 1100)) { listOf(0, 1, 2, 9, 60, 1100).map(Hypotheses::alphaFor) }
         val open = listOf(h1, h1.copy(id = "h2", candidate = "loss:$SNARE", status = Hypotheses.REFUTED), h1.copy(id = "h3", candidate = "loss:$HERALD", status = Hypotheses.INCONCLUSIVE), h1.copy(id = "h4", candidate = "loss:$FOX", status = Hypotheses.REFUTED), supported.copy(id = "h5", candidate = "loss:9"))
         val tries = listOf(null, candidate, candidate.copy(id = "loss:$SNARE"), candidate.copy(id = "loss:$HERALD", card = HERALD), candidate.copy(id = "loss:9"), candidate.copy(id = "new"), candidate.copy(card = 0), candidate.copy(miner = Miners.MISPLAYS))

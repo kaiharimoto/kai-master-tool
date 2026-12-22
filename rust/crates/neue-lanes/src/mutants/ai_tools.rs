@@ -415,8 +415,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-settings",
         file: SETTINGS,
-        from: "let next = NeuePreferences::read(&Element::Object(root), &JSON).map_err(|_| Refused::Value)?.sanitised();",
-        to: "let next = NeuePreferences::read(&Element::Object(root), &JSON).map_err(|_| Refused::Value)?;",
+        from: ".map_err(|_| Refused::Value)?.sanitised();",
+        to: ".map_err(|_| Refused::Value)?;",
         what: "a setting kept unsanitised",
     },
     Mutant {

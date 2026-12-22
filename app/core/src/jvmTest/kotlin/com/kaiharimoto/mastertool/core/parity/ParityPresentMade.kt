@@ -233,6 +233,7 @@ internal object ParityPresentMade {
         add(ParityCase("constants", ask("constants"), strings(PresentWriter.ACTIONS)))
         fun case(name: String, p: Presentation, ops: String) = add(ParityCase(name, ask("write") { put("doc", doc(p)); put("ops", ops) }, write(p, ops)))
         each.forEachIndexed { i, op -> case("operation ${i + 1}: ${op.take(120).replace("\"", "")}", base, "[$op]") }
+        ParityStir.documents("operations", each).forEachIndexed { i, op -> case("shaken ${i + 1}", base, "[$op]") }
         val bare = base.copy(deck = null, slides = base.slides.take(1))
         for (op in listOf("""{"action":"steps_from_groups"}""", """{"action":"set_steps"}""", """{"action":"add_slide","layout":"deck"}""", """{"action":"add_slide","deck":{}}""", """{"action":"remove","slide":1}""", """{"action":"add_slide"}""", """{"action":"edit_slide","slide":2}""")) case("with no deck, ${op.replace("\"", "")}", bare, "[$op]")
         case("a deck of nothing", base.copy(deck = deck.copy(main = emptyList(), extra = emptyList(), side = emptyList())), """[{"action":"set_steps","steps":[{}]}]""")

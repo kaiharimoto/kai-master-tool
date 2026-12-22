@@ -23,6 +23,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B2 | A deck changed in the last 1.5 seconds before the desktop window closes is lost. | `neue/NeueApp.kt:770-779`; `Main.kt:428-434`; `neue/NeueEffects.kt:178-186` (entry 93) | Open in both |
 | B3 | The app's memory grew on kai's PC until Windows ran out (seen, 7 December). Fixes shipped in neue-v1.2.19 and later. A flat five hours on kai's PC has not been measured yet. | `docs/PERFORMANCE.md` (entries 25, 26) | Not confirmed fixed |
 | B4 | An arrow that points at a card which went back to the hand comes back when the chain ends, so the other player sees which card in the hand it is, until the turn ends. | `duel/DuelRules.kt:73-75`, `:84`; `duel/DuelView.kt:94`, `:118` (entry 94) | Open in both |
+| B69 | Two moves typed on one line can name the top card of your own Deck before you press Enter: in `mill 1; b gy1` the second move is read on the table the first one leaves, and a card of your own Deck counts as known until a shuffle or a draw. A mill does not count as one. | `duel/text/DuelCommand.kt:191-196`, `:210` | Open in both |
 | B5 | An address on the internet written like a home one (`http://192.168.1.1.example.com`) counts as the home network, so a key could go to it unencrypted. Someone has to type or paste it. | `ai/providers/Providers.kt:327-337` (entry 96) | Open in both |
 | B6 | Folding a playbook entry into itself, with a space before its id, deletes the entry. | `ai/playbook/PlaybookEdits.kt:132-135` (entry 101) | Open in both |
 | B7 | A text size Ai gives as "NaN" or as a huge number stops that presentation from ever being saved again. | `present/ai/PresentWriter.kt:380`, `:215`; `neue/present/Presentations.kt:449` (entry 99) | Open in both |
@@ -40,6 +41,8 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B12 | One wrong colour, group or fill in Ai's edit of a presentation throws the whole batch away without telling Ai why. | `present/ai/PresentWriter.kt:68`, `:96`, `:273`, `:291` (entry 99) | Open in both |
 | B13 | The search's players forget that a hidden card was Set this turn, so they may plan for it to be used at once. | `duel/search/Seen.kt:95-103` (entry 95) | Open in both |
 | B14 | Some damaged duel moves crash instead of being refused: a token sent to a seat that is not there, a card that is its own material, a card with no owner. A token numbered at the largest whole number blocks the next one. | `duel/DuelRules.kt:157`, `:357`; `duel/DuelView.kt:89-91` (entry 94) | Open in both |
+| B71 | A huge number in a typed command (`l99999999999`, a life-point change, a token) throws instead of being refused. | `duel/text/DuelCommand.kt:573`, `:758`, `:1218` | Open in both |
+| B70 | When a typed name fits several cards, the names offered follow the order of your own Deck, so the list can tell you which of them comes first. | `duel/text/DuelCommand.kt:1244-1266` | Open in both |
 | B15 | After a drag, the raised card in the deck and the card in the side column can be two different cards. | `neue/NeueState.kt:96`, `:554`; `neue/builder/DeckColumn.kt:1316`; `neue/builder/NeueDrag.kt:244`; `neue/builder/CardActions.kt:118-119` (entry 92) | Open in both |
 | B16 | A search for cards that Special Summon also lists cards that "cannot be Special Summoned". | `search/EffectKinds.kt:40`, `:69` (entry 89) | Open in both |
 | B17 | "Legal only" with no day chosen lets in cards that are not out yet. | `search/CardFilter.kt:127` (entry 89) | Open in both |
@@ -79,6 +82,7 @@ These need odd input, or are only words.
 | B44 | A tip shows over a field being typed in, though the comment says it never does. A width of nought divides by it, or never ends. | `input/TriangleCursor.kt:137`, `:159-160`; `layout/GroupRows.kt:43`; `layout/GroupBands.kt:303` (entry 90) | Open in both |
 | B45 | A group named with an emoji first gets half of it as its mark. | `deck/GroupMarks.kt:80`, `:82` (entry 91) | Open in both |
 | B46 | The palette's row for a card says "Run" where it means "Add". The legality tip says "An issue stop this deck". | `neue/shell/Palette.kt`; the builder's bar | Open in both |
+| B73 | On a phone 360 dp wide, a deck that needs several QR codes shows them in two columns of 200 dp, so the second is squashed and may not scan. | `neue/qr/`, the codes' grid | Open in both |
 | B47 | This computer's newer address, `http://[::1]`, is refused. | `ai/providers/Providers.kt:333` (entry 96) | Open in both |
 | B48 | Ai is told of the brain's check tool with `${LineReach.HANDS}` and `${LineCheck.MOST}` where the numbers should stand. | `ai/BrainTools.kt:56`, `:62` | Open in both |
 | B49 | An empty line in a pasted list counts as a card's number. A name with a line break in it can start a new line in Ai's prompt. | `ai/CardWords.kt:31`, `:86`; `ai/prompt/PromptBuilder.kt:133-150` | Open in both |
@@ -86,6 +90,7 @@ These need odd input, or are only words.
 | B51 | A card search in Ai's memory can cut its excerpt in the wrong place when letters change length in lower case. | `ai/memory/Recall.kt`; `ai/memory/MemoryQuery.kt` | Open in both |
 | B52 | A chapter Ai sends with a title of null is named "null". An app version of 0.4.92 counts as one that keeps blocks it cannot read. | `ai/report/book/BookWriter.kt:96`, `:670` | Open in both |
 | B53 | A playbook update answers with the id as Ai typed it. Sleep counts one thing in two ways, and says "from contradicted to null". | `ai/playbook/PlaybookEdits.kt:96`; `ai/brain/sleep/SleepAnswers.kt:172-174`; `ai/brain/sleep/SleepGate.kt:138` | Open in both |
+| B74 | A duplicated deck's first version says "From v1: no change by card", as if it were changed from a version of its own. | `neue/versions/` | Open in both |
 | B54 | A wiki heading that holds a template over several lines is lost. A ruling numbered -1 makes a section with no label. A skill saved as `skills/SKILL.md` is taken. | `ai/rules/Wikitext.kt:29`, `:46`, `:174`, `:295`; `ai/rules/YgoOrg.kt:145`; `ai/skills/Skills.kt:53` | Open in both |
 | B55 | A damaged sound file, or a take of 0 frames a second, throws. | `present/record/Wav.kt:62`; `present/record/Take.kt:154` | Open in both |
 | B68 | A kept DuelingBook replay whose file gives a deck an impossible number of cards throws when it is played, or fills the memory. Found by random inputs. DuelingBook has not been seen to send one. | `duel/replay/DbConvert.kt:200-203` | Open in both |
@@ -93,6 +98,8 @@ These need odd input, or are only words.
 | B57 | The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after it has an answer. A filter that is not an object is stored in another shape. | `duel/effects/CardScript.kt:546`; `duel/effects/FxSteps.kt:911`; `duel/effects/FxChain.kt:431-435`; `duel/effects/FxProcs.kt:230-238`; `duel/effects/FxCodec.kt:69`, `:109` | Open in both |
 | B58 | An attack whose target cannot be read is typed as a direct attack. Two places the search does not know count as one. | `duel/search/SearchPlayer.kt:146`; `duel/search/Carry.kt:36-40` | Open in both |
 | B59 | An opening roll with fewer than two lists of dice never settles. | `duel/Opening.kt:61` | Open in both |
+| B72 | The duel's words, in small: a card's materials are named whatever the viewer may see; a letter whose length changes in lower case (`İ`) can throw in the preview; a phase nobody knows reads "null Phase"; the box asks for a card's place without the duel's secret, so a card in their hand may get another number there; some of the preview's phrases can never be shown. | `duel/text/DuelAnswer.kt:84`; `DuelPreview.kt:64`; `DuelWords.kt:130`; `Spotlight.kt:402`, `:430`; `ShortcutWindow.kt:182` | Open in both |
+| B75 | On a tablet a page's name in the bar stands about 200 px to the right of the page's own left edge: the bar adds the whole index's width where only its strip stands. | `neue/shell/Shell.kt:184` | Open in both |
 | B60 | The Mapper sorts a board not counted yet below one counted as nought, and shows a phone as much as a desk. | `duel/mapper/MapperView.kt:69-74` | Open in both |
 | B61 | Comments that say something the code does not do: the unknown version's order, a card's hatches, the greedy player, the ladder's turn limit, a tap in a gap, two notes in the wrong place. | entries 82, 93; `duel/search/ladder/GreedyPlayer.kt:53-55`; `sync/SyncMerges.kt:113`; `docs/NEUE.md` | Open |
 | B62 | The duel's own cues to Ai do not say who made them. | entry 40 | Open in Kotlin |
@@ -119,3 +126,5 @@ These need odd input, or are only words.
 | The preview left a strip beside the camera on a phone lying down. | `neue-android` | R5.3 |
 | In the preview a phone's More could not be scrolled, a dialog opened already scrolled, and help opened over help. | `neue-host`, `neue-pages` | R7.1a |
 | Two of the Rust tests judged too finely for the machine they ran on. | `page_time.rs`, `mutants/frame.rs` | R7.7a |
+| In the preview, a note's Undo took back whatever was edited last, and a save the person asked for said nothing. | `neue-pages`, `neue-host` | R7.2a |
+| Rust read three odd documents otherwise than Kotlin: a bare word with a backslash, a number between spaces in quotes, and a replay's deck of fewer than no cards. No build of the app writes any of them. | `json.rs`, `kotlinx.rs`, `db_convert.rs` | 22 December, by random inputs |

@@ -58,7 +58,7 @@ First the logic of the pages, which needs no window and which Ai's tools answer 
 
 | | Slice | Kotlin | Needs |
 | --- | --- | --- | --- |
-| ☐ | R7.3a The duel's words: typed commands, notation, completion, preview, questions, help and speech | `core/duel/text`, `voice` | |
+| ☑ | R7.3a The duel's words: typed commands, notation, completion, preview, questions, help and speech | `core/duel/text`, `voice` | |
 | ☐ | R7.3b The duel's records, replays, two players and the Lounge's rooms | `core/duel/record`, `replay`, `net`, `lounge` | R7.3a |
 | ☐ | R7.4a Prep and Shootout: the event, drills, the ledger; the bench, the picker, teaching and versus | `core/prep`, `core/shootout` | |
 | ☐ | R7.6a World: its boards, desk, maths and instruments | `core/world` | R6.6a, R7.4a |
@@ -70,16 +70,17 @@ Then the pages.
 | --- | --- | --- | --- |
 | ☑ | R7.1a The frame every page stands in: the rail and bars, turning to a page, dialogs, menus, the palette, help, the three looks with High contrast | `neue/shell`, `NeueApp`, `NeueKeys`, `NeuePalette`, `core/look` | |
 | ☐ | R7.1b Settings, setup steps, backups, immersive mode, notes and the crash screen on the desk | `neue/pages`, `start`, `backup` | R7.1a |
-| ☐ | R7.2 Decks, Siding and Format, with banlists, versions, own art, pictures and QR codes | `neue/pages`, `web`, `shot`, `art`, `qr` | R7.1a |
+| ☑ | R7.2a Decks, with versions, History, own art, pictures and QR codes | `neue/pages`, `shot`, `art`, `qr` | R7.1a |
+| ☐ | R7.2b Format, Siding, the rules in force and banlists by date. Hides a web's decks from Decks | `neue/pages`, `web`, `core/cards` | R7.2a |
 | ☐ | R7.3 Duel: the table, keys and spoken commands, replays, records, dice, two players | `:table`, `neue/duel` | R7.1a, R7.3b |
-| ☐ | R7.4 Prep and Shootout | `neue/prep`, `shootout` | R7.1a, R7.4a |
+| ☐ | R7.4 Prep and Shootout, with Format's event tab and the games at each of a deck's versions | `neue/prep`, `shootout` | R7.1a, R7.4a |
 | ☐ | R7.5 Mapper, Effects and training | `neue/mapper`, `effects` | R7.3 |
 | ☐ | R7.6 World: its desktop, scripts and instruments | `neue/world` | R7.1a, R7.6a |
 | ☐ | R7.7 Present and recording | `neue/present` | R7.1a, R7.7a |
 | ☐ | R7.8 Ai's panel, Fine Tuning, courses, seminars and crews on screen, Ai's face and Chessy | `neue/ai`, `core/ai/avatar`, `chessy`, `core/audio` | R6.7, R7.1a |
 | ☐ | R7.9 The guide's reader, Review Center, exports and Your site | `neue/ai/reader`, `site` | R6.3, R7.1a |
 | ☐ | R7.10 Sync and the Lounge, with its guest page in the browser | `neue/sync`, `lounge`, `:guest` | R7.3 |
-| ☐ | R7.11 Zen, screen readers, and the builder's last pieces | `neue/zen`, `builder` | R7.1a |
+| ☐ | R7.11 Zen, screen readers, the builder's last pieces, its phone layout (its rows stand about 115 px higher than Kotlin's at 1080 × 2400), and what [R7.2a](R7.md#r72a-the-decks-page) left out | `neue/zen`, `builder` | R7.1a |
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 

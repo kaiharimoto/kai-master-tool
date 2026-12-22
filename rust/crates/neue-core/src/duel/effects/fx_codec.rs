@@ -74,7 +74,7 @@ impl FxCodec {
         if vocab > FxVocab::VERSION {
             return FxRead::Newer { vocab, raw: object };
         }
-        match CardScript::read(&Element::Object(object), &Self::JSON) {
+        match kotlinx::from_tree::<CardScript>(&Element::Object(object), &Self::JSON) {
             Ok(script) => FxRead::Script(script),
             Err(failure) => FxRead::Bad(failure.what),
         }

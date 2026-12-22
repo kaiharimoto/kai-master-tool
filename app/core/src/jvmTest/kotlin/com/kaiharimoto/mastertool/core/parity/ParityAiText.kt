@@ -113,7 +113,7 @@ internal object ParityAiText {
 
     private fun text(): ParityLane {
         val cases = ArrayList<ParityCase>()
-        for ((i, s) in samples.withIndex()) {
+        for ((i, s) in (samples + ParityStir.texts("replies", samples, listOf("```", "```chart\n", "```cards\n", "```deck\n", "```line\n", "```board\n", "\n", "\n\n", "**", "*", "_", "`", "|", "| a | b |\n", "|---|---|\n", "# ", "- ", "1. ", "  - ", "[[", "]]", "[a](https://x.invalid)", "> ", "{", "}", ":", "~~", "\\"))).withIndex()) {
             for (streaming in listOf(false, true)) {
                 cases += ParityCase("parse $i $streaming", buildJsonObject { put("op", "parse"); put("text", s); put("streaming", streaming) }, blocks(ChatMarkdown.parse(s, streaming)))
             }
@@ -154,7 +154,7 @@ internal object ParityAiText {
             "{\"type\": \"line\", \"title\": \"T\", \"unit\": \"cards\", \"labels\": [\"a\", null, 3], \"values\": [0.5, 1e2, \"2.5\"]}",
             "  {\"labels\": [\"a\"], \"values\": [\"5f\"]}  ",
         )
-        for ((i, c) in charts.withIndex()) {
+        for ((i, c) in (charts + ParityStir.documents("charts", charts)).withIndex()) {
             val r = ChatChart.parse(c)
             cases += ParityCase("chart $i", buildJsonObject { put("op", "chart"); put("text", c) }, r.fold(
                 { buildJsonObject { put("ok", chart(it)) } },

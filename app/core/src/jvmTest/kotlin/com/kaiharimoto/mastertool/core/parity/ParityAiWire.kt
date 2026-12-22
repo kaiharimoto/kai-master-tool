@@ -181,7 +181,10 @@ internal object ParityAiWire {
         )
     }
 
-    private fun d(json: String) = "data: $json"
+    private fun d(json: String) = "data: $json".also { if (json.length < 1000) chunks += json }
+
+    /** Every piece of a stream written here, for the shaken ones. */
+    private val chunks = LinkedHashSet<String>()
 
     private fun wire(): ParityLane {
         val cases = mutableListOf<ParityCase>()
@@ -296,11 +299,15 @@ internal object ParityAiWire {
         streamCase(cases, "nothing at all", "", emptyList())
         streamCase(cases, "a duplicated key", "", listOf(d("""{"choices":[{"delta":{"content":"first"}}],"choices":[{"delta":{"content":"second"}}]}""")))
 
+        for ((i, lines) in ParityStir.documents("chunks", chunks.toList()).chunked(4).withIndex()) {
+            streamCase(cases, "shaken ${i + 1}", listOf("", WireDialect.DEEPSEEK, WireDialect.GEMINI)[i % 3], lines.map(::d))
+        }
+
         // The splitter alone.
         listOf(
             listOf("plain"), listOf("<think>a</think>b"), listOf("<", "t", "h", "i", "n", "k", ">", "x", "<", "/think>", "y"),
             listOf("a<think>b</think>c<think>d"), listOf("</think>"), listOf("<thinking>"), listOf("x<", ""), listOf("\u00e9<th", "\u00e9"),
-        ).forEachIndexed { i, deltas ->
+        ).let { it + ParityStir.texts("deltas", it.flatten(), listOf("<think>", "</think>", "<", ">", "<th", "ink>", "/", "think", "a", "<think", "</")).chunked(3) }.forEachIndexed { i, deltas ->
             val t = ThinkSplitter()
             val fed = JsonArray(deltas.map { delta -> t.feed(delta).let { (w, r) -> buildJsonArray { add(JsonPrimitive(w)); add(JsonPrimitive(r)) } } })
             val (w, r) = t.flush()
@@ -315,7 +322,7 @@ internal object ParityAiWire {
         listOf(
             null to """{"a":1}""", """{"a":1,"b":{"c":1,"d":2}}""" to """{"b":{"d":3,"e":4},"f":5}""",
             """{"a":{"x":1}}""" to """{"a":2}""", """{"a":2}""" to """{"a":{"x":1}}""", """{}""" to """{}""",
-        ).forEachIndexed { i, (a, b) ->
+        ).let { all -> all + ParityStir.documents("keys merged", all.map { it.second }).filter { it.startsWith("{") }.zipWithNext() }.forEachIndexed { i, (a, b) ->
             cases += ParityCase(
                 "merge ${i + 1}",
                 buildJsonObject { put("op", "merge"); put("a", opt(a)); put("b", b) },
@@ -328,14 +335,14 @@ internal object ParityAiWire {
             """{"data":[{"id":"models/model-a"},{"name":"model-b"},{"model":"model-c"},{"id":null,"name":"x"},"model-d",7,null,{"other":1}]}""",
             """{"models":[{"id":"model-e"}]}""", """[{"id":"model-f"},"model-g"]""", """{"data":null}""", """{"data":[{"id":{"x":1}}]}""",
             "not json", "", """{"data":[{"id":["x"]},{"id":"model-h"}]}""", """{"data":{"id":"model-i"}}""",
-        ).forEachIndexed { i, body ->
+        ).let { it + ParityStir.documents("model lists", it) }.forEachIndexed { i, body ->
             cases += ParityCase("models ${i + 1}", buildJsonObject { put("op", "models"); put("body", body) }, buildJsonObject { put("ids", JsonArray(OpenAiWire.modelIds(body).map(::JsonPrimitive))) })
         }
         listOf(
             401 to """{"error":{"message":"Made-up key refused."}}""", 400 to """{"error":"Made-up words."}""", 500 to """{"message":"Made-up top."}""",
             502 to "<html>${"x".repeat(250)}</html>", 503 to "", 429 to "   ", 404 to """{"error":null,"message":"m"}""", 418 to """{"error":{"message":{"x":1}}}""",
             500 to """{"error":{"code":1}}""", 500 to """{"error":[1],"message":"from the top"}""", 500 to "[1]", 500 to """{"message":["x"]}""",
-        ).forEachIndexed { i, (status, body) ->
+        ).let { all -> all + ParityStir.documents("refusals", all.map { it.second }).mapIndexed { i, t -> all[i % all.size].first to t } }.forEachIndexed { i, (status, body) ->
             cases += ParityCase(
                 "error ${i + 1}",
                 buildJsonObject { put("op", "error"); put("status", status); put("body", body) },

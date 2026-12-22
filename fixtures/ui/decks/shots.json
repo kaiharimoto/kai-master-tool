@@ -2,7 +2,7 @@
   {"name": "decks", "args": ["--page=decks", "--save=true", "--default=true", "--covers=0,3,6"]},
   {"name": "decks-dark", "args": ["--page=decks", "--save=true", "--default=true", "--covers=0,3,6", "--theme=ink"]},
   {"name": "decks-material", "args": ["--page=decks", "--save=true", "--default=true", "--covers=0,3,6", "--look=material", "--material-motion=false", "--width=1280", "--height=800"]},
-  {"name": "decks-empty", "args": ["--page=decks"]},
+  {"name": "decks-empty", "args": ["--page=decks", "--library=empty"]},
   {"name": "decks-phone", "args": ["--page=decks", "--save=true", "--default=true", "--covers=0,3,6", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
   {"name": "decks-phone-360", "args": ["--page=decks", "--save=true", "--default=true", "--covers=0,3,6", "--touch=true", "--form=phone", "--width=720", "--height=1560", "--density=2.0"]},
   {"name": "decks-lying", "args": ["--page=decks", "--save=true", "--default=true", "--covers=0,3,6", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},

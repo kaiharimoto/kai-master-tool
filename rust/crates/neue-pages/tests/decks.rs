@@ -6,7 +6,7 @@ mod common;
 use common::hands::Hands;
 use neue_core::json;
 use neue_core::model::card::CardId;
-use neue_core::model::deck::Deck;
+use neue_core::model::deck::{Deck, DeckSection};
 use neue_kit::layout::Property;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
@@ -188,6 +188,38 @@ const ROW_MENU: [&str; 8] = [
     "Export\u{2026}",
     "Delete\u{2026}",
 ];
+
+// ---- the builder's note ----------------------------------------------------------------------------------------------
+
+#[test]
+fn a_notes_undo_takes_back_the_edit_it_tells_of_and_no_later_one() {
+    let mut shelf = Shelf::desk();
+    library::load(&mut shelf.hands.app, "a");
+    shelf.hands.app.go(PageId::Builder, None);
+    let whole = shelf.hands.app.builder.deck.clone();
+    let card = shelf.hands.app.builder.cards.by_id(whole.main[0]).expect("a card").clone();
+    let removed = format!("Removed {}.", card.name);
+    let take = |shelf: &mut Shelf| {
+        assert!(shelf.hands.app.builder.remove_at(&card, DeckSection::Main, 0));
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+        assert!(shelf.says(&removed) && shelf.has("shell:toast"), "{:?}", shelf.said());
+    };
+    take(&mut shelf);
+    shelf.click("shell:toast");
+    assert_eq!(shelf.hands.app.builder.deck, whole, "put back");
+    assert!(!shelf.says(&removed), "and the note is gone");
+    // An edit made since is not taken back in its place.
+    take(&mut shelf);
+    let other = shelf.hands.app.builder.cards.by_id(whole.main[5]).expect("a card").clone();
+    assert!(shelf.hands.app.builder.add_card(&other, DeckSection::Side));
+    let after = shelf.hands.app.builder.deck.clone();
+    shelf.hands.app.builder.take_back();
+    assert_eq!((&shelf.hands.app.builder.deck, shelf.hands.app.builder.said()), (&after, None));
+    shelf.hands.app.builder.say("Only words.");
+    shelf.hands.lay_out();
+    assert!(shelf.says("Only words.") && !shelf.has("shell:toast"));
+}
 
 // ---- what is on it ---------------------------------------------------------------------------------------------------
 
@@ -646,7 +678,7 @@ fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
     let state = &shelf.hands.app.builder;
     assert_eq!((shelf.hands.shell.page(), state.deck_id.as_deref()), (PageId::Builder, Some("b")));
     assert_eq!(state.deck.main, ids(&shelf.hands, &[3, 3, 4]));
-    assert_eq!(state.toast.as_deref(), Some("Put v1 back. Save to keep it."));
+    assert_eq!(state.said(), Some("Put v1 back. Save to keep it."));
     assert!(state.dirty && !shelf.hands.app.dialog_open());
     shelf.hands.app.builder.undo();
     assert_eq!(shelf.hands.app.builder.deck.main.len(), 4);
@@ -811,7 +843,7 @@ fn the_history_says_each_step_and_a_press_goes_to_the_deck_as_it_was() {
     shelf.click("action:history");
     shelf.click("menu:history:v1");
     assert_eq!(main(&shelf), 3);
-    assert_eq!(shelf.hands.app.builder.toast.as_deref(), Some("Put v1 back. Save to keep it."));
+    assert_eq!(shelf.hands.app.builder.said(), Some("Put v1 back. Save to keep it."));
     shelf.hands.app.builder.undo();
     assert_eq!(main(&shelf), 6);
 }

@@ -105,7 +105,7 @@ internal object ParityAiPlaybook {
             """{"entries":[]}""", "", "   ", "\n", "not json", "[]", "{}", "null", """{"deckId":"d1"}""", """{"deckId":"d1","next":"4"}""", """{"deckId":"d1","next":4.5}""",
             """{"deckId":"d1","forwards":{"a":"b","a":"c"}}""", """{"deckId":"\u00e9\ud83c\udccf"}""",
         )
-        for (t in stored) a.ask("read", "read", "text" to t) {
+        for (t in stored + ParityStir.documents("playbooks", stored + text(book))) a.ask("read", "read", "text" to t) {
             PlaybookCodec.read(t, "asked")?.let { b ->
                 mapOf("written" to written(b), "size" to b.size, "entries" to b.entries.map { p ->
                     listOf(p.trust.word, p.checked, p.unchecked, p.allCards, LinePrint.of(p))

@@ -784,7 +784,8 @@ pub(super) fn lenient<T>(
     unknown: impl Fn(Object) -> T,
 ) -> T {
     let tree = kotlinx::as_tree(element);
-    match kotlinx::discriminated(&tree, config).and_then(|(kind, rest)| known(&kind, &rest, config)) {
+    let config = &Config { tree: true, ..*config };
+    match kotlinx::discriminated(&tree, config).and_then(|(kind, rest, config)| known(&kind, &rest, &config)) {
         Ok(value) => value,
         Err(_) => unknown(match tree {
             Element::Object(object) => object,

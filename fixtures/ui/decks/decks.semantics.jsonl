@@ -1,0 +1,68 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,91.0,34.0],"props":{"ContentDescription":"[Decks: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[02]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,91.0,34.0],"props":{"Text":"[Decks]"}}
+{"id":751,"parent":3,"owner":0,"bounds":[400.0,10.0,460.0,38.0],"props":{"Text":"[1 deck]"}}
+{"id":753,"parent":3,"owner":0,"bounds":[1660.0,12.0,1754.0,36.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":755,"parent":753,"owner":0,"bounds":[1668.0,14.0,1731.0,34.0],"props":{"Text":"[New deck]"}}
+{"id":756,"parent":753,"owner":0,"bounds":[1731.0,14.0,1746.0,34.0],"props":{}}
+{"id":757,"parent":3,"owner":0,"bounds":[1770.0,12.0,1840.0,36.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":759,"parent":757,"owner":0,"bounds":[1778.0,14.0,1822.0,34.0],"props":{"Text":"[Import]"}}
+{"id":760,"parent":757,"owner":0,"bounds":[1822.0,14.0,1832.0,34.0],"props":{}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":715,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":718,"parent":715,"owner":0,"bounds":[24.0,56.0,1896.0,84.0],"props":{}}
+{"id":719,"parent":718,"owner":0,"bounds":[24.0,60.0,200.0,80.0],"props":{"Text":"[Find a deck, or a card in one]"}}
+{"id":720,"parent":718,"owner":0,"bounds":[24.0,56.0,1896.0,84.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Search","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":723,"parent":720,"owner":0,"bounds":[24.0,60.0,128.0,81.0],"props":{"Shape":"RectangleShape"}}
+{"id":729,"parent":715,"owner":0,"bounds":[24.0,84.0,58.0,108.0],"props":{"Focused":"false","Role":"Button","Selected":"true"}}
+{"id":730,"parent":729,"owner":0,"bounds":[32.0,86.0,50.0,106.0],"props":{"Text":"[All]"}}
+{"id":731,"parent":715,"owner":0,"bounds":[66.0,84.0,138.0,108.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":732,"parent":731,"owner":0,"bounds":[74.0,86.0,118.0,106.0],"props":{"Text":"[Fusion]"}}
+{"id":733,"parent":731,"owner":0,"bounds":[122.0,88.0,130.0,104.0],"props":{"Text":"[1]"}}
+{"id":734,"parent":715,"owner":0,"bounds":[146.0,84.0,202.0,108.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":735,"parent":734,"owner":0,"bounds":[154.0,86.0,182.0,106.0],"props":{"Text":"[Link]"}}
+{"id":736,"parent":734,"owner":0,"bounds":[186.0,88.0,194.0,104.0],"props":{"Text":"[1]"}}
+{"id":737,"parent":715,"owner":0,"bounds":[210.0,84.0,338.0,108.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":738,"parent":737,"owner":0,"bounds":[218.0,86.0,318.0,106.0],"props":{"Text":"[Monster-heavy]"}}
+{"id":739,"parent":737,"owner":0,"bounds":[322.0,88.0,330.0,104.0],"props":{"Text":"[1]"}}
+{"id":740,"parent":715,"owner":0,"bounds":[346.0,84.0,429.0,108.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":741,"parent":740,"owner":0,"bounds":[354.0,86.0,409.0,106.0],"props":{"Text":"[Synchro]"}}
+{"id":742,"parent":740,"owner":0,"bounds":[413.0,88.0,421.0,104.0],"props":{"Text":"[1]"}}
+{"id":743,"parent":715,"owner":0,"bounds":[437.0,84.0,489.0,108.0],"props":{"Focused":"false","Role":"Button","Selected":"false"}}
+{"id":744,"parent":743,"owner":0,"bounds":[445.0,86.0,469.0,106.0],"props":{"Text":"[Xyz]"}}
+{"id":745,"parent":743,"owner":0,"bounds":[473.0,88.0,481.0,104.0],"props":{"Text":"[1]"}}
+{"id":747,"parent":715,"owner":0,"bounds":[0.0,116.0,1920.0,228.0],"props":{"CollectionInfo":"CollectionInfo(rowCount=2, columnCount=1)","IndexForKey":"androidx.compose.foundation.lazy.layout.LazyLayoutSemanticsModifierNode$$Lambda/0x00007f35184a6d10@30f8f4c8","IsTraversalGroup":"true","ScrollByOffset":"(androidx.compose.ui.geometry.Offset) -> androidx.compose.ui.geometry.Offset","Shape":"androidx.compose.foundation.VerticalScrollableClipShape@353cba08","VerticalScrollAxisRange":"ScrollAxisRange(value=0.0, maxValue=0.0, reverseScrolling=false)"}}
+{"id":764,"parent":747,"owner":0,"bounds":[188.0,128.0,906.0,144.0],"props":{"Text":"[Deck]"}}
+{"id":765,"parent":747,"owner":0,"bounds":[922.0,128.0,1050.0,144.0],"props":{"Text":"[Main · Extra · Side]"}}
+{"id":766,"parent":747,"owner":0,"bounds":[1066.0,128.0,1784.0,144.0],"props":{"Text":"[Tags]"}}
+{"id":767,"parent":747,"owner":0,"bounds":[1800.0,128.0,1896.0,144.0],"props":{"Text":"[Changed]"}}
+{"id":769,"parent":747,"owner":0,"bounds":[0.0,148.0,1920.0,228.0],"props":{"Focused":"false"}}
+{"id":770,"parent":769,"owner":0,"bounds":[24.0,156.0,172.0,220.0],"props":{"Focused":"false"}}
+{"id":771,"parent":770,"owner":0,"bounds":[24.0,156.0,68.0,220.0],"props":{"Shape":"RectangleShape"}}
+{"id":791,"parent":771,"owner":0,"bounds":[24.0,156.0,68.0,220.0],"props":{"ContentDescription":"[Made-up Lantern]","Role":"Image"}}
+{"id":794,"parent":770,"owner":0,"bounds":[76.0,156.0,120.0,220.0],"props":{"Shape":"RectangleShape"}}
+{"id":802,"parent":794,"owner":0,"bounds":[76.0,156.0,120.0,220.0],"props":{"ContentDescription":"[Made-up Compass]","Role":"Image"}}
+{"id":798,"parent":770,"owner":0,"bounds":[128.0,156.0,172.0,220.0],"props":{"Shape":"RectangleShape"}}
+{"id":803,"parent":798,"owner":0,"bounds":[128.0,156.0,172.0,220.0],"props":{"ContentDescription":"[Made-up Kettle]","Role":"Image"}}
+{"id":776,"parent":769,"owner":0,"bounds":[188.0,156.0,220.0,176.0],"props":{"Text":"[deck]"}}
+{"id":777,"parent":769,"owner":0,"bounds":[188.0,176.0,431.0,192.0],"props":{"Text":"[On the builder · Default · opens in the Builder]"}}
+{"id":778,"parent":769,"owner":0,"bounds":[922.0,156.0,1050.0,176.0],"props":{"Text":"[40 · 15 · 15]"}}
+{"id":781,"parent":769,"owner":0,"bounds":[1066.0,156.0,1109.0,176.0],"props":{"Focused":"false","Text":"[Fusion]"}}
+{"id":782,"parent":769,"owner":0,"bounds":[1109.0,156.0,1117.0,176.0],"props":{"Text":"[ · ]"}}
+{"id":783,"parent":769,"owner":0,"bounds":[1117.0,156.0,1171.0,176.0],"props":{"Focused":"false","Text":"[Synchro]"}}
+{"id":784,"parent":769,"owner":0,"bounds":[1171.0,156.0,1179.0,176.0],"props":{"Text":"[ · ]"}}
+{"id":785,"parent":769,"owner":0,"bounds":[1179.0,156.0,1202.0,176.0],"props":{"Focused":"false","Text":"[Xyz]"}}
+{"id":786,"parent":769,"owner":0,"bounds":[1202.0,156.0,1210.0,176.0],"props":{"Text":"[ · ]"}}
+{"id":787,"parent":769,"owner":0,"bounds":[1210.0,156.0,1238.0,176.0],"props":{"Focused":"false","Text":"[Link]"}}
+{"id":788,"parent":769,"owner":0,"bounds":[1238.0,156.0,1246.0,176.0],"props":{"Text":"[ · ]"}}
+{"id":789,"parent":769,"owner":0,"bounds":[1246.0,156.0,1345.0,176.0],"props":{"Focused":"false","Text":"[Monster-heavy]"}}
+{"id":790,"parent":769,"owner":0,"bounds":[1800.0,156.0,1896.0,176.0],"props":{"Text":"[just now]"}}
+{"id":748,"parent":715,"owner":0,"bounds":[1912.0,116.0,1920.0,1080.0],"props":{}}
+{"id":749,"parent":748,"owner":0,"bounds":[1912.0,116.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":792,"parent":3,"owner":0,"bounds":[1795.0,1028.0,1880.0,1048.0],"props":{"Shape":"RectangleShape"}}
+{"id":793,"parent":792,"owner":0,"bounds":[1795.0,1028.0,1880.0,1048.0],"props":{"Text":"[Saved \"deck\".]"}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

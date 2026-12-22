@@ -13,7 +13,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_store::decks::StoredDeck;
 
-use crate::builder::BuilderState;
+use crate::builder::{BuilderState, Toast};
 
 /// `UNDO_DEPTH`: the most steps undo keeps.
 pub const UNDO_DEPTH: usize = 50;
@@ -94,7 +94,37 @@ impl BuilderState {
             self.history.undo.remove(0);
         }
         self.history.redo = Vec::new();
+        self.edited();
+    }
+
+    /// `stamp`: an edit was made, or one taken back or put back.
+    fn edited(&mut self) {
+        self.edits += 1;
         self.dirty = true;
+    }
+
+    /// `showToast`: `words` in a passing note.
+    pub fn say(&mut self, words: impl Into<String>) {
+        self.told += 1;
+        self.toast = Some(Toast { words: words.into(), id: self.told, undoes: None });
+    }
+
+    /// `showToast` with an Undo, which takes back the edit just made.
+    pub fn say_undo(&mut self, words: impl Into<String>) {
+        self.say(words);
+        self.toast = self.toast.take().map(|toast| Toast { undoes: Some(self.edits), ..toast });
+    }
+
+    /// What the builder's note says, while it stands.
+    pub fn said(&self) -> Option<&str> {
+        self.toast.as_ref().map(|toast| toast.words.as_str())
+    }
+
+    /// The note's Undo pressed (`undoIfCurrent`): its edit taken back when nothing was edited since, and the note put away.
+    pub fn take_back(&mut self) {
+        if self.toast.take().is_some_and(|toast| toast.undoes == Some(self.edits)) {
+            self.undo();
+        }
     }
 
     /// `adopt`: a deck read from a file, with its `.ydkx` payload and the groups in it, put in place of this one, as
@@ -109,7 +139,7 @@ impl BuilderState {
         self.deck_id = None;
         self.extended = extended;
         self.apply_groups(groups);
-        self.toast = Some(format!("Imported {} cards.", self.deck.total_cards()));
+        self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
     }
 
     /// `load`: a saved deck put on the builder, saved as it stands: nothing to undo, since nothing was edited.
@@ -120,6 +150,7 @@ impl BuilderState {
         self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
         self.extended = stored.extended;
         self.history = History::default();
+        self.edited();
         self.dirty = false;
     }
 
@@ -131,7 +162,7 @@ impl BuilderState {
         }
         let previous = std::mem::replace(&mut self.deck, next);
         self.push_undo(previous, None, None);
-        self.toast = Some(said.to_string());
+        self.say_undo(said);
     }
 
     /// `newDeck`: an empty deck begun, as one step that undo takes back whole.
@@ -143,7 +174,7 @@ impl BuilderState {
         self.deck_id = None;
         self.extended = None;
         self.apply_groups(StoredGroups::default());
-        self.toast = Some("Started a new deck.".to_string());
+        self.say_undo("Started a new deck.");
     }
 
     /// `applyEdit`: an edit made, onto the history when it changed the deck; refused, said why.
@@ -157,7 +188,7 @@ impl BuilderState {
                 true
             }
             DeckEdit::Rejected(reason, card) => {
-                self.toast = Some(self.explain(reason, card.as_deref()));
+                self.say(self.explain(reason, card.as_deref()));
                 false
             }
         }
@@ -222,7 +253,7 @@ impl BuilderState {
             DeckEdit::Applied(deck) => {
                 let previous = std::mem::replace(&mut self.deck, deck);
                 self.push_undo(previous, None, None);
-                self.toast = Some(format!("Removed {}.", card.name));
+                self.say_undo(format!("Removed {}.", card.name));
                 true
             }
             DeckEdit::Rejected(..) => false,
@@ -340,7 +371,7 @@ impl BuilderState {
         if let Some(groups) = entry.groups {
             self.apply_groups(groups);
         }
-        self.dirty = true;
+        self.edited();
     }
 }
 

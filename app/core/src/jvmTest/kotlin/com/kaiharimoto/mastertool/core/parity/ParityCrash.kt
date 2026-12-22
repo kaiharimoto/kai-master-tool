@@ -286,6 +286,7 @@ internal object ParityCrash {
         read("pretty, as written", CrashJournal.encode(CrashEntry("native", 4, "1", report = "hs_err_pid9.log", trace = "#\n# Problematic frame:")))
         // Every property of the full entry moved: to another value, to the wrong type, to null, and out.
         val fullObject = entryJson.parseToJsonElement(fullText).jsonObject
+        ParityStir.documents("crashes", listOf(fullText)).forEachIndexed { i, t -> read("shaken ${i + 1}", t) }
         for ((key, value) in fullObject) {
             read("$key: another", with(fullObject, key, another(value)))
             read("$key: the wrong type", with(fullObject, key, wrong(value)))

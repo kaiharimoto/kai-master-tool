@@ -25,6 +25,21 @@ import kotlinx.serialization.json.Json
  */
 internal object ParitySyncMerges {
     private val plain = Json { }
+    /** Every side asked of an op, for the shaken ones. */
+    private val sides = LinkedHashMap<String, MutableList<String>>()
+
+    /** Three sides at a time, each one shaken. */
+    private fun shaken(a: Asking) {
+        val merges = mapOf<String, (ByteArray?, ByteArray, ByteArray) -> ByteArray?>(
+            "playbook" to SyncMerges::playbook, "ledger" to SyncMerges::ledger, "predictions" to { _, x, y -> SyncMerges.predictions(x, y) },
+            "feedback" to { _, x, y -> SyncMerges.feedback(x, y) }, "marks" to SyncMerges::brainMarks, "archive" to SyncMerges::brainArchive,
+        )
+        for ((op, merge) in merges) {
+            val drawn = ParityStir.documents("merged $op", sides.getValue(op))
+            for ((b, m, t) in drawn.windowed(3)) a.ask("shaken", op, "base" to b, "mine" to m, "theirs" to t) { text(merge(bytes(b), m.encodeToByteArray(), t.encodeToByteArray())) }
+        }
+    }
+
     private fun bytes(t: String?) = t?.encodeToByteArray()
     private fun text(b: ByteArray?) = b?.decodeToString()
 
@@ -36,6 +51,8 @@ internal object ParitySyncMerges {
         lists(a)
         marks(a)
         archives(a)
+        shaken(a)
+        sides.clear()
         return ParityLane(
             "sync-merges",
             "com.kaiharimoto.mastertool.core.sync: SyncMerges' playbook, ledger, predictions, feedback, brainMarks and brainArchive, and Sync.rule's paths to them",
@@ -55,6 +72,7 @@ internal object ParitySyncMerges {
 
     /** Asks [op] of the two sides, both ways round. */
     private fun both(a: Asking, name: String, op: String, base: String?, mine: String, theirs: String, merge: (ByteArray?, ByteArray, ByteArray) -> ByteArray?) {
+        sides.getOrPut(op) { ArrayList() } += listOfNotNull(base, mine, theirs)
         for ((way, m, t) in listOf(Triple("", mine, theirs), Triple(", the other way", theirs, mine))) {
             a.ask(name + way, op, "base" to base, "mine" to m, "theirs" to t) { text(merge(bytes(base), m.encodeToByteArray(), t.encodeToByteArray())) }
         }

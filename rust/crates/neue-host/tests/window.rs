@@ -66,6 +66,26 @@ fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() 
 }
 
 #[test]
+fn a_save_asked_for_is_written_whatever_the_deck_holds_and_says_so() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let decks = || neue_store::decks::all(&neue_store::open(&root).expect("the database")).expect("the decks").len();
+    let before = decks();
+    // Auto save leaves an empty deck nobody saved alone.
+    host.app.builder.new_deck();
+    host.app.builder.dirty = true;
+    host.save();
+    assert_eq!(decks(), before);
+    press(&mut host, DeskAction::Save);
+    assert_eq!(decks(), before + 1, "asked for, it is kept");
+    assert!(says(&mut host, "Saved \"Untitled Deck\"."));
+    // Asked for again with nothing changed since, it still says so.
+    host.app.builder.toast = None;
+    press(&mut host, DeskAction::Save);
+    assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled Deck\".")));
+}
+
+#[test]
 fn a_scene_keeps_nothing() {
     let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
     let source = builder::Source::Scene(folder.display().to_string());

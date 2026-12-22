@@ -82,8 +82,8 @@ impl Host {
     pub fn pool_ended(&mut self, ended: &Ended) {
         self.app.syncing = false;
         self.app.work = None;
-        if ended.note.is_some() {
-            self.app.builder.toast.clone_from(&ended.note);
+        if let Some(note) = &ended.note {
+            self.app.builder.say(note.as_str());
         }
         self.invalidate();
     }

@@ -1,0 +1,26 @@
+{"id":1,"parent":null,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":3,"parent":1,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{"Shape":"RectangleShape"}}
+{"id":23,"parent":3,"owner":0,"bounds":[24.0,14.0,91.0,34.0],"props":{"ContentDescription":"[Decks: Open the index]","Focused":"false","Role":"Button"}}
+{"id":24,"parent":23,"owner":0,"bounds":[24.0,16.0,39.0,32.0],"props":{"Text":"[02]"}}
+{"id":25,"parent":23,"owner":0,"bounds":[51.0,14.0,91.0,34.0],"props":{"Text":"[Decks]"}}
+{"id":736,"parent":3,"owner":0,"bounds":[400.0,10.0,469.0,38.0],"props":{"Text":"[0 decks]"}}
+{"id":738,"parent":3,"owner":0,"bounds":[1660.0,12.0,1754.0,36.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":740,"parent":738,"owner":0,"bounds":[1668.0,14.0,1731.0,34.0],"props":{"Text":"[New deck]"}}
+{"id":741,"parent":738,"owner":0,"bounds":[1731.0,14.0,1746.0,34.0],"props":{}}
+{"id":742,"parent":3,"owner":0,"bounds":[1770.0,12.0,1840.0,36.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":744,"parent":742,"owner":0,"bounds":[1778.0,14.0,1822.0,34.0],"props":{"Text":"[Import]"}}
+{"id":745,"parent":742,"owner":0,"bounds":[1822.0,14.0,1832.0,34.0],"props":{}}
+{"id":33,"parent":3,"owner":0,"bounds":[1872.0,12.0,1896.0,36.0],"props":{"ContentDescription":"[Full screen]","Focused":"false","Role":"Button"}}
+{"id":34,"parent":33,"owner":0,"bounds":[1879.0,14.0,1889.0,34.0],"props":{"Text":"[↗]"}}
+{"id":715,"parent":3,"owner":0,"bounds":[0.0,48.0,1920.0,1080.0],"props":{}}
+{"id":718,"parent":715,"owner":0,"bounds":[24.0,56.0,1896.0,84.0],"props":{}}
+{"id":719,"parent":718,"owner":0,"bounds":[24.0,60.0,200.0,80.0],"props":{"Text":"[Find a deck, or a card in one]"}}
+{"id":720,"parent":718,"owner":0,"bounds":[24.0,56.0,1896.0,84.0],"props":{"ContentDataType":"PlatformContentDataType(type=1)","EditableText":"","Focused":"false","ImeAction":"Search","InputText":"","IsEditable":"true","TextSelectionRange":"TextRange(0, 0)"}}
+{"id":723,"parent":720,"owner":0,"bounds":[24.0,60.0,128.0,81.0],"props":{"Shape":"RectangleShape"}}
+{"id":728,"parent":715,"owner":0,"bounds":[32.0,132.0,143.0,160.0],"props":{"Text":"[Nothing yet.]"}}
+{"id":729,"parent":715,"owner":0,"bounds":[32.0,168.0,427.0,188.0],"props":{"Text":"[Build a deck and save it, or import a .ydk file, and it is kept here.]"}}
+{"id":731,"parent":715,"owner":0,"bounds":[32.0,204.0,127.0,228.0],"props":{"Focused":"false","Role":"Button"}}
+{"id":733,"parent":731,"owner":0,"bounds":[40.0,206.0,104.0,226.0],"props":{"Text":"[New deck]"}}
+{"id":734,"parent":731,"owner":0,"bounds":[104.0,206.0,119.0,226.0],"props":{}}
+{"id":13,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}
+{"id":14,"parent":3,"owner":0,"bounds":[0.0,0.0,1920.0,1080.0],"props":{}}

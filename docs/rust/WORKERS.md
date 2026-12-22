@@ -40,6 +40,12 @@ included, and is the only one who merges.
   - `neue-lanes/tests/stale.rs` fails when code you add makes any lane's wrong port name no one place. Move that wrong port
     to the line as it now reads.
   - Try mistakes of your own too, beyond the listed ones. Where the tests let one through, add the case.
+- **Random inputs.** A lane that reads text or JSON from outside also takes `ParityStir.texts` or `ParityStir.documents`
+  in its exporter, and is named in `ParityStir.lanes()`. Hold your port to a few thousand of them before you hand over
+  ([how](../../tools/mistakes/README.md#random-inputs)). A difference is a fault of the port, or a fault of Kotlin's to
+  report. Add a written case for each one you find.
+- **The mistakes your lines could hold** are tried all at once by [`tools/mistakes`](../../tools/mistakes/README.md). Try it
+  on your slice before the review does.
 - **The repository is public. Fixtures are synthetic only.** Card ids from 900000001 on, and made-up names.
   - No real card's name, passcode or art, no person's words or name, no key, address or token.
   - A real model's name only from Kotlin's own fixed tables, and then say which.
@@ -61,6 +67,8 @@ included, and is the only one who merges.
   Never widen a test's bounds. Use absolute paths and stage files by explicit path.
 - **Work economically.** Read what you need, not whole packages. Start no agents of your own. One heavy check at a time.
   Delete `target/mutants` and `target/*/incremental` after runs.
+- **One build folder a worktree.** Two worktrees given one `CARGO_TARGET_DIR` can each be handed the other's crates,
+  since cargo names them alike and goes by the files' times. What a check then says is about the wrong code.
 - Nobody answers questions while you work. Where the Kotlin and the brief leave a choice, take the smaller one and report it.
 
 ## Before you hand over, on your final tree
@@ -71,6 +79,7 @@ included, and is the only one who merges.
   `cargo test --workspace --locked`; `cargo xtask parity`; `cargo xtask deps`; and `cargo xtask stored` if a stored
   settings shape moved.
 - `cargo xtask mutants --lane <lane>` catches every wrong port, for each lane of yours.
+- `cargo xtask parity --stirred <folder>` has no difference on random inputs of your lanes that read text or JSON.
 - Everything is pushed to your branch.
 
 ## Report, as your last message

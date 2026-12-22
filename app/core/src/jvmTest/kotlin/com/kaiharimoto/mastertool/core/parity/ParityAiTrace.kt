@@ -207,6 +207,7 @@ internal object ParityAiTrace {
             "carriage returns" to "$older\r\n$newer\r\n",
             "a cost past a double" to """{"id":"s4","costUsd":1e999}""" + "\n",
             "an empty day" to "",
+            *ParityStir.documents("runs", listOf(h8, older, newer)).chunked(3).mapIndexed { i, t -> "shaken ${i + 1}" to t.joinToString("\n") }.toTypedArray(),
         ).forEach { (name, text) ->
             cases += ParityCase(
                 "day: $name",

@@ -644,7 +644,11 @@ impl Host {
             self.save_at = Some(Instant::now() + AUTO_SAVE);
         }
         if outcome.save {
-            self.save();
+            // One the person asked for is written whatever the deck holds, and says so; Auto save's says nothing.
+            if self.write_deck() {
+                let said = format!("Saved \"{}\".", self.app.builder.name);
+                self.app.builder.say(said);
+            }
         }
     }
 
@@ -688,15 +692,25 @@ impl Host {
     /// was never saved, or starting afresh would put an empty one in the library.
     pub fn save(&mut self) {
         self.save_at = None;
-        if self.app.library.is_none()
-            || !self.app.builder.dirty
-            || (self.app.builder.deck_id.is_none() && self.app.builder.deck.total_cards() == 0)
-        {
-            return;
+        let builder = &self.app.builder;
+        if builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0) {
+            self.write_deck();
+        }
+    }
+
+    /// The deck written to the library as it stands. Whether it was; a scene has no library.
+    fn write_deck(&mut self) -> bool {
+        self.save_at = None;
+        if self.app.library.is_none() {
+            return false;
         }
         match neue_pages::library::save_builder(&mut self.app) {
             Ok(()) => self.invalidate(),
-            Err(why) => (self.say)(&format!("the deck was not saved: {why}")),
+            Err(why) => {
+                (self.say)(&format!("the deck was not saved: {why}"));
+                return false;
+            }
         }
+        true
     }
 }

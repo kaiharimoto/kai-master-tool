@@ -315,18 +315,21 @@ fn game(
     let seats = (0..2)
         .map(|s| {
             let r = &ids.ranges[s];
+            if numbered && r.main < 0 {
+                return Err(Thrown::COUNT);
+            }
             let total = if numbered { r.main.wrapping_add(r.extra) } else { ids.next[s] };
             let main = usize::try_from(if numbered { r.main } else { total }).unwrap_or(0);
             let codes: Vec<i32> = (0..total).map(|k| code(1 + index_of(s) * SEAT_UIDS + k)).collect();
             let cut = main.min(codes.len());
-            SeatSetup {
+            Ok(SeatSetup {
                 name: players[s].clone(),
                 main: codes[..cut].to_vec(),
                 extra: codes[cut..].to_vec(),
                 ..SeatSetup::default()
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_, _>>()?;
     let starts = plays.iter().find(|(_, p)| kotlin::equals_ignore_case(string(p, "play"), "Start turn"));
     let acts = || plays.iter().find(|(_, p)| kind_of(&kotlin::lowercase(string(p, "play"))) == Kind::Table);
     let first = starts.and_then(|(_, p)| seat(p)).or_else(|| acts().and_then(|(_, p)| seat(p))).unwrap_or(0);

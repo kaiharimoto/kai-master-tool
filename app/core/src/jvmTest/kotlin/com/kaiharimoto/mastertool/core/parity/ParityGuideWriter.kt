@@ -73,9 +73,13 @@ internal object ParityGuideWriter {
         put("message", said(masked(r.message))); put("ok", r.ok); if (r.book != book) put("book", compact(r.book))
     }
 
+    /** What was asked of [base], for the shaken ones. */
+    private val asked = ArrayList<String>()
+
     /** [inputs] each run on [book]: one case. */
     private fun runs(cases: MutableList<ParityCase>, name: String, book: String, inputs: List<String>, setting: Setting = full, sources: List<String> = emptyList(), calculated: List<String> = emptyList()) {
         val b = GuideBook.read(book)!!
+        if (book == base && !name.startsWith("shaken")) asked += inputs
         cases += ParityCase(name, buildJsonObject {
             put("op", "runs"); put("book", book); put("inputs", strs(inputs)); put("setting", setting.json()); put("sources", strs(sources)); put("calculated", strs(calculated)); put("stats", ParityGuide.statsJson())
         }, buildJsonArray { inputs.forEach { i -> add(thrown { answer(ReaderGuideTool.run(b, obj(i), setting.context(), { sources }, { calculated }), b) }) } })
@@ -318,6 +322,8 @@ internal object ParityGuideWriter {
         freshness(cases)
         upgrades(cases)
         reviews(cases)
+        ParityStir.documents("the writer's calls", asked).filter { it.length < 40_000 }.chunked(4).forEachIndexed { i, some -> runs(cases, "shaken ${i + 1}", base, some) }
+        asked.clear()
         return ParityLane("guide-writer", "com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool, BookWriter, BookReview, GuidePages, BookFreshness, BookUpgrade, WriteBrief", cases)
     }
 }

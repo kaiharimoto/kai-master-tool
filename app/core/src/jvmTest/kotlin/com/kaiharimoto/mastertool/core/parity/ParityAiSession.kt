@@ -152,7 +152,9 @@ internal object ParityAiSession {
 
     private fun session(): ParityLane {
         val cases = mutableListOf<ParityCase>()
+        val texts = ArrayList<String>()
         fun readCase(name: String, text: String) {
+            texts += text
             cases += ParityCase("read: $name", buildJsonObject { put("op", "read"); put("text", text) }, buildJsonObject { put("written", written(text)) })
         }
 
@@ -209,6 +211,7 @@ internal object ParityAiSession {
         readCase("not an object", """[]""")
         readCase("unquoted keys", """{id:"s1"}""")
         readCase("not JSON", """{"id":"s1",""")
+        ParityStir.documents("sessions", texts).forEachIndexed { i, t -> readCase("shaken ${i + 1}", t) }
         readCase("text in other scripts", """{"id":"s1","title":"\u00e9\u4e2d\ud83d\ude00","turns":[{"role":"USER","parts":[{"type":"text","text":"\u2026\u00a0\u2028"}]}]}""")
 
         // Every property of the whole moved to another value, to a wrong type, to null and out.

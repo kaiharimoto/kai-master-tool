@@ -57,7 +57,6 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
       # The lines rust/crates/neue-lanes/tests/companion_pins.rs holds the Duel Companion to (R5.3).
       - 'app/androidApp/src/main/AndroidManifest.xml'
       - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
@@ -71,6 +70,17 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/**'
       - 'docs/neue-ui/material/golden/cases.json'
+      # The lines rust/crates/neue-lanes/tests/decks_pins.rs holds the Decks page to (R7.2a): its rows and versions, the
+      # deck's picture and codes, a card's own art and its crop.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Inspector.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/DecksPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/PageHeader.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
+      - 'app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/CardMarks.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -117,7 +127,6 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
       # The lines rust/crates/neue-lanes/tests/companion_pins.rs holds the Duel Companion to (R5.3).
       - 'app/androidApp/src/main/AndroidManifest.xml'
       - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
@@ -131,6 +140,17 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/**'
       - 'docs/neue-ui/material/golden/cases.json'
+      # The lines rust/crates/neue-lanes/tests/decks_pins.rs holds the Decks page to (R7.2a): its rows and versions, the
+      # deck's picture and codes, a card's own art and its crop.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Inspector.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/DecksPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/PageHeader.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
+      - 'app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/CardMarks.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -186,6 +206,18 @@ jobs:
           test -s "$NEUE_PERF_TRACE/trace.jsonl"
           test -s "$NEUE_PERF_TRACE/kotlin.txt"
           grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
+
+      # What reads text or a stored document (a page, a replay, a deck, the settings) is held to random inputs too:
+      # Kotlin's answers on the first 200 of each kind (ParityStir), which are the same at every run.
+      - name: Export Kotlin's answers on random inputs
+        working-directory: app
+        env:
+          NEUE_PARITY_STIR: 0-199
+          NEUE_PARITY_OUT: ${{ runner.temp }}/reference/stirred
+        run: |
+          ./gradlew :core:jvmTest -Pmastertool.android=false \
+            --tests 'com.kaiharimoto.mastertool.core.parity.ParityFixturesTest.theFixturesAreWhatKotlinAnswers' --rerun --stacktrace
+          test -s "$NEUE_PARITY_OUT/manifest.json"
 
       # The ladder's games at the app's own Fast strength, and v0 at Strong, the table's own (R4): every cue a player
       # was given and every decision it made, for the Linux job to replay in release.
@@ -292,6 +324,9 @@ jobs:
       # the comparison against changed answers, which it must notice every time.
       - name: Parity with Kotlin at this commit
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
+
+      - name: Parity with Kotlin on random inputs
+        run: cargo xtask parity --stirred "$RUNNER_TEMP/reference/stirred"
 
       # The stored documents' types are what Kotlin's serializers declare: generated from the committed fixture, and
       # the committed file is what it makes (fixtures/parity/stored-schema.json, docs/rust/R2.md).
@@ -467,10 +502,9 @@ jobs:
     name: Wrong ports are caught (${{ matrix.shard }} of 12)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Twelve shares side by side, each every twelfth wrong port: of eight, the slowest took 43 of its 45 minutes on
-    # 2026-12-22, before R6's and R7's lanes. Since R4.3 a wrong port runs its own lane alone (cargo
-    # xtask parity --lane), not every lane, so its time no longer grows with each lane added: R4.3's 81 took 13 minutes
-    # on a 4-core machine, where running every lane they took about four and a half hours.
+    # Twelve shares side by side, each every twelfth wrong port. A share builds once, with its wrong ports as branches, and
+    # switches each on in a run of its own, a few a second; the one in fifteen that cannot be a branch is built alone. On
+    # 2026-12-22, with one build each, all twelve ran out of their 45 minutes on 6ae4d1d0's 3,664 wrong ports.
     strategy:
       fail-fast: false
       matrix:

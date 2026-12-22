@@ -227,7 +227,7 @@ fn a_day_is_typed_and_its_list_is_the_one_checked() {
     says(&window, "is Forbidden");
     let first = card(&window, 0);
     assert!(!window.hands.app.builder.add_card(&first, DeckSection::Side));
-    let toast = window.hands.app.builder.toast.clone().expect("said");
+    let toast = window.hands.app.builder.toast.clone().expect("said").words;
     assert_eq!(toast, format!("{} is Forbidden in TCG \u{b7} 4 Jul 2025.", first.name));
     window.click("rules:on:today");
     assert_eq!(window.hands.app.settings().legal_as_of, "");

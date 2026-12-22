@@ -43,3 +43,31 @@ kotlinx_enum! {
         End = "END",
     }
 }
+
+impl DuelPhase {
+    /// `label`.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Draw => "Draw",
+            Self::Standby => "Standby",
+            Self::Main1 => "Main 1",
+            Self::Battle => "Battle",
+            Self::Main2 => "Main 2",
+            Self::End => "End",
+        }
+    }
+
+    /// `next()`: the phase after it, the Draw Phase after the End Phase.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            Self::Draw => Self::Standby,
+            Self::Standby => Self::Main1,
+            Self::Main1 => Self::Battle,
+            Self::Battle => Self::Main2,
+            Self::Main2 => Self::End,
+            Self::End => Self::Draw,
+        }
+    }
+}

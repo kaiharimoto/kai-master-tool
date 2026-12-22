@@ -67,18 +67,6 @@ pub(crate) fn ordinal(p: DuelPhase) -> usize {
     DuelPhase::ENTRIES.iter().position(|x| *x == p).expect("a phase")
 }
 
-/// `DuelPhase.label`.
-fn label(p: DuelPhase) -> &'static str {
-    match p {
-        DuelPhase::Draw => "Draw",
-        DuelPhase::Standby => "Standby",
-        DuelPhase::Main1 => "Main 1",
-        DuelPhase::Battle => "Battle",
-        DuelPhase::Main2 => "Main 2",
-        DuelPhase::End => "End",
-    }
-}
-
 // ---- the turn -----------------------------------------------------------------------------------------------------
 
 /// `main(phase)`.
@@ -97,7 +85,7 @@ pub fn open(t: &FxTable) -> bool {
 #[must_use]
 pub fn phase_refusal(s: &DuelState, to: DuelPhase, open: bool) -> Option<String> {
     if ordinal(to) <= ordinal(s.phase) {
-        Some(format!("The phases only go forward: it is the {} Phase.", label(s.phase)))
+        Some(format!("The phases only go forward: it is the {} Phase.", s.phase.label()))
     } else if !open {
         Some("Finish the chain first: the phase moves on with nothing pending.".to_string())
     } else if to == DuelPhase::Battle && s.turn == 1 {

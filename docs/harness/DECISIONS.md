@@ -484,8 +484,20 @@ decisions are at the top of each section, each with its date (UTC).
   fixtures, the tests, 26,896 parity cases and the pages' pictures. One build held every small mistake their lines could
   carry, about 19,300 that compile, and the lanes caught 91% of them. The rest wait for more cases and did not hold up the
   merge, because Kotlin agreed with every answer.
-- **Code that reads other people's words is held to random inputs too** (2026-12-22). Kotlin answers thousands of shaken
-  replays, pages and addresses in seconds and Rust must agree. On the first 24,938 it differed on two that do not occur in
-  use. Only inputs that catch a mistake nothing else did join the committed fixtures.
+- **Code that reads text or a stored document is held to random inputs too** (2026-12-22). Kotlin answers thousands of
+  shaken replays, pages, decks, settings, sessions, guides and slides in a minute and Rust must agree. None is committed:
+  CI answers the first 200 of each kind at every push, and a review tries ranges nobody has. The first two rounds found
+  three faults in the port, all of them in odd JSON that no build of the app writes: a word with a backslash, a number
+  between spaces in quotes, and a deck of fewer than no cards.
 - **No cloud session accepts a licence for kai** (2026-12-22). The Decks page's session asked to install the Android SDK
   and accept its terms. The answer was no: this session has the SDK and draws Kotlin's pictures for it.
+- **The wrong ports are run from one build** (2026-12-22). Every wrong port that sits inside a function is written into
+  one copy as a branch, the copy is built once, and each is switched on in a run of its own, about two and a half a second
+  here instead of one build each. About one in fifteen (constants, and functions the compiler must know whole) still needs
+  its own build. CI's twelve shares had all run out of time on `6ae4d1d0`, which is why.
+- **Files and pictures on the desk go through `rfd` and `arboard`** (2026-12-22, R7.2b). They are the usual crates for the
+  system's file dialogs and its clipboard, and small beside writing both for three systems. `arboard` brings two Windows
+  packages under BSL-1.0, a permissive licence that asks nothing of a program that is only shipped built. It joins the
+  allowed licences.
+- **Kotlin's reference pictures are drawn with no network** (2026-12-22, R7.2a). With one, the deck's picture names the
+  newest real card set, and no real set name enters this repository. The studio is given a proxy nobody answers at.

@@ -13,31 +13,11 @@ use common::decks::{Shot, shots};
 use neue_specimen::picture::Picture;
 
 /// The shots the studio has yet to draw.
-const NOT_DRAWN: &[&str] = &[
-    "decks",
-    "decks-dark",
-    "decks-material",
-    "decks-empty",
-    "decks-phone",
-    "decks-phone-360",
-    "decks-lying",
-    "decks-tablet",
-    "versions",
-    "versions-phone",
-    "qr",
-    "qr-dark",
-    "qr-phone",
-    "export",
-    "history",
-    "crop-empty",
-    "crop",
-    "crop-dark",
-    "crop-phone",
-    "picture",
-    "picture-dark",
-    "picture-groups",
-    "picture-bands",
-];
+const NOT_DRAWN: &[&str] = &[];
+
+/// The shots of something not brought over whole yet: a deck's versions say the games played at each, which are read from
+/// Prep's ledger (R7.4b). Each must still differ, so one that has come right is taken off.
+const WAITING: &[&str] = &["versions", "versions-phone"];
 
 /// What the studio's files of a shot are called.
 fn files(shot: &Shot) -> Vec<String> {
@@ -57,7 +37,15 @@ fn every_shot_the_studio_has_not_drawn_is_named_and_no_other() {
 
 #[test]
 fn every_window_drawn_is_as_the_studio_draws_it() {
-    let wrong: Vec<String> = shots().iter().filter(|shot| !shot.of_the_deck()).flat_map(compare::window).collect();
+    let mut wrong = Vec::new();
+    for shot in shots().iter().filter(|shot| !shot.of_the_deck()) {
+        let differs = compare::window(shot);
+        if !WAITING.contains(&shot.name.as_str()) {
+            wrong.extend(differs);
+        } else if differs.is_empty() {
+            wrong.push(format!("{} is as the studio draws it: take it off WAITING", shot.name));
+        }
+    }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 

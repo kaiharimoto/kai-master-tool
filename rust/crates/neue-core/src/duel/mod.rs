@@ -33,13 +33,17 @@ pub mod replay;
 pub mod rules;
 pub mod search;
 pub mod seats;
+pub mod selection;
 pub mod shared;
+pub mod shortcut_asking;
+pub mod shortcuts;
 pub mod state;
 pub mod tally;
 pub mod text;
 pub mod turn_start;
 pub mod verbs;
 pub mod view;
+pub mod voice;
 pub mod word;
 
 /// What Kotlin threw where the port returns an error: an index past a list's end, a card `getValue` did not find, or
@@ -55,8 +59,14 @@ impl Thrown {
     pub const INDEX: Self = Self { what: "an index out of bounds" };
     /// `NoSuchElementException`.
     pub const NO_SUCH_ELEMENT: Self = Self { what: "no such element" };
+    /// `IllegalArgumentException`, of a number of cards below nought.
+    pub const COUNT: Self = Self { what: "a count below nought" };
     /// `StackOverflowError`.
     pub const STACK: Self = Self { what: "the stack overflowed" };
+    /// `IllegalArgumentException`: fewer than none taken of a list.
+    pub const NEGATIVE: Self = Self { what: "a count below 0" };
+    /// `NumberFormatException`.
+    pub const NUMBER: Self = Self { what: "a number past an Int" };
 }
 
 impl std::fmt::Display for Thrown {

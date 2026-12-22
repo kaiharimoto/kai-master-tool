@@ -217,7 +217,7 @@ impl Asks {
                 } else {
                     let more = reading.more();
                     say(ASK, &format!("codes: {more}"));
-                    host.app.builder.toast = Some(more);
+                    host.app.builder.say(more);
                     // A picture holds what a camera sweeps: another is asked for until the parts are whole.
                     if from == what::SCAN_PICTURE {
                         ask(app, what::SCAN_PICTURE, "", "");
@@ -242,7 +242,7 @@ impl Asks {
                     other => format!("ended as {other}: {text}"),
                 };
                 if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
-                    host.app.builder.toast = Some(said.clone());
+                    host.app.builder.say(said.clone());
                 }
                 say(ASK, &format!("{}: {said}", source(from)));
             }

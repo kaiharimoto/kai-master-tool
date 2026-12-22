@@ -35,7 +35,7 @@ fn adopt(state: &mut BuilderState, parsed: YdkParseResult, name: &str) -> String
         n => format!(" ({n} lines skipped)"),
     };
     let said = format!("Imported {} cards{warning}.", state.deck.total_cards());
-    state.toast = Some(said.clone());
+    state.say_undo(said.clone());
     said
 }
 
@@ -64,7 +64,7 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
 pub fn code(state: &mut BuilderState, text: &str) -> String {
     match deck_exports::read_codes(text, &Miniz) {
         None => {
-            state.toast = Some(NO_DECK.to_string());
+            state.say(NO_DECK);
             NO_DECK.to_string()
         }
         Some(found) => {

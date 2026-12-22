@@ -13,6 +13,7 @@ use neue_pages::art_crop::ArtCrop;
 use neue_pages::builder::{Arrangement, Form};
 use neue_pages::deck_files::{self, Format, Which};
 use neue_pages::desk::Input;
+use neue_pages::faces::whole;
 use neue_pages::library;
 use neue_pages::menus;
 use neue_pages::pages;
@@ -91,6 +92,17 @@ impl Shot {
         self.arg("deckshot").is_some()
     }
 
+    /// The only parts of the window that are judged, when it is not the whole of it. Behind a dialog on an upright phone
+    /// stands the phone's builder, whose dock is not the studio's yet (R7.11), and the dialogs are as wide as the window.
+    /// zlib is the platform's, so a code's modules are not the studio's: what is above and below it is judged.
+    pub fn parts(&self) -> Option<Vec<[i32; 4]>> {
+        match self.name.as_str() {
+            "qr-phone" => Some(vec![[0, 454, 1080, 780], [0, 1600, 1080, 1946]]),
+            "crop-phone" => Some(vec![[0, 95, 1080, 2305]]),
+            _ => None,
+        }
+    }
+
     /// The window in the shot's state.
     pub fn scene(&self) -> Scene {
         let dir = tempfile::tempdir().expect("a folder");
@@ -121,7 +133,11 @@ impl Shot {
                 self.arg("covers").map(|at| at.split(',').map(|at| main[at.parse::<usize>().expect("a place")].0));
             library::set_covers(&mut framed.app, &id, covers.map(Iterator::collect));
             framed.app.update_settings(|s| s.default_deck_id = Some(id));
+            // The studio says so, and what is opened over the page comes once the note has gone.
             framed.app.builder.toast = None;
+            if self.arg("open").is_none() {
+                framed.app.builder.say("Saved \"deck\".");
+            }
         }
         webs::start(&mut framed.app);
         self.field(&mut framed.app);
@@ -208,16 +224,17 @@ impl Shot {
             let (first, side) = (of(app.builder.deck.main[0]), of(app.builder.deck.side[0]));
             app.builder.add_card(&first, neue_core::model::deck::DeckSection::Main);
             app.builder.remove_at(&side, neue_core::model::deck::DeckSection::Side, 0);
+            // Auto save has written the deck by the time the menu is open.
+            app.builder.dirty = false;
             app.menu = Some(menus::history_menu(app, (width * 0.5, 48.0)));
         }
         if let Some(at) = self.arg("crop") {
             let id = app.builder.deck.main[at.parse::<usize>().expect("a place")];
             let card = app.builder.cards.by_id(id).cloned().expect("a card");
             let picture = self.arg("crop-picture").map(|file| fs::read(repo(file)).expect("the picture"));
-            // The scene's one picture of a card stands for its original too.
-            let whole = app.faces.best(id.0).expect("its picture");
-            app.faces.put_whole(id.0, whole);
+            // The made-up cards have no original to fetch, in the studio as here.
             ArtCrop::open(app, &card, picture);
+            app.faces.fail(whole(id.0));
         }
         if self.says("groups", "true") {
             app.builder.groups_on = true;
