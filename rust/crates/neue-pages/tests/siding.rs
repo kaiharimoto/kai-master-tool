@@ -1051,3 +1051,27 @@ fn a_deck_with_no_plans_has_nothing_to_change_places_and_every_opponent_to_plan(
     window.click(&format!("siding:plan:{at}"));
     says(&window, "vs River Clock");
 }
+
+#[test]
+fn fitted_groups_are_laid_out_for_the_room_the_board_has() {
+    let mut window = over(Form::Desk, (2560, 1000), 1.0, 3);
+    let width = |window: &Window| cell(window, "main", 0)[2] - cell(window, "main", 0)[0];
+    if window.hands.app.settings().siding_groups {
+        window.click("siding:groups");
+    }
+    let plain = width(&window);
+    window.click("siding:arranged:1");
+    let fitted = width(&window);
+    assert!(fitted > plain * 0.8, "{plain} plain, and {fitted}");
+}
+
+#[test]
+fn with_no_side_deck_and_nothing_known_the_choice_is_one_quiet_line() {
+    let mut window = with_no_side(Form::Desk, (1920, 1080), 1.0);
+    window.click("siding:to:coverage");
+    window.click("siding:choose");
+    silent(&window, "The Side Deck, ");
+    window.is_set(&[("tq", "Playing a choice out is not in this version yet. The app you have now has it.")]);
+    let set = window.set();
+    assert!(set.iter().any(|s| s.starts_with("tq Nothing rates a card for the field yet: ")), "{set:#?}");
+}

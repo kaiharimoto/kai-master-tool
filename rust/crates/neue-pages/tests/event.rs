@@ -478,6 +478,7 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
         ("l", "How they side against you"),
         ("l", "They may bring in"),
         ("tq", "drafted from 4 Glass Heron lists' Side Decks"),
+        ("tq", "Only a deck of this web, or a matchup linked to a decklist, can show its own plan against you."),
     ]);
     let set = window.set();
     assert!(set.iter().any(|s| s.starts_with("tq ") && s.ends_with("not how they side against you.")), "{set:#?}");
@@ -493,6 +494,15 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
     let row = words.iter().filter(|r| (r[1] - words[0][1]).abs() < 4.0).count();
     assert_eq!((words.len(), row), (6, 3), "{words:?}");
     assert!((words[3][0] - title[0]).abs() <= 1.0 && words[2][2] <= 1_920.0 - 16.0, "{words:?}");
+    // Their faces fill it: a gap of eight between two, and the third ends where the column does.
+    let picture = |r: &neue_kit::layout::Reading| {
+        r.property == neue_kit::layout::Property::ContentDescription
+            && r.exact[0] >= title[0] - 1.0
+            && r.exact[1] > title[1]
+    };
+    let faces: Vec<[f32; 4]> = window.hands.page.readings().into_iter().filter(picture).map(|r| r.exact).collect();
+    let edges = [faces[0][0], faces[1][0] - faces[0][2], faces[2][0] - faces[1][2], faces[2][2]];
+    assert_eq!(edges.map(f32::round).map(|v| v as i32), [1616, 8, 8, 1920 - 16], "{faces:?}");
     window.click("siding:to:m:c");
     window.settled();
     never(&window, "They may bring in");
