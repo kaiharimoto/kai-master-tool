@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"c4a290f0ddd613ad4ebe768459b7bd318f3a4129","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"640046554276e5d389aedc5af6ffc3672b866fac","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -116,7 +116,7 @@
 "shootout-report":{"file":"shootout-report.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model.Reporter","cases":81,"sha256":"6bcba9238dfef97d328d645081d1d50cf1a3098012d3bed1e2a2593dcad838af"},
 "shootout-results":{"file":"shootout-results.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults","cases":8,"sha256":"49aaa86d599c3b9098c97d1ae1fac2fd11863c20c01454a75963acafca26b25f"},
 "shootout-run":{"file":"shootout-run.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutRun","cases":60,"sha256":"6501c40dff2454416898415c958fc9a7bd3aa315dea2b3565f5720dd3701bf0e"},
-"shootout-sim":{"file":"shootout-sim.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.sim","cases":18,"sha256":"05a6c71a3a34f4795aa8ea7c37cb6b6d0bc611b708a98d2a50cdeea37a82030a"},
+"shootout-sim":{"file":"shootout-sim.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.sim","cases":17,"sha256":"8b59b1911afafc889eeba60ded58867c030689505c1dad72a08650f8b49ee906"},
 "shootout-store":{"file":"shootout-store.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.store","cases":185,"sha256":"bda3a10527160e698a5019182bd018a0bcd29f18f5f639fd93ea0842b64911d8"},
 "shootout-teach":{"file":"shootout-teach.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.teach","cases":669,"sha256":"4dbe65d1e35f7d9a2e0f645f8c864abb838f55b3f351afed903c24b742ee0906"},
 "shootout-trust":{"file":"shootout-trust.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.teach.Trust","cases":68,"sha256":"953378120e64d569f507c13f637d34e51efeedbac9dfaf88a4a6930cc87ecd74"},
