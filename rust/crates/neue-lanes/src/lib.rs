@@ -40,6 +40,7 @@ mod mapper;
 pub mod mutants;
 mod phone;
 mod pool;
+mod prep;
 mod runners;
 mod search;
 mod shootout;
@@ -169,6 +170,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
+    LaneRunner { name: "prep-day", at_least: 525, answer: prep::prep_day },
+    LaneRunner { name: "prep-odds", at_least: 338, answer: prep::prep_odds },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },

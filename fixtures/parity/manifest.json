@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"2f1ab72824744e79679e0b040c1c3bb9790dc984","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"d1d935ba31e9d699074341051d38cb0fff9bbffd","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -96,6 +96,8 @@
 "phone-deck":{"file":"phone-deck.json","kotlin":"com.kaiharimoto.mastertool.core.layout: PhoneCardSize (columns, poolColumns, pinch), PhoneDeck (gapRoom, sectionTop, reflow, dock)","cases":52,"sha256":"b13e91634ad5f04bcec376f9b38888ae296801343f63d4b67cd8522b00c4a9bb"},
 "pool-dock":{"file":"pool-dock.json","kotlin":"com.kaiharimoto.mastertool.core.layout.PoolDock (height, nearest, whileTyping, afterTyping, deckHeight), DockMetrics, PoolStop","cases":51,"sha256":"f6db436abbd3df7d80d79fe9616cb4303ebcb754eae0fd15f1baedc8d81dd083"},
 "pool-sync":{"file":"pool-sync.json","kotlin":"com.kaiharimoto.mastertool.core.data.PoolSync: PoolFreshness (isCurrent, compare, parseUtc), PoolProgress (fraction, words, expected and its constants), Sizes (grouped, megabytes, disk), PoolRecord.KEY, CardRepository.DEFAULT_MAX_AGE_MS","cases":366,"sha256":"c46181c91c1a65819a025f407b01a95d36368c37665aa0c4944545fb63477074"},
+"prep-day":{"file":"prep-day.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":526,"sha256":"ef865360e9a3853a847b55687bcc4fcefed04544524fdd197c161583eb9d01c1"},
+"prep-odds":{"file":"prep-odds.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":338,"sha256":"ead3eacda1aacd2ff116a121212f3748a627e214904ec0172e2f4aefc2550b4c"},
 "search-battle":{"file":"search-battle.json","kotlin":"core/duel/search/BattlePlan.kt","cases":18,"sha256":"214477bd76798425ec59727364764323026ce3aabe4f5ed83a3f72889b9f54ef"},
 "search-ladder":{"file":"search-ladder.json","kotlin":"core/duel/search/SearchPlayer.kt, ladder/GreedyPlayer.kt, Carry.kt, Regret.kt; their doors as the ladder's match table answered them; how a game ends, core/duel/record/DuelResults.kt and match/MatchReferee.kt","cases":7,"sha256":"d92cd4140146692efa1b89c0cabeb33a9af421c2c2784ca76ea250e11957542e"},
 "search-moves":{"file":"search-moves.json","kotlin":"core/duel/mapper/MapMoves.kt, core/duel/effects/goldfish/GoldfishTable.kt (TableKey, Options), GoldfishDeck.kt (GoldfishKit)","cases":52,"sha256":"a8ea852a8bae3dfe6018e269d65e0e5f4a8b54e311c75684709b06529836c11c"},

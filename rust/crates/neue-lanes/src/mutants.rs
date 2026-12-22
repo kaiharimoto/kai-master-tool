@@ -26,6 +26,7 @@ mod layout;
 mod mapper;
 mod phone;
 mod pool;
+mod prep;
 mod search;
 mod shootout;
 
@@ -49,6 +50,7 @@ pub const SETS: &[&[Mutant]] = &[
     guide::MUTANTS,
     phone::MUTANTS,
     frame::MUTANTS,
+    prep::MUTANTS,
 ];
 
 /// Every wrong port, set after set.
