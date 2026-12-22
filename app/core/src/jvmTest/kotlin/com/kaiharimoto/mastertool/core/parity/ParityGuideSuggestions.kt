@@ -221,6 +221,18 @@ internal object ParityGuideSuggestions {
         }
     }
 
+    private fun twice(cases: MutableList<ParityCase>) {
+        // A block's id used twice: the last is the one named.
+        val book = """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"id":"a/1","title":"One","blocks":[{"type":"text","id":"d","text":"The first."},{"type":"text","id":"d","text":"The last."}]}]}]}"""
+        val doc = """{"passes":[{"id":"p","name":"P"}],"items":[{"id":"s","pass":"p","kind":"comment","text":"x","target":{"chapter":"a","section":"a/1","block":"d"}}]}"""
+        val input = """{"action":"suggestions"}"""
+        val s = BookSuggestions.read(doc)
+        cases += ParityCase("a block's id used twice", buildJsonObject { put("op", "tool"); put("doc", doc); put("book", book); put("signed", by(90)); put("inputs", strs(listOf(input))) }, buildJsonArray {
+            val r = SuggestionsTool.run(s, GuideBook.read(book)!!, obj(input), signed(Json.parseToJsonElement(by(90))))
+            add(buildJsonArray { add(JsonPrimitive(r.message)); add(JsonPrimitive(r.ok)); add(JsonPrimitive(r.changed)); add(JsonNull); add(JsonPrimitive(SuggestionsTool.personLines(r.message))) })
+        })
+    }
+
     // ---- two devices -------------------------------------------------------------------------------------------------------
 
     private fun doc(items: String, passes: String = """{"id":"p","name":"P","at":1}""", version: Int = 1) = """{"version":$version,"passes":[$passes],"items":[$items]}"""
@@ -279,6 +291,7 @@ internal object ParityGuideSuggestions {
         longest(cases)
         changes(cases)
         tool(cases)
+        twice(cases)
         merges(cases)
         lines(cases)
         cases += ParityCase("the tool's actions", buildJsonObject { put("op", "actions") }, strs(SuggestionsTool.ACTIONS))

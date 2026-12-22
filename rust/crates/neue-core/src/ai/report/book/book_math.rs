@@ -205,3 +205,17 @@ fn flat(n: &Node) -> String {
 pub fn plain(text: &str) -> String {
     parse(text).map_or_else(|_| symbols(text), |n| flat(&n))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{DEPTH, parse};
+
+    /// The port's own limit, which Kotlin has no answer for: it goes on until its stack runs out.
+    #[test]
+    fn nesting_past_the_limit_is_a_fault_at_its_column() {
+        // The whole formula is the first row, each bracket one more.
+        let nested = |n: usize| format!("{}x{}", "(".repeat(n), ")".repeat(n));
+        assert!(parse(&nested(DEPTH - 1)).is_ok());
+        assert_eq!(parse(&nested(DEPTH)).map_err(|f| f.at), Err(DEPTH + 1));
+    }
+}

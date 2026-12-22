@@ -151,7 +151,7 @@ internal object ParityGuideFacts {
     private fun taglines(cases: MutableList<ParityCase>) {
         val lines = listOf(
             KeyTagline(), KeyTagline("starter_second"), KeyTagline("starter_second", " My \n words "), KeyTagline("deck_size"), KeyTagline("deck_size", "Cards"), KeyTagline("custom"), KeyTagline("custom", " Win\t rate ", " 48.2 % "), KeyTagline("none", "x"), KeyTagline("other"),
-            KeyTagline("custom", "a".repeat(220)), KeyTagline("custom", " " + "a".repeat(221)), KeyTagline("starter_first", "", "a".repeat(16)), KeyTagline("starter_first", "", "a".repeat(17)), KeyTagline("custom", "\ud83c\udccf".repeat(111)),
+            KeyTagline("custom", "a".repeat(220)), KeyTagline("custom", " " + "a".repeat(221)), KeyTagline("custom", "  " + "a".repeat(220) + " ", " " + "9".repeat(16) + " "), KeyTagline("starter_first", "", "a".repeat(16)), KeyTagline("starter_first", "", "a".repeat(17)), KeyTagline("custom", "\ud83c\udccf".repeat(111)),
         )
         val decks = listOf(
             "whole" to roles, "none" to emptyList(), "later" to listOf(role("Tech", "Echo Gem" to 9), role("My STARTER cards", "Alpha Wisp" to 9), role("Starters", "Bravo Wisp" to 3)), "empty" to listOf(role("Starters"), role("Tech", "Echo Gem" to 9)), "no starters" to listOf(role("Tech", "Echo Gem" to 9)),
@@ -184,6 +184,8 @@ internal object ParityGuideFacts {
         val extras = listOf(
             listOf("Lima Rank", "Mike Rank", "India Fused", "Kilo Fused", "November Rank", "November Rank", "Juliet Fused", "Papa Link"), listOf("Lima Rank", "India Fused"), listOf("Lima Rank", "Lima Rank"), listOf("Oscar Rank", "Oscar Rank", "Kilo Fused", "Kilo Fused", "Lima Rank", "Nobody"),
             emptyList(),
+            // Two pairs of one total: Rank 4 with Level 5, and Rank 3 with Level 7.
+            listOf("Lima Rank", "Mike Rank", "Sierra Rank", "Sierra Rank", "India Fused", "Juliet Fused"),
         )
         for ((ei, extra) in extras.withIndex()) {
             val c = Lookups.Cannons.of(extra, stats)

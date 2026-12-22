@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.report.book.BookReview
 import com.kaiharimoto.mastertool.core.ai.report.book.BookUpgrade
 import com.kaiharimoto.mastertool.core.ai.report.book.BookWriter
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.report.book.GuideHome
 import com.kaiharimoto.mastertool.core.ai.report.book.GuidePages
 import com.kaiharimoto.mastertool.core.ai.report.book.ReaderGuideTool
 import com.kaiharimoto.mastertool.core.ai.report.book.WriteBrief
@@ -161,6 +162,8 @@ internal object ParityGuideWriter {
             val some = if (si == 0) judged else judged.filter { "lookup" in it || "stepper" in it || "\"choice\"" in it }
             for ((i, part) in some.chunked(12).withIndex()) runs(cases, "judged $si $i", """{"title":"T","chapters":[{"id":"lines","title":"Lines"},{"id":"lessons","title":"L"},{"id":"why","title":"W","sections":[{"id":"why/a","title":"Case","blocks":[{"type":"caption","text":"c","ref":"fig"}]}]}]}""", part.map { action("write_chapter", chapter(it)) }, s, calculated = listOf("60", "0.6", "101% 50% 10% 2% 1%"))
         }
+        val words = "one two three four five six seven eight nine ten eleven twelve twenty forty sixty half third thirds quarter quarters twice thirteen".split(' ')
+        runs(cases, "evidence counted in words", """{"title":"T"}""", words.map { w -> action("write_chapter", chapter("""{"type":"claim","claim":"c","mechanism":"[[Alpha Wisp]]","evidence":"$w","consequence":"x"}""")) })
         val texts = BLOCKS + judged.filter { "chart" in it && "}," !in it } + listOf(""""just words 5%"""", "[1,\"a\",null]", """{"type":"chart","kind":"bars","unit":"share","bars":[{"label":"b","value":0.125,"low":1,"high":0.07}]}""", """{"type":"chart","kind":"line","series":[{"name":"s","points":[[1,12.5],[2],[3,40]]}]}""", """{"a":{"type":"chart","kind":"bars"}}""", """{"type":5}""")
         cases += ParityCase("number texts", buildJsonObject { put("op", "numberTexts"); put("texts", strs(texts)) }, buildJsonArray { texts.forEach { add(strs(BookWriter.numberTexts(Json.parseToJsonElement(it)))) }; add(strs(BookWriter.numberTexts(null))) })
         cases += ParityCase("the tool's words", buildJsonObject { put("op", "toolWords") }, buildJsonObject {
@@ -176,6 +179,13 @@ internal object ParityGuideWriter {
             block("lessons", "lessons/a/1", """{"type":"text","text":"Better words."}"""), block("LESSONS", "lessons/a/2", """{"type":"lesson","maxim":"m","card":"bravo wisp","id":"other"}"""), block("gone", "x", "{}"), block("lessons", "gone", """{"type":"text","text":"x"}"""), block("lessons", "lessons/a/1", """{"type":"text"}"""), block("lessons", "lessons/a/1", """{"type":"later"}"""), block("lessons", "lessons/a/1", """{"type":"unknown","json":{"type":"old","id":"q"}}"""),
             block("lessons", "lessons/a/1", "\"x\""), block("lessons", "lessons/a/1", """{"type":"formula","math":""}"""), block("lessons", "lessons/a/1", """{"type":"text","text":"It wins 61%, not 62%."}"""), block("lessons", "lessons/a/1", """{"type":"text","text":"It wins 61%."}"""), action("replace_block", "\"id\":\"lessons\""), action("replace_block"), block("lines", "x", """{"type":"text","text":"x"}"""), block("why", "why/a/3", """{"type":"caption","text":"40% of it"}"""), block("swarm-progress", "p/1", """{"type":"text","text":"x"}"""),
         ))
+        // A number nothing but the chapter it replaces carries.
+        val numbered = """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"title":"S","blocks":[{"type":"text","text":"It wins 83.7%.","id":"d"},{"type":"text","text":"x","id":"e"}]}]}]}"""
+        val read = GuidePages.stamp(GuideBook.read(numbered)!!.chapters[0])
+        runs(cases, "a number the chapter carries", numbered, listOf(
+            block("a", "d", """{"type":"text","text":"Of games, 83.7% are won."}"""), block("a", "e", """{"type":"text","text":"It wins 83.7%."}"""), block("a", "e", """{"type":"text","text":"It wins 83.8%."}"""),
+            action("add_section", """"id":"a","base":"$read","section":{"title":"N","blocks":[{"type":"text","text":"Won: 83.7%."}]}"""), action("write_chapter", chapter("""{"type":"text","text":"Won: 83.7%."}""", "A") + ",\"base\":\"$read\""),
+        ), bare)
         runs(cases, "a block used twice", """{"title":"T","chapters":[{"id":"a","title":"A","sections":[{"title":"S","blocks":[{"type":"text","text":"1","id":"d"},{"type":"text","text":"2","id":"d"}]}]}]}""", listOf(block("a", "d", """{"type":"text","text":"x"}""")))
         fun section(more: String, title: String = "Third", blocks: String = """{"type":"text","text":"New words.","id":"lessons/a/1"}""") = action("add_section", """"id":"lessons",$more"section":{"title":"$title","id":"mine","blocks":[$blocks]}""")
         val ok = """"base":"$stamp","""
@@ -225,6 +235,12 @@ internal object ParityGuideWriter {
             // Each slice by its length and its digest: the whole of them would be the book many times over.
             froms.forEach { f -> add(buildJsonArray { listOf(GuidePages.namesJson(book, f), GuidePages.homeJson(book.home, f), GuidePages.styleJson(book, f)).forEach { t -> add(buildJsonArray { add(JsonPrimitive(t.length)); add(JsonPrimitive(ParityJson.sha256(t.encodeToByteArray()))) }) } }) }
         })
+        // A page that just fits, and one a letter past it.
+        val bare = GuideHome.write(GuideHome()).length
+        val (fits, past) = listOf(GuidePages.PAGE, GuidePages.PAGE + 1).map { n -> GuideBook("T", home = GuideHome(css = "a".repeat(n - bare))) }
+        for ((name, b) in listOf("just fits" to fits, "is a letter too long" to past)) cases += ParityCase("a home that $name", buildJsonObject { put("op", "slices"); put("book", compact(b)); put("froms", buildJsonArray { add(JsonPrimitive(0)); add(JsonPrimitive(5)) }) }, buildJsonArray {
+            listOf(0, 5).forEach { f -> add(buildJsonArray { listOf(GuidePages.namesJson(b, f), GuidePages.homeJson(b.home, f), GuidePages.styleJson(b, f)).forEach { t -> add(buildJsonArray { add(JsonPrimitive(t.length)); add(JsonPrimitive(ParityJson.sha256(t.encodeToByteArray()))) }) } }) }
+        })
         cases += ParityCase("the outline points at a long style", buildJsonObject { put("op", "outlineOf"); put("book", big) }, JsonPrimitive(GuidePages.outline(book)))
     }
 
@@ -249,10 +265,13 @@ internal object ParityGuideWriter {
             {"title":"START here!","summary":"Read this.","sections":[{"title":"One","blocks":[{"type":"text","text":"You open 74% of hands, 12.5 % and 74% and 3% and 4%."},{"type":"table","header":["Card","Runs","Why"],"rows":[["Alpha Wisp","x3","It starts"],["Bravo Wisp","","", "more"],[]]}]}]},
             {"title":"Why the deck is good","sections":[{"title":"One","blocks":[{"type":"text","text":"  Strength: it opens. And more.","label":""},{"type":"text","text":"words","label":"Why"},{"type":"text","text":"Weakness it is slow","label":"x"},{"type":"text","text":"w","label":"Weakness"},{"type":"table","header":["Weakness","Strength"],"rows":[["It is slow","b"],[]]},{"type":"table","header":["Plan","Strength"],"rows":[["${"long ".repeat(20)}","b"]]},{"type":"claim","claim":"c","kind":"thesis"}]}]},
             {"title":"The theory of card choices","sections":[{"title":"One","blocks":[{"type":"cards","cards":[{"card":"Alpha Wisp","copies":3},{"card":"Bravo Wisp"}]},{"type":"table","header":["Name","Role"],"rows":[["Alpha Wisp","Starter"]]},{"type":"table","header":["Reason","Name","Count"],"rows":[["r","Alpha Wisp","\u0663 of 60"]]},{"type":"objectives","items":["x"]}]}]},
-            {"title":"The math","summary":"s","sections":[{"title":"One","blocks":[{"type":"odds","rows":[{"label":"Any","role":"Starters"},{"label":"Two","cards":["Alpha Wisp","Bravo Wisp"]},{"label":"None"}]},{"type":"text","text":"It is 5% good"},{"type":"table","header":["n","a","b"],"rows":[["x","1",""],["y","2","3%"]]},{"type":"table","header":["n","a"],"rows":[["x","1"],["y","2"]]},{"type":"chart","kind":"copies","role":"R"}]},{"title":"Two"}]},
+            {"title":"The math","summary":"s","sections":[{"title":"One","blocks":[{"type":"odds","rows":[{"label":"Any","role":"Starters"},{"label":"Two","cards":["Alpha Wisp","Bravo Wisp"]},{"label":"None"}]},{"type":"text","text":"It is 5% good"},{"type":"table","header":["n","a","b"],"rows":[["x","1",""],["y","2","3%"]]},{"type":"table","header":["n","a"],"rows":[["x","1"],["y","2"]]},{"type":"table","header":["n","a","b"],"rows":[["x","1","2"],["y","many","few"]]},{"type":"chart","kind":"copies","role":"R"}]},{"title":"Two"}]},
             {"title":"The odds","sections":[{"title":"One","blocks":[{"type":"text","text":"It is 5% good and 6%"},{"type":"formula","math":"x"},{"type":"chart","kind":"distribution","role":"R"},{"type":"abstract","text":"a"}]}]},
             {"title":"The equation","sections":[{"title":"One","blocks":[{"type":"text","text":"F + 2R is N"},{"type":"text","text":"The Rank and the Level"},{"type":"table","header":["Rank","Level"],"rows":[["1","2"]]}]},{"title":"Two","blocks":[]}]},
             {"title":"An equation again","sections":[{"title":"One","blocks":[{"type":"lookup","of":"cannons"},{"type":"stepper"},{"type":"later"}]}]},{"title":"Matchups and ratios"},{"title":"\u2014","sections":[{"title":"x"}]}]}"""
+        val alone = listOf("Why", "Strength", "Weak", "Good", "Card", "Theory", "Choice", "Card theory", "Plain")
+        val single = """{"title":"T","chapters":[${alone.joinToString(",") { """{"title":"$it","sections":[{"title":"One","blocks":[{"type":"cards","cards":[{"card":"Alpha Wisp","copies":3}]}]}]}""" }}]}"""
+        runs(cases, "the upgrade of titles of one word", single, alone.map { action("plan_upgrade", "\"id\":\"$it\"") })
         val planned = """{"title":"T","chapters":[{"id":"p","title":"The equation"}]}"""
         val titles = listOf("Start here", "why this deck is GOOD", "Strengths and weaknesses", "theory", "card choices for the deck", "The math", "math the odds", "The odds", "equation", "An equation again", "ratios", "?!", "start-here", "x of y", "The one thing nobody wrote", "Something else entirely", "good deck")
         for ((name, text) in listOf("a told book" to told, "base" to base, "a planned chapter" to planned)) {
