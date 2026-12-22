@@ -5,9 +5,11 @@
 mod builder;
 mod decks;
 mod format;
+mod siding;
 mod unported;
 
 use crate::shell::{Page, PageId};
+pub use siding::new_opponent;
 use unported::Unported;
 
 /// Every page, in the index's order.
@@ -17,7 +19,7 @@ pub fn all() -> Vec<Box<dyn Page>> {
         //
         Box::new(decks::Decks),
         //
-        Box::new(Unported(PageId::Siding)),
+        Box::<siding::Siding>::default(),
         //
         Box::<format::Format>::default(),
         //

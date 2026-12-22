@@ -3,6 +3,9 @@ package com.kaiharimoto.mastertool.core.parity
 import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.deck.PlayChoice
+import com.kaiharimoto.mastertool.core.hand.Ask
+import com.kaiharimoto.mastertool.core.hand.GoalCount
+import com.kaiharimoto.mastertool.core.hand.HandGoal
 import com.kaiharimoto.mastertool.core.layout.GroupArrangement
 import com.kaiharimoto.mastertool.core.layout.PieceLayout
 import com.kaiharimoto.mastertool.core.model.Card
@@ -26,9 +29,11 @@ import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.web.WebLibrary
+import com.kaiharimoto.mastertool.core.world.Goals
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -46,6 +51,7 @@ import kotlinx.serialization.json.put
  * side-chooser: a Side Deck and plans chosen from the evidence.
  * siding-board: the Main Deck laid out on the board, the size its cards are, and groups spread over printings.
  * opponent-guess: cards to know an opponent by, from its name.
+ * goal-count: a deck's questions about its opening hand, read and counted, and what one copy more or fewer does to them.
  *
  * Cards are made up. A float or a double is its raw bits in hexadecimal.
  */
@@ -57,6 +63,7 @@ internal object ParitySiding {
         ParityLane("side-chooser", "com.kaiharimoto.mastertool.core.siding: SideChooser, SideWorth.fromGames", chooser()),
         ParityLane("siding-board", "com.kaiharimoto.mastertool.core: siding.BoardFit, siding.SidingLayout, deck.DeckGroups (groupOf, projectedOnto)", board()),
         ParityLane("opponent-guess", "com.kaiharimoto.mastertool.core.siding.OpponentGuess", guesses()),
+        ParityLane("goal-count", "com.kaiharimoto.mastertool.core: hand.GoalCount, world.Goals.parse", goals()),
     )
 
     private val json = Json { encodeDefaults = true }
@@ -280,6 +287,7 @@ internal object ParitySiding {
         val fits = listOf(
             Fit("a desk", 1400f to 800f, 10, 4, 15, 15), Fit("a wide desk", 2400f to 700f, 10, 4, 15, 15), Fit("a tall room", 700f to 1600f, 10, 4, 15, 15), Fit("no Extra Deck", 1400f to 800f, 10, 4, 0, 15), Fit("no Side Deck", 1400f to 800f, 10, 4, 15, 0), Fit("nothing", 1400f to 800f, 0, 0, 0, 0),
             Fit("no room", 0f to 0f, 10, 4, 15, 15), Fit("cards held to their most", 9000f to 9000f, 10, 4, 15, 15, 96f), Fit("gaps between pieces", 1400f to 800f, 12, 5, 15, 15, span = 3 to 2, pieceGap = 11.5f, tab = 18f), Fit("gaps down a wide room", 3000f to 640f, 9, 6, 7, 3, span = 4 to 3, pieceGap = 9.25f, tab = 14f),
+            Fit("a wide room and no Extra Deck", 3000f to 500f, 10, 4, 0, 15), Fit("a wide room and no Side Deck", 3000f to 500f, 10, 4, 15, 0), Fit("a narrow room and no Side Deck", 600f to 900f, 10, 4, 0, 0),
             Fit("sixty", 1400f to 800f, 10, 6, 15, 15), Fit("a row and one", 1100f to 500f, 10, 1, 11, 3), Fit("one card aside", 1100f to 500f, 10, 2, 0, 1), Fit("fewer than none", 1100f to 500f, -3, -2, -1, -4),
         )
         for (f in fits) {
@@ -312,7 +320,7 @@ internal object ParitySiding {
     private fun guesses(): List<ParityCase> = buildList {
         fun c(n: Int, name: String, type: String, frame: String, archetype: String?, text: String = "") = Card(CardId(n), name, type, frame, description = text, archetype = archetype)
         val pool = listOf(
-            c(1, "Lantern Keeper", "Effect Monster", "effect", "Lantern", "Add 1 \"Lantern Road\"."), c(2, "Lantern Bearer", "Normal Monster", "normal", "Lantern"), c(3, "Lantern Road", "Spell Card", "spell", "Lantern"), c(4, "Old Friend", "Effect Monster", "effect", "Lantern"),
+            c(1, "Lantern Keeper", "Effect Monster", "effect", "Lantern", "Add 1 \"Lantern Road\"."), c(2, "Lantern Bearer", "Normal Monster", "normal", "Lantern", "It walks the \"Lantern Road\"."), c(3, "Lantern Road", "Spell Card", "spell", "Lantern"), c(4, "Old Friend", "Effect Monster", "effect", "Lantern", "Set 1 \"Lantern Road\"."),
             c(5, "Lantern Crowned", "Fusion Monster", "fusion", "Lantern"), c(6, "Another Road", "Trap Card", "trap", "Lantern"), c(7, "Marsh Choir", "Effect Monster", "effect", "Marsh"), c(8, "Marsh Bell", "Trap Card", "trap", "Marsh"), c(9, "Marsh Lantern Choir", "Effect Monster", "effect", "Marsh Lantern"),
             c(10, "Tin Orchard", "Spell Card", "spell", null, "For cards of tin."), c(11, "Orchard Hand", "Effect Monster", "effect", null, "You can send 1 \"Tin Orchard\"."), c(12, "Orchard Cart", "Effect Monster", "effect", null, "If \"Tin Orchard\" is on the field."), c(13, "Orchard Token", "Token", "token", "Lantern", "\"Tin Orchard\""),
             c(14, "Glass-Heron's Nest", "Effect Monster", "effect", "Glass-Heron"), c(15, "Glass Heron", "Effect Monster", "effect", "Glass-Heron"), c(16, "marsh Reed", "Effect Monster", "effect", "marsh"), c(17, "\u00c9tude", "Effect Monster", "effect", "\u00c9tude"), c(18, "Skill Lamp", "Skill Card", "skill", "Lantern"),
@@ -321,12 +329,64 @@ internal object ParitySiding {
         val index = CardIndex.build(pool)
         val names = listOf(
             "Lantern", "lantern deck", "Marsh Lantern", "Lantern Marsh", "marsh and lantern", "Marsh", "Tin Orchard", "tin orchard", "\"Tin Orchard\"", "Tin", "Orchard", "Glass Heron", "Glass-Heron", "glassheron", "Glass Heron's nest", "Glass-Heron\u2019s Nest", "\u00e9tude", "ETUDE", "Ox", "box", "Boxes",
-            "Solo", "Solo Song", "nobody", "", "  ", "\"\"", "Lanterns", "Lantern Lantern", "alone", "\ud83d\ude00 Ox", "Ox\ud83d\ude00Marsh", "road",
+            "Solo", "Solo Song", "nobody", "", "  ", "\"\"", "Lanterns", "Lantern Lantern", "alone", "Lantern Road", "\ud83d\ude00 Ox", "Ox\ud83d\ude00Marsh", "road",
         )
         add(ParityCase("the archetypes a name spells", ask("archetypes") { put("names", strings(names)); put("archetypes", strings(index.archetypes)) }, buildJsonArray { names.forEach { add(strings(OpponentGuess.archetypesIn(it, index.archetypes))) } }))
-        add(ParityCase("archetypes with nothing in them", ask("archetypes") { put("names", strings(listOf("a b", "-", ""))); put("archetypes", strings(listOf("", "-", "b", "A", "a", "A B"))) }, buildJsonArray { listOf("a b", "-", "").forEach { add(strings(OpponentGuess.archetypesIn(it, listOf("", "-", "b", "A", "a", "A B")))) } }))
+        add(ParityCase("archetypes with nothing in them", ask("archetypes") { put("names", strings(listOf("a b", "-", "", "mos mo\u017f"))); put("archetypes", strings(listOf("", "-", "b", "A", "a", "A B", "Mos", "Mo\u017f"))) }, buildJsonArray { listOf("a b", "-", "", "mos mo\u017f").forEach { add(strings(OpponentGuess.archetypesIn(it, listOf("", "-", "b", "A", "a", "A B", "Mos", "Mo\u017f")))) } }))
         for (limit in listOf(0, 1, 3, 12)) add(ParityCase("cards for a name, at most $limit", ask("suggest") {
             put("pool", buildJsonArray { pool.forEach { add(strings(listOf("${it.id.value}", it.name, it.type, it.frameType, it.archetype, it.description))) } }); put("names", strings(names)); put("limit", limit)
         }, buildJsonArray { names.forEach { n -> add(raw(OpponentGuess.suggest(n, index, limit).map { it.id })) } }))
+    }
+
+    // -- the questions ---------------------------------------------------------------------------------------------
+
+    /** What a call threw, by its words: held by their hash and length where they name a printed card. */
+    private fun thrown(e: Throwable): JsonObject = buildJsonObject {
+        val words = e.message.orEmpty()
+        if ("Joyous" in words) put("sha256", ParityJson.sha256(words.encodeToByteArray())).also { put("units", words.length) } else put("throws", words)
+    }
+
+    private fun goals(): List<ParityCase> = buildList {
+        val conditions = listOf(
+            "Lamps>=1", "Lamps >= 1 & Bells>=1", "Lamps>=1 | Bells >= 2", "Lamps>=1 and Bells<=1 or Bricks=0", "Lamps>=1 AND Bells<2 OR Bricks==0", "Lamps>=1 && Bells>=1 || Bricks>3", "any(Lamps, Bells)>=2", "Any (Lamps, \"Bells\" ,, )>=1",
+            "Salt & Iron>=1", "Salt and Iron>=1 & Lamps>=1", "\"Salt | Iron\"=0", "\"Salt >= 1 & Iron\"=0", "Salt & Iron | Lamps>=1", "Ungrouped<=1", "ungrouped>=3", "lamps>=1", "Lamps>1", "Lamps<1", "Lamps<0", "Lamps<=0", "Lamps=2", "Lamps==2", "Lamps>==1", "Lamps=>1", "Lamps<>1", "a=1=2", "Lamps>=01",
+            "", "   ", "|", "&", "Lamps>=1 |", "| Lamps>=1", "Lamps>=1 | & Bells>=1", "Lamps>=1 &", "Lamps", "Lamps>=", ">=1", " >=1", "\"\">=1", "\">=1", "\" Lamps \">=1", "Lamps>=99999999999", "Lamps>2147483647", "Lamps>=-1", "Lamps>=1.5", "Lamps>=1 Bells>=1",
+            "Lamps\t>=\t1\t&\nBells>=1\n", "La\nmps>=1", "Lamps\n>=1", "any(Lamps & Bells>=1, Salt)>=1", "any(Lamps & Bells)>=1", "(Lamps)>=1", "((Lamps>=1", ")Lamps>=1 & Bells>=1", "Lamps>=1) & Bells>=1", "\"Lamps>=1 & Bells>=1", "Nobody>=1", "any(Lamps, Nobody)>=1", "any()>=1", "reach(Lamps)>=1", "reach(Salt & Iron)>=2", "Reach (any(Lamps, Tin Cart))>=1",
+            "Tin Cart>=1", "tin cart=0 & Lamps>=1", "Lamps>=1 & Lamps<=2", "Lamps>=1 & lamps<=2", "\u201cLamps\u201d>=1", "Lamps\u00a0>=1", "Lamps>=1\u2028", "Lamps>=1\u0085", "Lamps\u0085>=1", "\ud83d\ude00>=1", "Lamps>=1\u0085& Bells>=1", "band>=1 and Lamps>=1", "Lamps>=1  and  Bells>=1", "Lamps >= 1 or", "any(Lamps>=1", "Lamps>=1 | Bells>=1 | Bricks>=1 & Salt and Iron>=1", "Lamps>=1or Bells>=1", "Lamps>=7", "Lamps>=1 &Bells>=1", "Bells>=2 |||Lamps>=1",
+        )
+        add(ParityCase("conditions read", ask("read") { put("conditions", strings(conditions)) }, buildJsonArray {
+            conditions.forEach { c -> add(try { val g = Goals.parse(c); buildJsonObject { put("text", g.text); put("any", buildJsonArray { g.any.forEach { all -> add(strings(all.map { "${it.word}~${it.min}~${it.max}" })) } }) } } catch (e: IllegalArgumentException) { thrown(e) }) }
+        }))
+        val groups = DeckGroups(listOf(DeckGroup("b", "Bells", 1, 1), DeckGroup("a", "Lamps", 0, 0), DeckGroup("c", "Bricks", 2, 2), DeckGroup("e", "Nothing", 3, 3)), linkedMapOf(CardId(1) to "a", CardId(2) to "b", CardId(3) to "a", CardId(4) to "gone", CardId(5) to "c", CardId(6) to "b"), emptyList())
+        val names = mapOf(1 to "Lamp of Tin", 2 to "Bell of Tin", 3 to "Salt & Iron", 4 to "Tin Cart", 5 to "A Brick", 6 to "Salt and Iron", 7 to "Loose", 8 to "TIN CART", 9 to "Lamps")
+        val name: (CardId) -> String? = { names[it.value] }
+        val searches = mapOf(4 to setOf(1, 3), 7 to setOf(1), 30 to setOf(3), 1 to setOf(1), 2 to setOf(4))
+        val main = of(1, 3) + of(3, 2) + of(2, 3) + of(6, 1) + of(5, 2) + of(4, 3) + of(7, 2) + of(8, 1) + of(9, 1) + (10..31).map(::CardId)
+        val decks = listOf("forty" to main, "sixty" to main + (40..61).map(::CardId), "four cards" to ids(1, 2, 4, 7), "none" to emptyList(), "five" to ids(1, 1, 3, 5, 7))
+        val asks = listOf(
+            emptyList(), listOf("a" to Ask.AT_LEAST_1), listOf("a" to Ask.AT_LEAST_2), listOf("b" to Ask.AT_MOST_1), listOf("c" to Ask.NONE), listOf("a" to Ask.ANY), listOf(HandGoal.UNGROUPED to Ask.AT_MOST_1), listOf("nobody" to Ask.AT_LEAST_1), listOf("nobody" to Ask.NONE), listOf("gone" to Ask.AT_LEAST_1),
+            listOf("a" to Ask.AT_LEAST_1, "b" to Ask.AT_LEAST_1, "c" to Ask.NONE), listOf("c" to Ask.AT_MOST_1, HandGoal.UNGROUPED to Ask.AT_LEAST_2, "a" to Ask.ANY),
+        )
+        fun json(g: HandGoal) = buildJsonObject { put("asks", buildJsonArray { g.asks.forEach { (id, a) -> add(strings(listOf(id, a.name))) } }); put("condition", g.condition) }
+        fun said(o: GoalCount.Odds?): JsonElement = o?.let { strings(listOf(bits(it.first), bits(it.second))) } ?: JsonNull
+        fun tried(f: () -> JsonElement): JsonElement = runCatching(f).getOrElse(::thrown)
+        val finds: (Set<CardId>) -> Set<CardId> = { targets -> searches.filter { (c, to) -> CardId(c) !in targets && to.any { CardId(it) in targets } }.keys.mapTo(HashSet()) { CardId(it) } }
+        val stated = asks.map { HandGoal("g", "", asks = it.toMap()) } + conditions.map { HandGoal("g", "", condition = it) } + listOf(
+            HandGoal("g", "", asks = mapOf("a" to Ask.AT_LEAST_1), condition = "Bells>=1 | Bricks=0"), HandGoal("g", "", asks = mapOf("a" to Ask.AT_LEAST_1, HandGoal.UNGROUPED to Ask.AT_MOST_1), condition = "Lamps<=2"), HandGoal("g", "", asks = mapOf("a" to Ask.ANY), condition = "Nobody>=1"),
+            HandGoal("g", "", condition = (listOf("Lamps", "Bells", "Bricks", "Ungrouped", "Tin Cart", "Loose", "A Brick", "Lamp of Tin", "Bell of Tin", "Salt & Iron", "Salt and Iron", "any(Lamps, Bells)", "any(Bricks, Bells)", "any(Lamps, Bricks)", "any(Loose, Bells)", "any(Loose, Bricks)", "any(Loose, Lamps)", "any(Tin Cart, Bells)", "any(Tin Cart, Lamps)", "any(Tin Cart, Bricks)", "any(Loose, Tin Cart)", "any(Loose, Tin Cart, Lamps)", "any(Loose, Tin Cart, Bells)", "any(Loose, Tin Cart, Bricks)")).joinToString(" & ") { "$it<=4" }),
+            HandGoal("g", "", condition = (0..62).joinToString(" & ") { "any(${"Lamps,".repeat(it + 1)})>=1" }), HandGoal("g", "", condition = (0..61).joinToString(" & ") { "any(${"Lamps,".repeat(it + 1)})<=9" }),
+        )
+        fun question(op: String, deck: List<CardId>, goals: List<HandGoal>, extra: JsonObjectBuilder.() -> Unit = {}) = ask(op) {
+            put("main", raw(deck)); put("groups", json(groups)); put("names", strings(names.flatMap { listOf("${it.key}", it.value) })); put("searches", buildJsonArray { searches.forEach { (c, to) -> add(ints(listOf(c) + to)) } }); put("goals", buildJsonArray { goals.forEach { add(json(it)) } }); extra()
+        }
+        for ((what, deck) in decks) {
+            add(ParityCase("odds, $what", question("odds", deck, stated), buildJsonArray { stated.forEach { g -> add(tried { said(GoalCount.odds(g, deck, groups, name, finds)) }) } }))
+            add(ParityCase("why not, $what", question("problem", deck, stated), buildJsonArray { stated.forEach { g -> add(GoalCount.problem(g, deck, groups, name)?.let { thrown(IllegalStateException(it)) } ?: JsonNull) } }))
+        }
+        val stepped = listOf(1, 2, 4, 5, 7, 99)
+        val few = asks.map { HandGoal("g", "", asks = it.toMap()) } + listOf("Lamps>=1 & Bells>=1", "Tin Cart>=1", "A Brick=0", "Nobody=1").map { HandGoal("g", "", condition = it) }
+        for ((what, deck) in decks.filter { it.first != "sixty" }) add(ParityCase("one copy either way, $what", question("steps", deck, few) { put("cards", ints(stepped)) }, buildJsonArray {
+            few.forEach { g -> stepped.forEach { c -> add(tried { GoalCount.steps(g, deck, CardId(c), groups, name).let { s -> buildJsonArray { add(said(s.less)); add(said(s.now)); add(said(s.more)) } } }) } }
+        }))
     }
 }

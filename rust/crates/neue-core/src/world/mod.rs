@@ -3,5 +3,6 @@
 //!
 //! Parity lane: `mapper-library`.
 
+pub mod goals;
 pub mod hand_math;
 pub mod instruments;

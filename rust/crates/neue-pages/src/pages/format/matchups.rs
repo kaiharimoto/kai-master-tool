@@ -54,15 +54,15 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
         .sum();
     let mine: Vec<&StoredDeck> =
         decks.iter().copied().filter(|d| web.entry(&d.entry.id).is_some_and(|e| e.mine)).collect();
-    let starred = |d: &StoredDeck| format!("\u{2605} {}", d.entry.name);
+    let own_name = |d: &StoredDeck| format!("\u{2605} {}", d.entry.name);
     let mut top: Vec<Node> = if mine.len() > 1 {
         let tag = |d: &&StoredDeck| {
             let press = Press::new(format!("{OWN}{}", d.entry.id)).caption("Side as");
-            kit.tag(&starred(d), d.entry.id == me.entry.id, None).pressing(press)
+            kit.tag(&own_name(d), d.entry.id == me.entry.id, None).pressing(press)
         };
         mine.iter().map(tag).collect()
     } else {
-        vec![kit.label(&starred(me), false)]
+        vec![kit.label(&own_name(me), false)]
     };
     let unit = kit.px(8.0);
     let plans = format!("{written} of {} plans written", opponents.len() * 2);

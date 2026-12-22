@@ -1,0 +1,153 @@
+//! One turn of a matchup (`TurnColumn`, `PlanArt`, `PlanList`): its balance, what goes out, what comes in, and why. A press
+//! on a card in its lists takes that copy back.
+
+use neue_core::model::card::CardId;
+use neue_core::siding::deck_siding::{SidePlan, Turn, balance_words, counted};
+use neue_kit::kit::Role;
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node, kotlin_round};
+use neue_kit::press::Press;
+use skia_safe::textlayout::TextAlign;
+
+use super::{IN, OUT, Sheet, TURN, WHY, holds};
+use crate::builder::CARD_RATIO;
+use crate::cursor;
+use crate::faces::{self, Shown, Slot};
+use crate::parts;
+
+const WHY_SAYS: &str = "Why: what this turn is afraid of, what it is for.";
+/// How wide a picture of a copy is at most, what is between two, and how many stand in a row.
+const MOST: f32 = 72.0;
+const BETWEEN: f32 = 4.0;
+const IN_A_ROW: f32 = 5.0;
+
+/// One turn, `width` pixels wide.
+pub(super) fn turn(sheet: &Sheet<'_>, turn: Turn, width: i32) -> Node {
+    let (kit, plan) = (sheet.kit, sheet.model.plan(turn));
+    let active = turn == sheet.model.turn;
+    let at = usize::from(turn == Turn::Second);
+    let press = Press::new(format!("{TURN}{at}"));
+    let role = if active { Role::TextMedium } else { Role::Text };
+    let ink = if active { kit.colors.ink } else { kit.colors.quiet };
+    let counts = format!("{} out \u{b7} {} in \u{b7} {}", plan.out.len(), plan.into.len(), balance_words(&plan));
+    let head = vec![
+        cursor::focus_mark(kit, active).outside(vec![Modifier::Padding(0, 0, kit.px(8.0), 0)]),
+        kit.nu_text(turn.title(), role, ink, Some(1), TextAlign::Left).weighted(1.0, true),
+        kit.label(&counts, !active),
+    ];
+    let head = Node::row(0, Bias::CENTER, head).outside(vec![
+        Modifier::FillMaxWidth,
+        Modifier::Height(kit.px(40.0)),
+        Modifier::Press(if active { press } else { press.caption("Side this turn") }),
+    ]);
+    let mut parts = vec![head];
+    parts.extend(sheet.effect(turn, &plan).map(|words| {
+        let words = kit.nu_text(&words, Role::Text, kit.colors.ink, Some(2), TextAlign::Left);
+        words.with(Modifier::Padding(0, kit.px(4.0), 0, 0))
+    }));
+    let (gutter, down) = (kit.px(16.0), kit.px(12.0));
+    let each = (width - gutter) / 2;
+    let lists = [("Out", false), ("In", true)].map(|(title, into)| {
+        let list = if sheet.art() {
+            pictures(sheet, title, at, &plan, into, each)
+        } else {
+            names(sheet, title, at, &plan, into)
+        };
+        list.weighted(1.0, true)
+    });
+    parts.push(
+        Node::row(gutter, Bias::START, lists.into())
+            .with(Modifier::FillMaxWidth)
+            .with(Modifier::Padding(0, down, 0, down)),
+    );
+    let name = format!("{WHY}{at}");
+    let why = parts::written(sheet.page.writing.as_ref(), &name, &plan.note);
+    let why = parts::notes(kit, sheet.app, &name, why, WHY_SAYS);
+    parts.push(why.outside(vec![Modifier::Padding(0, 0, 0, down)]));
+    Node::column(0, Bias::START, parts)
+}
+
+/// What the plan moves one way, a card once with its copies.
+fn moved(plan: &SidePlan, into: bool) -> Vec<(CardId, usize)> {
+    counted(if into { &plan.into } else { &plan.out })
+}
+
+fn press(at: usize, card: CardId, copy: usize, into: bool, caption: &str) -> Press {
+    let way = if into { IN } else { OUT };
+    Press::new(format!("{way}{at}:{}:{copy}", card.0)).caption(caption)
+}
+
+/// The list in words, a row a card.
+fn names(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bool) -> Node {
+    let kit = sheet.kit;
+    let mut lines = vec![kit.label(title, false)];
+    let moved = moved(plan, into);
+    if moved.is_empty() {
+        lines.push(kit.words("Nothing yet", false, true));
+    }
+    let least = if sheet.app.builder.form.touch() { 40.0 } else { 30.0 };
+    let (across, down) = (kit.px(8.0), kit.px(4.0));
+    for (id, n) in moved {
+        // A copy the deck no longer holds: the plan is older than the deck.
+        let gone = n > holds(sheet.model.deck, id, into);
+        let after = if gone { " \u{b7} no longer in the deck" } else { "" };
+        let ink = if gone { kit.colors.quiet } else { kit.colors.ink };
+        let name = format!("{}{after}", sheet.card_name(id));
+        let row = vec![
+            kit.nu_text(&name, Role::Text, ink, Some(2), TextAlign::Left).weighted(1.0, true),
+            kit.label(&format!("\u{d7}{n}"), false),
+        ];
+        lines.push(Node::row(kit.px(6.0), Bias::CENTER, row).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(kit.px(least), INFINITY),
+            Modifier::Press(press(at, id, 0, into, "Take back")),
+            Modifier::Padding(across, down, across, down),
+        ]));
+    }
+    Node::column(kit.px(6.0), Bias::START, lines)
+}
+
+/// The list as pictures, a card for every copy, five to a row; one the deck no longer holds dimmed, and counted in words.
+fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bool, room: i32) -> Node {
+    let (kit, app) = (sheet.kit, sheet.app);
+    let moved = moved(plan, into);
+    let gone: usize = moved.iter().map(|(id, n)| n.saturating_sub(holds(sheet.model.deck, *id, into))).sum();
+    let mut head =
+        vec![kit.label(title, false), kit.label(&moved.iter().map(|(_, n)| n).sum::<usize>().to_string(), true)];
+    if gone > 0 {
+        head.push(kit.label(&format!("{gone} no longer in the deck"), true));
+    }
+    let mut lines = vec![Node::row(kit.px(8.0), Bias::CENTER, head)];
+    if moved.is_empty() {
+        lines.push(kit.words("Nothing yet", false, true));
+        return Node::column(kit.px(6.0), Bias::START, lines);
+    }
+    let width = ((room as f32 / kit.density - BETWEEN * (IN_A_ROW - 1.0)) / IN_A_ROW).min(MOST);
+    let width = kit.px(width.max(0.0));
+    let height = kotlin_round(width as f32 / CARD_RATIO);
+    let mut copies = Vec::new();
+    for (id, n) in moved {
+        let has = holds(sheet.model.deck, id, into);
+        for copy in 0..n {
+            let gone = copy >= has;
+            let caption = if gone { "Take back \u{b7} no longer in the deck" } else { "Take back" };
+            let shown = Shown { dimmed: gone || !into, corner: sheet.corner(id), ..Shown::default() };
+            let face = match app.builder.cards.by_id(id) {
+                Some(card) => faces::face(kit, &app.faces, Slot::Side(card.id.0), card, width, height, shown),
+                None => sheet.unknown(id, (width, height)),
+            };
+            copies.push(face.outside(vec![Modifier::Press(press(at, id, copy, into, caption))]));
+        }
+    }
+    let gap = kit.px(BETWEEN);
+    lines.push(Node::flow(gap, Along::Start, gap, copies).with(Modifier::FillMaxWidth));
+    Node::column(kit.px(6.0), Bias::START, lines)
+}
+
+impl Sheet<'_> {
+    /// A card this device cannot draw, kept to its place with its passcode.
+    pub(super) fn unknown(&self, id: CardId, (width, height): (i32, i32)) -> Node {
+        Node::stack((Bias::CENTER, Bias::CENTER), vec![self.kit.label(&format!("#{}", id.0), true)])
+            .with(Modifier::Width(width))
+            .with(Modifier::Height(height))
+    }
+}

@@ -9,7 +9,7 @@
 use neue_core::deck::deck_groups_codec;
 use neue_core::json::{Element, Object};
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
+use neue_core::model::card::Card;
 use neue_core::model::deck::Deck;
 use neue_core::siding::deck_siding::{self, DeckSiding, Turn};
 use neue_core::siding::side_coverage::{self, SideCoverage};
@@ -59,8 +59,23 @@ pub struct Asked {
     pub deck: Option<String>,
     /// The opponent's deck, when it was asked for from a matchup.
     pub against: Option<String>,
-    /// A copy to side out as the editor opens (`sidingOut`): the turn it was called in and the card. Read once.
-    pub out: Option<(Turn, CardId)>,
+    /// The deck on the builder as it was asked: another opened there since, and Siding sides that one.
+    builder: Option<String>,
+}
+
+/// What the siding editor is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Editor {
+    /// The matchup: a web's deck by its id, one made by name by `m:` and its id, or the coverage; none for the first.
+    pub selected: Option<String>,
+    /// The turn being sided.
+    pub turn: Turn,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Editor { selected: None, turn: Turn::First }
+    }
 }
 
 /// The webs, and the saved decks as they were last read.
@@ -75,6 +90,8 @@ pub struct Webs {
     pub view: View,
     /// What Siding was asked for.
     pub asked: Asked,
+    /// What the siding editor is on.
+    pub editor: Editor,
     /// What the decks were read from.
     from: Option<Stamp>,
 }
@@ -123,7 +140,9 @@ impl Webs {
     pub fn reread(&mut self, app: &App) {
         self.from = Some(Stamp::of(app));
         // Decks that cannot be read are shown as they were read before.
-        if let Some(Ok(all)) = app.library.as_ref().map(|library| decks::all(library)) {
+        if let Some(library) = &app.library
+            && let Ok(all) = decks::all(library)
+        {
             self.decks = all;
         }
     }
@@ -275,8 +294,21 @@ impl Webs {
         if let Some(web) = self.library.web_of(Some(deck)).map(|w| w.id.clone()) {
             self.selected = Some(web);
         }
-        self.asked = Asked { deck: Some(deck.to_string()), against: against.map(String::from), out: None };
+        self.asked = Asked {
+            deck: Some(deck.to_string()),
+            against: against.map(String::from),
+            builder: app.builder.deck_id.clone(),
+        };
         app.go(PageId::Siding, None);
+    }
+
+    /// The siding editor opened on what was asked for: the first matchup, going first, unless one was named.
+    pub fn begin(&mut self, app: &App) {
+        if self.asked.deck.is_some() && self.asked.builder != app.builder.deck_id {
+            self.asked = Asked::default();
+        }
+        self.editor.selected = self.asked.against.clone();
+        self.editor.turn = Turn::First;
     }
 
     /// `saveSiding`: a deck's plans written into its saved copy, its cards and every other key as they were saved, and into
@@ -325,7 +357,7 @@ impl Webs {
             share: 0,
             matchup: Some(m.clone()),
         }));
-        side_coverage::of(deck_of(app, me), &field, |id| app.builder.cards.by_id(id).map(|c| c.is_extra_deck()))
+        side_coverage::of(deck_of(app, me), &field, |id| app.builder.cards.by_id(id).map(Card::is_extra_deck))
     }
 
     /// `fileText`: a web as a `.ydkw`, every deck as its `.ydkx`, groups and all.
@@ -376,6 +408,18 @@ impl Webs {
         self.reread(app);
         Ok(Some((name, size)))
     }
+}
+
+/// A new matchup's id (`"m-${Random.nextLong().toULong().toString(36)}"`).
+pub fn new_matchup() -> String {
+    let id = new_id().replace('-', "");
+    let mut n = u64::from_str_radix(&id[..16], 16).unwrap_or(0);
+    let mut out = Vec::new();
+    while n > 0 || out.is_empty() {
+        out.push(char::from_digit((n % 36) as u32, 36).unwrap_or('0'));
+        n /= 36;
+    }
+    format!("m-{}", out.iter().rev().collect::<String>())
 }
 
 /// A web with nothing in it.

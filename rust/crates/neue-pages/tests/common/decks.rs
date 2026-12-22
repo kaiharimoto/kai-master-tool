@@ -12,6 +12,7 @@ use neue_pages::deck_files::{self, Format, Which};
 use neue_pages::desk::Input;
 use neue_pages::library;
 use neue_pages::menus;
+use neue_pages::pages;
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shot::{self, Model, Style};
 use neue_pages::versions::Versions;
@@ -126,6 +127,9 @@ impl Shot {
             framed.app.go(page, None);
         }
         framed.dispatch(Input::Tick);
+        if let Some(name) = self.arg("opponent") {
+            pages::new_opponent(&mut framed.app, name);
+        }
         self.set(&mut framed);
         settle(&mut framed);
         Scene { framed, _dir: dir }

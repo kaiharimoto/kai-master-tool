@@ -5,7 +5,7 @@ use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
 use neue_core::siding::deck_siding::counted;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_store::decks::StoredDeck;
@@ -57,13 +57,26 @@ pub(crate) fn columns(room: i32, least: i32, between: i32) -> Vec<i32> {
     (0..n).map(|i| cells / n + i32::from(i < cells % n)).collect()
 }
 
+/// How wide each of `n` children that share `room` pixels alike is (`Row`'s weights): each its rounded share, and a pixel
+/// more or less from the first on until they fill it.
+pub(crate) fn shares(room: i32, n: i32) -> Vec<i32> {
+    let each = kotlin_round(room as f32 / n.max(1) as f32);
+    let mut left = room - each * n;
+    let one = |_| {
+        let by = left.signum();
+        left -= by;
+        (each + by).max(0)
+    };
+    (0..n).map(one).collect()
+}
+
 /// The cards a deck in a web is known by: those chosen for its cover that are still in it, else its three most-played of the
 /// Main Deck.
 pub(crate) fn known_by<'a>(app: &'a App, stored: &StoredDeck) -> Vec<&'a Card> {
     let (chosen, deck) = (library::covers(app, &stored.entry.id), &stored.entry.deck);
     let ids: Vec<CardId> = if chosen.is_empty() {
         let mut played = counted(&deck.main);
-        played.sort_by(|a, b| b.1.cmp(&a.1));
+        played.sort_by_key(|(_, copies)| std::cmp::Reverse(*copies));
         played.into_iter().map(|(id, _)| id).take(deck_covers::MAX).collect()
     } else {
         deck_covers::shown(chosen, deck)
@@ -179,6 +192,13 @@ mod tests {
         assert_eq!(columns(95, 96, 8), [95], "never none");
         assert_eq!(columns(200, 96, 8), [96, 96]);
         assert_eq!(columns(199, 96, 8), [199]);
+    }
+
+    #[test]
+    fn a_row_s_weights_fill_it_the_odd_pixels_from_the_first_on() {
+        assert_eq!(shares(100, 3), [34, 33, 33]);
+        assert_eq!(shares(101, 3), [33, 34, 34]);
+        assert_eq!(shares(99, 3), [33, 33, 33]);
     }
 
     #[test]

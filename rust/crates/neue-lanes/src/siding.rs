@@ -1,10 +1,13 @@
 //! R7.2b's lanes, what the Format and Siding pages are worked out from, in the shapes `ParitySiding.kt` wrote Kotlin's
-//! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board` and `opponent-guess`. A float or a
-//! double is its raw bits in hexadecimal.
+//! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board`, `opponent-guess` and
+//! `goal-count`. A float or a double is its raw bits in hexadecimal.
 
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::play_choice::{self, PlayChoice};
+use neue_core::hand::goal_count::{self, Odds, Over};
+use neue_core::hand::hand_goal::{Ask, DEFAULT_HAND, HandGoal};
 use neue_core::json;
+use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::layout::group_bands::GroupArrangement;
 use neue_core::layout::group_pieces::PieceLayout;
@@ -17,7 +20,9 @@ use neue_core::siding::opponent_guess;
 use neue_core::siding::side_chooser::{self, SideWorth};
 use neue_core::siding::side_coverage::{self, Moved};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
+use neue_core::sync::sha256::hex_text;
 use neue_core::web::deck_web;
+use neue_core::world::goals;
 use serde_json::{Value, json};
 
 use crate::input::{field, text};
@@ -528,6 +533,84 @@ pub fn opponent_guess(input: &Value) -> Value {
                     json!(found.iter().map(|c| c.id.0).collect::<Vec<_>>())
                 })
                 .collect()
+        }
+        other => panic!("no op {other:?}"),
+    }
+}
+
+// -- the questions ------------------------------------------------------------------------------------------------
+
+/// What a call refused in: by hash and length where its words name a printed card.
+fn refused(words: &str) -> Value {
+    if words.contains("Joyous") {
+        json!({ "sha256": hex_text(words), "units": kotlin::length(words) })
+    } else {
+        json!({ "throws": words })
+    }
+}
+
+fn odds(o: Odds) -> Value {
+    json!([bits(o.first), bits(o.second)])
+}
+
+fn goal(v: &Value) -> HandGoal {
+    let asks = list(v, "asks").iter().map(|a| {
+        let named = match said(&a[1]) {
+            "ANY" => Ask::Any,
+            "AT_LEAST_1" => Ask::AtLeast1,
+            "AT_LEAST_2" => Ask::AtLeast2,
+            "AT_MOST_1" => Ask::AtMost1,
+            "NONE" => Ask::None,
+            other => panic!("no ask {other:?}"),
+        };
+        (said(&a[0]).to_string(), named)
+    });
+    HandGoal {
+        id: "g".to_string(),
+        name: String::new(),
+        hand_size: DEFAULT_HAND,
+        asks: asks.collect(),
+        condition: text(v, "condition").to_string(),
+    }
+}
+
+/// `goal-count`: `Goals.parse` and `GoalCount`.
+pub fn goal_count(input: &Value) -> Value {
+    if text(input, "op") == "read" {
+        let read = |c: &str| match goals::parse(c) {
+            Ok(g) => {
+                let said = |c: &goals::Clause| format!("{}~{}~{}", c.word, c.min, c.max);
+                let any: Vec<Vec<String>> = g.any.iter().map(|all| all.iter().map(said).collect()).collect();
+                json!({ "text": g.text, "any": any })
+            }
+            Err(e) => refused(&e),
+        };
+        return texts(input, "conditions").into_iter().map(read).collect();
+    }
+    let main = ids(field(input, "main"));
+    let groups = groups(field(input, "groups"));
+    let names = texts(input, "names");
+    let name = |id: CardId| names.chunks(2).find(|pair| pair[0] == id.0.to_string()).map(|pair| pair[1].to_string());
+    let searches: Vec<Vec<CardId>> = list(input, "searches").iter().map(ids).collect();
+    let find = |targets: &[CardId]| {
+        let hits = searches.iter().filter(|s| !targets.contains(&s[0]) && s[1..].iter().any(|t| targets.contains(t)));
+        hits.map(|s| s[0]).collect::<Vec<_>>()
+    };
+    let over = Over { main: &main, groups: &groups, name: &name, searchers: None };
+    let stated: Vec<HandGoal> = list(input, "goals").iter().map(goal).collect();
+    match text(input, "op") {
+        "odds" => {
+            let over = Over { searchers: Some(&find), ..over };
+            stated.iter().map(|g| goal_count::odds(g, over).map_or_else(|e| refused(&e), odds)).collect()
+        }
+        "problem" => stated.iter().map(|g| goal_count::problem(g, over).map_or(Value::Null, |e| refused(&e))).collect(),
+        "steps" => {
+            let cards = ids(field(input, "cards"));
+            let step = |g: &HandGoal, card: CardId| match goal_count::steps(g, card, over) {
+                Ok(s) => json!([s.less.map_or(Value::Null, odds), odds(s.now), odds(s.more)]),
+                Err(e) => refused(&e),
+            };
+            stated.iter().flat_map(|g| cards.iter().map(move |c| (g, *c))).map(|(g, c)| step(g, c)).collect()
         }
         other => panic!("no op {other:?}"),
     }

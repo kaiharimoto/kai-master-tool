@@ -1,2 +1,20 @@
 [
+  {"name": "siding", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1"]},
+  {"name": "siding-dark", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1", "--theme=ink"]},
+  {"name": "siding-material", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1", "--look=material", "--material-motion=false", "--width=1280", "--height=800"]},
+  {"name": "siding-phone", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "siding-lying", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1", "--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "siding-tablet", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1", "--touch=true", "--width=2560", "--height=1600", "--density=2.0"]},
+  {"name": "siding-list", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=1", "--siding-view=list"]},
+  {"name": "siding-extra", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=2", "--siding-extra=true"]},
+  {"name": "siding-none", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=4"]},
+  {"name": "siding-by-name", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=m:m-river"]},
+  {"name": "siding-by-name-phone", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=m:m-river", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "coverage", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=coverage"]},
+  {"name": "coverage-dark", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=coverage", "--theme=ink"]},
+  {"name": "coverage-phone", "args": ["--page=siding", "--ydkw=<repo>/fixtures/ui/format/field.ydkw", "--siding=0", "--against=coverage", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "opponent", "args": ["--page=siding", "--save=true", "--opponent=Made-up"]},
+  {"name": "opponent-phone", "args": ["--page=siding", "--save=true", "--opponent=Made-up", "--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "siding-unsaved", "args": ["--page=siding"]},
+  {"name": "siding-alone", "args": ["--page=siding", "--save=true"]}
 ]

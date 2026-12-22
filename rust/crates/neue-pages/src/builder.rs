@@ -1172,6 +1172,7 @@ fn pool_grid(kit: &Kit, state: &BuilderState, faces: &Faces, results: &[&Card], 
                 dimmed: state.remaining(card) == 0 || held,
                 selected,
                 hovered: state.pointed.as_deref() == Some(name.as_str()),
+                ..Shown::default()
             };
             if selected {
                 raised = Some(cells.len());

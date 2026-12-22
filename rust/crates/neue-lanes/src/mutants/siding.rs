@@ -1,5 +1,5 @@
 //! The Format and Siding pages' wrong ports, R7.2b: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`,
-//! `siding-board` and `opponent-guess`.
+//! `siding-board`, `opponent-guess` and `goal-count`.
 
 use super::Mutant;
 
@@ -11,6 +11,8 @@ const CHOOSER: &str = "crates/neue-core/src/siding/side_chooser.rs";
 const BOARD: &str = "crates/neue-core/src/siding/board_fit.rs";
 const GROUPS: &str = "crates/neue-core/src/deck/deck_groups.rs";
 const GUESS: &str = "crates/neue-core/src/siding/opponent_guess.rs";
+const GOALS: &str = "crates/neue-core/src/world/goals.rs";
+const COUNT: &str = "crates/neue-core/src/hand/goal_count.rs";
 
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -439,7 +441,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "opponent-guess",
         file: GUESS,
         from: "let named = search(clean, SearchScope::Names);",
-        to: "let named: Vec<Card> = Vec::new();",
+        to: "let named: Vec<&Card> = Vec::new();",
         what: "the name itself never searched for",
     },
     Mutant {
@@ -448,5 +450,194 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        if out.len() >= ENOUGH {\n            return out;\n        }\n",
         to: "",
         what: "a card's own deck filled up with its archetypes",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "const OPS: [&str; 6] = [\">=\", \"<=\", \"==\", \"=\", \">\", \"<\"];",
+        to: "const OPS: [&str; 6] = [\"=\", \">=\", \"<=\", \"==\", \">\", \"<\"];",
+        what: "a lone equals tried before the rest",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "(c == '&' || c == '|') && complete(&cur)",
+        to: "(c == '&' || c == '|')",
+        what: "an ampersand inside a name ends it",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "free && at(\" and \") && complete(&cur)",
+        to: "free && at(\" and \")",
+        what: "an and inside a name ends it",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "let free = !quoted && depth == 0;",
+        to: "let free = !quoted;",
+        what: "a comparison inside brackets ends a clause",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "if rest[step..].starts_with(c) {",
+        to: "if false {",
+        what: "two ampersands read as an empty clause",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "depth = depth.saturating_sub(1);",
+        to: "depth = if depth == 0 { 1 } else { depth - 1 };",
+        what: "a bracket closed that was never opened",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "matches!(rest.trim_start_matches(space), \"\" | \"\\u{85}\" | \"\\u{2028}\" | \"\\u{2029}\")",
+        to: "rest.trim_start_matches(space).is_empty()",
+        what: "a last line break after the number refused",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "    if parts.iter().any(Vec::is_empty) {\n        return Err(format!(\"\\u{201c}{text}\\u{201d} has an empty side of an or: write one like {EXAMPLE}\"));\n    }\n",
+        to: "    let parts: Vec<Vec<&str>> = parts.into_iter().filter(|p| !p.is_empty()).collect();\n",
+        what: "an empty side of an or let through",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "quoted.map_or(raw, kotlin::trim)",
+        to: "quoted.unwrap_or(raw)",
+        what: "the spaces inside quotes kept",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "\">\" => (n.wrapping_add(1), NO_MAX)",
+        to: "\">\" => (n.saturating_add(1), NO_MAX)",
+        what: "more than the largest number held to it",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "\"<\" => (0, n - 1)",
+        to: "\"<\" => (0, (n - 1).max(0))",
+        what: "fewer than none read as none",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: GOALS,
+        from: "    let word = quoted.map_or(raw, kotlin::trim);\n    if word.is_empty() {",
+        to: "    let word = quoted.map_or(raw, kotlin::trim);\n    if word.is_empty() && quoted.is_none() {",
+        what: "a pair of quotes with nothing in it a name",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "second: counted.at(6)?",
+        to: "second: counted.at(5)?",
+        what: "five cards going second",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "asks.iter().chain(alt).map(bound)",
+        to: "alt.iter().map(bound)",
+        what: "the asks forgotten beside a condition",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "Ask::AtMost1 => Some((0, 1))",
+        to: "Ask::AtMost1 => Some((1, 1))",
+        what: "at most one read as one exactly",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "if self.branches.iter().all(Vec::is_empty) {",
+        to: "if self.branches.iter().all(Vec::is_empty) && self.counter.size >= 0 && self.counter.sets > 0 {\n            return Ok(0.0);\n        }\n        if false {",
+        what: "a question that asks nothing counted",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "over.main.iter().rposition(|id| *id == card)",
+        to: "over.main.iter().rposition(|id| *id != card)",
+        what: "another card cut",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: ".copied().chain([card]).collect();",
+        to: ".copied().collect();",
+        what: "one more that is not added",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "if kotlin::is_blank(&goal.condition) { None } else { Counted::of(goal, over).err() }",
+        to: "odds(goal, over).err()",
+        what: "a count too large said as a condition that does not read",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "picked(over.main, |c| groups.group_of(c).is_none())",
+        to: "picked(over.main, |c| groups.assigned(c).is_none())",
+        what: "a card in a group that is gone not ungrouped",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: ".trim_matches('\"')).filter(|w| !w.is_empty())",
+        to: ").filter(|w| !w.is_empty())",
+        what: "quotes inside any() kept",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: ".strip_suffix(')')?;",
+        to: ".split_once(')').map(|(a, _)| a)?;",
+        what: "a bracket inside brackets ends them",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "targets.extend(found.into_iter().filter(|c| main.contains(c)));",
+        to: "targets = found.into_iter().filter(|c| main.contains(c)).collect();",
+        what: "reach counts what searches a card, and not the card",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "kotlin::equals_ignore_case(&g.name, t)",
+        to: "g.name == t",
+        what: "a group found only as it is written",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "is_some_and(|n| kotlin::equals_ignore_case(&n, t))",
+        to: "is_some_and(|n| n == t)",
+        what: "a card found only as it is written",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "groups.ordered().iter()",
+        to: "groups.groups.iter()",
+        what: "the groups named in the order they were made",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "if sets.len() > MAX_SETS {",
+        to: "if sets.len() >= MAX_SETS {",
+        what: "sixty-two groups refused",
     },
 ];
