@@ -29,6 +29,7 @@ mod duel;
 mod duel_search;
 mod effects;
 mod exam;
+mod field;
 mod frame;
 mod guide;
 mod guide_names;
@@ -157,6 +158,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
+    LaneRunner { name: "field-lists", at_least: 6, answer: field::field_lists },
+    LaneRunner { name: "field-store", at_least: 6, answer: field::field_store },
+    LaneRunner { name: "field-strategies", at_least: 71, answer: field::field_strategies },
     LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },

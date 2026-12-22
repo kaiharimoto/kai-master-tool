@@ -387,6 +387,12 @@ fn siding_a_deck_from_its_menu_opens_the_editor_as_it() {
     choose(&mut window, "tile", "side");
     assert_eq!(window.hands.shell.page(), PageId::Siding);
     assert!(window.mentions("Tin Orchard"));
+    // Its web is the one the Format page is on from then, whichever was.
+    let (web, deck) = (window.web().id, window.ids()[3].clone());
+    window.hands.app.with(|webs: &mut Webs, app| webs.create(app, "Another"));
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &deck, None));
+    window.settled();
+    assert_eq!(window.web().id, web);
 }
 
 #[test]

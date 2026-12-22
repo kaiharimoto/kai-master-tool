@@ -357,7 +357,7 @@ pub fn ask(app: &mut App, region: Format) {
     });
 }
 
-/// What the threads found taken in. Whether there was anything.
+/// What the threads found taken in. Whether it changes anything.
 pub(crate) fn follow(app: &mut App) -> bool {
     app.held::<Banlists>().is_some() && app.with(|lists: &mut Banlists, app| lists.take(app))
 }
@@ -366,12 +366,15 @@ impl Banlists {
     fn take(&mut self, app: &mut App) -> bool {
         let mut any = false;
         while let Ok(found) = self.found.try_recv() {
-            any = true;
             match found {
-                Found::Lists(region, doc, problem) => self.keep(region, doc, problem),
+                Found::Lists(region, doc, problem) => {
+                    self.keep(region, doc, problem);
+                    any = true;
+                }
                 Found::Regions(doc) => {
                     if let Some(cards) = confirmed(&app.builder.cards, &doc.names()) {
                         app.builder.renew_pool(cards);
+                        any = true;
                     }
                 }
             }

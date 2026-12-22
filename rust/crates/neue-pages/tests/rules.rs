@@ -152,6 +152,7 @@ fn the_drawer_checks_against_genesys_and_says_the_points_and_the_dearest() {
     says(&window, "3 \u{d7} 33 = 99");
     says(&window, "3 \u{d7} 20 = 60");
     says(&window, "The deck costs 198 Genesys points; the cap is 100.");
+    assert!(window.says("Not legal") && window.says("Failed") && !window.mentions("Worth a look"));
     says(&window, "No Forbidden & Limited list; TCG cards released by then; no Link or Pendulum monsters.");
     let costs: Vec<String> = window.said().into_iter().filter(|w| w.contains(" = ")).collect();
     assert_eq!(
@@ -167,7 +168,8 @@ fn the_drawer_checks_against_genesys_and_says_the_points_and_the_dearest() {
     window.click(&format!("show:main:{dearest}"));
     window.settled();
     assert!(!window.has("rules:genesys"));
-    assert_eq!(window.hands.app.builder.inspected().map(|c| c.id.0), Some(dearest));
+    let at = Some(Selection::InDeck(CardId(dearest), DeckSection::Main, 10));
+    assert_eq!(window.hands.app.builder.selection, at, "its first copy");
     drawer(&mut window);
     window.click("rules:list");
     says(&window, "Legal.");
@@ -244,6 +246,11 @@ fn a_day_before_every_list_and_lists_that_cannot_be_read_are_said_and_never_toda
     drawer(&mut window);
     says(&window, &note);
     says(&window, "The cards released by then.");
+    assert!(window.says("Worth a look") && window.says("Note") && !window.mentions("Not legal"));
+    window.click("rules:day");
+    window.key("escape");
+    window.settled();
+    assert!(!window.has("rules:day"), "Escape is the drawer's, not a field's");
     // The OCG's were never read, and nothing can fetch them here.
     window.hands.app.builder.format = Format::Ocg;
     window.settled();
@@ -356,11 +363,14 @@ fn the_lists_a_window_fetches_wake_it_and_are_checked_as_they_come() {
     window.hands.app.waker.take();
     window.hands.app.follow_rules();
     assert!(window.hands.app.builder.rules().list_name.is_none(), "as it was, until they are here");
+    let mut changed = false;
     while window.hands.app.builder.rules().list_name.is_none() {
+        assert!(!changed, "nothing is drawn again for what has not come");
         wakes.recv_timeout(std::time::Duration::from_secs(20)).expect("the window is woken");
         window.hands.app.waker.take();
-        window.hands.app.follow_rules();
+        changed = window.hands.app.follow_rules();
     }
+    assert!(changed && !window.hands.app.follow_rules(), "drawn again once, and no more");
     let rules = window.hands.app.builder.rules();
     assert_eq!(rules.list_name.as_deref(), Some("June 2025 Lists (TCG)"));
     assert_eq!(rules.copy_limit(&card(&window, 0)), 0);

@@ -21,6 +21,7 @@ mod duel;
 mod duel_search;
 mod effects;
 mod exam;
+mod field;
 mod frame;
 mod guide;
 mod input;
@@ -62,6 +63,7 @@ pub const SETS: &[&[Mutant]] = &[
     deck::MUTANTS,
     duel::MUTANTS,
     shootout::MUTANTS,
+    field::MUTANTS,
     siding::MUTANTS,
     effects::MUTANTS,
     duel_search::MUTANTS,
