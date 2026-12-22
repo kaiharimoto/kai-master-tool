@@ -46,6 +46,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B70 | When a typed name fits several cards, the names offered follow the order of your own Deck, so the list can tell you which of them comes first. | `duel/text/DuelCommand.kt:1244-1266` | Open in both |
 | B81 | On a phone lying down, Format shows its head and the web's notes, and nothing scrolls, so the decks of the web cannot be reached. Upright they can (seen in the studio's picture). | `neue/pages/FormatPage.kt` | Open in both |
 | B82 | Format's list of webs does not scroll: webs past the foot of the window cannot be opened from it. | `neue/pages/FormatPage.kt:274` | Open in both |
+| B89 | "Practise next", on Prep and in Format's event, names a deck by a long internal id when no game against it has been logged yet. | `core/prep/PracticePlan.kt:52` | Open in both |
 | B83 | Siding marks its cards by the region's current list even when the deck is played under Genesys or on a day's list, so a card can look allowed there and fail on the builder. | `neue/pages/SidingBoard.kt:420`; `neue/pages/SidingEditor.kt:773` | Open in both |
 | B15 | After a drag, the raised card in the deck and the card in the side column can be two different cards. | `neue/NeueState.kt:96`, `:554`; `neue/builder/DeckColumn.kt:1316`; `neue/builder/NeueDrag.kt:244`; `neue/builder/CardActions.kt:118-119` (entry 92) | Open in both |
 | B16 | A search for cards that Special Summon also lists cards that "cannot be Special Summoned". | `search/EffectKinds.kt:40`, `:69` (entry 89) | Open in both |
@@ -125,6 +126,7 @@ These need odd input, or are only words.
 | B65 | The studio cannot draw High contrast or Material on every page. | entry 83 | Open |
 | B66 | Tests that fail now and then: a window handed over, the phone's two-finger undo, the camera's longest wait, a test process that hangs as it ends, the remote's teardown. | entries 58, 60, 62, 63, 72 | Open |
 | B67 | Two wrong ports were once reported as missed and caught on the next run. The cause is not known. | `cargo xtask mutants` ([R6](R6.md), R6.2) | Open |
+| B90 | Kotlin's studio keeps the field it last read outside the folder a picture is given, so one picture's lists can stand in the next. | `neue/NeueHolders.kt:372`, `studio` (`--data`) | Open. The lead's drawing script clears it |
 
 ## Fixed
 
