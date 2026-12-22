@@ -179,8 +179,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-store",
         file: LOG,
-        from: "items.iter().filter_map(|e| T::read(e, &CODEC).ok()).collect()",
-        to: "items.iter().map_while(|e| T::read(e, &CODEC).ok()).collect()",
+        from: "items.iter().filter_map(|e| kotlinx::from_tree(e, &CODEC).ok()).collect()",
+        to: "items.iter().map_while(|e| kotlinx::from_tree(e, &CODEC).ok()).collect()",
         what: "everything after a broken trial dropped",
     },
     Mutant {
