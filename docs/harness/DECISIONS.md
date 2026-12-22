@@ -440,3 +440,14 @@ decisions are at the top of each section, each with its date (UTC).
   until the face has not leaned further for 14 seconds, 60 at most. What it asks is unchanged: one frame at most in the
   four seconds after. It also reads the page's layout from where the page was last begun, since Android may make the
   activity again in the same process just after an emulator boots.
+- **The companion's words stand exactly where the studio put them on Linux and the Macs, and within three pixels up or
+  down on Windows** (R5.3, 2026-12-22). The studio's readings are of Linux's text. Compose hints text another way on
+  Windows, and Windows has a font engine of its own, so at a phone's density a line's height rounds another way: run
+  50962144418, the first to reach this test there, found every word said, its left and right edges exact, and its top
+  and bottom a pixel off in most lines and three below a paragraph of four. Nothing is loosened where the references
+  were drawn, and the companion ships on Android, which draws as Linux does. The builder's own test needs no such room,
+  since a desk's density is whole.
+- **CI's Rust jobs are built lightly optimised, and the wrong ports run in twelve shares** (2026-12-22). The lanes ran
+  four times in each system's job in a plain debug build, 27 minutes of it on the Intel Mac, whose job took 70 of its 90
+  minutes, and the slowest of eight shares took 43 of its 45. The debug build's overflow checks stay on, and nothing is
+  run less. A test that fails no longer hides the ones after it.

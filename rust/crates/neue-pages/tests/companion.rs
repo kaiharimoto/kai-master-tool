@@ -15,6 +15,48 @@ use neue_pages::scene;
 #[cfg(target_os = "linux")]
 use neue_specimen::{page, picture::Picture};
 
+/// How many pixels a word's top and bottom may stand from the studio's. The references are Linux's text. Windows' own font
+/// engine, hinted as Compose hints it there, rounds a line's height another way: at 2.625 pixels to a dp most lines come
+/// out a pixel apart, and three under a paragraph of four. Left and right edges never differ, and on Linux and the Macs
+/// nothing does.
+const APART: i64 = if cfg!(windows) { 3 } else { 0 };
+
+/// The readings of `theirs` that `ours` does not say, and the readings `ours` says beside them. One of ours answers one
+/// of theirs at most: the same property and words, between the same left and right, no more than `apart` pixels up or
+/// down.
+fn unmatched(theirs: &BTreeSet<Read>, ours: &BTreeSet<Read>, apart: i64) -> (Vec<Read>, BTreeSet<Read>) {
+    let mut left = ours.clone();
+    let mut missing: Vec<Read> = theirs.iter().filter(|r| !left.remove(*r)).cloned().collect();
+    missing.retain(|t| {
+        let off = |o: &Read| (o.2[1] - t.2[1]).abs().max((o.2[3] - t.2[3]).abs());
+        let near = left
+            .iter()
+            .filter(|o| (&o.0, &o.1, o.2[0], o.2[2]) == (&t.0, &t.1, t.2[0], t.2[2]) && off(o) <= apart * 1000)
+            .min_by_key(|o| off(o))
+            .cloned();
+        near.is_none_or(|o| !left.remove(&o))
+    });
+    (missing, left)
+}
+
+#[test]
+fn a_word_may_only_rise_or_fall_and_only_where_it_is_said_to() {
+    let at = |words: &str, b: [i32; 4]| ("Text".to_string(), words.to_string(), common::milli(b));
+    let theirs = BTreeSet::from([at("Done", [10, 20, 50, 40]), at("Undo", [60, 20, 90, 40])]);
+    let told = |ours: &[Read], apart| {
+        let (missing, more) = unmatched(&theirs, &ours.iter().cloned().collect(), apart);
+        (missing.len(), more.len())
+    };
+    let undo = at("Undo", [60, 20, 90, 40]);
+    assert_eq!(told(&[at("Done", [10, 17, 50, 39]), undo.clone()], 3), (0, 0), "three up is near enough");
+    assert_eq!(told(&[at("Done", [10, 17, 50, 39]), undo.clone()], 0), (1, 1), "and nowhere else is it");
+    assert_eq!(told(&[at("Done", [10, 16, 50, 39]), undo.clone()], 3), (1, 1), "four is not");
+    assert_eq!(told(&[at("Done", [11, 20, 50, 40]), undo.clone()], 3), (1, 1), "nor is one to the side");
+    assert_eq!(told(&[at("Undo", [10, 20, 50, 40]), undo.clone()], 3), (1, 1), "nor another word");
+    let both = [at("Done", [10, 19, 50, 40]), at("Done", [10, 21, 50, 40]), undo];
+    assert_eq!(told(&both, 3), (0, 1), "one reading answers one");
+}
+
 fn folder() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/companion")
 }
@@ -43,12 +85,13 @@ fn every_word_stands_where_the_studio_put_it() {
                 assert!(theirs.len() >= 5, "{form}/{name} holds {} readings", theirs.len());
                 let ours: Vec<Read> = common::ours(placed);
                 let said: BTreeSet<Read> = ours.iter().cloned().collect();
-                for r in theirs.difference(&said) {
+                let (missing, more) = unmatched(&theirs, &said, APART);
+                for r in &missing {
                     let near: Vec<String> =
                         said.iter().filter(|(p, v, _)| (p, v) == (&r.0, &r.1)).map(|r| common::pixels(r.2)).collect();
                     report.push(format!("{form}/{name}: {} {:?} at {}: ours {near:?}", r.0, r.1, common::pixels(r.2)));
                 }
-                for r in said.difference(&theirs) {
+                for r in &more {
                     report.push(format!(
                         "{form}/{name}: {} {:?} at {}: not the studio's",
                         r.0,

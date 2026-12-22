@@ -230,6 +230,9 @@ jobs:
         working-directory: rust
     env:
       CARGO_TERM_COLOR: always
+      # The lanes run four times in this job, each a debug build's work. Built with the first level of optimising they
+      # answer the same, and an overflow still panics.
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
     steps:
       - uses: actions/checkout@v4
 
@@ -270,7 +273,8 @@ jobs:
       # Every crate's own tests: the ports, the parity lanes on the committed fixtures, the wall round the Kotlin
       # app's data on this system's real folders.
       - name: Test
-        run: cargo test --workspace --locked
+        # Every test program is run though one fails, so one red run says all that is wrong on its system.
+        run: cargo test --workspace --locked --no-fail-fast
 
       # The port against the fresh copy from this commit's Kotlin, which must also be the committed fixtures; then
       # the comparison against changed answers, which it must notice every time.
@@ -448,16 +452,17 @@ jobs:
           test "$(wc -l < "$NEUE_EXCHANGE_IN/read-by-kotlin.txt")" -eq 4
 
   mutants:
-    name: Wrong ports are caught (${{ matrix.shard }} of 8)
+    name: Wrong ports are caught (${{ matrix.shard }} of 12)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Eight shares side by side, each every eighth wrong port. Since R4.3 a wrong port runs its own lane alone (cargo
+    # Twelve shares side by side, each every twelfth wrong port: of eight, the slowest took 43 of its 45 minutes on
+    # 2026-12-22, before R6's and R7's lanes. Since R4.3 a wrong port runs its own lane alone (cargo
     # xtask parity --lane), not every lane, so its time no longer grows with each lane added: R4.3's 81 took 13 minutes
     # on a 4-core machine, where running every lane they took about four and a half hours.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     defaults:
       run:
         shell: bash
@@ -473,7 +478,7 @@ jobs:
 
       # A lane that lets a wrong port through has a missing case, not a mutant to delete (neue-lanes/src/mutants.rs).
       - name: Every wrong port fails its lane
-        run: cargo xtask mutants --shard ${{ matrix.shard }}/8
+        run: cargo xtask mutants --shard ${{ matrix.shard }}/12
 
   specimen:
     name: Studio specimen
