@@ -7,6 +7,7 @@ use super::guide_measures::Deck;
 use crate::ai::memory::ai_memory::{self, MemoryKind};
 use crate::ai::memory::memory_budget::{self, Focus};
 use crate::ai::prompt::prompt_builder::{self, Setup};
+use crate::ai::report::book::{book_style, guide_book};
 use crate::kotlin;
 use crate::kotlinx_class;
 
@@ -95,11 +96,10 @@ impl LabSnapshot {
         })
     }
 
-    /// `context()`: the first message's `<app_context>` as the panel writes it for a write run. `style` is the book's
-    /// private writing style in its line (`BookStyle.preference(GuideBook.read(book))`), which the guide's book says
-    /// (R6.2); none without a book, or a book without one.
+    /// `context()`: the first message's `<app_context>` as the panel writes it for a write run, with the book's
+    /// private writing style.
     #[must_use]
-    pub fn context(&self, style: Option<&str>) -> String {
+    pub fn context(&self) -> String {
         let name = &self.deck_name;
         let mut lines = vec![
             format!("Date: {}", self.day),
@@ -124,7 +124,7 @@ impl LabSnapshot {
                 memory_budget::tagged(&format!("guides/{}.md", self.deck_id), &shown.lines())
             ));
         }
-        lines.extend(style.map(str::to_string));
+        lines.extend(guide_book::read(self.book.as_deref()).map(|b| book_style::preference(&b)));
         let mut out = prompt_builder::context(&lines, None, None, false);
         if !kotlin::is_blank(&self.scope_notes) {
             let kind = if self.scope_label.starts_with("web") { "web" } else { "deck" };

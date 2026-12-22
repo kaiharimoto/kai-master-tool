@@ -1,9 +1,14 @@
 //! `core/ai/lab/LabJudge.kt`: the outside readers of a trial: a blind judge on another connection, Claude at the desk, and
-//! kai. A book as the judge reads it (`text`, `brief`) waits for the book, R6.2's.
+//! kai. The judge reads both books alike: what the app draws from the deck is named, never drawn.
 //!
-//! Parity lane: `harness-lab`.
+//! Parity lanes: `harness-lab`, `lab-book`.
 
+use super::guide_measures::Deck;
+use super::joined;
 use super::lab_reading::ByPair;
+use crate::ai::double_to_long;
+use crate::ai::report::book::guide_book::{Block, BoardSide, Chart, Frame, GuideBook};
+use crate::ai::report::reader_guide::{Line, RoleCard};
 use crate::kotlin::{self, random::Random, regex::Regex};
 use crate::kotlinx_class;
 
@@ -164,4 +169,265 @@ pub fn operator_read(
         }
     }
     out
+}
+
+/// `LabJudge.brief(deck, first, second)`: what the judge reads: the deck, then the two books in the given order.
+#[must_use]
+pub fn brief(deck: &Deck, first: &GuideBook, second: &GuideBook) -> String {
+    let mut out = format!("The deck:\nMain ({}): {}\n", deck.main.len(), counted(&deck.main));
+    for (zone, cards) in [("Extra", &deck.extra), ("Side", &deck.side)] {
+        if !cards.is_empty() {
+            out.push_str(&format!("{zone} ({}): {}\n", cards.len(), counted(cards)));
+        }
+    }
+    out.push_str(&format!("\n=== First ===\n{}\n\n=== Second ===\n{}\n", text(first), text(second)));
+    out
+}
+
+fn counted(names: &[String]) -> String {
+    let mut counts: Vec<(&String, usize)> = Vec::new();
+    for name in names {
+        match counts.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, k)) => *k += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    joined(&counts.iter().map(|(name, k)| format!("{k} {name}")).collect::<Vec<_>>())
+}
+
+/// `words` between `before` and `after`, or nothing when there are none.
+fn some(before: &str, words: &str, after: &str) -> String {
+    if kotlin::is_blank(words) { String::new() } else { format!("{before}{words}{after}") }
+}
+
+/// The same for a list of names.
+fn list(before: &str, names: &[String], after: &str) -> String {
+    if names.is_empty() { String::new() } else { format!("{before}{}{after}", joined(names)) }
+}
+
+fn labelled(label: &str, words: &str) -> String {
+    format!("{}{words}", some("", label, ": "))
+}
+
+/// `LabJudge.text(book)`: a book as a judge reads it, its written chapters alone.
+#[must_use]
+pub fn text(book: &GuideBook) -> String {
+    let mut out = format!("# {}{}\n", book.title, some(" \u{2014} ", &book.subtitle, ""));
+    out.push_str(&some("Big idea: ", &book.big_idea, "\n"));
+    if !book.roles.is_empty() {
+        let roles: Vec<String> = book
+            .roles
+            .iter()
+            .map(|r| format!("{}: {}", r.name, joined(&r.cards.iter().map(card).collect::<Vec<_>>())))
+            .collect();
+        out.push_str(&format!("Roles: {}\n", roles.join("; ")));
+    }
+    for (i, c) in book.chapters.iter().filter(|c| c.written()).enumerate() {
+        out.push_str(&format!("\n## {}. {}\n{}", i + 1, c.title, some("", &c.summary, "\n")));
+        for s in &c.sections {
+            out.push_str(&format!("### {}\n", s.title));
+            for b in &s.blocks.0 {
+                out.push_str(&block(b));
+                out.push('\n');
+            }
+        }
+    }
+    kotlin::trim(&out).to_string()
+}
+
+fn times(copies: i32) -> String {
+    if copies > 0 { format!(" \u{d7}{copies}") } else { String::new() }
+}
+
+fn card(c: &RoleCard) -> String {
+    format!("{}{}{}", c.card, times(c.copies), some(" (", &c.note, ")"))
+}
+
+fn line(l: &Line) -> String {
+    let mut out = format!("Line \u{201c}{}\u{201d}{}", l.name, some(": ", &l.note, ""));
+    for (i, s) in l.steps.iter().enumerate() {
+        out.push_str(&format!(
+            "\n  {}. {} \u{2014} {}{}{}{}",
+            i + 1,
+            s.card,
+            s.action,
+            some(" [", &s.phase, "]"),
+            list(" Stopped by: ", &s.stopped_by, "."),
+            some(" If stopped: ", &s.if_stopped, "")
+        ));
+    }
+    if !l.end_board.is_empty() || !l.end_set.is_empty() {
+        out.push_str(&format!("\n  End board: {}{}", joined(&l.end_board), list("; set: ", &l.end_set, "")));
+    }
+    out
+}
+
+fn number(v: f64) -> String {
+    if v.floor().total_cmp(&v).is_eq() && v.abs() < 1e9 {
+        double_to_long(v).to_string()
+    } else {
+        kotlin::double_to_string(v)
+    }
+}
+
+/// What the app draws of a role, or of the cards named.
+fn drawn_of(role: &str, cards: &[String]) -> String {
+    if kotlin::is_blank(role) { joined(cards) } else { role.to_string() }
+}
+
+fn chart(b: &Chart) -> String {
+    if b.computed() {
+        return format!("[A chart the app draws: {} of {} in {} cards]", b.kind, drawn_of(&b.role, &b.cards), b.hand);
+    }
+    let bars = b.bars.iter().map(|bar| {
+        let range = match (bar.low, bar.high) {
+            (Some(low), Some(high)) => format!(" ({}\u{2013}{})", number(low), number(high)),
+            _ => String::new(),
+        };
+        format!("{} {}{}{range}", bar.label, number(bar.value), b.unit)
+    });
+    let series = b.series.iter().map(|s| {
+        let point = |p: &Vec<f64>| p.iter().map(|n| number(*n)).collect::<Vec<_>>().join("\u{2192}");
+        format!("{} {}", s.name, joined(&s.points.iter().map(point).collect::<Vec<_>>()))
+    });
+    format!(
+        "Chart{}: {}{}",
+        some(" \u{201c}", &b.title, "\u{201d}"),
+        bars.chain(series).collect::<Vec<_>>().join("; "),
+        some(" \u{2014} source: ", &b.source, "")
+    )
+}
+
+fn frame(i: usize, f: &Frame) -> String {
+    let side = |who: &str, side: &Option<BoardSide>| {
+        side.as_ref().map_or_else(String::new, |s| {
+            let cards: Vec<&String> = s.monsters.iter().chain(&s.spells).collect();
+            let cards = joined(&cards);
+            let cards = if cards.is_empty() { "nothing" } else { &cards };
+            format!(" {who}: {cards}, {} in hand.", s.hand)
+        })
+    };
+    format!("\n  {}. {}{}{}{}", i + 1, f.words, some(" [", &f.math, "]"), side("You", &f.you), side("Them", &f.them))
+}
+
+#[allow(clippy::too_many_lines)]
+fn block(b: &Block) -> String {
+    let title = |t: &str| some(" \u{201c}", t, "\u{201d}");
+    let bullets = |items: &[String]| items.iter().map(|i| format!("- {i}")).collect::<Vec<_>>().join("\n");
+    let rows = |rows: Vec<Vec<String>>| rows.iter().map(|r| r.join(" | ")).collect::<Vec<_>>().join("\n");
+    match b {
+        Block::Text(b) => labelled(&b.label, &b.text),
+        Block::Lesson(b) => {
+            let number = some(" \u{2014} ", &b.number, &format!(" {}", b.label));
+            format!("Lesson: {}{}{number}", b.maxim, some(" (", &b.card, ")"))
+        }
+        Block::Odds(b) => {
+            let row = |r: &crate::ai::report::book::guide_book::OddsRow| {
+                let cards = joined(&r.cards);
+                format!("{}: {}", r.label, if cards.is_empty() { &r.role } else { &cards })
+            };
+            format!("Odds ({} cards): {}", b.hand, b.rows.iter().map(row).collect::<Vec<_>>().join("; "))
+        }
+        Block::Cells(_) => "[The deck drawn as cells by role]".to_string(),
+        Block::Engine(b) => {
+            let edges = b.edges.iter().map(|e| format!("{} \u{2192} {}{}", e.from, e.to, some(" (", &e.verb, ")")));
+            format!("Engine: {}", edges.collect::<Vec<_>>().join("; "))
+        }
+        Block::Line(b) => line(&b.line),
+        Block::Lanes(b) => format!("Your turn and theirs: {}", line(&b.line)),
+        Block::Board(b) => {
+            format!("Board: up {}; set {}{}", joined(&b.up), joined(&b.down), some(" \u{2014} ", &b.caption, ""))
+        }
+        Block::Ledger(b) => format!(
+            "Siding against {}: in {}; out {}{}{}{}",
+            b.side.matchup,
+            joined(&b.side.side_in),
+            joined(&b.side.side_out),
+            some("; their key card ", &b.side.their_choke, ""),
+            some("; plan: ", &b.side.plan, ""),
+            some("; why: ", &b.side.why, "")
+        ),
+        Block::Hands(b) if b.hands.is_empty() => "[Sample hands dealt from the deck]".to_string(),
+        Block::Hands(b) => b
+            .hands
+            .iter()
+            .map(|h| format!("Hand: {} \u{2014} {}. {}", joined(&h.cards), h.verdict, h.answer))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Block::Checklist(b) => format!("{}{}", some("", &b.title, ":\n"), bullets(&b.items)),
+        Block::Table(b) => rows(std::iter::once(&b.header).chain(&b.rows).cloned().collect()),
+        Block::CardNotes(b) => bullets(&b.cards.iter().map(card).collect::<Vec<_>>()),
+        Block::Callout(b) => format!("{}{}", labelled(&b.kind_label(), &b.text), some(" (", &b.card, ")")),
+        // What the app works out from the deck when it draws is named, so both books are read the same way.
+        Block::Chart(b) => chart(b),
+        Block::Formula(b) => {
+            format!("Formula{}: {}{}", some(" (", &b.reference, ")"), b.math, some(" \u{2014} ", &b.words, ""))
+        }
+        Block::Worked(b) if !kotlin::is_blank(&b.compute) => format!(
+            "[A worked example the app writes: {} for {} in {} cards]",
+            b.compute,
+            drawn_of(&b.role, &b.cards),
+            b.hand
+        ),
+        Block::Worked(b) => {
+            let steps = b.steps.iter().map(|s| format!("\n  {}{}", s.math, some(" \u{2014} ", &s.words, "")));
+            let result =
+                b.result.iter().map(|r| format!("\n  Result: {}{}", r.value, some(" \u{2014} ", &r.words, "")));
+            format!("Worked{}:{}", title(&b.title), steps.chain(result).collect::<String>())
+        }
+        Block::Matrix(b) => {
+            let heads = std::iter::once(String::new()).chain(b.cols.heads.iter().cloned()).collect();
+            let cells = b.cells.iter().enumerate().map(|(i, row)| {
+                std::iter::once(b.rows.heads.get(i).cloned().unwrap_or_default()).chain(row.iter().cloned()).collect()
+            });
+            format!(
+                "{}({} \u{d7} {}):\n{}",
+                some("", &b.title, " "),
+                b.rows.label,
+                b.cols.label,
+                rows(std::iter::once(heads).chain(cells).collect())
+            )
+        }
+        Block::Lookup(b) => {
+            format!("[A table the app works out from the deck: {}{}]", b.of, list(" for ", &b.cards, ""))
+        }
+        Block::Visual(b) => {
+            let targets: Vec<String> = b.targets.iter().map(ToString::to_string).collect();
+            format!("[A visual the app draws from the deck: {}{}]", b.of, list(" for Levels or Ranks ", &targets, ""))
+        }
+        Block::Stepper(b) if b.frames.is_empty() => {
+            let of = if kotlin::is_blank(&b.of) { "the method" } else { &b.of };
+            format!("[A board the app walks through {of}{}]", some(" to ", &b.target, ""))
+        }
+        Block::Stepper(b) => {
+            let frames: String = b.frames.iter().enumerate().map(|(i, f)| frame(i, f)).collect();
+            format!("Step by step{}:{frames}", title(&b.title))
+        }
+        Block::Claim(b) => format!(
+            "{}{}{}{}",
+            labelled(&b.kind_label(), &b.claim),
+            some(" How: ", &b.mechanism, ""),
+            some(" Evidence: ", &b.evidence, ""),
+            some(" So: ", &b.consequence, "")
+        ),
+        Block::Choice(b) => format!(
+            "Card choice: {}{}{}{}{}",
+            b.card,
+            times(b.copies),
+            some(" \u{2014} ", &b.why, ""),
+            some(" Count: ", &b.count, ""),
+            list(" Considered instead: ", &b.instead, "")
+        ),
+        Block::Abstract(b) => format!("Abstract: {}", b.text),
+        Block::Objectives(b) => {
+            let title = if kotlin::is_blank(&b.title) { "You should now be able to" } else { &b.title };
+            format!("{title}:\n{}", bullets(&b.items))
+        }
+        Block::Term(b) => {
+            format!("Term: {} \u{2014} {}{}", b.term, b.definition, list(" (also ", &b.also, ")"))
+        }
+        Block::Caption(b) => format!("Caption: {}", b.text),
+        Block::Note(b) => format!("Note: {}{}", b.text, some(" (", &b.source, ")")),
+        Block::Unknown(_) => String::new(),
+    }
 }

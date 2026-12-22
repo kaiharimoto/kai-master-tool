@@ -654,15 +654,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "harness-lab",
         file: BRIEFS,
-        from: "kotlin::equals_ignore_case(&c.title, title) && c.written",
-        to: "c.title == title && c.written",
+        from: "c.titled(title) && c.written()",
+        to: "c.title == title && c.written()",
         what: "a chapter in other capitals written twice",
     },
     Mutant {
         lane: "harness-lab",
         file: BRIEFS,
-        from: "kotlin::equals_ignore_case(&c.title, title) && c.written);",
-        to: "kotlin::equals_ignore_case(&c.title, title));",
+        from: "c.titled(title) && c.written());",
+        to: "c.titled(title));",
         what: "a chapter only planned read as written",
     },
     Mutant {

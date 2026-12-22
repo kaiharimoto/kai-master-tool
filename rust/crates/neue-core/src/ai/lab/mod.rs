@@ -5,13 +5,14 @@
 //! [`lab_facts`], [`lab_start`]), who judges it and how it is read ([`lab_judge`], [`lab_pick_page`], [`lab_reading`]),
 //! and the operator's door ([`lab_desk`]).
 //!
-//! What reads or writes the guide's book waits for the book itself (`core/ai/report/book`, R6.2): `LabBook`, `LabVerify`,
-//! `LabStart.own`, `LabJudge.text` and `brief`, and `GuideMeasures.of`.
+//! A run writes the guide's own book through the tool Ai has ([`lab_book`]), and the app checks it before the run ends
+//! ([`lab_verify`]).
 //!
-//! Parity lane: `harness-lab`.
+//! Parity lanes: `harness-lab`, `lab-book`.
 
 pub mod guide_measures;
 pub mod harness_variant;
+pub mod lab_book;
 pub mod lab_briefs;
 pub mod lab_budget;
 pub mod lab_desk;
@@ -26,6 +27,7 @@ pub mod lab_snapshot;
 pub mod lab_start;
 pub mod lab_tools;
 pub mod lab_trial;
+pub mod lab_verify;
 pub mod lab_wire;
 
 /// A list joined as Kotlin's `joinToString()` joins it.
