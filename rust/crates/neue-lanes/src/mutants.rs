@@ -14,17 +14,21 @@
 
 mod ai;
 mod ai_tools;
+mod course;
 mod crash;
 mod deck;
 mod duel;
 mod duel_search;
 mod effects;
+mod exam;
 mod input;
+mod lab;
 mod layout;
 mod mapper;
 mod phone;
 mod pool;
 mod search;
+mod seminar;
 mod shootout;
 
 /// Every set of wrong ports: R0 to R2's list in this file, and from R3 on one file a stage's area keeps under
@@ -44,6 +48,10 @@ pub const SETS: &[&[Mutant]] = &[
     ai::MUTANTS,
     ai_tools::MUTANTS,
     crash::MUTANTS,
+    course::MUTANTS,
+    exam::MUTANTS,
+    seminar::MUTANTS,
+    lab::MUTANTS,
     phone::MUTANTS,
 ];
 

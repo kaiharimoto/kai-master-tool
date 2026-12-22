@@ -24,6 +24,7 @@ pub mod mapper;
 pub mod opening;
 pub mod provenance;
 pub mod reach;
+pub mod replay;
 pub mod rules;
 pub mod search;
 pub mod seats;
