@@ -88,6 +88,7 @@ import com.kaiharimoto.mastertool.core.shootout.versus.VersusResults
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusRun
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusSide
 import com.kaiharimoto.mastertool.core.shootout.versus.VersusWords
+import com.kaiharimoto.mastertool.core.siding.SideWorth
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
 import kotlinx.serialization.SerializationStrategy
@@ -555,6 +556,7 @@ internal object ParityShootoutBench {
                 } })
                 put("pairs", list(r.pairs) { p -> buildJsonArray { add(p.a); add(p.b); add(p.stratum.name); add(est(p.estimate)); add(p.trials) } }); put("winRates", list(r.winRates.entries) { (k, v) -> buildJsonArray { add(k.name); add(est(v)) } })
                 put("checks", list(r.checks.values) { k -> buildJsonArray { add(k.stratum.name); add(near(k.modelScore)); add(near(k.residual)); add(near(k.residualSd)); add(k.plainTrials); add(near(k.corrected)); add(ShootoutWords.randomCheck(k)) } })
+                put("worth", list(SideWorth.fromShootout(r, "them")) { w -> buildJsonArray { add(w.card); add(w.opponent); add(near(w.points)); add(near(w.low)); add(near(w.high)); add(w.source); add(w.n); add(w.first) } })
                 put("counts", list(r.counts.entries) { (k, v) -> strings(listOf(k.name, "$v")) }); put("tallies", ints(listOf(r.kept, r.fitted, r.olderPlans))); put("settled", r.settled.toString()); put("noise", near(r.noise)); put("steadiness", nearOrNull(r.steadiness))
                 put("patterns", rows(r.patterns)); put("classPatterns", rows(r.classPatterns))
                 put("plans", list(r.plans) { p -> buildJsonObject { put("stratum", p.stratum.name); put("yours", est(p.yours)); put("theirs", est(p.theirs)); put("yourCards", ints(p.yourCards.sorted())); put("theirCards", ints(p.theirCards.sorted())); put("trials", ints(listOf(p.yourTrials, p.theirTrials))) } })

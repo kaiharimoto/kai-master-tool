@@ -49,6 +49,7 @@ mod mapper;
 mod phone;
 mod pool;
 mod prep;
+mod prep_kept;
 mod present;
 mod present_made;
 mod search;
@@ -109,6 +110,7 @@ pub const SETS: &[&[Mutant]] = &[
     takes::MUTANTS,
     frame::MUTANTS,
     prep::MUTANTS,
+    prep_kept::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

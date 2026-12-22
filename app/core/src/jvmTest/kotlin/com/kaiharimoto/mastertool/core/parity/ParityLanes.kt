@@ -142,6 +142,7 @@ internal object ParityLanes {
             ParityLibrary.lanes() +
             ParitySiding.lanes() +
             ParityField.lanes() +
+            ParityPrepKept.lanes() +
             ParityPdf.lanes() +
             ParityGuideInk.lanes() +
             ParityGuideFlow.lanes() +

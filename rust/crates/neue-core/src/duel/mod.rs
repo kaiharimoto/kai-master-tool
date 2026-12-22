@@ -15,6 +15,7 @@ pub mod action;
 pub mod ai;
 pub mod battle;
 pub mod card_map;
+pub mod coach;
 pub mod dice;
 pub mod effects;
 pub mod folds;
