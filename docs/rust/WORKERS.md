@@ -67,6 +67,8 @@ included, and is the only one who merges.
   Never widen a test's bounds. Use absolute paths and stage files by explicit path.
 - **Work economically.** Read what you need, not whole packages. Start no agents of your own. One heavy check at a time.
   Delete `target/mutants` and `target/*/incremental` after runs.
+- **One build folder a worktree.** Two worktrees given one `CARGO_TARGET_DIR` can each be handed the other's crates,
+  since cargo names them alike and goes by the files' times. What a check then says is about the wrong code.
 - Nobody answers questions while you work. Where the Kotlin and the brief leave a choice, take the smaller one and report it.
 
 ## Before you hand over, on your final tree

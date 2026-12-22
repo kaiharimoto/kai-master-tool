@@ -99,6 +99,7 @@ These need odd input, or are only words.
 | B58 | An attack whose target cannot be read is typed as a direct attack. Two places the search does not know count as one. | `duel/search/SearchPlayer.kt:146`; `duel/search/Carry.kt:36-40` | Open in both |
 | B59 | An opening roll with fewer than two lists of dice never settles. | `duel/Opening.kt:61` | Open in both |
 | B72 | The duel's words, in small: a card's materials are named whatever the viewer may see; a letter whose length changes in lower case (`İ`) can throw in the preview; a phase nobody knows reads "null Phase"; the box asks for a card's place without the duel's secret, so a card in their hand may get another number there; some of the preview's phrases can never be shown. | `duel/text/DuelAnswer.kt:84`; `DuelPreview.kt:64`; `DuelWords.kt:130`; `Spotlight.kt:402`, `:430`; `ShortcutWindow.kt:182` | Open in both |
+| B75 | On a tablet a page's name in the bar stands about 200 px to the right of the page's own left edge: the bar adds the whole index's width where only its strip stands. | `neue/shell/Shell.kt:184` | Open in both |
 | B60 | The Mapper sorts a board not counted yet below one counted as nought, and shows a phone as much as a desk. | `duel/mapper/MapperView.kt:69-74` | Open in both |
 | B61 | Comments that say something the code does not do: the unknown version's order, a card's hatches, the greedy player, the ladder's turn limit, a tap in a gap, two notes in the wrong place. | entries 82, 93; `duel/search/ladder/GreedyPlayer.kt:53-55`; `sync/SyncMerges.kt:113`; `docs/NEUE.md` | Open |
 | B62 | The duel's own cues to Ai do not say who made them. | entry 40 | Open in Kotlin |
@@ -125,4 +126,5 @@ These need odd input, or are only words.
 | The preview left a strip beside the camera on a phone lying down. | `neue-android` | R5.3 |
 | In the preview a phone's More could not be scrolled, a dialog opened already scrolled, and help opened over help. | `neue-host`, `neue-pages` | R7.1a |
 | Two of the Rust tests judged too finely for the machine they ran on. | `page_time.rs`, `mutants/frame.rs` | R7.7a |
+| In the preview, a note's Undo took back whatever was edited last, and a save the person asked for said nothing. | `neue-pages`, `neue-host` | R7.2a |
 | Rust read three odd documents otherwise than Kotlin: a bare word with a backslash, a number between spaces in quotes, and a replay's deck of fewer than no cards. No build of the app writes any of them. | `json.rs`, `kotlinx.rs`, `db_convert.rs` | 22 December, by random inputs |

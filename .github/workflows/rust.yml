@@ -57,7 +57,6 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
       # The lines rust/crates/neue-lanes/tests/companion_pins.rs holds the Duel Companion to (R5.3).
       - 'app/androidApp/src/main/AndroidManifest.xml'
       - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
@@ -71,6 +70,17 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/**'
       - 'docs/neue-ui/material/golden/cases.json'
+      # The lines rust/crates/neue-lanes/tests/decks_pins.rs holds the Decks page to (R7.2a): its rows and versions, the
+      # deck's picture and codes, a card's own art and its crop.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Inspector.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/DecksPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/PageHeader.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
+      - 'app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/CardMarks.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -117,7 +127,6 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeuePalette.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/CrashJournalWriter.kt'
-      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/Qr.kt'
       # The lines rust/crates/neue-lanes/tests/companion_pins.rs holds the Duel Companion to (R5.3).
       - 'app/androidApp/src/main/AndroidManifest.xml'
       - 'app/neue/src/androidMain/kotlin/com/kaiharimoto/neue/companion/**'
@@ -131,6 +140,17 @@ on:
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/**'
       - 'docs/neue-ui/material/golden/cases.json'
+      # The lines rust/crates/neue-lanes/tests/decks_pins.rs holds the Decks page to (R7.2a): its rows and versions, the
+      # deck's picture and codes, a card's own art and its crop.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/art/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Inspector.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/DecksPage.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/PageHeader.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/qr/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shot/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/versions/**'
+      - 'app/table/src/commonMain/kotlin/com/kaiharimoto/neue/cards/CardMarks.kt'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
