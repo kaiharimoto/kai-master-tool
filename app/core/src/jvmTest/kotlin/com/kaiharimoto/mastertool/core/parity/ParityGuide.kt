@@ -71,6 +71,7 @@ internal object ParityGuide {
         "Papa Link" to CardStats("link", null, "Cyberse", "FIRE", 1000, null),
         "Quebec Token" to CardStats("token", 1, "Fiend", "DARK", 0, 0),
         "Romeo's Keep" to CardStats("spell"),
+        "Sierra Rank" to CardStats("xyz", 3, "Aqua", "FIRE", 1700, 900),
     )
 
     fun statsJson(): JsonObject = buildJsonObject {

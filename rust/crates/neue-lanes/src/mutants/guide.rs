@@ -15,6 +15,7 @@ const MATH: &str = "crates/neue-core/src/ai/report/book/book_math.rs";
 const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
 const NOTES: &str = "crates/neue-core/src/ai/report/book/book_notes.rs";
 const ONELINE: &str = "crates/neue-core/src/ai/web/one_line.rs";
+const PAGES: &str = "crates/neue-core/src/ai/report/book/guide_pages.rs";
 const PROSE: &str = "crates/neue-core/src/ai/report/book/book_prose.rs";
 const READER: &str = "crates/neue-core/src/ai/report/reader_guide.rs";
 const REFS: &str = "crates/neue-core/src/ai/report/book/book_refs.rs";
@@ -1597,5 +1598,79 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        out.extend(block.captions.0.iter().map(|(_, said)| said.clone()));\n",
         to: "",
         what: "a deck's captions left out",
+    },
+    // ---- guide-facts ---------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "guide-facts",
+        file: LOOKUPS,
+        from: "    let first = *pairs.first()?;",
+        to: "    let first = *pairs.last()?;",
+        what: "the last pair of a total banished, not the first",
+    },
+    Mutant {
+        lane: "guide-facts",
+        file: TAGLINE,
+        from: "kotlin::length(kotlin::trim(&self.text)) > 220",
+        to: "kotlin::length(&self.text) > 220",
+        what: "a caption too long only by the space round it",
+    },
+    // ---- guide-writer --------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "guide-writer",
+        file: TOOL,
+        from: "        all.extend(number_texts(Some(&guide_book::tree(c)?)));\n",
+        to: "        let _ = c;\n",
+        what: "a number the chapter already carries refused",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: UPGRADE,
+        from: "b.rows.iter().all(|r| r.iter().skip(1).all(number))",
+        to: "b.rows.iter().any(|r| r.iter().skip(1).all(number))",
+        what: "a table with words in it made a grid",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: UPGRADE,
+        from: "says(\"why\") || says(\"strength\")",
+        to: "says(\"why\") && says(\"strength\")",
+        what: "a chapter that asks why not taken to argue",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: UPGRADE,
+        from: "(says(\"card\") && says(\"theory\"))",
+        to: "(says(\"card\") || says(\"theory\"))",
+        what: "any chapter on cards taken to argue their choice",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: CHECKS,
+        from: "\"quarter\", \"quarters\"",
+        to: "\"quartex\", \"quarters\"",
+        what: "a quarter not counted as a number",
+    },
+    Mutant {
+        lane: "guide-writer",
+        file: PAGES,
+        from: "    if !private && total <= PAGE {",
+        to: "    if !private && total < PAGE {",
+        what: "a text that just fits cut in two",
+    },
+    // ---- guide-review --------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "guide-review",
+        file: NOTES,
+        from: "lost.iter().filter(|m| !kotlin::is_blank(&m.note))",
+        to: "lost.iter().filter(|m| !m.note.is_empty())",
+        what: "a lost mark's blank note said",
+    },
+    // ---- guide-suggestions ---------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "guide-suggestions",
+        file: STOOL,
+        from: "    all.iter().rev().find(|(k, _)| k == id)",
+        to: "    all.iter().find(|(k, _)| k == id)",
+        what: "the first of two blocks of one id named",
     },
 ];
