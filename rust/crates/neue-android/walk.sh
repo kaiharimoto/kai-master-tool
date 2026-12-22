@@ -613,7 +613,7 @@ cexpect "$ns" NeueScreen "the bars' ink is light" 5 "the bars' ink light over th
 press c:wake 'companion match ' "a tap brings the board back"
 
 # 18. The shortcut asked of the launcher, whose own dialog asks the person. A launcher that pins none is not offered it.
-press c:more 'dialog More' "the companion's More"
+press c:more 'dialog Options' "the companion's More"
 shot 28-companion-more
 if [ -n "$(centre c:pin)" ]; then
   n=$(count NeueAsk)
@@ -670,6 +670,9 @@ else
   turned "phone lying down" "Landscape lays it down"
   sleep 2
   shot 30-turned
+  # Under the camera's cutout too, as Kotlin's edge to edge lies: a window beside it is narrower than the screen.
+  across=$(frame | sed -n 's/.* drawn: \([0-9]*x[0-9]*\) .*/\1/p')
+  if [ "$across" = "${size#*x}x${size%x*}" ]; then pass "lying down, the window covers the whole screen: $across"; else fail "lying down, the window is $across on a screen of $size"; fi
   rotate auto
   turned "phone upright" "Auto follows the system back upright"
   adb shell settings put system user_rotation 1
