@@ -65,6 +65,12 @@ on:
       - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/companion/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/**'
+      # The lines rust/crates/neue-lanes/tests/frame_pins.rs holds the frame every page stands in to (R7.1a), and Material's numbers.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/**'
+      - 'docs/neue-ui/material/golden/cases.json'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'
@@ -119,6 +125,12 @@ on:
       - 'app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/companion/**'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt'
       - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/companion/**'
+      # The lines rust/crates/neue-lanes/tests/frame_pins.rs holds the frame every page stands in to (R7.1a), and Material's numbers.
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueState.kt'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/**'
+      - 'docs/neue-ui/material/golden/cases.json'
       # The studio: a line the wall is pinned to (NeueStudio.kt), and what draws the specimen. The kit and the fonts
       # it draws with are the table's, and the tokens file is held by a test of Neue's.
       - 'app/studio/**'

@@ -40,6 +40,10 @@ impl Hands {
     pub fn lay_out(&mut self) {
         let (width, height) = self.size;
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
+        let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
+        if self.shell.settle(&mut self.app, &drawn) {
+            self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
+        }
     }
 
     pub fn dispatch(&mut self, input: Input<'_>) -> Outcome {

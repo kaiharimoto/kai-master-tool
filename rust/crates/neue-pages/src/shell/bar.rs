@@ -59,10 +59,12 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
             (claim.subject.as_ref().map(|_| room.left + fallback), true)
         }
     };
-    let tight = own && edge.is_some() && window < TIGHT;
+    // The page's own items start with a subject that stands on the page's edge (`edged`): the builder's deck name.
+    let edged = own && edge.is_some();
+    let tight = edged && window < TIGHT;
     let (margin, between) = if tight { (grid.phone_margin, grid.phone_gutter) } else { (grid.margin, grid.gutter) };
     // `toEdge`: widened so the page's subject starts on the page's edge, capped to keep the actions in view.
-    let limit = if own { (window / 3.0).min(window - ACTIONS) } else { window / 3.0 };
+    let limit = if edged { (window / 3.0).min(window - ACTIONS) } else { window / 3.0 };
     let place = place(kit, page.id(), index);
     let place = match edge.map(|edge| (edge - px(grid.margin) - px(grid.gutter)).min(kit.px(limit)).max(0)) {
         Some(want) => Node::stack((Bias::START, Bias::START), vec![place]).with(Modifier::WidthIn(want, INFINITY)),
@@ -82,7 +84,7 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     }
     if let Some(version) = &app.update {
         gap(&mut after);
-        let words = if own && narrow { "Update".to_string() } else { format!("Update {version}") };
+        let words = if edged && narrow { "Update".to_string() } else { format!("Update {version}") };
         let press = Press::new(UPDATE).caption(format!("Update to {version}"));
         after.push(kit.action(&words, UPDATES).pressing(press));
     }
