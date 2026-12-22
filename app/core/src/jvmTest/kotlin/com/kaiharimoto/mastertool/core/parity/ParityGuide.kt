@@ -72,6 +72,13 @@ internal object ParityGuide {
         "Quebec Token" to CardStats("token", 1, "Fiend", "DARK", 0, 0),
         "Romeo's Keep" to CardStats("spell"),
         "Sierra Rank" to CardStats("xyz", 3, "Aqua", "FIRE", 1700, 900),
+        "Tango Fused" to CardStats("fusion", 3, "Beast", "DARK", 1200, 900),
+        "Uniform Fused" to CardStats("fusion", 4, "Beast", "LIGHT", 1400, 900),
+        "Victor Fused" to CardStats("fusion", 6, "Beast", "EARTH", 2200, 900),
+        "Whiskey Fused" to CardStats("fusion", 9, "Beast", "WIND", 2900, 900),
+        "Xray Rank" to CardStats("xyz", 1, "Aqua", "FIRE", 1100, 900),
+        "Yankee Rank" to CardStats("xyz", 5, "Aqua", "WIND", 2100, 900),
+        "Zebra Rank" to CardStats("xyz", 7, "Aqua", "DARK", 2700, 900),
     )
 
     fun statsJson(): JsonObject = buildJsonObject {

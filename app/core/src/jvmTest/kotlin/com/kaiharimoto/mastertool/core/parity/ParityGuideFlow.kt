@@ -51,6 +51,8 @@ internal object ParityGuideFlow {
 
     val MAIN = List(3) { "Alpha Wisp" } + List(3) { "Bravo Wisp" } + List(1) { "Charlie Imp" } + List(2) { "Delta Ox" } + List(3) { "Echo Gem" } + List(3) { "Hotel Shade" } + List(3) { "Romeo's Keep" } + List(22) { "Filler ${it / 3}" }
     val EXTRA = listOf("India Fused", "Juliet Fused", "Kilo Fused", "Lima Rank", "Mike Rank", "November Rank", "November Rank", "Papa Link", "Oscar Rank", "Sierra Rank", "Sierra Rank")
+    /** An Extra Deck of more Ranks and Levels than the words' columns hold. */
+    private val LEVELS = EXTRA + listOf("Tango Fused", "Uniform Fused", "Victor Fused", "Whiskey Fused") + listOf("Xray Rank", "Yankee Rank", "Zebra Rank").flatMap { listOf(it, it) }
     val SIDE = listOf("Foxtrot Snare", "Delta Ox", "Golf Myth", "Golf Myth")
 
     private val ROLES = """"roles":[{"name":"Starters","cards":[{"card":"Alpha Wisp","copies":3,"note":"It starts."},{"card":"Bravo Wisp","copies":2}]},{"name":"Going second","cards":[{"card":"Delta Ox","copies":2},{"card":"Echo Gem"}]}],"""
@@ -69,7 +71,7 @@ internal object ParityGuideFlow {
             section("words/d", "Tall", """{"type":"text","id":"w/13","text":"One line."}""", """{"type":"callout","id":"w/14","text":"$LONG $LONG"}"""),
             section("words/e", "First", """{"type":"callout","id":"w/15","text":"Tip one."}""", """{"type":"text","id":"w/16","text":"$LONG"}""", """{"type":"callout","id":"w/17","text":"Tip two."}"""), summary = "A summary that is long enough to wrap to a second line on a phone's page.",
         ),
-        chapter("plan", "Planned"), chapter("empty", "Only a kind to come", section("empty/a", "Later", """{"type":"later","id":"l/1"}""", """{"type":"lesson","id":"l/2","maxim":"Then a lesson."}""")),
+        chapter("plan", "Planned"), chapter("run", "Runs", section("run/a", "A run", """{"type":"text","id":"w/18","text":"See [[#plan]] and [[#run/a]]. $LONG $LONG"}""", """{"type":"callout","id":"w/19","text":"One."}""", """{"type":"callout","id":"w/20","text":"Two."}""")), chapter("empty", "Only a kind to come", section("empty/a", "Later", """{"type":"later","id":"l/1"}""", """{"type":"lesson","id":"l/2","maxim":"Then a lesson."}""")),
     )
 
     val PLAY = book(
@@ -80,6 +82,8 @@ internal object ParityGuideFlow {
         chapter("odds", "Odds", section("odd/a", "Odds", """{"type":"odds","id":"p/14","rows":[{"label":"Any starter in the opening hand of five","role":"starters"}],"title":"Opening"}""", """{"type":"odds","id":"p/15","rows":[{"label":"Two","cards":["Alpha Wisp","Alpha Wisp","Charlie Imp"]}]}""", """{"type":"odds","id":"p/16","hand":6,"title":"Six","rows":[{"label":"Any starter","role":"Starters"},{"label":"Any of these three, which is a longer row that wraps to another line of the page","cards":["Alpha Wisp","Nobody","Echo Gem","Golf Myth"]},{"label":"","role":"nobody"}]}""", """{"type":"odds","id":"p/17","rows":[]}"""),
             section("odd/b", "Hands", """{"type":"hands","id":"p/18"}""", """{"type":"hands","id":"p/19","hands":[{"cards":["Alpha Wisp","Echo Gem","Delta Ox","Bravo Wisp","Hotel Shade","Golf Myth"],"verdict":"keep","answer":"Lead with [[Alpha Wisp]]."},{"cards":["Alpha Wisp"]}]}""", """{"type":"checklist","id":"p/20","items":["Count what is left","$LONG"],"title":"Before you pass"}""", """{"type":"checklist","id":"p/21","items":["One"]}""")),
         chapter("siding", "Siding", section("sid/a", "Aggro", """{"type":"ledger","id":"p/22","side":{"matchup":"Made-up Aggro","sideIn":["Delta Ox","Delta Ox","Golf Myth"],"sideOut":["Charlie Imp"],"why":"Speed.","theirChoke":"Hotel Shade","plan":"$LONG"}}"""), section("sid/b", "Midrange", """{"type":"ledger","id":"p/23","side":{"matchup":"vs. Something long enough that its name has to wrap","theirChoke":"Hotel Shade"}}"""), section("sid/c", "Nobody", """{"type":"ledger","id":"p/24","side":{"matchup":"Nobody known","sideOut":["Echo Gem"],"plan":"Stall."}}""")),
+        chapter("rhythm", "Rhythm", section("rhy/a", "Three", """{"type":"ledger","id":"p/30","side":{"matchup":"Nobody 0","plan":"Say it again and again. Say it again and again. Say it again and again."}}""", """{"type":"ledger","id":"p/31","side":{"matchup":"Nobody 1","plan":"Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again."}}""", """{"type":"ledger","id":"p/32","side":{"matchup":"Nobody 2","plan":"Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again."}}""", """{"type":"ledger","id":"p/33","side":{"matchup":"Nobody 3","plan":"Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again."}}""", """{"type":"ledger","id":"p/34","side":{"matchup":"Nobody 4","plan":"Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again."}}""", """{"type":"ledger","id":"p/35","side":{"matchup":"Nobody 5","plan":"Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again."}}""", """{"type":"ledger","id":"p/36","side":{"matchup":"Nobody 6","plan":"Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again. Say it again and again."}}"""),
+            section("rhy/b", "Two lessons", """{"type":"lesson","id":"p/40","maxim":"One."}""", """{"type":"lesson","id":"p/41","maxim":"Two."}""")),
     )
 
     val TABLES = book(chapter("tab", "Tables", section("tab/a", "Tables",
@@ -88,7 +92,7 @@ internal object ParityGuideFlow {
         """{"type":"table","id":"t/3","header":["Matchup","What they want to do","Your best card"],"rows":[["Made-up Aggro","They want to attack before you have set anything at all","[[Alpha Wisp]] every time"]]}""",
         """{"type":"table","id":"t/4","header":["A","B","C","D","E","F","G"],"rows":[["1","2","3","4","5","6","7"]]}""", """{"type":"table","id":"t/5","header":["A","B","C","D","E","F"],"rows":[["1","2","3","4","5","6"],["1","2","3","4","5","six"]]}""",
         """{"type":"table","id":"t/6","header":[],"rows":[]}""", """{"type":"table","id":"t/7","header":["Only heads","here"],"rows":[]}""", """{"type":"table","id":"t/8","header":[],"rows":[["No","head"]]}""",
-        """{"type":"table","id":"t/9","header":["Copies","Hand","Chance","Note"],"rows":[["1","5","12.5%","Low"],["3","5","33.8%","Better"],["9","6","80%","$LONG"]],"mobileCards":{"3":["Alpha Wisp"],"9":["Alpha Wisp","Bravo Wisp","Delta Ox"]}}""",
+        """{"type":"table","id":"t/9","header":["Copies","Hand","Chance","Note","After"],"rows":[["1","5","12.5%","Low"],["3","5","33.8%","Better"],["9","6","80%","$LONG","$LONG"]],"mobileCards":{"3":["Alpha Wisp"],"9":["Alpha Wisp","Bravo Wisp","Delta Ox"]}}""",
         """{"type":"table","id":"t/10","header":["Deck","Lead","",""],"rows":[["Aggro","Set","It is fast","x"],["Control","Draw"]],"mobileCards":{"Aggro":["Alpha Wisp"]}}""", """{"type":"table","id":"t/11","header":["Deck","Lead","Why"],"rows":[["Aggro","Set","It is fast"]],"mobileCards":{"Nobody":["Alpha Wisp"]}}""",
         """{"type":"matrix","id":"t/12","title":"Leads","rows":{"label":"Theirs","heads":["Aggro"]},"cols":{"label":"Yours","heads":["First","Second"]},"cells":[["Lead [[Alpha Wisp]]","Set"],["3","4"]]}""", """{"type":"matrix","id":"t/13","rows":{"heads":["A"]},"cols":{"heads":["One that is wide enough","Two that is wide enough","Three that is wide","Four that is wide"]},"cells":[["aaaaaaaaaaaaaaa","bbbbbbbbbbbbbbbb","ccccccccccccccc","dddddddddddd"]]}""", """{"type":"matrix","id":"t/14","cols":{"heads":[]},"cells":[["1"]]}""",
     )), chapter("cards", "Cards", section("car/a", "Cards",
@@ -100,7 +104,7 @@ internal object ParityGuideFlow {
 
     val STUDY = book(chapter("study", "The study", section("stu/a", "Argument",
         """{"type":"claim","id":"s/1","claim":"It wins with [[Alpha Wisp]], see [[#fig]] and **this**.","kind":"thesis","mechanism":"By [[#eq]].","evidence":"[[#tab]] says.","consequence":"Lead with it.[[^src]]"}""", """{"type":"claim","id":"s/2","claim":"Alone."}""", """{"type":"choice","id":"s/3","card":"Alpha Wisp","copies":3,"why":"It starts [[Bravo Wisp]].","count":"Two is less.","instead":["Delta Ox","Echo Gem"]}""",
-        """{"type":"choice","id":"s/4","card":"Delta Ox","count":"Two."}""", """{"type":"choice","id":"s/5","card":"Nobody","count":"None."}""", """{"type":"choice","id":"s/6","card":"Charlie Imp","copies":9,"count":"Nine."}""", """{"type":"objectives","id":"s/7","items":["Count","$LONG"]}""", """{"type":"objectives","id":"s/8","items":["Count"],"title":"After this"}""",
+        """{"type":"choice","id":"s/3b","card":"Echo Gem","count":"One."}""", """{"type":"choice","id":"s/4","card":"Delta Ox","count":"Two."}""", """{"type":"choice","id":"s/5","card":"Nobody","count":"None."}""", """{"type":"choice","id":"s/6","card":"Charlie Imp","copies":9,"count":"Nine."}""", """{"type":"objectives","id":"s/7","items":["Count","$LONG"]}""", """{"type":"objectives","id":"s/8","items":["Count"],"title":"After this"}""",
         """{"type":"term","id":"s/9","term":"opener","definition":"A card you want in the Main Phase.","also":["openers"]}""", """{"type":"term","id":"s/10","term":"Banish","definition":"Gone."}""", """{"type":"text","id":"s/11","text":"The openers start it, then Main Phase 1, then you banish and search the Deck."}""",
     ), section("stu/b", "Numbers",
         """{"type":"chart","id":"s/12","kind":"copies","role":"Starters"}""", """{"type":"caption","id":"s/13","ref":"fig","text":"By copies."}""", """{"type":"chart","id":"s/14","kind":"copies","cards":["Alpha Wisp","Charlie Imp"]}""", """{"type":"chart","id":"s/15","kind":"distribution","role":"Going Second"}""", """{"type":"chart","id":"s/16","kind":"hand","cards":["Nobody"]}""", """{"type":"chart","id":"s/17","kind":"bars","title":"Games","source":"Logged","bars":[{"label":"Aggro","value":62,"low":55,"high":69},{"label":"Control","value":40}]}""",
@@ -136,9 +140,18 @@ internal object ParityGuideFlow {
     private fun items(all: List<BookFlow.Item>): JsonArray = said(buildList { all.forEach { item(it, "", this) } })
     private fun pieces(all: List<BookFlow.Piece?>): JsonArray = said(buildList { all.forEach { p -> if (p == null) add("none") else piece(p, "", this) } })
 
-    private fun flowOf(book: GuideBook, way: String, deck: Boolean): BookFlow {
+    private fun flowOf(book: GuideBook, way: String, deck: Boolean, extra: List<String> = EXTRA, main: List<String> = MAIN): BookFlow {
         val w = way(way)
-        return BookFlow.of(ParityGuideInk.faces, book, if (deck) MAIN else null, { STATS[it]?.let { s -> when (s.frame) { "spell" -> 'S'; "trap" -> 'T'; else -> 'M' } } }, ParityGuideInk.marks("all"), w.grid, w.aside, if (deck) EXTRA else null, if (deck) SIDE else null, w.scroll)
+        return BookFlow.of(ParityGuideInk.faces, book, if (deck) main else null, { STATS[it]?.let { s -> when (s.frame) { "spell" -> 'S'; "trap" -> 'T'; else -> 'M' } } }, ParityGuideInk.marks("all"), w.grid, w.aside, if (deck) extra else null, if (deck) SIDE else null, w.scroll)
+    }
+
+    private fun laid(f: BookFlow): JsonArray = buildJsonArray {
+        f.chapters().forEach { c ->
+            add(buildJsonObject {
+                put("head", "${c.id} ${c.number} ${c.title}"); put("opener", items(c.opener))
+                put("sections", buildJsonArray { c.sections.forEach { s -> add(buildJsonObject { put("head", "${s.id} ${s.title}"); put("items", items(s.items)) }) } })
+            })
+        }
     }
 
     private fun input(op: String, way: String, book: String, deck: Boolean, more: Map<String, JsonElement> = emptyMap()) = buildJsonObject {
@@ -186,16 +199,12 @@ internal object ParityGuideFlow {
             for (deck in decks) {
                 val source = if (home) homed(text) else text
                 val f = flowOf(GuideBook.read(source)!!, way, deck)
-                cases += ParityCase("$name, $way${if (home) ", a home of its own" else ""}${if (deck) "" else ", no deck"}", input("chapters", way, source, deck), buildJsonArray {
-                    f.chapters().forEach { c ->
-                        add(buildJsonObject {
-                            put("head", "${c.id} ${c.number} ${c.title}"); put("opener", items(c.opener))
-                            put("sections", buildJsonArray { c.sections.forEach { s -> add(buildJsonObject { put("head", "${s.id} ${s.title}"); put("items", items(s.items)) }) } })
-                        })
-                    }
-                })
+                cases += ParityCase("$name, $way${if (home) ", a home of its own" else ""}${if (deck) "" else ", no deck"}", input("chapters", way, source, deck), laid(f))
             }
         }
+        val looked = book(chapter("look", "Looked up", section("loo/a", "Lookups", """{"type":"lookup","id":"s/1","of":"cannons","title":"Totals"}""", """{"type":"visual","id":"s/2","of":"cannons.panels"}""", """{"type":"lookup","id":"s/3","of":"small-world","cards":["Alpha Wisp"]}""")))
+        val anyone = STATS.keys.toList()
+        for (way in WAYS) cases += ParityCase("many Levels, $way", JsonObject(input("chapters", way, looked, true) + mapOf("extra" to strs(LEVELS), "main" to strs(anyone))), laid(flowOf(GuideBook.read(looked)!!, way, true, LEVELS, anyone)))
         val covered = STUDY.replaceFirst("\"chapters\"", "\"subtitle\":\"A person \u00b7 Top 8 \u00b7 Spring\",\"bigIdea\":\"$LONG\",\"chapters\"")
         for (way in WAYS) {
             for ((name, source) in listOf("study" to covered, "words" to WORDS)) if (name == "study" || way in listOf("page", "reader desk")) cases += ParityCase("the front, $name, $way", input("front", way, source, true), front(flowOf(GuideBook.read(source)!!, way, true)))
