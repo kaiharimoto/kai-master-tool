@@ -27,5 +27,16 @@ skia-safe = { workspace = true }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
 
+# The desk's own dialogs and clipboard, which `neue-host` asks for through its `System` and never names (Android has its
+# own). rfd opens the system's file dialogs: on Linux the desktop portal's, never GTK's; pollster waits for one on a thread.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+pollster = "1"
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+
+# arboard holds words and pictures. Not on Windows yet: what it stands on there is under a licence (BSL-1.0) the
+# dependency gate does not allow.
+[target.'cfg(not(any(target_os = "android", windows)))'.dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }
+
 [lints]
 workspace = true

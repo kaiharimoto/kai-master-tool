@@ -9,6 +9,7 @@ mod keys;
 mod pictures;
 mod pointer;
 mod pool;
+mod system;
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -20,7 +21,6 @@ use neue_kit::kit::Kit;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::cursor;
 use neue_pages::desk::{Button, Input, Outcome, Wheel, WheelSystem};
-use neue_pages::menus::Ask;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
@@ -48,6 +48,8 @@ enum AppEvent {
     Pool(pool::PoolEvent),
     /// The pictures'.
     Picture(pictures::PictureEvent),
+    /// How a file dialog ended.
+    Answered(neue_host::system::Answer),
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
 }
@@ -126,14 +128,13 @@ impl App {
 
     /// A file dropped on the window: a deck, or a picture for a card. One too large to be either is not read.
     fn dropped(&mut self, path: &std::path::Path) {
-        const MOST: u64 = 64 * 1024 * 1024;
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let read = std::fs::metadata(path).ok().filter(|file| file.is_file() && file.len() <= MOST);
-        if let Some(bytes) = read.and_then(|_| std::fs::read(path).ok()) {
-            self.host.app.given(&name, &bytes);
-        } else {
-            self.host.app.dropping = false;
-            self.host.app.note(format!("{name} could not be read"));
+        match system::read(path) {
+            Ok(bytes) => self.host.app.given(&name, &bytes),
+            Err(why) => {
+                self.host.app.dropping = false;
+                self.host.app.note(format!("{name} could not be read: {why}"));
+            }
         }
         self.host.invalidate();
         self.host.edited(Outcome { edited: self.host.app.builder.dirty, ..Outcome::default() });
@@ -282,21 +283,8 @@ impl ApplicationHandler<AppEvent> for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         // Asleep until something happens, but for a press held for a hold, a note that is to go or a save that is owed.
         let next = if self.measure() { self.host.tick() } else { None };
-        for asked in self.host.take_window_asks() {
-            // A desk's file dialogs and its clipboard need a library that is not one of ours yet: what is written out goes
-            // to the preview's own folder, and a file is brought in by dropping it on the window.
-            match asked {
-                Ask::Keep { name, text } => self.host.export(&name, text.as_bytes()),
-                Ask::KeepPicture { name, png, .. } => self.host.export(&name, &png),
-                Ask::ImportFile | Ask::ChoosePicture => {
-                    self.host.app.note("Drop the file on the window: the preview has no file dialog yet");
-                }
-                Ask::Copy { .. } => self.host.app.missing("Copying a deck"),
-                Ask::PastePicture => self.host.app.missing("Pasting a picture"),
-                _ => self.host.app.missing("Reading a deck's code"),
-            }
-            self.host.invalidate();
-        }
+        // Between two events, never inside a frame: a dialog runs the system's own loop.
+        self.host.answer_asks();
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
         self.ask_frame();
@@ -309,6 +297,11 @@ impl ApplicationHandler<AppEvent> for App {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
         let event = match event {
             AppEvent::Woken => return,
+            AppEvent::Answered(answer) => {
+                self.host.answered(answer);
+                self.ask_frame();
+                return;
+            }
             AppEvent::Pool(event) => event,
             AppEvent::Picture(picture) => {
                 // A picture landed, or failed: the page is laid out again with it, and drawn.
@@ -387,11 +380,16 @@ fn main() -> std::process::ExitCode {
         });
         Box::new(pictures) as Box<dyn neue_host::Pictures>
     });
+    let answers = proxy.clone();
     if own {
         start_pool(proxy);
     }
     let say = Box::new(|words: &str| eprintln!("{TITLE}: {words}"));
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
+    host.set_system(Box::new(system::Desk::new(move |answer| {
+        // The window may have closed; then there is no one to tell.
+        let _ = answers.send_event(AppEvent::Answered(answer));
+    })));
     host.app.version = env!("CARGO_PKG_VERSION").to_string();
     host.app.waker.bind(move || {
         // The window may have closed; then there is no one to wake.

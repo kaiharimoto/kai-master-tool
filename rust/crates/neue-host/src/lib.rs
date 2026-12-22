@@ -14,6 +14,7 @@
 //! - [`kept`]: where a card's picture is kept in the preview's own folder.
 //! - [`pool`]: the card pool's update as the window says it.
 //! - [`seed`]: the made-up studio scene put into the preview's own store, for a window with no network.
+//! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod builder;
 pub mod companion;
@@ -21,6 +22,7 @@ pub mod crash;
 pub mod kept;
 pub mod pool;
 pub mod seed;
+pub mod system;
 
 use std::time::{Duration, Instant};
 
@@ -108,6 +110,7 @@ impl Laid {
 
 /// The app hosted: its state, its pictures and its hands, the page as last laid out, and when the deck is next
 /// saved.
+#[allow(clippy::struct_excessive_bools)] // Facts of the window and what stands on it, each read alone.
 pub struct Host {
     fonts: Fonts,
     /// The app: the builder's state, the cards' pictures and the hands, and what the pages share.
@@ -146,6 +149,9 @@ pub struct Host {
     zone: fn(i64) -> i64,
     /// What the companion asked that only the window can answer.
     asked: Vec<Ask>,
+    /// A desk's dialogs and clipboard, and whether one of its dialogs stands.
+    system: Option<Box<dyn system::System>>,
+    dialog: bool,
     /// What was last pressed on the companion, by its name on the page, for the window's log.
     pressed: Option<String>,
     /// Whether the window has the focus.
@@ -181,6 +187,8 @@ impl Host {
             pinnable: false,
             zone: |_| 0,
             asked: Vec::new(),
+            system: None,
+            dialog: false,
             pressed: None,
             focused: true,
             shown: None,
@@ -520,23 +528,6 @@ impl Host {
             Some(image) => self.app.faces.put(passcode, image),
             None => self.app.faces.fail(passcode),
         }
-        self.invalidate();
-    }
-
-    /// A file kept in the preview's own `exports` folder under `name`, over one of the same name, and said so: what a window
-    /// with no file dialog does with one. The folder is the preview's own, so nothing of the person's is written over.
-    pub fn export(&mut self, name: &str, bytes: &[u8]) {
-        const FOLDER: &str = "exports";
-        let name = name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], " ");
-        let kept = self.app.folder.as_ref().ok_or_else(|| "this window has no folder of its own".to_string());
-        let kept = kept.and_then(|folder| {
-            folder.create_dir(FOLDER).map_err(|why| why.to_string())?;
-            folder.write(&format!("{FOLDER}/{name}"), bytes).map_err(|why| why.to_string())
-        });
-        self.app.note(match kept {
-            Ok(()) => format!("Saved {name} in the preview\u{2019}s exports folder"),
-            Err(why) => format!("{name} could not be saved: {why}"),
-        });
         self.invalidate();
     }
 
