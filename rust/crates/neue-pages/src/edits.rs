@@ -5,6 +5,7 @@
 
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
 use neue_core::deck::deck_groups_codec::{self, StoredGroups};
+use neue_core::deck::deck_history;
 use neue_core::deck::deck_lens::Lens;
 use neue_core::deck::deck_rules::DeckRules;
 use neue_core::deck::deck_validator;
@@ -289,6 +290,41 @@ impl BuilderState {
         };
         self.history.undo.push(back);
         self.restore(entry);
+    }
+
+    /// The history in words (`history`), the newest first: each step undo would take back, then each redo would put back.
+    /// Read off the decks either side of every step, since the history keeps decks and not edits.
+    pub fn told(&self) -> (Vec<String>, Vec<String>) {
+        let name = |id: CardId| self.cards.by_id(id).map(|card| card.name.clone());
+        let now = self.stored_groups();
+        let goals_only = |was: &StoredGroups, then: &StoredGroups| was.goals != then.goals && was.groups == then.groups;
+        let words = |before: &Deck, after: &Deck, entry: &Entry, goals: bool| {
+            deck_history::describe(before, after, entry.groups.is_some(), entry.identity.is_some(), goals, name)
+        };
+        let undo = &self.history.undo;
+        let done = undo.iter().enumerate().rev().map(|(i, entry)| {
+            let after = undo.get(i + 1).map_or(&self.deck, |next| &next.deck);
+            // A change to the groups keeps them as they were, so those after it are the next kept, or now's.
+            let then = undo[i + 1..].iter().find_map(|next| next.groups.as_ref()).unwrap_or(&now);
+            let goals = entry.groups.as_ref().is_some_and(|was| goals_only(was, then));
+            words(&entry.deck, after, entry, goals)
+        });
+        // The next redo is the last kept, and the deck before it is now's.
+        let redo: Vec<&Entry> = self.history.redo.iter().rev().collect();
+        let undone = redo.iter().enumerate().map(|(i, entry)| {
+            let before = if i == 0 { &self.deck } else { &redo[i - 1].deck };
+            let was = redo[..i].iter().rev().find_map(|earlier| earlier.groups.as_ref()).unwrap_or(&now);
+            let goals = entry.groups.as_ref().is_some_and(|then| goals_only(was, then));
+            words(before, &entry.deck, entry, goals)
+        });
+        (done.collect(), undone.collect())
+    }
+
+    /// `travel`: that many steps taken back at once, or undone ones put back when it is below nothing.
+    pub fn travel(&mut self, steps: i32) {
+        for _ in 0..steps.unsigned_abs() {
+            if steps > 0 { self.undo() } else { self.redo() }
+        }
     }
 
     fn restore(&mut self, entry: Entry) {

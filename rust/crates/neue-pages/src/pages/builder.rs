@@ -74,7 +74,7 @@ impl Page for Builder {
             app.missing("\u{201c}Sets of groups\u{201d}");
         })
         .hint(state.groups.sets.current().name.clone());
-        let then = vec![groups, sets, menus::history(app), menus::played(app, at), menus::legality(app)];
+        let then = vec![groups, sets, menus::history(app, at), menus::played(app, at), menus::legality(app)];
         More { first: vec![undo, redo], apart: false, then }
     }
 
@@ -88,7 +88,7 @@ impl Page for Builder {
             GUIDE => app.missing("The player\u{2019}s guide"),
             UNDO => app.run(DeskAction::Undo),
             REDO => app.run(DeskAction::Redo),
-            HISTORY => app.missing("The deck's history"),
+            HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),
             PLAYED => app.menu = Some(menus::play_menu(app, drawn.under_choice(PLAYED), false)),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
             IMPORT => app.run(DeskAction::Import),
