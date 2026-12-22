@@ -330,6 +330,7 @@ internal object ParityPrep {
         kept("extra in the main", deck.copy(main = main + ids(1)), Deck(main + ids(14), deck.extra, deck.side - id(14) + ids(1)))
         kept("main in the extra", deck, Deck(main, deck.extra - id(13) + ids(21), deck.side - id(21) + ids(13)))
         kept("unknown in the extra", deck, Deck(main, deck.extra - id(13) + ids(30), deck.side - id(30) + ids(13)))
+        kept("down to forty", Deck(copies(9 to 40) + ids(11), copies(11 to 2), copies(21 to 1)), Deck(copies(9 to 40), copies(11 to 3), copies(21 to 1)))
         kept("sixty", Deck(copies(9 to 60), ids(), copies(21 to 1)), Deck(copies(9 to 60), ids(), copies(21 to 1)))
         kept("sixty-one", Deck(copies(9 to 61), ids(), copies(21 to 1)), Deck(copies(9 to 61), ids(), copies(21 to 1)))
         kept("sixteen extra", Deck(copies(9 to 40), copies(11 to 16), ids()), Deck(copies(9 to 40), copies(11 to 16), ids()))

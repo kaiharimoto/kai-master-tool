@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"e049cef746727df35ba5dccb2cd84733804033ab","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"b137db860efb665f450937d643de15290b21b992","lanes":{
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
@@ -132,7 +132,7 @@
 "phone-deck":{"file":"phone-deck.json","kotlin":"com.kaiharimoto.mastertool.core.layout: PhoneCardSize (columns, poolColumns, pinch), PhoneDeck (gapRoom, sectionTop, reflow, dock)","cases":52,"sha256":"b13e91634ad5f04bcec376f9b38888ae296801343f63d4b67cd8522b00c4a9bb"},
 "pool-dock":{"file":"pool-dock.json","kotlin":"com.kaiharimoto.mastertool.core.layout.PoolDock (height, nearest, whileTyping, afterTyping, deckHeight), DockMetrics, PoolStop","cases":51,"sha256":"f6db436abbd3df7d80d79fe9616cb4303ebcb754eae0fd15f1baedc8d81dd083"},
 "pool-sync":{"file":"pool-sync.json","kotlin":"com.kaiharimoto.mastertool.core.data.PoolSync: PoolFreshness (isCurrent, compare, parseUtc), PoolProgress (fraction, words, expected and its constants), Sizes (grouped, megabytes, disk), PoolRecord.KEY, CardRepository.DEFAULT_MAX_AGE_MS","cases":366,"sha256":"c46181c91c1a65819a025f407b01a95d36368c37665aa0c4944545fb63477074"},
-"prep-day":{"file":"prep-day.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":538,"sha256":"2add55fad3be254f48019e4a53b1c140a631adf43ebf9dab81d2056010006d83"},
+"prep-day":{"file":"prep-day.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":539,"sha256":"797685f6999169aba4accdc261473d007869783a70968e46ffd76e7c27c34db2"},
 "prep-odds":{"file":"prep-odds.json","kotlin":"com.kaiharimoto.mastertool.core.prep","cases":338,"sha256":"ead3eacda1aacd2ff116a121212f3748a627e214904ec0172e2f4aefc2550b4c"},
 "present-codec":{"file":"present-codec.json","kotlin":"com.kaiharimoto.mastertool.core.present: PresentCodec, Geometry; edit.SlideClip","cases":260,"sha256":"32d426e7656ab265be4c9bafdcd9d49593d42db9828e55ca9ece18be8ffecfc1"},
 "present-edits":{"file":"present-edits.json","kotlin":"com.kaiharimoto.mastertool.core.present.edit: PresentEdits, EditorEdits, SlidePicks, EditHistory","cases":130,"sha256":"85acbd2b78cf7770d83e90a9806f39e413a6c6f32bb647a6561fe1713d42ffb8"},
@@ -163,7 +163,7 @@
 "shootout-hands":{"file":"shootout-hands.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model","cases":143,"sha256":"28a57afd845b6fbc1bb3b61196cd3bcbc2d13a58077841f87de14b5fc0e6b7be"},
 "shootout-math":{"file":"shootout-math.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.math","cases":127,"sha256":"0be1007acc991bed56ac7fabd9e973ea088dc68bb24ad14faf1523ffa7a9319b"},
 "shootout-report":{"file":"shootout-report.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.model.Reporter","cases":81,"sha256":"6bcba9238dfef97d328d645081d1d50cf1a3098012d3bed1e2a2593dcad838af"},
-"shootout-results":{"file":"shootout-results.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults","cases":8,"sha256":"9f474dc06052a92b0db90e7ea53a45fd45a4dcc12157b69a985d85dddb068af5"},
+"shootout-results":{"file":"shootout-results.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutResults","cases":10,"sha256":"689a7953ae291c12319df36dd959b182363593d4a2b075f0f787a285c1b68357"},
 "shootout-run":{"file":"shootout-run.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.bench.ShootoutRun","cases":60,"sha256":"6c2952e336a40497fb27d19645c061d6e442e43a526cdc973ad40b4e20861485"},
 "shootout-sim":{"file":"shootout-sim.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.sim","cases":19,"sha256":"8c5105dd030bb3d5c8fb6a75907a637ac9e2bf6279c003a2bf647e170a5a8061"},
 "shootout-store":{"file":"shootout-store.json","kotlin":"com.kaiharimoto.mastertool.core.shootout.store","cases":187,"sha256":"fd1ba9f094c1ee690f1afe8a7343284754cfb7ad8a111be084836d6484ae4e83"},

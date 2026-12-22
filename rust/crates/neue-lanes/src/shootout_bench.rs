@@ -961,6 +961,22 @@ fn later(r: &ShootoutResults, settled: Settled, against: Option<&str>) -> Value 
         their_trials: 9,
     };
     let (first, second) = (Stratum::SidedFirst, Stratum::SidedSecond);
+    let patterns = [9.25, -12.25, 6.25, 0.25]
+        .into_iter()
+        .enumerate()
+        .map(|(i, x)| {
+            let cell = |lift: f64| PatternCell { rate: e(50.0 + x, 1.0), lift: e(lift, 1.0), share: 0.25, trials: 3 };
+            PatternRow {
+                pattern: HandPattern {
+                    key: format!("k{i}"),
+                    family: PatternFamily::Role,
+                    words: format!("pattern {i}"),
+                },
+                cells: [(first, cell(x)), (second, cell(0.25))].into_iter().take(1 + i % 2).collect(),
+                shares: Vec::new(),
+            }
+        })
+        .collect();
     let l = ShootoutResults {
         strata: vec![first, second],
         waiting: Vec::new(),
@@ -972,7 +988,7 @@ fn later(r: &ShootoutResults, settled: Settled, against: Option<&str>) -> Value 
         older_plans: 0,
         settled,
         in_play: r.strata.clone(),
-        patterns: Vec::new(),
+        patterns,
         plans: vec![
             plan(first, e(8.25, 2.0), Some(e(-7.25, 2.0))),
             plan(second, e(-9.25, 2.0), Some(e(6.25, 2.0))),

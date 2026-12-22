@@ -516,6 +516,8 @@ internal object ParityShootoutBench {
         val reads = listOf(
             Read(SETUPS[1], 0, 1), Read(SETUPS[1], 90, 2, classes = true), Read(SETUPS[0], 40, 3, Stratum.ALONE_FIRST), Read(SETUPS[5], 100, 4, ai = true), Read(BOTH, 120, 5, older = true, classes = true), Read(SETUPS[8], 60, 7, ai = true),
             // Nearly every hand with a starter; and an Ai that answers everything the other way about.
+            // Ten hands rated, and nine: whether the person is steady is said from ten.
+            Read(SETUPS[0], 11, 11), Read(SETUPS[0], 10, 12),
             Read(STARTERS, 30, 8), Read(SETUPS[1], 80, 9, ai = true, against = true),
         )
         reads.forEachIndexed { n, x ->
@@ -583,7 +585,8 @@ internal object ParityShootoutBench {
                 })
                 // The same with what a long log would say made up: enough known, and both plans of both turns worth something.
                 fun later(settled: StopRule.Settled) = ShootoutResults(
-                    listOf(Stratum.SIDED_FIRST, Stratum.SIDED_SECOND), emptyMap(), r.cards, r.pairs, linkedMapOf(Stratum.SIDED_FIRST to Estimate(55.25, 3.0), Stratum.SIDED_SECOND to Estimate(44.125, 3.0)), emptyMap(), emptyMap(), 90, 80, 0, settled, r.noise, r.steadiness, r.strata, emptyList(),
+                    listOf(Stratum.SIDED_FIRST, Stratum.SIDED_SECOND), emptyMap(), r.cards, r.pairs, linkedMapOf(Stratum.SIDED_FIRST to Estimate(55.25, 3.0), Stratum.SIDED_SECOND to Estimate(44.125, 3.0)), emptyMap(), emptyMap(), 90, 80, 0, settled, r.noise, r.steadiness, r.strata,
+                    listOf(9.25, -12.25, 6.25, 0.25).mapIndexed { i, x -> PatternRow(HandPattern("k$i", PatternFamily.ROLE, "pattern $i"), listOf(Stratum.SIDED_FIRST, Stratum.SIDED_SECOND).take(1 + i % 2).associateWith { st -> PatternCell(Estimate(50 + x, 1.0), Estimate(if (st == Stratum.SIDED_FIRST) x else 0.25, 1.0), 0.25, 3) }) },
                     listOf(PlanResult(Stratum.SIDED_FIRST, Estimate(8.25, 2.0), Estimate(-7.25, 2.0), emptySet(), emptySet(), 9, 9), PlanResult(Stratum.SIDED_SECOND, Estimate(-9.25, 2.0), Estimate(6.25, 2.0), emptySet(), emptySet(), 9, 9), PlanResult(Stratum.SIDED_SECOND, Estimate(1.0, 2.0), null, emptySet(), emptySet(), 9, 9)),
                 )
                 put("later", list(listOf(StopRule.Settled(22, 24, 5.0, true), StopRule.Settled(3, 24, 1000.0, false))) { x -> later(x).let { l -> buildJsonObject {
