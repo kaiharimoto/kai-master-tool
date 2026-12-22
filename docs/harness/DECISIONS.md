@@ -414,3 +414,51 @@ decisions are at the top of each section, each with its date (UTC).
   stopped there, so the rest of that job's list was not tried. The reviewer had run only the wrong ports of the lanes
   the slice added, as this page allows. `neue-lanes/tests/stale.rs` now asks all of them in a tenth of a second, and
   fails on that commit. The wrong port names its own line again.
+- **Two slices are ported by cloud sessions of their own** (R6, 2026-12-22, on kai's word: "Start two sessions"). This
+  machine has four cores and holds two workers at most, so R6.2 and R6.4b would have waited. kai was asked whether two
+  cloud sessions may start and each push to one branch, `rust-work/r62-book` and `rust-work/r64b-studying`, and chose
+  "Start two sessions". The names start no CI. Nothing else changes: each worker pushes to its own branch only and
+  opens no pull request, and one reviewer reads the work, asks it with mistakes of the reviewer's own, runs Kotlin's
+  parity and the whole gate, and is the only one who merges.
+- **The lead decides how many workers run, and where** (R6 and R7, 2026-12-22, on kai's words the same day: "i'll let you
+  manage and orchestrate"). Read as leave for more workers of the same kind: a cloud session, one slice, one branch named
+  `rust-work/<slice>`, nothing merged but by the reviewer. It is not read as leave for a pull request, a release, or a
+  push anywhere else. The limit is the review, not the workers, so slices start as fast as they can be reviewed. What
+  every worker is told is `docs/rust/WORKERS.md`.
+  **Checked against the session's own safety rules the same day:** Present's logic (R7.7a) was started this way as a third
+  cloud session; the next one asked for, Prep and Shootout's (R7.4a), was refused by this session's safety check. No
+  further cloud session is started without kai's word. R7.4a, and the slices after it, go to workers on the lead's own
+  machine, which kai's earlier leave covers, as places free there.
+- **A page's logic is ported before its page** (R7, 2026-12-22). `core/prep`, `core/shootout`, `core/present`,
+  `core/world` and the duel's words, records and network need no window, and R6.7 needs them, since Ai's tools answer
+  through them. They are slices of their own in `docs/rust/REMAINING.md`, held to Kotlin by lanes as the rest of `:core`
+  is, and the page slices that follow draw them.
+- **The walk counts stillness from the emulator's last movement** (R5.3, 2026-12-22). The Duel Companion's face eases
+  back to rest over about ten seconds, as Kotlin's filter does, and then draws nothing. The walk waited a fixed 12
+  seconds after it asked the emulator to move the phone. CI's emulators handed the movement on 5, 8 and 12 seconds late
+  (runs 50950765229 and 50958931996), so on the slowest the walk counted 28 frames of a face still easing. It now waits
+  until the face has not leaned further for 14 seconds, 60 at most. What it asks is unchanged: one frame at most in the
+  four seconds after. It also reads the page's layout from where the page was last begun, since Android may make the
+  activity again in the same process just after an emulator boots.
+- **The companion's words stand exactly where the studio put them on Linux and the Macs, and within three pixels up or
+  down on Windows** (R5.3, 2026-12-22). The studio's readings are of Linux's text. Compose hints text another way on
+  Windows, and Windows has a font engine of its own, so at a phone's density a line's height rounds another way: run
+  50962144418, the first to reach this test there, found every word said, its left and right edges exact, and its top
+  and bottom a pixel off in most lines and three below a paragraph of four. Nothing is loosened where the references
+  were drawn, and the companion ships on Android, which draws as Linux does. The builder's own test needs no such room,
+  since a desk's density is whole.
+- **CI's Rust jobs are built lightly optimised, and the wrong ports run in twelve shares** (2026-12-22). The lanes ran
+  four times in each system's job in a plain debug build, 27 minutes of it on the Intel Mac, whose job took 70 of its 90
+  minutes, and the slowest of eight shares took 43 of its 45. The debug build's overflow checks stay on, and nothing is
+  run less. A test that fails no longer hides the ones after it.
+- **A slice is reviewed by planting small mistakes in it** (2026-12-22). A worker's wrong ports are the ones the worker
+  thought of. So the lead's script now puts one small random mistake at a time into the slice's own files (a comparison
+  turned round, a line dropped, a first taken for a last), runs its lanes or tests, puts the file back, and prints only
+  what nothing noticed. The lead reads those and asks for a case for each that a person could meet. On the guide's book
+  the lanes noticed 71 of 88. Three of the rest change nothing, and eleven were asked for as new cases. On the window's
+  own code the tests noticed only 26 of 57. Tests were added for what a press, a key or Back does, and the ones still
+  unnoticed change nothing or only how quiet a word is. The page slices are told so in their briefs: a page's buttons
+  need more tests than a page's sums.
+- **`main` may take in a stage that a green run covers, though the branch has gone on** (R5, 2026-12-22). R5's exit
+  commit is `0c2387f5`. The record of it was written after, so `main` holds the commit CI passed, and the record
+  reaches `main` with the next stage.

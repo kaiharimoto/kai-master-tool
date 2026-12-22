@@ -1,0 +1,231 @@
+//! The window's dialogs and its drawer (`NuDialog`, `NuDrawer`; NEUE-UI §6.10): words on a field of paper over the veil,
+//! with no edge and no close button. Any page opens one from its own file with [`App::open_dialog`]; Esc, Back and a press
+//! on the veil close the newest.
+
+use neue_kit::grounds::Ground;
+use neue_kit::kit::{Kit, Role};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use super::VEIL;
+use super::app::App;
+
+/// Whether a dialog stands after it was pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum After {
+    /// It stays open.
+    Stays,
+    /// It closes.
+    Closes,
+}
+
+/// Where a dialog stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Stands {
+    /// In the middle, on paper (`NuDialog`).
+    #[default]
+    Middle,
+    /// Down the window's right side, on the veil itself (`NuDrawer`).
+    Right,
+}
+
+/// A dialog. What it shows is read from the app as it is drawn; what a press on it does is [`Dialog::chose`]'s.
+pub trait Dialog {
+    /// Its title.
+    fn title(&self, app: &App) -> String;
+
+    /// A sentence or two under its title.
+    fn describes(&self, _app: &App) -> Option<String> {
+        None
+    }
+
+    /// How wide its words are, in dp, where the window has the room.
+    fn width(&self) -> f32 {
+        let grid = tokens().grid;
+        (5 * grid.module + 4 * grid.gutter) as f32
+    }
+
+    /// Where it stands.
+    fn stands(&self) -> Stands {
+        Stands::Middle
+    }
+
+    /// Whether the window scrolls its body when it is too tall; not for one that scrolls itself.
+    fn scrolls(&self) -> bool {
+        true
+    }
+
+    /// What it holds, `room` pixels wide.
+    fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
+        None
+    }
+
+    /// Its actions, the one to press last. Each says its name with a [`Press`].
+    fn footer(&self, _kit: &Kit, _app: &App) -> Vec<Node> {
+        Vec::new()
+    }
+
+    /// Something on it was pressed, by its name.
+    fn chose(&mut self, _app: &mut App, _name: &str) -> After {
+        After::Stays
+    }
+
+    /// Words typed while it is the newest. Whether they were its.
+    fn typed(&mut self, _app: &mut App, _words: &str) -> bool {
+        false
+    }
+
+    /// A key pressed while it is the newest, before the window reads it. Whether it was its.
+    fn key(&mut self, _app: &mut App, _key: &str) -> bool {
+        false
+    }
+
+    /// Its field's whole text as an input method holds it now. Whether it took it.
+    fn said(&mut self, _app: &mut App, _words: &str) -> bool {
+        false
+    }
+
+    /// What its field that has the keys says; none while none has them.
+    fn field(&self) -> Option<&str> {
+        None
+    }
+}
+
+/// What the scrolling box of the dialog `at` from the first is called.
+pub(super) fn scroll(at: usize) -> String {
+    format!("scroll:dialog:{at}")
+}
+
+/// `dialog` over a window `width` × `height` pixels: the veil, and it on that.
+pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width, height): (i32, i32)) -> Node {
+    let over = match dialog.stands() {
+        Stands::Middle => middle(kit, app, dialog, &scroll(at), (width, height)),
+        Stands::Right => right(kit, app, dialog, &scroll(at), width),
+    };
+    let across = if dialog.stands() == Stands::Middle { Bias::CENTER } else { Bias::END };
+    Node::stack((across, Bias::CENTER), vec![over])
+        .with(Modifier::FillMaxSize)
+        .outside(vec![Modifier::Ground(Ground::Veil(kit.colors.veil)), Modifier::Press(Press::new(VEIL))])
+}
+
+/// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
+fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, height): (i32, i32)) -> Node {
+    let grid = tokens().grid;
+    let (wide, tall) = (width as f32 / kit.density, height as f32 / kit.density);
+    let margin = if wide < 600.0 { grid.phone_margin } else { grid.margin } as f32;
+    let fitted = dialog.width().min(wide - 2.0 * margin);
+    let field = margin;
+    let outer = kit.px(fitted + field * 2.0);
+    let most = (tall - margin * 2.0 + field * 2.0).min(tall).max(120.0);
+    let mut children = vec![title(kit, &dialog.title(app), 2)];
+    let mut body = Vec::new();
+    if let Some(words) = dialog.describes(app) {
+        body.push(kit.nu_text(&words, Role::Text, kit.colors.ink, Some(6), TextAlign::Left).with(Modifier::Padding(
+            0,
+            kit.px(8.0),
+            0,
+            0,
+        )));
+    }
+    let content = dialog.body(kit, app, outer - 2 * kit.px(field)).unwrap_or_else(Node::space);
+    body.push(Node::column(0, Bias::START, vec![content]).with(Modifier::Padding(0, kit.px(24.0), 0, 0)));
+    let mut body = Node::column(0, Bias::START, body);
+    if dialog.scrolls() {
+        body = body.outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll))]).named(scroll);
+    }
+    children.push(body.weighted(1.0, false));
+    let footer = dialog.footer(kit, app);
+    if !footer.is_empty() {
+        children.push(
+            Node::flow(kit.px(8.0), Along::At(Bias::END), kit.px(8.0), footer)
+                .with(Modifier::FillMaxWidth)
+                .with(Modifier::Padding(0, kit.px(24.0), 0, 0)),
+        );
+    }
+    let pad = kit.px(field);
+    Node::column(0, Bias::START, children).outside(vec![
+        Modifier::Width(outer),
+        Modifier::HeightIn(0, kit.px(most)),
+        Modifier::Press(Press::hold()),
+        Modifier::Ground(Ground::Paper(kit.colors.paper)),
+        Modifier::Padding(pad, pad, pad, pad),
+    ])
+}
+
+/// `NuDrawer`: 85 % of the window and at most 800 dp, from its right edge, its words on the veil.
+fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, width: i32) -> Node {
+    let grid = tokens().grid;
+    let px = |dp: i32| kit.px(dp as f32);
+    let wide = neue_kit::layout::kotlin_round(width as f32 * 0.85).min(px(800));
+    let mut said = vec![title(kit, &dialog.title(app), 1)];
+    if let Some(words) = dialog.describes(app) {
+        said.push(kit.words(&words, false, false).with(Modifier::Padding(0, px(grid.unit), 0, 0)));
+    }
+    let close = kit.glyph("\u{d7}", false, false).outside(vec![Modifier::Press(Press::labelled(VEIL, "Close"))]);
+    let header = Node::row(0, Bias::START, vec![Node::column(0, Bias::START, said).weighted(1.0, true), close])
+        .with(Modifier::FillMaxWidth)
+        .with(Modifier::Padding(px(grid.margin), px(grid.margin), px(grid.unit * 2), px(grid.line)));
+    let mut content = dialog.body(kit, app, wide).unwrap_or_else(Node::space).with(Modifier::FillMaxWidth);
+    if dialog.scrolls() {
+        content = content.outside(vec![
+            Modifier::Named(scroll.into()),
+            Modifier::FillMaxSize,
+            Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll)),
+        ]);
+    }
+    Node::column(0, Bias::START, vec![header, content.weighted(1.0, true)]).outside(vec![
+        Modifier::Press(Press::hold()),
+        Modifier::Width(wide),
+        Modifier::FillMaxHeight,
+    ])
+}
+
+/// A dialog's title, `lines` of it at most.
+fn title(kit: &Kit, words: &str, lines: usize) -> Node {
+    kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left)
+}
+
+/// Something asked before it is done (`ConfirmDialog`'s shape): what, why, Cancel, and the one action.
+pub struct Confirm {
+    /// The question's title.
+    pub title: String,
+    /// What it will do.
+    pub words: String,
+    /// The action's words.
+    pub does: String,
+    /// What it does.
+    pub deed: super::menu::Deed,
+}
+
+impl Dialog for Confirm {
+    fn title(&self, _: &App) -> String {
+        self.title.clone()
+    }
+
+    fn describes(&self, _: &App) -> Option<String> {
+        Some(self.words.clone())
+    }
+
+    fn width(&self) -> f32 {
+        384.0
+    }
+
+    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        use neue_kit::kit::ActionStyle;
+        let primary = ActionStyle { primary: true, ..ActionStyle::default() };
+        vec![
+            kit.action("Cancel", ActionStyle::default()).outside(vec![Modifier::Press(Press::new("confirm:cancel"))]),
+            kit.action(&self.does, primary).outside(vec![Modifier::Press(Press::new("confirm:do"))]),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if name == "confirm:do" {
+            let deed = std::rc::Rc::clone(&self.deed);
+            deed(app);
+        }
+        After::Closes
+    }
+}

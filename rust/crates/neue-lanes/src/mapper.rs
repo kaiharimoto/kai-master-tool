@@ -960,7 +960,7 @@ fn words_case(input: &Value) -> Value {
             let (kind, uid) = (v[1], v[2]);
             let mv = match kind {
                 0 => FxMove::NormalSummon { uid, set: false },
-                1 => FxMove::Activate { uid, effect: "e1".to_string() },
+                1 => FxMove::Activate { uid, effect: "e1".into() },
                 2 => FxMove::Pass,
                 3 => FxMove::Resolve,
                 _ => FxMove::Phase(neue_core::board::board_card::DuelPhase::End),

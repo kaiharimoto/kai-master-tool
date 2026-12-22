@@ -1,0 +1,23 @@
+[
+  {"name": "pinned", "args": ["--pinned=true"]},
+  {"name": "rail", "args": ["--reveal=left"]},
+  {"name": "rail-dark", "args": ["--reveal=left", "--theme=ink"]},
+  {"name": "light-high", "args": ["--contrast=high"]},
+  {"name": "dark-high", "args": ["--theme=ink", "--contrast=high"]},
+  {"name": "material", "args": ["--look=material", "--material-motion=false", "--width=1280", "--height=800"]},
+  {"name": "material-high", "args": ["--look=material", "--material-motion=false", "--contrast=high", "--width=1280", "--height=800"]},
+  {"name": "material-menu", "args": ["--look=material", "--material-motion=false", "--width=1280", "--height=800", "--playmenu=true"]},
+  {"name": "material-dialog", "args": ["--look=material", "--material-motion=false", "--width=1280", "--height=800", "--confirm-delete=true"]},
+  {"name": "palette", "args": ["--palette=true"]},
+  {"name": "help", "args": ["--help=true"]},
+  {"name": "menu", "args": ["--playmenu=true"]},
+  {"name": "dialog", "args": ["--confirm-delete=true"]},
+  {"name": "dialog-dark", "args": ["--confirm-delete=true", "--theme=ink"]},
+  {"name": "narrow", "args": ["--width=860", "--height=720"]},
+  {"name": "phone", "args": ["--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625"]},
+  {"name": "phone-menu", "args": ["--touch=true", "--form=phone", "--width=1080", "--height=2400", "--density=2.625", "--phonemenu=true"]},
+  {"name": "phone-lying", "args": ["--touch=true", "--form=phone", "--width=2400", "--height=1080", "--density=2.625"]},
+  {"name": "phone-360", "args": ["--touch=true", "--form=phone", "--width=720", "--height=1560", "--density=2"]},
+  {"name": "tablet", "args": ["--touch=true", "--width=2560", "--height=1600", "--density=2"]},
+  {"name": "tablet-help", "args": ["--touch=true", "--width=2560", "--height=1600", "--density=2", "--help=true"]}
+]

@@ -12,7 +12,7 @@
 //!
 //! Parity lanes: `duel-rules`, `duel-codec`, `duel-view`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use crate::board::board_card::{CardPosition, DuelPhase};
@@ -24,7 +24,9 @@ use super::Thrown;
 use super::action::{Place, Zone};
 use super::card_map::Cards;
 use super::dice::toss::Toss;
+use super::effects::goldfish::table_key::Hashed;
 use super::opening::Opening;
+use super::word::Word;
 
 /// `ZONES`: Monster and Spell & Trap Zones a seat has.
 pub const ZONES: usize = 5;
@@ -196,18 +198,15 @@ impl SeatState {
         }
     }
 
-    /// `withPile(kind, list)`: a copy with that pile.
-    pub(crate) fn with_pile(&self, kind: PileKind, list: Vec<i32>) -> Self {
-        let mut out = self.clone();
-        let list = Rc::new(list);
+    /// `withPile(kind, …)`: that pile, to change.
+    pub(crate) fn pile_mut(&mut self, kind: PileKind) -> &mut Rc<Vec<i32>> {
         match kind {
-            PileKind::Hand => out.hand = list,
-            PileKind::Deck => out.deck = list,
-            PileKind::Extra => out.extra = list,
-            PileKind::Gy => out.gy = list,
-            PileKind::Banished => out.banished = list,
+            PileKind::Hand => &mut self.hand,
+            PileKind::Deck => &mut self.deck,
+            PileKind::Extra => &mut self.extra,
+            PileKind::Gy => &mut self.gy,
+            PileKind::Banished => &mut self.banished,
         }
-        out
     }
 }
 
@@ -220,7 +219,7 @@ kotlinx_class! {
         /// `uid`.
         "uid" => pub uid: Option<i32> = None,
         /// `note`.
-        "note" => pub note: String = String::new(),
+        "note" => pub note: Word = Word::default(),
         /// `targets`.
         "targets" => pub targets: Vec<i32> = Vec::new(),
         /// `negated`.
@@ -329,7 +328,7 @@ kotlinx_class! {
         "phase" => phase: DuelPhase = DuelPhase::Draw,
         "chain" => chain: Rc<Vec<ChainLink>> = Rc::default(),
         "arrows" => arrows: Rc<Vec<Arrow>> = Rc::default(),
-        "seen" => seen: Rc<Map<i32, Set<i32>>> = Rc::default(),
+        "seen" => seen: Rc<Map<i32, Rc<Set<i32>>>> = Rc::default(),
         "epoch" => epoch: Rc<Map<i32, i32>> = Rc::default(),
         "window" => window: Option<ResponseWindow> = None,
         "thinking" => thinking: Rc<Set<i32>> = Rc::default(),
@@ -346,17 +345,116 @@ kotlinx_class! {
     }
 }
 
+/// A place in the index, in one word: every table a move makes takes a copy of the index before it.
+///
+/// The low five bits say which kind of zone or pile, or that it is under a card, 0 for no place; the next 27 the zone's
+/// or the pile's index, or the material's; the high half the seat, or the card it is under. [`Place::Void`] is never in
+/// the index.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Spot(u64);
+
+impl Spot {
+    const NONE: Self = Self(0);
+    const INDEX: u32 = 5;
+    const WHO: u32 = 32;
+
+    /// A zone or a pile of `who`'s, or under the card `who`, of the kind numbered `kind`, at `index`.
+    fn new(kind: usize, who: i32, index: usize) -> Self {
+        let kind = u64::try_from(kind).expect("a kind");
+        let index = u64::try_from(index).ok().filter(|i| i >> (Self::WHO - Self::INDEX) == 0).expect("a list's index");
+        Self(kind | (index << Self::INDEX) | (u64::from(who.cast_unsigned()) << Self::WHO))
+    }
+
+    fn zone(kind: ZoneKind) -> usize {
+        1 + match kind {
+            ZoneKind::Monster => 0,
+            ZoneKind::Spell => 1,
+            ZoneKind::Field => 2,
+            ZoneKind::Emz => 3,
+        }
+    }
+
+    fn pile(kind: PileKind) -> usize {
+        5 + match kind {
+            PileKind::Hand => 0,
+            PileKind::Deck => 1,
+            PileKind::Extra => 2,
+            PileKind::Gy => 3,
+            PileKind::Banished => 4,
+        }
+    }
+
+    const UNDER: usize = 10;
+
+    fn of(place: Option<Place>) -> Self {
+        let at = |i: i32| usize::try_from(i).expect("a place in a list");
+        match place {
+            None | Some(Place::Void) => Self::NONE,
+            Some(Place::Zone(z)) => Self::new(Self::zone(z.kind), z.seat, at(z.index)),
+            Some(Place::Pile(p)) => Self::new(Self::pile(p.kind), p.seat, at(p.at.unwrap_or(0))),
+            Some(Place::Under(u)) => Self::new(Self::UNDER, u.host, at(u.index)),
+        }
+    }
+
+    /// Whether it is a zone.
+    pub(crate) fn is_zone(self) -> bool {
+        (1..=4).contains(&(self.0 & 31))
+    }
+
+    /// Whether it is under a card.
+    pub(crate) fn is_under(self) -> bool {
+        self.0 & 31 == 10
+    }
+
+    /// The same for every card of one pile, unless it is the Deck and its order is told.
+    pub(crate) fn in_pile(self, ordered: bool) -> Self {
+        let deck = 6;
+        match self.0 & 31 {
+            5..=9 if !(ordered && self.0 & 31 == deck) => Self(self.0 & !(0x07ff_ffff << Self::INDEX)),
+            _ => self,
+        }
+    }
+
+    /// Whether a table's key tells the two apart: not two places of one pile, unless it is the Deck and `ordered`.
+    pub(crate) fn same_told(self, other: Self, ordered: bool) -> bool {
+        self == other || self.in_pile(ordered) == other.in_pile(ordered)
+    }
+
+    /// The place it stands for.
+    pub(crate) fn place(self) -> Option<Place> {
+        let index = i32::try_from((self.0 >> Self::INDEX) & 0x07ff_ffff).expect("27 bits");
+        let who = u32::try_from(self.0 >> Self::WHO).expect("the high half").cast_signed();
+        let zone = |kind| Some(Place::zone(who, kind, index));
+        let pile = |kind| Some(Place::pile(who, kind, Some(index)));
+        match self.0 & 31 {
+            1 => zone(ZoneKind::Monster),
+            2 => zone(ZoneKind::Spell),
+            3 => zone(ZoneKind::Field),
+            4 => zone(ZoneKind::Emz),
+            5 => pile(PileKind::Hand),
+            6 => pile(PileKind::Deck),
+            7 => pile(PileKind::Extra),
+            8 => pile(PileKind::Gy),
+            9 => pile(PileKind::Banished),
+            10 => Some(Place::Under(super::action::Under { host: who, index })),
+            _ => None,
+        }
+    }
+}
+
 /// What never belongs to the table: not in its file, its equality or its copy (Kotlin's `@Transient` fields).
 #[derive(Debug, Default)]
 pub(crate) struct Index {
     /// `asked`: how many times [`DuelState::place_of`] was asked of this table.
     asked: Cell<u8>,
     /// `byPosition`: a rules-made table's places by card position.
-    by_position: RefCell<Option<Rc<Vec<Option<Place>>>>>,
+    by_position: OnceCell<Rc<Vec<Spot>>>,
     /// `from`: the nearest table this one was made from whose places were built.
     from: RefCell<Option<Rc<DuelState>>>,
     /// `index`: any other table's places, built by a walk.
-    walked: RefCell<Option<Rc<Vec<Option<Place>>>>>,
+    walked: OnceCell<Rc<Vec<Spot>>>,
+    /// Not Kotlin's: a table's cards as its key hashed them ([`Hashed`]).
+    hashed: RefCell<Option<Rc<Hashed>>>,
 }
 
 /// `DuelState`: the table.
@@ -374,7 +472,7 @@ pub struct DuelState {
     pub chain: Rc<Vec<ChainLink>>,
     pub arrows: Rc<Vec<Arrow>>,
     /// uid -> the seats that know its face although it is hidden from them now.
-    pub seen: Rc<Map<i32, Set<i32>>>,
+    pub seen: Rc<Map<i32, Rc<Set<i32>>>>,
     /// uid -> how many times it was shuffled out of sight: a hidden card's veil changes with it.
     pub epoch: Rc<Map<i32, i32>>,
     pub window: Option<ResponseWindow>,
@@ -395,7 +493,31 @@ pub struct DuelState {
 impl Clone for DuelState {
     /// Kotlin's `copy()`: every property's value kept, shared; the place index not.
     fn clone(&self) -> Self {
-        Self::from_doc(self.doc())
+        Self {
+            cards: self.cards.clone(),
+            seats: self.seats.clone(),
+            emz: self.emz.clone(),
+            turn: self.turn,
+            active: self.active,
+            phase: self.phase,
+            chain: self.chain.clone(),
+            arrows: self.arrows.clone(),
+            seen: self.seen.clone(),
+            epoch: self.epoch.clone(),
+            window: self.window.clone(),
+            thinking: self.thinking.clone(),
+            conceded: self.conceded,
+            solo: self.solo,
+            next_uid: self.next_uid,
+            last_lock: self.last_lock,
+            proposal: self.proposal.clone(),
+            locks: self.locks.clone(),
+            resolved: self.resolved.clone(),
+            attacks: self.attacks.clone(),
+            opening: self.opening.clone(),
+            chance: self.chance.clone(),
+            index: Index::default(),
+        }
     }
 }
 
@@ -437,8 +559,55 @@ impl Typed for DuelState {
         self.doc().write(config)
     }
 
+    /// Every property but the place index, the numbers first, which tell most tables apart.
     fn same(&self, other: &Self) -> bool {
-        self.doc().same(&other.doc())
+        let Self {
+            cards,
+            seats,
+            emz,
+            turn,
+            active,
+            phase,
+            chain,
+            arrows,
+            seen,
+            epoch,
+            window,
+            thinking,
+            conceded,
+            solo,
+            next_uid,
+            last_lock,
+            proposal,
+            locks,
+            resolved,
+            attacks,
+            opening,
+            chance,
+            index: _,
+        } = self;
+        turn.same(&other.turn)
+            && active.same(&other.active)
+            && phase.same(&other.phase)
+            && conceded.same(&other.conceded)
+            && solo.same(&other.solo)
+            && next_uid.same(&other.next_uid)
+            && last_lock.same(&other.last_lock)
+            && cards.same(&other.cards)
+            && seats.same(&other.seats)
+            && emz.same(&other.emz)
+            && chain.same(&other.chain)
+            && arrows.same(&other.arrows)
+            && seen.same(&other.seen)
+            && epoch.same(&other.epoch)
+            && window.same(&other.window)
+            && thinking.same(&other.thinking)
+            && proposal.same(&other.proposal)
+            && locks.same(&other.locks)
+            && resolved.same(&other.resolved)
+            && attacks.same(&other.attacks)
+            && opening.same(&other.opening)
+            && chance.same(&other.chance)
     }
 }
 
@@ -527,67 +696,85 @@ impl DuelState {
     /// This table, made by the rules from `parent`: its place index, when built, starts from the nearest one built
     /// before.
     pub(crate) fn made_from(self: &Rc<Self>, parent: &Rc<Self>) {
-        if !Rc::ptr_eq(parent, self) && self.index.by_position.borrow().is_none() && self.cards.kept() {
-            let from = if parent.index.by_position.borrow().is_some() {
+        if !Rc::ptr_eq(parent, self) && self.index.by_position.get().is_none() && self.cards.kept() {
+            let from = if parent.index.by_position.get().is_some() {
                 Some(parent.clone())
             } else {
                 parent.index.from.borrow().clone()
             };
             *self.index.from.borrow_mut() = from;
         }
+        if !Rc::ptr_eq(parent, self) && self.index.hashed.borrow().is_none() {
+            *self.index.hashed.borrow_mut() = parent.hashed();
+        }
     }
 
     /// `placeOf(uid)`: where the card is now, or none when it has left the duel.
     #[must_use]
     pub fn place_of(&self, uid: i32) -> Option<Place> {
-        let p = self.cards.position(uid)?;
+        self.place_at(self.cards.position(uid)?)
+    }
+
+    /// [`DuelState::place_of`] of the card at a position among the cards: the same ask, its position known.
+    pub(crate) fn place_at(&self, p: usize) -> Option<Place> {
+        self.spot_at(p).place()
+    }
+
+    /// [`DuelState::place_at`], as the index keeps it.
+    pub(crate) fn spot_at(&self, p: usize) -> Spot {
         let asked = self.index.asked.get();
         if asked < SCANS {
             self.index.asked.set(asked + 1);
-            return self.scan(uid, self.cards.card_at(p));
+            return Spot::of(self.scan(self.cards.uids()[p], self.cards.card_at(p)));
         }
-        if self.cards.kept() { self.positioned()[p] } else { self.walked_index()[p] }
+        self.spots()[p]
     }
 
-    fn walked_index(&self) -> Rc<Vec<Option<Place>>> {
-        if let Some(built) = self.index.walked.borrow().as_ref() {
-            return built.clone();
-        }
-        let built = Rc::new(self.walked());
-        *self.index.walked.borrow_mut() = Some(built.clone());
-        built
+    /// The cards as the nearest table before this one that was keyed hashed them, or this one's own once it is keyed.
+    pub(crate) fn hashed(&self) -> Option<Rc<Hashed>> {
+        self.index.hashed.borrow().clone()
     }
 
-    fn positioned(&self) -> Rc<Vec<Option<Place>>> {
-        if let Some(built) = self.index.by_position.borrow().as_ref() {
-            return built.clone();
-        }
-        let built = Rc::new(self.positions());
-        *self.index.by_position.borrow_mut() = Some(built.clone());
-        *self.index.from.borrow_mut() = None;
-        built
+    /// Keeps this table's cards as its key hashed them, for the tables made from it.
+    pub(crate) fn keep_hashed(&self, hashed: Rc<Hashed>) {
+        *self.index.hashed.borrow_mut() = Some(hashed);
     }
 
-    fn positions(&self) -> Vec<Option<Place>> {
+    fn walked_index(&self) -> &Rc<Vec<Spot>> {
+        self.index.walked.get_or_init(|| Rc::new(self.walked()))
+    }
+
+    fn positioned(&self) -> &Rc<Vec<Spot>> {
+        self.index.by_position.get_or_init(|| {
+            let built = Rc::new(self.positions());
+            *self.index.from.borrow_mut() = None;
+            built
+        })
+    }
+
+    /// The place index: every card's place by its position, as an ask past the first two reads it.
+    pub(crate) fn spots(&self) -> &Rc<Vec<Spot>> {
+        if self.cards.kept() { self.positioned() } else { self.walked_index() }
+    }
+
+    fn positions(&self) -> Vec<Spot> {
         let before = self.index.from.borrow().clone();
-        if let Some(before) = before {
-            let base = before.index.by_position.borrow().clone();
-            if let Some(base) = base
-                && before.cards.same_positions(&self.cards)
-            {
-                return self.carried(&before, &base);
-            }
+        if let Some(before) = before
+            && let Some(base) = before.index.by_position.get()
+            && before.cards.same_positions(&self.cards)
+        {
+            return self.carried(&before, base);
         }
         self.walked()
     }
 
     /// `carried`: the places as a walk finds them, from `before`'s, walking only the lists and cards that changed.
-    fn carried(&self, before: &Self, base: &[Option<Place>]) -> Vec<Option<Place>> {
+    fn carried(&self, before: &Self, base: &[Spot]) -> Vec<Spot> {
         let held = &self.cards;
         let mut out = base.to_vec();
-        let drop = |out: &mut Vec<Option<Place>>, uid: i32| {
+        let drop = |out: &mut Vec<Spot>, uid: i32| {
             if let Some(p) = held.position(uid) {
-                out[p] = None;
+                out[p] = Spot::NONE;
             }
         };
         for u in before.emz.iter().flatten() {
@@ -616,25 +803,24 @@ impl DuelState {
                 }
             }
         }
-        for h in 0..held.len() {
-            let was = before.cards.card_at(h);
-            if !Rc::ptr_eq(held.card_at(h), was) && !was.under.is_empty() {
+        for (now, was) in held.values().zip(before.cards.values()) {
+            if !Rc::ptr_eq(now, was) {
                 was.under.iter().for_each(|u| drop(&mut out, *u));
             }
         }
-        let put = |out: &mut Vec<Option<Place>>, uid: i32, place: Place| {
+        let put = |out: &mut Vec<Spot>, uid: i32, at: Spot| {
             if let Some(p) = held.position(uid)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(place);
+                out[p] = at;
             }
         };
         for (i, u) in self.emz.iter().enumerate() {
             if let Some(u) = *u
                 && let Some(p) = held.position(u)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(Place::zone(held.card_at(p).controller, ZoneKind::Emz, index_of(i)));
+                out[p] = Spot::new(Spot::zone(ZoneKind::Emz), held.card_at(p).controller, i);
             }
         }
         for (s, now) in self.seats.iter().enumerate() {
@@ -646,86 +832,85 @@ impl DuelState {
             if !Rc::ptr_eq(&now.monsters, &was.monsters) {
                 for (i, u) in now.monsters.iter().enumerate() {
                     if let Some(u) = *u {
-                        put(&mut out, u, Place::zone(seat, ZoneKind::Monster, index_of(i)));
+                        put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Monster), seat, i));
                     }
                 }
             }
             if !Rc::ptr_eq(&now.spells, &was.spells) {
                 for (i, u) in now.spells.iter().enumerate() {
                     if let Some(u) = *u {
-                        put(&mut out, u, Place::zone(seat, ZoneKind::Spell, index_of(i)));
+                        put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Spell), seat, i));
                     }
                 }
             }
             if now.field != was.field
                 && let Some(u) = now.field
             {
-                put(&mut out, u, Place::zone(seat, ZoneKind::Field, 0));
+                put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Field), seat, 0));
             }
             for kind in PileKind::ENTRIES {
                 let pile = now.pile(*kind);
                 if !Rc::ptr_eq(pile, was.pile(*kind)) {
                     for (i, u) in pile.iter().enumerate() {
-                        put(&mut out, *u, Place::pile(seat, *kind, Some(index_of(i))));
+                        put(&mut out, *u, Spot::new(Spot::pile(*kind), seat, i));
                     }
                 }
             }
         }
-        for h in 0..held.len() {
-            let host = held.card_at(h);
-            if Rc::ptr_eq(host, before.cards.card_at(h)) {
+        for (host, was) in held.values().zip(before.cards.values()) {
+            if Rc::ptr_eq(host, was) {
                 continue;
             }
             for (i, u) in host.under.iter().enumerate() {
-                put(&mut out, *u, under(host.uid, i));
+                put(&mut out, *u, Spot::new(Spot::UNDER, host.uid, i));
             }
         }
         out
     }
 
     /// `walked`: every card's place by its position, the first place a uid stands in [`DuelState::scan`]'s order.
-    fn walked(&self) -> Vec<Option<Place>> {
+    fn walked(&self) -> Vec<Spot> {
         let held = &self.cards;
-        let mut out: Vec<Option<Place>> = vec![None; held.len()];
-        let put = |out: &mut Vec<Option<Place>>, uid: i32, place: Place| {
+        let mut out = vec![Spot::NONE; held.len()];
+        let put = |out: &mut Vec<Spot>, uid: i32, at: Spot| {
             if let Some(p) = held.position(uid)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(place);
+                out[p] = at;
             }
         };
         for (i, u) in self.emz.iter().enumerate() {
             if let Some(u) = *u
                 && let Some(p) = held.position(u)
-                && out[p].is_none()
+                && out[p] == Spot::NONE
             {
-                out[p] = Some(Place::zone(held.card_at(p).controller, ZoneKind::Emz, index_of(i)));
+                out[p] = Spot::new(Spot::zone(ZoneKind::Emz), held.card_at(p).controller, i);
             }
         }
         for (s, seat) in self.seats.iter().enumerate() {
             let s = index_of(s);
             for (i, u) in seat.monsters.iter().enumerate() {
                 if let Some(u) = *u {
-                    put(&mut out, u, Place::zone(s, ZoneKind::Monster, index_of(i)));
+                    put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Monster), s, i));
                 }
             }
             for (i, u) in seat.spells.iter().enumerate() {
                 if let Some(u) = *u {
-                    put(&mut out, u, Place::zone(s, ZoneKind::Spell, index_of(i)));
+                    put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Spell), s, i));
                 }
             }
             if let Some(u) = seat.field {
-                put(&mut out, u, Place::zone(s, ZoneKind::Field, 0));
+                put(&mut out, u, Spot::new(Spot::zone(ZoneKind::Field), s, 0));
             }
             for kind in PileKind::ENTRIES {
                 for (i, u) in seat.pile(*kind).iter().enumerate() {
-                    put(&mut out, *u, Place::pile(s, *kind, Some(index_of(i))));
+                    put(&mut out, *u, Spot::new(Spot::pile(*kind), s, i));
                 }
             }
         }
         for host in held.values() {
             for (i, u) in host.under.iter().enumerate() {
-                put(&mut out, *u, under(host.uid, i));
+                put(&mut out, *u, Spot::new(Spot::UNDER, host.uid, i));
             }
         }
         out

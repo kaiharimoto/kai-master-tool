@@ -61,7 +61,7 @@ fn every_script_ends_on_the_studio_s_page() {
     let mut report = Vec::new();
     for script in scripts() {
         let (driver, _) = played(&script);
-        let (page, _) = driver.laid_out();
+        let page = driver.laid_out();
         let ours = common::ours(&page);
         let mut said = BTreeSet::new();
         // Two things scrolled out of sight are both read at the empty rectangle, as Compose reads them.
@@ -126,11 +126,11 @@ fn a_query_typed_into_the_search_is_the_studio_s() {
         let words = script.query.clone().expect("a query");
         let mut driver = Driver::new(&Script { query: None, ..clone(&script) });
         driver.type_query(&words);
-        assert!(!driver.state.search_focused, "Esc gives the keys back");
+        assert!(!driver.app.builder.search_focused, "Esc gives the keys back");
         let (driver, ours) = play(driver, &script);
         let theirs = kotlin_log(&script.name);
         assert_eq!(theirs.last().map(|t| &t.1), ours.last().map(|o| &o.1), "{}: the deck after typing", script.name);
-        let (page, _) = driver.laid_out();
+        let page = driver.laid_out();
         let wrong = differences(&script.name, &common::gesture_reference(&script.name), &common::ours(&page));
         assert!(wrong.is_empty(), "{}: typed, the page differs:\n  {}", script.name, wrong.join("\n  "));
     }
@@ -139,14 +139,14 @@ fn a_query_typed_into_the_search_is_the_studio_s() {
     let mut driver = Driver::new(&Script { query: None, ..clone(&script) });
     driver.input(neue_pages::desk::Input::Typed("ca"));
     driver.input(neue_pages::desk::Input::Key("k", false, false, false));
-    assert!(driver.state.query.is_empty() && driver.state.groups_on);
+    assert!(driver.app.builder.query.is_empty() && driver.app.builder.groups_on);
     // Given the keys, `k` is a letter of the search, and Backspace takes it off again.
     driver.input(neue_pages::desk::Input::Key("slash", false, false, false));
     driver.input(neue_pages::desk::Input::Key("k", false, false, false));
     driver.input(neue_pages::desk::Input::Typed("k"));
-    assert_eq!((driver.state.query.as_str(), driver.state.groups_on), ("k", true));
+    assert_eq!((driver.app.builder.query.as_str(), driver.app.builder.groups_on), ("k", true));
     driver.input(neue_pages::desk::Input::Key("backspace", false, false, false));
-    assert!(driver.state.query.is_empty());
+    assert!(driver.app.builder.query.is_empty());
 }
 
 fn clone(script: &Script) -> Script {

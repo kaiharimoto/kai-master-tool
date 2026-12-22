@@ -21,16 +21,20 @@ use serde_json::Value;
 
 mod ai;
 mod ai_tools;
-mod course;
 mod crash;
 mod cursor;
 mod deck;
 mod duel;
 mod duel_search;
 mod effects;
-mod exam;
+mod frame;
+mod guide;
+mod guide_names;
+mod guide_review;
+mod guide_style;
+mod guide_suggestions;
+mod guide_writer;
 mod input;
-mod lab;
 mod layout;
 mod mapper;
 pub mod mutants;
@@ -38,7 +42,6 @@ mod phone;
 mod pool;
 mod runners;
 mod search;
-mod seminar;
 mod shootout;
 mod store;
 mod stored;
@@ -79,7 +82,6 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "ai-words", at_least: 27, answer: ai_tools::ai_words },
     LaneRunner { name: "app-version", at_least: 145, answer: runners::app_version },
     LaneRunner { name: "art-frame", at_least: 33, answer: phone::art_frame },
-    LaneRunner { name: "author-exam", at_least: 442, answer: exam::author_exam },
     LaneRunner { name: "back-chain", at_least: 37, answer: cursor::back_chain },
     LaneRunner { name: "banlist-plan", at_least: 77, answer: runners::banlist_plan },
     LaneRunner { name: "banlists", at_least: 134, answer: runners::banlists },
@@ -91,10 +93,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "card-likeness", at_least: 123, answer: search::card_likeness },
     LaneRunner { name: "cards", at_least: 96, answer: runners::cards },
     LaneRunner { name: "carry-offset", at_least: 37, answer: cursor::carry_offset },
-    LaneRunner { name: "course-guard", at_least: 1270, answer: course::course_guard },
-    LaneRunner { name: "course-kept", at_least: 322, answer: course::course_kept },
-    LaneRunner { name: "course-replays", at_least: 270, answer: course::course_replays },
-    LaneRunner { name: "course-study", at_least: 1649, answer: course::course_study },
+    LaneRunner { name: "command-help", at_least: 98, answer: frame::command_help },
     LaneRunner { name: "crash-journal", at_least: 241, answer: crash::crash_journal },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
@@ -112,6 +111,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
     LaneRunner { name: "duel-rules", at_least: 243, answer: duel::duel_rules },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },
+    LaneRunner { name: "follow-scroll", at_least: 40, answer: frame::follow_scroll },
     LaneRunner { name: "fx-book", at_least: 130, answer: effects::fx_book },
     LaneRunner { name: "fx-codec", at_least: 259, answer: effects::fx_codec },
     LaneRunner { name: "fx-facts", at_least: 150, answer: effects::fx_facts },
@@ -125,7 +125,6 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
-    LaneRunner { name: "replay-convert", at_least: 59, answer: exam::replay_convert },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -145,6 +144,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "grid", at_least: 112, answer: layout::grid },
     LaneRunner { name: "group-bands", at_least: 71, answer: layout::group_bands },
     LaneRunner { name: "group-pieces", at_least: 40, answer: layout::group_pieces },
+    LaneRunner { name: "guide-book", at_least: 118, answer: guide::guide_book },
+    LaneRunner { name: "guide-facts", at_least: 237, answer: guide::guide_facts },
+    LaneRunner { name: "guide-home", at_least: 32, answer: guide::guide_home },
+    LaneRunner { name: "guide-names", at_least: 12, answer: guide_names::guide_names },
+    LaneRunner { name: "guide-review", at_least: 81, answer: guide_review::guide_review },
+    LaneRunner { name: "guide-style", at_least: 60, answer: guide_style::guide_style },
+    LaneRunner { name: "guide-suggestions", at_least: 54, answer: guide_suggestions::guide_suggestions },
+    LaneRunner { name: "guide-writer", at_least: 104, answer: guide_writer::guide_writer },
     LaneRunner { name: "hand-odds", at_least: 145, answer: runners::hand_odds },
     LaneRunner { name: "html-text", at_least: 75, answer: runners::html_text },
     LaneRunner { name: "keyboard-let-go", at_least: 28, answer: cursor::keyboard_let_go },
@@ -156,13 +163,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "kotlin-strings", at_least: 173, answer: runners::kotlin_strings },
     LaneRunner { name: "kotlinx-json", at_least: 99, answer: runners::kotlinx_json },
     LaneRunner { name: "kotlinx-typed", at_least: 150, answer: typed::kotlinx_typed },
+    LaneRunner { name: "material-ground", at_least: 82, answer: frame::material_ground },
+    LaneRunner { name: "page-gestures", at_least: 200, answer: frame::page_gestures },
     LaneRunner { name: "panes", at_least: 27, answer: layout::panes },
     LaneRunner { name: "phone-deck", at_least: 52, answer: phone::phone_deck },
     LaneRunner { name: "pool-dock", at_least: 51, answer: phone::pool_dock },
     LaneRunner { name: "pool-sync", at_least: 366, answer: pool::pool_sync },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
-    LaneRunner { name: "seminars", at_least: 234, answer: seminar::seminars },
-    LaneRunner { name: "harness-lab", at_least: 614, answer: lab::harness_lab },
+    LaneRunner { name: "settings-in-force", at_least: 76, answer: frame::settings_in_force },
     LaneRunner { name: "sha256", at_least: 38, answer: runners::sha256 },
     LaneRunner { name: "shootout-fit", at_least: 263, answer: shootout::shootout_fit },
     LaneRunner { name: "shootout-hands", at_least: 143, answer: shootout::shootout_hands },

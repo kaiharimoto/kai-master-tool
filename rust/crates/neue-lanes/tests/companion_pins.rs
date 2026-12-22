@@ -274,7 +274,10 @@ fn the_foils_shader_is_kotlins() {
 #[test]
 fn the_shortcuts_icon_is_kotlins() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_else(|why| panic!("{path}: {why}"));
+    // By their lines: Git may give Kotlin's file Windows' line ends there, and never the port's (.gitattributes).
+    let read = |path: &str| {
+        fs::read_to_string(root.join(path)).unwrap_or_else(|why| panic!("{path}: {why}")).replace("\r\n", "\n")
+    };
     assert_eq!(
         read("rust/crates/neue-android/apk/src/main/res/drawable/ic_duel_companion.xml"),
         read("app/neue/src/androidMain/res/drawable/ic_duel_companion.xml")

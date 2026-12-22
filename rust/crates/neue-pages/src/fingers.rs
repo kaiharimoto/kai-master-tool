@@ -15,7 +15,7 @@
 //!   finger lets it go home.
 //! - **Two fingers on the deck** ([`two_finger`]): apart or together sizes the deck, slid up or down with the groups out
 //!   sets their gap, spread past full size hides the pool and the inspector, pinched at full size brings them back.
-//! - **Two fingers tapped undo, three redo**, anywhere (`DeskTouch.window`).
+//! - **Two fingers tapped undo, three redo**, anywhere: the window's ([`crate::shell`]).
 //! - **On a phone** a tap opens the card large once no second tap follows ([`desk_touch::PHONE_VIEW_MS`]).
 //!
 //! What the platform decides is said here as Android's defaults: its touch slop ([`SLOP_DP`]) and its long-press delay
@@ -33,7 +33,6 @@ use neue_core::model::deck::DeckSection;
 use crate::builder::{BuilderState, DECK_WHEEL, DOCK, PANE, POOL_WHEEL, SEARCH, section_word};
 use crate::carry::{Carry, Targets};
 use crate::desk::{self, Desk, Outcome, Target, View};
-use crate::menus;
 use crate::phone;
 
 /// Android's touch slop (`ViewConfiguration.getScaledTouchSlop`, `config_viewConfigurationTouchSlop`): 8 dp. Compose on
@@ -174,14 +173,6 @@ struct Chrome {
     at: (f32, f32),
 }
 
-/// Fingers tapped together (`WindowPointer`'s `MultiTap`): each finger's down and up times, and the most any travelled.
-#[derive(Debug, Clone, Default)]
-struct Multi {
-    downs: Vec<(i32, i64, (f32, f32))>,
-    ups: Vec<(i32, i64)>,
-    travel: f32,
-}
-
 /// The fingers on the builder.
 #[derive(Debug, Clone)]
 pub(crate) struct Fingers {
@@ -191,7 +182,6 @@ pub(crate) struct Fingers {
     blank: Option<Blank>,
     chrome: Option<Chrome>,
     pinch: Option<Pinch>,
-    multi: Multi,
     surfaces: [Taps; 4],
     /// On a phone: the card a tap opens, and when, on the hands' clock (`NeueState.viewSoon`).
     view_soon: Option<(CardId, i64)>,
@@ -208,7 +198,6 @@ impl Default for Fingers {
             blank: None,
             chrome: None,
             pinch: None,
-            multi: Multi::default(),
             // The pool's taps repeat: each further tap adds again.
             surfaces: [taps(true), taps(false), taps(false), taps(false)],
             view_soon: None,
@@ -235,9 +224,11 @@ fn named(view: &View<'_>, name: &str) -> Option<[f32; 4]> {
 }
 
 impl Fingers {
-    /// Whether the hands should keep time: a press waiting for its hold, or a phone's tap waiting to open its card.
-    pub(crate) fn waiting(&self) -> bool {
-        self.press.as_ref().is_some_and(|p| matches!(p.phase, Phase::Waiting)) || self.view_soon.is_some()
+    /// When the hands next look at the time: a press waiting for its hold, or a phone's tap waiting to open its card.
+    pub(crate) fn wakes(&self) -> Option<i64> {
+        let press = self.press.as_ref().filter(|p| p.phase == Phase::Waiting);
+        let hold = press.map(|p| p.clock + desk_touch::hold_ms(LONG_PRESS_MS));
+        hold.into_iter().chain(self.view_soon.map(|(_, due)| due)).min()
     }
 
     /// Whether a finger is on the glass.
@@ -261,9 +252,6 @@ impl Fingers {
                 if let Some(on) = self.on.iter_mut().find(|(id, _)| *id == finger.id) {
                     on.1 = at;
                 }
-                if let Some((_, _, from)) = self.multi.downs.iter().find(|(id, ..)| *id == finger.id) {
-                    self.multi.travel = self.multi.travel.max(distance(*from, at));
-                }
                 if self.on.len() >= 2 {
                     return self.pinched(state, view);
                 }
@@ -272,16 +260,7 @@ impl Fingers {
             FingerPhase::Up => {
                 let was = self.on.len();
                 self.on.retain(|(id, _)| *id != finger.id);
-                let mut outcome = self.lifted(desk, state, view, finger, clock, was);
-                if self.multi.downs.iter().any(|(id, ..)| *id == finger.id) {
-                    self.multi.ups.push((finger.id, finger.time));
-                }
-                if let Some(action) = self.multi_tap(view.frame.density) {
-                    let mut ran = Outcome::default();
-                    desk.run(state, view, action, &mut ran);
-                    outcome.redraw |= ran.redraw;
-                    outcome.handled = true;
-                }
+                let outcome = self.lifted(desk, state, view, finger, clock, was);
                 if self.on.is_empty() {
                     self.finish_pinch(state);
                 }
@@ -293,7 +272,6 @@ impl Fingers {
                 self.blank = None;
                 self.chrome = None;
                 self.pinch = None;
-                self.multi = Multi::default();
                 for taps in &mut self.surfaces {
                     taps.burst.reset();
                 }
@@ -306,11 +284,7 @@ impl Fingers {
 
     fn down(&mut self, state: &mut BuilderState, view: &View<'_>, finger: Finger, clock: i64) -> Outcome {
         let at = (finger.x, finger.y);
-        if self.on.is_empty() {
-            self.multi = Multi::default();
-        }
         self.on.push((finger.id, at));
-        self.multi.downs.push((finger.id, finger.time, at));
         if self.on.len() > 1 {
             // A second finger: whatever the first was doing to a card, it is not a tap, a hold or a drag, and a card in
             // the air goes home (`touch`'s CANCEL; rec 21).
@@ -328,19 +302,8 @@ impl Fingers {
         // A finger on the deck or the side column lets go of the search (`releasesTypingOnFinger`).
         let over_pool = named(view, crate::builder::POOL).is_some_and(|pool| inside(pool, at));
         let mut outcome = Outcome::default();
-        // A menu open takes the finger: a row is answered as it lifts, and anywhere else closes the menu and is spent.
-        if state.menu.is_some() {
-            let row = view.page.targets(menus::MENU).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name);
-            if let Some(name) = row {
-                self.chrome = Some(Chrome { id: finger.id, name, at });
-            } else {
-                state.menu = None;
-            }
-            return handled();
-        }
-        // The search field, an upright phone's dock's stops and a bar's actions that open a menu: answered as the
-        // finger lifts where it went down.
-        let chrome = [SEARCH, DOCK, menus::ACTION].into_iter().find_map(|prefix| {
+        // The search field and an upright phone's dock's stops: answered as the finger lifts where it went down.
+        let chrome = [SEARCH, DOCK].into_iter().find_map(|prefix| {
             view.page.targets(prefix).into_iter().find(|(_, r)| inside(*r, at)).map(|(name, _)| name)
         });
         if let Some(name) = chrome {
@@ -512,10 +475,6 @@ impl Fingers {
                 // A deliberate stop wins over the usual return from a search.
                 state.let_go_of_search();
                 state.prefs.dock = phone::stop_of(stop);
-            } else if let Some(rect) = named(view, &chrome.name) {
-                // A bar's action or a menu's row: the menu it opens, or what it asks of the platform.
-                state.let_go_of_search();
-                menus::tap(state, &chrome.name, rect, view.frame.density);
             }
             return handled();
         }
@@ -728,24 +687,6 @@ impl Fingers {
             }
             TwoFingerKind::Zoom | TwoFingerKind::Gap | TwoFingerKind::Nothing => {}
         }
-    }
-
-    /// Every finger of a tap up: two together undo, three redo (`MultiTap.classify`, `DeskTouch.window`).
-    fn multi_tap(&mut self, density: f32) -> Option<neue_core::input::desk_shortcuts::DeskAction> {
-        let multi = &self.multi;
-        if multi.downs.is_empty() || multi.ups.len() != multi.downs.len() {
-            return None;
-        }
-        let downs: Vec<i64> = multi.downs.iter().map(|(_, at, _)| *at).collect();
-        let ups: Vec<i64> = multi
-            .downs
-            .iter()
-            .filter_map(|(id, ..)| multi.ups.iter().find(|(up, _)| up == id).map(|(_, at)| *at))
-            .collect();
-        let gesture = two_finger::classify_taps(&downs, &ups, multi.travel, SLOP_DP * density);
-        self.multi = Multi::default();
-        let gesture = gesture?;
-        desk_touch::WINDOW.iter().find(|w| w.gesture == gesture).map(|w| w.action)
     }
 }
 

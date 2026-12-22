@@ -6,8 +6,11 @@
 //!
 //! Parity lanes: `fx-filters`, `fx-rules`, `fx-moves`.
 
+use std::cell::OnceCell;
+use std::rc::Rc;
+
 use crate::duel::action::Place;
-use crate::duel::state::{DuelState, PileKind, ZoneKind};
+use crate::duel::state::{CardInst, DuelState, PileKind, ZoneKind};
 use crate::kotlin;
 
 use super::card_script::{
@@ -36,7 +39,7 @@ impl<'a> FxScope<'a> {
     /// `FxScope(t, seat, self)`.
     #[must_use]
     pub fn new(t: &'a FxTable, seat: i32, self_: Option<i32>) -> Self {
-        Self { t, seat, self_, bound: Vec::new(), declared: Vec::new() }
+        Self { t, seat, self_, bound: Bound::default(), declared: Declarations::default() }
     }
 
     /// `state`.
@@ -87,60 +90,84 @@ fn extreme_stat(f: &Filter) -> Stat {
 
 /// `matches(f, uid, scope)`: whether `uid` matches `f`, the lowest and highest holding of a card alone.
 #[must_use]
-#[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, the effect.
 pub fn matches(f: &Filter, uid: i32, scope: &FxScope) -> bool {
-    let t = scope.t;
-    let Some(c) = t.inst(uid) else { return false };
-    let place = scope.state().place_of(uid);
-    let zone = match place {
-        Some(Place::Zone(z)) => Some(z),
-        _ => None,
-    };
-    let hidden = zone.is_some() && !c.face_up();
-    let facts = || if hidden { None } else { t.card(uid) };
-    match f {
-        Filter::Any => true,
-        Filter::Itself => Some(uid) == scope.self_,
-        Filter::NotSelf => Some(uid) != scope.self_,
-        Filter::Name(n) => !hidden && t.code(uid).is_some_and(|code| code == t.book.canonical(n.card)),
-        Filter::NameHas(n) => !hidden && named_key(uid, &Filter::key(&n.word), scope),
-        Filter::Kind(k) => match (hidden, &k.sub, zone) {
-            (true, None, Some(z)) => match k.type_ {
-                super::card_script::CardType::Monster => matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz),
-                _ => matches!(z.kind, ZoneKind::Spell | ZoneKind::Field),
+    Judged::of(uid, scope).is_some_and(|card| card.matches(f, scope))
+}
+
+/// A card as a filter and the filters in it judge it, looked up once for them all.
+struct Judged<'a> {
+    uid: i32,
+    inst: &'a CardInst,
+    place: Option<Place>,
+    hidden: bool,
+    facts: OnceCell<Option<Rc<FxCard>>>,
+}
+
+impl<'a> Judged<'a> {
+    fn of(uid: i32, scope: &FxScope<'a>) -> Option<Self> {
+        let inst = scope.t.inst(uid)?;
+        let place = scope.state().place_of(uid);
+        let hidden = matches!(place, Some(Place::Zone(_))) && !inst.face_up();
+        Some(Self { uid, inst, place, hidden, facts: OnceCell::new() })
+    }
+
+    /// Its facts, none while it is hidden.
+    fn facts(&self, scope: &FxScope) -> Option<&FxCard> {
+        self.facts.get_or_init(|| if self.hidden { None } else { scope.t.card(self.uid) }).as_deref()
+    }
+
+    fn matches(&self, f: &Filter, scope: &FxScope) -> bool {
+        let (t, uid, hidden) = (scope.t, self.uid, self.hidden);
+        match f {
+            Filter::Any => true,
+            Filter::Itself => Some(uid) == scope.self_,
+            Filter::NotSelf => Some(uid) != scope.self_,
+            Filter::Name(n) => !hidden && t.code(uid).is_some_and(|code| code == t.book.canonical(n.card)),
+            Filter::NameHas(n) => !hidden && named(uid, &n.word, scope),
+            Filter::Kind(k) => match (hidden, &k.sub, self.place) {
+                (true, None, Some(Place::Zone(z))) => match k.type_ {
+                    super::card_script::CardType::Monster => matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz),
+                    _ => matches!(z.kind, ZoneKind::Spell | ZoneKind::Field),
+                },
+                _ => self
+                    .facts(scope)
+                    .is_some_and(|c| c.type_ == k.type_ && k.sub.as_deref().is_none_or(|s| c.is_spell_sub(s))),
             },
-            _ => facts().is_some_and(|c| c.type_ == k.type_ && k.sub.as_deref().is_none_or(|s| c.is_spell_sub(s))),
-        },
-        Filter::Frame(fr) => facts().is_some_and(|c| c.frames.contains(&fr.frame)),
-        Filter::Attribute(a) => facts().and_then(|c| c.attribute).is_some_and(|x| a.any.0.contains(&x)),
-        Filter::Race(r) => facts()
-            .and_then(|c| c.race.clone())
-            .is_some_and(|race| r.any.0.iter().any(|w| kotlin::equals_ignore_case(w, &race))),
-        Filter::Level(s) => !hidden && t.level(uid).is_some_and(|v| s.span.contains(v)),
-        Filter::Rank(s) => facts().and_then(|c| c.rank).is_some_and(|v| s.span.contains(v)),
-        Filter::LinkRating(s) => facts().and_then(|c| c.link).is_some_and(|v| s.span.contains(v)),
-        Filter::Atk(s) => !hidden && stat(Stat::Atk, uid, scope).is_some_and(|v| s.span.contains(v)),
-        Filter::Def(s) => !hidden && stat(Stat::Def, uid, scope).is_some_and(|v| s.span.contains(v)),
-        Filter::FaceUp => c.face_up(),
-        Filter::FaceDown => !c.face_up(),
-        Filter::Controller(r) => {
-            controller_at(uid, place.as_ref(), scope.state()).is_some_and(|who| scope.seats(r.rel).contains(&who))
+            Filter::Frame(fr) => self.facts(scope).is_some_and(|c| c.frames.contains(&fr.frame)),
+            Filter::Attribute(a) => self.facts(scope).and_then(|c| c.attribute).is_some_and(|x| a.any.0.contains(&x)),
+            Filter::Race(r) => self
+                .facts(scope)
+                .and_then(|c| c.race.as_deref())
+                .is_some_and(|race| r.any.0.iter().any(|w| kotlin::equals_ignore_case(w, race))),
+            Filter::Level(s) => !hidden && t.level(uid).is_some_and(|v| s.span.contains(v)),
+            Filter::Rank(s) => self.facts(scope).and_then(|c| c.rank).is_some_and(|v| s.span.contains(v)),
+            Filter::LinkRating(s) => self.facts(scope).and_then(|c| c.link).is_some_and(|v| s.span.contains(v)),
+            Filter::Atk(s) => !hidden && stat(Stat::Atk, uid, scope).is_some_and(|v| s.span.contains(v)),
+            Filter::Def(s) => !hidden && stat(Stat::Def, uid, scope).is_some_and(|v| s.span.contains(v)),
+            Filter::FaceUp => self.inst.face_up(),
+            Filter::FaceDown => !self.inst.face_up(),
+            Filter::Controller(r) => controller_at(uid, self.place.as_ref(), scope.state())
+                .is_some_and(|who| scope.seats(r.rel).contains(&who)),
+            Filter::Same(s) => {
+                !hidden
+                    && key(s.stat, uid, scope).is_some_and(|k| {
+                        scope.ref_(&s.ref_).iter().any(|r| *r != uid && key(s.stat, *r, scope) == Some(k.clone()))
+                    })
+            }
+            Filter::Lowest(e) | Filter::Highest(e) => !hidden && numeric(e.stat) && stat(e.stat, uid, scope).is_some(),
+            Filter::All(a) => a.all.iter().all(|x| self.matches(x, scope)),
+            Filter::AnyOf(a) => a.any.iter().any(|x| self.matches(x, scope)),
+            Filter::Not(n) => !matches!(*n.not, Filter::Unknown(_)) && !self.matches(&n.not, scope),
+            Filter::Declared(d) => {
+                !hidden
+                    && scope
+                        .declared
+                        .iter()
+                        .find(|(k, _)| *k == d.ref_)
+                        .is_some_and(|(_, v)| declared_by(v, uid, scope))
+            }
+            Filter::Unknown(_) => false,
         }
-        Filter::Same(s) => {
-            !hidden
-                && key(s.stat, uid, scope).is_some_and(|k| {
-                    scope.ref_(&s.ref_).iter().any(|r| *r != uid && key(s.stat, *r, scope) == Some(k.clone()))
-                })
-        }
-        Filter::Lowest(e) | Filter::Highest(e) => !hidden && numeric(e.stat) && stat(e.stat, uid, scope).is_some(),
-        Filter::All(a) => a.all.iter().all(|x| matches(x, uid, scope)),
-        Filter::AnyOf(a) => a.any.iter().any(|x| matches(x, uid, scope)),
-        Filter::Not(n) => !matches!(*n.not, Filter::Unknown(_)) && !matches(&n.not, uid, scope),
-        Filter::Declared(d) => {
-            !hidden
-                && scope.declared.iter().find(|(k, _)| *k == d.ref_).is_some_and(|(_, v)| declared_by(v, uid, scope))
-        }
-        Filter::Unknown(_) => false,
     }
 }
 
@@ -158,13 +185,8 @@ pub fn printed(f: &Filter, c: &FxCard, script: Option<&super::card_script::CardS
         | Filter::Unknown(_) => false,
         Filter::Name(n) => scope.t.book.canonical(c.code) == scope.t.book.canonical(n.card),
         Filter::NameHas(n) => {
-            let w = Filter::key(&n.word);
-            !w.is_empty()
-                && (phrase(&c.lower_name(), &w)
-                    || script.is_some_and(|s| {
-                        let (trimmed, lower) = (s.also_trimmed(), s.also_lower());
-                        trimmed.iter().zip(&lower).any(|(tr, lo)| *tr == w || phrase(lo, &w))
-                    }))
+            let w = kotlin::trim(&n.word);
+            !w.is_empty() && (says(&c.name, w) || script.is_some_and(|s| s.also_named.iter().any(|n| treated(n, w))))
         }
         Filter::Kind(k) => c.type_ == k.type_ && k.sub.as_deref().is_none_or(|s| c.is_spell_sub(s)),
         Filter::Frame(fr) => c.frames.contains(&fr.frame),
@@ -191,8 +213,12 @@ pub fn among(f: &Filter, uids: &[i32], scope: &FxScope) -> Vec<i32> {
         Filter::All(a) => {
             let (extremes, rest): (Vec<&Filter>, Vec<&Filter>) =
                 a.all.iter().partition(|x| matches!(x, Filter::Lowest(_) | Filter::Highest(_)));
-            let mut kept: Vec<i32> =
-                uids.iter().copied().filter(|u| rest.iter().all(|x| matches(x, *u, scope))).collect();
+            let judged = |u: i32| Judged::of(u, scope);
+            let mut kept: Vec<i32> = uids
+                .iter()
+                .copied()
+                .filter(|u| rest.is_empty() || judged(*u).is_some_and(|c| rest.iter().all(|x| c.matches(x, scope))))
+                .collect();
             for e in extremes {
                 kept = extreme(e, &kept, scope);
             }
@@ -269,19 +295,34 @@ fn declared_by(d: &Declared, uid: i32, scope: &FxScope) -> bool {
 /// always treated as.
 #[must_use]
 pub fn named(uid: i32, word: &str, scope: &FxScope) -> bool {
-    named_key(uid, &Filter::key(word), scope)
-}
-
-fn named_key(uid: i32, w: &str, scope: &FxScope) -> bool {
+    let w = kotlin::trim(word);
     if w.is_empty() {
         return false;
     }
     let Some(card) = scope.t.card(uid) else { return false };
-    if phrase(&card.lower_name(), w) {
+    if says(&card.name, w) {
         return true;
     }
     let Some(script) = scope.t.script(uid) else { return false };
-    script.also_trimmed().iter().zip(script.also_lower()).any(|(tr, lo)| tr == w || phrase(&lo, w))
+    script.also_named.iter().any(|n| treated(n, w))
+}
+
+/// Whether `n`, a name a script says its card is always treated as, is `w` or has it among its words, any case.
+fn treated(n: &str, w: &str) -> bool {
+    kotlin::lowercase(kotlin::trim(n)) == kotlin::lowercase(w) || says(n, w)
+}
+
+/// `phrase(name.lowercase(), w.lowercase())`: `w` in `name` as whole words, any case. Kotlin keeps each card's name and
+/// each filter's word in lower case; where both are ASCII, as nearly all are, the port reads them as they are.
+fn says(name: &str, w: &str) -> bool {
+    if !name.is_ascii() || !w.is_ascii() {
+        return phrase(&kotlin::lowercase(name), &kotlin::lowercase(w));
+    }
+    let (name, w) = (name.as_bytes(), w.as_bytes());
+    let apart = |u: Option<&u8>| u.is_none_or(|u| !u.is_ascii_alphanumeric());
+    name.windows(w.len()).enumerate().any(|(i, run)| {
+        run.eq_ignore_ascii_case(w) && apart(i.checked_sub(1).map(|k| &name[k])) && apart(name.get(i + w.len()))
+    })
 }
 
 /// `phrase(name, w)`: `w` in `name` as whole words, in UTF-16 units.

@@ -7,15 +7,18 @@
 //!
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
+use std::rc::Rc;
+
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Pile, Place, Under, Zone};
 use crate::duel::state::{DuelState, PileKind, UNTIL_DUEL, ZoneKind};
 use crate::duel::verbs;
 use crate::duel::view::DuelSight;
+use crate::duel::word::Word;
 use crate::kotlin;
 
 use super::card_script::{
-    Area, Ban, CardAttribute, CardFrame, DeclareKind, Declared, Dest, Effect, Filter, FxMemo, FxTag, FxToken, Join,
+    Area, Ban, CardAttribute, CardFrame, DeclareKind, Declared, Dest, Filter, FxMemo, FxTag, FxToken, Join,
     LevelChange, LinkRef, NegWhat, Negation, Op, Pick, Pos, Proc, ProcKind, Rel, Restriction, Spot, Step, op,
 };
 use super::fx_engine::{Cards, Chooser, Decision, FxSource, Landing, Purpose, StepKind};
@@ -71,11 +74,11 @@ pub struct FxAct {
     pub seat: i32,
     pub uid: i32,
     pub card: i32,
-    pub effect: String,
-    pub part: String,
+    pub effect: Word,
+    pub part: Word,
     pub link: Option<i32>,
     pub bound: Bound,
-    pub script: String,
+    pub script: Word,
     pub verified: bool,
     pub declared: Declarations,
 }
@@ -83,18 +86,18 @@ pub struct FxAct {
 impl FxAct {
     /// An act with no link, nothing bound, no script.
     #[must_use]
-    pub fn new(seat: i32, uid: i32, card: i32, effect: &str, part: &str) -> Self {
+    pub fn new(seat: i32, uid: i32, card: i32, effect: impl Into<Word>, part: &'static str) -> Self {
         Self {
             seat,
             uid,
             card,
-            effect: effect.to_string(),
-            part: part.to_string(),
+            effect: effect.into(),
+            part: Word::Known(part),
             link: None,
-            bound: Vec::new(),
-            script: String::new(),
+            bound: Bound::default(),
+            script: Word::default(),
             verified: false,
-            declared: Vec::new(),
+            declared: Declarations::default(),
         }
     }
 
@@ -108,7 +111,7 @@ impl FxAct {
     fn with_self(&self) -> Bound {
         let mut out = self.bound.clone();
         if bound_get(&out, Pick::SELF).is_none_or(|v| *v != [self.uid]) {
-            bound_put(&mut out, Pick::SELF, vec![self.uid]);
+            bound_put(&mut out, &Word::Known(Pick::SELF), vec![self.uid]);
         }
         out
     }
@@ -117,10 +120,13 @@ impl FxAct {
     #[must_use]
     pub fn tag(&self) -> FxTag {
         FxTag {
+            uid: self.uid,
+            effect: self.effect.clone(),
+            part: self.part.clone(),
             link: self.link,
             script: self.script.clone(),
             verified: self.verified,
-            ..FxTag::of(self.uid, &self.effect, &self.part)
+            memo: None,
         }
     }
 }
@@ -136,7 +142,7 @@ pub enum FxRun {
         /// `tags`.
         tags: Vec<FxTag>,
         /// `state`.
-        state: std::rc::Rc<DuelState>,
+        state: Rc<DuelState>,
         /// `fx`.
         fx: FxState,
         /// `events`.
@@ -406,7 +412,7 @@ pub(crate) fn tribute_pick(p: &Pick) -> Pick {
 pub(crate) fn summonable(t: &FxTable, seat: i32, uid: i32) -> bool {
     t.card(uid).is_some_and(|c| c.monster())
         && t.inst(uid).is_none_or(|i| !i.token)
-        && fx_rules::special_refusal(t, seat, uid, ProcKind::Special).is_none()
+        && !fx_rules::special_barred(t, seat, uid, ProcKind::Special)
 }
 
 /// `host(t, scope, ref)`: the first card bound to `ref` that is on the field in a Monster Zone.
@@ -462,7 +468,7 @@ pub(crate) fn fusions(t: &FxTable, act: &FxAct, op: &op::FusionSummon, any: bool
         if !c.frames.contains(&CardFrame::Fusion) || !filters::matches(&op.fusion, u, &scope) {
             continue;
         }
-        if fx_rules::special_refusal(t, seat, u, ProcKind::Fusion).is_some() {
+        if fx_rules::special_barred(t, seat, u, ProcKind::Fusion) {
             continue;
         }
         let Some(proc) = t.script(u).and_then(|s| s.summon.as_ref()).and_then(|r| {
@@ -497,7 +503,7 @@ pub(crate) fn rituals(t: &FxTable, act: &FxAct, op: &op::RitualSummon, any: bool
         if !c.monster() || !c.frames.contains(&CardFrame::Ritual) || !filters::matches(&op.ritual, u, &scope) {
             continue;
         }
-        if fx_rules::special_refusal(t, seat, u, ProcKind::Ritual).is_some() {
+        if fx_rules::special_barred(t, seat, u, ProcKind::Ritual) {
             continue;
         }
         let zoned = |set: &[i32]| !fx_rules::summon_zones(t, seat, u, set).is_empty();
@@ -599,8 +605,8 @@ pub fn lock_words(r: &Restriction, source: &str) -> String {
     if r.except.is_some() { format!("{what}, except as {source} allows") } else { format!("{what} ({source})") }
 }
 
-fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> DuelAction {
-    DuelAction::Move(action::Move { uid, to, pos, how: Some(how.to_string()), over: false })
+fn mv(uid: i32, to: Place, pos: Option<CardPosition>, how: &'static str) -> DuelAction {
+    DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false })
 }
 
 fn set_of(v: &[i32]) -> Vec<i32> {
@@ -619,7 +625,8 @@ struct Ctx<'s, 'c> {
     batch: i32,
     seat: i32,
     source: FxSource,
-    effect: Option<Effect>,
+    /// Whether the act's effect is one of the book's.
+    written: bool,
     offset: i32,
     total: i32,
     at: i32,
@@ -631,19 +638,20 @@ type Keep<'k> = &'k dyn Fn(&FxTable, i32) -> bool;
 impl<'s, 'c> Ctx<'s, 'c> {
     fn new(sc: &'s mut FxScribe<'c>, act: &FxAct) -> Self {
         let mut bound = act.bound.clone();
-        bound_put(&mut bound, Pick::SELF, vec![act.uid]);
-        let effect = sc.t.book.effect(act.card, &act.effect).cloned();
-        let offset = effect.as_ref().map_or(0, |e| match act.part.as_str() {
+        bound_put(&mut bound, &Word::Known(Pick::SELF), vec![act.uid]);
+        let effect = sc.t.book.effect(act.card, &act.effect);
+        let offset = effect.map_or(0, |e| match act.part.as_str() {
             FxTag::ACTIVATE => count(e.cost.len()),
             FxTag::RESOLVE => count(e.cost.len() + e.targets.len()),
             _ => 0,
         });
-        let total = effect.as_ref().map_or(0, |e| count(e.cost.len() + e.targets.len() + e.does.len()));
+        let total = effect.map_or(0, |e| count(e.cost.len() + e.targets.len() + e.does.len()));
         let source = FxSource {
             uid: act.uid,
             effect: act.effect.clone(),
-            label: effect.as_ref().map(|e| e.label.clone()).unwrap_or_default(),
+            label: effect.map(|e| e.label.clone()).unwrap_or_default(),
         };
+        let written = effect.is_some();
         Self {
             batch: sc.t.fx.batch.wrapping_add(1),
             sc,
@@ -652,7 +660,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
             declared: act.declared.clone(),
             seat: act.seat,
             source,
-            effect,
+            written,
             offset,
             total,
             at: 0,
@@ -665,7 +673,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
     }
 
     fn step_words(&self) -> Option<String> {
-        if self.effect.is_none() || self.total == 0 {
+        if !self.written || self.total == 0 {
             None
         } else {
             Some(format!("{} of {}", (self.offset + self.at + 1).min(self.total), self.total))
@@ -706,20 +714,21 @@ impl<'s, 'c> Ctx<'s, 'c> {
             StepKind::Does
         };
         let t = self.t();
+        let words = self.sc.words();
         let d = Decision::Cards(Cards {
-            why: self.why(verb, who),
+            why: if words { self.why(verb, who) } else { String::new() },
             among: among.to_vec(),
             min,
             max,
             purpose: why,
             to,
-            from: among.iter().map(|u| t.state.place_of(*u)).collect(),
+            from: if words { among.iter().map(|u| t.state.place_of(*u)).collect() } else { Vec::new() },
             effect: Some(self.source.clone()),
-            step: self.step_words(),
-            hidden: self.hidden(among),
-            looked: looked.to_vec(),
+            step: if words { self.step_words() } else { None },
+            hidden: words && self.hidden(among),
+            looked: if words { looked.to_vec() } else { Vec::new() },
             by: if who == Rel::Them { Some(1 - self.seat) } else { None },
-            refused: self.refused_in(looked, among, chooser),
+            refused: if words { self.refused_in(looked, among, chooser) } else { Vec::new() },
             step_kind: Some(kind),
         });
         let answer = self.sc.ask(&d)?;
@@ -756,7 +765,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
     }
 
     fn emit(&mut self, a: DuelAction, memo: FxMemo) -> Result<(), FxStop> {
-        let tag = FxTag { memo: Some(FxMemo { batch: Some(self.batch), ..memo }), ..self.act.tag() };
+        let tag = FxTag { memo: Some(Rc::new(FxMemo { batch: Some(self.batch), ..memo })), ..self.act.tag() };
         self.sc.emit(a, tag)
     }
 
@@ -833,13 +842,13 @@ impl<'s, 'c> Ctx<'s, 'c> {
             let min = if p.all { size } else { need };
             self.at = count(i);
             let chosen = self.cards("Target", &c, min, max, Purpose::Target, None, p.who, &p.from)?;
-            bound_put(&mut self.bound, &target_key(i), chosen.clone());
+            bound_put(&mut self.bound, &target_key(i).into(), chosen.clone());
             if let Some(b) = &p.bind {
                 bound_put(&mut self.bound, b, chosen.clone());
             }
             all.extend(chosen);
         }
-        bound_put(&mut self.bound, Pick::TARGETS, all);
+        bound_put(&mut self.bound, &Word::Known(Pick::TARGETS), all);
         Ok(())
     }
 
@@ -1036,7 +1045,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
         purpose: Purpose,
         kind: PileKind,
         pos: Option<CardPosition>,
-        how: &str,
+        how: &'static str,
         at: Option<i32>,
         keep: Keep,
     ) -> Result<bool, FxStop> {
@@ -1282,8 +1291,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
         if zones.is_empty() {
             return Ok(None);
         }
-        let t = self.t();
-        let closed = fx_rules::closed_zones(&t, self.seat, zones);
+        let closed = if self.sc.words() { fx_rules::closed_zones(&self.sc.t, self.seat, zones) } else { Vec::new() };
         let d = Decision::Zone {
             among: zones.to_vec(),
             card: Some(card),
@@ -1423,7 +1431,7 @@ impl<'s, 'c> Ctx<'s, 'c> {
         let option = mine.iter().find(|o| o.sets.contains(&set)).expect("a set of the options");
         let zones = option.zones[option.sets.iter().position(|s| *s == set).expect("held")].clone();
         let Some(z) = self.zone(uid, &zones, allowed.clone())? else { return Ok(false) };
-        let word = crate::kotlin::lowercase(kind.serial_name());
+        let word = Word::from(crate::kotlin::lowercase(kind.serial_name()));
         let pos = self.position(uid, &allowed)?;
         let t = self.t();
         for a in fx_procs::actions(&t, kind, uid, &set, z, pos) {

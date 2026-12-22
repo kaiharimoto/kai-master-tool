@@ -16,6 +16,7 @@ use crate::kotlinx_class;
 use super::dice::throw::DiceThrow;
 use super::dice::toss::Toss;
 use super::state::{PileKind, ZoneKind};
+use super::word::Word;
 
 kotlinx_class! {
     /// `Place.Zone`: a single zone. For the Extra Monster Zones the seat is the monster's controller, the zone shared.
@@ -142,7 +143,7 @@ kotlinx_class! {
         /// `pos`.
         "pos" => pub pos: Option<CardPosition> = None,
         /// `how`.
-        "how" => pub how: Option<String> = None,
+        "how" => pub how: Option<Word> = None,
         /// `over`.
         "over" => pub over: bool = false,
     }
@@ -296,7 +297,7 @@ kotlinx_class! {
         /// `uid`.
         "uid" => pub uid: Option<i32> = None,
         /// `note`.
-        "note" => pub note: String = String::new(),
+        "note" => pub note: Word = Word::default(),
         /// `targets`.
         "targets" => pub targets: Vec<i32> = Vec::new(),
     }
@@ -417,7 +418,7 @@ kotlinx_class! {
         /// `pos`.
         "pos" => pub pos: Option<CardPosition> = None,
         /// `how`.
-        "how" => pub how: Option<String> = None,
+        "how" => pub how: Option<Word> = None,
         /// `salt`.
         "salt" => pub salt: i64 = 0,
     }
@@ -552,8 +553,9 @@ pub enum DuelAction {
     Keep(Keep),
     Target(Target),
     Reveal(Reveal),
-    Coin(Coin),
-    Dice(Dice),
+    /// Boxed with [`DuelAction::Dice`]: a throw's numbers would make every action, a move's too, as large as they are.
+    Coin(Box<Coin>),
+    Dice(Box<Dice>),
     Stow(Stow),
     Pick(Pick),
     OpeningRoll(OpeningRoll),
@@ -611,8 +613,8 @@ fn read_kind(kind: &str, rest: &Element, config: &Config) -> Result<DuelAction, 
         "keep" => DuelAction::Keep(Keep::read(rest, config)?),
         "target" => DuelAction::Target(Target::read(rest, config)?),
         "reveal" => DuelAction::Reveal(Reveal::read(rest, config)?),
-        "coin" => DuelAction::Coin(Coin::read(rest, config)?),
-        "dice" => DuelAction::Dice(Dice::read(rest, config)?),
+        "coin" => DuelAction::Coin(Box::new(Coin::read(rest, config)?)),
+        "dice" => DuelAction::Dice(Box::new(Dice::read(rest, config)?)),
         "stow" => DuelAction::Stow(Stow::read(rest, config)?),
         "pick" => DuelAction::Pick(Pick::read(rest, config)?),
         "opening-roll" => DuelAction::OpeningRoll(OpeningRoll::read(rest, config)?),

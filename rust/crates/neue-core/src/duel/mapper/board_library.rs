@@ -7,7 +7,7 @@
 //!
 //! Parity lanes: `mapper-run`, `mapper-library`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::kotlin;
 
@@ -93,6 +93,10 @@ impl ByKey {
         self.1.get(key).map(|i| &self.0[*i])
     }
 
+    fn get_mut(&mut self, key: &str) -> Option<&mut BoardEntry> {
+        self.1.get(key).map(|i| &mut self.0[*i])
+    }
+
     fn put(&mut self, e: BoardEntry) {
         if let Some(i) = self.1.get(&e.key) {
             self.0[*i] = e;
@@ -110,12 +114,18 @@ impl ByKey {
 }
 
 fn line_order(a: &MapLine, b: &MapLine) -> std::cmp::Ordering {
-    a.cost().cmp(&b.cost()).then_with(|| kotlin::compare(&a.text(), &b.text()))
+    a.cost().cmp(&b.cost()).then_with(|| a.text_order(b))
 }
 
-fn starter_order(a: &Vec<i32>, b: &Vec<i32>) -> std::cmp::Ordering {
-    let text = |v: &Vec<i32>| v.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
-    a.len().cmp(&b.len()).then_with(|| kotlin::compare(&text(a), &text(b)))
+/// Smallest first, then by text. Two starters as long read the same as far as their cards are the same, so only the
+/// first card that differs is written out: what follows it, a comma or nothing, sorts below a digit, as the shorter
+/// number does.
+pub(crate) fn starter_order(a: &[i32], b: &[i32]) -> std::cmp::Ordering {
+    let differ = || {
+        let (x, y) = a.iter().zip(b).find(|(x, y)| x != y)?;
+        Some(kotlin::compare(&x.to_string(), &y.to_string()))
+    };
+    a.len().cmp(&b.len()).then_with(|| differ().unwrap_or(std::cmp::Ordering::Equal))
 }
 
 /// `distinct()`: each once, in the order first met.
@@ -138,8 +148,21 @@ fn kept_lines(lines: Vec<MapLine>) -> Vec<MapLine> {
 
 fn kept_starters(starters: Vec<Vec<i32>>) -> Vec<Vec<i32>> {
     let mut out = distinct(starters);
-    out.sort_by(starter_order);
+    out.sort_by(|a, b| starter_order(a, b));
     out
+}
+
+/// [`kept_starters`] of `starters` and `one` more: put where it belongs when they are kept in order already, as every
+/// board a run has reached keeps them.
+fn with_starter(mut starters: Vec<Vec<i32>>, one: Vec<i32>) -> Vec<Vec<i32>> {
+    if !starters.is_sorted_by(|a, b| starter_order(a, b).is_lt()) {
+        starters.push(one);
+        return kept_starters(starters);
+    }
+    if let Err(at) = starters.binary_search_by(|s| starter_order(s, &one)) {
+        starters.insert(at, one);
+    }
+    starters
 }
 
 /// `a + b` on maps: `b`'s values win.
@@ -173,13 +196,22 @@ impl BoardLibrary {
             let side = |f: bool| if f { "first" } else { "second" };
             return Err(format!("a deal going {} added to the library going {}", side(deal.first), side(self.first)));
         }
-        let mut out = ByKey::of(&self.boards);
+        let mut out = self.clone();
+        // Kotlin's map by key, read back in key order: the boards in that order, those a run adds joined in at the end.
+        if !out.boards.is_sorted_by(|a, b| kotlin::compare(&a.key, &b.key).is_lt()) {
+            out.boards = ByKey::of(&out.boards).sorted();
+        }
+        let mut joined = ByKey(Vec::new(), HashMap::new());
         for e in ends {
             let line = MapLine { deck: self.deck.clone(), ..e.line.clone() };
             let mut starter = deal.hand.clone();
             starter.sort_unstable();
-            let next = match out.get(&e.key) {
-                None => BoardEntry {
+            let old = match out.boards.binary_search_by(|b| kotlin::compare(&b.key, &e.key)) {
+                Ok(i) => Some(&mut out.boards[i]),
+                Err(_) => joined.get_mut(&e.key),
+            };
+            match old {
+                None => joined.put(BoardEntry {
                     key: e.key.clone(),
                     cards: e.cards.clone(),
                     traits: e.traits.clone(),
@@ -188,73 +220,32 @@ impl BoardLibrary {
                     found: at,
                     run,
                     stale: false,
-                },
+                }),
                 Some(old) => {
-                    let mut lines: Vec<MapLine> = old.lines.iter().filter(|l| l.deck == self.deck).cloned().collect();
+                    let mut lines = std::mem::take(&mut old.lines);
+                    lines.retain(|l| l.deck == self.deck);
                     lines.push(line);
-                    let mut starters = old.starters.clone();
-                    starters.push(starter);
-                    BoardEntry {
-                        traits: BoardTraits {
-                            through: plus(&old.traits.through, &e.traits.through),
-                            ..e.traits.clone()
-                        },
-                        lines: kept_lines(lines),
-                        starters: kept_starters(starters),
-                        stale: false,
-                        ..old.clone()
-                    }
+                    old.lines = kept_lines(lines);
+                    old.starters = with_starter(std::mem::take(&mut old.starters), starter);
+                    let through = plus(&old.traits.through, &e.traits.through);
+                    old.traits = BoardTraits { through, ..e.traits.clone() };
+                    old.stale = false;
                 }
-            };
-            out.put(next);
+            }
         }
-        Ok(Self { boards: out.sorted(), runs: self.runs.max(run), ..self.clone() })
+        if !joined.0.is_empty() {
+            out.boards.append(&mut joined.0);
+            out.boards.sort_by(|a, b| kotlin::compare(&a.key, &b.key));
+        }
+        out.runs = self.runs.max(run);
+        Ok(out)
     }
 
     /// `admits(ends, againstLibrary)`: the ends of one map the library takes: every board it holds already, and each
     /// new board no other board of its field beats, among the library's live boards and the map's own.
     #[must_use]
     pub fn admits(&self, ends: &[MapEnd], against_library: bool) -> Vec<MapEnd> {
-        let known = |k: &str| self.boards.iter().any(|b| b.key == k);
-        let mut fronts: Vec<(BoardCards, Vec<Vec<f64>>)> = Vec::new();
-        let front_of = |fronts: &mut Vec<(BoardCards, Vec<Vec<f64>>)>, f: &BoardCards| -> usize {
-            if let Some(i) = fronts.iter().position(|(c, _)| c == f) {
-                return i;
-            }
-            fronts.push((f.clone(), Vec::new()));
-            fronts.len() - 1
-        };
-        if against_library {
-            for e in self.live() {
-                let i = front_of(&mut fronts, &field(&e.cards));
-                fronts[i].1.push(judged(&e.cards, &e.traits));
-            }
-        }
-        let mut fresh: Vec<&MapEnd> = Vec::new();
-        for e in ends {
-            if !known(&e.key) && !fresh.iter().any(|f| f.key == e.key) {
-                fresh.push(e);
-            }
-        }
-        fresh.sort_by(|a, b| line_order(&a.line, &b.line));
-        let vectors: Vec<Vec<f64>> = fresh.iter().map(|e| judged(&e.cards, &e.traits)).collect();
-        let fields: Vec<BoardCards> = fresh.iter().map(|e| field(&e.cards)).collect();
-        let mut out: Vec<MapEnd> = ends.iter().filter(|e| known(&e.key)).cloned().collect();
-        for (i, e) in fresh.iter().enumerate() {
-            let v = &vectors[i];
-            let beaten =
-                (0..fresh.len()).any(|o| o != i && fields[o] == fields[i] && pareto::dominates(&vectors[o], v));
-            if beaten {
-                continue;
-            }
-            let f = front_of(&mut fronts, &fields[i]);
-            if fronts[f].1.iter().any(|w| same_doubles(w, v) || pareto::dominates(w, v)) {
-                continue;
-            }
-            fronts[f].1.push(v.clone());
-            out.push((*e).clone());
-        }
-        out
+        Standing::of(self, against_library).admits(ends)
     }
 
     /// `adopted(from, to)`: the library under the deck's print now when it was made under an earlier print of it.
@@ -387,6 +378,116 @@ impl BoardLibrary {
             out.put(next);
         }
         Self { boards: out.sorted(), keys: board_read::VERSION, ..self.clone() }
+    }
+}
+
+/// What a library's boards are measured by as a map's are admitted: the boards it holds, and for each field what its
+/// live boards are judged by.
+///
+/// Kotlin reads both off the library for every map. A run keeps them from one map to the next ([`Standing::took`]), so
+/// a run into a library of thousands of boards does not read them all again for each hand it dealt.
+pub(crate) struct Standing {
+    known: HashMap<String, Held>,
+    /// The library held two boards of one key, which the first add makes one.
+    doubled: bool,
+    fronts: HashMap<BoardCards, Vec<Vec<f64>>>,
+}
+
+/// A board the library holds: whether it is live, and what it is judged by.
+struct Held {
+    live: bool,
+    judged: Vec<f64>,
+}
+
+impl Standing {
+    /// Of the library's boards, the live ones standing in their fields' fronts when `against_library`.
+    pub(crate) fn of(library: &BoardLibrary, against_library: bool) -> Self {
+        let held = |b: &BoardEntry| Held { live: !b.stale, judged: judged(&b.cards, &b.traits) };
+        let known: HashMap<String, Held> = library.boards.iter().map(|b| (b.key.clone(), held(b))).collect();
+        let doubled = known.len() != library.boards.len();
+        let mut fronts: HashMap<BoardCards, Vec<Vec<f64>>> = HashMap::new();
+        if against_library {
+            for e in library.live() {
+                fronts.entry(field(&e.cards)).or_default().push(judged(&e.cards, &e.traits));
+            }
+        }
+        Self { known, doubled, fronts }
+    }
+
+    /// Whether the library holds the board `key`.
+    pub(crate) fn knows(&self, key: &str) -> bool {
+        self.known.contains_key(key)
+    }
+
+    /// `admits(ends, againstLibrary)`.
+    pub(crate) fn admits(&mut self, ends: &[MapEnd]) -> Vec<MapEnd> {
+        let mut met: HashSet<&str> = HashSet::new();
+        let mut fresh: Vec<&MapEnd> = ends.iter().filter(|e| !self.knows(&e.key) && met.insert(&e.key)).collect();
+        fresh.sort_by(|a, b| line_order(&a.line, &b.line));
+        let vectors: Vec<Vec<f64>> = fresh.iter().map(|e| judged(&e.cards, &e.traits)).collect();
+        // Each board's field by number: two boards are of one field when their numbers are.
+        let mut numbered: HashMap<BoardCards, usize> = HashMap::new();
+        let fields: Vec<usize> = fresh
+            .iter()
+            .map(|e| {
+                let n = numbered.len();
+                *numbered.entry(field(&e.cards)).or_insert(n)
+            })
+            .collect();
+        let mut out: Vec<MapEnd> = ends.iter().filter(|e| self.knows(&e.key)).cloned().collect();
+        for (i, e) in fresh.iter().enumerate() {
+            let v = &vectors[i];
+            let beaten =
+                (0..fresh.len()).any(|o| o != i && fields[o] == fields[i] && pareto::dominates(&vectors[o], v));
+            if beaten {
+                continue;
+            }
+            let front = self.fronts.entry(field(&e.cards)).or_default();
+            if front.iter().any(|w| same_doubles(w, v) || pareto::dominates(w, v)) {
+                continue;
+            }
+            front.push(v.clone());
+            out.push((*e).clone());
+        }
+        out
+    }
+
+    /// Whether the two stand alike: the same boards held and live, each field's front of the same measures in any order.
+    #[cfg(test)]
+    pub(crate) fn stands_as(&self, other: &Self) -> bool {
+        let sorted = |front: &Vec<Vec<f64>>| {
+            let mut all: Vec<Vec<u64>> = front.iter().map(|v| v.iter().map(|x| x.to_bits()).collect()).collect();
+            all.sort_unstable();
+            all
+        };
+        let alike =
+            |(k, a): (&String, &Held)| other.known.get(k).is_some_and(|b| a.live == b.live && a.judged == b.judged);
+        self.known.len() == other.known.len()
+            && self.known.iter().all(alike)
+            && self.fronts.len() == other.fronts.len()
+            && self.fronts.iter().all(|(f, front)| other.fronts.get(f).is_some_and(|o| sorted(front) == sorted(o)))
+    }
+
+    /// `library` is what [`BoardLibrary::add`] made of the ends this admitted, `taken`: they are held from now on, and
+    /// live. A board already live that is judged otherwise now leaves its field's front to be read again, whole.
+    pub(crate) fn took(&mut self, library: &BoardLibrary, taken: &[MapEnd]) {
+        if self.doubled {
+            *self = Self::of(library, true);
+            return;
+        }
+        for e in taken {
+            let now = judged(&e.cards, &e.traits);
+            match self.known.get_mut(&e.key) {
+                None => {
+                    self.known.insert(e.key.clone(), Held { live: true, judged: now });
+                }
+                Some(held) if held.live && same_doubles(&held.judged, &now) => {}
+                Some(_) => {
+                    *self = Self::of(library, true);
+                    return;
+                }
+            }
+        }
     }
 }
 

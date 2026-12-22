@@ -7,7 +7,7 @@
 //!
 //! Parity lane: `mapper-run`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::duel::effects::goldfish::deck::{GoldfishDeck, GoldfishReduce};
@@ -16,7 +16,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::search::regret::jcompare;
 use crate::kotlin;
 
-use super::board_library::BoardLibrary;
+use super::board_library::{BoardLibrary, Standing};
 use super::board_query::BoardPreset;
 use super::board_read::{self, BoardTraits, HEADS, MORE_IS_BETTER};
 use super::map_deal::MapDeal;
@@ -369,31 +369,33 @@ fn fold(
     let run = lib.runs.wrapping_add(1);
     let kept: Vec<usize> = (0..dones.len()).filter(|i| dones[*i].is_some()).collect();
     let mut traits: Vec<BoardTraits> = Vec::new();
+    let mut met: HashSet<BoardTraits> = HashSet::new();
     for i in &kept {
         for e in &dones[*i].as_ref().expect("kept").ends {
             let t = e.traits.untested();
-            if !traits.contains(&t) {
+            if met.insert(t.clone()) {
                 traits.push(t);
             }
         }
     }
     traits.sort_by(trait_order);
-    let index = |t: &BoardTraits| traits.iter().position(|x| x == t).expect("a kind of board the run met");
+    let places: HashMap<&BoardTraits, usize> = traits.iter().enumerate().map(|(i, t)| (t, i)).collect();
+    let mut standing = Standing::of(&lib, true);
     let mut added: Vec<String> = Vec::new();
     let mut renumber: Vec<i32> = vec![-1; dones.len()];
     let mut parts: Vec<RunPart> = Vec::new();
     for (j, i) in kept.iter().enumerate() {
         renumber[*i] = i32::try_from(j).expect("a part");
         let d = dones[*i].as_ref().expect("kept");
-        let known: Vec<String> = lib.boards.iter().map(|b| b.key.clone()).collect();
-        let taken = lib.admits(&d.ends, true);
+        let taken = standing.admits(&d.ends);
         if !taken.is_empty() {
             lib = lib.add(&d.deal, &taken, run, at)?;
-            added.extend(taken.iter().filter(|e| !known.contains(&e.key)).map(|e| e.key.clone()));
+            added.extend(taken.iter().filter(|e| !standing.knows(&e.key)).map(|e| e.key.clone()));
+            standing.took(&lib, &taken);
         }
         let mut ends: Vec<usize> = Vec::new();
         for e in &d.ends {
-            let x = index(&e.traits.untested());
+            let x = places[&e.traits.untested()];
             if !ends.contains(&x) {
                 ends.push(x);
             }
@@ -409,13 +411,9 @@ fn fold(
         });
     }
     let dealt: Vec<i32> = plan.dealt.iter().map(|p| renumber[*p]).collect();
-    let mut added_sorted: Vec<String> = Vec::new();
-    for a in added {
-        if !added_sorted.contains(&a) {
-            added_sorted.push(a);
-        }
-    }
+    let mut added_sorted = added;
     added_sorted.sort_by(|a, b| kotlin::compare(a, b));
+    added_sorted.dedup();
     let mut moves: i64 = 0;
     for p in &parts {
         moves = moves.wrapping_add(i64::from(p.moves));

@@ -40,7 +40,10 @@ impl Window {
             true,
             |_| 0,
         );
-        host.state.form = Form::Phone { tall: true };
+        host.app.builder.form = Form::Phone { tall: true };
+        // It was told its gestures before: that note is another test's.
+        host.app.update_settings(|settings| settings.touch_intro_seen = true);
+        host.app.take_unsaved();
         host.set_window(SIZE.0, SIZE.1, 2.0);
         Window { host, now, time: 0 }
     }
@@ -49,11 +52,29 @@ impl Window {
     fn tap(&mut self, name: &str) {
         let laid = self.host.lay_out().expect("a page");
         let targets = laid.placed.targets(name);
-        let (_, r) = targets.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no {name} on the page"));
+        let box_ = targets.iter().find(|(n, _)| n == name).map(|(_, r)| *r);
+        let r = box_.or_else(|| laid.placed.press_at(name)).unwrap_or_else(|| panic!("no {name} on the page"));
         let (x, y) = (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]));
         self.time += 1_000;
         for (phase, after) in [(FingerPhase::Down, 0), (FingerPhase::Up, 40)] {
             self.host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time: self.time + after }));
+        }
+    }
+
+    /// The menu open drawn up by a finger, as one taller than the window is, to its foot.
+    fn draw_up(&mut self) {
+        let (x, foot) = (SIZE.0 as f32 / 2.0, SIZE.1 as f32);
+        for _ in 0..4 {
+            self.time += 1_000;
+            for step in 0..=10_i64 {
+                let phase = match step {
+                    0 => FingerPhase::Down,
+                    10 => FingerPhase::Up,
+                    _ => FingerPhase::Moved,
+                };
+                let y = foot * (0.8 - 0.06 * step as f32);
+                self.host.dispatch(Input::Finger(Finger { id: 0, phase, x, y, time: self.time + step * 16 }));
+            }
         }
     }
 
@@ -94,7 +115,7 @@ fn it_opens_from_more_keeps_its_match_and_back_closes_one_thing_at_a_time() {
     assert_eq!(w.host.companion_back(), None, "nothing of its own to close");
     w.tap("action:more");
     w.tap("menu:more:companion");
-    assert_eq!((w.page(), w.host.state.menu), (Some(Page::Match), None));
+    assert_eq!((w.page(), w.host.app.menu.is_none()), (Some(Page::Match), true));
     w.tap("c:me:-1000");
     w.tap("c:other:half");
     w.tap("c:undo");
@@ -107,13 +128,13 @@ fn it_opens_from_more_keeps_its_match_and_back_closes_one_thing_at_a_time() {
         assert_eq!(w.host.companion_back(), Some(closed));
     }
     assert_eq!(w.page(), None);
-    let deck = w.host.state.deck.total_cards();
+    let deck = w.host.app.builder.deck.total_cards();
     drop(w);
 
     // Another window, as after the process ended: the same match, opened by the shortcut this time.
     let mut w = Window::open(&root);
     w.host.open_companion();
-    assert_eq!((w.totals(), w.host.state.deck.total_cards()), ((7000, 8000), deck));
+    assert_eq!((w.totals(), w.host.app.builder.deck.total_cards()), ((7000, 8000), deck));
     w.tap("c:more");
     w.tap("c:pin");
     assert_eq!(w.host.take_asked(), [Ask::Pin]);
@@ -198,13 +219,15 @@ fn the_screens_way_is_the_forms_own_until_it_is_turned_and_then_kept() {
     let mut w = Window::open(&root);
     assert_eq!(w.host.orientation(), ScreenOrientation::Portrait);
     w.tap("action:more");
+    w.draw_up();
     w.tap("menu:more:rotate");
-    assert_eq!((w.host.orientation(), w.host.state.menu), (ScreenOrientation::Landscape, None));
+    assert_eq!((w.host.orientation(), w.host.app.menu.is_none()), (ScreenOrientation::Landscape, true));
+    w.host.keep_settings();
     drop(w);
     let mut w = Window::open(&root);
     assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "kept in the settings");
-    w.host.state.prefs.orientation = None;
-    w.host.state.form = Form::Tablet;
+    w.host.app.builder.prefs.orientation = None;
+    w.host.app.builder.form = Form::Tablet;
     assert_eq!(w.host.orientation(), ScreenOrientation::Landscape, "a tablet lies down");
 }
 
@@ -270,7 +293,7 @@ fn a_card_shown_alone_hides_the_others_and_an_opponents_card_is_found() {
     w.host.open_companion();
     w.tap("c:cards");
     w.tap("c:card:900000002");
-    w.host.faces.fail(900_000_002);
+    w.host.app.faces.fail(900_000_002);
     w.host.invalidate();
     assert!(w.says("Card image unavailable"));
     assert!(w.says("Made-up Heron") && !w.says("Made-up Kettle"));
@@ -280,10 +303,10 @@ fn a_card_shown_alone_hides_the_others_and_an_opponents_card_is_found() {
     let due = w.host.tick().expect("the search waits");
     std::thread::sleep(due.saturating_duration_since(Instant::now()) + Duration::from_millis(5));
     w.host.tick();
-    let builder = w.host.state.deck.clone();
+    let builder = w.host.app.builder.deck.clone();
     w.tap("c:card:900000004");
     assert!(w.says("Made-up Compass"));
     w.tap("c:done");
     assert_eq!(w.page(), Some(Page::Match));
-    assert_eq!(w.host.state.deck, builder, "the builder's deck is its own");
+    assert_eq!(w.host.app.builder.deck, builder, "the builder's deck is its own");
 }

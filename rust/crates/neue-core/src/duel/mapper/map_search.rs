@@ -26,6 +26,7 @@ use crate::duel::effects::fx_state::FxTable;
 use crate::duel::effects::goldfish::goldfish_search::{self, LineStep};
 use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::effects::goldfish::table_key::{Key, Options, TableKey};
+use crate::duel::quick::{QuickMap, QuickSet};
 use crate::kotlin;
 
 use super::board_query::pareto;
@@ -215,14 +216,14 @@ pub struct MapSearch<'k> {
     set: Settings,
     spent: i32,
     options: Options,
-    seen: HashMap<Key, i32>,
-    reach_of: HashMap<Key, Vec<usize>>,
+    seen: QuickMap<Key, i32>,
+    reach_of: QuickMap<Key, Vec<usize>>,
     path: Vec<LineStep>,
     ends: Vec<End>,
     end_index: HashMap<String, usize>,
     nodes: Vec<Option<Node>>,
-    slot_of: HashMap<Key, usize>,
-    cut_keys: HashSet<Key>,
+    slot_of: QuickMap<Key, usize>,
+    cut_keys: QuickSet<Key>,
     ever_cut: bool,
     sets_cut: bool,
     refused: i32,
@@ -241,14 +242,14 @@ impl<'k> MapSearch<'k> {
             options: Options::new(set.zones_matter),
             set,
             spent: 0,
-            seen: HashMap::new(),
-            reach_of: HashMap::new(),
+            seen: QuickMap::default(),
+            reach_of: QuickMap::default(),
             path: Vec::new(),
             ends: Vec::new(),
             end_index: HashMap::new(),
             nodes: Vec::new(),
-            slot_of: HashMap::new(),
-            cut_keys: HashSet::new(),
+            slot_of: QuickMap::default(),
+            cut_keys: QuickSet::default(),
             ever_cut: false,
             sets_cut: false,
             refused: 0,
@@ -262,7 +263,7 @@ impl<'k> MapSearch<'k> {
     pub fn map(&mut self, t: &FxTable, fodder: &[i32]) -> Mapped {
         self.fodder = fodder.to_vec();
         self.active = self.set.prior.clone().at(t, 0);
-        let stopped = self.dfs(t, 0).is_err();
+        let stopped = self.dfs(t, TableKey::new(t, self.set.ordered).key(), 0).is_err();
         let mut order: Vec<usize> = (0..self.ends.len()).collect();
         order.sort_by(|a, b| kotlin::compare(&self.ends[*a].key, &self.ends[*b].key));
         let mut renumber = vec![0_usize; self.end_index.len()];
@@ -299,12 +300,13 @@ impl<'k> MapSearch<'k> {
         }
     }
 
-    /// The ends reachable from `t` (their indexes in discovery order, sorted), when tracing; else none.
-    fn dfs(&mut self, t: &FxTable, d: i32) -> Result<Vec<usize>, Stop> {
+    /// The ends reachable from `t` (their indexes in discovery order, sorted), when tracing; else none. `key` is `t`'s
+    /// own, which a move's leaves were told apart by already.
+    fn dfs(&mut self, t: &FxTable, key: Key, d: i32) -> Result<Vec<usize>, Stop> {
         if (self.set.cancelled)() {
             return Err(Stop);
         }
-        let key = TableKey::new(t, self.set.ordered).key();
+        debug_assert_eq!(key, TableKey::new(t, self.set.ordered).key(), "another table's key");
         if let Some(before) = self.seen.get(&key)
             && *before <= d
         {
@@ -365,9 +367,9 @@ impl<'k> MapSearch<'k> {
             let outer = self.sets.clone();
             for (chosen, table) in from {
                 self.sets = chosen;
-                for (next, step) in self.leaves(&table, seat, m)? {
+                for (next, key, step) in self.leaves(&table, seat, m)? {
                     self.path.push(step);
-                    let r = self.dfs(&next, d + 1)?;
+                    let r = self.dfs(&next, key, d + 1)?;
                     if self.set.trace {
                         below.extend(r);
                     }
@@ -439,9 +441,9 @@ impl<'k> MapSearch<'k> {
     }
 
     /// `leaves(t, seat, m)`: every way `m` can be made on `t`, one per table it leads to, in the tape's order.
-    fn leaves(&mut self, t: &FxTable, seat: i32, m: &FxMove) -> Result<Vec<(FxTable, LineStep)>, Stop> {
-        let mut out: Vec<(FxTable, LineStep)> = Vec::new();
-        let mut keys: HashSet<Key> = HashSet::new();
+    fn leaves(&mut self, t: &FxTable, seat: i32, m: &FxMove) -> Result<Vec<(FxTable, Key, LineStep)>, Stop> {
+        let mut out: Vec<(FxTable, Key, LineStep)> = Vec::new();
+        let mut keys: QuickSet<Key> = QuickSet::default();
         let mut stack: Vec<Vec<Vec<i32>>> = vec![Vec::new()];
         while let Some(prefix) = stack.pop() {
             if self.spent >= self.set.budget || (self.set.cancelled)() {
@@ -458,7 +460,8 @@ impl<'k> MapSearch<'k> {
                 continue;
             }
             let next = FxTable { state: done.state.clone(), fx: Rc::new(done.fx.clone()), ..t.clone() };
-            if !keys.insert(TableKey::new(&next, self.set.ordered).key()) {
+            let key = TableKey::new(&next, self.set.ordered).key();
+            if !keys.insert(key) {
                 continue;
             }
             let card = match m {
@@ -468,7 +471,7 @@ impl<'k> MapSearch<'k> {
                 _ => None,
             };
             let effects = goldfish_search::used_by(&done, t, &next, kit);
-            out.push((next, LineStep { seat, mv: m.clone(), answers: taken, card, touched: Vec::new(), effects }));
+            out.push((next, key, LineStep { seat, mv: m.clone(), answers: taken, card, touched: Vec::new(), effects }));
         }
         Ok(out)
     }
@@ -497,24 +500,30 @@ pub(crate) fn push_alternatives(
 
 /// `better(a, aSets, old)`: shorter, or as short and first in text.
 fn better(a: &[LineStep], a_sets: &[i32], old: &End) -> bool {
-    a.len() < old.line.len()
-        || (a.len() == old.line.len()
-            && kotlin::compare(&line_text(a, a_sets), &line_text(&old.line, &old.sets)).is_lt())
+    a.len() < old.line.len() || (a.len() == old.line.len() && text_order(a, a_sets, &old.line, &old.sets).is_lt())
 }
 
-/// `text(line, sets)`: each step's seat, move and answers as Kotlin writes them, then the Sets.
+/// Two lines as long, in the order of their texts ([`line_text`]), written only as far as they differ: the steps they
+/// begin with alike are left out, and the first two that differ settle it unless one's text begins the other's.
+fn text_order(a: &[LineStep], a_sets: &[i32], b: &[LineStep], b_sets: &[i32]) -> std::cmp::Ordering {
+    let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    if let (Some(x), Some(y)) = (a.get(same), b.get(same)) {
+        let (x, y) = (step_text(x), step_text(y));
+        if !x.starts_with(&y) && !y.starts_with(&x) {
+            return kotlin::compare(&x, &y);
+        }
+    }
+    kotlin::compare(&line_text(&a[same..], a_sets), &line_text(&b[same..], b_sets))
+}
+
+/// A step's seat, move and answers as Kotlin writes them.
+fn step_text(s: &LineStep) -> String {
+    format!("{}{}{}", s.seat, crate::duel::search::turn_line::move_text(&s.mv), super::map_line::list_text(&s.answers))
+}
+
+/// `text(line, sets)`: each step's text, then the Sets.
 fn line_text(line: &[LineStep], sets: &[i32]) -> String {
-    let steps: Vec<String> = line
-        .iter()
-        .map(|s| {
-            format!(
-                "{}{}{}",
-                s.seat,
-                crate::duel::search::turn_line::move_text(&s.mv),
-                super::map_line::list_text(&s.answers)
-            )
-        })
-        .collect();
+    let steps: Vec<String> = line.iter().map(step_text).collect();
     format!("{}|[{}]", steps.join(";"), sets.iter().map(i32::to_string).collect::<Vec<_>>().join(", "))
 }
 
@@ -580,6 +589,10 @@ impl Chooser for Tape<'_, '_> {
             self.refuse(at);
         }
         a
+    }
+
+    fn reads_words(&self) -> bool {
+        false
     }
 
     fn told(&mut self, d: &Decision, answer: &[i32]) {

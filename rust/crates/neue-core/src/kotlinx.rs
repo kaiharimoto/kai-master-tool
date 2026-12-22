@@ -391,8 +391,9 @@ impl<T: Typed> Typed for std::rc::Rc<T> {
         (**self).is_null()
     }
 
+    /// The very same object is equal to itself, as Kotlin's `equals` begins (`this === other`).
     fn same(&self, other: &Self) -> bool {
-        (**self).same(other)
+        Self::ptr_eq(self, other) || (**self).same(other)
     }
 }
 
@@ -547,7 +548,7 @@ macro_rules! kotlinx_enum {
         $vis:vis enum $name:ident { $( $(#[$vmeta:meta])* $variant:ident = $serial:literal ),* $(,)? }
     ) => {
         $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         $vis enum $name { $( $(#[$vmeta])* $variant ),* }
 
         impl $name {

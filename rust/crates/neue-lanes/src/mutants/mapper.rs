@@ -47,15 +47,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "kotlin::compare(&line_text(a, a_sets), &line_text(&old.line, &old.sets)).is_lt())",
-        to: "kotlin::compare(&line_text(a, a_sets), &line_text(&old.line, &old.sets)).is_gt())",
+        from: "text_order(a, a_sets, &old.line, &old.sets).is_lt())",
+        to: "text_order(a, a_sets, &old.line, &old.sets).is_gt())",
         what: "of two lines as short, the last in text kept",
     },
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "    a.len() < old.line.len()\n",
-        to: "    a.len() > old.line.len()\n",
+        from: "    a.len() < old.line.len() ||",
+        to: "    a.len() > old.line.len() ||",
         what: "the longer line kept",
     },
     Mutant {
@@ -89,7 +89,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAP_SEARCH,
-        from: "            if !keys.insert(TableKey::new(&next, self.set.ordered).key()) {",
+        from: "            if !keys.insert(key) {",
         to: "            if !keys.insert(TableKey::new(t, self.set.ordered).key()) {",
         what: "the ways of making a move told apart by the table it was made from: only the first kept",
     },
@@ -173,7 +173,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: MAPPER,
-        from: "        let taken = lib.admits(&d.ends, true);",
+        from: "        let taken = standing.admits(&d.ends);",
         to: "        let taken = lib.admits(&d.ends, false);",
         what: "a run's new boards judged against its own map alone",
     },
@@ -208,8 +208,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-run",
         file: BOARD_LIBRARY,
-        from: "            if fronts[f].1.iter().any(|w| same_doubles(w, v) || pareto::dominates(w, v)) {",
-        to: "            if fronts[f].1.iter().any(|w| pareto::dominates(w, v)) {",
+        from: "            if front.iter().any(|w| same_doubles(w, v) || pareto::dominates(w, v)) {",
+        to: "            if front.iter().any(|w| pareto::dominates(w, v)) {",
         what: "a board measuring as one already kept admitted as well",
     },
     Mutant {
@@ -307,8 +307,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-library",
         file: BOARD_LIBRARY,
-        from: "                    let mut lines: Vec<MapLine> = old.lines.iter().filter(|l| l.deck == self.deck).cloned().collect();",
-        to: "                    let mut lines: Vec<MapLine> = old.lines.clone();",
+        from: "                    lines.retain(|l| l.deck == self.deck);\n",
+        to: "",
         what: "a known board's lines from another deck kept",
     },
     Mutant {
@@ -321,8 +321,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "mapper-library",
         file: BOARD_LIBRARY,
-        from: "    a.len().cmp(&b.len()).then_with(|| kotlin::compare(&text(a), &text(b)))",
-        to: "    kotlin::compare(&text(a), &text(b))",
+        from: "    a.len().cmp(&b.len()).then_with(|| differ().unwrap_or(std::cmp::Ordering::Equal))",
+        to: "    differ().unwrap_or_else(|| a.len().cmp(&b.len()))",
         what: "starters by their text alone, not smallest first",
     },
     Mutant {

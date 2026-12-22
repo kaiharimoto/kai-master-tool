@@ -9,9 +9,11 @@
 //! charts and tables ([`text`]), and cards as a player writes them, the phone's notice and a deck's files of what Ai
 //! learned ([`card_words`], [`work_notice`], [`deck_learning`]).
 //!
+//! R6.2 ports the reader's guide without its drawing ([`report`]), with the writing style it is measured by ([`style`])
+//! and the one-line rule ([`web`]) that keeps a writer's words from reading as the person's.
+//!
 //! Each borrows the least of the rest of `core/ai` it needs, said where it is: a fact-check's stored shape
-//! ([`check`]), the reader's guide's words the ledger reads ([`report`]), the rules primer, the duel table's skill and
-//! the writing style the prompt writes in ([`rules`], [`skills`], [`style`]), and the constants the catalogue names.
+//! ([`check`]), the rules primer and the duel table's skill ([`rules`], [`skills`]), and the constants the catalogue names.
 
 pub mod agent_loop;
 pub mod ai_modes;
@@ -27,15 +29,12 @@ pub mod claude_tools;
 pub mod code;
 pub mod compaction;
 pub mod context_windows;
-pub mod course;
 pub mod course_tools;
 pub mod crew;
 pub mod crew_tools;
 pub mod deck_learning;
 pub mod evidence;
-pub mod exam;
 pub mod fx_tools;
-pub mod lab;
 pub mod learn_tools;
 pub mod mapper_tools;
 pub mod memory;
@@ -50,7 +49,6 @@ pub mod queued;
 pub mod report;
 pub mod rules;
 pub mod schedule_tools;
-pub mod seminar;
 pub mod seminar_tools;
 pub mod shootout_tools;
 pub mod skills;

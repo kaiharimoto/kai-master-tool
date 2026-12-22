@@ -164,6 +164,28 @@ tools/rust/builder_gestures.py --compare <scratch>/a <scratch>/b
 tools/rust/builder_gestures.py      # into this folder
 ```
 
+### `ui/frame/`
+
+The window's frame round the builder on the made-up scene, in the states a person puts it in: what the Rust shell
+(`rust/crates/neue-pages/src/shell/`) is held to. `shots.json` lists each shot by name with the studio's flags for it: the
+looks (Light and Dark in High contrast, Material at both contrasts and under a menu and a dialog, its motion held still),
+the index out over the page and pinned beside it, the command palette, the help, a menu, a dialog, a window 860 pixels
+wide, a phone upright, lying down, at 360 dp and with its More open, and a tablet with its gestures. Beside the list stand the studio's picture of each
+and its semantics tree, read as `ui/builder/shots/` are, with two things left out of it: what a node can do (a name Java
+gives anew each run), and the rows a list keeps past its edge, which have no box to hold anything to.
+
+`neue-pages/tests/frame.rs` holds every word of each to its place and the pixels to R3's bound. On a desk it reads the
+whole window. The builder's page on a finger's screen is not Kotlin's yet, so there it reads the bar, the index and what
+stands over the page (`tests/common/frame.rs`, `SHOTS`). `tools/rust/frame_shots.py` shoots them, each into an empty data
+folder, and `--compare` holds two shootings to each other; the two before these were committed were the same but for
+a few cards' pictures on the phone lying down, still loading in one of them, outside what is read there:
+
+```
+tools/rust/frame_shots.py --out <scratch>/a && tools/rust/frame_shots.py --out <scratch>/b
+tools/rust/frame_shots.py --compare <scratch>/a <scratch>/b
+tools/rust/frame_shots.py      # into this folder
+```
+
 ### `ui/companion/`
 
 The Duel Companion worked by the studio on the made-up scene, the reference for the Rust companion (`docs/rust/R5.md`,

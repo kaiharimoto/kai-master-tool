@@ -8,10 +8,9 @@ use std::process::ExitCode;
 
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Constraints, measure};
 use neue_kit::tokens::tokens;
-use neue_pages::scene::Shot;
-use neue_pages::{builder, scene};
+use neue_pages::scene::{self, Shot};
+use neue_pages::shell::Shell;
 use skia_safe::{AlphaType, ColorType, EncodedImageFormat, ImageInfo, surfaces};
 
 fn main() -> ExitCode {
@@ -34,17 +33,16 @@ fn draw(out: &Path) -> Result<(), String> {
     let (pool, deck) = (read("pool.json")?, read("deck.ydkx")?);
     fs::create_dir_all(out).map_err(|e| e.to_string())?;
     for shot in Shot::ALL {
-        let (mut state, faces) = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-15", |passcode| {
+        let mut app = scene::builder(&pool, &deck, "deck.ydkx", "2026-12-15", |passcode| {
             fs::read(dir.join(format!("art/{passcode}.png"))).ok()
         })?;
         let kit = Kit::new(Fonts::new()?, *tokens().colors(shot.look(), false), 1.0);
         let (width, height) = (1920, 1080);
-        shot.settle(&kit, &mut state, &faces, width, height);
-        let mut placed =
-            measure(&builder::page(&kit, &state, &faces, width, height), Constraints::fixed(width, height));
+        shot.settle(&kit, &mut app, width, height);
+        let mut placed = Shell::new().lay_out(&kit, &app, width, height);
         let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
         let mut surface = surfaces::raster(&info, None, None).ok_or("no surface")?;
-        neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+        neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
         placed.paint(surface.canvas());
         let png = surface
             .image_snapshot()

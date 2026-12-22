@@ -5,11 +5,15 @@
 //!
 //! Parity lanes: `fx-rules`, `fx-moves`.
 
+use std::borrow::Cow;
+use std::rc::Rc;
+
 use crate::board::board_card::CardPosition;
 use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::state::{PileKind, ZoneKind};
 use crate::duel::verbs;
 use crate::duel::view::DuelSight;
+use crate::duel::word::Word;
 use crate::kotlin;
 
 use super::card_script::{
@@ -20,8 +24,9 @@ use super::fx_filters::{self as filters, FxScope};
 use super::fx_procs;
 use super::fx_rules;
 use super::fx_scribe::{FactsCatalog, FxScribe, FxStop};
-use super::fx_state::{Bound, FxEvent, FxLink, FxState, FxTable, Pending, bound_get};
+use super::fx_state::{Bound, FxEvent, FxLink, FxState, FxTable, Pending, bound_get, bound_to};
 use super::fx_steps::{self, FxAct};
+use super::fx_summons;
 use super::fx_walk;
 
 /// `MOST_LINKS`.
@@ -90,16 +95,12 @@ pub fn activations(t0: &FxTable, seat: i32) -> Vec<FxMove> {
     ];
     for uids in piles {
         for uid in uids {
-            let Some(inst) = t.inst(uid) else { continue };
-            let Some(script) = t.book.script(inst.code) else { continue };
-            if inst.token && inst.code == 0 {
-                continue;
-            }
+            let Some(script) = t.script(uid) else { continue };
             for e in &script.effects {
                 if e.kind == Kind::Continuous {
                     continue;
                 }
-                if work(&t, seat, uid, &e.id).is_none() {
+                if work(&t, seat, uid, &e.id, false).is_none() {
                     out.push(FxMove::Activate { uid, effect: e.id.clone() });
                 }
             }
@@ -111,18 +112,19 @@ pub fn activations(t0: &FxTable, seat: i32) -> Vec<FxMove> {
 /// `refusal(t, seat, uid, effect)`: why `seat` may not activate `uid`'s effect now, in words.
 #[must_use]
 pub fn refusal(t0: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
-    work(&t0.current(), seat, uid, effect)
+    work(&t0.current(), seat, uid, effect, true).map(Cow::into_owned)
 }
 
+/// [`refusal`] on a table already current; its words are made only when `told`.
 #[allow(clippy::too_many_lines)]
 #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, the effect.
-fn work(t: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
+fn work(t: &FxTable, seat: i32, uid: i32, effect: &str, told: bool) -> Option<Cow<'static, str>> {
     let s = &t.state;
-    let Some(inst) = t.inst(uid) else { return Some("No such card.".to_string()) };
+    let Some(inst) = t.inst(uid) else { return Some("No such card.".into()) };
     let Some(script) = t.script(uid) else {
-        return Some("The engine has no written effect for this card: use it by hand.".to_string());
+        return Some("The engine has no written effect for this card: use it by hand.".into());
     };
-    let Some(e) = script.effect(effect) else { return Some(format!("It has no effect {effect}.")) };
+    let Some(e) = script.effect(effect) else { return fx_rules::why(told, || format!("It has no effect {effect}.")) };
     if t.book.unread(inst.code, effect) {
         return Some(
             if fx_walk::too_deep(e) {
@@ -130,53 +132,53 @@ fn work(t: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
             } else {
                 "This effect is written in a newer build's words."
             }
-            .to_string(),
+            .into(),
         );
     }
     if e.kind == Kind::Continuous {
-        return Some("A continuous effect is never activated: it applies while the card is face-up.".to_string());
+        return Some("A continuous effect is never activated: it applies while the card is face-up.".into());
     }
-    let Some(place) = s.place_of(uid) else { return Some("That card has left the duel.".to_string()) };
+    let Some(place) = s.place_of(uid) else { return Some("That card has left the duel.".into()) };
     if filters::controller_at(uid, Some(&place), s) != Some(seat) {
-        return Some("Only its controller uses it.".to_string());
+        return Some("Only its controller uses it.".into());
     }
     if !e.from.0.iter().any(|w| fx_procs::at(Some(&place), *w, seat)) {
-        return Some(format!("Not from where it is: {}.", where_words(&e.from.0)));
+        return fx_rules::why(told, || format!("Not from where it is: {}.", where_words(&e.from.0)));
     }
     let c = t.card(uid);
     match place {
         Place::Zone(_) if e.kind == Kind::Activation => {
             if inst.face_up() {
-                return Some("It is face-up already: a card is activated once.".to_string());
+                return Some("It is face-up already: a card is activated once.".into());
             }
         }
         Place::Zone(_) => {
             if !inst.face_up() {
-                return Some("A face-down card's effect is not used.".to_string());
+                return Some("A face-down card's effect is not used.".into());
             }
             if t.negated(uid) {
-                return Some(NEGATED.to_string());
+                return Some(NEGATED.into());
             }
         }
         Place::Pile(p) if p.kind == PileKind::Banished && !inst.face_up() => {
-            return Some("A face-down banished card's effect is not used.".to_string());
+            return Some("A face-down banished card's effect is not used.".into());
         }
         _ => {}
     }
     if matches!(place, Place::Pile(p) if p.kind == PileKind::Hand) && e.kind == Kind::Activation {
         if c.as_ref().is_some_and(|c| c.type_ == CardType::Trap) && !e.from.0.contains(&Where::Hand) {
-            return Some("A Trap is Set first, then activated.".to_string());
+            return Some("A Trap is Set first, then activated.".into());
         }
         if fx_rules::spell_zones(t, seat, uid).is_empty() {
-            return Some(fx_rules::NO_SPELL_ZONE.to_string());
+            return Some(fx_rules::NO_SPELL_ZONE.into());
         }
     }
     if t.fx.resolving {
-        return Some("The chain is resolving: nothing is added to it now.".to_string());
+        return Some("The chain is resolving: nothing is added to it now.".into());
     }
     let size = count(s.chain.len());
     if size >= MOST_LINKS {
-        return Some(format!("A chain holds at most {MOST_LINKS} links."));
+        return fx_rules::why(told, || format!("A chain holds at most {MOST_LINKS} links."));
     }
     let speed = fx_rules::speed(e, c.as_deref());
     let waiting = t.fx.pending.iter().any(|p| p.uid == uid && p.effect == effect);
@@ -184,81 +186,83 @@ fn work(t: &FxTable, seat: i32, uid: i32, effect: &str) -> Option<String> {
     if e.kind == Kind::Trigger {
         // Spell speed 1, a trigger on an activation too: it never answers a link.
         if !waiting {
-            return Some(format!(
-                "A trigger effect is used when its event happens: nothing set it off now{}",
-                if t.fx.inferred { " (as far as a log made by hand tells)." } else { "." }
-            ));
+            return fx_rules::why(told, || {
+                format!(
+                    "A trigger effect is used when its event happens: nothing set it off now{}",
+                    if t.fx.inferred { " (as far as a log made by hand tells)." } else { "." }
+                )
+            });
         }
         if !s.chain.is_empty() {
-            return Some("It waits for the chain to be over, then goes on a new chain.".to_string());
+            return Some("It waits for the chain to be over, then goes on a new chain.".into());
         }
     } else if speed <= 1 {
         if !mine {
-            return Some(fx_rules::NOT_TURN.to_string());
+            return Some(fx_rules::NOT_TURN.into());
         }
         if !fx_rules::main(s.phase) {
-            return Some("Spell speed 1: only in your Main Phase.".to_string());
+            return Some("Spell speed 1: only in your Main Phase.".into());
         }
         if !s.chain.is_empty() {
-            return Some("Spell speed 1 starts a chain, never answers one.".to_string());
+            return Some("Spell speed 1 starts a chain, never answers one.".into());
         }
         if !t.fx.pending.is_empty() {
-            return Some("Triggers wait to go on a chain first.".to_string());
+            return Some("Triggers wait to go on a chain first.".into());
         }
     } else if s.chain.is_empty() {
         if !t.fx.pending.is_empty() {
-            return Some("Triggers wait to go on a chain first.".to_string());
+            return Some("Triggers wait to go on a chain first.".into());
         }
     } else {
         if t.fx.priority.is_some_and(|p| p != seat) {
-            return Some("Your opponent may respond first.".to_string());
+            return Some("Your opponent may respond first.".into());
         }
         let top = t.fx.links.iter().rev().find(|l| l.link == size).map_or(2, |l| l.speed);
         if speed < top {
-            return Some(format!("Spell speed {speed} cannot answer spell speed {top}."));
+            return fx_rules::why(told, || format!("Spell speed {speed} cannot answer spell speed {top}."));
         }
     }
     if let Some(r) = &e.respond
         && let Some(why) = respond_refusal(t, seat, uid, r)
     {
-        return Some(why);
+        return Some(why.into());
     }
     if let Some(why) = fx_rules::set_turn_refusal(t, uid, e) {
-        return Some(why.to_string());
+        return Some(why.into());
     }
     if let Some(why) = fx_rules::quick_play_refusal(t, seat, uid) {
-        return Some(why.to_string());
+        return Some(why.into());
     }
     if e.condition.as_ref().is_some_and(|c| !filters::holds(c, &FxScope::new(t, seat, Some(uid)))) {
-        return Some("Its condition does not hold now.".to_string());
+        return Some("Its condition does not hold now.".into());
     }
     if let Some(why) = fx_rules::opt_refusal(t, seat, uid, effect, e.opt.as_ref()) {
-        return Some(why.to_string());
+        return Some(why.into());
     }
     if let Some(r) = fx_rules::restricted(t, seat, Ban::Activate, uid) {
-        return Some(fx_rules::words(&r));
+        return fx_rules::why(told, || fx_rules::words(&r));
     }
     if let Some(why) = fx_rules::condition_refusal(t, seat, uid, e) {
-        return Some(why);
+        return Some(why.into());
     }
-    feasible(t, seat, uid, effect, e)
+    feasible(t, seat, uid, e).map(Cow::Borrowed)
 }
 
 /// Why `uid`'s `e` could not be activated now for what it pays and does.
-fn feasible(t: &FxTable, seat: i32, uid: i32, effect: &str, e: &Effect) -> Option<String> {
+fn feasible(t: &FxTable, seat: i32, uid: i32, e: &Effect) -> Option<&'static str> {
     let act = FxAct {
         link: Some(count(t.state.chain.len()) + 1),
-        bound: vec![(Pick::SELF.to_string(), vec![uid])],
-        ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), effect, FxTag::COST)
+        bound: bound_to(uid),
+        ..FxAct::new(seat, uid, t.code(uid).unwrap_or(0), e.id.clone(), FxTag::COST)
     };
     if !fx_steps::able(t, &act, &e.cost) {
-        return Some("Its cost cannot be paid now.".to_string());
+        return Some("Its cost cannot be paid now.");
     }
     if !fx_steps::able_targets(t, &act, &e.targets) {
-        return Some("It has no legal target now.".to_string());
+        return Some("It has no legal target now.");
     }
     if !fx_steps::able(t, &act, fx_steps::first_part(&e.does)) {
-        return Some("It would do nothing now.".to_string());
+        return Some("It would do nothing now.");
     }
     None
 }
@@ -361,29 +365,32 @@ pub fn play(t0: &FxTable, seat: i32, m: &FxMove, chooser: &mut dyn Chooser) -> F
 }
 
 fn rule(sc: &FxScribe, uid: i32) -> FxTag {
-    FxTag { memo: Some(FxMemo::batch(sc.t.fx.batch.wrapping_add(1))), ..FxTag::of(uid, FxTag::RULE, FxTag::RULE) }
+    FxTag {
+        memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch.wrapping_add(1)))),
+        ..FxTag::of(uid, FxTag::RULE, FxTag::RULE)
+    }
 }
 
 /// `activate(sc, seat, uid, effect)`: the card's move, costs, targets and link.
 #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, the effect.
-pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> Result<(), FxStop> {
+pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &Word) -> Result<(), FxStop> {
     let t = sc.t.clone();
     let Some(script) = t.script(uid) else { return Err(FxStop::refuse("No written effect.")) };
-    let Some(e) = script.effect(effect).cloned() else {
+    let Some(e) = script.effect(effect) else {
         return Err(FxStop::refuse(format!("It has no effect {effect}.")));
     };
     let code = t.code(uid).unwrap_or(0);
     let link = count(t.state.chain.len()) + 1;
     let act = FxAct {
         link: Some(link),
-        bound: vec![(Pick::SELF.to_string(), vec![uid])],
+        bound: bound_to(uid),
         script: t.book.hash(code),
         verified: t.book.verified_only,
-        ..FxAct::new(seat, uid, code, effect, FxTag::ACTIVATE)
+        ..FxAct::new(seat, uid, code, effect.clone(), FxTag::ACTIVATE)
     };
-    let tag = |sc: &FxScribe, part: &str| FxTag {
-        part: part.to_string(),
-        memo: Some(FxMemo::batch(sc.t.fx.batch.wrapping_add(1))),
+    let tag = |sc: &FxScribe, part: &'static str| FxTag {
+        part: Word::Known(part),
+        memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch.wrapping_add(1)))),
         ..act.tag()
     };
     // The card's own move: a Spell or Trap from the hand to its zone, a set one turned face-up.
@@ -394,12 +401,12 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
                 if zones.is_empty() {
                     return Err(FxStop::refuse(fx_rules::NO_SPELL_ZONE));
                 }
-                let closed = fx_rules::closed_zones(&sc.t, seat, &zones);
+                let closed = if sc.words() { fx_rules::closed_zones(&sc.t, seat, &zones) } else { Vec::new() };
                 let d = Decision::Zone {
                     among: zones.clone(),
                     card: Some(uid),
                     positions: vec![CardPosition::FaceUpAtk],
-                    effect: Some(FxSource { uid, effect: effect.to_string(), label: e.label.clone() }),
+                    effect: Some(FxSource { uid, effect: effect.clone(), label: e.label.clone() }),
                     closed,
                 };
                 let z = zones[usize::try_from(sc.ask(&d)?[0]).expect("a legal answer")];
@@ -415,7 +422,7 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
                             uid: old,
                             to,
                             pos: None,
-                            how: Some("send".to_string()),
+                            how: Some(Word::Known("send")),
                             over: false,
                         }),
                         tg,
@@ -426,7 +433,7 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
                     uid,
                     to: Place::Zone(z),
                     pos: Some(CardPosition::FaceUpAtk),
-                    how: Some("activate".to_string()),
+                    how: Some(Word::Known("activate")),
                     over: false,
                 };
                 sc.emit(DuelAction::Move(m), tg)?;
@@ -438,7 +445,7 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
             _ => {}
         }
     }
-    let paid = fx_steps::exec(sc, &FxAct { part: FxTag::COST.to_string(), ..act.clone() }, &e.cost)?;
+    let paid = fx_steps::exec(sc, &FxAct { part: Word::Known(FxTag::COST), ..act.clone() }, &e.cost)?;
     if !paid.whole {
         return Err(FxStop::refuse("Its cost cannot be paid in full."));
     }
@@ -448,13 +455,13 @@ pub(crate) fn activate(sc: &mut FxScribe, seat: i32, uid: i32, effect: &str) -> 
     let bound: Bound = aimed.bound.iter().filter(|(k, _)| k != Pick::SELF).cloned().collect();
     let memo = FxMemo {
         batch: Some(sc.t.fx.batch.wrapping_add(1)),
-        bound: crate::kotlinx::Map(bound),
-        declared: crate::kotlinx::Map(aimed.declared.clone()),
+        bound: crate::kotlinx::Map(bound.to_vec()),
+        declared: crate::kotlinx::Map(aimed.declared.to_vec()),
         ..FxMemo::default()
     };
     sc.emit(
         DuelAction::ChainAdd(action::ChainAdd { seat, uid: Some(uid), note: e.label.clone(), targets }),
-        FxTag { memo: Some(memo), ..act.tag() },
+        FxTag { memo: Some(Rc::new(memo)), ..act.tag() },
     )?;
     // "The turn you activate this": its conditions bind from the activation, lifted only if the activation is negated.
     if !e.leaves.is_empty() {
@@ -484,7 +491,7 @@ pub(crate) fn resolve(sc: &mut FxScribe) -> Result<(), FxStop> {
             "The engine cannot tell which effect Chain Link {n} is: resolve it by hand."
         )));
     }
-    let Some(e) = t.book.effect(fl.card, &fl.effect).cloned() else {
+    let Some(e) = t.book.effect(fl.card, &fl.effect) else {
         return Err(FxStop::refuse(format!("Chain Link {n} has no written effect: resolve it by hand.")));
     };
     if t.book.unread(fl.card, &fl.effect) {
@@ -496,18 +503,18 @@ pub(crate) fn resolve(sc: &mut FxScribe) -> Result<(), FxStop> {
         script: fl.script.clone(),
         verified: fl.verified,
         declared: fl.declared.clone(),
-        ..FxAct::new(fl.seat, fl.uid, fl.card, &fl.effect, FxTag::RESOLVE)
+        ..FxAct::new(fl.seat, fl.uid, fl.card, fl.effect.clone(), FxTag::RESOLVE)
     };
     // Its card's effects negated since it was activated on the field: it resolves doing nothing.
     let quelled = fl.uid != 0 && t.fx.life(fl.uid) == fl.life && t.negated(fl.uid);
     if !cl.negated && !fl.effect_negated && !quelled {
-        let bound = recheck(sc, &act, &fl, &e)?;
+        let bound = recheck(sc, &act, &fl, e)?;
         fx_steps::exec(sc, &FxAct { bound, ..act.clone() }, &e.does)?;
     }
     let now = sc.t.clone();
     for a in verbs::resolve(&now.state, &FactsCatalog(&now.facts), false) {
         let tag = if a == DuelAction::ChainResolve {
-            FxTag { memo: Some(FxMemo::batch(sc.t.fx.batch.wrapping_add(1))), ..act.tag() }
+            FxTag { memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch.wrapping_add(1)))), ..act.tag() }
         } else {
             let uid = match &a {
                 DuelAction::Move(m) => m.uid,
@@ -557,7 +564,7 @@ fn recheck(sc: &mut FxScribe, act: &FxAct, fl: &FxLink, e: &Effect) -> Result<Bo
         .collect();
     let words = if gone.len() == 1 { "a target is".to_string() } else { format!("{} targets are", gone.len()) };
     let text = format!("Chain Link {}: {words} no longer there or no longer fits, and dropped.", fl.link);
-    let tag = FxTag { memo: Some(FxMemo::batch(sc.t.fx.batch)), ..act.tag() };
+    let tag = FxTag { memo: Some(Rc::new(FxMemo::batch(sc.t.fx.batch))), ..act.tag() };
     sc.emit(DuelAction::Note(action::Note { text, seat: Some(fl.seat) }), tag)?;
     Ok(keep)
 }
@@ -573,15 +580,20 @@ pub fn gather(t: &FxTable, events: &[FxEvent]) -> FxState {
         return FxState::clone(&t.fx);
     }
     let s = &t.state;
-    let mut watchers: Vec<i32> =
-        s.cards.values().filter(|c| !c.token && t.book.watches(c.code)).map(|c| c.uid).collect();
-    watchers.sort_unstable();
+    let watchers: Cow<'_, [i32]> = if let Some(printed) = s.cards.printed(&t.book, &t.facts) {
+        Cow::Borrowed(&printed.watchers)
+    } else {
+        let watch = s.cards.values().filter(|c| !c.token && t.book.watches(c.code));
+        let mut watchers: Vec<i32> = watch.map(|c| c.uid).collect();
+        watchers.sort_unstable();
+        Cow::Owned(watchers)
+    };
     if watchers.is_empty() {
         return FxState::clone(&t.fx);
     }
     let mut pending = t.fx.pending.clone();
     for ev in events {
-        for uid in &watchers {
+        for uid in watchers.iter() {
             let uid = *uid;
             let Some(script) = t.script(uid) else { continue };
             // Where the card is and who controls it, asked only once one of its effects fits the event.
@@ -682,9 +694,9 @@ pub(crate) fn segoc(sc: &mut FxScribe) -> Result<(), FxStop> {
         return Ok(());
     }
     // Optional WHEN triggers whose event was not last miss the timing.
-    for p in sc.t.fx.pending.clone() {
-        if !p.mandatory && !p.last && timing(&sc.t, &p) == Some(Timing::When) {
-            skip(sc, &p, "missed the timing")?;
+    for p in &sc.t.fx.pending.clone() {
+        if !p.mandatory && !p.last && timing(&sc.t, p) == Some(Timing::When) {
+            skip(sc, p, "missed the timing")?;
         }
     }
     let tp = sc.t.state.active;
@@ -759,10 +771,7 @@ fn label(t: &FxTable, p: &Pending, viewer: Option<i32>) -> String {
         return "a card's effect".to_string();
     }
     let name = t.card(p.uid).map_or_else(|| "a card".to_string(), |c| c.name.clone());
-    format!(
-        "{name}'s {}",
-        e.map(|e| e.label.clone()).filter(|l| !kotlin::is_blank(l)).unwrap_or_else(|| "effect".to_string())
-    )
+    format!("{name}'s {}", e.map(|e| e.label.clone()).filter(|l| !kotlin::is_blank(l)).unwrap_or(Word::Known("effect")))
 }
 
 /// Why the waiting trigger `p` cannot go on the chain now.
@@ -793,7 +802,7 @@ fn usable(t: &FxTable, p: &Pending) -> Option<String> {
     if fx_rules::condition_refusal(t, p.seat, p.uid, e).is_some() {
         return Some("a condition of its own forbids it".to_string());
     }
-    feasible(t, p.seat, p.uid, &p.effect, e).map(|why| {
+    feasible(t, p.seat, p.uid, e).map(|why| {
         let mut units: Vec<u16> = why.encode_utf16().collect();
         if let Some(first) = units.first_mut() {
             *first = kotlin::lowercase_char(*first);
@@ -813,8 +822,8 @@ fn skip(sc: &mut FxScribe, p: &Pending, why: &str) -> Result<(), FxStop> {
     let tag = FxTag {
         script: t.book.hash(p.card),
         verified: t.book.verified_only,
-        memo: Some(FxMemo::batch(t.fx.batch)),
-        ..FxTag::of(p.uid, &p.effect, FxTag::SKIP)
+        memo: Some(Rc::new(FxMemo::batch(t.fx.batch))),
+        ..FxTag::of(p.uid, p.effect.clone(), FxTag::SKIP)
     };
     sc.emit(DuelAction::Note(action::Note { text: format!("{what}: {why}."), seat: Some(p.seat) }), tag)
 }
@@ -824,28 +833,23 @@ fn skip(sc: &mut FxScribe, p: &Pending, why: &str) -> Result<(), FxStop> {
 pub(crate) fn after(t: &FxTable, seat: i32, p: Done, chooser: &mut dyn Chooser) -> FxPlay {
     let given = p.tags.iter().filter_map(|g| g.memo.as_ref().and_then(|m| m.batch)).max();
     let next = given.unwrap_or(t.fx.batch).wrapping_add(1);
-    let tags: Vec<FxTag> = p
-        .tags
-        .iter()
-        .map(|g| {
-            if g.memo.as_ref().is_some_and(|m| m.batch.is_some()) {
-                g.clone()
-            } else {
-                FxTag { memo: Some(FxMemo { batch: Some(next), ..g.memo.clone().unwrap_or_default() }), ..g.clone() }
-            }
-        })
-        .collect();
-    let mut sc = FxScribe::new(t.clone(), chooser, Some(seat));
-    let made = (|| -> Result<usize, FxStop> {
-        for (i, a) in p.actions.iter().enumerate() {
-            sc.emit(a.clone(), tags[i].clone())?;
+    let batched = |g: &FxTag| {
+        if g.memo.as_ref().is_some_and(|m| m.batch.is_some()) {
+            g.clone()
+        } else {
+            let memo = FxMemo { batch: Some(next), ..g.memo.as_deref().cloned().unwrap_or_default() };
+            FxTag { memo: Some(Rc::new(memo)), ..g.clone() }
         }
-        let own = sc.events.len();
-        segoc(&mut sc)?;
-        Ok(own)
-    })();
-    match made {
-        Ok(own) => {
+    };
+    let mut sc = FxScribe::new(t.clone(), chooser, Some(seat));
+    for (a, g) in p.actions.iter().zip(&p.tags) {
+        if let Err(stop) = sc.emit(a.clone(), batched(g)) {
+            return fx_summons::refused(t, &p.actions).unwrap_or_else(|| stop.play());
+        }
+    }
+    let own = sc.events.len();
+    match segoc(&mut sc) {
+        Ok(()) => {
             let mut events = p.events;
             events.extend(sc.events.iter().skip(own).cloned());
             let done = sc.done(Vec::new());

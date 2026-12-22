@@ -9,15 +9,20 @@
 //!
 //! Parity lane: `search-moves`.
 
+use std::rc::Rc;
+
 use crate::board::board_card::CardPosition;
 use crate::duel::action::Place;
-use crate::duel::state::PileKind;
+use crate::duel::state::{PileKind, Spot};
+use crate::duel::word::Word;
 use crate::json::{self, Element};
 use crate::kotlin;
 
-use super::super::card_script::{Filter, Restriction, Span};
+use super::super::card_script::{Filter, ProcKind, Restriction, Span};
 use super::super::fx_engine::{Cards, Decision, Purpose};
+use super::super::fx_facts::FxFacts;
 use super::super::fx_state::FxTable;
+use super::super::script_book::ScriptBook;
 
 /// The position of `v` among `entries`, an enum's `ordinal`.
 pub(crate) fn ordinal<T: PartialEq>(entries: &[T], v: &T) -> i32 {
@@ -38,6 +43,35 @@ fn list_text<T: AsRef<str>>(items: &[T]) -> String {
 
 fn opt_text(n: Option<i32>) -> String {
     n.map_or_else(|| "null".to_string(), |n| n.to_string())
+}
+
+/// `append(Int)`: the digits written straight into the text, a card's token being written for every move there is.
+pub(crate) fn push_int(out: &mut String, n: i32) {
+    let mut digits = [0_u8; 10];
+    let mut left = n.unsigned_abs();
+    let mut from = digits.len();
+    loop {
+        from -= 1;
+        digits[from] = b'0' + u8::try_from(left % 10).expect("a digit");
+        left /= 10;
+        if left == 0 {
+            break;
+        }
+    }
+    if n < 0 {
+        out.push('-');
+    }
+    out.push_str(std::str::from_utf8(&digits[from..]).expect("digits"));
+}
+
+/// `joinToString(by)` of whole numbers, written after what `out` holds.
+pub(crate) fn push_list(out: &mut String, list: &[i32], by: &str) {
+    for (i, n) in list.iter().enumerate() {
+        if i > 0 {
+            out.push_str(by);
+        }
+        push_int(out, *n);
+    }
 }
 
 fn span_text(s: Span) -> String {
@@ -107,6 +141,9 @@ pub struct TableKey<'a> {
     t: &'a FxTable,
     ordered: bool,
 }
+
+/// A card's canonical passcode, where it stands and its position.
+pub(crate) type Told = (i32, Spot, CardPosition);
 
 const A0: i64 = -0x340d_631b_7bdd_dcdb;
 const B0: i64 = 0x2545_F491_4F6C_DD1D;
@@ -184,9 +221,8 @@ impl Lanes {
     }
 
     fn s(&mut self, x: &str) {
-        let units: Vec<u16> = x.encode_utf16().collect();
-        self.w(i64::try_from(units.len()).expect("a string's length"));
-        for u in units {
+        self.w(i64::try_from(kotlin::length(x)).expect("a string's length"));
+        for u in x.encode_utf16() {
             self.w(i64::from(u));
         }
     }
@@ -194,19 +230,6 @@ impl Lanes {
     fn pair(&mut self, pa: i64, pb: i64) {
         self.w(pa);
         self.w(pb);
-    }
-}
-
-/// The first `n` pairs in order of a, then b: an insertion sort.
-fn sort_pairs(p: &mut [(i64, i64)]) {
-    for i in 1..p.len() {
-        let x = p[i];
-        let mut j = i;
-        while j > 0 && (p[j - 1].0 > x.0 || (p[j - 1].0 == x.0 && p[j - 1].1 > x.1)) {
-            p[j] = p[j - 1];
-            j -= 1;
-        }
-        p[j] = x;
     }
 }
 
@@ -220,29 +243,67 @@ impl<'a> TableKey<'a> {
     /// `token(uid)`: a card as identity and place, `900000001z0.0.2+0`.
     #[must_use]
     pub fn token(&self, uid: i32) -> String {
+        let mut out = String::with_capacity(32);
+        self.write_token(uid, &mut out);
+        out
+    }
+
+    /// [`TableKey::token`], written after what `out` holds.
+    pub(crate) fn write_token(&self, uid: i32, out: &mut String) {
         let s = &self.t.state;
-        let Some(c) = s.card(uid) else { return "gone".to_string() };
-        let code = if c.token {
-            let level = self.t.fx.tokens.get(&uid).and_then(|f| f.level).map(|l| l.to_string()).unwrap_or_default();
-            format!("T{}{}", c.name.clone().unwrap_or_default(), level)
-        } else {
-            self.t.book.canonical(c.code).to_string()
+        let Some(p) = s.cards.position(uid) else {
+            out.push_str("gone");
+            return;
         };
-        let place = match s.place_of(uid) {
-            Some(Place::Zone(z)) => {
-                format!("z{}.{}.{}", z.seat, ordinal(crate::duel::state::ZoneKind::ENTRIES, &z.kind), z.index)
+        let c = s.cards.card_at(p);
+        if c.token {
+            out.push('T');
+            out.push_str(c.name.as_deref().unwrap_or_default());
+            if let Some(level) = self.t.fx.tokens.get(&uid).and_then(|f| f.level) {
+                push_int(out, level);
             }
-            Some(Place::Pile(p)) => {
-                if p.kind == PileKind::Deck && self.ordered {
-                    format!("p{}.{}@{}", p.seat, ordinal(PileKind::ENTRIES, &p.kind), opt_text(p.at))
-                } else {
-                    format!("p{}.{}", p.seat, ordinal(PileKind::ENTRIES, &p.kind))
+        } else {
+            push_int(out, self.t.canonical_at(p));
+        }
+        match s.place_at(p) {
+            Some(Place::Zone(z)) => {
+                out.push('z');
+                push_int(out, z.seat);
+                out.push('.');
+                push_int(out, ordinal(crate::duel::state::ZoneKind::ENTRIES, &z.kind));
+                out.push('.');
+                push_int(out, z.index);
+            }
+            Some(Place::Pile(at)) => {
+                out.push('p');
+                push_int(out, at.seat);
+                out.push('.');
+                push_int(out, ordinal(PileKind::ENTRIES, &at.kind));
+                if at.kind == PileKind::Deck && self.ordered {
+                    out.push('@');
+                    out.push_str(&opt_text(at.at));
                 }
             }
-            Some(Place::Under(u)) => format!("u({}){}", self.token(u.host), u.index),
-            Some(Place::Void) | None => "v".to_string(),
-        };
-        format!("{code}{place}{}{}", if c.face_up() { "+" } else { "-" }, ordinal(CardPosition::ENTRIES, &c.pos))
+            Some(Place::Under(u)) => {
+                out.push_str("u(");
+                self.write_token(u.host, out);
+                out.push(')');
+                push_int(out, u.index);
+            }
+            Some(Place::Void) | None => out.push('v'),
+        }
+        out.push(if c.face_up() { '+' } else { '-' });
+        push_int(out, ordinal(CardPosition::ENTRIES, &c.pos));
+    }
+
+    /// What the token of a card that is no token and lies under no other is written from: two such cards have the same
+    /// token exactly when these are the same.
+    pub(crate) fn told(&self, uid: i32) -> Option<Told> {
+        let s = &self.t.state;
+        let p = s.cards.position(uid)?;
+        let c = s.cards.card_at(p);
+        let at = s.spot_at(p);
+        (!c.token && !at.is_under()).then(|| (self.t.canonical_at(p), at.in_pile(self.ordered), c.pos))
     }
 
     /// `choice(uid)`: a pick's candidate as the choice collapses it.
@@ -409,7 +470,7 @@ impl<'a> TableKey<'a> {
                 .links
                 .iter()
                 .map(|l| {
-                    let mut bound: Vec<&(String, Vec<i32>)> = l.bound.iter().collect();
+                    let mut bound: Vec<&(Word, Vec<i32>)> = l.bound.iter().collect();
                     bound.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
                     let parts: Vec<String> = bound
                         .iter()
@@ -460,6 +521,93 @@ impl<'a> TableKey<'a> {
     }
 }
 
+/// What the engine's state holds of one card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Mark {
+    proper: bool,
+    sent: bool,
+    set: bool,
+    summoned: Option<ProcKind>,
+}
+
+impl Mark {
+    /// Every card's mark, by its position: the engine's few marked cards each found once, not every card looked for in
+    /// each of its four lists.
+    fn all(t: &FxTable) -> Vec<Self> {
+        let cards = &t.state.cards;
+        let mut out = vec![Self::default(); cards.len()];
+        let mut mark = |uid: i32, how: &dyn Fn(&mut Self)| {
+            if let Some(p) = cards.position(uid) {
+                how(&mut out[p]);
+            }
+        };
+        t.fx.proper.iter().for_each(|u| mark(*u, &|m| m.proper = true));
+        t.fx.sent.iter().for_each(|u| mark(*u, &|m| m.sent = true));
+        t.fx.set_cards.iter().for_each(|u| mark(*u, &|m| m.set = true));
+        t.fx.summoned.iter().for_each(|(u, k)| mark(*u, &|m| m.summoned = Some(*k)));
+        out
+    }
+}
+
+/// A table's cards as its key hashed them, by position, for the key of a table made from it.
+#[derive(Debug)]
+pub(crate) struct Hashed {
+    cards: Rc<crate::duel::card_map::Cards>,
+    book: Rc<ScriptBook>,
+    facts: Rc<FxFacts>,
+    ordered: bool,
+    /// Whether any card's Level was changed.
+    levels: bool,
+    /// The table's own place index.
+    spots: Rc<Vec<Spot>>,
+    marks: Vec<Mark>,
+    pairs: Vec<(i64, i64)>,
+    /// The positions in their hashes' order.
+    order: Vec<u16>,
+}
+
+impl Hashed {
+    /// Whether `t`'s cards can keep any of these: read by the same book and facts, the uids in the same positions.
+    fn fits(&self, t: &FxTable, ordered: bool) -> bool {
+        self.ordered == ordered
+            && Rc::ptr_eq(&self.book, &t.book)
+            && Rc::ptr_eq(&self.facts, &t.facts)
+            && self.cards.same_positions(&t.state.cards)
+    }
+
+    /// These beside the cards of `t`, which they fit.
+    fn of<'h>(&'h self, t: &'h FxTable) -> Beside<'h> {
+        Beside { hashed: self, now: &t.state.cards, levels: self.levels || !t.fx.levels.is_empty() }
+    }
+}
+
+/// A table's cards beside the ones hashed before it.
+struct Beside<'h> {
+    hashed: &'h Hashed,
+    now: &'h crate::duel::card_map::Cards,
+    /// Whether any card's Level is changed on either table.
+    levels: bool,
+}
+
+impl Beside<'_> {
+    /// The hash of the card at `p`, standing at `at` and at `now` as its Level is read, when every word of it is what it
+    /// was: the same card (its passcode, position and counters), in the same place, marked the same. A token's words
+    /// read the engine's state and a material's its host, so neither is kept; nor is a card in a zone, whose words hold
+    /// its Level, while any Level is changed.
+    fn holds(&self, p: usize, at: Spot, now: Spot, mark: Mark) -> Option<(i64, i64)> {
+        let h = self.hashed;
+        let c = self.now.card_at(p);
+        (Rc::ptr_eq(c, h.cards.card_at(p))
+            && at == now
+            && h.spots[p].same_told(at, h.ordered)
+            && h.marks[p] == mark
+            && !c.token
+            && !at.is_under()
+            && !(self.levels && at.is_zone()))
+        .then(|| h.pairs[p])
+    }
+}
+
 /// One key's work: the table's words into `main`, a list's items each into `item` and their hashes sorted.
 struct Structural<'k, 'a> {
     k: &'k TableKey<'a>,
@@ -483,27 +631,30 @@ impl Structural<'_, '_> {
     }
 
     /// `token`'s words.
-    #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
     fn token(&mut self, into: Into, uid: i32) {
         let t = self.k.t;
-        let s = &t.state;
-        let Some(c) = s.card(uid) else {
+        let Some(p) = t.state.cards.position(uid) else {
             self.lanes(into).w(GONE);
             return;
         };
-        let c = c.clone();
-        {
-            let l = self.lanes(into);
-            if c.token {
-                l.w(TOKEN);
-                l.s(c.name.as_deref().unwrap_or(""));
-                l.n(t.fx.tokens.get(&uid).and_then(|f| f.level));
-            } else {
-                l.w(CARD);
-                l.i(t.book.canonical(c.code));
-            }
+        self.words(into, p, t.state.place_at(p));
+    }
+
+    /// `token`'s words of the card at position `p`, in the place `at`.
+    #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
+    fn words(&mut self, into: Into, p: usize, at: Option<Place>) {
+        let t = self.k.t;
+        let c = t.state.cards.card_at(p);
+        let l = self.lanes(into);
+        if c.token {
+            l.w(TOKEN);
+            l.s(c.name.as_deref().unwrap_or(""));
+            l.n(t.fx.tokens.get(&t.state.cards.uids()[p]).and_then(|f| f.level));
+        } else {
+            l.w(CARD);
+            l.i(t.canonical_at(p));
         }
-        match s.place_of(uid) {
+        match at {
             Some(Place::Zone(z)) => {
                 let l = self.lanes(into);
                 l.w(ZONE);
@@ -549,18 +700,112 @@ impl Structural<'_, '_> {
             }
             pairs.push((self.item.a, self.item.b));
         }
-        sort_pairs(&mut pairs);
+        // In order of a, then b; pairs that are equal are the same pair, so any sort gives Kotlin's order.
+        pairs.sort_unstable();
         self.main.i(i32::try_from(pairs.len()).expect("a list the size of an Int"));
         for (a, b) in pairs {
             self.main.pair(a, b);
         }
     }
 
+    /// The words of the card at position `p` standing at `at`, marked `m`: its hash, as one of the sorted list's items.
+    /// `now` is where it stands as its Level is read.
+    fn card(&mut self, p: usize, at: Spot, now: Spot, m: Mark) -> (i64, i64) {
+        let t = self.k.t;
+        let c = t.state.cards.card_at(p);
+        self.item.reset();
+        self.words(Into::Item, p, at.place());
+        let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
+        counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
+        self.item.i(i32::try_from(counters.len()).expect("a few counters"));
+        for (k, v) in counters {
+            self.item.s(k);
+            self.item.i(*v);
+        }
+        let level = if now.is_zone() { t.level(c.uid) } else { None };
+        self.item.n(level);
+        self.item.z(m.proper);
+        self.item.n(m.summoned.map(|k| ordinal(ProcKind::ENTRIES, &k)));
+        self.item.z(m.sent);
+        self.item.z(m.set);
+        (self.item.a, self.item.b)
+    }
+
+    /// The cards' list: each card hashed alone, the hashes in order, as [`Structural::sorted`] writes any other.
+    ///
+    /// Most of a table's cards stand as they stood on the table before it, so a card whose words cannot have changed
+    /// since that one was keyed keeps its hash ([`Beside::holds`]) and its place in the order.
+    #[allow(clippy::many_single_char_names)] // Kotlin's own short names: the table, its state, the card, its place.
+    fn cards(&mut self) {
+        let t = self.k.t;
+        let s = &t.state;
+        let n = s.cards.len();
+        self.main.w(CARDS);
+        self.main.i(i32::try_from(n).expect("a list the size of an Int"));
+        if n == 0 {
+            return;
+        }
+        // Asked as Kotlin asks: the first card's words and its Level are the table's first two asks, which walk it, and
+        // every ask after them reads the index.
+        let first = (s.spot_at(0), s.spot_at(0));
+        let spots = s.spots();
+        let before = s.hashed().filter(|h| h.fits(t, self.k.ordered));
+        let marks = Mark::all(t);
+        let mut fresh: Vec<u16> = Vec::with_capacity(16);
+        let mut pairs: Vec<(i64, i64)> = Vec::with_capacity(n);
+        let hashed = before.as_ref().map(|h| h.of(t));
+        pairs.extend(marks.iter().zip(spots.iter()).enumerate().map(|(p, (mark, spot))| {
+            let (at, now) = if p == 0 { first } else { (*spot, *spot) };
+            if let Some(kept) = hashed.as_ref().and_then(|h| h.holds(p, at, now, *mark)) {
+                return kept;
+            }
+            fresh.push(u16::try_from(p).expect("a table's cards"));
+            self.card(p, at, now, *mark)
+        }));
+        let by = |p: &u16| pairs[usize::from(*p)];
+        let order = match &before {
+            // A few cards changed: each put where its new hash belongs among the rest, in the order they had.
+            Some(h) if fresh.len() < n / 4 => {
+                fresh.sort_unstable_by_key(by);
+                let mut changed = fresh.iter().peekable();
+                let mut order = Vec::with_capacity(n);
+                for p in h.order.iter().filter(|p| !fresh.contains(p)) {
+                    while let Some(f) = changed.next_if(|f| by(f) < by(p)) {
+                        order.push(*f);
+                    }
+                    order.push(*p);
+                }
+                order.extend(changed);
+                order
+            }
+            _ => {
+                let mut order: Vec<u16> = (0..u16::try_from(n).expect("a table's cards")).collect();
+                order.sort_unstable_by_key(by);
+                order
+            }
+        };
+        for p in &order {
+            let (a, b) = pairs[usize::from(*p)];
+            self.main.pair(a, b);
+        }
+        s.keep_hashed(Rc::new(Hashed {
+            cards: s.cards.clone(),
+            book: t.book.clone(),
+            facts: t.facts.clone(),
+            ordered: self.k.ordered,
+            levels: !t.fx.levels.is_empty(),
+            spots: spots.clone(),
+            marks,
+            pairs,
+            order,
+        }));
+    }
+
     #[allow(clippy::too_many_lines)]
     fn key(mut self) -> Key {
         let t = self.k.t;
-        let s = t.state.clone();
-        let fx = t.fx.clone();
+        let s = &t.state;
+        let fx = &t.fx;
         let life = |uid: i32| fx.lives.get(&uid).copied().unwrap_or(0);
         self.main.i(s.turn);
         self.main.i(ordinal(crate::board::board_card::DuelPhase::ENTRIES, &s.phase));
@@ -569,25 +814,7 @@ impl Structural<'_, '_> {
         for seat in s.seats.iter() {
             self.main.i(seat.lp);
         }
-        let cards: Vec<_> = s.cards.values().cloned().collect();
-        self.sorted(CARDS, &cards, |me, c| {
-            let u = c.uid;
-            me.token(Into::Item, u);
-            let mut counters: Vec<&(String, i32)> = c.counters.0.iter().collect();
-            counters.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
-            me.item.i(i32::try_from(counters.len()).expect("a few counters"));
-            for (k, v) in counters {
-                me.item.s(k);
-                me.item.i(*v);
-            }
-            let level = if matches!(s.place_of(u), Some(Place::Zone(_))) { t.level(u) } else { None };
-            me.item.n(level);
-            me.item.z(fx.proper.contains(&u));
-            me.item.n(fx.summoned.get(&u).map(|k| ordinal(super::super::card_script::ProcKind::ENTRIES, k)));
-            me.item.z(fx.sent.contains(&u));
-            me.item.z(fx.set_cards.contains(&u));
-            true
-        });
+        self.cards();
         self.main.w(NORMALS);
         self.main.i(i32::try_from(fx.normals.len()).expect("two seats"));
         for (k, v) in &fx.normals {
@@ -635,7 +862,7 @@ impl Structural<'_, '_> {
         });
         self.sorted(DEEDS, &fx.deeds, |me, d| {
             me.item.i(d.seat);
-            me.item.n(s.card(d.uid).map(|c| t.book.canonical(c.code)));
+            me.item.n(s.cards.position(d.uid).map(|p| t.canonical_at(p)));
             me.item.i(ordinal(super::super::card_script::Ban::ENTRIES, &d.ban));
             me.item.z(d.extra);
             me.item.n(d.link);
@@ -689,7 +916,7 @@ impl Structural<'_, '_> {
                 self.main.s(&l.effect);
                 self.main.z(l.effect_negated);
                 self.main.i(i32::try_from(l.bound.len()).expect("a few"));
-                let mut keys: Vec<&(String, Vec<i32>)> = l.bound.iter().collect();
+                let mut keys: Vec<&(Word, Vec<i32>)> = l.bound.iter().collect();
                 keys.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
                 for (k, v) in keys {
                     self.main.s(k);
@@ -802,13 +1029,22 @@ impl Options {
             (0..d.among.len()).filter(|&i| !Self::barred(d.purpose) || !inert(d.among[i])).collect();
         // One option a group: the same card in the same place, its candidates in the decision's order.
         let mut groups: Vec<(String, Vec<i32>)> = Vec::new();
+        // The groups' cards already told apart, by what their tokens are written from: a copy joins its group unwritten.
+        let mut met: Vec<(Told, usize)> = Vec::new();
         for &i in &usable {
-            let k = key.choice(d.among[i]);
-            let i = i32::try_from(i).expect("a list the size of an Int");
-            match groups.iter_mut().find(|(g, _)| *g == k) {
-                Some(g) => g.1.push(i),
-                None => groups.push((k, vec![i])),
+            let told = key.told(d.among[i]);
+            let known = told.and_then(|t| met.iter().find(|(m, _)| *m == t)).map(|(_, g)| *g);
+            let at = known.unwrap_or_else(|| {
+                let k = key.choice(d.among[i]);
+                groups.iter().position(|(g, _)| *g == k).unwrap_or_else(|| {
+                    groups.push((k, Vec::new()));
+                    groups.len() - 1
+                })
+            });
+            if known.is_none() {
+                met.extend(told.map(|t| (t, at)));
             }
+            groups[at].1.push(i32::try_from(i).expect("a list the size of an Int"));
         }
         groups.sort_by(|x, y| kotlin::compare(&x.0, &y.0));
         let groups: Vec<Vec<i32>> = groups.into_iter().map(|(_, g)| g).collect();

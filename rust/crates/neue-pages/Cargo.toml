@@ -11,6 +11,8 @@ repository.workspace = true
 [dependencies]
 neue-core = { workspace = true }
 neue-kit = { workspace = true }
+# The library's own connection, which pages read and write through ([`shell::App::library`]).
+neue-store = { workspace = true }
 serde_json = { workspace = true }
 # The toolkit (docs/rust/R0.md): the card faces' pictures are decoded and drawn by Skia, as the kit's words are.
 skia-safe = { workspace = true }

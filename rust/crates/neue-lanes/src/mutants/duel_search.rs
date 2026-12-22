@@ -58,8 +58,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "search-moves",
         file: TABLE_KEY,
-        from: "if c.face_up() { \"+\" } else { \"-\" }, ordinal",
-        to: "if c.face_up() { \"-\" } else { \"+\" }, ordinal",
+        from: "out.push(if c.face_up() { '+' } else { '-' });",
+        to: "out.push(if c.face_up() { '-' } else { '+' });",
         what: "a card's face written the other way round",
     },
     Mutant {

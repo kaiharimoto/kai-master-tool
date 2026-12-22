@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::board::board_card::{CardPosition, DuelPhase};
 use crate::duel::action::{DuelAction, Place, Zone};
 use crate::duel::state::DuelState;
+use crate::duel::word::Word;
 
 use super::card_script::{DeclareKind, Dest, FxTag, Spot};
 use super::fx_chain;
@@ -87,8 +88,8 @@ impl StepKind {
 #[allow(missing_docs)]
 pub struct FxSource {
     pub uid: i32,
-    pub effect: String,
-    pub label: String,
+    pub effect: Word,
+    pub label: Word,
 }
 
 /// `Landing`: where a step takes the cards it picks.
@@ -195,6 +196,13 @@ pub trait Chooser {
 
     /// `told(d, answer)`: `d` was settled without asking, it had one legal answer.
     fn told(&mut self, _d: &Decision, _answer: &[i32]) {}
+
+    /// Not Kotlin's: whether it reads what a decision says beside its choice, which is all a person's window shows: why it
+    /// is asked, the step it is, where its cards stand and whether they are hidden, and what is refused or closed and why.
+    /// A search answers by the cards, zones and seats alone, so for it the engine leaves these empty.
+    fn reads_words(&self) -> bool {
+        true
+    }
 }
 
 /// `Chooser.CANCEL`: the answer that cancels the whole use.
@@ -263,7 +271,7 @@ pub enum FxMove {
         /// `uid`.
         uid: i32,
         /// `effect`.
-        effect: String,
+        effect: Word,
     },
     /// `NormalSummon`: a Normal Summon, or a Set when `set`, from the hand.
     NormalSummon {

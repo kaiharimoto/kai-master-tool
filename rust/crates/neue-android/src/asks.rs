@@ -116,7 +116,7 @@ impl Asks {
     /// After each batch of events: what a finger asked of the platform, asked; what Java answered, made the builder's.
     /// Whether the page changed.
     pub fn after_events(&mut self, app: &AndroidApp, host: &mut Host) -> bool {
-        if let Some(asked) = host.state.asked.take() {
+        for asked in host.take_window_asks() {
             let what = match asked {
                 Ask::ImportFile => Some(what::OPEN_DOCUMENT),
                 Ask::ScanCamera => Some(what::SCAN_CAMERA),
@@ -150,7 +150,7 @@ impl Asks {
                 host.pinned(asked);
             }
             Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
-                let said = imports::document(&mut host.state, &name, &text);
+                let said = imports::document(&mut host.app.builder, &name, &text);
                 say(
                     ASK,
                     &format!(
@@ -167,13 +167,13 @@ impl Asks {
                 let reading = self.reading.get_or_insert_with(Reading::default);
                 if let Some(whole) = reading.read(&texts) {
                     self.reading = None;
-                    let said = imports::code(&mut host.state, &whole);
+                    let said = imports::code(&mut host.app.builder, &whole);
                     say(ASK, &format!("codes: a whole deck's code from the {}: {said} {}", source(from), counts(host)));
                     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
                 } else {
                     let more = reading.more();
                     say(ASK, &format!("codes: {more}"));
-                    host.state.toast = Some(more);
+                    host.app.builder.toast = Some(more);
                     // A picture holds what a camera sweeps: another is asked for until the parts are whole.
                     if from == what::SCAN_PICTURE {
                         ask(app, what::SCAN_PICTURE, "", "");
@@ -198,7 +198,7 @@ impl Asks {
                     other => format!("ended as {other}: {text}"),
                 };
                 if from != what::CREATE_DOCUMENT && ended != outcome::DONE {
-                    host.state.toast = Some(said.clone());
+                    host.app.builder.toast = Some(said.clone());
                 }
                 say(ASK, &format!("{}: {said}", source(from)));
             }
@@ -226,7 +226,7 @@ fn source(what: i32) -> &'static str {
 
 /// The builder's deck, by its sections, for the log.
 fn counts(host: &Host) -> String {
-    let s = &host.state;
+    let s = &host.app.builder;
     format!("deck {:?} main {} extra {} side {}", s.name, s.deck.main.len(), s.deck.extra.len(), s.deck.side.len())
 }
 
@@ -240,7 +240,7 @@ pub fn ask(app: &AndroidApp, what: i32, first: &str, second: &str) {
 
 /// The deck as its `.ydkx` (`exportFile(withGroups = true)`): its cards and every key of its payload, and its name.
 fn ydkx(host: &Host) -> (String, String) {
-    let s = &host.state;
+    let s = &host.app.builder;
     let payload = deck_groups_codec::write(s.extended.as_ref(), &s.stored_groups());
     let text = ydk_codec::write(&s.deck, Some("kai's master tool"), payload.as_ref()).unwrap_or_default();
     let base = if neue_core::kotlin::is_blank(&s.name) { "deck" } else { s.name.as_str() };
@@ -260,7 +260,8 @@ pub fn share(app: &AndroidApp, host: &Host, file: bool) {
         let (name, text) = ydkx(host);
         ask(app, what::SHARE_FILE, &name, &text);
     } else {
-        let name = if neue_core::kotlin::is_blank(&host.state.name) { "Deck" } else { host.state.name.as_str() };
-        ask(app, what::SHARE_TEXT, &deck_exports::ydke_encode(&host.state.deck), name);
+        let name =
+            if neue_core::kotlin::is_blank(&host.app.builder.name) { "Deck" } else { host.app.builder.name.as_str() };
+        ask(app, what::SHARE_TEXT, &deck_exports::ydke_encode(&host.app.builder.deck), name);
     }
 }

@@ -52,8 +52,9 @@ const LAWS: &[Law] = &[
 const NAMED: &[(&str, &[&str])] = &[
     ("src/tokens.rs", &["no colour but the tokens"]),
     ("src/fonts.rs", &["one family"]),
-    // The one fill: the paper's colour behind what stands over the page (`Grounds.kt`'s `holdOver`), a filled box.
-    ("src/grounds.rs", &["no boxes or lines", "no fills but the grounds"]),
+    // The fills: the paper and the veil behind what stands over the page (`Grounds.kt`), a filled box; and on Material the
+    // soft edge of what is held (`MaterialGround.kt`), two gradients of black that fade its ground out, never a colour.
+    ("src/grounds.rs", &["no boxes or lines", "no fills but the grounds", "no gradient", "no colour but the tokens"]),
     ("src/text.rs", &["one family", "two weights", "three sizes"]),
     // A card's face (`NeueCard.kt`, content): the faint ink behind its picture and the copy count's paper block and ink
     // edge.

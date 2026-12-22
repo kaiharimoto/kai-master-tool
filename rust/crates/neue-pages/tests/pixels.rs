@@ -8,27 +8,26 @@
 mod common;
 
 use neue_core::model::card::CardId;
-use neue_kit::layout::{Constraints, measure};
 use neue_kit::tokens::Look;
 use neue_pages::builder::{self, BuilderState};
 use neue_pages::cursor;
-use neue_pages::faces::Faces;
 use neue_pages::scene::Shot;
+use neue_pages::shell::{App, Shell};
 use neue_specimen::page;
 use neue_specimen::picture::Picture;
 use skia_safe::{AlphaType, ColorType, ImageInfo, surfaces};
 
-fn drawn(state: &BuilderState, faces: &Faces) -> Picture {
-    drawn_in(Look::Light, state, faces)
+fn drawn(app: &App) -> Picture {
+    drawn_in(Look::Light, app)
 }
 
-fn drawn_in(look: Look, state: &BuilderState, faces: &Faces) -> Picture {
+fn drawn_in(look: Look, app: &App) -> Picture {
     let kit = common::kit_in(look);
     let (width, height) = (common::WIDTH, common::HEIGHT);
-    let mut placed = measure(&builder::page(&kit, state, faces, width, height), Constraints::fixed(width, height));
+    let mut placed = Shell::new().lay_out(&kit, app, width, height);
     let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).expect("a surface");
-    neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+    neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
     placed.paint(surface.canvas());
     let pixels = surface.peek_pixels().expect("its pixels");
     Picture::new(width as u32, height as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
@@ -36,19 +35,19 @@ fn drawn_in(look: Look, state: &BuilderState, faces: &Faces) -> Picture {
 
 /// The page as the studio draws it with the pointer over it: the caption, and the triangle, which the studio cannot show
 /// as its own pointer.
-fn drawn_with_cursor(state: &BuilderState, faces: &Faces, desk: &neue_pages::desk::Desk) -> Picture {
+fn drawn_with_cursor(app: &App) -> Picture {
     let kit = common::kit_in(Look::Light);
     let (width, height) = (common::WIDTH, common::HEIGHT);
-    let mut placed = measure(&builder::page(&kit, state, faces, width, height), Constraints::fixed(width, height));
+    let mut placed = Shell::new().lay_out(&kit, app, width, height);
     let info = ImageInfo::new((width, height), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).expect("a surface");
-    neue_kit::grounds::page(surface.canvas(), kit.colors.paper);
+    neue_kit::grounds::page(surface.canvas(), kit.colors.paper, None);
     placed.paint(surface.canvas());
-    if let Some(caption) = &desk.caption {
+    if let Some(caption) = &app.desk.caption {
         cursor::draw_caption(surface.canvas(), &kit, caption, (width, height));
     }
-    if let Some(at) = desk.pointer() {
-        cursor::draw_triangle(surface.canvas(), &kit, at, desk.holding());
+    if let Some(at) = app.desk.pointer() {
+        cursor::draw_triangle(surface.canvas(), &kit, at, app.desk.holding());
     }
     let pixels = surface.peek_pixels().expect("its pixels");
     Picture::new(width as u32, height as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
@@ -199,8 +198,8 @@ fn every_page_element_and_outline_is_within_the_bound() {
     assert!(listed_now <= NOT_YET_MOST, "the list of what is not yet within its bound grew: {listed_now}");
     let mut failed = Vec::new();
     for shot in Shot::ALL {
-        let (state, faces) = common::shot(shot);
-        let (studio, ours) = (studio(shot), drawn_in(shot.look(), &state, &faces));
+        let app = common::shot(shot);
+        let (studio, ours) = (studio(shot), drawn_in(shot.look(), &app));
         for b in listed(NOT_YET, shot) {
             let raster = page::compare_within(&studio, &ours, within(b)).expect("compared");
             if raster.element_within_bound() {
@@ -242,27 +241,27 @@ fn every_page_element_and_outline_is_within_the_bound() {
 
 #[test]
 fn a_card_in_the_wrong_cell_and_a_wrong_count_are_noticed() {
-    let (state, faces) = common::scene();
+    let app = common::scene();
     let studio = studio(Shot::Plain);
     // The Main Deck's first two cards, two different pictures, swapped.
     let first = [400, 80, 512, 243];
-    let mut swapped = common::scene().0;
-    swapped.deck.main.swap(0, 1);
-    assert_ne!(swapped.deck.main[0], state.deck.main[0]);
-    let raster = page::compare_within(&studio, &drawn(&swapped, &faces), within(first)).expect("compared");
+    let mut swapped = common::scene();
+    swapped.builder.deck.main.swap(0, 1);
+    assert_ne!(swapped.builder.deck.main[0], app.builder.deck.main[0]);
+    let raster = page::compare_within(&studio, &drawn(&swapped), within(first)).expect("compared");
     assert!(!raster.element_within_bound(), "a card in the wrong cell went unnoticed: {raster:?}");
     // The first pool card's count, ×1, drawn ×2: a copy of it put in the Side Deck in place of a card the pool does not
     // show on screen.
     let chip = [192, 377, 206, 393];
-    let right = page::compare_within(&studio, &drawn(&state, &faces), within(chip)).expect("compared");
+    let right = page::compare_within(&studio, &drawn(&app), within(chip)).expect("compared");
     assert!(right.element_within_bound(), "the count as the studio draws it: {right:?}");
-    let mut counted = common::scene().0;
-    let first_pool = state.results().0[0].id;
-    let away = counted.deck.side[0];
-    assert!(state.results().0.iter().take(10).all(|card| card.id != away), "{away:?} is on screen");
-    counted.deck.side[0] = CardId(first_pool.0);
-    assert_eq!(counted.copies_in_deck(counted.cards.by_id(first_pool).expect("a card")), 2);
-    let raster = page::compare_within(&studio, &drawn(&counted, &faces), within(chip)).expect("compared");
+    let mut counted = common::scene();
+    let first_pool = app.builder.results().0[0].id;
+    let away = counted.builder.deck.side[0];
+    assert!(app.builder.results().0.iter().take(10).all(|card| card.id != away), "{away:?} is on screen");
+    counted.builder.deck.side[0] = CardId(first_pool.0);
+    assert_eq!(counted.builder.copies_in_deck(counted.builder.cards.by_id(first_pool).expect("a card")), 2);
+    let raster = page::compare_within(&studio, &drawn(&counted), within(chip)).expect("compared");
     assert!(!raster.element_within_bound(), "a count drawn ×2 for ×1 went unnoticed: {raster:?}");
 }
 
@@ -275,13 +274,13 @@ fn group(state: &BuilderState, name: &str) -> usize {
 fn an_outline_round_the_wrong_piece_is_noticed_in_every_arrangement() {
     // The openers' and the extenders' colours swapped: every outline round the right piece, each in the other's colour.
     for shot in [Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate] {
-        let (mut state, faces) = common::shot(shot);
-        let (a, b) = (group(&state, "Made-up openers"), group(&state, "Made-up extenders"));
-        let colours = &mut state.groups.groups.groups;
+        let mut app = common::shot(shot);
+        let (a, b) = (group(&app.builder, "Made-up openers"), group(&app.builder, "Made-up extenders"));
+        let colours = &mut app.builder.groups.groups.groups;
         let swap = colours[a].color;
         colours[a].color = colours[b].color;
         colours[b].color = swap;
-        let (out, _) = outside(shot, &studio(shot), &drawn(&state, &faces));
+        let (out, _) = outside(shot, &studio(shot), &drawn(&app));
         let strips = out.iter().filter(|o| !o.starts_with("ContentDescription") && !o.starts_with("Text")).count();
         assert!(strips > 0, "{}: the openers drawn in the extenders' colour went unnoticed", shot.name());
         println!("{}: the colours swapped, {strips} strips outside", shot.name());
@@ -293,13 +292,14 @@ fn a_card_in_another_group_s_piece_is_noticed_in_every_arrangement() {
     // A toolbox card in the answers: in its own piece As is, in the answers' block in a band Fitted, and on the
     // answers' rows Separate.
     for shot in [Shot::GroupsAsIs, Shot::GroupsFitted, Shot::GroupsSeparate] {
-        let (mut state, faces) = common::shot(shot);
-        let answers = state.groups.groups.groups[group(&state, "Made-up answers")].id.clone();
-        let toolbox = state.groups.groups.groups[group(&state, "Made-up toolbox")].id.clone();
-        let moved = state.groups.groups.assignments.iter_mut().find(|(_, g)| *g == toolbox).expect("a toolbox card");
-        assert!(state.deck.main.contains(&moved.0), "{:?} is in the Main Deck", moved.0);
+        let mut app = common::shot(shot);
+        let answers = app.builder.groups.groups.groups[group(&app.builder, "Made-up answers")].id.clone();
+        let toolbox = app.builder.groups.groups.groups[group(&app.builder, "Made-up toolbox")].id.clone();
+        let moved =
+            app.builder.groups.groups.assignments.iter_mut().find(|(_, g)| *g == toolbox).expect("a toolbox card");
+        assert!(app.builder.deck.main.contains(&moved.0), "{:?} is in the Main Deck", moved.0);
         moved.1 = answers;
-        let (out, _) = outside(shot, &studio(shot), &drawn(&state, &faces));
+        let (out, _) = outside(shot, &studio(shot), &drawn(&app));
         assert!(!out.is_empty(), "{}: a toolbox card in the answers went unnoticed", shot.name());
         println!("{}: a card in another group, {} regions outside", shot.name(), out.len());
     }
@@ -330,17 +330,17 @@ fn the_builder_page_command_leaves_out_what_this_test_does() {
 fn in_dark_a_switch_drawn_in_its_other_state_is_noticed() {
     // Foil drawn on, its word in medium ink where the studio's is quiet: the page's share hides one word, its own bound
     // does not.
-    let (mut state, faces) = common::shot(Shot::Dark);
+    let mut app = common::shot(Shot::Dark);
     let studio = studio(Shot::Dark);
     let foil = common::reference(Shot::Dark.name())
         .into_iter()
         .find(|(p, v, _)| p == "Text" && v == "Foil")
         .map(|(_, _, b)| common::covering(b))
         .expect("the Foil switch");
-    let right = page::compare_within(&studio, &drawn_in(Look::Dark, &state, &faces), within(foil)).expect("compared");
+    let right = page::compare_within(&studio, &drawn_in(Look::Dark, &app), within(foil)).expect("compared");
     assert!(right.element_within_bound(), "Foil as the studio draws it: {right:?}");
-    state.prefs.foil = true;
-    let ours = drawn_in(Look::Dark, &state, &faces);
+    app.builder.prefs.foil = true;
+    let ours = drawn_in(Look::Dark, &app);
     let raster = page::compare_within(&studio, &ours, within(foil)).expect("compared");
     assert!(!raster.element_within_bound(), "Foil drawn on went unnoticed: {raster:?}");
     assert!(
@@ -352,7 +352,7 @@ fn in_dark_a_switch_drawn_in_its_other_state_is_noticed() {
 #[test]
 fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
     // The fifth card selected for the fourth: another card raised and framed, and the side column reading it.
-    let (mut state, faces) = common::shot(Shot::Selected);
+    let mut app = common::shot(Shot::Selected);
     let studio = studio(Shot::Selected);
     let theirs = common::reference(Shot::Selected.name());
     let raised = theirs
@@ -365,15 +365,15 @@ fn the_wrong_card_selected_is_noticed_in_the_deck_and_in_the_side_column() {
         .find(|(p, v, b)| p == "Text" && v == "Made-up Compass" && b[0] >= 1_552_000)
         .map(|(_, _, b)| common::covering(*b))
         .expect("the side column's name");
-    let right = drawn(&state, &faces);
+    let right = drawn(&app);
     for b in [raised, named] {
         let raster = page::compare_within(&studio, &right, within(b)).expect("compared");
         assert!(raster.element_within_bound(), "{b:?} as the studio draws it: {raster:?}");
     }
-    let Some(builder::Selection::InDeck(_, section, at)) = state.selection else { panic!("a card selected") };
-    assert_ne!(state.deck.main[at + 1], state.deck.main[at]);
-    state.selection = Some(builder::Selection::InDeck(state.deck.main[at + 1], section, at + 1));
-    let wrong = drawn(&state, &faces);
+    let Some(builder::Selection::InDeck(_, section, at)) = app.builder.selection else { panic!("a card selected") };
+    assert_ne!(app.builder.deck.main[at + 1], app.builder.deck.main[at]);
+    app.builder.selection = Some(builder::Selection::InDeck(app.builder.deck.main[at + 1], section, at + 1));
+    let wrong = drawn(&app);
     for b in [raised, named] {
         let raster = page::compare_within(&studio, &wrong, within(b)).expect("compared");
         assert!(!raster.element_within_bound(), "{b:?} with the wrong card selected went unnoticed: {raster:?}");
@@ -401,7 +401,7 @@ fn every_gesture_script_ends_within_the_bound() {
     for script in common::gestures::scripts() {
         let (driver, _) = common::gestures::played(&script);
         let studio = Picture::decode(&common::gesture_picture(&script.name)).expect("the studio's PNG");
-        let ours = drawn_with_cursor(&driver.state, &driver.faces, &driver.desk);
+        let ours = drawn_with_cursor(&driver.app);
         // `NEUE_GESTURES_OUT=<folder>`: each last page written there too, to be laid beside the studio's.
         if let Ok(out) = std::env::var("NEUE_GESTURES_OUT") {
             let png = ours.encode().expect("a PNG");
@@ -451,23 +451,23 @@ fn the_cursor_drawn_wrong_is_noticed() {
     let script = common::gestures::scripts().into_iter().find(|s| s.name == "cursor").expect("the cursor script");
     let (mut driver, _) = common::gestures::played(&script);
     let studio = Picture::decode(&common::gesture_picture("cursor")).expect("the studio's PNG");
-    let at = driver.desk.pointer().expect("the pointer in the window");
+    let at = driver.app.desk.pointer().expect("the pointer in the window");
     let (x, y) = (at.0 as i32, at.1 as i32);
     let triangle = [x - 2, y - 2, x + 12, y + 18];
     let caption = [x + 12, y + 16, x + 60, y + 36];
-    let right = drawn_with_cursor(&driver.state, &driver.faces, &driver.desk);
+    let right = drawn_with_cursor(&driver.app);
     for b in [triangle, caption] {
         let raster = page::compare_within(&studio, &right, within(b)).expect("compared");
         assert!(raster.element_within_bound(), "{b:?} as the studio draws it: {raster:?}");
     }
     // Another caption: a press that adds, not one that selects.
-    driver.desk.caption.as_mut().expect("a caption").words = "Add".to_string();
-    let words = drawn_with_cursor(&driver.state, &driver.faces, &driver.desk);
+    driver.app.desk.caption.as_mut().expect("a caption").words = "Add".to_string();
+    let words = drawn_with_cursor(&driver.app);
     let raster = page::compare_within(&studio, &words, within(caption)).expect("compared");
     assert!(!raster.element_within_bound(), "the wrong caption went unnoticed: {raster:?}");
     // No triangle, as a window that shows the system's own would draw the page.
-    driver.desk.caption.as_mut().expect("a caption").words = "Select".to_string();
-    let none = drawn(&driver.state, &driver.faces);
+    driver.app.desk.caption.as_mut().expect("a caption").words = "Select".to_string();
+    let none = drawn(&driver.app);
     let raster = page::compare_within(&studio, &none, within(triangle)).expect("compared");
     assert!(!raster.element_within_bound(), "a missing triangle went unnoticed: {raster:?}");
 }

@@ -14,6 +14,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
 use crate::duel::effects::goldfish::table_key::TableKey;
 use crate::duel::rules;
 use crate::duel::state::ZoneKind;
+use crate::duel::word::Word;
 use crate::kotlin;
 
 use super::map_search::SET_CHOICES;
@@ -36,8 +37,18 @@ pub fn distinct(t: &FxTable, seat: i32, open: bool, ordered: bool) -> Vec<FxMove
     let mut out: Vec<(String, FxMove)> = Vec::new();
     for m in fx_engine::moves(t, seat) {
         let k = match &m {
-            FxMove::Activate { uid, effect } => format!("4a{}:{effect}", key.token(*uid)),
-            FxMove::NormalSummon { uid, set } => format!("{}{}", if *set { "5n" } else { "3n" }, key.token(*uid)),
+            FxMove::Activate { uid, effect } => {
+                let mut k = "4a".to_string();
+                key.write_token(*uid, &mut k);
+                k.push(':');
+                k.push_str(effect);
+                k
+            }
+            FxMove::NormalSummon { uid, set } => {
+                let mut k = if *set { "5n" } else { "3n" }.to_string();
+                key.write_token(*uid, &mut k);
+                k
+            }
             FxMove::Procedure { uid, proc } => format!("2p{}:{proc}", key.token(*uid)),
             FxMove::Phase(to) => {
                 if *to == DuelPhase::End {
@@ -133,7 +144,7 @@ pub fn set_choices(t: &FxTable, kit: &GoldfishKit, seat: i32) -> SetChoices {
                     uid: *u,
                     to: Place::Zone(free[i]),
                     pos: Some(CardPosition::FaceDownDef),
-                    how: Some("set".to_string()),
+                    how: Some(Word::Known("set")),
                     over: false,
                 })
             })

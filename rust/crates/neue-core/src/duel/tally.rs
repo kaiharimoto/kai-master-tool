@@ -138,7 +138,7 @@ impl DuelTally {
                         a.uid
                             .and_then(|u| state.card(u))
                             .map(|c| name_of(catalog, c))
-                            .or_else(|| (!kotlin::is_blank(&a.note)).then(|| a.note.clone()))
+                            .or_else(|| (!kotlin::is_blank(&a.note)).then(|| a.note.to_string()))
                     } else {
                         Some("a card".to_string())
                     };

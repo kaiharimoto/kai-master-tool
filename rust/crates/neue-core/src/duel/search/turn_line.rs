@@ -20,6 +20,7 @@ use crate::duel::state::ZoneKind;
 use crate::duel::effects::goldfish::goldfish_search::LineStep;
 use crate::duel::mapper::map_line::MapStep;
 use crate::duel::mapper::mapper_words;
+use crate::duel::word::Word;
 
 use super::turn_search::TurnStep;
 
@@ -157,7 +158,7 @@ pub fn play(game: &DuelGame, t: &FxTable, seat: i32, steps: &[TurnStep], by: Opt
                             uid: *u,
                             to: Place::Zone(zones[n]),
                             pos: Some(CardPosition::FaceDownDef),
-                            how: Some("set".to_string()),
+                            how: Some(Word::Known("set")),
                             over: false,
                         })
                     })

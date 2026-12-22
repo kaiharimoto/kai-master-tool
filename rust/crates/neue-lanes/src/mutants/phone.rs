@@ -530,8 +530,9 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "device-tilt",
         file: TILT,
         from: "narrow(f64::from(y).atan2(f64::from(x)))",
-        to: "y.atan2(x)",
-        what: "a float's own arc tangent, not the double's narrowed",
+        // Not the float's own `y.atan2(x)`: some machines' maths libraries round it to the very same answers.
+        to: "narrow((f64::from(y) / f64::from(x)).atan())",
+        what: "an arc tangent that forgets which side of upright",
     },
     Mutant {
         lane: "device-tilt",

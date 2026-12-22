@@ -61,7 +61,15 @@ pub(crate) struct FxScribe<'c> {
 
 impl<'c> FxScribe<'c> {
     pub(crate) fn new(start: FxTable, chooser: &'c mut dyn Chooser, by: Option<i32>) -> Self {
-        Self { t: start, chooser, by, actions: Vec::new(), tags: Vec::new(), events: Vec::new() }
+        Self {
+            t: start,
+            chooser,
+            by,
+            // Most moves make a few actions.
+            actions: Vec::with_capacity(4),
+            tags: Vec::with_capacity(4),
+            events: Vec::with_capacity(4),
+        }
     }
 
     /// `emit(action, tag)`: refused, with the table's words, when the table cannot hold it.
@@ -76,12 +84,12 @@ impl<'c> FxScribe<'c> {
                 Outcome::Ok(next) => next,
                 Outcome::Refused(reason) => return Err(FxStop::refuse(format!("The table refused it: {reason}"))),
             };
-        let entry =
-            DuelEntry { i: 0, at: 0, seat: self.by, group: 0, action: a.clone(), by: None, fx: Some(tag.clone()) };
+        let entry = DuelEntry { i: 0, at: 0, seat: self.by, group: 0, action: a, by: None, fx: Some(tag) };
         let r = fx_fold::read(&self.t.fx, &before, &entry, &after, &self.t.book, &self.t.facts);
-        self.t = FxTable { state: after, fx: std::rc::Rc::new(r.fx), ..self.t.clone() };
-        self.actions.push(a);
-        self.tags.push(tag);
+        self.t.state = after;
+        self.t.fx = std::rc::Rc::new(r.fx);
+        self.actions.push(entry.action);
+        self.tags.extend(entry.fx);
         self.events.extend(r.events);
         Ok(())
     }
@@ -113,6 +121,11 @@ impl<'c> FxScribe<'c> {
             return Err(FxStop::Cancel);
         }
         Ok(answer)
+    }
+
+    /// [`Chooser::reads_words`], of who answers this move.
+    pub(crate) fn words(&self) -> bool {
+        self.chooser.reads_words()
     }
 
     /// `named(d, fits)`: an open name declaration answered by any card of the pool, accepted when `fits` says it may

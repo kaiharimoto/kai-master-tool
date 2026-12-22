@@ -9,9 +9,11 @@
 //! Parity lane: `fx-book`.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::duel::word::Word;
+
+use super::super::quick::QuickMap;
 use super::card_script::{CardScript, Effect, Event, FxTag, FxVocab, Kind};
 use super::fx_codec::FxCodec;
 use super::fx_walk;
@@ -22,16 +24,16 @@ type Canon = Rc<dyn Fn(i32) -> i32>;
 pub struct ScriptBook {
     /// Each card's script, in the order first given, by its canonical passcode.
     scripts: Vec<(i32, CardScript)>,
-    at: HashMap<i32, usize>,
+    at: QuickMap<i32, usize>,
     canon_from: Canon,
     /// `verifiedOnly`.
     pub verified_only: bool,
     /// `trustedOnly`.
     pub trusted_only: bool,
-    canons: RefCell<HashMap<i32, i32>>,
-    hashes: RefCell<HashMap<i32, String>>,
-    unread_effects: HashMap<i32, Vec<String>>,
-    unread_procs: HashMap<i32, Vec<usize>>,
+    canons: RefCell<QuickMap<i32, i32>>,
+    hashes: RefCell<QuickMap<i32, Word>>,
+    unread_effects: QuickMap<i32, Vec<Word>>,
+    unread_procs: QuickMap<i32, Vec<usize>>,
     triggers: Vec<i32>,
     awaited: Vec<Event>,
 }
@@ -45,12 +47,12 @@ impl std::fmt::Debug for ScriptBook {
 impl ScriptBook {
     fn new(scripts: Vec<(i32, CardScript)>, canon_from: Canon, verified_only: bool, trusted_only: bool) -> Self {
         let at = scripts.iter().enumerate().map(|(i, (c, _))| (*c, i)).collect();
-        let mut unread_effects = HashMap::new();
-        let mut unread_procs = HashMap::new();
+        let mut unread_effects = QuickMap::default();
+        let mut unread_procs = QuickMap::default();
         let mut triggers = Vec::new();
         let mut awaited: Vec<Event> = Vec::new();
         for (card, s) in &scripts {
-            let effects: Vec<String> =
+            let effects: Vec<Word> =
                 s.effects.iter().filter(|e| fx_walk::unread_effect(e)).map(|e| e.id.clone()).collect();
             if !effects.is_empty() {
                 unread_effects.insert(*card, effects);
@@ -81,8 +83,8 @@ impl ScriptBook {
             canon_from,
             verified_only,
             trusted_only,
-            canons: RefCell::new(HashMap::new()),
-            hashes: RefCell::new(HashMap::new()),
+            canons: RefCell::new(QuickMap::default()),
+            hashes: RefCell::new(QuickMap::default()),
             unread_effects,
             unread_procs,
             triggers,
@@ -135,7 +137,8 @@ impl ScriptBook {
             .into_iter()
             .filter_map(|(card, s)| {
                 let ids = ok.iter().find(|(c, _)| *c == card).map_or(&empty, |(_, ids)| *ids);
-                let effects: Vec<Effect> = s.effects.iter().filter(|e| ids.contains(&e.id)).cloned().collect();
+                let effects: Vec<Effect> =
+                    s.effects.iter().filter(|e| ids.iter().any(|i| e.id == *i)).cloned().collect();
                 let procs = ids.iter().any(|i| i == FxTag::PROC);
                 if effects.is_empty() && !procs {
                     return None;
@@ -171,7 +174,17 @@ impl ScriptBook {
     /// `script(code)`: by any printing.
     #[must_use]
     pub fn script(&self, code: i32) -> Option<&CardScript> {
-        self.at.get(&self.canonical(code)).map(|i| &self.scripts[*i].1)
+        self.place(code).map(|i| self.script_at(i))
+    }
+
+    /// Where the script of a card printed `code` is among the book's.
+    pub(crate) fn place(&self, code: i32) -> Option<usize> {
+        self.at.get(&self.canonical(code)).copied()
+    }
+
+    /// The script at a place of [`ScriptBook::place`]'s.
+    pub(crate) fn script_at(&self, place: usize) -> &CardScript {
+        &self.scripts[place].1
     }
 
     /// `has(code)`.
@@ -195,13 +208,15 @@ impl ScriptBook {
     /// `unread(code, id)`.
     #[must_use]
     pub fn unread(&self, code: i32, id: &str) -> bool {
-        self.unread_effects.get(&self.canonical(code)).is_some_and(|ids| ids.iter().any(|i| i == id))
+        !self.unread_effects.is_empty()
+            && self.unread_effects.get(&self.canonical(code)).is_some_and(|ids| ids.iter().any(|i| *i == *id))
     }
 
     /// `unreadProc(code, index)`.
     #[must_use]
     pub fn unread_proc(&self, code: i32, index: usize) -> bool {
-        self.unread_procs.get(&self.canonical(code)).is_some_and(|ids| ids.contains(&index))
+        !self.unread_procs.is_empty()
+            && self.unread_procs.get(&self.canonical(code)).is_some_and(|ids| ids.contains(&index))
     }
 
     /// `triggers`: the cards whose scripts hold a trigger effect, in the book's order.
@@ -224,11 +239,11 @@ impl ScriptBook {
 
     /// `hash(code)`: the script's hash, worked out once a card; empty without one.
     #[must_use]
-    pub fn hash(&self, code: i32) -> String {
+    pub fn hash(&self, code: i32) -> Word {
         if let Some(h) = self.hashes.borrow().get(&code) {
             return h.clone();
         }
-        let h = self.script(code).map(FxCodec::hash).unwrap_or_default();
+        let h = self.script(code).map(|s| Word::from(FxCodec::hash(s))).unwrap_or_default();
         self.hashes.borrow_mut().insert(code, h.clone());
         h
     }

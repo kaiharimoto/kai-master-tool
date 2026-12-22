@@ -81,14 +81,18 @@ mod tests {
         // Opened as the preview's own folder opens: the scene's pool and deck, and every picture where it is kept.
         let loaded = crate::builder::own(Ok(&root));
         assert_eq!(loaded.said, None);
-        assert_eq!(loaded.state.cards.size(), 60);
+        assert_eq!(loaded.app.builder.cards.size(), 60);
         assert_eq!(
-            (loaded.state.deck.main.len(), loaded.state.deck.extra.len(), loaded.state.deck.side.len()),
+            (
+                loaded.app.builder.deck.main.len(),
+                loaded.app.builder.deck.extra.len(),
+                loaded.app.builder.deck.side.len()
+            ),
             (40, 15, 15)
         );
-        assert_eq!(loaded.state.deck_id.as_deref(), Some(DECK_ID));
-        assert!(loaded.store.is_some());
-        for card in loaded.state.cards.cards() {
+        assert_eq!(loaded.app.builder.deck_id.as_deref(), Some(DECK_ID));
+        assert!(loaded.app.library.is_some());
+        for card in loaded.app.builder.cards.cards() {
             let url = card.image_url_small.as_ref().expect("an address");
             let (_, file) = kept_as(url).expect("kept");
             assert!(root.read(&file).is_ok(), "{file}");

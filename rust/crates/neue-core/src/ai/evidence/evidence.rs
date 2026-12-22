@@ -2,7 +2,7 @@
 //! conversation. A percentage, odds or a probability must be one a tool computed in this conversation, or one the
 //! person said; otherwise the write is refused with what to do instead ([`judge`]).
 //!
-//! Borrowed for [`sources`], from `core/ai/report/book`: the private writing style taken out of a `reader_guide`
+//! [`sources`] reads three things of `core/ai/report/book`: the private writing style taken out of a `reader_guide`
 //! answer, the person's own lines of Editor Suggestions, and the review queue's action.
 //!
 //! Parity lane: `ai-evidence`.
