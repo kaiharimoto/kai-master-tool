@@ -475,6 +475,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "prompt_builder::system writes the app's pages through it, a name of several lines included",
     ),
     (
+        "layout/art_crop.rs",
+        "to_view",
+        "art_crop::corner_at puts every corner in the view through it, and the runner asks that of points beside each",
+    ),
+    (
         "ai/providers/providers.rs",
         "CLAUDE_CODE",
         "ALL holds it, and the runner reads every provider through providers::ALL",
