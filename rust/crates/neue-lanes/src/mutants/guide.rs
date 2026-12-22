@@ -1475,7 +1475,7 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "guide-suggestions",
         file: ONELINE,
         from: "    (0xad, 0xad),\n",
-        to: "",
+        to: "    (0xae, 0xae),\n",
         what: "a soft hyphen kept in a field",
     },
     Mutant {
