@@ -682,3 +682,48 @@ fn a_web_s_decks_are_left_out_of_the_decks_page_until_they_are_copied_out() {
     window.go(PageId::Decks);
     assert_eq!(window.said().iter().filter(|said| *said == "River Clock").count(), 1);
 }
+
+/// The rows of the menu open that stand apart from the one before.
+fn apart(window: &Window) -> Vec<String> {
+    let rows = window.hands.app.menu.iter().flat_map(|menu| &menu.rows);
+    rows.filter(|row| row.entry.separator_before).map(|row| row.entry.label.clone()).collect()
+}
+
+#[test]
+fn the_rows_that_stand_apart_and_the_words_that_open_something() {
+    let mut window = format();
+    window.right_click(&tile(&window, 1));
+    assert_eq!(apart(&window), ["Earlier in the web", "Copy to my library", "Remove from the web"]);
+    window.key("escape");
+    window.keep("own", "One of mine", &[0], None);
+    window.keep("two", "Another of mine", &[1], None);
+    window.click("format:library");
+    let rows = window.menu();
+    assert_eq!(apart(&window), [rows[1].split(" | ").next().expect("a name")], "the decks from the line over them");
+    window.key("escape");
+    // Each word's tail is drawn and never read, so what it takes is seen in where the next stands.
+    let kit = &window.hands.kit;
+    let across = |words: &str, role| kit.width_of(words, role) as f32;
+    let ellipsis = across("\u{2026}", neue_kit::kit::Role::Text);
+    let at = |name: &str| window.hands.page.press_at(name).expect("there");
+    let import = at("format:import");
+    let expected = across("Import deck", neue_kit::kit::Role::Text) + ellipsis + 16.0;
+    assert!((import[2] - import[0] - expected).abs() <= 2.0, "{import:?} for {expected}");
+}
+
+#[test]
+fn a_tile_pointed_at_asks_for_a_frame_and_the_same_one_again_does_not() {
+    let mut window = format();
+    let at = window.at(&tile(&window, 1));
+    assert!(window.hands.dispatch(Input::Moved(at.0, at.1)).redraw);
+    window.hands.lay_out();
+    assert!(!window.hands.dispatch(Input::Moved(at.0 + 1.0, at.1)).redraw);
+}
+
+#[test]
+fn on_a_phone_the_page_says_its_web_over_itself_and_the_web_s_tag_is_the_chosen_one() {
+    let mut window = Window::phone(PageId::Format);
+    window.is_set(&[("tq", "Winter Regional \u{b7} 5 decks \u{b7} 2 yours"), ("tm", "Winter Regional")]);
+    window.tap("format:import");
+    assert_eq!(apart(&window), ["Scan a QR code"]);
+}

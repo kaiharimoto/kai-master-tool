@@ -165,11 +165,6 @@ impl Field {
         self.read.as_ref()
     }
 
-    /// Whether there is a way out for the lists.
-    pub fn fetches(&self) -> bool {
-        self.fetch.is_some()
-    }
-
     fn write(&self, dir: &str, file: &str, s: &FieldSnapshot) {
         // A disk that refuses only means it is read again.
         if let (Some(root), Ok(text)) = (&self.root, field_store::encode(s)) {

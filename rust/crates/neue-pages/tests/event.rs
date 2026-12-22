@@ -4,8 +4,9 @@
 
 mod common;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::demo;
 use common::window::Window;
@@ -65,9 +66,29 @@ fn the_event_says_where_it_is_won_and_what_each_deck_costs() {
         ("t", "--"),
         ("t", "1 of 2"),
         ("t", "too close to call (3 games)"),
+        ("l", "What the field interrupts with"),
+        ("t", "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers."),
     ]);
     says(&window, "Top 8: 9% at this rate. 6-1 or better makes Top 8; some 5-2s make it on tie-breakers.");
     says(&window, "Practise next: 5 sided games going second against Marsh Choir (\u{2212}1 points of width).");
+    let line = "Your match win against each deck is best of three from your logged games (Prep), with its 95% range. What it \
+                costs you is its share times the matches you lose to it, in points of your event's match win: the deck to \
+                work on first. Shares are of the room as you set them; a share taken from top cuts over-counts strong decks.";
+    window.is_set(&[("tq", line)]);
+    // The columns by their shares of what the fixed ones leave of the page, 1,608 wide.
+    let left = |words: &str| {
+        let found = window.hands.page.readings().into_iter().find(|r| r.value == words);
+        found.unwrap_or_else(|| panic!("no {words}")).exact[0]
+    };
+    let columns =
+        [("Deck", 280.0), ("Share", 788.0), ("Siding", 1326.0), ("Costs you", 1434.0), ("Win the roll", 1534.0)];
+    for (words, at) in columns {
+        assert!((left(words) - at).abs() <= 1.0, "{words} starts at {}", left(words));
+    }
+    let win = left("30% (5%\u{2013}66%) \u{b7} 3 games");
+    assert!((win - 889.0).abs() <= 1.0, "{win}");
+    let read = window.hands.page.press_at("format:read").expect("there")[2];
+    assert!((read - 1876.0).abs() <= 1.0, "{read}");
     // The dearest first.
     let said = window.said();
     let place = |words: &str| said.iter().position(|s| s == words).unwrap_or_else(|| panic!("no {words}"));
@@ -152,10 +173,9 @@ fn with_no_shares_there_is_no_match_win_and_every_deck_costs_nothing() {
     doc.events[0].other_share = 0;
     window.prepare(doc);
     window.settled();
-    says(
-        &window,
-        "Give the decks their shares (a tile's menu) and your match win against the field stands here with its range.",
-    );
+    let words =
+        "Give the decks their shares (a tile's menu) and your match win against the field stands here with its range.";
+    window.is_set(&[("tq", words)]);
     never(&window, "The room");
     window.is_set(&[("t", "0%"), ("t", "--")]);
 }
@@ -166,7 +186,7 @@ fn a_narrow_page_stands_each_deck_as_a_few_lines() {
     window.tap("format:view:1");
     window.settled();
     never(&window, "Costs you");
-    says(&window, "15% of the room \u{b7} costs you 14 points \u{b7} 1 of 2 plans");
+    window.is_set(&[("t", "15% of the room \u{b7} costs you 14 points \u{b7} 1 of 2 plans")]);
     says(&window, "Win the roll: too close to call (3 games)");
     says(&window, "Write the plans");
     says(&window, "Siding");
@@ -202,6 +222,8 @@ fn answer(window: &Window) -> String {
 
 fn settle_threads(window: &mut Window, done: impl Fn(&Window) -> bool) {
     for _ in 0..400 {
+        // As the window does: the wake is taken before what a thread sent is read.
+        window.hands.app.waker.take();
         window.hands.app.follow_rules();
         window.hands.lay_out();
         if done(window) {
@@ -272,6 +294,70 @@ fn the_field_is_read_by_a_press_kept_and_read_again_when_the_app_opens() {
 }
 
 #[test]
+fn the_site_is_asked_at_its_own_pace_and_the_window_is_woken() {
+    let mut window = event();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let (seen, page) = (Arc::clone(&asked), answer(&window));
+    let fetch = move |url: &str| {
+        seen.lock().expect("one at a time").push(Instant::now());
+        Ok(if url.contains("tier-2") && url.contains("offset=0") { page.clone() } else { "[]".to_string() })
+    };
+    let pause = Duration::from_millis(150);
+    field::paced_by(&mut window.hands.app, Arc::new(fetch), pause);
+    let woken = Arc::new(AtomicUsize::new(0));
+    let waking = Arc::clone(&woken);
+    window.hands.app.waker.bind(move || {
+        waking.fetch_add(1, Ordering::SeqCst);
+    });
+    let from = Instant::now();
+    window.click("format:read");
+    settle_threads(&mut window, read);
+    let times = asked.lock().expect("one").clone();
+    assert!(times.len() >= 3 && times[0] - from < pause, "the first waits for nothing: {:?}", times[0] - from);
+    assert!(times.windows(2).all(|w| w[1] - w[0] >= pause), "{times:?}");
+    assert!(woken.load(Ordering::SeqCst) >= 2, "once for the lists and once for what they come to");
+    // What is read is not read again by looking at it, and a frame is asked for only when something came.
+    let revision = |w: &Window| w.hands.app.held::<Field>().expect("the field").revision;
+    let was = revision(&window);
+    for _ in 0..2 {
+        field::load(&mut window.hands.app);
+        std::thread::sleep(Duration::from_millis(50));
+        window.hands.app.follow_rules();
+    }
+    assert_eq!(revision(&window), was);
+    assert!(!window.hands.app.follow_rules());
+    // An hour later the pages are asked for again.
+    window.hands.app.with(|f: &mut Field, _| f.clock = || neue_pages::library::now() + 60 * 60 * 1_000 + 60_000);
+    window.click("format:read");
+    settle_threads(&mut window, |w| w.hands.app.held::<Field>().is_some_and(|f| !f.reading && f.revision > was));
+    assert_eq!(asked.lock().expect("one").len(), 2 * times.len());
+}
+
+#[test]
+fn lists_the_day_s_banlist_forbids_are_no_field() {
+    let mut window = event();
+    let page = answer(&window);
+    let ids = window.ids();
+    let banned = [1, 2].map(|at| window.deck(&ids[at]).entry.deck.main[0]);
+    let mut cards = window.hands.app.builder.cards.cards().to_vec();
+    for card in cards.iter_mut().filter(|c| banned.contains(&c.id)) {
+        card.tcg_ban_status = neue_core::model::card::BanStatus::Forbidden;
+    }
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    field::paced_by(
+        &mut window.hands.app,
+        Arc::new(move |url: &str| Ok(if url.contains("offset=0") { page.clone() } else { "[]".to_string() })),
+        Duration::ZERO,
+    );
+    window.click("format:read");
+    settle_threads(&mut window, |w| w.hands.app.held::<Field>().is_some_and(|f| !f.reading));
+    says(&window, "Every list read is illegal under today's TCG list.");
+    assert!(!read(&window));
+    let root = window.hands.app.folder.clone().expect("a folder");
+    assert_eq!(root.files("field/archive").expect("a folder").len(), 1, "and kept by its day all the same");
+}
+
+#[test]
 fn why_the_field_could_not_be_read_is_said() {
     let mut window = event();
     window.click("format:read");
@@ -307,6 +393,13 @@ fn the_field_kept_is_read_where_the_event_is_and_nowhere_before() {
     window.settled();
     assert!(read(&window));
     says(&window, "From 20 TCG lists that topped");
+    // Made-up cards interrupt nothing, so none is named.
+    never(&window, "Most played: ");
+    // And as the page is turned to, when the event is what it shows.
+    window.go(PageId::Builder);
+    window.hands.app.with(|f: &mut Field, app| *f = neue_pages::shell::Held::make(app));
+    window.go(PageId::Format);
+    assert!(read(&window));
     says(&window, "Read again");
 }
 
@@ -314,6 +407,8 @@ fn the_field_kept_is_read_where_the_event_is_and_nowhere_before() {
 fn the_inspector_says_how_lists_like_the_deck_play_a_card() {
     let mut window = over(Form::Desk, (1920, 2400), 1.0);
     demo::lists(&mut window.hands.app);
+    // Kept on the device and not read yet: the card asks for it.
+    window.hands.app.with(|f: &mut Field, app| *f = neue_pages::shell::Held::make(app));
     window.go(PageId::Builder);
     let ids = window.ids();
     neue_pages::library::load(&mut window.hands.app, &ids[0]);
@@ -322,6 +417,7 @@ fn the_inspector_says_how_lists_like_the_deck_play_a_card() {
         let selected = Selection::InPool(id, 0);
         w.hands.app.builder.selection = Some(selected);
         w.hands.app.follow_rules();
+        assert!(!w.hands.app.follow_rules(), "once for a deck");
         w.hands.dispatch(Input::Tick);
         w.hands.lay_out();
         w.said().into_iter().find(|s| s.starts_with("Field: ")).unwrap_or_default()
@@ -342,6 +438,7 @@ fn the_inspector_says_how_lists_like_the_deck_play_a_card() {
     // A deck like none of them says nothing.
     window.hands.app.builder.deck.main.truncate(1);
     window.hands.app.builder.deck.extra.clear();
+    assert!(window.hands.app.follow_rules(), "another deck is held against them");
     assert_eq!(read(&mut window, deck.main[0]), "");
 }
 
@@ -375,4 +472,25 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
     window.click("siding:to:m:c");
     window.settled();
     never(&window, "They may bring in");
+}
+
+#[test]
+fn the_cards_the_field_interrupts_with_are_named_the_most_played_first() {
+    let mut window = over(Form::Desk, (1920, 1400), 1.0);
+    let trap = window.deck(&window.ids()[1]).entry.deck.main[0];
+    let mut cards = window.hands.app.builder.cards.cards().to_vec();
+    let card = cards.iter_mut().find(|c| c.id == trap).expect("a card");
+    card.description =
+        "When your opponent activates a card or effect (Quick Effect): You can discard this card; negate that \
+                        effect."
+            .to_string();
+    let name = card.name.clone();
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    demo::lists(&mut window.hands.app);
+    window.click("format:view:1");
+    window.settled();
+    says(&window, &format!("Most played: {name} "));
+    let set = window.set();
+    assert!(set.iter().any(|s| s.starts_with("t It opens a hand trap or a negate ")), "{set:#?}");
+    assert!(set.iter().any(|s| s.starts_with("t Most played: ")) && set.iter().any(|s| s.starts_with("tq From 20 ")));
 }
