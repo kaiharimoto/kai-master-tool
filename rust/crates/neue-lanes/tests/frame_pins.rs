@@ -354,6 +354,27 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "private const val EDGE_STOPS = 6",
         ],
     ),
+    (
+        "shell/ambient",
+        "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/kit/Ambient.kt",
+        &[
+            "lastInput = now()",
+            "if (idle) idle = false",
+            "!idle && since < idleAfterMs -> delay(idleAfterMs - since)",
+            "const val IDLE_AFTER_MS = 60_000L",
+        ],
+    ),
+    (
+        "neue-host's set_focused",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt",
+        &["if (windowFocused) Ambient.input() else Ambient.rest()"],
+    ),
+    (
+        "neue-host's dispatch",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/WindowPointer.kt",
+        &["Ambient.input()"],
+    ),
+    ("neue-host's dispatch", "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueKeys.kt", &["Ambient.input()"]),
 ];
 
 fn repository() -> PathBuf {
@@ -375,5 +396,5 @@ fn the_kotlin_lines_the_frame_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 235, "pinned lines were lost: {held}");
+    assert!(held >= 242, "pinned lines were lost: {held}");
 }
