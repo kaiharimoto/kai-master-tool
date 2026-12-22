@@ -447,8 +447,13 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
     let mut window = over(Form::Desk, (1920, 2000), 1.0);
     let id = window.ids()[0].clone();
     let named = |id: &str, name: &str| Matchup { id: id.into(), name: name.into(), ..Matchup::default() };
-    let matchups =
-        vec![named("a", "the glass heron of old"), named("b", " heron "), named("c", "He"), named("d", "River Clock")];
+    let matchups = vec![
+        named("a", "the glass heron of old"),
+        named("b", " heron "),
+        named("c", "He"),
+        named("d", "River Clock"),
+        named("e", "old lantern parade"),
+    ];
     window.hands.app.with(|webs: &mut Webs, app| {
         webs.save_siding(app, &id, &DeckSiding { matchups }).expect("kept");
         webs.reread(app);
@@ -469,6 +474,25 @@ fn a_matchup_with_no_decklist_is_drafted_from_the_field_s_lists_of_its_name() {
         says(&window, "drafted from 4 Glass Heron lists' Side Decks");
         says(&window, "100%. A draft: what those lists side, not how they side against you.");
     }
+    window.is_set(&[
+        ("l", "How they side against you"),
+        ("l", "They may bring in"),
+        ("tq", "drafted from 4 Glass Heron lists' Side Decks"),
+    ]);
+    let set = window.set();
+    assert!(set.iter().any(|s| s.starts_with("tq ") && s.ends_with("not how they side against you.")), "{set:#?}");
+    // Six cards in the list's words stand three across, their column to its edges.
+    window.hands.app.update_settings(|s| s.siding_view = "list".to_string());
+    window.click("siding:to:m:e");
+    window.settled();
+    let title = window.hands.page.readings().into_iter().find(|r| r.value == "They may bring in").expect("there").exact;
+    let under = |r: &neue_kit::layout::Reading| {
+        r.value.starts_with('\u{d7}') && r.exact[0] >= title[0] - 1.0 && r.exact[1] > title[1]
+    };
+    let names: Vec<[f32; 4]> = window.hands.page.readings().into_iter().filter(under).map(|r| r.exact).collect();
+    let row = names.iter().filter(|r| (r[1] - names[0][1]).abs() < 4.0).count();
+    assert_eq!((names.len(), row), (6, 3), "{names:?}");
+    assert!((names[3][0] - title[0]).abs() <= 1.0 && names[2][2] <= 1_920.0 - 16.0, "{names:?}");
     window.click("siding:to:m:c");
     window.settled();
     never(&window, "They may bring in");

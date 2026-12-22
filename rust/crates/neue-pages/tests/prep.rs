@@ -1333,6 +1333,7 @@ fn a_version_only_drawn_at_is_no_side_of_a_change_and_no_earlier_list_is_no_choi
 #[test]
 fn a_plan_that_only_takes_out_says_what_comes_in_is_nothing_and_another_deck_s_board_is_its_own() {
     let mut window = on(Tab::Drills);
+    window.is_set(&[("tq", "Extra Deck 15")]);
     window.click("siding:card:main:0");
     says(&window, "Out");
     let mut other = doc(&window);
@@ -1491,4 +1492,28 @@ fn what_is_typed_of_a_round_goes_with_its_tab_and_a_deck_saved_elsewhere_is_ther
     tab(&mut window, 0);
     window.click("prep:deck");
     assert!(window.menu().contains(&"Kept elsewhere".to_string()), "{:?}", window.menu());
+}
+
+#[test]
+fn a_card_the_pool_has_not_got_keeps_its_place_by_its_passcode() {
+    let mut window = on(Tab::Drills);
+    let mut deck = window.deck(&window.ids()[0]);
+    deck.entry.deck.main[0] = neue_core::model::card::CardId(900_009_999);
+    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &deck).expect("kept");
+    window.go(PageId::Builder);
+    window.go(PageId::Prep);
+    window.is_set(&[("lq", "#900009999")]);
+    let (card, words) =
+        (window.hands.page.press_at("siding:card:main:0").expect("there"), placed(&window, "#900009999"));
+    assert!((card[0] + card[2] - words[0] - words[2]).abs() <= 2.0, "in its middle: {card:?} {words:?}");
+}
+
+#[test]
+fn the_deck_is_checked_by_the_region_played_when_that_changes() {
+    let mut window = on(Tab::Plan);
+    says(&window, "The TCG lists could not be read");
+    window.hands.app.builder.format = neue_core::model::card::Format::Ocg;
+    window.go(PageId::Builder);
+    window.go(PageId::Prep);
+    says(&window, "The OCG lists could not be read");
 }
