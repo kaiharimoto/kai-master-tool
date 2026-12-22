@@ -202,8 +202,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "replay-convert",
         file: CONVERT,
-        from: "how: Some(\"special\".to_string()), over: true }",
-        to: "how: Some(\"special\".to_string()), over: false }",
+        from: "how: Some(\"special\".into()), over: true }",
+        to: "how: Some(\"special\".into()), over: false }",
         what: "a monster laid beside its materials",
     },
     Mutant {

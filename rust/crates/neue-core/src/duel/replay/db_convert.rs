@@ -383,7 +383,7 @@ fn open_hands(w: &mut Writing, origins: &[(i32, Origin)]) -> Result<(Vec<i32>, u
                 uid: u,
                 to: Place::pile(s, PileKind::Hand, None),
                 pos: None,
-                how: Some("deal".to_string()),
+                how: Some("deal".into()),
                 over: false,
             });
             if let Outcome::Ok(next) = rules::apply(&w.state, &a, None)? {
@@ -491,7 +491,7 @@ fn position(uid: i32, pos: CardPosition) -> DuelAction {
 }
 
 fn moved(uid: i32, to: Place, pos: Option<CardPosition>, how: &str) -> DuelAction {
-    DuelAction::Move(action::Move { uid, to, pos, how: Some(how.to_string()), over: false })
+    DuelAction::Move(action::Move { uid, to, pos, how: Some(how.into()), over: false })
 }
 
 impl Drawing<'_> {
@@ -522,7 +522,7 @@ impl Drawing<'_> {
         let top = self.uid("start_id")?;
         let under = self.uid("end_id")?;
         let to = Place::Zone(self.on_field(under)?);
-        one(DuelAction::Move(action::Move { uid: top, to, pos, how: Some("special".to_string()), over: true }))
+        one(DuelAction::Move(action::Move { uid: top, to, pos, how: Some("special".into()), over: true }))
     }
 
     /// `actions(key, p, actor, s, ids, turn)`: the moves of ours that do what the play did; empty when it changes nothing
@@ -644,11 +644,11 @@ impl Drawing<'_> {
                     let r = kotlin::lowercase(r);
                     r.starts_with('h') || r == "1"
                 });
-                one(DuelAction::Coin(action::Coin { seat, heads, toss: None }))
+                one(DuelAction::Coin(Box::new(action::Coin { seat, heads, toss: None })))
             }),
             "die" => int(p, "result")
                 .filter(|v| (1..=6).contains(v))
-                .and_then(|value| one(DuelAction::Dice(action::Dice { seat, value, toss: None }))),
+                .and_then(|value| one(DuelAction::Dice(Box::new(action::Dice { seat, value, toss: None })))),
             "shuffle deck" => one(DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Deck, salt: 0 })),
             "shuffle hand" => Some(if s.seat(seat)?.hand.len() > 1 {
                 vec![DuelAction::Shuffle(action::Shuffle { seat, pile: PileKind::Hand, salt: 0 })]
