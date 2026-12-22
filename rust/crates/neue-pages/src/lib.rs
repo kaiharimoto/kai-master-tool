@@ -26,6 +26,7 @@
 //! - [`menus`]: the builder's menus: Import, what is played, and a narrow bar's More (`CardActions.importMenu`,
 //!   `NeuePalette.kt`).
 //! - [`panel`]: the Groups panel in the side column (`GroupsPanel.kt`, `Questions.kt`).
+//! - [`qr`], [`qr_dialog`]: a deck as QR codes to scan (`qr/`).
 //! - [`phone`]: a phone's dock and card sizes (`PoolDock.kt`, `PhoneDeck.kt`).
 //! - [`inspector`]: the side column's card part (`Inspector.kt`'s `CardPart`).
 
@@ -51,6 +52,8 @@ pub mod menus;
 pub mod pages;
 pub mod panel;
 pub mod phone;
+pub mod qr;
+pub mod qr_dialog;
 pub mod scene;
 pub mod shell;
 pub mod versions;

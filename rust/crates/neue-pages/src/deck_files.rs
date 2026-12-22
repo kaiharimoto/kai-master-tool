@@ -8,10 +8,15 @@ use neue_core::deck::deck_groups_codec;
 use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
-use neue_core::ydk::{deck_exports, ydk_codec};
+use neue_core::ydk::{
+    deck_exports,
+    ydk_codec::{self, YdkDocument},
+};
 use neue_store::decks;
 
+use crate::library;
 use crate::menus::Ask;
+use crate::qr_dialog::QrDialog;
 use crate::shell::{App, Menu, Row};
 
 /// What a deck file says made it.
@@ -152,7 +157,17 @@ pub fn export(app: &mut App, which: &Which, format: Format) {
             let text = deck_exports::deck_text(&out.deck, named);
             app.asked.push(Ask::Copy { text, said: "Decklist copied as text".into() });
         }
-        Format::Qr => app.missing("A deck\u{2019}s QR code"),
+        Format::Qr => {
+            let id = match which {
+                Which::Builder => app.builder.deck_id.as_deref(),
+                Which::Stored(id) => Some(id.as_str()),
+            };
+            let covers = id.map_or(&[][..], |id| library::covers(app, id));
+            let document = YdkDocument { deck: out.deck, created_by: None, extended: out.extended };
+            if let Ok(dialog) = QrDialog::of(&out.name, &document, covers) {
+                app.open_dialog(dialog);
+            }
+        }
     }
 }
 

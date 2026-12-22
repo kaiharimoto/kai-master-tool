@@ -466,7 +466,7 @@ fn copies(kit: &Kit, count: usize) -> Node {
     ])
 }
 
-fn skia_rect(r: Rect) -> skia_safe::Rect {
+pub(crate) fn skia_rect(r: Rect) -> skia_safe::Rect {
     skia_safe::Rect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32)
 }
 

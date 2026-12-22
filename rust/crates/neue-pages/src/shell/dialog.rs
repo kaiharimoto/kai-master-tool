@@ -47,6 +47,11 @@ pub trait Dialog {
         (5 * grid.module + 4 * grid.gutter) as f32
     }
 
+    /// The same in a window this wide and high, in dp, for one that is as wide as the window lets it be.
+    fn width_in(&self, _window: (f32, f32)) -> f32 {
+        self.width()
+    }
+
     /// Where it stands.
     fn stands(&self) -> Stands {
         Stands::Middle
@@ -115,7 +120,7 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     let grid = tokens().grid;
     let (wide, tall) = (width as f32 / kit.density, height as f32 / kit.density);
     let margin = if wide < 600.0 { grid.phone_margin } else { grid.margin } as f32;
-    let fitted = dialog.width().min(wide - 2.0 * margin);
+    let fitted = dialog.width_in((wide, tall)).min(wide - 2.0 * margin);
     let field = margin;
     let outer = kit.px(fitted + field * 2.0);
     let most = (tall - margin * 2.0 + field * 2.0).min(tall).max(120.0);
