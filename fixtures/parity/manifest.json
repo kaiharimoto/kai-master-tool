@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"8e6121e4a99151809efed1c7e151bc5bfcb1e885","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"8522bb0ed1fb1ba4233c8e985e9dd9741e69db4f","lanes":{
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
 "ai-catalogue":{"file":"ai-catalogue.json","kotlin":"com.kaiharimoto.mastertool.core.ai.AiTools","cases":316,"sha256":"a0553a91427c76fc7b67a5aee67daa02fccb860291bb21948e9da8641959a7b4"},
 "ai-compaction":{"file":"ai-compaction.json","kotlin":"com.kaiharimoto.mastertool.core.ai.Compaction","cases":129,"sha256":"8849876aeef373082c7db22b51f0ff65ac633080654e434ed636838444169161"},
@@ -66,7 +66,7 @@
 "group-bands":{"file":"group-bands.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupBands.layout (and BandSolves), BandLayout (memory, setOrder, pieces), BandMemory, GroupArrangement, GroupRows.layout","cases":71,"sha256":"d1a0d7fe9f7375d6922b7f17110ad7cf8b8c78bf10de2e6ad2b48f7e8498e28c"},
 "group-pieces":{"file":"group-pieces.json","kotlin":"com.kaiharimoto.mastertool.core.layout: GroupPieces.of, StragglerSlide.columns, PieceLayout (col, row, rowCount, at, spanX, spanY, pieces, outerSides, labelEdge, EMPTY)","cases":40,"sha256":"d3430d785a981df508d3422353cbb62f536012a617d9cb21438d1118aa70e5b3"},
 "guide-book":{"file":"guide-book.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideBook, Block, BlockList, GuideLink; core.ai.report.ReaderGuide","cases":118,"sha256":"b90108d4f3d990a0d9d65f50950f36ea00278471f7e48aa6c858e0dd5bd0c9b1"},
-"guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":69,"sha256":"c9b226e747e4b5fb844304c837d122aca21ef15e5007a5aceca738f437ee107b"},
+"guide-drawings":{"file":"guide-drawings.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookCharts, BookMath, BookVisuals","cases":69,"sha256":"adc7dab911c7f53dc311ded7696866d3a8d1c06e49064aeb93571505396d6d0f"},
 "guide-export":{"file":"guide-export.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookPdf, BookSlides, BookHtml, SvgInk, PdfInk, GuideCardLinks, GuideMethodologyHtml","cases":41,"sha256":"b67ab06c48587b6066623449deda04cce24059035d85d41806108ed7c9b900cd"},
 "guide-facts":{"file":"guide-facts.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.GuideFacts, Lookups, KeyTagline","cases":237,"sha256":"3d7670dae4b9eae8fc2be603a7120afe1a986ac3de510089acce6a28bbac925e"},
 "guide-flow":{"file":"guide-flow.json","kotlin":"com.kaiharimoto.mastertool.core.ai.report.book.BookFlow","cases":71,"sha256":"44214bfc52fd99395e509e3f3b2d76c57a7ae8d4d9f30ef7648310d2427dd515"},
