@@ -425,6 +425,10 @@ decisions are at the top of each section, each with its date (UTC).
   `rust-work/<slice>`, nothing merged but by the reviewer. It is not read as leave for a pull request, a release, or a
   push anywhere else. The limit is the review, not the workers, so slices start as fast as they can be reviewed. What
   every worker is told is `docs/rust/WORKERS.md`.
+  **Checked against the session's own safety rules the same day:** Present's logic (R7.7a) was started this way as a third
+  cloud session; the next one asked for, Prep and Shootout's (R7.4a), was refused by this session's safety check. No
+  further cloud session is started without kai's word. R7.4a, and the slices after it, go to workers on the lead's own
+  machine, which kai's earlier leave covers, as places free there.
 - **A page's logic is ported before its page** (R7, 2026-12-22). `core/prep`, `core/shootout`, `core/present`,
   `core/world` and the duel's words, records and network need no window, and R6.7 needs them, since Ai's tools answer
   through them. They are slices of their own in `docs/rust/REMAINING.md`, held to Kotlin by lanes as the rest of `:core`
