@@ -857,3 +857,103 @@ fn the_builder_s_export_writes_the_deck_as_it_stands() {
     let export = shelf.hands.page.press_at("action:export").expect("Export");
     assert_eq!(shelf.hands.app.menu.as_ref().map(|m| m.at), Some((export[0], export[3] + 4.0)));
 }
+
+// ---- a deck as QR codes ----------------------------------------------------------------------------------------------
+
+/// The bounds of the words.
+fn stands(shelf: &Shelf, words: &str) -> [i32; 4] {
+    let all = shelf.hands.page.readings();
+    all.into_iter()
+        .find(|r| r.value == words)
+        .unwrap_or_else(|| panic!("no {words}: {:?}", shelf.said()))
+        .exact
+        .map(|v| v as i32)
+}
+
+/// The page's pixels, and whether the one at a place is black.
+fn black(shelf: &mut Shelf) -> impl Fn(i32, i32) -> bool + use<> {
+    let (width, height) = shelf.hands.size;
+    let info = skia_safe::ImageInfo::new_n32_premul((width, height), None);
+    let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+    surface.canvas().clear(skia_safe::Color::from_rgb(200, 0, 0));
+    shelf.hands.page.paint(surface.canvas());
+    let pixels = surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec();
+    move |x, y| pixels[((y * width + x) * 4) as usize..][..3] == [0, 0, 0]
+}
+
+#[test]
+fn a_deck_that_fits_one_code_shows_it_whole_and_copies_its_line() {
+    let mut shelf = Shelf::desk();
+    shelf.hands.app.update_settings(|s| s.covers.0 = vec![("a".into(), vec![900_000_001])]);
+    shelf.act("export", "a");
+    shelf.click("menu:export:qr");
+    assert!(shelf.says("Main 6 \u{b7} Extra 1 \u{b7} Side 1. Scan it with Neue Master Tool on a phone or tablet: Import, then Scan a QR code."), "{:?}", shelf.said());
+    assert!(shelf.noted("Carries ") && !shelf.noted(" of 1") && !shelf.noted("stayed behind"));
+    // The code is as wide as the window lets it be, 1080 less 290 dp, its modules black over its words.
+    let words = shelf.said().into_iter().find(|s| s.starts_with("Carries")).expect("what it carries");
+    let what = stands(&shelf, &words);
+    let (left, foot) = (what[0], what[1] - 12);
+    let dark = black(&mut shelf);
+    let first = (0..790).find(|i| dark(left + i, foot - 790 + i)).expect("a module");
+    // Its first finder's corner stands as far in as down, past four whole modules, and is seven of them wide.
+    let run = (first..790).take_while(|i| dark(left + i, foot - 790 + first)).count();
+    assert!(run % 7 == 0 && first as usize >= run / 7 * 4, "{first} {run}");
+    assert!(!dark(left + first - 1, foot - 790 + first) && !dark(left + first, foot - 791 + first));
+    shelf.click("qr:copy");
+    let asked = shelf.asked();
+    let [Ask::Copy { text, said }] = asked.as_slice() else { panic!("{asked:?}") };
+    assert_eq!(said, "YDKe code copied");
+    let back = neue_core::ydk::deck_exports::ydke_decode(text).expect("a code");
+    assert_eq!(back, shelf.deck("a").entry.deck);
+    assert!(shelf.has("qr:done"), "copying leaves it open");
+    shelf.click("qr:done");
+    assert!(!shelf.has("qr:done"));
+}
+
+#[test]
+fn a_deck_past_one_code_shows_them_all_at_once_numbered_in_the_grid_that_fits() {
+    let noisy = |hands: &Hands| {
+        let mut deck = stored("n", " ", Deck { main: ids(hands, &[0]), ..Deck::default() }, NOW);
+        // Words zlib cannot make much smaller.
+        let mut r = 7_u64;
+        let mut word = || {
+            r = r.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            format!("{:x}", r >> 8)
+        };
+        let words = (0..220).map(|_| word()).collect::<String>();
+        deck.extended =
+            json::parse_strict(&format!(r#"{{"notes":"{words}"}}"#)).expect("a payload").as_object().cloned();
+        vec![deck]
+    };
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, noisy);
+    shelf.act("export", "n");
+    shelf.click("menu:export:qr");
+    assert!(shelf.says("Untitled Deck"));
+    assert!(shelf.noted("The deck is in 3 codes."), "{:?}", shelf.said());
+    let [one, two, three] = ["1 of 3", "2 of 3", "3 of 3"].map(|words| stands(&shelf, words));
+    assert!(one[1] == two[1] && two[1] == three[1], "one line of them on a wide window");
+    // (1520 − 2 × 16) ÷ 3 = 496 each, 16 between.
+    assert_eq!((two[0] - one[0], three[0] - two[0]), (512, 512));
+    // A phone's grid is two across with each held to the least a code is, 200 dp, as Kotlin's is: wider than the dialog.
+    let mut shelf = Shelf::with(Form::Phone { tall: true }, (720, 1560), 2.0, noisy);
+    shelf.hands.tap(shelf.at("decks:more:n"));
+    shelf.hands.tap(shelf.at("menu:deck:export"));
+    shelf.hands.tap(shelf.at("menu:export:qr"));
+    assert!(shelf.says("Done") && shelf.says("Copy the YDKe code"), "{:?}", shelf.said());
+    let (one, two) = (stands(&shelf, "1 of 3"), stands(&shelf, "2 of 3"));
+    assert!(two[0] - one[0] == 432 && one[1] == two[1], "{one:?} {two:?}");
+}
+
+#[test]
+fn the_palette_shows_the_builders_deck_as_it_stands_there() {
+    let mut shelf = Shelf::desk();
+    library::load(&mut shelf.hands.app, "a");
+    shelf.hands.app.builder.name = "Renamed".into();
+    neue_pages::deck_files::export(
+        &mut shelf.hands.app,
+        &neue_pages::deck_files::Which::Builder,
+        neue_pages::deck_files::Format::Qr,
+    );
+    shelf.hands.lay_out();
+    assert!(shelf.says("Renamed") && shelf.says("Copy the YDKe code"));
+}

@@ -114,7 +114,7 @@ fn rest(app: &App) -> Vec<Command> {
         writes("Copy the YDKe code", Format::Ydke),
         writes("Copy the decklist as text", Format::Text),
         missing("Deck", "Read this deck's guide").also(GUIDE),
-        missing("Deck", "Show the deck as a QR code to scan"),
+        writes("Show the deck as a QR code to scan", Format::Qr),
         Command::new("Deck", hide(settings.extra_visible, "extra"), |app: &mut App| {
             app.update_settings(|s| s.extra_visible = !s.extra_visible);
         }),
