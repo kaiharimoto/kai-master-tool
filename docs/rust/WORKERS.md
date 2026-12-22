@@ -85,16 +85,11 @@ included, and is the only one who merges.
 
 Send the same report to the lead with `send_message`, to the session the brief names, if you have that tool.
 
-## What you hand over
+The stage's page is written from this, so keep it to about fifteen lines.
 
-Your last message is what the stage's page is written from. At most fifteen lines:
+## How it is reviewed
 
-- each lane with its cases and its wrong ports caught, "n of n";
-- what you left out, and for which slice;
-- what you borrowed or stubbed, and where the real one belongs;
-- anything odd you found in Kotlin and copied, with file and line;
-- the paths outside `:core` that CI must watch.
-
-The lead then plants small random mistakes in your files and reads the ones your lanes and tests did not notice. Try it
-yourself first: turn a comparison round, drop a line that adds to a list, take the last for the first. On the guide's book
-the lanes noticed 71 of 88; on the window's frame the tests noticed 26 of 57.
+The lead reads the port beside Kotlin, runs every check again, and then plants small random mistakes in your files and
+reads the ones your lanes and tests did not notice. Try it yourself first: turn a comparison round, drop a line that adds
+to a list, take the last for the first. On the guide's book the lanes noticed 71 of 88. On the window's frame the tests
+noticed 26 of 57, so what is pressed needs more tests than what is worked out.
