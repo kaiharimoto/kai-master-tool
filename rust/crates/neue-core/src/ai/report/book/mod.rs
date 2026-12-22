@@ -15,6 +15,7 @@ pub mod book_glossary;
 pub mod book_grid;
 pub mod book_html;
 pub mod book_kinds;
+pub mod book_margin;
 pub mod book_marks;
 pub mod book_math;
 pub mod book_notes;
