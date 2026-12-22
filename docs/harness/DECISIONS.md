@@ -451,3 +451,14 @@ decisions are at the top of each section, each with its date (UTC).
   four times in each system's job in a plain debug build, 27 minutes of it on the Intel Mac, whose job took 70 of its 90
   minutes, and the slowest of eight shares took 43 of its 45. The debug build's overflow checks stay on, and nothing is
   run less. A test that fails no longer hides the ones after it.
+- **A slice is reviewed by planting small mistakes in it** (2026-12-22). A worker's wrong ports are the ones the worker
+  thought of. So the lead's script now puts one small random mistake at a time into the slice's own files (a comparison
+  turned round, a line dropped, a first taken for a last), runs its lanes or tests, puts the file back, and prints only
+  what nothing noticed. The lead reads those and asks for a case for each that a person could meet. On the guide's book
+  the lanes noticed 71 of 88. Three of the rest change nothing, and eleven were asked for as new cases. On the window's
+  own code the tests noticed only 26 of 57. Tests were added for what a press, a key or Back does, and the ones still
+  unnoticed change nothing or only how quiet a word is. The page slices are told so in their briefs: a page's buttons
+  need more tests than a page's sums.
+- **`main` may take in a stage that a green run covers, though the branch has gone on** (R5, 2026-12-22). R5's exit
+  commit is `0c2387f5`. The record of it was written after, so `main` holds the commit CI passed, and the record
+  reaches `main` with the next stage.
