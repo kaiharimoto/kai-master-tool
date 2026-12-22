@@ -21,6 +21,7 @@ mod duel_search;
 mod effects;
 mod frame;
 mod guide;
+mod guide_layout;
 mod input;
 mod layout;
 mod mapper;
@@ -47,6 +48,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai_tools::MUTANTS,
     crash::MUTANTS,
     guide::MUTANTS,
+    guide_layout::MUTANTS,
     phone::MUTANTS,
     frame::MUTANTS,
 ];

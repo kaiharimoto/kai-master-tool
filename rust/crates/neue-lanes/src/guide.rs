@@ -68,7 +68,7 @@ pub fn thrown(answer: Result<Value, Failure>) -> Value {
 
 /// Words of the app's own that name a real card, held by their digest (`ParityGuide.said`).
 pub fn said(text: &str) -> Value {
-    if ["Cannons", "Small World", "Ash on"].iter().any(|n| text.contains(n)) {
+    if ["Cannons", "Simultaneous", "Small World", "Ash on"].iter().any(|n| text.contains(n)) {
         json!({ "sha256": hex_text(text), "units": kotlin::length(text) })
     } else {
         json!(text)

@@ -15,7 +15,7 @@ use crate::kotlinx::Failure;
 const GLOSSARY: &str = "glossary";
 
 /// `BookRefs.TERM`: how a first use is written for the pen, never stored: `[[#=slug|words]]`.
-const TERM: &str = "#=";
+pub(super) const TERM: &str = "#=";
 
 static REF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[\[([#^])([^\]]+)]]", false));
 static REFERENCED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\[\[#([^\]|]+)]]|"equation":"([^"]+)""#, false));
@@ -49,6 +49,9 @@ pub fn is_table(b: &Block) -> bool {
 pub(crate) fn glossary_id(slug: &str) -> String {
     format!("{GLOSSARY}/{slug}")
 }
+
+/// `BookRefs.SUPERSCRIPTS`: the figures a note's number is set in.
+pub(crate) const SUPERSCRIPTS: &str = "\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}";
 
 /// `BookRefs.superscript(n)`: a note's number after a word.
 #[must_use]

@@ -138,7 +138,7 @@ fn digest(lines: &[String]) -> Value {
 // -------------------------------------------------------------------------------------------------------------
 
 /// A card of the pool's JSON: `ParityDeck.cardOf`.
-fn card_of(o: &Value) -> Card {
+pub fn card_of(o: &Value) -> Card {
     Card {
         id: CardId(int(o, "id")),
         name: text(o, "name").to_string(),

@@ -29,6 +29,9 @@ mod duel_search;
 mod effects;
 mod frame;
 mod guide;
+mod guide_export;
+mod guide_flow;
+mod guide_ink;
 mod guide_names;
 mod guide_review;
 mod guide_style;
@@ -38,6 +41,7 @@ mod input;
 mod layout;
 mod mapper;
 pub mod mutants;
+mod pdf;
 mod phone;
 mod pool;
 mod runners;
@@ -125,6 +129,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
+    LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
@@ -145,9 +150,14 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "group-bands", at_least: 71, answer: layout::group_bands },
     LaneRunner { name: "group-pieces", at_least: 40, answer: layout::group_pieces },
     LaneRunner { name: "guide-book", at_least: 118, answer: guide::guide_book },
+    LaneRunner { name: "guide-drawings", at_least: 62, answer: guide_ink::guide_drawings },
+    LaneRunner { name: "guide-export", at_least: 41, answer: guide_export::guide_export },
     LaneRunner { name: "guide-facts", at_least: 237, answer: guide::guide_facts },
+    LaneRunner { name: "guide-flow", at_least: 64, answer: guide_flow::guide_flow },
     LaneRunner { name: "guide-home", at_least: 32, answer: guide::guide_home },
+    LaneRunner { name: "guide-ink", at_least: 22, answer: guide_ink::guide_ink },
     LaneRunner { name: "guide-names", at_least: 12, answer: guide_names::guide_names },
+    LaneRunner { name: "guide-reading", at_least: 16, answer: guide_export::guide_reading },
     LaneRunner { name: "guide-review", at_least: 81, answer: guide_review::guide_review },
     LaneRunner { name: "guide-style", at_least: 60, answer: guide_style::guide_style },
     LaneRunner { name: "guide-suggestions", at_least: 54, answer: guide_suggestions::guide_suggestions },
