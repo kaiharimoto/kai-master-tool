@@ -846,6 +846,16 @@ word on why, never deleted.
   looking for a port. Add both addresses to `AiToolsTest`, and move the fixture and the Rust port in the same commit.
 - **Size** S. **Release** Both tracks.
 
+### 97. A deck file opened from another app is opened again when Android remakes the app, found porting the APK to Rust
+
+- **Seen** on 2026-12-22, in the code, porting the APK's front door to Rust (R5.3). It has not been seen on a device.
+  `MainActivity.onCreate` reads the file its intent names (`MainActivity.kt:284`) and puts it in the builder, and never
+  marks it as done. When Android ends the app in the background and the person comes back to it, Android makes the
+  activity again with the same intent. So a deck opened from another app that morning would replace the deck that was
+  on the builder. The companion's shortcut opens again in the same way (`MainActivity.kt:317-319`): it is marked as
+  done, but only in the copy of the intent that ended with the app.
+- **Change**. Read the file and the shortcut only when `savedInstanceState` is null. The Rust preview already does.
+
 ## Done
 
 ### 74. A crew writing the person's own words is tainted by the provider's own web search

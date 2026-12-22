@@ -408,3 +408,9 @@ decisions are at the top of each section, each with its date (UTC).
   ours had been built or tested by that step, so it says nothing about the code, and the failed job was run again. This
   holds only where the log shows the host's refusal. A job in which a step of ours failed is still never run again for
   a green result. Pointing Gradle at a mirror of Maven Central still waits for kai's word.
+- **Every wrong port is asked whether it still names one place, in every run of the tests** (R6, 2026-12-22). R6.1b
+  added a function to `kotlin.rs` that repeats a line of an older one, and an older wrong port named that line as its
+  one place. CI refused it as stale on `2131554a` (run 50940666699, the first of the eight wrong-ports jobs) and
+  stopped there, so the rest of that job's list was not tried. The reviewer had run only the wrong ports of the lanes
+  the slice added, as this page allows. `neue-lanes/tests/stale.rs` now asks all of them in a tenth of a second, and
+  fails on that commit. The wrong port names its own line again.
