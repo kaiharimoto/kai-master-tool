@@ -429,3 +429,10 @@ decisions are at the top of each section, each with its date (UTC).
   `core/world` and the duel's words, records and network need no window, and R6.7 needs them, since Ai's tools answer
   through them. They are slices of their own in `docs/rust/REMAINING.md`, held to Kotlin by lanes as the rest of `:core`
   is, and the page slices that follow draw them.
+- **The walk counts stillness from the emulator's last movement** (R5.3, 2026-12-22). The Duel Companion's face eases
+  back to rest over about ten seconds, as Kotlin's filter does, and then draws nothing. The walk waited a fixed 12
+  seconds after it asked the emulator to move the phone. CI's emulators handed the movement on 5, 8 and 12 seconds late
+  (runs 50950765229 and 50958931996), so on the slowest the walk counted 28 frames of a face still easing. It now waits
+  until the face has not leaned further for 14 seconds, 60 at most. What it asks is unchanged: one frame at most in the
+  four seconds after. It also reads the page's layout from where the page was last begun, since Android may make the
+  activity again in the same process just after an emulator boots.

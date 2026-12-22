@@ -91,7 +91,9 @@ alive() { [ -n "$(adb shell pidof "$pkg" 2>/dev/null | tr -d '\r')" ]; }
 # and the middle of the box <name> in it, in pixels of the screen: `x y`, or nothing where it is not on the page.
 layout() {
   local all n
-  all=$(lines | grep -E '^[A-Z]/NeueLayout *: ')
+  # Since the page was last begun: Android may make the activity again in the same process, as it does its own launcher's
+  # just after a new emulator boots, and the layouts are then numbered from one again.
+  all=$(lines | awk '/^[A-Z]\/NeueStart *: .*android_main:/ { since = "" } /^[A-Z]\/NeueLayout *: / { since = since $0 "\n" } END { printf "%s", since }')
   n=$(echo "$all" | sed -n 's/.* layout \([0-9]*\) ends: .*/\1/p' | tail -1)
   [ -n "$n" ] && echo "$all" | grep -E " layout $n(:| ends:) "
 }
@@ -584,11 +586,26 @@ sleep 2
 leaned=$(cafter "$n" NeueFrame | sed -n 's/.*leaning \([-0-9.]*,[-0-9.]*\).*/\1/p' | sort -u | grep -v -x -- "${level:-none}" | wc -l)
 if [ "$leaned" -ge 2 ]; then pass "the face leaned $leaned ways as the sensors moved: $(cafter "$n" NeueFrame | sed -n 's/.*leaning \([-0-9.]*,[-0-9.]*\).*/\1/p' | sort -u | head -4 | tr '\n' ' ')"; else fail "the face did not lean as the sensors moved (level at ${level:-nothing}; $(tr '\n' ' ' < "$out/sensors.txt" | cut -c1-200))"; fi
 shot 25-companion-leaning
-# Held still, it settles, and a steady hand draws nothing.
-sleep 12
+# Held still, it settles, and a steady hand draws nothing. The emulator hands a movement on 5 to 12 seconds after it is
+# asked, so the stillness is counted from the last frame that leaned further than the one before it: by 14 seconds on, the
+# filter's 2.5 have brought 8 degrees back to 0.03, less than a frame is drawn for.
+last_push() {
+  cafter "$at_rest" NeueFrame | sed -n 's/.* +\([0-9]*\)ms .*leaning \([-0-9.]*\),\([-0-9.]*\).*/\1 \2 \3/p' | awk '
+    function size(v) { return v < 0 ? -v : v }
+    { if (NR > 1 && (size($2) > size(x) + 0.2 || size($3) > size(y) + 0.2)) at = $1; x = $2; y = $3 } END { print at + 0 }'
+}
+at_rest=$n
+pushed=$(last_push)
+still=$SECONDS
+end=$((SECONDS + 60))
+while [ $((SECONDS - still)) -lt 14 ] && [ "$SECONDS" -lt "$end" ]; do
+  sleep 1
+  if [ "$(last_push)" != "$pushed" ]; then pushed=$(last_push); still=$SECONDS; fi
+done
 n=$(frames)
 sleep 4
 drew=$(( $(frames) - n ))
+[ "$(last_push)" = "$pushed" ] || note "- the emulator moved the phone again while it was held still, at ${pushed} ms and then $(last_push) ms"
 if [ "$drew" -le 1 ]; then pass "held still, the face draws nothing: $drew frames in four seconds"; else fail "held still, the face still drew $drew frames in four seconds"; fi
 adb emu sensor set acceleration 0:9.81:0 > /dev/null 2>&1
 nt=$(count NeueTilt)
