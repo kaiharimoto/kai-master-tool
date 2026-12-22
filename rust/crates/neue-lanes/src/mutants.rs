@@ -916,8 +916,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlin-chars",
         file: KOTLIN,
-        from: ".is_some_and(|(_, last)| code_point <= *last)",
-        to: ".is_some_and(|(_, last)| code_point < *last)",
+        from: "tables::NON_SPACING_MARK.get(i)).is_some_and(|(_, last)| code_point <= *last)",
+        to: "tables::NON_SPACING_MARK.get(i)).is_some_and(|(_, last)| code_point < *last)",
         what: "the last mark of each run of marks left out",
     },
     // Names as the pool matches them.
