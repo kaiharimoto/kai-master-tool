@@ -466,37 +466,48 @@ impl Host<'_> {
     /// Everything the engine has to do now, done.
     fn settle(&mut self) {
         while let Some(effect) = self.engine.pump(self.at()) {
-            match effect {
-                Effect::Begin(work) => {
-                    let Work { task, role, brief, steps, parent, last_part } = *work;
-                    self.say(&task, &json!([task, role.name, brief, steps.to_string(), parent, last_part]));
-                    self.play(&task);
-                }
-                Effect::Stop(task) => {
-                    if self.actors.get(&task).is_some_and(|a| a.waits != Waits::Deaf) {
-                        self.end(&task, End::Cancelled);
-                    }
-                }
-                Effect::Ask(question) => {
-                    self.say("person", &json!(question));
-                    match self.answers.front().map(|a| ms(&a[0])) {
-                        Some(0) => self.answer(),
-                        Some(after) => self.after(after, Due::Answer),
-                        None => {}
-                    }
-                }
-                Effect::Unasked => {
-                    if self.due.iter().any(|(_, _, d)| *d == Due::Answer) {
-                        self.answers.pop_front();
-                    }
-                    self.due.retain(|(_, _, d)| *d != Due::Answer);
-                }
-                Effect::Go(call, refused) => self.go(call, |host, who, then| host.goes(who, refused.as_deref(), then)),
-                Effect::Waited(call, views) => self.go(call, |host, who, _| {
-                    host.views(who, &views);
-                    Waits::Nothing
-                }),
+            self.told(effect);
+        }
+    }
+
+    /// What is due by the engine's clock, and what the last call led to, done before anything else due now.
+    fn at_once(&mut self) {
+        while let Some(effect) = self.engine.at_once(self.at()) {
+            self.told(effect);
+        }
+    }
+
+    fn told(&mut self, effect: Effect) {
+        match effect {
+            Effect::Begin(work) => {
+                let Work { task, role, brief, steps, parent, last_part } = *work;
+                self.say(&task, &json!([task, role.name, brief, steps.to_string(), parent, last_part]));
+                self.play(&task);
             }
+            Effect::Stop(task) => {
+                if self.actors.get(&task).is_some_and(|a| a.waits != Waits::Deaf) {
+                    self.end(&task, End::Cancelled);
+                }
+            }
+            Effect::Ask(question) => {
+                self.say("person", &json!(question));
+                match self.answers.front().map(|a| ms(&a[0])) {
+                    Some(0) => self.answer(),
+                    Some(after) => self.after(after, Due::Answer),
+                    None => {}
+                }
+            }
+            Effect::Unasked => {
+                if self.due.iter().any(|(_, _, d)| *d == Due::Answer) {
+                    self.answers.pop_front();
+                }
+                self.due.retain(|(_, _, d)| *d != Due::Answer);
+            }
+            Effect::Go(call, refused) => self.go(call, |host, who, then| host.goes(who, refused.as_deref(), then)),
+            Effect::Waited(call, views) => self.go(call, |host, who, _| {
+                host.views(who, &views);
+                Waits::Nothing
+            }),
         }
     }
 
@@ -555,11 +566,12 @@ impl Host<'_> {
                 break;
             };
             *held(&self.now) = next;
-            self.settle();
+            self.at_once();
             self.due.sort_by_key(|(at, set, _)| (*at, *set));
             while self.due.first().is_some_and(|(at, _, _)| *at <= next) {
                 let (_, _, due) = self.due.remove(0);
                 self.fire(due);
+                self.at_once();
             }
             self.settle();
         }

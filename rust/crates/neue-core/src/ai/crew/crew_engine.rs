@@ -256,8 +256,6 @@ enum Step {
     Unwind(String),
     /// A task cancelled before it began.
     NeverBegan(String),
-    Watch(String),
-    Tick,
     /// The ticker was stopped as it asked: its question is taken back.
     TakeBack,
     /// The crew is no longer parked: a call that waited for that reads the budget.
@@ -317,6 +315,10 @@ pub struct CrewEngine {
     ticking: bool,
     beat: i32,
     steps: VecDeque<Step>,
+    /// What the call under way led to without waiting: before anything else.
+    inline: VecDeque<Effect>,
+    /// The timers due now, each done where it fires.
+    fired: VecDeque<Timer>,
     timers: Vec<(i64, u64, Timer)>,
     set: u64,
     made: u64,
@@ -410,6 +412,8 @@ impl CrewEngine {
             ticking: false,
             beat: 0,
             steps: VecDeque::new(),
+            inline: VecDeque::new(),
+            fired: VecDeque::new(),
             timers: Vec::new(),
             set: 0,
             made: 0,
@@ -934,7 +938,7 @@ impl CrewEngine {
             self.append(CrewEntry::new(now, task, crew_log::STARTED));
         }
         self.after(now, self.bounds.stall_ms / 4, Timer::Watch(task.to_string()));
-        self.steps.push_front(Step::Tell(Effect::Begin(Box::new(work))));
+        self.inline.push_front(Effect::Begin(Box::new(work)));
     }
 
     /// A lane's place given back: to the next in its queue, else free.
@@ -1237,7 +1241,7 @@ impl CrewEngine {
                         ..CrewEntry::new(now, crew_log::SUPERVISOR, crew_log::BUDGET)
                     });
                     self.asking = Some(Asking { reader, used });
-                    self.steps.push_front(Step::Tell(Effect::Ask(question)));
+                    self.inline.push_front(Effect::Ask(question));
                     return false;
                 }
                 Some(used) if used < 1.0 || used.is_nan() => {}
@@ -1290,8 +1294,8 @@ impl CrewEngine {
             Reader::Ticker => self.ticked(now),
             Reader::Call(call) => {
                 let Some(kind) = self.calls.remove(&call) else { return };
-                let effect = Step::Tell(Effect::Go(call, self.goes(&kind, now)));
-                self.steps.push_front(effect);
+                let effect = Effect::Go(call, self.goes(&kind, now));
+                self.inline.push_front(effect);
             }
         }
     }
@@ -1357,9 +1361,9 @@ impl CrewEngine {
 
     /// A cancelled task's stop, the next thing done.
     fn stop_now(&mut self, task: &str) {
-        let stop = Step::Tell(Effect::Stop(task.to_string()));
-        self.steps.retain(|s| *s != stop);
-        self.steps.push_front(stop);
+        let stop = Effect::Stop(task.to_string());
+        self.steps.retain(|s| !matches!(s, Step::Tell(e) if *e == stop));
+        self.inline.push_front(stop);
     }
 
     /// The calls of a stopped task go no further; a question one of them asked is taken back.
@@ -1390,7 +1394,7 @@ impl CrewEngine {
             self.asking = None;
             self.unpark();
             self.read_next();
-            self.steps.push_front(Step::Tell(Effect::Unasked));
+            self.inline.push_front(Effect::Unasked);
         }
     }
 
@@ -1423,13 +1427,33 @@ impl CrewEngine {
     /// done until [`Self::next_due`]. The host does each effect before it asks for the next.
     pub fn pump(&mut self, now: i64) -> Option<Effect> {
         self.hear_the_board();
+        loop {
+            if let Some(effect) = self.at_once(now) {
+                return Some(effect);
+            }
+            match self.steps.pop_front()? {
+                Step::Tell(effect) => return Some(effect),
+                step => self.run(step, now),
+            }
+        }
+    }
+
+    /// The part of [`Self::pump`] that waits for nothing: what the last call led to by itself, and what is due by the
+    /// clock. Kotlin does all that is due at one moment before anything a resumed coroutine does; a host with timers of
+    /// its own keeps that order by taking this before and after each of them that is due, and [`Self::pump`] once
+    /// they are done.
+    pub fn at_once(&mut self, now: i64) -> Option<Effect> {
         let mut due: Vec<(i64, u64, Timer)> = self.timers.iter().filter(|(at, _, _)| *at <= now).cloned().collect();
         self.timers.retain(|(at, _, _)| *at > now);
         due.sort_by_key(|(at, set, _)| (*at, *set));
-        for (_, _, timer) in due {
-            match timer {
-                Timer::Tick => self.steps.push_back(Step::Tick),
-                Timer::Watch(task) => self.steps.push_back(Step::Watch(task)),
+        self.fired.extend(due.into_iter().map(|(_, _, timer)| timer));
+        loop {
+            if let Some(effect) = self.inline.pop_front() {
+                return Some(effect);
+            }
+            match self.fired.pop_front()? {
+                Timer::Tick => self.tick(now),
+                Timer::Watch(task) => self.watch(&task, now),
                 Timer::WaitOver(call) => self.steps.push_back(Step::TimedOut(call)),
                 Timer::Recheck(task) => {
                     if let Some(run) = self.runs.get_mut(&task)
@@ -1440,13 +1464,6 @@ impl CrewEngine {
                 }
             }
         }
-        while let Some(step) = self.steps.pop_front() {
-            if let Step::Tell(effect) = step {
-                return Some(effect);
-            }
-            self.run(step, now);
-        }
-        None
     }
 
     fn run(&mut self, step: Step, now: i64) {
@@ -1489,8 +1506,6 @@ impl CrewEngine {
                 }
                 self.unwind(&task, None, now);
             }
-            Step::Watch(task) => self.watch(&task, now),
-            Step::Tick => self.tick(now),
             Step::TakeBack => self.take_back(Reader::Ticker),
             Step::Unparked(call) => {
                 self.parked_calls.leave(&call);
@@ -1530,7 +1545,7 @@ impl CrewEngine {
 
     fn woken(&mut self, call: Call, now: i64) {
         let views = self.stop_waiting(call, now);
-        self.steps.push_front(Step::Tell(Effect::Waited(call, views)));
+        self.inline.push_front(Effect::Waited(call, views));
     }
 
     /// A task's step is taken from the queue: whether it was cancelled meanwhile.
