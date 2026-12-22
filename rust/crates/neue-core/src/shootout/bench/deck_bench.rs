@@ -607,18 +607,14 @@ impl<'c> Bench<'c> {
             if alone { Decks::alone(mine) } else { Decks::matchup(mine, &their_list, None, None) }
         };
 
-        let mut swap = None;
-        let strata: Vec<Stratum>;
-        let decks: Decks;
-        if let Some((card, substitute)) = swapped {
+        let swap = swapped.map(|(card, substitute)| {
             let other: Vec<i32> = main.iter().map(|id| if *id == card { substitute } else { *id }).collect();
-            strata = if alone { ALONE.to_vec() } else { MATCHUP.into_iter().filter(|s| !s.sided()).collect() };
-            decks = two(&main_list);
-            swap =
-                Some(Swap { card: own_at[&card], substitute: own_at[&substitute], decks: two(&list(&other, &own_at)) });
-        } else if alone {
-            strata = ALONE.to_vec();
-            decks = two(&main_list);
+            Swap { card: own_at[&card], substitute: own_at[&substitute], decks: two(&list(&other, &own_at)) }
+        });
+        let (strata, decks): (Vec<Stratum>, Decks) = if alone {
+            (ALONE.to_vec(), two(&main_list))
+        } else if swapped.is_some() {
+            (MATCHUP.into_iter().filter(|s| !s.sided()).collect(), two(&main_list))
         } else {
             let mut mine_by = vec![(Stratum::G1First, main_list.clone()), (Stratum::G1Second, main_list.clone())];
             let mut theirs_by = vec![(Stratum::G1First, their_list.clone()), (Stratum::G1Second, their_list.clone())];
@@ -626,9 +622,9 @@ impl<'c> Bench<'c> {
                 mine_by.push((*stratum, list(me, &own_at)));
                 theirs_by.push((*stratum, list(them, &their_at)));
             }
-            strata = MATCHUP.into_iter().filter(|s| mine_by.iter().any(|(m, _)| m == s)).collect();
-            decks = Decks::new(&mine_by, &theirs_by);
-        }
+            let strata = MATCHUP.into_iter().filter(|s| mine_by.iter().any(|(m, _)| m == s)).collect();
+            (strata, Decks::new(&mine_by, &theirs_by))
+        };
 
         let roles = Roles::of(input, &own, swapped, canon);
         // Each role's lean, where Ai's reading or the person put one: where the ratings start, never an answer.
