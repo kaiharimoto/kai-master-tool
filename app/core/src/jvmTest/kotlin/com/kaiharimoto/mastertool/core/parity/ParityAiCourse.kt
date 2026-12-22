@@ -157,7 +157,8 @@ internal object ParityAiCourse {
         val plain = Course("c2", "https://www.solo.example:8080/guide")
         val none = Course("c3", "not an address")
         for (x in listOf(course, plain, none, Course("c4", "", hosts = listOf("www.", "A.example", "a.example")))) c.ask("hosts", { put("course", text(x)) }, strs(BrowseGuard.hosts(x)))
-        for (u in addresses) {
+        val parts = listOf("https://", "http://", "/", "\\", "@", ":", "#", "?", "=", "&", ".", "www.", "courses.example", ".evil.example", "%2f", "%2F", ":8443", "javascript:", "login", "/auth", "next=", "redirect", "/@ada/guides/made-up-masterclass", "..", "\t", "duelingbook.com/replay?id=1")
+        for (u in addresses + ParityStir.texts("addresses", addresses, parts)) {
             c.ask("host", { put("url", u) }, JsonPrimitive(BrowseGuard.host(u)))
             c.ask("open", { put("url", u); put("course", text(course)) }, opt(BrowseGuard.openRefusal(u, course)))
             for (r in listOf(false, true)) c.ask("landed", { put("url", u); put("replay", r); put("course", text(course)) }, opt(BrowseGuard.landedRefusal(u, course, r)))
@@ -167,16 +168,18 @@ internal object ParityAiCourse {
             c.ask("open", { put("url", u); put("course", text(none)) }, opt(BrowseGuard.openRefusal(u, none)))
             c.ask("landed", { put("url", u); put("replay", false); put("course", text(none)) }, opt(BrowseGuard.landedRefusal(u, none)))
         }
-        for (u in logins) for (p in listOf(false, true)) c.ask("login", { put("url", u); put("password", p) }, JsonPrimitive(BrowseGuard.loginPage(u, p)))
-        for (h in hrefs) for (x in listOf(course, Course("s", "$START/"), Course("q", "$START?tab=1#a"), none)) {
+        for (u in logins + ParityStir.texts("logins", logins, parts + listOf("sign-in", "session", "sso", "oauth", "signup", "register", "-", "_", "in"))) for (p in listOf(false, true)) c.ask("login", { put("url", u); put("password", p) }, JsonPrimitive(BrowseGuard.loginPage(u, p)))
+        for (h in hrefs + ParityStir.texts("hrefs", hrefs, parts)) for (x in listOf(course, Course("s", "$START/"), Course("q", "$START?tab=1#a"), none)) {
             c.ask("inGuide", { put("href", h); put("course", text(x)) }, JsonPrimitive(BrowseGuard.inGuide(h, x)))
             c.ask("absolute", { put("href", h); put("page", x.start) }, opt(Chapters.absolute(h, x.start)))
         }
         for (x in elements) c.ask("click", { put("element", small.encodeToString(PageElement.serializer(), x)); put("course", text(course)) }, opt(BrowseGuard.clickRefusal(x, course)))
+        val menu = listOf("Next", "Previous", "Go to", "Continue", "Start", "Up next", "Back", "Read", "Resume", "\u2192", "\u2190", "1.", "lesson", "the plan", "Chapter 2", "View", "Home", "Reviews", "now", "here", "more")
+        for (t in ParityStir.texts("link titles", menu, menu)) { val xs = listOf(t to "$START/1", "Two" to "$START/2"); c.ask("links", { put("links", links(xs)); put("start", START) }, buildJsonArray { Chapters.fromLinks(xs, START).forEach { ch -> add(buildJsonArray { add(JsonPrimitive(ch.n)); add(JsonPrimitive(ch.title)); add(JsonPrimitive(ch.url)) }) } }) }
         for (xs in contents) for (s in listOf(START, "$START/", "not an address")) c.ask("links", { put("links", links(xs)); put("start", s) }, buildJsonArray {
             Chapters.fromLinks(xs, s).forEach { ch -> add(buildJsonArray { add(JsonPrimitive(ch.n)); add(JsonPrimitive(ch.title)); add(JsonPrimitive(ch.url)) }) }
         })
-        for (t in titles) c.ask("title", { put("text", t) }, JsonPrimitive(Chapters.title(t)))
+        for (t in titles + ParityStir.texts("titles", titles, listOf("word ".repeat(12), "\n", ", ", " \u2014 ", ". ", "x".repeat(40), "Two", "  "))) c.ask("title", { put("text", t) }, JsonPrimitive(Chapters.title(t)))
         val long = (1..60).joinToString("\n") { k -> "Line $k " + "word ".repeat(k % 7 + 3) } + " \ud83c\udccf the end"
         for (t in listOf("", "short", long, "x".repeat(700), "x".repeat(400) + "\n" + "y".repeat(400), "x".repeat(250) + "\n" + "y".repeat(500), "x".repeat(500) + "\nzz")) {
             for ((from, count) in listOf(0 to 500, 0 to 12_000, 0 to 1, 100 to 600, -5 to 700, 5_000 to 500, 250 to 500, 0 to 90_000, 650 to 501)) {

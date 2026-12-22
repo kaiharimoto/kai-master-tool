@@ -109,10 +109,10 @@ pub enum Shape {
 
 impl Typed for Shape {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
-        let (kind, rest) = kotlinx::discriminated(element, config)?;
+        let (kind, rest, config) = &kotlinx::discriminated(element, config)?;
         match kind.as_str() {
-            "circle" => Circle::read(&rest, config).map(Self::Circle),
-            "square" => Square::read(&rest, config).map(Self::Square),
+            "circle" => Circle::read(rest, config).map(Self::Circle),
+            "square" => Square::read(rest, config).map(Self::Square),
             other => Err(Failure::new(format!("{other:?} is no subclass"))),
         }
     }

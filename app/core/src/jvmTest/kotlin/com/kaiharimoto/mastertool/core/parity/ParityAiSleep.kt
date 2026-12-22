@@ -152,7 +152,7 @@ internal object ParityAiSleep {
         val records = listOf(
             SleepCodec.write(whole), null, "", "{}", "{\"n\":1,\"deck\":\"d\",\"at\":5}", "{\"n\":1,\"deck\":\"d\",\"at\":5,\"level\":null,\"later\":[],\"ops\":[{\"n\":1,\"kind\":\"cool\",\"ids\":[\"p:a\"]},{\"n\":2,\"kind\":\"new\",\"ids\":[],\"status\":\"kept\",\"x\":1}]}", "{\"n\":1}",
         )
-        for (t in records) a.ask("record", "record", "text" to t) { SleepCodec.record(t)?.let(SleepCodec::write) }
+        for (t in records + ParityStir.documents("sleeps", records.filterNotNull())) a.ask("record", "record", "text" to t) { SleepCodec.record(t)?.let(SleepCodec::write) }
     }
 
     private fun found(a: Asking) {
@@ -409,7 +409,8 @@ internal object ParityAiSleep {
             obj("action" to "merge", "why" to "the same", "title" to " One engine ", "body" to " said once "), obj("action" to "merge", "title" to "One"), obj("action" to "merge", "title" to " ", "why" to "x"), obj("action" to "keep_apart", "title" to "x"), obj("action" to "reword", "title" to "New", "body" to "words"),
             obj("action" to "reword", "why" to "x"), obj("title" to "x"), obj("action" to "distil", "title" to "x"), obj("action" to "merge", "title" to 7, "body" to true),
         )
-        for (g in listOf(pair, pair.take(1))) a.ask("Ai's answer of ${g.size}", "reads", "book" to ParityAiPlaybook.text(Playbook("d", g)), "inputs" to inputs) { inputs.map { SleepBrief.read(it, v, g, 4)?.let(::op) } }
+        val shaken = ParityStir.documents("Sleep's answers", inputs.map { it.toString() }).mapNotNull { Json.parseToJsonElement(it) as? JsonObject }
+        for (g in listOf(pair, pair.take(1))) for (inputs in listOf(inputs, shaken).filter { it.isNotEmpty() }) a.ask("Ai's answer of ${g.size}", "reads", "book" to ParityAiPlaybook.text(Playbook("d", g)), "inputs" to inputs) { inputs.map { SleepBrief.read(it, v, g, 4)?.let(::op) } }
         val entries = guide.slice(2..4)
         val distils = listOf(
             obj("action" to "distil", "why" to "one plan", "entries" to listOf(" Choices: all of it. ", " "), "carries" to listOf("1:1", "2 : 1", "3:1")), obj("action" to "distil", "entries" to listOf("A", "B"), "carries" to listOf("1:1", "2:3", "4:1", "0:1", "x:1", "1:2:3", "3", "1:2")),

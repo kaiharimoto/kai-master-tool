@@ -227,6 +227,7 @@ internal object ParityDuel {
                 }
             }
             minimalActions.forEachIndexed { k, text -> add(actionCase("minimal $k", text)) }
+            ParityStir.documents("actions", fullActions.map { actionJson(it).toString() } + minimalActions).forEachIndexed { k, text -> add(actionCase("shaken action $k", text)) }
             // How a kind is named: first or later, twice, as a word, not at all, or one no build knows.
             for ((label, text) in listOf(
                 "kind last" to """{"seat":0,"n":2,"t":"draw"}""",
@@ -259,6 +260,14 @@ internal object ParityDuel {
                 "a salt past a Long" to """{"t":"shuffle","seat":0,"salt":9223372036854775808}""",
                 "a negative zero reach" to """{"t":"dice","seat":0,"toss":{"start":{},"reach":-0.0}}""",
                 "a throw's empty start" to """{"t":"coin","seat":0,"toss":{"start":{}}}""",
+                // A kind that is not the first key is read from a tree, where a number may stand between spaces and a name
+                // needs no quotes; a log always reads its actions from one.
+                "kind first, a number between spaces" to """{"t":"draw","seat":0,"n":" 2 "}""",
+                "kind last, a number between spaces" to """{"seat":0,"n":" 2 ","t":"draw"}""",
+                "kind first, a name unquoted" to """{"t":"shuffle","seat":0,"pile":HAND}""",
+                "kind last, a name unquoted" to """{"seat":0,"pile":HAND,"t":"shuffle"}""",
+                "kind last, a key given twice inside" to """{"uid":1,"to":{"t":"pile","seat":"x","seat":1,"kind":"GY"},"t":"move"}""",
+                "kind first, a key given twice inside" to """{"t":"move","uid":1,"to":{"t":"pile","seat":"x","seat":1,"kind":"GY"}}""",
                 "a throw of numbers as text" to """{"t":"coin","seat":0,"toss":{"start":{"p":{"x":"1.5"}}}}""",
                 "a throw with an exponent" to """{"t":"coin","seat":0,"toss":{"start":{"p":{"x":1.5e1,"y":1E-7,"z":123456789.25}}}}""",
                 "booleans in words" to """{"t":"answer","seat":0,"respond":"true"}""",
@@ -318,6 +327,7 @@ internal object ParityDuel {
             val memo = fullMemo()
             val tagged = { m: Any -> """{"entries":[{"i":0,"action":{"t":"end"},"fx":{"uid":1,"effect":"e1","part":"rule","memo":$m}}]}""" }
             add(recordCase("memo whole", tagged(memo)))
+            ParityStir.documents("duel records", oldRecords.map { it.second } + full.toString() + tagged(memo)).forEachIndexed { k, text -> add(recordCase("shaken record $k", text)) }
             for (key in memo.keys) for ((label, value) in fewer) add(recordCase("memo $key $label", tagged(with(JsonObject(emptyMap()), key, value))))
             for (key in listOf("level", "restriction", "token", "negated")) {
                 val inner = memo[key] as JsonObject
@@ -345,6 +355,7 @@ internal object ParityDuel {
             // A table read alone, as a fork's header holds it.
             val table = fullState()
             add(stateCase("a full table", table.toString()))
+            ParityStir.documents("tables", listOf(table.toString())).forEachIndexed { k, text -> add(stateCase("shaken table $k", text)) }
             val none = JsonObject(emptyMap())
             for (key in table.keys) for ((label, value) in fewer) add(stateCase("table $key $label", with(none, key, value).toString()))
             val card = (table["cards"] as JsonObject)["5"] as JsonObject

@@ -887,6 +887,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-json",
         file: JSON,
+        from: "'\"' | '\\\\' => Class::Token",
+        to: "'\"' => Class::Token",
+        what: "a backslash read as part of an unquoted word",
+    },
+    Mutant {
+        lane: "kotlinx-json",
+        file: JSON,
         from: "    } else if content == \"true\" || content == \"false\" {",
         to: "    } else if content.eq_ignore_ascii_case(\"true\") || content.eq_ignore_ascii_case(\"false\") {",
         what: "TRUE written as a boolean",
@@ -1553,8 +1560,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
-        from: "if let Some((key, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {",
-        to: "if let Some((key, value)) = entries.next().filter(|_| false) {",
+        from: "if let Some((_, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {",
+        to: "if let Some((_, value)) = entries.next().filter(|_| false) {",
         what: "a sealed class always read through a tree",
     },
     Mutant {

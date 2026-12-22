@@ -1,6 +1,7 @@
 //! The Rust workspace's own commands, run as `cargo xtask <command>` from `rust/`.
 //!
-//! - `parity [--fresh <folder>]`: the port against Kotlin's answers, then the comparison against changed ones.
+//! - `parity [--fresh <folder>]`: the port against Kotlin's answers, then the comparison against changed ones; with
+//!   `--stirred <folder>`, against its answers on random inputs.
 //! - `trace-gate --trace <folder>`: the duel's physics in neue-core against Kotlin's engine trace, the counts held.
 //! - `ladder-gate --trace <folder>`: the ladder's players in neue-core against Kotlin's at the app's own strength, every
 //!   call and decision held; built in release.
@@ -8,8 +9,8 @@
 //!   map, library, stress result and puzzle answer held; built in release.
 //! - `deps`: every dependency's licence, no network crate before its stage, no UI toolkit before one is chosen, and
 //!   no name of the Kotlin app's.
-//! - `mutants [--lane <name>] [--shard <i>/<n>]`: every wrong port a lane lists, built and held to failing that lane;
-//!   a share of them with `--shard`, so CI runs the shares side by side.
+//! - `mutants [--lane <name>[,<name>…]] [--shard <i>/<n>]`: every wrong port a lane lists, built and held to failing
+//!   that lane; a share of them with `--shard`, so CI runs the shares side by side.
 //! - `specimen [--fresh <folder>] [--candidate <folder> --require <class>] [--rank <report>...]`: Kotlin's picture of
 //!   the type and the looks, the controls that prove its comparison, a render held to it, and renders in order.
 //! - `tables [--check]`: the JVM's character tables written into the port from Kotlin's answers, or checked.
@@ -43,6 +44,7 @@ mod packaging;
 mod parity;
 mod specimen;
 mod stored;
+mod switched;
 mod tables;
 mod trace;
 
@@ -68,12 +70,12 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-const USAGE: &str = "cargo xtask parity [--fresh <folder>]
+const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] | --stirred <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
 cargo xtask deps
-cargo xtask mutants [--lane <name>] [--shard <i>/<n>]
+cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]
 cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
 cargo xtask stored [--check] [--from <folder>]

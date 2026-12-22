@@ -119,3 +119,4 @@ These need odd input, or are only words.
 | The preview left a strip beside the camera on a phone lying down. | `neue-android` | R5.3 |
 | In the preview a phone's More could not be scrolled, a dialog opened already scrolled, and help opened over help. | `neue-host`, `neue-pages` | R7.1a |
 | Two of the Rust tests judged too finely for the machine they ran on. | `page_time.rs`, `mutants/frame.rs` | R7.7a |
+| Rust read three odd documents otherwise than Kotlin: a bare word with a backslash, a number between spaces in quotes, and a replay's deck of fewer than no cards. No build of the app writes any of them. | `json.rs`, `kotlinx.rs`, `db_convert.rs` | 22 December, by random inputs |

@@ -5,6 +5,7 @@ use super::Mutant;
 const RULES: &str = "crates/neue-core/src/duel/rules.rs";
 const STATE: &str = "crates/neue-core/src/duel/state.rs";
 const ACTION: &str = "crates/neue-core/src/duel/action.rs";
+const KOTLINX: &str = "crates/neue-core/src/kotlinx.rs";
 const LOG: &str = "crates/neue-core/src/duel/log.rs";
 const OPENING: &str = "crates/neue-core/src/duel/opening.rs";
 const VIEW: &str = "crates/neue-core/src/duel/view.rs";
@@ -205,6 +206,27 @@ pub const MUTANTS: &[Mutant] = &[
         what: "an old seat named opponent in lower case kept as its name",
     },
     // ---- duel-codec: the duel file --------------------------------------------------------------------------
+    Mutant {
+        lane: "duel-codec",
+        file: KOTLINX,
+        from: "Ok((named(kind)?, Element::Object(rest), Config { tree: true, ..*config }))",
+        to: "Ok((named(kind)?, Element::Object(rest), *config))",
+        what: "a move whose kind stands last read as one whose kind stands first",
+    },
+    Mutant {
+        lane: "duel-codec",
+        file: KOTLINX,
+        from: "return Ok((kind, Element::Object(rest), *config));",
+        to: "return Ok((kind, Element::Object(rest), Config { tree: true, ..*config }));",
+        what: "a move whose kind stands first read as one whose kind stands last",
+    },
+    Mutant {
+        lane: "duel-codec",
+        file: KOTLINX,
+        from: "rest.put(key, as_tree(value));",
+        to: "rest.put(key, value.clone());",
+        what: "a key given twice inside a move whose kind stands last kept twice",
+    },
     Mutant {
         lane: "duel-codec",
         file: LOG,

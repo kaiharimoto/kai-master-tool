@@ -205,6 +205,7 @@ internal object ParityGuideSuggestions {
         fun answer(id: String, answer: String, more: String = "") = """{"action":"answer_suggestion","suggestion":"$id","answer":"$answer"$more}"""
         val inputs = listOf(
             read(), read("\" \""), read("\"p2\""), read("\"FIRST READ\""), read("\"q\""), read("\"e\""), read("\"no\\nbody\""), read("5"), read("null"), """{"action":"suggestion"}""", "{}", answer(" s2 ", " DONE ", ",\"changed\":\"x\""), answer("s3", "done"), answer("s5", "declined", ",\"why\":\"It is needed\",\"by\":\"person\",\"name\":\"Someone\""), answer("s5", "declined"), answer("s5", "later"), answer("s1", "done"), answer("no", "done"), """{"action":"answer_suggestion"}""", answer("c", "done"), answer("dec", "declined", ",\"why\":\"x\""),
+            *ParityStir.documents("calls on suggestions", listOf(read("\"p2\""), read("\"q\""), answer("s3", "done"), answer("s5", "declined", ",\"why\":\"It is needed\""), """{"action":"comment_suggestion","suggestion":"th","text":"x"}""")).filter { Json.parseToJsonElement(it) is JsonObject }.toTypedArray(),
             """{"action":"comment_suggestion","suggestion":"s4","text":" Shall I? "}""", """{"action":"comment_suggestion","suggestion":"s4"}""", """{"action":"comment_suggestion","text":"x"}""", """{"action":"comment_suggestion","suggestion":"th","text":"x","kind":"withdrawn"}""",
         )
         val lost = """{"items":[{"id":"s5","pass":"none","kind":"delete","target":{"chapter":"no"}}],"passes":[{"id":"p","name":"P"}]}"""
@@ -253,7 +254,9 @@ internal object ParityGuideSuggestions {
             Triple("what does not read", null, doc("""{"x":1},[2]""") to doc("""{"x":1},{"x":2}""")), Triple("a side whole", null, "not json" to doc("")), Triple("the other whole", null, doc("") to doc("5")), Triple("a base whole", "not json", doc(item("a", "A", 1)) to doc("")), Triple("nothing", "", "" to "{}"), Triple("as first written", FIRST, FIRST to FIRST),
             Triple("a base with it unread", doc("""{"id":"a","pass":5}"""), doc(item("a", "A", 1)) to doc("")),
         )
-        for ((name, base, pair) in sides) cases += ParityCase("merged: $name", buildJsonObject { put("op", "merge"); put("base", opt(base)); put("mine", pair.first); put("theirs", pair.second) },
+        val shaken = ParityStir.documents("suggestions merged", listOf(FIRST, ODD) + sides.flatMap { listOf(it.third.first, it.third.second) })
+            .windowed(3).mapIndexed { i, (a, b, c) -> Triple("shaken ${i + 1}", a, b to c) }
+        for ((name, base, pair) in sides + shaken) cases += ParityCase("merged: $name", buildJsonObject { put("op", "merge"); put("base", opt(base)); put("mine", pair.first); put("theirs", pair.second) },
             opt(SyncMerges.suggestions(base?.encodeToByteArray(), pair.first.encodeToByteArray(), pair.second.encodeToByteArray())?.decodeToString()))
     }
 
@@ -286,7 +289,7 @@ internal object ParityGuideSuggestions {
 
     private fun suggestions(): ParityLane {
         val cases = ArrayList<ParityCase>()
-        for ((name, text) in files) cases += ParityCase("read: $name", buildJsonObject { put("op", "read"); put("text", opt(text)); put("book", BOOK) }, held(BookSuggestions.read(text)))
+        for ((name, text) in files + ParityStir.documents("suggestions", files.mapNotNull { it.second } + ODD).mapIndexed { i, t -> "shaken ${i + 1}" to t }) cases += ParityCase("read: $name", buildJsonObject { put("op", "read"); put("text", opt(text)); put("book", BOOK) }, held(BookSuggestions.read(text)))
         for ((name, books, steps) in walks) cases += ParityCase("walked: $name", buildJsonObject { put("op", "steps"); put("books", strs(books)); put("steps", steps) }, run(books, steps))
         longest(cases)
         changes(cases)

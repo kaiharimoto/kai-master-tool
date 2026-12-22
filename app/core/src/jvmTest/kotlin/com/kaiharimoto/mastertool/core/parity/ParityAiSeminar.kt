@@ -226,7 +226,7 @@ internal object ParityAiSeminar {
 
     private fun seminars(): ParityLane {
         val c = ParityAiCourse.Cases()
-        for (t in stored) c.ask("kept", { put("text", t) }, opt(SeminarCodec.read(t)?.let(SeminarCodec::write)))
+        for (t in stored + ParityStir.documents("seminars", stored)) c.ask("kept", { put("text", t) }, opt(SeminarCodec.read(t)?.let(SeminarCodec::write)))
         c.ask("kept", { put("text", JsonNull) }, opt(SeminarCodec.read(null)?.let(SeminarCodec::write)))
         for (d in listOf("d1", "", " ", "A deck/..")) for (i in listOf("s1", "x y")) c.ask("paths", { put("deck", d); put("id", i) }, strs(listOf(SeminarPaths.dir(d), SeminarPaths.path(d, i), SeminarPaths.audioDir(d), SeminarPaths.audio(d, i), SeminarPaths.working(d, i), SeminarPaths.duelsDir(d, i), SeminarPaths.duel(d, i, "duel 1"))))
         for ((n, s) in listOf(1764720000000L to 0, 5L to 2, 5L to -1)) c.ask("id", { put("now", n); put("salt", s) }, JsonPrimitive(SeminarPaths.id(n, s)))

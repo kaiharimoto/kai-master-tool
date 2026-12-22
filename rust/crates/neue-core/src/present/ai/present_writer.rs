@@ -9,10 +9,10 @@ use std::slice::from_ref;
 use crate::json::{Element as Json, Object};
 use crate::kotlin;
 use crate::kotlin::random::Random;
-use crate::kotlinx::Typed;
+use crate::kotlinx;
 use crate::present::edit::present_edits::{self, first_style};
 use crate::present::play::present_show::CompiledShow;
-use crate::present::present_codec::{self, TREE, geometry};
+use crate::present::present_codec::{self, geometry};
 use crate::present::present_model::{
     Anim, DeckFocus, Element, Fill, Para, Presentation, Run, RunStyle, Slide, Stat, ThemeOverride, Transition,
     effect_name, trigger_name, type_name,
@@ -594,7 +594,7 @@ fn fill_of(v: &Json) -> Tried<Option<Fill>> {
     match v {
         Json::Null => Ok(None),
         Json::Primitive { content, .. } => Ok(Some(Fill::solid(content))),
-        Json::Object(_) => Ok(Some(Fill::read(v, &TREE)?)),
+        Json::Object(_) => Ok(Some(kotlinx::from_tree(v, &present_codec::JSON)?)),
         Json::Array(_) => fail("a fill is a colour or {kind, color, stops, angle}"),
     }
 }

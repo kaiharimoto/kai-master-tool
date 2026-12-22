@@ -1051,8 +1051,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "present-writer",
         file: WRITER,
-        from: "Fill::read(v, &TREE)?",
-        to: "Fill::read(v, &TREE).unwrap_or_else(|_| Fill::new())",
+        from: "kotlinx::from_tree(v, &present_codec::JSON)?",
+        to: "kotlinx::from_tree(v, &present_codec::JSON).unwrap_or_else(|_| Fill::new())",
         what: "a fill that does not read taken for the usual one",
     },
     Mutant {

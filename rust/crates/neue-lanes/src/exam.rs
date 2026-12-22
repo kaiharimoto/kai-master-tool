@@ -7,6 +7,7 @@ use neue_core::ai::exam::exam_brief;
 use neue_core::ai::exam::exam_pairs::{self, ExamPairs};
 use neue_core::ai::exam::exam_table::{ExamTable, Hand};
 use neue_core::ai::tool_spec::{ToolGroup, schema_text};
+use neue_core::duel::Thrown;
 use neue_core::duel::log::DuelCodec;
 use neue_core::duel::replay::db_convert;
 use neue_core::kotlin;
@@ -28,6 +29,7 @@ fn code_of(name: &str) -> Option<i32> {
 pub fn replay_convert(input: &Value) -> Value {
     let read = match db_convert::convert(text(input, "raw"), text(input, "title"), &code_of) {
         Ok(read) => read,
+        Err(Thrown::COUNT) => return json!({ "throws": "IllegalArgumentException" }),
         Err(why) => return json!({ "throws": why.to_string() }),
     };
     let Some(read) = read else { return json!({ "ok": null }) };

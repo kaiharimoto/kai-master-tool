@@ -844,6 +844,7 @@ internal object ParityEffects {
                 add(codecCase("reference ${s.card}", FxCodec.file(s)))
             }
             variants.forEach { s -> add(codecCase("variant ${s.card}", FxCodec.encode(s))) }
+            ParityStir.documents("scripts", FxRef.scripts.map { FxCodec.file(it) } + variants.map { FxCodec.encode(it) }).forEachIndexed { i, t -> add(codecCase("shaken $i", t)) }
             add(codecCase("a source and a text", FxCodec.file(FxRef.script(FxRef.SCOUT).copy(source = "abcdef012345", text = FxCodec.textOf("Printed words."), notes = "n", unsupported = listOf("x")))))
             // The script's own frame.
             add(codecCase("not JSON", "{\"card\":"))

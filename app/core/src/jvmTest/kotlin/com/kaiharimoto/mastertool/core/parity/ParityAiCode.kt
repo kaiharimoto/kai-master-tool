@@ -67,7 +67,7 @@ internal object ParityAiCode {
             "no tests" to """{"name":"a","version":1,"kind":"prior","summary":"s","main":"m"}""", "a version in words" to """{"name":"a","version":"two","kind":"prior","summary":"s","main":"m","tests":"t"}""",
             "a version as text" to """{"name":"a","version":"2","kind":"prior","summary":"s","main":"m","tests":"t"}""", "nothing" to "", "no JSON" to "{", "none" to null,
         )
-        for ((what, t) in texts) a.ask("a package, $what", "package", "text" to t) { CodeCodec.read(t)?.let { listOf(text(it), CodeCodec.write(it)) } }
+        for ((what, t) in texts + ParityStir.documents("packages", texts.mapNotNull { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("a package, $what", "package", "text" to t) { CodeCodec.read(t)?.let { listOf(text(it), CodeCodec.write(it)) } }
         for ((what, t) in listOf("one" to """{"inUse":{"opener":2,"b":1}}""", "a newer one" to """{"inUse":{"opener":2},"by":"x"}""", "an empty one" to "{}", "blank" to " \n", "none" to null, "torn" to "{\"inUse\":{", "a version in words" to """{"inUse":{"a":"b"}}""")) {
             a.ask("a manifest, $what", "manifest", "text" to t) { CodeCodec.manifest(t)?.let { m -> listOf(m.inUse, CodeCodec.write(m)) } }
         }
@@ -119,7 +119,8 @@ internal object ParityAiCode {
             "a return with no mark after it" to "return a + b\n}", "an if with no bracket" to "if ok(a) { b; }", "a string never closed" to "a < 'b < c", "an escape at the end" to "1 'a\\", "a brace in a string" to "if (a) '{' + b; } { 1; } }", "a comment never closed" to "1 < 2 /*/ 3 < 4",
             "a body behind a string" to "if (s == '{') { t(); }", "wide characters" to "'\ud83c\udccf' + \u00e9 < \ud83c\udccf 1", "nothing" to "", "no code" to "// a", "spread" to "a < b; c < d; e < f; 1; 2; g && h; return i;",
         )
-        for ((what, src) in codes) a.ask("wrong versions of $what", "mutants", "src" to src, "most" to 5) { listOf(Mutants.all(src).map { listOf(it.kind, it.at, it.code, it.words) }, Mutants.pick(src, 5).map { it.code }) }
+        val pieces = listOf("if (", "{", "}", "return ", ";", "&&", "||", "<", "<=", "===", "!=", "=>", "1", "0.5", "'", "\"", "`", "/*", "*/", "//", "\n", "\\", "(", ")", "a", "_1", "else ")
+        for ((what, src) in codes + ParityStir.texts("codes to break", codes.map { it.second }, pieces).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("wrong versions of $what", "mutants", "src" to src, "most" to 5) { listOf(Mutants.all(src).map { listOf(it.kind, it.at, it.code, it.words) }, Mutants.pick(src, 5).map { it.code }) }
         val runs = listOf(MAIN to "{}", "m" to " ", "m" to "{\"b\": [1, \"a\\\"'\u00e9\\n\"], \"a\": null, \"b\": 2.50}", "m" to "{", "m" to "'; return 1; '", "m" to "[1]", "m" to "word", "m" to "\"\u2028</script>\"")
         a.ask("how it is run", "harness", "of" to runs, "tests" to TESTS) { runs.map { (m, args) -> listOf(digested(PackageHarness.run(m, args)), PackageHarness.run(m, args).substringAfterLast("(function"), digested(PackageHarness.tests(m, TESTS)), digested(PackageHarness.tests(m, args, seed = 7L))) } }
     }

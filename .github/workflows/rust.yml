@@ -187,6 +187,18 @@ jobs:
           test -s "$NEUE_PERF_TRACE/kotlin.txt"
           grep -E '^moves [0-9]+, actions [0-9]+' "$NEUE_PERF_TRACE/kotlin.txt"
 
+      # What reads text or a stored document (a page, a replay, a deck, the settings) is held to random inputs too:
+      # Kotlin's answers on the first 200 of each kind (ParityStir), which are the same at every run.
+      - name: Export Kotlin's answers on random inputs
+        working-directory: app
+        env:
+          NEUE_PARITY_STIR: 0-199
+          NEUE_PARITY_OUT: ${{ runner.temp }}/reference/stirred
+        run: |
+          ./gradlew :core:jvmTest -Pmastertool.android=false \
+            --tests 'com.kaiharimoto.mastertool.core.parity.ParityFixturesTest.theFixturesAreWhatKotlinAnswers' --rerun --stacktrace
+          test -s "$NEUE_PARITY_OUT/manifest.json"
+
       # The ladder's games at the app's own Fast strength, and v0 at Strong, the table's own (R4): every cue a player
       # was given and every decision it made, for the Linux job to replay in release.
       - name: Export the ladder at Fast and Strong
@@ -292,6 +304,9 @@ jobs:
       # the comparison against changed answers, which it must notice every time.
       - name: Parity with Kotlin at this commit
         run: cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"
+
+      - name: Parity with Kotlin on random inputs
+        run: cargo xtask parity --stirred "$RUNNER_TEMP/reference/stirred"
 
       # The stored documents' types are what Kotlin's serializers declare: generated from the committed fixture, and
       # the committed file is what it makes (fixtures/parity/stored-schema.json, docs/rust/R2.md).

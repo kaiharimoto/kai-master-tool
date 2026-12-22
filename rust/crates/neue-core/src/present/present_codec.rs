@@ -22,9 +22,6 @@ pub const JSON: Config = Config {
     ..Config::DEFAULT
 };
 
-/// [`JSON`], reading from a tree already parsed.
-pub(crate) const TREE: Config = Config { tree: true, ..JSON };
-
 /// `encode(p)`, over lines.
 ///
 /// # Errors
@@ -64,7 +61,7 @@ fn salvage(text: &str) -> Option<Presentation> {
     let root = json::parse(text).ok()?;
     let root = root.as_object()?;
     let slides = list(root, "slides").iter().filter_map(slide).collect();
-    let base = if let Ok(base) = Presentation::read(&without(root, "slides"), &TREE) {
+    let base = if let Ok(base) = kotlinx::from_tree::<Presentation>(&without(root, "slides"), &JSON) {
         base
     } else {
         let id = root.get("id").and_then(Json::content)?;
@@ -75,11 +72,11 @@ fn salvage(text: &str) -> Option<Presentation> {
 
 fn slide(e: &Json) -> Option<Slide> {
     let object = e.as_object()?;
-    if let Ok(whole) = Slide::read(e, &TREE) {
+    if let Ok(whole) = kotlinx::from_tree::<Slide>(e, &JSON) {
         return Some(whole);
     }
     let elements = list(object, "elements").iter().filter_map(element_of).collect();
-    let bare = Slide::read(&without(object, "elements"), &TREE).ok()?;
+    let bare = kotlinx::from_tree::<Slide>(&without(object, "elements"), &JSON).ok()?;
     Some(Slide { elements, ..bare })
 }
 
@@ -98,7 +95,7 @@ pub fn element(e: &Element) -> Result<Object, Failure> {
 /// `elementOf(o)`.
 #[must_use]
 pub fn element_of(o: &Json) -> Option<Element> {
-    Element::read(o, &TREE).ok()
+    kotlinx::from_tree(o, &JSON).ok()
 }
 
 /// `merge(base, patch)`: the patch's keys over the base, objects key by key; the base's untouched keys come first.

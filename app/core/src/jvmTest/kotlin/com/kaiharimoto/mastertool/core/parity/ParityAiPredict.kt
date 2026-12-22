@@ -193,7 +193,7 @@ internal object ParityAiPredict {
                 "rollWinner":1,"choseFirst":true,"chosenBy":"ai","winner":1,"turns":6,"ai":{"seat":1,"knows":"self","moves":14},"eyes":"seat"}""",
             "every field" to DuelResultCodec.encode(full), "a newer build's" to """{"id":"a","later":{"b":1},"turns":null,"seats":[{"name":null,"hand":[1]}],"ai":{}}""", "unquoted" to "{id: a, how: lp}", "no id" to """{"ended":1}""", "a blank id" to """{"id":" "}""", "torn" to "{",
         )
-        for ((what, t) in records) a.ask("a duel's record, $what", "record", "text" to t) { DuelResultCodec.decode(t)?.let { listOf(plain.encodeToString(DuelResult.serializer(), it), DuelResultCodec.encode(it)) } }
+        for ((what, t) in records + ParityStir.documents("records", records.map { it.second }).mapIndexed { i, t -> "shaken ${i + 1}" to t }) a.ask("a duel's record, $what", "record", "text" to t) { DuelResultCodec.decode(t)?.let { listOf(plain.encodeToString(DuelResult.serializer(), it), DuelResultCodec.encode(it)) } }
         val ids = listOf("d8", "a/b c", "", "..", "\u00e9-_9", "\ud83c\udccf")
         a.ask("where a record is kept", "places", "of" to ids) { ids.map { DuelResultCodec.path(it) } }
     }

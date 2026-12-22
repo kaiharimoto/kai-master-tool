@@ -80,7 +80,7 @@ internal object ParityAiMemory {
                 })
             }
         })
-        for ((i, f) in files.withIndex()) {
+        for ((i, f) in (files + ParityStir.texts("memory", files, listOf("- ", "\n", "\n\n", "# ", "\n- ", "  ", "* ", "\r\n", "<!--", "-->", ": "))).withIndex()) {
             cases += ParityCase("parse $i", buildJsonObject { put("op", "parse"); put("text", f) }, buildJsonObject {
                 put("doc", doc(AiMemory.parse(f))); put("hasEntries", AiMemory.hasEntries(f))
             })
@@ -154,7 +154,7 @@ internal object ParityAiMemory {
         })
         // Reading a file by a query, a label or a range.
         val queries = listOf("", "graveyard", "the and of", "going second", "Deck B", "searching floodgates going", "it", "x", "\u0130stanbul", "card-one")
-        for (q in queries) {
+        for (q in queries + ParityStir.texts("terms", queries, listOf(" ", "the", "-", "going", "\"", ",", "decks", "s", "ing"))) {
             cases += ParityCase("terms \"$q\"", buildJsonObject { put("op", "terms"); put("text", q) }, buildJsonObject {
                 put("terms", strs(MemoryQuery.terms(q))); put("words", strs(Recall.words(q)))
                 put("matches", buildJsonArray { MemoryQuery.matches(guide, q).forEach { m -> add(buildJsonArray { add(JsonPrimitive(m.number)); add(JsonPrimitive(m.found)); add(ParityJson.double(m.score)) }) } })

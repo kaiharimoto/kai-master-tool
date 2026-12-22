@@ -97,7 +97,7 @@ impl Typed for LenientAction {
             Element::Object(_) => Object::read(element, config).map(Element::Object)?,
             other => other.clone(),
         };
-        Ok(Self(DuelAction::read(&tree, config).unwrap_or_else(|_| {
+        Ok(Self(kotlinx::from_tree::<DuelAction>(&tree, config).unwrap_or_else(|_| {
             DuelAction::Unknown(action::Unknown {
                 raw: match tree {
                     Element::Object(object) => object,

@@ -47,12 +47,14 @@ internal object ParityAiLineRead {
             "", "Ember Fox", "EMBER FOX, then the ember-fox duet!", "a snake, a glass snake and Snake", "gate of the quiet tide", "Gate of the Quiet", "the tide turns; the tide turns back", "tide herald no. 2 and No. 2", "ode ash Ode", "\u00c9MBER HAND \u00e9mber hand",
             "ember\nfox", "Ember Fo", "pale conjurers", "Pale Conjurer's", "\ud83c\udccf Ember Fox \ud83c\udccf", "Snare Lover Snare Lover Ember Fox Snare Lover",
         )
+        for ((i, t) in ParityStir.texts("names", texts, names + listOf("-", "s", "'s", ", ", "the ")).withIndex()) a.ask("mentions shaken ${i + 1}", "mentions", "texts" to listOf(t), "names" to names) { listOf(CardMentions.find(t, names)) }
         a.ask("mentions", "mentions", "texts" to texts, "names" to names) { texts.map { CardMentions.find(it, names) } }
         val actions = listOf(
             "", "Normal Summon", "normal summoned", "Tribute Summon it", "Link Summon with both", "Synchro Summon", "XYZ summon", "Ritual Summon", "Fusion Summon", "activate", "Activating its effect", "Activated, then Link Summon",
             "Set", "set face-down", "it is set face-down", "then set it", "sets it", "a set card", "Normal Set", "reset", "Special Summon from hand", "abnormal summon", "Set it, then activate", "summon", "normal-summon", "Set Set", "deactivate",
         )
         a.ask("verbs", "verbs", "actions" to actions) { actions.map(LineRead::verb) }
+        for ((i, t) in ParityStir.texts("verbs", actions, listOf("summon", "set", "Special ", "Normal ", "activate", "face-down", "re", "ed", "it", "-", "Link ", "then ")).withIndex()) a.ask("verbs shaken ${i + 1}", "verbs", "actions" to listOf(t)) { listOf(LineRead.verb(t)) }
         a.ask("the verbs' words", "verbWords") { LineRead.Verb.entries.map { it.words } + LineRead.Where.entries.map { it.words } }
         val fox = Step("Ember Fox", "Normal Summon")
         val gate = Step("Gate of the Quiet Tide", "Set")
@@ -74,6 +76,7 @@ internal object ParityAiLineRead {
             "EMZ: Tide Herald No. 2; Ember Fox faceup; Snare Lover facedown", "extra monster Ember Fox", "monster Ember Fox", "face Ember Fox", "Ember Fox face, down", "Ember Fox in a monster, zone", "Ember Fox in the extra monster; zone", "2 Ember Fox x3", "Ember Fox x2 2x",
         )
         asked(a, "end boards", boards.map { line(endBoard = it) })
+        for ((i, t) in ParityStir.texts("boards", boards, deck.values.toList() + listOf(" in GY", " on the field", " in hand", " banished", "set ", " set", "GY: ", "; ", ", ", " and ", "2 ", " x2", "two ", "face-down ", " plus ", "monster zone", "Extra Monster Zone", ".", "|")).withIndex()) asked(a, "an end board shaken ${i + 1}", listOf(line(endBoard = t)))
         corroborated(a)
         return ParityLane("ai-line-read", "com.kaiharimoto.mastertool.core.ai.playbook: LineRead, MapperCorroboration; core.ai.course.CardMentions", a.cases)
     }

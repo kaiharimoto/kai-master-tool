@@ -448,8 +448,11 @@ internal object ParityStored {
                 for (doc in docs) {
                     val base = mutableMapOf<String, String>()
                     doc.written("{}").second?.let { leaves(Json.parseToJsonElement(it), "", base) }
-                    fun case(name: String, text: String) =
+                    val texts = ArrayList<String>()
+                    fun case(name: String, text: String) {
+                        texts += text
                         add(ParityCase("${doc.key} $name", buildJsonObject { put("doc", doc.key); put("text", text) }, answer(doc, text, base)))
+                    }
                     case("empty", "{}")
                     case("blank", " ")
                     case("nothing", "")
@@ -471,6 +474,7 @@ internal object ParityStored {
                         case("${label(trail)} wrong", place(root, trail, wrong(d)).toString())
                         case("${label(trail)} null", place(root, trail, JsonNull).toString())
                     }
+                    ParityStir.documents("stored ${doc.key}", texts).forEachIndexed { i, text -> case("shaken ${i + 1}", text) }
                 }
             },
         ),

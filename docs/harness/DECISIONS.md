@@ -484,8 +484,10 @@ decisions are at the top of each section, each with its date (UTC).
   fixtures, the tests, 26,896 parity cases and the pages' pictures. One build held every small mistake their lines could
   carry, about 19,300 that compile, and the lanes caught 91% of them. The rest wait for more cases and did not hold up the
   merge, because Kotlin agreed with every answer.
-- **Code that reads other people's words is held to random inputs too** (2026-12-22). Kotlin answers thousands of shaken
-  replays, pages and addresses in seconds and Rust must agree. On the first 24,938 it differed on two that do not occur in
-  use. Only inputs that catch a mistake nothing else did join the committed fixtures.
+- **Code that reads text or a stored document is held to random inputs too** (2026-12-22). Kotlin answers thousands of
+  shaken replays, pages, decks, settings, sessions, guides and slides in a minute and Rust must agree. None is committed:
+  CI answers the first 200 of each kind at every push, and a review tries ranges nobody has. The first two rounds found
+  three faults in the port, all of them in odd JSON that no build of the app writes: a word with a backslash, a number
+  between spaces in quotes, and a deck of fewer than no cards.
 - **No cloud session accepts a licence for kai** (2026-12-22). The Decks page's session asked to install the Android SDK
   and accept its terms. The answer was no: this session has the SDK and draws Kotlin's pictures for it.

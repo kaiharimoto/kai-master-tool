@@ -55,6 +55,8 @@ impl Thrown {
     pub const INDEX: Self = Self { what: "an index out of bounds" };
     /// `NoSuchElementException`.
     pub const NO_SUCH_ELEMENT: Self = Self { what: "no such element" };
+    /// `IllegalArgumentException`, of a number of cards below nought.
+    pub const COUNT: Self = Self { what: "a count below nought" };
     /// `StackOverflowError`.
     pub const STACK: Self = Self { what: "the stack overflowed" };
 }

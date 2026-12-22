@@ -34,8 +34,8 @@ pub struct Config {
     pub pretty_print: bool,
     /// `classDiscriminator`: the key that names a sealed class's subclass.
     pub class_discriminator: &'static str,
-    /// Read by `decodeFromJsonElement`, from a tree, not by `decodeFromString`: a whole number may have white space round
-    /// it in its quotes.
+    /// Read from a tree (`decodeFromJsonElement`, see [`from_tree`]), not from the text: a whole number may have white
+    /// space round it in its quotes, and an enum's name needs none.
     pub tree: bool,
 }
 
@@ -166,6 +166,15 @@ pub fn object(element: &Element) -> Result<&Object, Failure> {
 /// `ignoreUnknownKeys` is off.
 pub fn unknown(key: &str, config: &Config) -> Result<(), Failure> {
     if config.ignore_unknown_keys { Ok(()) } else { Err(Failure::new(format!("{key:?} is no property"))) }
+}
+
+/// `json.decodeFromJsonElement(serializer, element)`.
+///
+/// # Errors
+///
+/// What kotlinx's own refuses.
+pub fn from_tree<T: Typed>(element: &Element, config: &Config) -> Result<T, Failure> {
+    T::read(&as_tree(element), &Config { tree: true, ..*config })
 }
 
 /// A whole number as kotlinx's reader is handed it: from a tree, without the white space round it.
@@ -550,7 +559,7 @@ impl<K: Key, V: Typed> Typed for Map<K, V> {
 ///
 /// Not a name of `names`.
 pub fn enum_index(element: &Element, config: &Config, names: &[&str]) -> Result<usize, Failure> {
-    let name = String::read(element, config)?;
+    let name = String::read(element, &Config { is_lenient: config.is_lenient || config.tree, ..*config })?;
     names.iter().position(|n| *n == name).ok_or_else(|| Failure::new(format!("{name:?} is no value of the enum")))
 }
 
@@ -560,7 +569,7 @@ pub fn enum_index(element: &Element, config: &Config, names: &[&str]) -> Result<
 pub fn enum_coercible(element: &Element, config: &Config, names: &[&str]) -> bool {
     match element {
         Element::Null => true,
-        Element::Primitive { content, is_string } if *is_string || config.is_lenient => {
+        Element::Primitive { content, is_string } if *is_string || config.is_lenient || config.tree => {
             !names.contains(&content.as_str())
         }
         _ => false,
@@ -737,34 +746,33 @@ macro_rules! kotlinx_class {
 /// kotlinx reads the object two ways. When the discriminator is its first key, as a stream: that first value names the
 /// subclass, and every other key is the subclass's to read, a later discriminator key included (an unknown key to
 /// it). When it stands anywhere else, through a tree: each key once with its last value, the discriminator's last
-/// value naming the subclass and the key left out.
+/// value naming the subclass and the key left out. Its third answer is the settings the rest is read under.
 ///
 /// # Errors
 ///
 /// No discriminator, or one that is not a value.
-pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Element), Failure> {
+pub fn discriminated(element: &Element, config: &Config) -> Result<(String, Element, Config), Failure> {
     let source = object(element)?;
     let mut rest = Object::default();
     let mut entries = source.entries();
     let named = |value: &Element| String::read(value, &Config { is_lenient: true, ..*config });
-    if let Some((key, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {
-        let _ = key;
+    if let Some((_, value)) = entries.next().filter(|(key, _)| *key == config.class_discriminator) {
         let kind = named(value)?;
         for (key, value) in entries {
             rest.push(key, value.clone());
         }
-        return Ok((kind, Element::Object(rest)));
+        return Ok((kind, Element::Object(rest), *config));
     }
     let mut kind: Option<&Element> = None;
     for (key, value) in source.entries() {
         if key == config.class_discriminator {
             kind = Some(value);
         } else {
-            rest.put(key, value.clone());
+            rest.put(key, as_tree(value));
         }
     }
     let kind = kind.ok_or_else(|| Failure::new("no class discriminator"))?;
-    Ok((named(kind)?, Element::Object(rest)))
+    Ok((named(kind)?, Element::Object(rest), Config { tree: true, ..*config }))
 }
 
 /// A subclass written with its discriminator first.

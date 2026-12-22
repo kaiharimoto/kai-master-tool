@@ -266,7 +266,7 @@ internal object ParityAiLab {
         for (p in listOf("## Only\nwords\n")) for (x in listOf(v(edit("remove_section", "Only"), edit("append", text = "x")), v(edit("remove_section", "Only"), edit("add_section", heading = "New", text = "x")), v(edit("add_section", heading = "New", text = "x"), edit("replace_section", "Only", text = "changed")))) c.ask("apply", { put("variant", vText(x)); put("prompt", p); put("skills", copies) }, tried { JsonPrimitive(LabPrompt.apply(x, p, skills)) })
         for (p in listOf("", SHIPPED, "## A\n## B\n", "x\n## A", "\n## \nx", "## A\r\nb\r\n## C", "### no\n#### no", "a ## b\n## c ## d")) c.ask("pieces", { put("prompt", p) }, buildJsonObject { put("pieces", buildJsonArray { LabPrompt.pieces(p).forEach { add(strs(listOf(it.heading, it.text))) } }); put("sections", strs(LabPrompt.sections(p))) })
         for (b in skills.map { it.body } + listOf("", "# a\r\n## b", "#\u00a0a", " # a")) c.ask("demoted", { put("body", b) }, JsonPrimitive(LabPrompt.demoted(b)))
-        for (t in variantFiles) c.ask("variant-file", { put("text", t) }, HarnessVariant.read(t).getOrNull()?.let { JsonPrimitive(HarnessVariant.write(it)) } ?: JsonNull)
+        for (t in variantFiles + ParityStir.documents("variants", variantFiles)) c.ask("variant-file", { put("text", t) }, HarnessVariant.read(t).getOrNull()?.let { JsonPrimitive(HarnessVariant.write(it)) } ?: JsonNull)
         for (n in listOf(200_000, 200_001)) c.ask("variant-long", { put("length", n) }, JsonPrimitive(HarnessVariant.read("{\"id\":\"x\"}".padEnd(n)).let { r -> r.exceptionOrNull()?.message ?: r.getOrThrow().id }))
 
         for (p in listOf(prefs, LabPrefs(), prefs.copy(runTokens = 1_234, runCents = 5, dayTokens = 999, dayCents = 7, totalCents = 100_000))) {
@@ -282,8 +282,8 @@ internal object ParityAiLab {
         for (ts in lasts) for (left in listOf(0, 1, 2)) c.ask("left", { put("turns", small.encodeToString(turnsOf, ts)); put("left", left) }, JsonPrimitive(small.encodeToString(turnsOf, LabHistory.stepsLeft(ts, left))))
 
         for (p in plans) c.ask("plan", { put("plan", LabPaths.json.encodeToString(TrialPlan.serializer(), p)) }, buildJsonObject { put("written", LabPaths.json.encodeToString(TrialPlan.serializer(), p)); put("problems", strs(p.problems())); put("weak", p.judgeWeak); put("chapters", buildJsonArray { for (k in 0..4) add(opt(p.chapterOf(k))) }); if (p.arms.size >= 2) put("order", strs(p.order().map { "${it.first} ${it.second}" })) })
-        for (t in planFiles) c.ask("plan-file", { put("text", t) }, kept(LabPaths.json, TrialPlan.serializer(), t))
-        for (t in runFiles) c.ask("run-file", { put("text", t) }, buildJsonObject { put("kept", kept(LabPaths.json, RunRecord.serializer(), t)); runCatching { LabPaths.json.decodeFromString(RunRecord.serializer(), t) }.getOrNull()?.let { put("counts", it.counts); put("ms", it.ms) } })
+        for (t in planFiles + ParityStir.documents("plans", planFiles)) c.ask("plan-file", { put("text", t) }, kept(LabPaths.json, TrialPlan.serializer(), t))
+        for (t in runFiles + ParityStir.documents("lab runs", runFiles)) c.ask("run-file", { put("text", t) }, buildJsonObject { put("kept", kept(LabPaths.json, RunRecord.serializer(), t)); runCatching { LabPaths.json.decodeFromString(RunRecord.serializer(), t) }.getOrNull()?.let { put("counts", it.counts); put("ms", it.ms) } })
         c.ask("paths", {}, strs(listOf(LabPaths.variant("v"), LabPaths.trial("t"), LabPaths.plan("t"), LabPaths.snapshot("t"), LabPaths.run("t", 3, "a"), LabPaths.run("t", 123, "a"), LabPaths.judged("t"), LabPaths.picks("t"), LabPaths.reading("t"))))
 
         for (m in measured) { val t = LabPaths.json.encodeToString(GuideMeasures.serializer(), m); c.ask("measures", { put("text", t) }, buildJsonObject { put("kept", kept(LabPaths.json, GuideMeasures.serializer(), t)); put("shares", buildJsonArray { listOf(m.deckCoverage, m.rolesCoverage, m.matchupCoverage, m.provenShare, m.stepSupport, m.claimsWholePerK, m.choicesCoverage, m.workedPerK, m.termsInOrder, m.coveragePerKiloword).forEach { add(num(it)) } }); put("metrics", buildJsonArray { LabReading.METRICS.forEach { (_, f) -> add(num(f(m))) } }) }) }
@@ -323,7 +323,7 @@ internal object ParityAiLab {
         for (k in listOf("One", "Two", "Three", "Four")) for (r in listOf("r", "s")) c.ask("standing", { put("text", keptText); put("run", r); put("title", k); put("trial", "t") }, opt(LabKept.standing(LabKept.read(keptText), "t", r, k)?.let { LabKept.line(it) }))
         c.ask("standing", { put("text", keptText); put("run", "r"); put("title", "One"); put("trial", "u") }, opt(LabKept.standing(LabKept.read(keptText), "u", "r", "One")?.let { LabKept.line(it) }))
 
-        for (t in inputs) c.ask("desk", { put("input", t) }, LabDesk.read(Json.parseToJsonElement(t) as JsonObject).let { r -> r.getOrNull()?.let(::command) ?: buildJsonObject { put("refused", r.exceptionOrNull()?.message ?: "") } })
+        for (t in inputs + ParityStir.documents("lab calls", inputs)) c.ask("desk", { put("input", t) }, LabDesk.read(Json.parseToJsonElement(t) as JsonObject).let { r -> r.getOrNull()?.let(::command) ?: buildJsonObject { put("refused", r.exceptionOrNull()?.message ?: "") } })
         for (op in LabDesk.OPS + listOf(null, "", "other")) c.ask("desk-reads", { put("for", opt(op)) }, JsonPrimitive(LabDesk.reads(op)))
         val seen = "{\"at\":1,\"kind\":\"${LabDesk.SEEN}\",\"trial\":\"t\"}\n{\"at\":1,\"kind\":\"judged\",\"trial\":\"u\"}"
         for (t in listOf("t", "u", "")) c.ask("blind", { put("log", seen); put("trial", t) }, opt(LabDesk.blindRefusal(LabEvent.read(seen), t)))

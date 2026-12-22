@@ -51,7 +51,7 @@ internal object ParityAiSkills {
             "---\nname: a\nNAME : b\nmodel: x\n---\n---\nBody", "---\nname: never closed\nBody", "---\n---\nBody", "---\nname: ---\n---\nBody", "--- \nname: a\n---\nBody", "", "---\nname: a\n---", "---\nname: a\n---more\nBody", "---\nname: \"  \"\n---\nBody", "---\nname: \u00c9mber\u00a0Fox!\ndescription:\n---\n\n\n# " + "w".repeat(130),
             "---\nname: a\ndescription: x\ndescription: y\n---\nBody",
         )
-        for ((i, f) in files.withIndex()) for (fallback in listOf(null, "Its Folder")) a.ask("a skill's file ${i + 1}" + if (fallback == null) "" else ", with its folder's name", "parse", "text" to f, "fallback" to fallback, "builtIn" to (i % 2 == 0)) { shown(Skills.parse(f, fallback, i % 2 == 0)) }
+        for ((i, f) in (files + ParityStir.texts("skills", files, listOf("---", "---\n", "\n", "name: ", "description: ", "\"", "# ", ":", "\r\n", " ", "\n---\n"))).withIndex()) for (fallback in listOf(null, "Its Folder")) a.ask("a skill's file ${i + 1}" + if (fallback == null) "" else ", with its folder's name", "parse", "text" to f, "fallback" to fallback, "builtIn" to (i % 2 == 0)) { shown(Skills.parse(f, fallback, i % 2 == 0)) }
         val names = listOf("Fox Lines", "  fox--LINES__2 ", "\u00c9mber", "!!!", "", "a".repeat(80), "x " + "b".repeat(70), "-a-", "\u0130stanbul", "\u212aelvin")
         a.ask("names as files", "slug", "of" to names) { names.map { listOf(Skills.slug(it), Skills.path(it)) } }
         val paths = listOf("skills/fox/SKILL.md", "skills/SKILL.md", "skills//SKILL.md", "ai/skills/fox/SKILL.md", "skills/fox/skill.md", "skills/a/b/SKILL.md", "skills/foxSKILL.md", "skills/SKILL.md/fox")

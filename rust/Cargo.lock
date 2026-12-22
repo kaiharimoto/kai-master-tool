@@ -2526,8 +2526,10 @@ dependencies = [
  "neue-profile",
  "neue-specimen",
  "neue-store",
+ "proc-macro2",
  "rusqlite",
  "serde_json",
+ "syn 3.0.10",
  "tempfile",
 ]
 

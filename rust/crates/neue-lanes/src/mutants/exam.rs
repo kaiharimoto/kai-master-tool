@@ -370,6 +370,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "replay-convert",
         file: CONVERT,
+        from: "if numbered && r.main < 0 {",
+        to: "if numbered && r.main < 1 {",
+        what: "a Main Deck of no cards refused with one of fewer",
+    },
+    Mutant {
+        lane: "replay-convert",
+        file: CONVERT,
+        from: "if numbered && r.main < 0 {",
+        to: "if false {",
+        what: "a Main Deck of fewer than no cards taken for none",
+    },
+    Mutant {
+        lane: "replay-convert",
+        file: CONVERT,
         from: "    \"preview skillback\",\n",
         to: "    \"previewed skillback\",\n",
         what: "a card back looked at a play",

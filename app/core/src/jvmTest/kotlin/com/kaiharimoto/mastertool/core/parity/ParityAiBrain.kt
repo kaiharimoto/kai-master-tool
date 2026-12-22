@@ -43,7 +43,7 @@ internal object ParityAiBrain {
             """[{"item":"p:1","kind":"line","print":"x","deck":"d","state":"weighed","why":"w","at":4,"seed":9,"followed":1,"decided":2}]""",
             """[{"item":"p:1"}]""", """[{"item":"p:1","kind":"line","print":"x","state":"measured","why":null,"at":4}]""",
         )
-        for (t in old) a.ask("read", "read", "text" to t) { BrainChecks.read(t).let { listOf(it.size, BrainChecks.write(it)) } }
+        for (t in old + ParityStir.documents("brain checks", old.filterNotNull())) a.ask("read", "read", "text" to t) { BrainChecks.read(t).let { listOf(it.size, BrainChecks.write(it)) } }
         val ids = listOf("deck-1", "", "a/b", "D\u00e9ck")
         a.ask("paths", "paths", "ids" to ids) { listOf(BrainChecks.FOLDER) + ids.map(BrainChecks::path) }
         val put = listOf(check("contradicted", at = 1), check("measured", kind = "matchup"), check("said", item = "p:new"))
