@@ -58,6 +58,22 @@ class RestoresTest {
     }
 
     @Test
+    fun whatAiMayDoIsTheStricterOfBoth() {
+        fun may(tiers: String, always: Boolean) = settings("""{"ai":{"alwaysAllow":$always,"tiers":$tiers}}""")
+        val strict = may("""{"write":"ask","outward":"off","destructive":"off"}""", false)
+        val loose = may("""{"write":"allow","outward":"allow","destructive":"ask"}""", true)
+        // A new computer keeps what the person turned off before, and a file never loosens this one.
+        for (back in listOf(Restores.settings(strict, loose), Restores.settings(loose, strict))) {
+            assertEquals(strict.ai.tiers, back.ai.tiers)
+            assertFalse(back.ai.alwaysAllow)
+        }
+        assertEquals(strict.ai.tiers, Restores.settings(strict, NeuePreferences()).ai.tiers)
+        assertTrue(Restores.settings(loose, loose).ai.alwaysAllow, "said on both")
+        val each = Restores.settings(may("""{"write":"off","outward":"allow"}""", false), may("""{"write":"allow","outward":"ask"}""", false))
+        assertEquals(listOf("off", "ask"), listOf(each.ai.tiers.write, each.ai.tiers.outward), "each by itself")
+    }
+
+    @Test
     fun aCourseBeingStudiedWaits() {
         val course = Course(id = "c", start = "https://example.org/course", title = "Made up")
         fun put(name: String, state: Course.State) = CourseCodec.read(Restores.file(name, CourseCodec.write(course.copy(state = state)).encodeToByteArray()).decodeToString())

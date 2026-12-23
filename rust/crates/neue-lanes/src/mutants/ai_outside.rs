@@ -685,4 +685,25 @@ pub const MUTANTS: &[Mutant] = &[
         to: "c.frame_type == \"normal\" || kinds.is_empty()",
         what: "every plain card a brick",
     },
+    Mutant {
+        lane: "ai-video",
+        file: GEMINI,
+        from: "json::parse_strict(body)",
+        to: "json::parse(body)",
+        what: "an answer whose keys have no quotes read",
+    },
+    Mutant {
+        lane: "ai-video",
+        file: GEMINI,
+        from: "json::parse_strict(list)",
+        to: "json::parse(list)",
+        what: "a list of models whose keys have no quotes read",
+    },
+    Mutant {
+        lane: "ai-video",
+        file: TUBE,
+        from: "json::parse_strict(text)",
+        to: "json::parse(text)",
+        what: "a title whose key has no quotes read",
+    },
 ];

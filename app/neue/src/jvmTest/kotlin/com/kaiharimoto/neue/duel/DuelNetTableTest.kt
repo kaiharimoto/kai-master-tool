@@ -50,7 +50,7 @@ class DuelNetTableTest {
         fun leaves() = socket.close()
     }
 
-    private val mine = SeatSetup(name = "Host", main = List(40) { 14558127 })
+    private val mine = SeatSetup(name = "Host", main = List(40) { 900000001 })
 
     private suspend fun <T> main(what: () -> T): T = withContext(Dispatchers.Main) { what() }
 
@@ -60,7 +60,7 @@ class DuelNetTableTest {
         return PairCode.decode(code)!!
     }
 
-    private fun hello(secret: Int) = Wire.Hello(name = "Rival", main = List(40) { 27204311 }, secret = secret)
+    private fun hello(secret: Int) = Wire.Hello(name = "Rival", main = List(40) { 900000002 }, secret = secret)
     private val draws = Wire.Intent(1, listOf(DuelAction.Draw(1, 3)), force = true)
 
     @Test
