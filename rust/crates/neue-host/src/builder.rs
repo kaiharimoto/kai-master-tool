@@ -84,7 +84,9 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
     let classic = neue_store::prefs::classic_ui(&connection).map_err(|why| why.to_string())?.value;
-    let (deck, name, extended, id) = match decks.into_iter().next() {
+    // A deck with no cards is only a name, as a deck expected at an event is: never what the builder opens on.
+    let last = decks.into_iter().find(|d| d.entry.deck.total_cards() > 0);
+    let (deck, name, extended, id) = match last {
         Some(stored) => (stored.entry.deck, stored.entry.name, stored.extended, Some(stored.entry.id)),
         None => (Deck::default(), UNTITLED.to_string(), None, None),
     };

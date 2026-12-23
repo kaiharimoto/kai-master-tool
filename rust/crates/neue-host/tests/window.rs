@@ -192,3 +192,21 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.keep_settings();
     assert_eq!(stored().events[0].name, "New event!!?");
 }
+
+/// A deck expected at an event is kept as a name with no cards. It is the last one saved, and never what the builder opens on.
+#[test]
+fn the_builder_opens_on_the_last_deck_that_has_cards() {
+    use neue_core::model::card::CardId;
+    use neue_core::model::deck::Deck;
+    let dir = tempfile::tempdir().expect("a folder");
+    let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+    {
+        let app = builder::own(Ok(&root)).app;
+        let library = app.library.as_ref().expect("a library");
+        let deck = Deck { main: vec![CardId(900_000_001); 3], ..Deck::default() };
+        neue_store::decks::save(library, "mine", "Made-up Lanterns", &deck, None, "", 5).expect("saved");
+        neue_store::decks::save(library, "theirs", "Made-up Herons", &Deck::default(), None, "", 9).expect("saved");
+    }
+    let app = builder::own(Ok(&root)).app;
+    assert_eq!((app.builder.deck_id.as_deref(), app.builder.name.as_str()), (Some("mine"), "Made-up Lanterns"));
+}

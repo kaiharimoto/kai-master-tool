@@ -350,7 +350,8 @@ pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
     // The builder is never left empty while the library has a deck to open.
     if app.builder.deck_id.as_deref() == Some(id) {
         let left = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
-        let left: Vec<DeckEntry> = left.into_iter().map(|d| d.entry).collect();
+        // One with no cards is only a name, as a deck expected at an event is.
+        let left: Vec<DeckEntry> = left.into_iter().map(|d| d.entry).filter(|d| d.deck.total_cards() > 0).collect();
         let next = starting_deck(&left, app.settings().default_deck_id.as_deref()).map(String::from);
         if !next.is_some_and(|next| load(app, &next)) {
             app.builder.new_deck();
