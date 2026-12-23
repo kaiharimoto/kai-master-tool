@@ -135,3 +135,7 @@ tasks.matching { it.name == "jvmTest" }.configureEach {
     outputs.upToDateWhen { parityWrite.get().isEmpty() && parityOut.get().isEmpty() }
     outputs.doNotCacheIf("the parity fixtures are being written") { parityWrite.get().isNotEmpty() || parityOut.get().isNotEmpty() }
 }
+
+// ParityFixturesTest holds every lane's cases and the committed folder at once: past 250 lanes that no longer fits Gradle's
+// 512 MB for a test.
+tasks.withType<Test>().matching { it.name == "jvmTest" }.configureEach { maxHeapSize = "1g" }

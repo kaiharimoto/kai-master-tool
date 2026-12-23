@@ -187,7 +187,7 @@ internal object ParitySwarmKeep {
         undo(with { it.copy(body = "Edited since.") }, a.undo); undo(with { it.copy(kind = Play.Kind.CARD) }, a.undo); undo(a.book.copy(entries = a.book.entries.filter { it.id != id }), a.undo)
     }
 
-    private fun said(v: Verdict) = list(v.outcome.word, v.sure, v.reasons, v.relied, v.contradicts.toList().sortedBy { it.first }, v.void, v.keeper.connection, v.pick)
+    private fun said(v: Verdict) = list(v.outcome.word, v.sure, v.reasons, v.relied, v.contradicts.toList(), v.void, v.keeper.connection, v.pick)
 
     private val calls = listOf(
         """{"draft":" u1 ","verdict":" Keep ","sure":4,"reasons":[" It runs. ","","b","c","d","e"],"relied":[" run-1 ",""],"contradicts":[{"id":"line-2","answer":"no"},{"id":" principle-3 ","answer":" NO "},{"id":"extra","answer":"yes"}],"pick":" a "}""",
@@ -275,6 +275,12 @@ internal object ParitySwarmKeep {
         val far = "x".repeat(70)
         for ((t, known) in listOf("settings > $far" to emptyList(), "See https://a.example/$far now" to emptyList(), "See https://made.up/page" to listOf("https://made.", "up/page"))) c.ask("signs", { put("text", t); put("declared", strs(known)) }, strs(InjectionSigns.find(t, known)))
         for (call in listOf("""{"draft":"u1","verdict":"keep","sure":0}""", """{"draft":"u1","verdict":"keep","sure":5,"relied":["run-8","run-9"]}""")) c.verdict(listOf(call), emptyList(), false)
+        // Many answers in one verdict come out in the order of the hash table they were gathered in, which grows past twelve.
+        for (n in listOf(2, 5, 12, 13, 26)) for (extra in listOf(0, 14)) {
+            val ids = (1..n).map { "p:line-$it" }
+            val answers = (ids.reversed() + (1..extra).map { "other-$it" } + ids.take(1)).joinToString { """{"id":"$it","answer":"no"}""" }
+            c.verdict(listOf("""{"draft":"u1","verdict":"keep","sure":4,"contradicts":[$answers]}"""), ids, false)
+        }
         for (call in calls) for (cand in listOf(emptyList(), listOf("line-2", "principle-3"))) for (settled in listOf(true, false)) c.verdict(listOf(call), cand, settled)
         c.verdict(emptyList(), emptyList(), false); c.verdict(calls.take(2), emptyList(), false)
         for (t in ParityStir.documents("swarm verdicts", calls)) if (runCatching { Json.parseToJsonElement(t).jsonObject }.isSuccess) c.verdict(listOf(t), listOf("line-2", "principle-3"), false)

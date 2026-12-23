@@ -697,11 +697,7 @@ fn gate(x: &Result<GateEntry, &'static str>) -> Value {
 fn ledger(t: &str) -> Value {
     let all = gate_ledger::read(Some(t));
     let lines: Vec<String> = all.iter().map(|e| gate_ledger::line(e).expect("a line")).collect();
-    let called = ["w", "v", "2026-W49"].map(|w| {
-        let mut out = gate_ledger::called(&all, w);
-        out.sort();
-        out
-    });
+    let called = ["w", "v", "2026-W49"].map(|w| gate_ledger::called(&all, w));
     let refused = ["k", "k1", "k3", "j", "new"]
         .iter()
         .flat_map(|k| ["w", "v"].map(|w| gate_ledger::refusal(&all, k, w)))

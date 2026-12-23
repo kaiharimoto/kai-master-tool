@@ -21,6 +21,7 @@ use serde_json::Value;
 
 mod ai;
 mod ai_tools;
+mod coach;
 mod course;
 mod crash;
 mod crew;
@@ -28,7 +29,10 @@ mod crew_engine;
 mod cursor;
 mod deck;
 mod duel;
+mod duel_ai;
+mod duel_match;
 mod duel_search;
+mod duel_series;
 mod duel_shortcuts;
 mod duel_tables;
 mod duel_talk;
@@ -177,6 +181,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "deck-web", at_least: 9, answer: siding::deck_web },
     LaneRunner { name: "device-tilt", at_least: 45, answer: phone::device_tilt },
     LaneRunner { name: "duel-codec", at_least: 2859, answer: duel::duel_codec },
+    LaneRunner { name: "duel-brief", at_least: 94, answer: |i| effects::packed(duel_ai::duel_brief(i)) },
+    LaneRunner { name: "duel-combos", at_least: 39, answer: |i| effects::packed(duel_ai::duel_combos(i)) },
+    LaneRunner { name: "duel-moves", at_least: 40, answer: |i| effects::packed(duel_ai::duel_menu(i)) },
+    LaneRunner { name: "duel-records", at_least: 56, answer: |i| effects::packed(duel_match::duel_records(i)) },
+    LaneRunner { name: "duel-secrets", at_least: 14, answer: |i| effects::packed(duel_ai::duel_secrets(i)) },
+    LaneRunner { name: "duel-table", at_least: 20, answer: |i| effects::packed(duel_ai::duel_table(i)) },
+    LaneRunner { name: "duel-triggers", at_least: 20, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
     LaneRunner { name: "duel-log", at_least: 144, answer: duel::duel_log },
@@ -228,11 +239,21 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "mapper-run", at_least: 17, answer: mapper::mapper_run },
     LaneRunner { name: "mapper-stress", at_least: 33, answer: mapper::mapper_stress },
     LaneRunner { name: "mapper-view", at_least: 12, answer: mapper::mapper_view },
+    LaneRunner { name: "misplay-review", at_least: 38, answer: |i| effects::packed(coach::misplay_review(i)) },
+    LaneRunner { name: "misplay-words", at_least: 43, answer: |i| effects::packed(coach::misplay_words(i)) },
+    LaneRunner { name: "match-door", at_least: 78, answer: |i| effects::packed(duel_match::match_door(i)) },
+    LaneRunner { name: "match-law", at_least: 10, answer: |i| effects::packed(duel_match::match_law(i)) },
+    LaneRunner { name: "match-prompt", at_least: 40, answer: |i| effects::packed(duel_match::match_prompt(i)) },
+    LaneRunner { name: "match-referee", at_least: 55, answer: |i| effects::packed(duel_match::match_referee(i)) },
+    LaneRunner { name: "match-run", at_least: 33, answer: |i| effects::packed(duel_match::match_run(i)) },
+    LaneRunner { name: "match-series", at_least: 67, answer: |i| effects::packed(duel_series::match_series(i)) },
+    LaneRunner { name: "match-table", at_least: 46, answer: |i| effects::packed(duel_match::match_table(i)) },
     LaneRunner { name: "opponent-guess", at_least: 6, answer: siding::opponent_guess },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },
     LaneRunner { name: "search-battle", at_least: 18, answer: duel_search::search_battle },
     LaneRunner { name: "search-ladder", at_least: 7, answer: duel_search::search_ladder },
+    LaneRunner { name: "search-lines", at_least: 15, answer: |i| effects::packed(duel_series::search_lines(i)) },
     LaneRunner { name: "search-moves", at_least: 52, answer: duel_search::search_moves },
     LaneRunner { name: "search-ratings", at_least: 38, answer: duel_search::search_ratings },
     LaneRunner { name: "search-turn", at_least: 58, answer: duel_search::search_turn },
@@ -308,7 +329,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "swarm-campaign", at_least: 533, answer: swarm::swarm_campaign },
     LaneRunner { name: "swarm-rate", at_least: 391, answer: swarm::swarm_rate },
     LaneRunner { name: "swarm-measure", at_least: 199, answer: swarm::swarm_measure },
-    LaneRunner { name: "swarm-keep", at_least: 1481, answer: swarm_keep::swarm_keep },
+    LaneRunner { name: "swarm-keep", at_least: 1491, answer: swarm_keep::swarm_keep },
     LaneRunner { name: "swarm-journal", at_least: 188, answer: swarm_keep::swarm_journal },
     LaneRunner { name: "remote-messages", at_least: 209, answer: remote::remote_messages },
     LaneRunner { name: "remote-mail", at_least: 91, answer: remote::remote_mail },
@@ -525,16 +546,16 @@ pub fn controls(dir: &Path, scratch: &Path) -> Result<ControlReport, FixtureErro
         let loaded = load_lane(dir, &manifest, lane.name)?;
         for case in &loaded.cases {
             let answer = (lane.answer)(&case.input);
-            for (path, changed) in control::each_value_changed(&case.expect) {
+            control::each_value_changed(&case.expect, |path, changed| {
                 report.answers += 1;
-                if diff(&changed, &answer).is_empty() {
+                if diff(changed, &answer).is_empty() {
                     report
                         .missed
                         .push(format!("lane {}: case {:?}: a change at {path} was not noticed", lane.name, case.name));
                 } else {
                     report.answers_noticed += 1;
                 }
-            }
+            });
         }
     }
     Ok(report)

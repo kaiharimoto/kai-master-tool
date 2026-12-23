@@ -16,7 +16,7 @@ use crate::ai::course::db_replay::{Action, DbReplay, Turn, or};
 use crate::ai::course::replay_stats::{self, seats};
 use crate::ai::course::{plural, words_of};
 use crate::ai::memory::ai_memory::safe_id;
-use crate::ai::{double_to_long, take_last};
+use crate::ai::{double_to_long, int, take_last};
 use crate::duel::Thrown;
 use crate::kotlin::{self, regex::Regex};
 use crate::kotlinx::{self, Config, Failure};
@@ -484,7 +484,7 @@ impl ExamRun {
     /// `range()`: the first-play agreement with its 80 % range.
     #[must_use]
     pub fn range(&self) -> (f64, f64) {
-        wilson(self.firsts(), self.asked(), 1.2816)
+        wilson(int(self.firsts()), int(self.asked()), 1.2816)
     }
 
     /// `words()`.

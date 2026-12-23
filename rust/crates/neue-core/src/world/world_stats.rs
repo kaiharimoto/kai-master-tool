@@ -1,9 +1,7 @@
-//! `core/world/WorldStats.kt`'s `normalCdf`, which Shootout's calls read, and `wilson`, which the exam's score, the
-//! advisor's calibration and the teach-back read; the rest is R7.6a's.
+//! `core/world/WorldStats.kt`'s `normalCdf`, which Shootout's calls read, and `wilson`, which the misplay finder, the
+//! exam's score, the advisor's calibration and the teach-back read; the rest is R7.6a's.
 //!
-//! Parity lanes: `shootout-results`, `swarm-journal`, `swarm-rate`.
-
-use crate::ai::count;
+//! Parity lanes: `shootout-results`, `misplay-review`, `swarm-journal`, `swarm-rate`.
 
 /// `normalCdf(z)`: Abramowitz and Stegun's 7.1.26.
 #[must_use]
@@ -16,16 +14,19 @@ pub fn normal_cdf(z: f64) -> f64 {
     if z >= 0.0 { 0.5 * (1.0 + y) } else { 0.5 * (1.0 - y) }
 }
 
-/// `wilson(k, n, z)`: Wilson's score interval for `k` of `n`, `k` at most `n`; everything when nothing was asked.
+/// `WorldStats.wilson(k, n, z)`: where the true share of `k` in `n` lies, by Wilson's interval.
 #[must_use]
-pub fn wilson(k: usize, n: usize, z: f64) -> (f64, f64) {
-    if n == 0 {
+pub fn wilson(k: i32, n: i32, z: f64) -> (f64, f64) {
+    if n <= 0 {
         return (0.0, 1.0);
     }
-    let n = count(n);
-    let p = count(k) / n;
+    let many = f64::from(n);
+    let p = f64::from(k) / many;
     let z2 = z * z;
-    let centre = (p + z2 / (2.0 * n)) / (1.0 + z2 / n);
-    let half = z * (p * (1.0 - p) / n + z2 / (4.0 * n * n)).sqrt() / (1.0 + z2 / n);
+    let centre = (p + z2 / f64::from(2_i32.wrapping_mul(n))) / (1.0 + z2 / many);
+    let half = z * (p * (1.0 - p) / many + z2 / (4.0 * many * many)).sqrt() / (1.0 + z2 / many);
     ((centre - half).max(0.0), (centre + half).min(1.0))
 }
+
+/// `wilson`'s own `z`: 95 %.
+pub const Z95: f64 = 1.96;

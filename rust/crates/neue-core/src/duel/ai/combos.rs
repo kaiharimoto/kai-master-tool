@@ -2,10 +2,10 @@
 //! command line says them; its file; and `ComboRunner`, which plays it out a step at a time. Steps name cards, never
 //! uids, so a combo plays against any shuffle.
 //!
-//! Recording one off a duel's log (`ComboRecorder`) and what a run may show or reach at a table with another player
-//! (`redacted`, `reach`) are Ai's at the table, a later slice.
+//! What a run may show the other player and what it may reach are [`redacted`] and [`reach`]; a combo recorded off a
+//! duel's log is [`super::combo_recorder`].
 //!
-//! Parity lane: `goldfish-combos`.
+//! Parity lanes: `goldfish-combos`, `duel-combos`.
 
 use std::rc::Rc;
 
@@ -13,6 +13,7 @@ use crate::duel::Thrown;
 use crate::duel::action::DuelAction;
 use crate::duel::effects::card_script::FxTag;
 use crate::duel::effects::fx_engine::Chooser;
+use crate::duel::reach::DuelReach;
 use crate::duel::rules;
 use crate::duel::shortcuts::Shortcuts;
 use crate::duel::state::DuelState;
@@ -22,6 +23,8 @@ use crate::duel::verbs::{DuelCatalog, name_of};
 use crate::kotlin;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
+
+use super::secrets;
 
 kotlinx_class! {
     /// `Combo`.
@@ -246,4 +249,57 @@ fn by_hand(
     seat: i32,
 ) -> Result<Option<Shortcuts>, Thrown> {
     written.map(|w| w.after(before, actions, Some(seat))).transpose()
+}
+
+/// `redacted(s, seat, run, catalog)`: the run with every word the seat says cleared of its own hidden cards, each step's
+/// against the table that step is played on.
+///
+/// # Errors
+///
+/// A seat or a card the table does not hold.
+pub fn redacted(s: &Rc<DuelState>, seat: i32, run: &ComboRun, catalog: &dyn DuelCatalog) -> Result<ComboRun, Thrown> {
+    if s.solo {
+        return Ok(run.clone());
+    }
+    let mut state = s.clone();
+    let mut out = run.clone();
+    for (text, actions) in &mut out.steps {
+        let was = actions.clone();
+        let hide = |words: &str| secrets::redact(words, &state, 1_i32.wrapping_sub(seat), seat, catalog).text;
+        for a in actions.iter_mut() {
+            match a {
+                DuelAction::Chat(c) => c.text = hide(&c.text),
+                DuelAction::Note(n) => n.text = hide(&n.text),
+                DuelAction::Lock(l) => l.text = hide(&l.text),
+                DuelAction::ChainAdd(c) if !kotlin::is_blank(&c.note) => c.note = hide(&c.note).into(),
+                _ => {}
+            }
+        }
+        if *actions != was {
+            *text = hide(text);
+        }
+        if let Ok(next) = rules::apply_all(&state, actions, Some(seat))? {
+            state = next;
+        }
+    }
+    Ok(out)
+}
+
+/// `reach(s, seat, run)`: the first step that does to a card what a player may not to one they cannot see, and why.
+///
+/// # Errors
+///
+/// A seat or a card the table does not hold.
+pub fn reach(s: &Rc<DuelState>, seat: i32, run: &ComboRun) -> Result<Option<String>, Thrown> {
+    let mut state = s.clone();
+    for (i, (text, actions)) in run.steps.iter().enumerate() {
+        if let Some(why) = DuelReach::check(&state, seat, actions)? {
+            return Ok(Some(format!("Step {} (\u{201c}{text}\u{201d}): {why}", i + 1)));
+        }
+        match rules::apply_all(&state, actions, Some(seat))? {
+            Ok(next) => state = next,
+            Err(_) => return Ok(None),
+        }
+    }
+    Ok(None)
 }

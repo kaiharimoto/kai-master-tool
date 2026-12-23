@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.BattleOutcome
 import com.kaiharimoto.mastertool.core.duel.CardInst
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelBattle
+import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelEntry
 import com.kaiharimoto.mastertool.core.duel.DuelGame
@@ -150,7 +151,7 @@ internal object ParityDuelText {
     internal class Ask(val op: String, val seat: Int, val lines: List<JsonElement>, val more: JsonObject = JsonObject(emptyMap()), val ask: (DuelState, JsonElement) -> JsonElement)
 
     /** [asks] at [t], and where [twin]s are laid, what each seat's twin answers otherwise. */
-    fun atTable(name: String, t: ParityTables.Table, asks: List<Ask>, twin: Boolean = false): ParityCase {
+    fun atTable(name: String, t: ParityTables.Table, asks: List<Ask>, twin: Boolean = false, pool: Map<Int, DuelCardInfo> = T.pool): ParityCase {
         val expect = asks.map { a ->
             val answers = a.lines.map { line -> T.or { a.ask(t.state, line) } }
             buildJsonObject {
@@ -169,7 +170,7 @@ internal object ParityDuelText {
         return ParityCase(
             name,
             buildJsonObject {
-                put("op", "table"); t.json(this); put("catalog", T.catalogJson())
+                put("op", "table"); t.json(this); put("catalog", T.catalogJson(pool))
                 put("asks", buildJsonArray {
                     asks.forEach { a ->
                         add(buildJsonObject {

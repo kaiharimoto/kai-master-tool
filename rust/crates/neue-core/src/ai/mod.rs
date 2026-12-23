@@ -161,6 +161,11 @@ pub(crate) fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
+/// A count as Kotlin's `Int`.
+pub(crate) fn int(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
+
 /// `maxByOrNull`: the first of the greatest.
 pub(crate) fn first_max<T, K: PartialOrd>(items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> K) -> Option<T> {
     items.into_iter().fold(None, |best, item| match best {

@@ -52,17 +52,23 @@ impl Opening {
         self.first.is_some()
     }
 
-    fn of(&self, seat: i32) -> &[i32] {
+    pub(crate) fn of(&self, seat: i32) -> &[i32] {
         usize::try_from(seat).ok().and_then(|i| self.dice.get(i)).map_or(&[], Vec::as_slice)
     }
 
     /// `sum(seat)`: the seat's dice this round added up, 0 before it throws.
-    fn sum(&self, seat: i32) -> i32 {
+    pub(crate) fn sum(&self, seat: i32) -> i32 {
         self.of(seat).iter().fold(0_i32, |sum, d| sum.wrapping_add(*d))
     }
 
     /// `thrown(seat)`.
-    fn thrown(&self, seat: i32) -> bool {
+    /// `waitsOn(seat)`: whether the roll waits on this seat's dice.
+    #[must_use]
+    pub fn waits_on(&self, seat: i32) -> bool {
+        !self.decided() && self.winner.is_none() && (self.tied || !self.thrown(seat))
+    }
+
+    pub(crate) fn thrown(&self, seat: i32) -> bool {
         !self.of(seat).is_empty()
     }
 }

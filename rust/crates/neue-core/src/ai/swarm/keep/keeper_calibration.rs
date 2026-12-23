@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::draft::DraftKind;
 use super::keep_journal::{self, JournalEntry, JournalOutcome};
-use crate::ai::{distinct_by, first_max, fnv, round_to_int};
+use crate::ai::{distinct_by, first_max, fnv, int, round_to_int};
 use crate::kotlin;
 use crate::world::world_stats::wilson;
 
@@ -152,7 +152,7 @@ pub fn read(all: &[JournalEntry], bar: f64, resumed: &[(String, i32)]) -> Vec<Re
         let mine: Vec<Reviewed<'_>> = every.iter().filter(|(e, _)| judges(e) && here(e)).copied().collect();
         let sampled = mine.iter().filter(|(_, r)| r.sampled).count();
         let agreed = mine.iter().filter(|(_, r)| r.sampled && r.agreed).count();
-        let (low, high) = wilson(agreed, sampled, Z80);
+        let (low, high) = wilson(int(agreed), int(sampled), Z80);
         let mut last = mine.clone();
         last.sort_by_key(|(e, _)| e.n);
         let reversed = last.iter().rev().take(LAST).filter(|(_, r)| !r.agreed).count();

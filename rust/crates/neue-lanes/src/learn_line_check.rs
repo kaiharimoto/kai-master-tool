@@ -244,8 +244,12 @@ fn roles(input: &Value, name: &dyn Fn(i32) -> String) -> Value {
 
 fn decisions(input: &Value) -> Value {
     let one = |v: &Value| {
-        let outcomes: Vec<Outcome> =
-            v[1].as_str().expect("marks").chars().map(|c| Outcome { within: c == 'w', missed: c == 'm' }).collect();
+        let outcomes: Vec<Outcome> = v[1]
+            .as_str()
+            .expect("marks")
+            .chars()
+            .map(|c| Outcome { within: c == 'w', missed: c == 'm', ..Outcome::default() })
+            .collect();
         let of = |always: bool| {
             let r = decision_check::verdict(always, size(&v[0]), &outcomes);
             json!([r.state.word(), r.why, r.found, r.judged, r.within])

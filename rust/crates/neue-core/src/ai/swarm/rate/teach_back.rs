@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use super::competency::{self, Reading};
 use crate::ai::tool_spec::{self, ToolGroup, ToolSpec, schema};
-use crate::ai::{count, units};
+use crate::ai::{count, int, units};
 use crate::json::Object;
 use crate::kotlin;
 use crate::world::world_stats::wilson;
@@ -123,7 +123,7 @@ pub fn grade(positions: &[Position], calls: &[Object]) -> (usize, usize) {
 /// `TeachBack.reading(part, right, asked, sitting, at)`: the sitting as a reading, its range Wilson's at 80 %.
 #[must_use]
 pub fn reading(part: &str, right: usize, asked: usize, sitting: &str, at: i64) -> Reading {
-    let (low, high) = wilson(right, asked, 1.2816);
+    let (low, high) = wilson(int(right), int(asked), 1.2816);
     Reading {
         what: competency::TEACH_BACK.to_string(),
         value: if asked == 0 { 0.0 } else { count(right) / count(asked) },

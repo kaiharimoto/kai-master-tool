@@ -458,7 +458,7 @@ internal object ParitySwarm {
         for (t in ledgers + List(30) { madeLedger(r) } + ParityStir.drawn("swarm gates") { s -> if (s.below(2) == 0) madeLedger(s) else ParityStir.document(s, s.pick(ledgers.take(2)).lines()[0], 2) }) {
             val all = GateLedger.read(t)
             c.ask("ledger", { put("text", t) }, buildJsonObject {
-                put("lines", strs(all.map(GateLedger::line))); put("next", GateLedger.next(all)); put("called", element(listOf("w", "v", "2026-W49").map { w -> GateLedger.called(all, w).toList().sortedBy { it.first } })); put("regressed", strs(GateLedger.regressed(all)))
+                put("lines", strs(all.map(GateLedger::line))); put("next", GateLedger.next(all)); put("called", element(listOf("w", "v", "2026-W49").map { w -> GateLedger.called(all, w).toList() })); put("regressed", strs(GateLedger.regressed(all)))
                 put("refused", element(listOf("k", "k1", "k3", "j", "new").flatMap { k -> listOf("w", "v").map { GateLedger.refusal(all, k, it) } }))
                 put("verdicts", JsonArray(listOf("k", "k1", "k2", "new").map { k -> gate(GateLedger.verdict(all, k, 5, true, 0.5, "w".repeat(601))) } + listOf("p" to "b", "p" to "", "x" to "b").map { (p, b) -> gate(GateLedger.verdictOf(all, "k", 5, false, null, "Its words.", p, b)) }))
             })

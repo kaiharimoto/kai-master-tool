@@ -105,8 +105,7 @@ fn verdict(input: &Value) -> Value {
         settled: flag(input, "settled"),
     };
     let v = keeper_verdict::read(&objects(&words(input, "calls")), &facts, &Who::new("a", "", ""));
-    let mut answers = v.contradicts.0.clone();
-    answers.sort();
+    let answers = &v.contradicts.0;
     json!([v.outcome.word(), v.sure, v.reasons, v.relied, answers, v.void, v.keeper.connection, v.pick])
 }
 
