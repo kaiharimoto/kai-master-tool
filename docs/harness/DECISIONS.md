@@ -578,5 +578,5 @@ decisions are at the top of each section, each with its date (UTC).
   worlds saved. Windows and the Macs are still to be tried.
 - **Pull request 25 joins the rewrite through its Kotlin** (2026-12-23), as 24 did. It makes a deck profile go through its
   cards in the saved groups' order. Its commit is taken into the Kotlin reference, and the lead ported its logic the same
-  day with eight decks made to try it. Its three page files go with Present's pages (R7.7b). It is open on GitHub: whether
-  it is merged there is kai's to say, and `main` is left alone until then.
+  day with eight decks made to try it. Its three page files go with Present's pages (R7.7b). kai merged it on
+  GitHub the same afternoon, and `main` was then taken into the rewrite's branch.

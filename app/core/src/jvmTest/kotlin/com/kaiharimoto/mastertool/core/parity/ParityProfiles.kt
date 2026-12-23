@@ -254,13 +254,16 @@ internal object ParityProfiles {
         return p
     }
 
+    /** [ids] in an order drawn from [r]. */
+    private fun mixed(ids: List<Int>, r: SplitMix) = ids.map { it to r.next() }.sortedBy { it.second }.map { it.first }
+
     /** A deck of the library's cards, drawn: any number of copies, any groups, a card in more piles than one. */
     private fun deck(r: SplitMix): DeckSnapshot {
         fun pile(n: Int, of: IntRange) = List(n) { library[of.first + r.below(of.last - of.first + 1)].id.value }
         val main = pile(r.between(0, 45), 0..12)
         val groups = List(r.below(4)) { SnapGroup("g$it", listOf("Openers", "Bridges", "Side Deck", "Extra Deck", "Openers")[r.below(5)], order = r.below(3)) }
         val assigned = main.distinct().filter { groups.isNotEmpty() && r.below(4) > 0 }.associateWith { groups[r.below(groups.size)].id }
-        return DeckSnapshot("d1", if (r.below(5) == 0) "" else "Drawn", main, pile(r.below(16), 13..22), pile(r.below(8), 0..24), groups, assigned, if (r.below(3) == 0) main.shuffled(java.util.Random(r.next())) else emptyList())
+        return DeckSnapshot("d1", if (r.below(5) == 0) "" else "Drawn", main, pile(r.below(16), 13..22), pile(r.below(8), 0..24), groups, assigned, if (r.below(3) == 0) mixed(main, SplitMix(r.next())) else emptyList())
     }
 
     // ---- profile-plan -------------------------------------------------------------------------------------------------
