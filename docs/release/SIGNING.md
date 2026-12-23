@@ -10,7 +10,7 @@ For kai to decide. Nothing was bought and no account was opened. Prices were loo
 | Windows | [SignPath Foundation](https://signpath.org/terms), for open source | 0 | The publisher reads "SignPath Foundation". SmartScreen may still ask until enough people have it |
 | Windows | Microsoft's Artifact Signing, Basic | [9.99 USD a month](https://azure.microsoft.com/en-us/pricing/details/artifact-signing/), billed from the day the account is made | kai's own name as publisher. SmartScreen as above |
 | Android | A registered developer, full | [25 USD, once](https://support.google.com/android-developer-console/answer/16561738) | Installs as now |
-| Android | A registered developer, limited | 0, for up to 20 devices | Not enough for a public release |
+| Android | A registered developer, limited | 0, for up to [20](https://developer.android.com/developer-verification/guides/limited-distribution) or [50](https://support.google.com/android-developer-console/answer/17131204) devices: Google's pages disagree | Not enough for a public release, and it takes only names never seen before |
 
 ## Recommended
 
@@ -21,8 +21,8 @@ For kai to decide. Nothing was bought and no account was opened. Prices were loo
    repository by CI, and each release approved by hand. They decide, so apply early. Microsoft's is the second choice.
 3. **Android: register before the public release.** Google asks that apps on certified devices come from a registered
    developer. By [its timeline](https://developer.android.com/developer-verification) that began on 30 September 2026 in
-   Brazil, Indonesia, Singapore and Thailand and spreads to every country in 2027. **The lead has a separate note for kai on
-   the key; read it before registering.**
+   Brazil, Indonesia, Singapore and Thailand and spreads to every country in 2027. **Read what the
+   security checklist says of the key first** (`docs/release/checklist-security.md`, on its way from the security session).
 
 ## What was not settled
 
