@@ -47,6 +47,11 @@ fn agent() -> &'static Agent {
     AGENT.get_or_init(|| crate::agent_for(LONGEST))
 }
 
+/// The most that is read of the model at `url`: a byte past its own length, which says that it is another.
+fn ceiling(url: &str) -> u64 {
+    VoiceModel::ALL.iter().find(|model| model.url() == url).map_or(0, |model| model.bytes() + 1)
+}
+
 /// The speech model at `url`, handed to `piece` as it comes, until one is answered with false.
 ///
 /// # Errors
@@ -64,7 +69,7 @@ pub fn model(url: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), NetE
                 continue;
             }
         };
-        let mut reader = response.into_body().into_with_config().limit(u64::MAX).reader();
+        let mut reader = response.into_body().into_with_config().limit(ceiling(url)).reader();
         let mut chunk = vec![0; CHUNK];
         loop {
             let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(e.to_string()))?;
@@ -92,6 +97,14 @@ mod tests {
             assert!(matches!(model(url, &mut none), Err(NetError::Refused(_))), "{url}");
         }
         assert!(!crate::allowed(&VoiceModel::Base.url()), "by no other door");
+    }
+
+    #[test]
+    fn no_more_is_read_than_a_model_is_long() {
+        for model in VoiceModel::ALL {
+            assert_eq!(ceiling(&model.url()), model.bytes() + 1);
+        }
+        assert_eq!(ceiling("https://example.org/x"), 0);
     }
 
     #[test]

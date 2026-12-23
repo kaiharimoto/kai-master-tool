@@ -3,7 +3,7 @@
 
 use std::fs::{self, File};
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_profile::DataRoot;
@@ -24,6 +24,8 @@ pub enum Unfetched {
 
 /// The folder they are in, inside the data folder.
 const FOLDER: &str = "voice";
+
+const DAMAGED: &str = "The download came out damaged; try again.";
 
 /// Where the models are.
 #[derive(Debug, Clone)]
@@ -61,31 +63,52 @@ impl Models {
     ///
     /// # Errors
     ///
-    /// Why it is not there now, in words.
+    /// Why it is not there now, in words. Nothing of it is left on the disk then.
     pub fn download(&self, model: VoiceModel, goes_on: &mut dyn FnMut(u64) -> bool) -> Result<(), String> {
-        self.download_as(&model.file(), &model.url(), model.sha256(), goes_on)
+        self.download_as(&model.file(), &model.url(), (model.bytes(), model.sha256()), goes_on)
     }
 
     fn download_as(
         &self,
         name: &str,
         url: &str,
-        sha256: &str,
+        whole: (u64, &str),
         goes_on: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), String> {
         self.data.create_dir(FOLDER).map_err(|why| why.to_string())?;
         let part = self.path(&format!("{FOLDER}/{name}.part"))?;
-        let mut out = File::create(&part).map_err(|why| why.to_string())?;
+        self.fetched(&part, url, whole, goes_on).inspect_err(|_| drop(fs::remove_file(&part)))?;
+        let target = self.path(&format!("{FOLDER}/{name}"))?;
+        if target.exists() {
+            let _ = fs::remove_file(&target);
+        }
+        fs::rename(&part, &target).map_err(|_| "The model could not be put in place.".to_string())
+    }
+
+    /// What is at `url`, in `part`, once it is so many bytes long and has the sum it should.
+    fn fetched(
+        &self,
+        part: &Path,
+        url: &str,
+        (bytes, sha256): (u64, &str),
+        goes_on: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<(), String> {
+        let mut out = File::create(part).map_err(|why| why.to_string())?;
         let mut digest = Sha256::new();
         let mut done = 0;
         let mut ended = None;
         let fetched = (self.fetch)(url, &mut |piece| {
+            done += piece.len() as u64;
+            // More than the whole of it is not it, whatever else would come.
+            if done > bytes {
+                ended = Some(DAMAGED.to_string());
+                return false;
+            }
             if let Err(why) = out.write_all(piece) {
                 ended = Some(why.to_string());
                 return false;
             }
             digest.update(piece);
-            done += piece.len() as u64;
             let goes_on = goes_on(done);
             if !goes_on {
                 ended = Some("Stopped.".to_string());
@@ -104,14 +127,9 @@ impl Models {
         drop(out);
         let came = digest.finalize().iter().fold(String::new(), |hex, byte| hex + &format!("{byte:02x}"));
         if came != sha256 {
-            let _ = fs::remove_file(&part);
-            return Err("The download came out damaged; try again.".to_string());
+            return Err(DAMAGED.to_string());
         }
-        let target = self.path(&format!("{FOLDER}/{name}"))?;
-        if target.exists() {
-            let _ = fs::remove_file(&target);
-        }
-        fs::rename(&part, &target).map_err(|_| "The model could not be put in place.".to_string())
+        Ok(())
     }
 }
 
@@ -147,12 +165,19 @@ mod tests {
         Err(Unfetched::Status(503))
     }
 
+    /// More than the file is, and it would go on for ever.
+    #[allow(clippy::unnecessary_wraps)] // A [`Fetch`].
+    fn endless(_: &str, piece: &mut dyn FnMut(&[u8]) -> bool) -> Result<(), Unfetched> {
+        while piece(&WORDS[..20]) {}
+        Ok(())
+    }
+
     fn fetched(fetch: Fetch, stop_at: u64) -> (Result<(), String>, Vec<u64>, Option<Vec<u8>>, bool) {
         let data = DataRoot::scratch().expect("a folder");
         let models = Models::new(data.root().clone(), fetch);
         let mut told = Vec::new();
         let sha = sha256::hex_text(std::str::from_utf8(WORDS).expect("words"));
-        let done = models.download_as("made-up.bin", "https://example.org/made-up.bin", &sha, &mut |bytes| {
+        let done = models.download_as("made-up.bin", "https://example.org/made-up.bin", (30, &sha), &mut |bytes| {
             told.push(bytes);
             bytes < stop_at
         });
@@ -168,10 +193,11 @@ mod tests {
     #[test]
     fn a_model_that_came_wrong_is_never_put_there() {
         let damaged = Err("The download came out damaged; try again.".to_string());
-        assert_eq!(fetched(half, 99), (damaged, vec![9], None, false));
-        assert_eq!(fetched(broken, 99), (Err("the line went dead".into()), vec![9], None, true));
-        assert_eq!(fetched(refused, 99), (Err("The download was refused (503).".into()), vec![], None, true));
-        assert_eq!(fetched(whole, 14), (Err("Stopped.".into()), vec![7, 14], None, true));
+        assert_eq!(fetched(half, 99), (damaged.clone(), vec![9], None, false));
+        assert_eq!(fetched(endless, 99), (damaged, vec![20], None, false), "stopped at the first byte too many");
+        assert_eq!(fetched(broken, 99), (Err("the line went dead".into()), vec![9], None, false));
+        assert_eq!(fetched(refused, 99), (Err("The download was refused (503).".into()), vec![], None, false));
+        assert_eq!(fetched(whole, 14), (Err("Stopped.".into()), vec![7, 14], None, false));
     }
 
     #[test]
