@@ -292,3 +292,28 @@ fn an_audience_sees_no_empty_camera() {
         assert_ne!(theme(ask), nothing);
     }
 }
+
+/// Kotlin's `ProfileScaleTest`: a correct fit at 1080p used to shrink to three tenths in the editor.
+#[test]
+fn small_labels_keep_their_printed_proportions_in_the_editor_and_console() {
+    let faces = SlideFaces::new().expect("the faces");
+    let style = RunStyle { size: Some(32.0), ..RunStyle::new() };
+    let paras = vec![Para::of("Simultaneous Made-up Words Here", style, Para::ALIGN_LEFT)];
+    let label = Element { x: 120.0, y: 120.0, w: 980.0, h: 48.0, paras, ..Element::new("t", Element::TEXT) };
+    let slide = Slide { elements: vec![label], ..Slide::new("s") };
+    let theme = themes::NEUE.to_string();
+    let presentation = Presentation { slides: vec![slide], theme, ..Presentation::new("p", "Sample") };
+    let ink = |width: i32| {
+        let seen = shown(presentation.clone(), "s", (width, width * 9 / 16), &faces, Ask::default());
+        let (w, h) = (width as u32, width as u32 / 8);
+        let across: Vec<u32> =
+            (0..w).filter(|x| (0..h).any(|y| f32::from(seen.rgb(*x, y)[0]) < 0.75 * 255.0)).collect();
+        (across.last().expect("ink") - across[0] + 1) as f32 / width as f32
+    };
+    let reference = ink(1920);
+    assert!((0.14..0.38).contains(&reference), "{reference}");
+    for width in [448, 800, 1280] {
+        let relative = ink(width) / reference;
+        assert!((0.9..1.1).contains(&relative), "at {width} it is {relative} of its width");
+    }
+}

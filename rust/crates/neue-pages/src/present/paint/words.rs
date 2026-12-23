@@ -7,7 +7,8 @@ use neue_core::present::themes::{Theme, slide_fonts};
 use neue_kit::text::{Raster, asked};
 use skia_safe::font_style::{FontStyle, Slant, Weight, Width};
 use skia_safe::textlayout::{
-    Paragraph, ParagraphBuilder, ParagraphStyle, StrutStyle, TextAlign, TextDecoration, TextHeightBehavior, TextStyle,
+    LineMetrics, Paragraph, ParagraphBuilder, ParagraphStyle, StrutStyle, TextAlign, TextDecoration,
+    TextHeightBehavior, TextStyle,
 };
 use skia_safe::{Canvas, Color, Rect};
 
@@ -166,8 +167,9 @@ impl Setting<'_> {
             style.set_text_style(&self.span(first, &look, fit, line));
             style.set_strut_style(strut(line, true));
             let mut made = ParagraphBuilder::new(&style, self.faces.collection());
-            let mut empty = true;
+            let (mut said, mut empty) = (String::new(), true);
             let mut add = |style: &RunStyle, words: &str| {
+                said.push_str(words);
                 made.push_style(&self.span(style, &look, fit, line));
                 made.add_text(words);
                 made.pop();
@@ -202,7 +204,7 @@ impl Setting<'_> {
             // set against its box's right or in its middle does not show.
             let size = held(first.size.unwrap_or(look.size) * fit, 0.01);
             let right = if p.align == Para::ALIGN_LEFT { tracking(first, &look) * size / -2.0 } else { 0.0 };
-            Set::new(paragraph, right)
+            Set::new(paragraph, said, right)
         });
         Laid(laid.collect())
     }
@@ -368,6 +370,8 @@ fn first_units(text: &str, n: i64) -> String {
 /// A paragraph of styled runs laid out, and where in its box it is painted.
 struct Set {
     paragraph: Paragraph,
+    /// What it says.
+    words: String,
     /// How far right and down of its box's corner.
     at: (f32, f32),
     h: f32,
@@ -379,12 +383,12 @@ const REST: (f32, f32) = (13.0, 3.3);
 impl Set {
     /// `right` is how far right of its box it is painted. A paragraph's first line is never less than the line under it is at
     /// rest, which is seen of words smaller than any slide should have.
-    fn new(paragraph: Paragraph, right: f32) -> Self {
+    fn new(paragraph: Paragraph, words: String, right: f32) -> Self {
         let line = paragraph.get_line_metrics().first().map_or(0.0, |line| line.height as f32);
         let more = ((REST.0 + REST.1).round() - line).max(0.0);
         let down = if more > 0.0 { (REST.0 - paragraph.alphabetic_baseline().round()).max(0.0) } else { 0.0 };
         let h = paragraph.height() + more;
-        Set { paragraph, at: (right, down), h }
+        Set { paragraph, words, at: (right, down), h }
     }
 
     /// One whose first line begins where its letters do and whose last ends there (`LineHeightStyle.Trim.Both`), in a font that
@@ -407,7 +411,7 @@ impl Set {
             _ => (rise + below).round() + (lines - 2) as f32 * (over + below).round() + (over + fall).round(),
         };
         let down = rise.round() - paragraph.alphabetic_baseline().round();
-        Set { paragraph, at: (0.0, down), h }
+        Set { paragraph, words: String::new(), at: (0.0, down), h }
     }
 }
 
@@ -420,9 +424,18 @@ impl Laid {
         self.0.iter().map(|set| set.h).sum::<f32>().ceil()
     }
 
-    /// How many lines there are.
-    pub fn lines(&self) -> usize {
-        self.0.iter().map(|set| set.paragraph.line_number()).sum()
+    /// Its lines as they break, without the room at their ends.
+    pub fn lines(&self) -> Vec<String> {
+        let of = |set: &Set| {
+            let words: Vec<u16> = set.words.encode_utf16().collect();
+            let lines = set.paragraph.get_line_metrics();
+            let cut = |line: &LineMetrics<'_>| {
+                let end = line.end_excluding_whitespaces.min(words.len());
+                String::from_utf16_lossy(&words[line.start_index.min(end)..end])
+            };
+            lines.iter().map(cut).collect::<Vec<_>>()
+        };
+        self.0.iter().flat_map(of).collect()
     }
 
     /// Drawn from `x`, `y` down.

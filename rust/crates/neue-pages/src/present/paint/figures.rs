@@ -2,7 +2,6 @@
 
 use neue_core::present::chart_inks::{self, ChartInk};
 use neue_core::present::present_model::{Chart, ChartSeries, Element};
-use neue_core::present::record::take_rate::said;
 use neue_core::present::themes::slide_color;
 use neue_kit::layout::kotlin_round;
 use skia_safe::{Canvas, Color, PaintCap, PaintJoin, Path, PathBuilder, PathEffect, Rect};
@@ -10,6 +9,7 @@ use skia_safe::{Canvas, Color, PaintCap, PaintJoin, Path, PathBuilder, PathEffec
 use super::cards::reads_on;
 use super::words::{Label, Room, role_look};
 use super::{View, shapes};
+use crate::library::fixed;
 
 /// `TableBlock`: each column as wide as its longest word asks, the room left shared out, then the largest face at which every
 /// word fits its column, so words wrap whole and are never split.
@@ -69,11 +69,7 @@ pub fn table(canvas: &Canvas, view: &View<'_>, rows: &[Vec<String>], (w, h): (f3
 
 /// `trimNumber`: a whole number as one, any other to one place.
 fn number(x: f32) -> String {
-    let whole = kotlin_round(x);
-    if x.fract().abs() < f32::MIN_POSITIVE {
-        return whole.to_string();
-    }
-    format!("{}{}", if x < 0.0 { "-" } else { "" }, said(f64::from(x.abs()), 1))
+    fixed(f64::from(x) + 0.0, usize::from(x.fract().abs() >= f32::MIN_POSITIVE))
 }
 
 /// `drawInked`: `path` filled with `ink`, or hatched with it inside an outline of it.
