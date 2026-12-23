@@ -70,8 +70,16 @@ OWNER="$(adb shell stat -c %u:%g /data/data/$APP | tr -d '\r')"; adb shell "chow
 say "The app it begins with: $(code)"
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 asks() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q 'android:id/resolver_list\|android:id/button_once'; }
+handed() { # the file has come and something of Android's is on the screen over the app
+  for _ in $(seq 1 60); do
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -qE 'package="(android|com\.(google\.)?android\.packageinstaller)"' && return 0
+    sleep 2
+  done
+  fail "nothing took the file"
+}
 if [ "$FROM" = always ]; then
-  tap 'Update( .*)?' "0-update"; tap 'Download' "0-download"; sleep 5; asks || fail "Android did not ask"
+  tap 'Update( .*)?' "0-update"; tap 'Download' "0-download"; handed; asks || fail "Android did not ask"
   tap 'Neue Master Tool' "0-neue-chosen"; tap 'android:id/button_always' "0-always"; sleep 5
   adb shell am force-stop $APP; adb install -r "$DIR/1-old.apk" | grep -q Success || fail "this branch's build would not install"
   say "This branch's build over it: $(code)"
@@ -79,7 +87,7 @@ if [ "$FROM" = always ]; then
 fi
 tap 'Update( .*)?' "1-update"
 tap 'Download' "2-download"
-sleep 5
+handed
 if asks; then
   say "   Android asks which app is to open it"; [ "$FROM" = today ] || fail "Android asked"
   tap 'Package installer' "3a-package-installer"; tap 'android:id/button_once' "3b-just-once"
@@ -89,7 +97,8 @@ for _ in $(seq 1 30); do [ "$(code)" = versionCode=119902 ] && break; sleep 3; d
 [ "$(code)" = versionCode=119902 ] || fail "the update did not go in: $(code)"
 say "After it: $(code)"
 say "   certificate: $(adb shell dumpsys package $APP | tr -d '\r' | grep -m1 'signatures=PackageSignatures' | sed -f "$DIR/names.sed" | sed -E 's/^ *signatures=PackageSignatures\{[^ ]* //; s/\}$//')"
-adb shell am force-stop $APP; adb logcat -b crash -c
+# Its own screen finished and put away first: an app opened while it still works is closed again.
+sleep 10; adb shell input keyevent KEYCODE_HOME; adb shell am force-stop $APP; adb logcat -b crash -c; sleep 3
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 25; shot 4-after
 [ -n "$(adb shell pidof $APP | tr -d '\r')" ] || fail "it does not open"
 say "   it opens"; adb shell am force-stop $APP
