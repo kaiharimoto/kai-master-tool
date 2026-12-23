@@ -125,8 +125,12 @@ pub(crate) fn probability(deck: &[u64], goal: &[Vec<Clause>], hand: i32) -> Resu
     let mut states: BTreeMap<State, f64> = BTreeMap::from([([0; PLACES], 1.0)]);
     let mut steps = 0;
     for (kind, copies) in kinds {
+        // Counted while they are listed: a look of one card more can double the list.
+        let room = (MOST_STEPS - steps) / states.len().max(1);
         let mut deals = Vec::new();
-        every_deal(&sizes, copies, 1.0, &mut Vec::new(), &mut deals);
+        if !every_deal(&sizes, copies, 1.0, &mut Vec::new(), &mut deals, room) {
+            return Err(TOO_MANY.to_string());
+        }
         // What each deal adds to a state, and in how many ways.
         let deals: Vec<(State, f64)> = deals
             .into_iter()
@@ -144,9 +148,6 @@ pub(crate) fn probability(deck: &[u64], goal: &[Vec<Clause>], hand: i32) -> Resu
             })
             .collect();
         steps += states.len() * deals.len();
-        if steps > MOST_STEPS {
-            return Err(TOO_MANY.to_string());
-        }
         let mut next = BTreeMap::new();
         for (state, ways) in &states {
             for (adds, more) in &deals {
@@ -197,14 +198,28 @@ fn small(cards: i32) -> u8 {
 }
 
 /// Every way to put some of `left` copies of a card in stretches of these `sizes`: how many in each, and in how many ways.
-fn every_deal(sizes: &[i32], left: i32, ways: f64, put: &mut Vec<i32>, out: &mut Vec<(Vec<i32>, f64)>) {
+/// Whether there were at most `most` of them; it stops at the first one more.
+fn every_deal(
+    sizes: &[i32],
+    left: i32,
+    ways: f64,
+    put: &mut Vec<i32>,
+    out: &mut Vec<(Vec<i32>, f64)>,
+    most: usize,
+) -> bool {
     let Some(size) = sizes.get(put.len()) else {
+        if out.len() == most {
+            return false;
+        }
         out.push((put.clone(), ways));
-        return;
+        return true;
     };
     for n in 0..=left.min(*size) {
         put.push(n);
-        every_deal(sizes, left - n, ways * hand::binomial(left, n), put, out);
+        if !every_deal(sizes, left - n, ways * hand::binomial(left, n), put, out, most) {
+            return false;
+        }
         put.pop();
     }
+    true
 }

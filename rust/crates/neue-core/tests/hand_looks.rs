@@ -177,3 +177,15 @@ fn a_question_too_large_to_count_is_refused_and_not_waited_for() {
     assert!(asked.is_err_and(|e| e == "too many looks at once to count exactly"));
     assert!(began.elapsed().as_secs() < 30, "{:?}", began.elapsed());
 }
+
+#[test]
+fn many_looks_at_one_large_group_are_refused_before_they_are_listed() {
+    // The critic's: each look of one card doubled the list, and twenty-four took 3.3 GB before anyone counted it.
+    for n in [19, 24, 40] {
+        let looks: Vec<String> = (0..n).map(|i| format!("next(1 after {i}, Trap)>=1")).collect();
+        let began = std::time::Instant::now();
+        let asked = ask(&looks.join(" & "), &[30, 30]);
+        assert!(asked.is_err_and(|e| e == "too many looks at once to count exactly"), "{n}");
+        assert!(began.elapsed().as_millis() < 1_000, "{n}: {:?}", began.elapsed());
+    }
+}
