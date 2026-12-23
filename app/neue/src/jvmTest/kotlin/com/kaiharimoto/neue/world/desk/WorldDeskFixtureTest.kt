@@ -46,7 +46,10 @@ class WorldDeskFixtureTest {
         fun say(what: String) {
             val s = state
             val stands = listOf("editor", "terminal", "browser", "app:odds").filter { s.standsAt(it) }
-            lines += "$what: ${s.status} at ${s.at ?: "-"}${if (s.home) " home" else ""}${if (s.asleep) " asleep" else ""}" +
+            // Whether its loop has something to be told of, looked at and put back.
+            val told = s.signal.tryReceive().isSuccess
+            if (told) s.signal.trySend(Unit)
+            lines += "$what:${if (told && !s.held && !s.frozen) " told," else ""} ${s.status} at ${s.at ?: "-"}${if (s.home) " home" else ""}${if (s.asleep) " asleep" else ""}" +
                 " doing ${s.doing?.text ?: "-"} stands ${stands.joinToString(",")} said ${s.outcome?.let { "${word(it.kind)} ${it.text}" } ?: "-"}"
         }
 
@@ -125,6 +128,10 @@ class WorldDeskFixtureTest {
                 "close" -> d.close(a[1])
                 "cycle" -> d.cycle(a[1] == "on", a[2] == "held")
                 "let go" -> d.commitSwitch()
+                "pin" -> {
+                    prefs = prefs.copy(pinned = a[1].split(','))
+                    d.open(AppRef.parse(a[2])!!)
+                }
                 "launcher" -> d.launcherOpen = true
                 "idle" -> d.touched(WorldDeskState.now() - 60_000)
                 "follow" -> prefs = prefs.copy(follow = a[1] == "true")
@@ -264,22 +271,30 @@ class WorldDeskFixtureTest {
             "rect|app:odds|ICON|112,96,88,80", "on|made|odds", "go|900|6", "open|app:odds", "rect|app:odds|TITLE|300,100,300,32", "rect|app:odds|BODY|300,132,300,200", "on|app|odds", "go|900|6",
             "rect|app:odds|WIDGET|320,200,80,24|draw", "on|press|odds", "go|900|5", "rect|app:odds|WIDGET|320,260,80,24|other", "go|64|1", "rect|app:odds|WIDGET|320,260,80,24|draw", "go|500|5",
         ),
-        "past the edge" to places + listOf("bounds|0,0,360,640", "on|run|a.js", "go|900|6", "rect|editor|CARET|-90,140,2,20", "open|editor", "on|write|a.js", "go|900|6"),
+        "past the edge" to places + listOf("bounds|0,0,360,640", "on|run|a.js", "go|900|6", "rect|editor|CARET|-90,140,2,20", "open|editor", "on|write|a.js", "go|2400|9"),
         "less motion" to places + listOf("less|true", "on|write|a.js", "go|700|2", "on|run|a.js", "go|700|2", "less|false", "on|end", "go|700|6"),
         "in the hand" to places + listOf("on|write|a.js", "go|300|5", "hold|500.5,300.25", "go|200|1", "rect|editor|CARET|300,140,2,20", "go|100|1", "drop", "go|900|5", "on|end", "go|3600|12", "hold|40,40", "drop", "go|1600|8"),
+        "told of what it heads for" to places + listOf(
+            "open|editor", "on|write|a.js", "go|2000|20", "rect|editor|CELL|131,690,60,44", "rect|editor|CARET|260,140,2,20", "rect|terminal|CARET|1,2,3,4", "rect|editor|CARET|1,2,3,4|other",
+            "rect|editor|CARET|260.5,140,2,20", "go|600|6", "rect|editor|CARET|300,140,2,20", "go|600|6", "on|run|b.js", "go|600|6", "rect|editor|ICON|1,2,3,4", "rect|terminal|LINE|610,500,180,20", "rect|terminal|ICON|16,186,88,80", "go|1600|8",
+        ),
+        "by its cell, then its title" to listOf(
+            "rect||HOME|1300,700,28,28", "rect|terminal|TITLE|600,400,500,32", "rect|terminal|CELL|190,690,70,44", "open|terminal", "on|run|a.js", "go|900|6", "rect|editor|TITLE|200,60,700,32", "open|terminal,editor", "on|write|a.js", "go|900|6",
+        ),
         "a picture" to listOf("pose|100,100|700,400|0.3|Running a.js|terminal", "go|200|1", "pose|100,100|100,130|1|Running a.js|terminal"),
     )
 
     private val odds = """{"name":"Odds","kind":"js","by":"ai","version":2,"created":5,"size":{"w":420,"h":300}}"""
     private val desks = linkedMapOf(
-        "ai opens, runs and goes" to listOf("idle", "ai|editor|write|a.js", "ai|terminal|run|a.js", "ran|a.js|true||4200|2|ai", "ran|b.js|false|TypeError: no|10|0|ai", "show|b1,b2|ai", "ask", "end", "end", "ask", "show|b2,b3|you", "open|browser", "show|b4|you"),
-        "the person is at work" to listOf("open|files", "ai|editor|write|a.js", "ai|terminal|run|a.js", "focus|terminal", "show|b1|ai", "ran|a.js|true||9000|1|ai", "end", "ran|a.js|true||9000|0|ai", "ran|c.js|false|no|5|0|you"),
+        "ai opens, runs and goes" to listOf("idle", "ai|editor|write|a.js", "ai|terminal|run|a.js", "ran|a.js|true||4200|2|ai", "ran|b.js|false|TypeError: no|10|0|ai", "ran|mine.js|false|no|5|0|you", "show|b1,b2|ai", "ask", "end", "end", "ask", "show|b2,b3|you", "open|browser", "show|b4|you"),
+        "the person is at work" to listOf("open|files", "ai|editor|write|a.js", "ai|terminal|run|a.js", "focus|terminal", "show|b1|ai", "show|b2,b3|ai", "open|browser", "show|b4|ai", "ran|a.js|true||9000|1|ai", "end", "ran|a.js|true||9000|0|ai", "ran|c.js|false|no|5|0|you"),
         "follow off" to listOf("follow|false", "idle", "ai|editor|write|a.js", "ai|terminal|run|a.js", "show|b1|ai", "end"),
         "closed and not brought back" to listOf("idle", "ai|editor|write|a.js", "close|editor", "idle", "ai|editor|write|b.js", "show|b1|ai", "read", "end", "idle", "ai|editor|write|c.js"),
         "walked" to listOf(
             "cycle|on|held", "open|files", "cycle|on|held", "let go", "open|editor", "open|terminal", "open|library", "cycle|on|held", "cycle|on|held", "let go", "cycle|back|held", "cycle|back|held", "cycle|back|held",
             "let go", "cycle|back|now", "cycle|on|now", "toggle|terminal", "toggle|terminal", "toggle|terminal", "toggle|browser", "focus|browser", "focus|files", "let go", "launcher", "open|files", "close|files",
         ),
+        "pinned otherwise" to listOf("open|terminal", "open|library", "open|files", "pin|terminal,browser|editor", "pin|terminal,browser|library", "pin|files,editor|terminal"),
         "apps of its own" to listOf("app|odds|$odds", "idle", "made|odds|Odds|true", "ai|app:odds|app|odds", "open|app:odds", "app|odds|${odds.replace("\"version\":2", "\"version\":3")}", "made|odds|Odds|false", "hush", "end", "open|app:none"),
         "more than there is room for" to listOf("idle") + (1..10).map { "open|app:a$it" } + listOf("open|editor", "open|files", "open|terminal", "open|library"),
     )
@@ -287,10 +302,14 @@ class WorldDeskFixtureTest {
     private val stat = """{"value":"1","label":"x"}"""
     private val holders = linkedMapOf(
         "files" to listOf(
-            "new|  Lamps  |deck:d1|you", "write|a.js|ai|1\\n2", "write|lib/b.js|you|two", "write|../c.js|you|no", "write|apps/odds/main.js|ai|no", "write|z.txt|ai|", "big|big.txt|400001", "big|big.txt|300001", "big|big.txt|300000", "size|big.txt", "size|none", "size|../a.js",
+            "new|  Lamps  |deck:d1|you", "write|a.js|ai|1\\n2", "write|lib/b.js|you|two", "write|../c.js|you|no", "write|apps/odds/main.js|ai|no", "write|z.txt|ai|", "big|big.txt|16777217", "big|big.txt|300000", "size|big.txt", "size|none", "size|../a.js",
             "file|a.js", "edit|mine", "write|a.js|ai|theirs", "save", "write|a.js|ai|theirs", "look|a.js", "write|a.js|ai|theirs", "write|a.js|you|mine again", "peek|a.js", "write|a.js|ai|theirs", "look|../a.js", "peek|none",
             "rename|a.js|lib/b.js", "rename|../a.js|b.js", "rename|a.js|../b.js", "rename|none.js|c.js", "rename|a.js|lib/c.js", "file|lib/b.js", "rename|lib/c.js|c.js", "edit|kept?", "save", "rename|lib/b.js|d.js", "delete|d.js|you", "delete|d.js|ai", "delete|../d.js|you", "delete|c.js|ai", "file|", "edit|nobody's", "save",
             "again|Lamps", "delete|README.md|you", "delete|z.txt|you", "delete|big.txt|you", "again|Lamps",
+        ),
+        "whose a file is" to listOf(
+            "new|Turns||you", "write|n.js|ai|1", "write|n.js|you|2", "write|n.js|ai|3", "look|n.js", "write|n.js|ai|3", "write|n.js|ai|4", "write|m.js|you|1", "write|m.js|ai|2", "file|n.js", "edit|5", "file|m.js", "write|n.js|ai|6",
+            "again|Turns", "file|n.js", "edit|7", "file|m.js", "write|n.js|ai|8", "write|m.js|ai|9", "file|m.js", "edit|10", "write|n.js|ai|11", "file|README.md", "write|m.js|ai|12",
         ),
         "boards" to listOf(
             "board|b1|stat|One|a note|ai|$stat", "new||web:w1|ai", "board|b1|stat|One|a note|ai|$stat", "board||stat|||you|$stat", "board|b?1|stat|One again||you|$stat", "board|${"x".repeat(50)}|stat|Long||you|$stat", "board|b9|nothing|No||ai|$stat", "board|b9|chart|No||ai|{\"type\":\"none\"}",

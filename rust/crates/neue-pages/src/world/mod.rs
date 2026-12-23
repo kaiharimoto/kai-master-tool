@@ -552,8 +552,10 @@ impl Worlds {
         if now < t.next && !over {
             return false;
         }
-        let frames = usize::try_from((now - t.next) / TYPING_FRAME).unwrap_or(0) + 1;
-        t.next = t.next.max(now - TYPING_FRAME) + TYPING_FRAME;
+        // A window that slept catches up, and then goes on at the same pace.
+        let frames = (now - t.next).max(0) / TYPING_FRAME + 1;
+        t.next += frames * TYPING_FRAME;
+        let frames = usize::try_from(frames).unwrap_or(usize::MAX);
         let more = t.text[t.shown..].char_indices().nth(frames.saturating_mul(t.per_frame)).map(|(at, _)| at);
         match more.filter(|_| !over) {
             Some(more) => {

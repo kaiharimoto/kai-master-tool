@@ -8,17 +8,20 @@ use std::path::Path;
 use std::time::Duration;
 
 use common::window::Window;
-use neue_core::world::desk::app_ref::AppRef;
+use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_pilot::AiDoes;
 use neue_core::world::desk::avatar_target::Anchor;
 use neue_core::world::desk::desk_codec;
 use neue_core::world::desk::desk_model::Desk;
 use neue_core::world::desk::focus_policy::FocusDecision;
 use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
-use neue_core::world::world::{Board, BoardKind, YOU};
+use neue_core::world::desk::world_notices;
+use neue_core::world::terminal_command::TerminalHistory;
+use neue_core::world::world::{AI, Board, BoardKind, YOU};
 use neue_core::world::world_api::Shown;
+use neue_core::world::world_codec;
 use neue_pages::builder::Form;
-use neue_pages::shell::PageId;
+use neue_pages::shell::{App, PageId};
 use neue_pages::world::desk::Avatar;
 use neue_pages::world::{WorldDesk, Worlds, Written};
 use serde_json::Value;
@@ -95,7 +98,8 @@ impl Walk {
             ["editor", "terminal", "browser", "app:odds"].into_iter().filter(|app| s.stands_at(app)).collect();
         let said = s.outcome.as_ref().map_or("-".into(), |o| format!("{} {}", word(o.kind), o.text()));
         let line = format!(
-            "{what}: {} at {}{}{} doing {} stands {} said {said}",
+            "{what}:{} {} at {}{}{} doing {} stands {} said {said}",
+            if s.wakes() == Some(i64::MIN) { " told," } else { "" },
             s.status(),
             s.at().unwrap_or("-"),
             if s.home() { " home" } else { "" },
@@ -212,6 +216,11 @@ fn desk(steps: &[String]) -> Vec<String> {
             "close" => x.desk.close(a[1]),
             "cycle" => x.desk.cycle(a[1] == "on", a[2] == "held"),
             "let go" => x.desk.commit_switch(),
+            "pin" => {
+                app.update_settings(|s| s.world.pinned = a[1].split(',').map(str::to_string).collect());
+                x.desk.pin(&app.settings().world.pinned);
+                x.desk.open(&to(a[2]));
+            }
             "launcher" => x.desk.launcher_open = true,
             "idle" => {
                 x.desk.touched();
@@ -501,4 +510,390 @@ fn the_desk_does_as_kotlin_s_does() {
 fn a_world_s_files_and_boards_are_kept_as_kotlin_keeps_them() {
     let wrong = wrong("holder: ", holder);
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+// ---- What only a clock shows ----
+
+thread_local! {
+    /// The wall's clock, set by a test on its own thread.
+    static CLOCK: std::cell::Cell<i64> = const { std::cell::Cell::new(1_000_000) };
+}
+
+fn clock() -> i64 {
+    CLOCK.get()
+}
+
+/// A desktop with a world of its own on that clock, Ai's avatar off.
+fn clocked() -> Window {
+    CLOCK.set(1_000_000);
+    let mut w = Window::bare(Form::Desk, (1366, 768), 1.0);
+    w.hands.app.update_settings(|s| {
+        s.world.typing = 0;
+        s.world.pinned = vec!["files".into()];
+    });
+    on(&mut w, |x, app| {
+        (x.clock, x.desk.clock) = (clock, clock);
+        x.create(app, "Lamps", None, YOU);
+        x.desk.flush();
+    });
+    w
+}
+
+fn on<R>(w: &mut Window, does: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
+    w.hands.app.with(does)
+}
+
+fn app_of(key: &str) -> AppRef {
+    AppRef::parse(key).expect("an app")
+}
+
+fn file_of(w: &Window, at: &str) -> Option<String> {
+    let root = w.hands.app.folder.as_ref().expect("a folder");
+    root.read(at).ok().map(|b| String::from_utf8(b).expect("text"))
+}
+
+#[test]
+fn a_desk_is_written_a_moment_after_it_changed_and_before_another_world_s_is_read() {
+    let mut w = clocked();
+    let first = on(&mut w, |x, _| {
+        assert_eq!(x.desk.wakes(), None);
+        x.desk.focus("editor");
+        assert_eq!(x.desk.wakes(), None, "nothing changed");
+        x.desk.open(&app_of("editor"));
+        assert_eq!(x.desk.wakes(), Some(1_000_400));
+        CLOCK.set(1_000_100);
+        x.desk.open(&app_of("terminal"));
+        assert_eq!(x.desk.wakes(), Some(1_000_500), "from the last change");
+        x.desk.touched();
+        x.open.as_ref().expect("a world").id.clone()
+    });
+    let at = format!("world/{first}/desk.json");
+    let kept = |w: &Window| file_of(w, &at).is_some_and(|t| t.contains("terminal"));
+    assert!(!kept(&w));
+    on(&mut w, |x, app| x.create(app, "Lakes", None, YOU));
+    assert!(kept(&w));
+    on(&mut w, |x, app| {
+        assert!(x.desk.desk.windows.is_empty());
+        assert!(x.open_world(app, &first));
+        assert_eq!(x.desk.opening, ["editor", "terminal"]);
+        assert_eq!(x.desk.wakes(), None);
+    });
+}
+
+#[test]
+fn another_world_s_desk_begins_with_nothing_of_this_one_s() {
+    let mut w = clocked();
+    let first = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    on(&mut w, |x, app| {
+        for app in ["files", "editor", "terminal"] {
+            x.desk.open(&app_of(app));
+        }
+        x.desk.cycle(true, true);
+        x.desk.notify(Some(world_notices::waiting()));
+        (x.desk.launcher_open, x.desk.tray_open, x.desk.selected_icon) = (true, true, Some("files".into()));
+        x.desk.history = TerminalHistory::new(&["ls".to_string()]);
+        x.create(app, "Lakes", None, YOU);
+        assert!(!x.desk.launcher_open && !x.desk.tray_open);
+        assert!(x.desk.selected_icon.is_none() && x.desk.switching.is_none());
+        assert_eq!((x.desk.notices.unread(), x.desk.opening.len()), (0, 0));
+        assert_eq!(x.desk.history.up(), None);
+        assert_eq!(x.desk.wakes(), None);
+        assert!(x.open_world(app, &first));
+        assert_eq!(x.desk.opening, ["editor", "terminal"], "the pinned one has a cell of its own");
+    });
+}
+
+#[test]
+fn the_desk_wakes_for_the_first_of_what_it_waits_for() {
+    let mut w = clocked();
+    on(&mut w, |x, _| {
+        for app in ["files", "editor", "terminal"] {
+            CLOCK.set(clock() + 10);
+            x.desk.open(&app_of(app));
+        }
+        x.desk.flush();
+        assert_eq!(x.desk.wakes(), None);
+        CLOCK.set(2_000_000);
+        x.desk.notify(Some(world_notices::waiting()));
+        assert_eq!(x.desk.wakes(), Some(2_005_000), "a toast goes in its time");
+        x.desk.cycle(true, true);
+        assert_eq!(x.desk.wakes(), Some(2_000_200), "the strip comes first");
+        CLOCK.set(2_000_200);
+        assert_eq!(x.desk.wakes(), Some(2_005_000), "it is there");
+        x.desk.notices = x.desk.notices.hold(true, clock());
+        assert_eq!(x.desk.wakes(), None, "a toast under the pointer stays");
+    });
+}
+
+#[test]
+fn a_window_waits_for_ai_to_get_to_its_icon_and_no_longer_than_that() {
+    let mut w = clocked();
+    let write = |x: &mut Worlds, app: &mut App, to: BuiltInApp| x.arrive(app, to, &AiDoes::Write("a.js".into()));
+    on(&mut w, |x, app| {
+        CLOCK.set(2_000_000);
+        // With nobody to see it get there, it opens at once.
+        write(x, app, BuiltInApp::Editor);
+        assert!(x.desk.desk.is_open("editor"));
+        x.desk.avatar.shown = true;
+        write(x, app, BuiltInApp::Editor);
+        write(x, app, BuiltInApp::Terminal);
+        assert!(!x.desk.desk.is_open("terminal"));
+        x.desk.flush();
+        assert_eq!(x.desk.wakes(), Some(2_000_700));
+        // The next thing it does finds the last one's window there.
+        write(x, app, BuiltInApp::Library);
+        assert!(x.desk.desk.is_open("terminal") && !x.desk.desk.is_open("library"));
+        // So does its turn's end.
+        x.leave();
+        assert!(!x.desk.desk.working);
+        assert!(x.desk.desk.is_open("library"), "the last place it worked in is its answer");
+        x.desk.flush();
+        assert_eq!(x.desk.wakes(), None);
+        app.update_settings(|s| s.world.avatar = false);
+        write(x, app, BuiltInApp::Browser);
+        assert!(x.desk.desk.is_open("browser"), "with its avatar off there is nothing to wait for");
+    });
+}
+
+#[test]
+fn a_file_typed_in_the_editor_keeps_ai_s_windows_behind_it() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        x.write(app, "a.js", "1", YOU).expect("a file");
+        x.open_in_editor(app, "a.js");
+        x.person_edited("12".into());
+        CLOCK.set(clock() + 600_000);
+        x.arrive_now(app, &app_of("terminal"), &AiDoes::Run("a.js".into()));
+        assert_eq!(x.desk.desk.front.as_deref(), Some("editor"), "typing in it");
+        x.desk.open(&app_of("files"));
+        CLOCK.set(clock() + 600_000);
+        x.arrive_now(app, &app_of("browser"), &AiDoes::Show("t1".into(), None));
+        assert_eq!(x.desk.desk.front.as_deref(), Some("browser"), "not in the editor any more");
+        x.desk.open(&app_of("editor"));
+        x.save_editor(app);
+        CLOCK.set(clock() + 600_000);
+        x.arrive_now(app, &app_of("terminal"), &AiDoes::Run("a.js".into()));
+        assert_eq!(x.desk.desk.front.as_deref(), Some("terminal"), "nothing of the person's waits in it");
+    });
+}
+
+#[test]
+fn a_run_of_ai_s_that_never_began_is_said_beside_it_while_it_works() {
+    let mut w = clocked();
+    let python = |x: &mut Worlds, app: &mut App, by: &str| {
+        x.run(app, None, Some("print(1)"), Some("py"), 5, by).expect_err("it is off");
+        x.desk.avatar.outcome.take().map(|o| (o.text(), x.desk.avatar.outcome_at))
+    };
+    on(&mut w, |x, app| {
+        app.update_settings(|s| s.world.python = false);
+        assert_eq!(python(x, app, YOU), None);
+        CLOCK.set(3_000_000);
+        x.arrive_now(app, &app_of("terminal"), &AiDoes::Run("a.py".into()));
+        let (said, at) = python(x, app, AI).expect("it says so");
+        assert_eq!((said.as_str(), at), ("Needs Python allowed", 3_000_000));
+    });
+}
+
+#[test]
+fn what_ai_does_is_said_from_when_it_began() {
+    let mut avatar = Avatar::default();
+    let desk = Desk::default();
+    avatar.on(&AiDoes::TurnStart, &desk, FocusDecision::Raise, 10);
+    assert_eq!(avatar.wakes(), None, "off the page it does not walk");
+    avatar.shown = true;
+    assert_eq!(avatar.wakes(), Some(i64::MIN));
+    avatar.tick(0, 20);
+    avatar.on(&AiDoes::Write("a.js".into()), &desk, FocusDecision::Raise, 30);
+    (0..200).for_each(|i| {
+        avatar.tick(i * 16, 1_000 + i * 16);
+    });
+    let since = avatar.doing_since;
+    assert!(avatar.doing.is_some() && since > 1_000, "{since}");
+    avatar.tick(100_000, 100_000);
+    assert_eq!(avatar.doing_since, since, "it does the same still");
+    let there = DeskPoint::new(1.0, 1.0);
+    avatar.on(&AiDoes::TurnEnd, &desk, FocusDecision::Raise, 100_001);
+    avatar.freeze(there, there, 1.0, ("Done", None), None);
+    assert_eq!((avatar.wakes(), avatar.doing_since), (None, 0), "a picture's stands still");
+}
+
+#[test]
+fn what_was_typed_goes_with_a_file_that_is_renamed() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        x.write(app, "a.js", "1", YOU).expect("a file");
+        x.show_file(Some("a.js".into()));
+        x.person_edited("12".into());
+        // Kotlin reads the file again, and what was typed is gone.
+        x.rename(app, "a.js", "b.js").expect("renamed");
+        assert_eq!((x.editor_path.as_deref(), x.editor_text.as_str(), x.edited), (Some("b.js"), "12", true));
+        x.save_editor(app);
+        assert_eq!(x.peek("b.js").as_deref(), Some("12"));
+        x.rename(app, "b.js", "c.js").expect("renamed");
+        assert!(!x.edited);
+    });
+}
+
+#[test]
+fn a_desk_with_something_this_build_does_not_read_is_kept_beside_itself() {
+    let mut w = clocked();
+    let id = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    let at = format!("world/{id}/desk.json");
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let whole = r#"{"windows":[{"app":"editor"}],"icons":[{"app":"files","col":2,"row":1}]}"#;
+    for (text, aside) in [
+        (whole.to_string(), false),
+        ("  ".to_string(), false),
+        (whole.replace(r#"{"app":"files","col":2,"row":1}"#, "[7]"), true),
+        (whole.replace(r#"{"app":"editor"}"#, "[7]"), true),
+    ] {
+        root.write(&at, text.as_bytes()).expect("written");
+        on(&mut w, |x, app| assert!(x.open_world(app, &id)));
+        let beside: Vec<String> = root
+            .list(&format!("world/{id}"))
+            .expect("the folder")
+            .into_iter()
+            .filter(|n| n.starts_with("desk.unread"))
+            .collect();
+        assert_eq!(!beside.is_empty(), aside, "{text}: {beside:?}");
+        for name in beside {
+            root.remove_file(&format!("world/{id}/{name}")).expect("removed");
+        }
+        on(&mut w, |x, _| {
+            x.desk.open(&app_of("terminal"));
+            x.desk.flush();
+        });
+        assert!(file_of(&w, &at).is_some_and(|t| t.contains("terminal")), "{text}");
+    }
+}
+
+#[test]
+fn worlds_stand_the_last_changed_first_and_are_read_again() {
+    let mut w = clocked();
+    let ids = on(&mut w, |x, app| {
+        app.update_settings(|s| s.world.follow = false);
+        CLOCK.set(clock() + 1_000);
+        // Two made in one moment are two.
+        x.create(app, "Lakes", None, YOU);
+        x.create(app, "Rivers", None, YOU);
+        x.list.iter().map(|w| w.id.clone()).collect::<Vec<_>>()
+    });
+    assert_ne!(ids[0], ids[1]);
+    let titles = |x: &Worlds| x.list.iter().map(|w| w.title.clone()).collect::<Vec<_>>();
+    // Changed from elsewhere, as a sync brings it: its words, a file of its own and its desk.
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let mut other = on(&mut w, |x, _| {
+        assert_eq!(titles(x), ["Rivers", "Lakes", "Lamps"]);
+        x.open.clone().expect("a world")
+    });
+    (other.title, other.updated) = ("Streams".into(), 5);
+    let write = |at: &str, text: &str| root.write(at, text.as_bytes()).expect("written");
+    write(&format!("world/{}/world.json", other.id), &world_codec::encode(&other).expect("written"));
+    write(&format!("world/{}/files/new.js", other.id), "1");
+    write(&format!("world/{}/desk.json", other.id), r#"{"windows":[{"app":"library"}],"front":"library"}"#);
+    root.create_dir("world/empty").expect("made");
+    root.create_dir("world/w9").expect("made");
+    write("world/w9/world.json", "nothing of the kind");
+    on(&mut w, |x, app| {
+        x.reload(app);
+        assert_eq!(titles(x), ["Lakes", "Lamps", "Streams"]);
+        assert_eq!(x.open.as_ref().map(|w| w.title.as_str()), Some("Streams"));
+        assert_eq!(x.files, ["README.md", "new.js"]);
+        assert_eq!(x.desk.desk.front.as_deref(), Some("library"));
+        assert_eq!(x.unsaid, ["The world in world/w9 cannot be read by this version, and is left as it is."]);
+        x.unsaid.clear();
+        assert!(!x.open_world(app, "none"));
+    });
+    // The one open last is the one open next time, and what was not said is said.
+    write("world/w8.txt", "no world");
+    on(&mut w, |x, app| {
+        x.unsaid.push("One thing.".into());
+        assert!(x.open_world(app, &ids[1]));
+    });
+    neue_pages::world::keep(&mut w.hands.app);
+    let settings = w.hands.app.settings().clone();
+    assert_eq!(settings.world.open.as_deref(), Some(ids[1].as_str()));
+    assert_eq!(w.hands.app.notes.said().map(neue_pages::shell::Note::words), Some("One thing."));
+    let mut next = Window::bare(Form::Desk, (1366, 768), 1.0);
+    next.hands.app.folder.clone_from(&w.hands.app.folder);
+    next.hands.app.update_settings(|s| *s = settings);
+    assert_eq!(on(&mut next, |x, _| x.open.as_ref().map(|w| w.title.clone())).as_deref(), Some("Lakes"));
+}
+
+#[test]
+fn ai_s_typing_is_taken_over_or_skipped_and_goes_on_by_its_own_clock() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        app.update_settings(|s| s.world.typing = 0);
+        x.write(app, "o.js", "old", YOU).expect("a file");
+        x.show_file(Some("o.js".into()));
+        assert!(!x.type_on(app, 5), "nothing is typed");
+        app.update_settings(|s| s.world.typing = 1);
+        assert_eq!(x.types_at(), None);
+        // As slow as it goes, a letter a frame; what stood in the editor makes way.
+        assert_eq!(x.write(app, "t.js", "abcdef", AI), Ok(Written::Typing));
+        assert_eq!((x.editor_path.as_deref(), x.editor_text.as_str()), (Some("t.js"), ""));
+        assert!(x.type_on(app, 100));
+        assert_eq!((x.editor_text.as_str(), x.types_at()), ("a", Some(116)));
+        assert!(!x.type_on(app, 115));
+        assert!(x.type_on(app, 116));
+        assert_eq!((x.editor_text.as_str(), x.types_at()), ("ab", Some(132)));
+        // A window that slept catches up, and does not hurry after.
+        assert!(x.type_on(app, 132 + 16));
+        assert_eq!((x.editor_text.as_str(), x.types_at()), ("abcd", Some(164)));
+        assert!(x.type_on(app, 164));
+        assert_eq!(x.editor_text, "abcde");
+        x.desk.avatar.shown = true;
+        x.desk.avatar.tick(0, 0);
+        x.desk.avatar.tick(100_000, 0);
+        let rested = x.desk.avatar.wakes();
+        x.skip(app);
+        assert_eq!((x.peek("t.js").as_deref(), x.is_typing()), (Some("abcdef"), false));
+        assert!(rested != Some(i64::MIN) && x.desk.avatar.wakes() == Some(i64::MIN), "its way is cut short with it");
+        // Skipped, it is Ai's still; taken over, it is not until Ai reads it.
+        assert_eq!(x.write(app, "t.js", "123456", AI), Ok(Written::Typing));
+        assert!(!x.taken_over);
+        x.take_over(app);
+        assert!(x.taken_over);
+        assert_eq!(x.peek("t.js").as_deref(), Some("123456"));
+        let theirs = "The person is editing t.js: read it again with world_read and send edits.";
+        assert_eq!(x.write(app, "t.js", "7", AI), Err(theirs.to_string()));
+        x.read("t.js");
+        assert_eq!(x.write(app, "t.js", "", AI), Ok(Written::Done("Wrote t.js: 1 lines.".into())), "nothing to type");
+        assert!(!x.taken_over, "a new thing is Ai's to type");
+        x.write(app, "t.js", "89", AI).expect("begun");
+        x.take_over(app);
+        x.leave();
+        assert!(!x.taken_over);
+        // What was typed in the editor before is not what Ai types over.
+        x.write(app, "u.js", "1", AI).expect("begun");
+        x.skip(app);
+        x.show_file(Some("o.js".into()));
+        x.person_edited("mine".into());
+        x.write(app, "u.js", "22", AI).expect("begun");
+        assert!(!x.edited);
+        x.person_edited("no".into());
+        x.save_editor(app);
+        assert_eq!((x.edited, x.is_typing()), (false, true));
+    });
+}
+
+#[test]
+fn what_cannot_be_saved_says_so_in_the_terminal() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        x.show_file(Some("../no.js".into()));
+        x.save_editor(app);
+        assert!(x.terminal.is_empty(), "nothing was typed");
+        x.person_edited("1".into());
+        x.save_editor(app);
+        let last = x.terminal.last().expect("a line");
+        assert!(last.kind == neue_pages::world::LineKind::Err && last.text.contains("is not a path inside the world"));
+        x.open = None;
+        for said in [x.delete(app, "a.js", YOU), x.rename(app, "a.js", "b.js"), x.remove_board(app, "b1", YOU)] {
+            assert_eq!(said, Err("No world is open.".to_string()));
+        }
+        x.refresh(app);
+        assert!(x.files.is_empty());
+    });
 }
