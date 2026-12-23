@@ -459,7 +459,14 @@ impl Host {
                 placed = self.placed(&kit, width, height);
                 self.app.faces.settle();
             }
-            self.laid = Some(Laid { placed, kit, size: (window.width, window.height), look });
+            let mut laid = Laid { placed, kit, size: (window.width, window.height), look };
+            // What is under a pointer that did not move, and the caret a field follows, whatever changed the page: an input,
+            // the other player, or something a thread brought.
+            if self.companion.is_none() && self.shell.settle(&mut self.app, &laid.drawn()) {
+                laid.placed = self.placed(&laid.kit, width, height);
+                self.ask_pictures();
+            }
+            self.laid = Some(laid);
         }
         self.laid.as_ref()
     }
@@ -577,13 +584,7 @@ impl Host {
             self.invalidate();
         } else if outcome.redraw {
             self.invalidate();
-            // The card under a pointer that did not move, once the page is laid out again.
-            if self.lay_out().is_some()
-                && let Some(laid) = &self.laid
-                && self.shell.settle(&mut self.app, &laid.drawn())
-            {
-                self.invalidate();
-            }
+            self.lay_out();
         }
         self.edited(outcome);
         self.follow();

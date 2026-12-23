@@ -192,3 +192,32 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.keep_settings();
     assert_eq!(stored().events[0].name, "New event!!?");
 }
+
+/// `B186`: the page may change by itself, as when the window is made smaller or the other player moves.
+#[test]
+fn the_pointers_caption_goes_with_a_page_that_changes_under_it() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let mut stood = 0;
+    for page in ["1", "2", "4", "5"] {
+        host.set_window(1600, 900, 1.0);
+        key(&mut host, page, true);
+        let places: Vec<(f32, f32)> = {
+            let page = &host.lay_out().expect("a page").placed;
+            page.presses().iter().map(|(_, r)| (f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3]))).collect()
+        };
+        for (x, y) in places {
+            host.set_window(1600, 900, 1.0);
+            host.dispatch(Input::Moved(x, y));
+            let before = host.shell.caption(&host.app).cloned();
+            host.set_window(1180, 760, 1.0);
+            let under = host.lay_out().expect("a page").placed.pressed(x, y).map(|(_, bounds)| bounds);
+            let after = host.shell.caption(&host.app).cloned();
+            if let Some(foot) = after.as_ref().and_then(|caption| caption.foot) {
+                assert_eq!(Some(foot), under, "at {x}, {y}: {after:?}");
+            }
+            stood += usize::from(before != after);
+        }
+    }
+    assert!(stood > 3, "some of them moved, went or came: {stood}");
+}
