@@ -65,6 +65,7 @@ mod prep;
 mod prep_kept;
 mod present;
 mod present_made;
+mod profiles;
 mod remote;
 mod search;
 mod seminar;
@@ -143,6 +144,7 @@ pub const SETS: &[&[Mutant]] = &[
     learn_rules::MUTANTS,
     present::MUTANTS,
     present_made::MUTANTS,
+    profiles::MUTANTS,
     takes::MUTANTS,
     frame::MUTANTS,
     prep::MUTANTS,

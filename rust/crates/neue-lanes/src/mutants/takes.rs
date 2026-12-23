@@ -273,8 +273,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "take-log",
         file: CHAPTERS,
-        from: "s.section.as_ref().unwrap_or(&s.title)",
-        to: "&s.title",
+        from: "part.or(s.section.as_ref()).unwrap_or(&s.title)",
+        to: "part.unwrap_or(&s.title)",
         what: "a section's name not its chapter's",
     },
     Mutant {

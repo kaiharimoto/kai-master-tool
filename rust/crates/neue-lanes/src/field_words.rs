@@ -12,11 +12,11 @@ use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::remote::tournament_decks::TournamentDeck;
 use neue_core::search::card_index::CardIndex;
-use neue_parity::{Within, near};
 use serde_json::{Value, json};
 
 use crate::field::{decks_at, ids, pool};
 use crate::input::text;
+use crate::prep::near;
 use crate::world_desk::{int, many, or_null, steps, words};
 use crate::world_library;
 
@@ -53,9 +53,6 @@ pub fn field_words(input: &Value) -> Value {
     }
 }
 
-/// What a power of a list's age is held to.
-const NEAR: Within = Within { relative: 1e-9, absolute: 1e-12 };
-
 fn in_words(input: &Value) -> Value {
     let index = CardIndex::build(pool());
     let find = |id: CardId| index.by_id(id);
@@ -69,34 +66,31 @@ fn in_words(input: &Value) -> Value {
     let clusters = field_builder::build(&decks, 12, &find, &weigh);
     let profile = field_profile::of(&clusters, &find, &weigh);
     let seen = field_shares::presence(&clusters, &weigh);
+    // A share or an age's weight goes through `powf`, whose last digit is the processor's (R4): held by value.
     let row = |p: &field_shares::Presence| {
-        let (share, presence) = (dec(p.share), dec(p.presence));
-        format!("Presence(name={}, share={share}, presence={presence}, lists={})", p.name, p.lists)
+        json!([p.name, p.lists.to_string(), near(p.share), near(p.presence), near(p.conversion())])
     };
+    let shares = field_shares::shares(&clusters, &weigh);
+    let shares = shares.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
     let mut out = vec![
         field_words::profile(&profile, &name, 6),
         field_words::profile(&profile, &name, 1),
         field_words::presence(&seen),
+        format!("{{{shares}}}"),
+        many(field_shares::presence(&clusters, &|_| 0.0).iter().map(|p| p.name.clone())),
         if by_event { field_shares::BUDGET_WORDS } else { field_shares::RESULTS_WORDS }.to_string(),
-        many(field_shares::presence(&clusters, &|_| 0.0).iter().map(row)),
     ];
-    let mut out: Vec<Value> = out.drain(..).map(Value::from).collect();
-    for p in &seen {
-        out.extend([json!(p.name), json!(p.lists.to_string())]);
-        out.extend([p.share, p.presence, p.conversion()].map(|x| near(x, NEAR)));
-    }
-    for (k, v) in field_shares::shares(&clusters, &weigh) {
-        out.extend([json!(k), json!(v.to_string())]);
-    }
     for c in clusters.iter().take(2) {
         let against = [(deck(input, "yours"), 0.25), (Deck::default(), 0.0), (c.decks[0].deck.clone(), 0.5)];
         for (i, (d, alike)) in against.into_iter().enumerate() {
             let r = StrategyRatios::of(&c.name, &c.decks, Some(&d), &find, &weigh);
-            out.push(json!(field_words::compare(&r, "Mine", (i != 1).then_some(alike), &name)));
+            out.push(field_words::compare(&r, "Mine", (i != 1).then_some(alike), &name));
         }
     }
-    out.extend(decks.iter().map(|d| near(if by_event { aged(d) } else { d.weight() }, NEAR)));
-    json!(out)
+    let mut out: Vec<Value> = out.into_iter().map(Value::String).collect();
+    out.push(seen.iter().map(row).collect());
+    out.push(decks.iter().map(|d| near(if by_event { aged(d) } else { d.weight() })).collect());
+    Value::Array(out)
 }
 
 fn trend(input: &Value) -> Value {

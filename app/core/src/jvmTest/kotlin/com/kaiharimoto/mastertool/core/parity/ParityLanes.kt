@@ -140,6 +140,7 @@ internal object ParityLanes {
         { ParityPresentStage.lanes() },
         { ParityPresentEdits.lanes() },
         { ParityPresentMade.lanes() },
+        { ParityProfiles.lanes() },
         { ParityTakes.lanes() },
         { ParityLearning.lanes() },
         { ParitySync.lanes() + ParitySyncEngine.lanes() + ParitySyncCloud.lanes() + ParitySite.lanes() + ParityTrain.lanes() },

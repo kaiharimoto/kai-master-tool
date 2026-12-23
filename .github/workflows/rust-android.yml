@@ -65,6 +65,8 @@ jobs:
         shell: bash
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724" ANDROID_NDK="$ANDROID_HOME/ndk/27.3.13750724"
+          # QuickJS's bindings for Android are made while it is built (rquickjs), with the NDK's own libclang.
+          export LIBCLANG_PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/musl/lib"
           # The step's shell stops on a failure anywhere in the pipe, and `-D warnings` makes every lint one.
           cargo ndk --platform 26 -t x86_64 -t arm64-v8a clippy --release --locked -p neue-android -- -D warnings 2>&1 | tee clippy.log
           grep -q 'Finished' clippy.log

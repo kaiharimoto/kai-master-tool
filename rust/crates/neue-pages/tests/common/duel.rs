@@ -183,6 +183,9 @@ impl Shot {
         if self.arg("duel-replay").is_some() {
             replayed(framed, self.arg("duel-review"));
         }
+        if self.flag("duel-search") {
+            searched(framed);
+        }
         if let Some(how) = self.arg("duel-solve") {
             solved(framed, how == "replay");
         }
@@ -336,6 +339,25 @@ pub fn guested(app: &App, d: &mut Duels) {
     d.net.peer = Some("Robin".into());
     d.net.status = Some("Playing Robin over the network".into());
     d.bottom = 1;
+}
+
+/// `--duel-search`: the first turn ended, and the second seat's played by the app's own search.
+fn searched(framed: &mut Framed) {
+    framed.app.update_settings(|s| {
+        s.duel.ai_player = "search".into();
+        s.duel.ai_plays = true;
+        s.duel.ai_seat = 1;
+        s.duel.ai_pace = 0;
+    });
+    framed.app.with(|d: &mut Duels, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    while framed.app.held::<Duels>().is_some_and(|d| state(d).active == 1 || d.search.busy()) {
+        framed.dispatch(Input::Tick);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    settle(framed);
+    for frame in 1..=GLIDES / 16 {
+        framed.dispatch_at(Input::Tick, 5_000 + frame * 16);
+    }
 }
 
 /// `studioRecords`: finished duels against two people at several settings, and Ai against itself by its models and decks.
