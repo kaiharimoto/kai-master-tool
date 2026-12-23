@@ -1247,6 +1247,7 @@ dependencies = [
  "neue-specimen",
  "neue-store",
  "serde_json",
+ "sha2",
  "skia-safe",
  "tempfile",
 ]

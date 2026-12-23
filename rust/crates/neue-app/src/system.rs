@@ -165,6 +165,13 @@ impl System for Desk {
         let (program, arguments) = opener(&folder);
         start(program, &arguments)
     }
+
+    fn install(&mut self, file: &Path) -> Result<(), String> {
+        let file = file.to_str().ok_or("its place is not text")?;
+        // Windows' own installer takes the file by name; the rest open it as they open anything.
+        let (program, arguments) = if cfg!(windows) { ("msiexec", vec!["/i", file]) } else { opener(file) };
+        start(program, &arguments)
+    }
 }
 
 #[cfg(all(test, any(target_os = "linux", windows)))]

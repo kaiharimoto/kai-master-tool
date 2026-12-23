@@ -32,12 +32,25 @@ fn every_request_is_one_get_made_after_the_host_list() {
     for verb in [".post(", ".put(", ".patch(", ".delete(", ".head(", ".options(", ".connect(", ".trace(", ".send("] {
         assert!(!src.contains(verb), "{verb} is not a request the preview makes");
     }
-    let reporting = src.split("pub fn answered").nth(1).expect("answered");
-    let body = &reporting[..reporting.find("\n}\n").expect("its end")];
-    let checked = body.find("if !allowed(url)").expect("the host list asked first");
-    let called = body.find(".call()").expect("the one request is made here");
-    assert!(checked < called, "the host list is asked before the request is made");
-    assert!(body.contains("is_success()"), "an error's page is never read as an answer");
+    let body_of = |name: &str| {
+        let from = src.split(name).nth(1).unwrap_or_else(|| panic!("{name}"));
+        from[..from.find("\n}\n").expect("its end")].to_string()
+    };
+    let request = body_of("\nfn asked");
+    assert!(
+        request.contains(".call()") && request.contains("is_success()"),
+        "an error's page is never read as an answer"
+    );
+
+    // What asks, and what each looks at before it does.
+    let answered = body_of("pub fn answered");
+    assert!(answered.find("if !allowed(url)").expect("the host list") < answered.find("asked(").expect("the request"));
+    let installer = body_of("pub fn installer");
+    let order = ["if !a_file(url)", "asked(url", "if !kept_at(&sent_on)", "asked(&sent_on"];
+    let at = order.map(|step| installer.find(step).unwrap_or_else(|| panic!("{step}")));
+    assert!(at.is_sorted(), "each address is looked at before it is asked: {at:?}");
+    let made = src.matches(" asked(").count() + src.matches("crate::asked(").count();
+    assert_eq!(made, 4, "the request itself, and the three places that make it");
 }
 
 #[test]
