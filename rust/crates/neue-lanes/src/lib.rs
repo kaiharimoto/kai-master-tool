@@ -81,6 +81,7 @@ mod lounge;
 mod mapper;
 pub mod mutants;
 mod pdf;
+mod petting;
 mod phone;
 mod pool;
 mod prep;
@@ -100,6 +101,7 @@ mod shootout_bench;
 mod shootout_teach;
 mod siding;
 mod site;
+mod sounds;
 mod store;
 mod stored;
 mod swarm;
@@ -233,6 +235,13 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "chessy-moods", at_least: 42, answer: chessy::chessy_moods },
     LaneRunner { name: "chessy-words", at_least: 5, answer: chessy::chessy_words },
     LaneRunner { name: "chessy-crew", at_least: 5, answer: chessy::chessy_crew },
+    LaneRunner { name: "chessy-amie", at_least: 54, answer: petting::chessy_amie },
+    LaneRunner { name: "chessy-toys", at_least: 21, answer: petting::chessy_toys },
+    LaneRunner { name: "chessy-room", at_least: 45, answer: petting::chessy_room },
+    LaneRunner { name: "chessy-gifts", at_least: 27, answer: petting::chessy_gifts },
+    LaneRunner { name: "chessy-takeover", at_least: 10, answer: sounds::chessy_takeover },
+    LaneRunner { name: "sounds", at_least: 71, answer: sounds::sounds },
+    LaneRunner { name: "soundtrack", at_least: 4, answer: sounds::soundtrack },
     LaneRunner { name: "world-kept", at_least: 45, answer: |i| effects::packed(world_pages::world_kept(i)) },
     LaneRunner { name: "world-boards", at_least: 107, answer: |i| effects::packed(world_pages::world_boards(i)) },
     LaneRunner { name: "world-layout", at_least: 20, answer: |i| effects::packed(world_pages::world_layout(i)) },

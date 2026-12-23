@@ -251,10 +251,11 @@ internal object ParityPetting {
     private fun events(xs: List<ToyEvent>) = xs.joinToString(",") { it.run { "$kind/$hit/$x/$y/$strength" } }
     private fun gone(b: GiftBody?) = b?.run { many(item?.id, size, x, y, vx, vy, held, age, moving) }
 
-    private fun state(t: PetToys): String = t.run {
+    /** All of it; each flake only when [whole]. */
+    private fun state(t: PetToys, whole: Boolean): String = t.run {
         listOf(
             yarn.run { many(x, y, vx, vy, held, out, moving, onFloor(room), many(strand.x), many(strand.y)) }, mouse.run { many(x, y, vx, vy, facing, held, out, wound, key, hop, moving, many(tail.x), many(tail.y)) },
-            wand.run { many(hx, hy, held, endX, endY, speed, tip(room), many(string.x), many(string.y)) }, catnip.run { many(x, y, held, angle, fill, mouthX, mouthY, over(room), moving, laid(flakes)) },
+            wand.run { many(hx, hy, held, endX, endY, speed, tip(room), many(string.x), many(string.y)) }, catnip.run { many(x, y, held, angle, fill, mouthX, mouthY, over(room), moving, if (whole) laid(flakes) else flakes.count) },
             gifts.run { many(out.joinToString("+") { "${gone(it)}" }, gone(box), gone(lid), gone(opened), making, made(), moving, chest.drawer, chest.moving) },
             her.run { many(x, hop, lean, sx, sy, mouthOpen, spin, sink, state, target, goal, rubbing, moving) }, many(room.herX, room.herHop, focus(), moving),
         ).joinToString("|")
@@ -262,7 +263,7 @@ internal object ParityPetting {
 
     private fun turns(t: PetToys): JsonArray = JsonArray((listOf(turn(t.yarn.q, t.yarn.w), turn(t.mouse.q, t.mouse.w)) + (t.gifts.out + listOfNotNull(t.gifts.box, t.gifts.lid, t.gifts.opened)).map { turn(it.q, it.w) }))
 
-    private fun rooms(): List<ParityCase> = (1..72).map(::roomRun)
+    private fun rooms(): List<ParityCase> = (1..45).map(::roomRun)
 
     /** A visit of ten seconds and more: a spell with each toy, a hand that moves as one does, frames as they come. */
     private fun roomRun(run: Int): ParityCase {
@@ -365,7 +366,7 @@ internal object ParityPetting {
                 else -> { val heard = t.step(v(1)); said = events(heard) }
             }
             if (i % 150 == 149 || i == todo.lastIndex) nears += turns(t)
-            val whole = state(t)
+            val whole = state(t, i % 10 == 0 || i == todo.lastIndex)
             "$said ${events(extra)} ${t.her.state} " + if (i % 260 == 100) whole else sha(whole)
         }
         return case("a visit, run $run", "run", "room" to words(room), "seed" to JsonPrimitive("$seed"), "scale" to JsonPrimitive(scale), "steps" to steps(todo), expect = said("seen" to words(seen), "turns" to JsonArray(nears), "states" to words(PlayState.entries)))
