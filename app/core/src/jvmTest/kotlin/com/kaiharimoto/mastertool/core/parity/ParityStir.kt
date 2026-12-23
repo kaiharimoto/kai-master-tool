@@ -35,7 +35,7 @@ internal object ParityStir {
         ParityCrewEngine::lanes, ParityCrew::lanes, ParitySwarm::lanes, ParitySwarmKeep::lanes, ParityRemote::lanes,
         ParityEffectsLibrary::lanes, ParityGoldfish::kept,
         ParityPresent::lanes, ParityPresentMade::lanes, ParityPrep::lanes, ParityShootoutBench::lanes, ParityShootoutTeach::lanes, ParityTakes::lanes, { ParityTables.light(ParityDuelText.lanes()) }, ParityField::stirred, ParitySiding::stirred, ParityPrepKept::lanes, ParitySettings::stirred,
-        { ParityTables.light(ParityDuelTable.lanes()) },
+        { ParityTables.light(ParityDuelTable.lanes()) }, { ParityTables.light(ParityDuelDice.lanes()) },
         { ParityTables.light(ParityDuelAi.lanes() + ParityDuelMatch.lanes() + ParityDuelSeries.lanes() + ParityCoach.lanes()) },
     ).flatMap { it() }.map { l -> ParityLane(l.name, l.kotlin, l.cases.filter { whole(it.input) && whole(it.expect) }.distinctBy { it.name }) }
 

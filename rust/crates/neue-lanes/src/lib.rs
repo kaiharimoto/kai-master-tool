@@ -30,6 +30,7 @@ mod cursor;
 mod deck;
 mod duel;
 mod duel_ai;
+mod duel_dice;
 mod duel_match;
 mod duel_search;
 mod duel_series;
@@ -193,6 +194,9 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-triggers", at_least: 20, answer: |i| effects::packed(duel_ai::duel_triggers(i)) },
     LaneRunner { name: "duel-command", at_least: 51, answer: |i| effects::packed(duel_words::duel_command(i)) },
     LaneRunner { name: "duel-complete", at_least: 28, answer: |i| effects::packed(duel_talk::duel_complete(i)) },
+    LaneRunner { name: "duel-dice", at_least: 5, answer: |i| effects::packed(duel_dice::duel_dice(i)) },
+    LaneRunner { name: "duel-dice-stage", at_least: 2, answer: |i| effects::packed(duel_dice::duel_dice_stage(i)) },
+    LaneRunner { name: "duel-die-faces", at_least: 4, answer: |i| effects::packed(duel_dice::duel_die_faces(i)) },
     LaneRunner { name: "duel-drop", at_least: 12, answer: |i| effects::packed(duel_table::duel_drop(i)) },
     LaneRunner { name: "duel-past", at_least: 3, answer: |i| effects::packed(duel_table::duel_past(i)) },
     LaneRunner { name: "duel-focus", at_least: 9, answer: |i| effects::packed(duel_table::duel_focus(i)) },
@@ -213,6 +217,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "duel-shortcuts", at_least: 33, answer: |i| effects::packed(duel_shortcuts::duel_shortcuts(i)) },
     LaneRunner { name: "duel-speech", at_least: 14, answer: |i| effects::packed(duel_talk::duel_speech(i)) },
     LaneRunner { name: "duel-spotlight", at_least: 33, answer: |i| effects::packed(duel_talk::duel_spotlight(i)) },
+    LaneRunner { name: "duel-toss", at_least: 4, answer: |i| effects::packed(duel_dice::duel_toss(i)) },
     LaneRunner { name: "duel-typed", at_least: 8, answer: |i| effects::packed(duel_talk::duel_typed(i)) },
     LaneRunner { name: "duel-verbs", at_least: 20, answer: |i| effects::packed(duel_verbs::duel_verbs(i)) },
     LaneRunner { name: "duel-view", at_least: 105, answer: duel::duel_view },

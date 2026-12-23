@@ -14,6 +14,19 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.3d, the dice and the coin.
+    ("duel/dice/faces.rs", "faces"),
+    ("duel/dice/math.rs", "V3"),
+    ("duel/dice/math.rs", "Quat"),
+    ("duel/dice/runs.rs", "DiceRuns"),
+    ("duel/dice/runs.rs", "runs"),
+    ("duel/dice/runs.rs", "TossRuns"),
+    ("duel/dice/sim.rs", "sim"),
+    ("duel/dice/stage.rs", "DiceStage"),
+    ("duel/dice/throw.rs", "DiceThrow"),
+    ("duel/dice/throw.rs", "throw"),
+    ("duel/dice/toss.rs", "Toss"),
+    ("duel/dice/toss.rs", "toss"),
     // R7.3c, the duel's table as it stands on the screen.
     ("duel/drop.rs", "drop"),
     ("duel/drop.rs", "DeckPart"),
@@ -1076,6 +1089,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/dice/runs.rs", "TOSSES_KEPT", "TossRuns::of keeps so many: Kotlin's own constant is private"),
     ("duel/house_rulings.rs", "read", "HouseRulingBook::decode is it, an empty book where there is none"),
     (
         "world/world_stats.rs",
