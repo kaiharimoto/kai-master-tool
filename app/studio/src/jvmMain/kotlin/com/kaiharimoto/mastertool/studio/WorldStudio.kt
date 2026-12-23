@@ -44,6 +44,9 @@ internal fun studioWorld(h: NeueHolders, map: Map<String, String>) {
     fun n(i: Int) = names[i % names.size]
     fun q(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
 
+    // `--world-names=made-up`: no real deck's name in the picture, for the Rust rewrite's fixtures.
+    val field = (if (map["world-names"] == "made-up") listOf("Us", "Pond", "Marsh", "Kiln", "Reed") else listOf("Us", "Maliss", "Mitsurugi", "Ryzeal", "Yummy")).joinToString(",") { "\"$it\"" }
+
     val specs = listOf(
         Triple("stat", "Opens a starter", """{"value":"63.4%","label":"Opens a starter","detail":"Of 100,000 seeded five-card hands, going first. 1 in 8 opens two."}"""),
         Triple("chart", "Starters seen", """{"type":"hbar","cards":true,"title":"","labels":["${q(n(0))}","${q(n(1))}","${q(n(2))}","${q(n(3))}","${q(n(4))}"],"series":[{"name":"in hand","values":[38.1,33.2,29.8,21.4,12.9]},{"name":"live","values":[31.0,30.1,22.6,18.9,10.2]}],"unit":"%"}"""),
@@ -53,7 +56,7 @@ internal fun studioWorld(h: NeueHolders, map: Map<String, String>) {
             val b = (0 until 40).joinToString(",") { val x = r.nextDouble() * 10; "[${"%.2f".format(x)},${"%.2f".format(2 + r.nextDouble() * 4)}]" }
             """{"type":"scatter","title":"","x":"starters","y":"end board","series":[{"name":"going first","points":[$a]},{"name":"going second","points":[$b]}]}"""
         }),
-        Triple("chart", "Matchups", """{"type":"heatmap","title":"","rows":["Us","Maliss","Mitsurugi","Ryzeal","Yummy"],"cols":["Us","Maliss","Mitsurugi","Ryzeal","Yummy"],"values":[[50,46,58,61,55],[54,50,52,48,60],[42,48,50,57,51],[39,52,43,50,47],[45,40,49,53,50]],"unit":"%"}"""),
+        Triple("chart", "Matchups", """{"type":"heatmap","title":"","rows":[$field],"cols":[$field],"values":[[50,46,58,61,55],[54,50,52,48,60],[42,48,50,57,51],[39,52,43,50,47],[45,40,49,53,50]],"unit":"%"}"""),
         Triple("graph", "Who finds whom", """{"nodes":[{"id":"a","label":"${q(n(0))}","group":"Starter","card":"true"},{"id":"b","label":"${q(n(1))}","group":"Starter","card":"true"},{"id":"c","label":"${q(n(2))}","group":"Extender","card":"true"},{"id":"d","label":"${q(n(3))}","group":"Extender","card":"true"},{"id":"e","label":"${q(n(4))}","group":"Payoff","card":"true"},{"id":"f","label":"Link 2","group":"Payoff"},{"id":"g","label":"End board","group":"Payoff"}],"edges":[["a","c","searches"],["b","c","summons"],["c","d","adds"],["a","f","links"],["d","f","links"],["f","e","revives"],["e","g","makes"],["b","d","sends"]]}"""),
         Triple("flow", "The main line", """{"nodes":[{"id":"Normal ${q(n(0))}","group":"Starter"},{"id":"Search ${q(n(2))}","group":"Extender"},{"id":"Special ${q(n(3))}","group":"Extender"},{"id":"Link 2","group":"Payoff"},{"id":"Revive ${q(n(4))}","group":"Payoff"},{"id":"Rank 4","group":"Payoff"},{"id":"End: 2 interruptions","group":"Payoff"}],"edges":[["Normal ${q(n(0))}","Search ${q(n(2))}","effect"],["Normal ${q(n(0))}","Special ${q(n(3))}","material"],["Search ${q(n(2))}","Link 2"],["Special ${q(n(3))}","Link 2"],["Link 2","Revive ${q(n(4))}"],["Revive ${q(n(4))}","Rank 4"],["Rank 4","End: 2 interruptions"],["Link 2","End: 2 interruptions","negate"]]}"""),
         Triple("table", "Every card", run {

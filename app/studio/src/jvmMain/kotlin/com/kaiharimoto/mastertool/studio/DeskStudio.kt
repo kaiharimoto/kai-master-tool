@@ -35,6 +35,9 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
     val world = h.world
     val desk = world.desk
     val now = WorldDeskState.now()
+    // `--world-names=made-up`: no real card's or deck's name in the picture, for the Rust rewrite's fixtures.
+    val madeUp = map["world-names"] == "made-up"
+    val guide = if (madeUp) "Pond guide" else "Labrynth guide"
     fun open(app: BuiltInApp) = desk.apply(DeskOp.Open(app.ref, WorldDeskState.now(), WorldEvent.YOU))
 
     /** [app]'s window moved and sized as a hand would, through the reducer: [x], [y], [w], [hh] as fractions of the desktop. */
@@ -127,16 +130,16 @@ internal suspend fun studioDesk(h: NeueHolders, scene: String, map: Map<String, 
                         avatar.pose(title, title, 1.0, "Writing openings.js", BuiltInApp.EDITOR.id, writing)
                     }
                     "reading" -> {
-                        desk.arriveNow(BuiltInApp.LIBRARY.ref, AiDoes.Read(BuiltInApp.LIBRARY.ref, "Labrynth guide"))
+                        desk.arriveNow(BuiltInApp.LIBRARY.ref, AiDoes.Read(BuiltInApp.LIBRARY.ref, guide))
                         clock.run(90)
                         val body = stand(BuiltInApp.LIBRARY.id, Anchor.BODY) ?: stand(BuiltInApp.LIBRARY.id, Anchor.TITLE) ?: caret
-                        avatar.pose(body, body, 1.0, "Reading Labrynth guide", BuiltInApp.LIBRARY.id, AvatarStatus.of(AiDoes.Read(BuiltInApp.LIBRARY.ref, "Labrynth guide")))
+                        avatar.pose(body, body, 1.0, "Reading $guide", BuiltInApp.LIBRARY.id, AvatarStatus.of(AiDoes.Read(BuiltInApp.LIBRARY.ref, guide)))
                     }
                     "waiting" -> {
                         desk.open(BuiltInApp.THOUGHTS.ref)
                         place(BuiltInApp.THOUGHTS, 0.62, 0.04, 0.34, 0.8)
                         clock.run(60)
-                        h.ai.pretendAsking("Keep the third Ash Blossom, or cut it for a Droll?", listOf("Keep it", "Cut it"))
+                        h.ai.pretendAsking(if (madeUp) "Keep the third Lantern, or cut it for a Heron?" else "Keep the third Ash Blossom, or cut it for a Droll?", listOf("Keep it", "Cut it"))
                         clock.run(30)
                         val at = stand(BuiltInApp.THOUGHTS.id, Anchor.COMPOSER) ?: stand(BuiltInApp.THOUGHTS.id, Anchor.TITLE) ?: caret
                         avatar.pose(at, at, 1.0, "Waiting on you", BuiltInApp.THOUGHTS.id, AvatarStatus.WAITING)
