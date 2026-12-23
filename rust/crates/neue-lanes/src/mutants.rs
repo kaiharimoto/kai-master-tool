@@ -57,6 +57,7 @@ mod present;
 mod present_made;
 mod search;
 mod seminar;
+mod settings;
 mod shootout;
 mod shootout_bench;
 mod shootout_teach;
@@ -117,6 +118,7 @@ pub const SETS: &[&[Mutant]] = &[
     frame::MUTANTS,
     prep::MUTANTS,
     prep_kept::MUTANTS,
+    settings::MUTANTS,
 ];
 
 /// Every wrong port, set after set.

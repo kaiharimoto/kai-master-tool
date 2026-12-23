@@ -14,6 +14,18 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.1b, Settings.
+    ("settings/settings_catalog.rs", "settings_catalog"),
+    ("settings/settings_catalog.rs", "SettingsFamily"),
+    ("settings/settings_catalog.rs", "SettingsTopic"),
+    ("start/start_steps.rs", "start_steps"),
+    ("start/start_steps.rs", "StartStep"),
+    ("offline.rs", "offline"),
+    ("operator/unattended.rs", "unattended"),
+    ("update/release_track.rs", "release_track"),
+    ("update/release_track.rs", "DesktopOs"),
+    ("update/release_track.rs", "CpuArch"),
+    ("update/release_track.rs", "Track"),
     // R7.2b, the Format and Siding pages.
     ("web/deck_web.rs", "deck_web"),
     ("web/deck_web.rs", "WebLibrary"),

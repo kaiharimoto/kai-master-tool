@@ -1,9 +1,12 @@
 //! The preview's one way out (`docs/rust/R3.md`, "The card pool"): GET requests to YGOPRODeck for the card pool and
 //! its pictures, as the Kotlin app makes them (`YgoProDeckApi`), and for the tournament lists somebody asked for
-//! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), and nothing else. On Android the system's trust is
+//! (`YgoProDeckDecks`), to Yugipedia for the Forbidden & Limited lists (`BanlistCenter`), to GitHub for the preview's own
+//! releases ([`releases`]), and nothing else. On Android the system's trust is
 //! asked through the platform verifier's Java component ([`init_android`], `docs/rust/R5.md`). Every address is held to
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
+
+pub mod releases;
 
 use std::io::Read;
 use std::sync::{Arc, OnceLock};
@@ -16,8 +19,8 @@ use neue_core::remote::card_dto;
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-/// The only hosts a request may go to: YGOPRODeck's card database, its pictures and its tournament lists, and Yugipedia's
-/// lists.
+/// The only hosts anything may be asked of: YGOPRODeck's card database, its pictures and its tournament lists, and
+/// Yugipedia's lists. GitHub is asked for the preview's own releases and nothing else ([`releases`]).
 pub const HOSTS: [&str; 4] = ["db.ygoprodeck.com", "images.ygoprodeck.com", "ygoprodeck.com", "yugipedia.com"];
 
 /// The card database's address (`YgoProDeckApi.DEFAULT_BASE_URL`).
@@ -57,7 +60,7 @@ impl std::fmt::Display for NetError {
 pub fn allowed(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    HOSTS.contains(&authority)
+    if authority == releases::HOST { releases::allowed(url) } else { HOSTS.contains(&authority) }
 }
 
 /// The one agent every request goes through: rustls on aws-lc, the system's own roots, a generous timeout for the pool's
