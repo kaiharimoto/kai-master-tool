@@ -95,7 +95,13 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if info.xyz { \"Level\" } else { \"Rank\" }",
         what: "a Rank and a Level the other way",
     },
-    Mutant { lane: "duel-brief", file: BRIEF, from: ".replace(\"XYZ\", \"Xyz\")", to: "", what: "XYZ in capitals" },
+    Mutant {
+        lane: "duel-brief",
+        file: BRIEF,
+        from: ".replace(\"XYZ\", \"Xyz\")",
+        to: ".replace(\"XYZ\", \"XYZ\")",
+        what: "XYZ in capitals",
+    },
     Mutant {
         lane: "duel-brief",
         file: BRIEF,
