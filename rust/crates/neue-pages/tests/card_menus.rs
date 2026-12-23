@@ -171,3 +171,24 @@ fn a_copy_added_stands_beside_the_one_it_was_added_from() {
     w.click("viewer:do:copy");
     assert_eq!(w.hands.app.builder.deck.main, [ids[0], ids[0], ids[1], ids[2]]);
 }
+
+#[test]
+fn a_side_deck_card_moves_home_and_what_is_not_here_says_so() {
+    let mut w = over(DESK);
+    let id = w.hands.app.builder.deck.main[0];
+    w.hands.app.builder.deck.side = vec![id];
+    w.hands.app.builder.deck.main.truncate(39);
+    w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Side, 0));
+    w.key("space");
+    w.settled();
+    assert!(w.says("Move to main deck"), "{:?}", w.said());
+    let before = w.hands.app.builder.deck.main.len();
+    w.click("viewer:do:move");
+    let deck = &w.hands.app.builder.deck;
+    assert_eq!((deck.main.len(), deck.side.len(), deck.main.last()), (before + 1, 0, Some(&id)));
+    opened(&mut w);
+    let groups = w.hands.app.builder.groups.clone();
+    w.click("viewer:do:group-new");
+    assert!(w.mentions("New group from this card"), "{:?}", w.said());
+    assert_eq!(w.hands.app.builder.groups, groups);
+}

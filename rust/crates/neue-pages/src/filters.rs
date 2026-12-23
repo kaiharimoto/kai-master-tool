@@ -529,6 +529,15 @@ mod tests {
         assert!(all.iter().position(|s| s == "race:Aqua Filter") < all.iter().position(|s| s == "race:Zombie Filter"));
         assert!(has(&all, "arrow:7 Filter") && has(&all, "scale:13 Filter") && has(&all, "link:6 Filter"));
         assert!(!all.iter().any(|s| s.starts_with("points") || s.starts_with("clear")));
+        // Each facet's values, and how many: none of Kotlin's is left out and none is made up.
+        let many = |part: &str| all.iter().filter(|s| s.starts_with(part)).count();
+        let counts =
+            ["order:", "since:", "card:", "frame:", "ability:", "attribute:", "property:", "ban:", "effect:"].map(many);
+        let of = [CardSort::ENTRIES.len(), 2, 3, MonsterFrame::ENTRIES.len(), MonsterAbility::ENTRIES.len(), 7];
+        assert_eq!(counts[..6], of);
+        assert_eq!(counts[6..], [ALL_PROPERTIES.len(), 4, EffectKind::ENTRIES.len()]);
+        assert_eq!((many("level:"), many("link:"), many("scale:"), many("arrow:")), (14, 6, 14, 8));
+        assert_eq!((many("race:"), many("reverse"), many("atk:"), many("def:")), (2, 1, 2, 2));
         let monsters = CardFilter { categories: vec![CardCategory::Monster], ..CardFilter::NONE };
         let said = says(&monsters, &Filling::default(), false, None);
         assert!(!said.iter().any(|s| s.starts_with("property")) && has(&said, "level:0 Filter"));
@@ -539,6 +548,17 @@ mod tests {
             assert!(said.iter().any(|s| s.starts_with("property")), "{only:?}");
             assert!(!said.iter().any(|s| s.starts_with("level") || s.starts_with("atk")), "{only:?}");
         }
+        let set = CardFilter {
+            reverse: true,
+            sort: CardSort::ENTRIES[1],
+            released_after: Some("2026-09-23".into()),
+            properties: vec![ALL_PROPERTIES[2].into()],
+            levels: vec![4],
+            ..CardFilter::NONE
+        };
+        let said = says(&set, &Filling::default(), false, None);
+        let clears: Vec<&String> = said.iter().filter(|s| s.ends_with("Clear")).collect();
+        assert_eq!(clears, ["order:1 Clear", "reverse Clear", "since:0 Clear", "property:2 Clear", "level:4 Clear"]);
         let arrow = CardFilter { link_arrows: vec![LINK_ARROWS[4].into()], ..CardFilter::NONE };
         let said = says(&arrow, &Filling::default(), true, None);
         assert!(has(&said, "arrow:4 Clear") && has(&said, "arrow:3 Filter"));

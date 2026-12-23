@@ -561,3 +561,38 @@ fn a_card_says_its_own_figures_and_removing_every_copy_offers_it_back() {
     w.hands.dispatch(Input::Key("z", true, false, false));
     assert_eq!(w.hands.app.builder.deck, deck);
 }
+
+#[test]
+fn each_list_says_what_a_press_does_and_which_is_shown() {
+    let mut w = over(DESK);
+    let heard = |w: &Window, name: &str| {
+        let found = w.hands.page.presses().into_iter().find(|(press, _)| press.name == name).expect(name);
+        (found.0.caption.clone().unwrap_or_default(), found.0.tip.clone().unwrap_or_default(), found.0.menu)
+    };
+    assert!(!w.has(lists::ADD), "no list is shown to be added to");
+    w.click(lists::NEW);
+    w.click(lists::NEW);
+    let tip = "Right-click to edit, rename or delete. L puts the card you are reading on it";
+    assert_eq!(heard(&w, "pool:list:list-2"), ("Every card".into(), tip.into(), true));
+    assert_eq!(heard(&w, "pool:list:list-1"), ("Show".into(), tip.into(), true));
+    // Shown and put away again, it is the one cards go on.
+    w.click("pool:list:list-1");
+    w.click(lists::ALL);
+    assert!(!w.has(lists::ADD));
+    read(&mut w, 8);
+    w.key("l");
+    assert_eq!(all(&w), [one("Considering", &[8]), one("List 2", &[])]);
+    // A list chosen for the pop-out from its own menu.
+    w.right_click("pool:list:list-2");
+    w.click("menu:list:add");
+    assert!(w.says("Adding to List 2"), "{:?}", w.said());
+    w.key("escape");
+    // With no list the last one used, the first is.
+    w.hands.app.update_settings(|s| s.active_list = None);
+    read(&mut w, 9);
+    w.key("l");
+    assert_eq!(all(&w)[0].1, [8, 9]);
+    w.hands.app.builder.form = Form::Tablet;
+    w.settled();
+    assert_eq!(heard(&w, "pool:list:list-1").1, "Hold to edit, rename or delete");
+}

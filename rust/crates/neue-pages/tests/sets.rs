@@ -211,3 +211,15 @@ fn a_narrow_deck_s_row_has_the_three_ways_in_a_menu() {
     assert_eq!(w.hands.app.builder.prefs.arrangement, Arrangement::Separate);
     assert!(w.hands.app.builder.groups_on);
 }
+
+#[test]
+fn naming_a_set_leaves_the_groups_put_away_as_they_were() {
+    let mut w = over(DESK);
+    w.hands.app.builder.groups_on = false;
+    w.settled();
+    palette(&mut w, "rename this set");
+    w.typed(" too");
+    w.click("set:done");
+    assert_eq!(sets(&w).0, ["[Set 1 too]"]);
+    assert!(!w.hands.app.builder.groups_on);
+}

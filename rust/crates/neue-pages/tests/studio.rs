@@ -458,3 +458,91 @@ fn a_card_read_is_put_on_the_list_in_use_and_its_copies_are_stepped_from_here() 
     w.key("down");
     assert_eq!(read(&mut w), w.hands.app.builder.results().0[1].id.0 - 900_000_000);
 }
+
+/// What begins with `own` and can be pressed, in order, with what a pointer hears of it, its tip and why it is off.
+fn offered(w: &Window, own: &[&str]) -> Vec<String> {
+    let presses = w.hands.page.presses();
+    let mine = presses.iter().filter(|(press, _)| own.contains(&press.name.as_str()));
+    let said = mine.map(|(press, _)| {
+        let more = [&press.caption, &press.tip, &press.reason.clone().filter(|_| press.off)];
+        let more: Vec<&str> = more.into_iter().flatten().map(String::as_str).collect();
+        format!("{} | {}", press.name.trim_start_matches("studio:"), more.join(" | "))
+    });
+    said.collect()
+}
+
+const HEAD: &[&str] =
+    &["studio:query", "studio:text", "studio:filters", "studio:only:0", "studio:only:1", "studio:done"];
+const ADDS: &[&str] = &["studio:add", "studio:add-side", "studio:list"];
+
+#[test]
+fn over_the_results_stands_what_they_are_of_and_beside_them_what_can_be_done() {
+    let mut w = open((Form::Desk, (1920, 2400), 1.0));
+    w.click("studio:row:0");
+    let text = "text | Turn off | Also match the words printed on the card";
+    assert_eq!(offered(&w, HEAD), ["query | ", text, "done | "]);
+    let card = w.hands.app.builder.results().0[0].clone();
+    assert_eq!(offered(&w, ADDS), ["add | ", "add-side | ", "list | "], "the deck's first");
+    // The words of the cards turned off are said so, and the pool's search with them.
+    w.click("studio:text");
+    assert!(offered(&w, HEAD)[1].starts_with("text | Turn on"));
+    assert!(!w.hands.app.builder.prefs.search_effects && w.has(studio::QUERY));
+    w.click("studio:done");
+    w.click(lists::NEW);
+    w.click(lists::ADD);
+    w.click("studio:row:0");
+    assert_eq!(offered(&w, HEAD).len(), 5, "every card, or the list's alone, between them");
+    assert_eq!(offered(&w, ADDS), ["list | ", "add | ", "add-side | "], "the list's first where cards are put on one");
+    w.hands.app.builder.deck.main = vec![card.id; 3];
+    w.hands.lay_out();
+    let off = "No copies left";
+    assert_eq!(offered(&w, ADDS), ["list | ".to_string(), format!("add | {off}"), format!("add-side | {off}")]);
+    let phone = open(PHONE);
+    assert_eq!(offered(&phone, HEAD), ["query | ", "done | ", "text | Turn off", "filters | "]);
+}
+
+#[test]
+fn a_result_pressed_takes_the_keys_from_the_filters_and_is_read_from_its_top() {
+    let mut w = open((Form::Desk, (1920, 2400), 1.0));
+    w.click("studio:filter:atk:low");
+    w.typed("1");
+    w.settled();
+    let many = rows(&w);
+    w.hands.app.scrolls.insert("scroll:dialog:studio:card".into(), 200.0);
+    w.click("studio:row:1");
+    assert!(!w.hands.app.scrolls.contains_key("scroll:dialog:studio:card"));
+    assert_eq!(field(&w), None);
+    w.typed("9999");
+    w.settled();
+    assert_eq!(rows(&w), many, "what is typed is no field's");
+    w.click("studio:filter:def:low");
+    assert_eq!(field(&w), Some(""));
+    w.key("down");
+    w.typed("7");
+    assert_eq!(field(&w), Some("7"), "the arrows are the field's while it has the keys");
+}
+
+#[test]
+fn a_card_s_archetype_and_what_it_does_narrow_the_results_too() {
+    let mut w = over((Form::Desk, (1920, 2400), 1.0));
+    let mut pool = w.hands.app.builder.cards.cards().to_vec();
+    for card in &mut pool[..3] {
+        card.archetype = Some("Made-up Tale".into());
+        card.description = "Draw 1 card, then destroy 1 card on the field.".into();
+        card.name = format!("Aaa {}", card.id.0);
+    }
+    w.hands.app.builder.renew_pool(CardIndex::build(pool));
+    w.settled();
+    w.hands.dispatch(Input::Key("f", true, true, false));
+    w.settled();
+    w.click("studio:row:0");
+    for name in ["studio:by:archetype", "studio:by:kind:0", "studio:by:kind:1"] {
+        w.click(name);
+        w.settled();
+        assert_eq!(rows(&w), 3, "{name}");
+        assert!(w.says("Clear 1 filter"));
+        w.click("studio:filter:clear");
+        w.settled();
+        assert!(rows(&w) > 3);
+    }
+}
