@@ -22,11 +22,12 @@ import io.ktor.http.takeFrom
  *   `.internal`, `.home.arpa`, `.localdomain`);
  * - no private, loopback, link-local, shared, multicast or reserved IPv4 address, in any of
  *   the forms a resolver accepts (`2130706433`, `0x7f.1`, `0177.0.0.1`);
- * - an IPv6 address only where public pages are given one (`2000::/3`, less the blocks set
- *   aside inside it), and none that carries a refused IPv4 address (`::ffff:127.0.0.1`).
+ * - no IPv6 loopback, unspecified, unique-local, link-local, site-local or multicast address,
+ *   nor one that carries a refused IPv4 address inside it (`::ffff:127.0.0.1`).
  *
- * What a string cannot see is where a name leads. Whatever opens the connection asks
- * [addressRefused] of each address the name was looked up to, and connects to no refused one.
+ * What a string cannot see: a public name whose DNS answers with a private address (DNS
+ * rebinding). Covering that means checking the address the connection actually opens, which
+ * the HTTP engine does not expose cheaply; the risk left is a page that runs its own DNS.
  */
 object UrlGuard {
     /** Why [url] may not be read, in plain words, or null when it may. */
@@ -118,8 +119,6 @@ object UrlGuard {
         return digits.toLongOrNull(radix)?.takeIf { it <= 0xFFFFFFFFL }
     }
 
-    private val BENCHMARKING = 0xC6120000L to 15
-
     /** The IPv4 blocks no web page lives in, as (first address, prefix length). */
     private val REFUSED_V4 = listOf(
         0x00000000L to 8, // "this network"
@@ -129,61 +128,34 @@ object UrlGuard {
         0xA9FE0000L to 16, // link-local, and the cloud's metadata service
         0xAC100000L to 12, // private
         0xC0000000L to 24, // IETF protocol assignments
-        0xC0000200L to 24, // documentation
-        0xC0586300L to 24, // the old 6to4 relays
         0xC0A80000L to 16, // private
-        BENCHMARKING,
-        0xC6336400L to 24, // documentation
-        0xCB007100L to 24, // documentation
+        0xC6120000L to 15, // benchmarking
         0xE0000000L to 3, // multicast, reserved and broadcast: 224.0.0.0 and up
     )
 
-    private fun within(a: Long, block: Pair<Long, Int>): Boolean = (a ushr (32 - block.second)) == (block.first ushr (32 - block.second))
-
-    private fun v4Refused(a: Long): Boolean = REFUSED_V4.any { within(a, it) }
-
-    /**
-     * Whether a name that was looked up to these [bytes] (four or sixteen, first byte first) may not be connected to. The
-     * benchmarking block is let through here alone: some VPN and proxy programs answer every name with an address of it
-     * and carry the connection themselves, and nothing on a home network has one.
-     */
-    fun addressRefused(bytes: ByteArray): Boolean {
-        val b = bytes.map { it.toInt() and 0xFF }
-        return when (b.size) {
-            4 -> b.fold(0L) { all, one -> (all shl 8) or one.toLong() }.let { v4Refused(it) && !within(it, BENCHMARKING) }
-            16 -> v6Refused(b.chunked(2) { (high, low) -> (high shl 8) or low })
-            else -> true
-        }
-    }
+    private fun v4Refused(a: Long): Boolean = REFUSED_V4.any { (base, bits) -> (a ushr (32 - bits)) == (base ushr (32 - bits)) }
 
     private fun ipv4Refusal(a: Long, u: String): String? = if (v4Refused(a)) local(u) else null
 
     private fun ipv6Refusal(host: String, u: String): String? {
         if ('%' in host) return "An IPv6 address with a zone is refused: “$u”."
         val g = ipv6(host.lowercase()) ?: return "That address's IPv6 host is not readable: “$u”."
-        return if (v6Refused(g)) local(u) else null
-    }
-
-    /** Whether the address of these eight groups is one no public page has, or carries a refused IPv4 one. */
-    private fun v6Refused(g: List<Int>): Boolean {
-        val last = v4Refused((g[6].toLong() shl 16) or g[7].toLong())
+        val embedded = (g[6].toLong() shl 16) or g[7].toLong()
         return when {
-            // An IPv4 address inside: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d, and :: and ::1 with it), NAT64 (64:ff9b::a.b.c.d).
-            g.take(5).all { it == 0 } && (g[5] == 0xFFFF || g[5] == 0) -> last
-            g[0] == 0x64 && g[1] == 0xFF9B && g.subList(2, 6).all { it == 0 } -> last
-            // Every other public address is in 2000::/3: the rest is a network's own, multicast, or set aside.
-            (g[0] and 0xE000) != 0x2000 -> true
-            g[0] == 0x2001 && g[1] < 0x200 -> true // 2001::/23, protocols' own: Teredo and its like
-            g[0] == 0x2001 && g[1] == 0xDB8 -> true // documentation
-            g[0] == 0x3FFF && g[1] < 0x1000 -> true // 3fff::/20, documentation
+            g.all { it == 0 } -> local(u) // ::
+            g.take(7).all { it == 0 } && g[7] == 1 -> local(u) // ::1
+            (g[0] and 0xFE00) == 0xFC00 -> local(u) // fc00::/7, unique-local
+            (g[0] and 0xFFC0) == 0xFE80 -> local(u) // fe80::/10, link-local
+            (g[0] and 0xFFC0) == 0xFEC0 -> local(u) // fec0::/10, the old site-local
+            (g[0] and 0xFF00) == 0xFF00 -> local(u) // ff00::/8, multicast
+            // An IPv4 address inside: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64 (64:ff9b::a.b.c.d).
+            g.take(5).all { it == 0 } && (g[5] == 0xFFFF || g[5] == 0) -> ipv4Refusal(embedded, u)
+            g[0] == 0x64 && g[1] == 0xFF9B && g.subList(2, 6).all { it == 0 } -> ipv4Refusal(embedded, u)
             // 6to4 (2002:a.b.c.d::/48) carries one in its second and third groups.
-            g[0] == 0x2002 -> v4Refused((g[1].toLong() shl 16) or g[2].toLong()) || (tunnelled(g) && last)
-            else -> tunnelled(g) && last
+            g[0] == 0x2002 -> ipv4Refusal((g[1].toLong() shl 16) or g[2].toLong(), u)
+            else -> null
         }
     }
-
-    /** ISATAP: an address whose second half is `0:5efe:a.b.c.d`, or `200:5efe:a.b.c.d`. */
-    private fun tunnelled(g: List<Int>): Boolean = (g[4] and 0xFDFF) == 0 && g[5] == 0x5EFE
 
     /** [host] as eight 16-bit groups, with `::` and a dotted IPv4 tail, or null when it is not an IPv6 address. */
     internal fun ipv6(host: String): List<Int>? {

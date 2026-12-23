@@ -55,9 +55,6 @@ internal object ParityAiOutside {
         "99999999999999", "134744072", "+8.8.8.8", "-1.8.8.8", "8.-1.8.8", "8.8.8.+8", "0+7.0.0.1", "0-1.1.1.1", "0x+a.0.0.1", "+.1", "1..2", ".1.2.3", "1.2.3.", "127.0.0.%31", "exa%6dple.org", "\uff11\uff12\uff17.0.0.1", "\u00e9xample.org", "exa\u017fple.org", "exa mple.org", "exam\tple.org", "exam\u0007ple.org", "exam\u007fple.org", "exam\u0085ple.org", "exam\u00a0ple.org",
         "[::1]", "[0:0:0:0:0:0:0:1]", "[::]", "[::2]", "[1::]", "[fbff::1]", "[fc00::1]", "[fd12:3456::1]", "[fe00::1]", "[fe7f::1]", "[fe80::1]", "[FE80::abcd]", "[febf::1]", "[fec0::1]", "[feff::1]", "[ff02::1]", "[2606:4700:4700::1111]", "[::ffff:8.8.8.8]", "[::ffff:127.0.0.1]", "[::ffff:7f00:1]", "[::FFFF:10.0.0.1]", "[::ffff:169.254.169.254]", "[::127.0.0.1]", "[::8.8.8.8]", "[::fffe:127.0.0.1]",
         "[64:ff9b::192.168.0.1]", "[64:ff9b::8.8.8.8]", "[64:ff9b:0:0:0:1:c0a8:1]", "[64:ff9c::192.168.0.1]", "[65:ff9b::192.168.0.1]", "[2002:c0a8:0001::]", "[2002:808:808::]", "[2003:c0a8:0001::]", "[::1]:8443", "[::1]:", "[2606::1]:44x", "[2606::1]:", "[2606::1]x", "[2606::1]:443", "[fe80::1%25eth0]", "[::1", "[]", "[:]", "[::]]", "[not:an:address]", "[1:2:3:4:5:6:7:8:9]", "[1:2:3:4:5:6:7:8]", "[1:2:3:4:5:6:7]", "[1:2:3:4:5:6:7::]", "[1:2:3:4:5:6:7:8::]", "[::1:2:3:4:5:6:7:8]", "[::1:2:3:4:5:6:7]",
-        "192.0.2.1", "192.0.3.1", "192.88.98.1", "192.88.99.1", "198.51.100.1", "198.51.100.200", "198.51.101.1", "203.0.113.1", "203.0.114.1",
-        "[64:ff9b:1::8.8.8.8]", "[64:ff9b:1::a00:1]", "[64:ff9b:0:1::8.8.8.8]", "[100::1]", "[1fff::1]", "[2000::1]", "[3ffe::1]", "[3fff::1]", "[3fff:fff::1]", "[3fff:1000::1]", "[4000::1]", "[5f00::1]", "[8000::1]", "[::ffff:0:8.8.8.8]",
-        "[2001::1]", "[2001:0:808:808::1]", "[2001:20::1]", "[2001:1ff::1]", "[2001:200::1]", "[2001:db7::1]", "[2001:db8::1]", "[2001:db9::1]", "[2606:4700::5efe:10.0.0.1]", "[2606:4700::200:5efe:10.0.0.1]", "[2606:4700::200:5efe:8.8.8.8]", "[2606:4700::100:5efe:10.0.0.1]", "[2606:4700::5eff:10.0.0.1]", "[2002:808:808::5efe:10.0.0.1]",
         "[1::2::3]", "[:::]", "[1:::2]", "[12345::]", "[0001::]", "[00001::1]", "[2606::00001]", "[::ffff:1.2.3]", "[::ffff:1.2.3.256]", "[::ffff:1.2.3.0001]", "[::ffff:1.2.3.]", "[::1.2.3.4:5]", "[1.2.3.4::]", "[127.0.0.1::1]", "[1:2:3:4:5:6:1.2.3.4]", "[1:2:3:4:5:6:7:1.2.3.4]", "[::g]", "[\u017f::1]", "[::\uff11]", "[::ffff:\uff11.2.3.4]", "[ ::1]", "[::1]]:80", "x[::1]", "[::ffff:+1.2.3.4]",
     )
 
@@ -94,11 +91,6 @@ internal object ParityAiOutside {
         val bare = hosts.map { it.trim('[', ']').lowercase() } + List(200) { numbered(r).trim('[', ']') }
         for ((i, some) in (bare + ParityStir.texts("a bare host", bare, pieces)).filter { h -> h.all { it.code < 0x7F } }.chunked(100).withIndex())
             add(case("read as numbers, ${i + 1}", "numbers", "of" to words(some), expect = words(some.map { "${UrlGuard.ipv4(it)} ${UrlGuard.ipv6(it)}" })))
-        // What a name was looked up to, first byte first.
-        val told = bare.mapNotNull { h -> UrlGuard.ipv6(h)?.joinToString("") { it.toString(16).padStart(4, '0') } ?: UrlGuard.ipv4(h)?.takeIf { it in 0..0xFFFFFFFFL }?.toString(16)?.padStart(8, '0') } +
-            listOf("", "08", "080808", "0808080808", "0".repeat(30), "0".repeat(34))
-        for ((i, some) in told.distinct().chunked(100).withIndex())
-            add(case("looked up, ${i + 1}", "looked-up", "of" to words(some), expect = words(some.map { h -> UrlGuard.addressRefused(h.chunked(2).map { it.toInt(16).toByte() }.toByteArray()) })))
         val bodies = listOf("{}", """{"error":{"code":"x"}}""", """{"error":null}""", """{"parse":{"title":"x"}}""", "[]", "\"error\"", "<html>", "", "  ", "null", """{"cardData":{}}""", """{"a":{"error":1}}""")
         val ages = listOf(0L, -5L, ReplyCache.WEEK - 1, ReplyCache.WEEK, Long.MAX_VALUE)
         val readers = listOf<Pair<String, ((String) -> Boolean)?>>("none" to null, "titled" to { it.contains("title") }, "never" to { false })

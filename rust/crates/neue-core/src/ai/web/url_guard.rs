@@ -1,6 +1,6 @@
 //! `core/ai/web/UrlGuard.kt`: which addresses Ai may read: public https pages, and nothing on the person's own computer or
 //! network. It reads the address alone, never a name's records. Following a redirect asks [`refusal`] of every place it is
-//! sent, and is the harness's: it opens the connection, and connects only to an address [`address_refused`] lets by.
+//! sent, and is the harness's (it opens a connection).
 //!
 //! Parity lane: `web-guard`.
 
@@ -8,10 +8,8 @@ use crate::kotlin;
 
 const LOCAL_SUFFIXES: [&str; 6] = [".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain"];
 
-const BENCHMARKING: (i64, u32) = (0xC612_0000, 15);
-
 /// The IPv4 blocks no web page lives in: the first address and the prefix's length.
-const REFUSED_V4: [(i64, u32); 14] = [
+const REFUSED_V4: [(i64, u32); 10] = [
     // "This network".
     (0x0000_0000, 8),
     // Private.
@@ -26,16 +24,10 @@ const REFUSED_V4: [(i64, u32); 14] = [
     (0xAC10_0000, 12),
     // IETF protocol assignments.
     (0xC000_0000, 24),
-    // Documentation.
-    (0xC000_0200, 24),
-    // The old 6to4 relays.
-    (0xC058_6300, 24),
     // Private.
     (0xC0A8_0000, 16),
-    BENCHMARKING,
-    // Documentation, twice.
-    (0xC633_6400, 24),
-    (0xCB00_7100, 24),
+    // Benchmarking.
+    (0xC612_0000, 15),
     // Multicast, reserved and broadcast: 224.0.0.0 and up.
     (0xE000_0000, 3),
 ];
@@ -151,29 +143,9 @@ fn part(p: &str) -> Option<i64> {
     i64::from_str_radix(digits, radix).ok().filter(|v| *v <= 0xFFFF_FFFF)
 }
 
-fn within(a: i64, (base, bits): (i64, u32)) -> bool {
-    let block = |n: i64| n.cast_unsigned() >> (32 - bits);
-    block(a) == block(base)
-}
-
 fn v4_refused(a: i64) -> bool {
-    REFUSED_V4.iter().any(|b| within(a, *b))
-}
-
-fn joined(high: u16, low: u16) -> i64 {
-    (i64::from(high) << 16) | i64::from(low)
-}
-
-/// `UrlGuard.addressRefused(bytes)`: whether a name looked up to these bytes (four or sixteen, first byte first) may not be
-/// connected to. The benchmarking block is let through here alone: some VPN and proxy programs answer every name with an
-/// address of it and carry the connection themselves, and nothing on a home network has one.
-#[must_use]
-pub fn address_refused(bytes: &[u8]) -> bool {
-    if let Ok(four) = <[u8; 4]>::try_from(bytes) {
-        let a = i64::from(u32::from_be_bytes(four));
-        return v4_refused(a) && !within(a, BENCHMARKING);
-    }
-    <[u8; 16]>::try_from(bytes).map_or(true, |all| v6_refused(&std::net::Ipv6Addr::from(all).segments()))
+    let block = |n: i64, bits: u32| n.cast_unsigned() >> (32 - bits);
+    REFUSED_V4.iter().any(|(base, bits)| block(a, *bits) == block(*base, *bits))
 }
 
 fn ipv6_refusal(host: &str, u: &str) -> Option<String> {
@@ -184,28 +156,24 @@ fn ipv6_refusal(host: &str, u: &str) -> Option<String> {
     let Some(g) = ipv6(&kotlin::lowercase(host)) else {
         return because("That address's IPv6 host is not readable");
     };
-    v6_refused(&g).then(|| local(u))
-}
-
-/// Whether the address of these groups is one no public page has, or carries a refused IPv4 one.
-fn v6_refused(g: &[u16; 8]) -> bool {
+    let v4 = |high: u16, low: u16| v4_refused((i64::from(high) << 16) | i64::from(low));
     let none = |part: &[u16]| part.iter().all(|x| *x == 0);
-    let last = v4_refused(joined(g[6], g[7]));
-    // ISATAP: the second half is `0:5efe:a.b.c.d`, or `200:5efe:a.b.c.d`.
-    let tunnelled = g[4] & 0xFDFF == 0 && g[5] == 0x5EFE;
-    if (none(&g[..5]) && (g[5] == 0xFFFF || g[5] == 0)) || (g[0] == 0x64 && g[1] == 0xFF9B && none(&g[2..6])) {
-        // An IPv4 address inside: mapped, compatible (unspecified and loopback with it) or translated.
-        last
-    } else if g[0] & 0xE000 != 0x2000 {
-        // Every other public address is in 2000::/3: the rest is a network's own, multicast, or set aside.
+    let refused = if none(&g[..7]) && g[7] <= 1 {
+        // Unspecified and loopback.
         true
-    } else if (g[0] == 0x2001 && (g[1] < 0x200 || g[1] == 0xDB8)) || (g[0] == 0x3FFF && g[1] < 0x1000) {
-        // Protocols' own blocks, Teredo's among them, and documentation's two.
+    } else if g[0] & 0xFE00 == 0xFC00 || g[0] & 0xFFC0 == 0xFE80 || g[0] & 0xFFC0 == 0xFEC0 || g[0] & 0xFF00 == 0xFF00 {
+        // Unique-local, link-local, the old site-local and multicast.
         true
-    } else {
+    } else if (none(&g[..5]) && (g[5] == 0xFFFF || g[5] == 0)) || (g[0] == 0x64 && g[1] == 0xFF9B && none(&g[2..6])) {
+        // An IPv4 address inside: mapped, compatible or translated.
+        v4(g[6], g[7])
+    } else if g[0] == 0x2002 {
         // 6to4 carries one in its second and third groups.
-        (g[0] == 0x2002 && v4_refused(joined(g[1], g[2]))) || (tunnelled && last)
-    }
+        v4(g[1], g[2])
+    } else {
+        false
+    };
+    refused.then(|| local(u))
 }
 
 /// `UrlGuard.ipv6(host)`: eight groups of sixteen bits, with `::` and a dotted IPv4 tail; none when it is no IPv6 address.
