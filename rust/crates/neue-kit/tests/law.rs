@@ -176,7 +176,7 @@ fn the_crash_report_is_theme_free() {
     let code = shipped(&fs::read_to_string(file).expect("the crash report's source"));
     assert!(code.contains("impl CrashScreen") && code.contains(".paint("), "it is what draws the report");
     assert_eq!(of_the_look(&code), Vec::<&str>::new());
-    let used: Vec<&str> = code.lines().map(str::trim_start).filter(|line| line.starts_with("use ")).collect();
+    let used: Vec<&str> = code.lines().map(str::trim_ascii_start).filter(|line| line.starts_with("use ")).collect();
     assert!(!used.is_empty() && used.iter().all(|line| line.starts_with("use skia_safe::")), "{used:?}");
     // And one that reached for the look is noticed.
     assert_eq!(of_the_look("use neue_kit::kit::Kit;"), ["neue_", "Kit"]);
