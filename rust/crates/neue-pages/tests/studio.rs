@@ -386,6 +386,8 @@ fn past_a_thousand_it_says_how_many_of_how_many() {
     let made = |n: i32| Card { id: CardId(900_100_000 + n), name: format!("Made-up {n}"), ..one.clone() };
     w.hands.app.builder.renew_pool(CardIndex::build((0..1_200).map(made).collect()));
     w.settled();
+    let pool = w.hands.app.builder.results().0.len();
+    assert!(pool < 1_200 && w.says(&format!("{pool} of 1,200")), "{pool}: {:?}", w.said());
     w.hands.dispatch(Input::Key("f", true, true, false));
     w.settled();
     assert!(w.says("1000 of 1,200"), "{:?}", &w.said()[w.said().len() - 40..]);

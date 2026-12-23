@@ -133,6 +133,9 @@ fn a_list_is_shown_by_its_key_and_deleted_from_its_menu() {
     assert_eq!(all(&w), [one("[Considering]", &[])]);
     w.right_click("pool:list:list-1");
     assert_eq!(w.menu()[1], "Show every card | Shift L");
+    w.click("menu:list:show");
+    assert_eq!((all(&w), pool(&w).len()), (vec![one("Considering", &[])], 60));
+    w.right_click("pool:list:list-1");
     w.click("menu:list:delete");
     assert_eq!((all(&w), pool(&w).len()), (vec![], 60), "deleted, and every card is shown");
     let kept = w.hands.app.settings();

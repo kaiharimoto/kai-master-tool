@@ -273,8 +273,15 @@ fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_does_not() {
     let at = w.hands.middle(builder::SEARCH);
     w.click_at(at, Button::Secondary);
     assert!(!w.hands.app.builder.search_focused);
+    let field = w.hands.rect(builder::SEARCH);
+    for beside in [(field[0] - 2.0, at.1), (field[2] + 2.0, at.1), (at.0, field[1] - 2.0), (at.0, field[3] + 2.0)] {
+        w.click_at(beside, Button::Primary);
+        assert!(!w.hands.app.builder.search_focused, "{beside:?} is beside it");
+    }
     w.click_at(at, Button::Primary);
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some(""));
     w.typed("lantern");
+    assert_eq!(w.hands.shell.field(&w.hands.app), Some("lantern"));
     assert_eq!(w.hands.app.builder.query, "lantern");
 }
 
