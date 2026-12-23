@@ -21,8 +21,19 @@ the lead's newest commit, and is never merged before the rewrite is complete.
 **Left out.** 16 and 89 to 102, which both apps keep alike until the rewrite is complete. 56, which is kai's. The menus of
 choices as wide as the window: in Rust every menu stops at 320 already (`MENU_MOST`, `shell/menu.rs`).
 
-**In hand.** 1, [your decks](../../improve/your-decks.md), on `improve/your-decks`.
+**Done, waiting to be read and tried.** 1, [your decks](../../improve/your-decks.md), on `improve/your-decks` (`d143f89f`).
+Asked of `usability/first-deck`: its word on the design, and a stranger told "open your other deck".
 
-**Next.** Its critic, and a stranger sent by `usability/first-deck`. Then 2, agreed with `usability/practice` first.
+**In hand.** 2, the event's field. Asked of `usability/practice` whether it has any of it in hand. The idea, not yet checked
+through: a deck known by its name is an ordinary deck with no cards yet, in a web made for the event as the first name is typed
+(`Webs::create`, `Webs::add`). To check: how Siding, coverage, the odds and a `.ydkw` read a deck with no cards.
 
-**Checks.** None yet.
+**Checks**, for 1. `neue-pages` whole, every test binary: 712 passed and 10 failed, the 10 being those that hold pictures and
+words to Kotlin's; each reading that differs is the title, `Decks`, or what stands after them in the bar
+(`docs/improve/your-decks.md`). After the last change its own tests, Decks, webs, Siding, events, keeping and the window's ways
+were run again, and `neue-store`. Clippy clean for both crates. Not run: Android, the phone's shots by eye, the other crates.
+
+**Found.** With Auto save on, a change made within 1.5 s of opening another deck is lost, in both apps. The lead has listed it.
+
+**How long things take here.** `shootout` and `webs_shots` run a quarter of an hour each in a debug build; run them beside
+the rest, not after.
