@@ -13,8 +13,8 @@ use super::duels::Duels;
 use super::replay_bar::points;
 use super::replays::{self, ReplayInfo};
 use crate::desk::Input;
-use crate::parts::{Writing, Wrote, written};
-use crate::shell::{After, App, Dialog};
+use crate::parts::{self, Writing, Wrote, written};
+use crate::shell::{After, App, Dialog, Field};
 
 const TITLE: &str = "Replays";
 const NAME: &str = "duel:library:name";
@@ -308,6 +308,10 @@ impl Dialog for Library {
 
     fn said(&mut self, app: &mut App, words: &str) -> bool {
         self.takes(app, &Input::Query(words))
+    }
+
+    fn edits(&mut self, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field(&self) -> Option<&str> {

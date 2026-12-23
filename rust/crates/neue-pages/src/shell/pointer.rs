@@ -138,6 +138,10 @@ impl Shell {
             outcome.handled = true;
             return outcome;
         }
+        if let Some(chosen) = self.drag_field(app, drawn, at) {
+            outcome.with(chosen);
+            return outcome;
+        }
         outcome.redraw |= self.point(app, drawn);
         let over = drawn.placed.pressed(at.0, at.1).map(|(press, _)| press);
         if let Some(row) = over.and_then(|press| press.name.strip_prefix(palette::ROW)?.parse::<usize>().ok())
@@ -263,6 +267,12 @@ impl Shell {
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
         } else if button == Button::Primary && !press.off && press.name.starts_with(HOLD) {
             outcome.with(self.take_hold(app, press.name.clone(), None));
+        } else if button == Button::Primary && press.text && !press.off {
+            // A field takes the keys as it is pressed, and the caret goes where the press is.
+            let name = press.name.clone();
+            let before = if shift { self.caret_of(app, drawn, &name) } else { None };
+            outcome.with(self.choose(app, drawn, &name));
+            self.press_field(app, drawn, (&name, at, time), before);
         } else if button == Button::Primary && !press.off {
             self.hands.down = Some(Down { name: press.name.clone(), run: None, menu: None });
         }
@@ -293,6 +303,9 @@ impl Shell {
         time: i64,
     ) -> Outcome {
         self.hands.pointer = Some(at);
+        if button == Button::Primary && self.release_field() {
+            return Outcome::taken();
+        }
         if std::mem::take(&mut self.hands.page) {
             return self.shown_mut().input(app, drawn, Input::Released(at.0, at.1, button), time);
         }
@@ -324,8 +337,9 @@ impl Shell {
         let lists = self.hands.pointer.map(|at| lists_at(app, drawn, at)).unwrap_or_default();
         if !lists.is_empty() {
             // With Shift a turn goes across, which a list down the page takes as nothing, and without it the other way:
-            // each is the first's that goes that way.
-            let Some(list) = lists.iter().find(|list| flat(list) == wheel.across()) else { return Outcome::taken() };
+            // each is the first's that goes that way and is not at its end there.
+            let goes = |list: &&String| flat(list) == wheel.across() && moves(app, drawn, list, wheel.notches);
+            let Some(list) = lists.iter().find(goes) else { return Outcome::taken() };
             let tall = drawn.placed.targets(list).first().map_or(0.0, |(_, r)| r[3] - r[1]);
             let pixels = wheel.pixels(tall.round() as i32, drawn.density);
             return Outcome { redraw: scroll(app, drawn, list, pixels), ..Outcome::taken() };
@@ -589,10 +603,11 @@ impl Shell {
             None => self.hands.list.as_mut(),
         };
         let Some(run) = run else { return chrome };
-        // The first that goes the way the finger went is its own from then on.
+        // The first that goes the way the finger went, and has any way left to go there, is its own from then on: what stands at
+        // its end hands the finger on to what it stands in (Compose's nested scroll).
         let goes = |list: &String| {
-            let (along, off) = if flat(list) { (across.abs(), down.abs()) } else { (down.abs(), across.abs()) };
-            along > slop && along >= off
+            let (along, off) = if flat(list) { (across, down) } else { (down, across) };
+            along.abs() > slop && along.abs() >= off.abs() && moves(app, drawn, list, -along)
         };
         let first = !run.running && run.lists.iter().any(goes);
         if first {
@@ -781,6 +796,13 @@ fn lists_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Vec<String> {
     let lists = drawn.placed.targets(SCROLL).into_iter().rev().filter(|(_, r)| under(r)).map(|(list, _)| list);
     // What is under the first that is not reached is not reached through it.
     lists.take_while(|list| reached(list)).collect()
+}
+
+/// Whether the box called `list` has any way left to go, toward its end where `by` is more than nought.
+fn moves(app: &App, drawn: &Drawn<'_>, list: &str, by: f32) -> bool {
+    let Some((_, most)) = drawn.placed.scroll(list) else { return false };
+    let at = app.scrolled(list).min(most);
+    if by > 0.0 { at < most } else { at > 0 }
 }
 
 /// The box called `list` scrolled `pixels` down, held to its ends. Whether it moved.

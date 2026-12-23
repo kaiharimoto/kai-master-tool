@@ -14,6 +14,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::VEIL;
 use super::app::App;
+use super::field::Field;
 use super::page::Drawn;
 
 /// Whether a dialog stands after it was pressed.
@@ -141,6 +142,12 @@ pub trait Dialog: Any {
 
     /// A hand on the part of it named [`GRIP`], from its press until it lifts, and the wheel over it. Whether it took it.
     fn gripped(&mut self, _app: &mut App, _grip: Grip, _density: f32) -> bool {
+        false
+    }
+
+    /// Hands its field that has the keys to `change`, which moves the caret in it or chooses some of its words, and never changes
+    /// them: what does is typed, or a key. Whether one has them.
+    fn edits(&mut self, _change: &mut dyn FnMut(&mut Field)) -> bool {
         false
     }
 

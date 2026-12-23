@@ -9,6 +9,7 @@ use neue_host::system::{Answer, Opens, Pasted, Saves, System, is_page};
 use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
+use neue_pages::desk::Input;
 use neue_pages::menus::{Ask, From};
 use neue_pages::shell::PageId;
 use neue_pages::webs::Webs;
@@ -19,6 +20,7 @@ use neue_profile::DataRoot;
 struct Asked {
     said: Vec<String>,
     clipboard: Option<Result<Option<Pasted>, String>>,
+    words: Option<Result<Option<String>, String>>,
     refuses: bool,
     shown: usize,
 }
@@ -39,6 +41,9 @@ impl System for Toy {
     }
     fn paste(&mut self) -> Result<Option<Pasted>, String> {
         self.0.borrow_mut().clipboard.take().unwrap_or(Ok(None))
+    }
+    fn words(&mut self) -> Result<Option<String>, String> {
+        self.0.borrow_mut().words.take().unwrap_or(Ok(None))
     }
     fn browse(&mut self, url: &str) -> Result<(), String> {
         let mut asked = self.0.borrow_mut();
@@ -300,4 +305,31 @@ fn words_with_nothing_to_say_are_copied_in_silence() {
     ask(&mut host, Ask::Copy { text: "a trace".into(), said: String::new() });
     assert_eq!(asked.borrow().said, ["copy a trace"]);
     assert_eq!(host.lay_out().expect("laid out").placed.readings().len(), before, "no note stands");
+}
+
+/// `B309`: the words of a field go to the clipboard, and the clipboard's into it.
+#[test]
+fn words_are_copied_out_of_a_field_and_pasted_into_it() {
+    let (mut host, asked) = scene();
+    let key = |host: &mut Host, key: &'static str| {
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        host.dispatch(Input::Key(key, true, false, false));
+        host.answer_asks();
+    };
+    key(&mut host, "k");
+    host.dispatch(Input::Typed("lantern"));
+    for of in ["a", "c"] {
+        key(&mut host, of);
+    }
+    assert_eq!(asked.borrow().said, ["copy lantern"]);
+    let field = |host: &Host| host.shell.field(&host.app).expect("the palette's").to_string();
+    asked.borrow_mut().words = Some(Ok(Some("marsh\r\nchoir\n".into())));
+    key(&mut host, "v");
+    assert_eq!(field(&host), "marsh choir", "in place of what was chosen");
+    // Nothing there, and one that will not be read.
+    key(&mut host, "v");
+    asked.borrow_mut().words = Some(Err("it is held".into()));
+    key(&mut host, "v");
+    assert_eq!(field(&host), "marsh choir");
+    assert!(says(&mut host, "The clipboard could not be read: it is held"));
 }

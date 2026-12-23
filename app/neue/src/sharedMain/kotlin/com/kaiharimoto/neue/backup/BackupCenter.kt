@@ -370,9 +370,9 @@ class BackupCenter(private val h: NeueHolders) {
     private fun safe(name: String) = InboundPath.safe(name) != null
 
     companion object {
+        private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
         /** A manifest is a few lines. */
         private const val MANIFEST_MOST = 1024 * 1024
-        private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
         private const val NEUE = "prefs/neue.ui.json"
         private const val LAYOUT = "prefs/deckbuilder.ui.json"
         private const val WEBS = "prefs/neue.webs.json"

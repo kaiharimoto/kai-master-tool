@@ -59,9 +59,22 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     // `substringBeforeLast('.').ifBlank { "Imported Deck" }`.
     let base = name.rfind('.').map_or(name, |at| &name[..at]);
     let deck_name = if kotlin::is_blank(base) { IMPORTED } else { base };
-    library::keep_before_another(app);
+    if !library::keep_before_another(app) {
+        return NOT_TAKEN.to_string();
+    }
     adopt(&mut app.builder, ydk_codec::parse(text), deck_name)
 }
+
+/// A code read from a picture or by the camera made the builder's deck, what stood there kept first. What was said, for the log.
+pub fn scanned(app: &mut App, text: &str) -> String {
+    if !library::keep_before_another(app) {
+        return NOT_TAKEN.to_string();
+    }
+    code(&mut app.builder, text)
+}
+
+/// What the log says of a deck not taken in, where the one on the builder could not be kept: the person reads why in a note.
+const NOT_TAKEN: &str = "not taken in: the deck on the builder was not saved";
 
 /// `importFrom`'s reading: a code's whole text made the builder's deck, under the name it carried, else
 /// [`SCANNED`]; a code with no deck in it is said so.

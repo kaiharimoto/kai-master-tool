@@ -10,6 +10,7 @@ mod app;
 mod bar;
 mod commands;
 mod dialog;
+mod editing;
 mod field;
 mod help;
 mod keys;
@@ -36,6 +37,7 @@ pub use ambient::Ambient;
 pub(crate) use app::not_here;
 pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
+pub use editing::pasting;
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
 pub use notes::{Note, Notes};
@@ -56,6 +58,8 @@ const PLACE: &str = "shell:place";
 const FULL: &str = "shell:full";
 const UPDATE: &str = "shell:update";
 const WORK: &str = "shell:work";
+/// The least of a page a soft keyboard leaves, dp.
+const CLEAR: f32 = 96.0;
 const HELP: &str = "shell:help";
 const PIN: &str = "shell:pin";
 const SEARCH: &str = "shell:search";
@@ -88,6 +92,8 @@ pub struct Shell {
     hands: Hands,
     /// Where the caret last stood in each box that scrolls round its field, so only one that moved is followed.
     caret: Vec<CaretIn>,
+    /// The last press in a field.
+    pressing: Option<editing::Pressing>,
     /// The field last brought into sight, and how much of the window the soft keyboard had then.
     followed: Option<(String, i32)>,
 }
@@ -111,6 +117,7 @@ impl Shell {
             holding: Vec::new(),
             hands: Hands::default(),
             caret: Vec::new(),
+            pressing: None,
             followed: None,
         }
     }
@@ -233,7 +240,8 @@ impl Shell {
         };
         // A page being typed in stands clear of the soft keyboard; one that has no field of its own to show, as the builder,
         // keeps its height, or every card of the deck would jump.
-        let ime = if page.typing().is_some() { app.ime.clamp(0, (height - top) / 2) } else { 0 };
+        let ime = if page.typing().is_some() { self::over(kit, app, height - top) } else { 0 };
+        let tabs = below;
         let below = below.max(ime);
         let room = Room { left: beside, top, width: width - beside, height: height - top - below };
         let index = |tall: i32| match form {
@@ -246,7 +254,13 @@ impl Shell {
         let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
         let bar = phone.unwrap_or_else(|| bar::title_bar(kit, app, page, room, width, stands));
         let middle = if beside > 0 {
-            let row = Node::row(0, Bias::START, vec![index(room.height), body.weighted(1.0, true)]);
+            // The index stays as it is, and the keyboard stands over it (Kotlin's `imePadding` is the page's own).
+            let tall = height - top - tabs;
+            let index = index(tall).outside(vec![Modifier::Height(tall)]);
+            let row = Node::place(
+                vec![(0, 0), (beside, 0)],
+                vec![index, body.outside(vec![Modifier::Width(room.width), Modifier::Height(room.height)])],
+            );
             row.with(Modifier::FillMaxWidth)
         } else {
             body
@@ -283,7 +297,7 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
-        let clear = height - app.ime.clamp(0, height / 2);
+        let clear = height - self::over(kit, app, height);
         for (at, dialog) in standing(Stands::Whole) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, clear)));
         }
@@ -430,6 +444,12 @@ impl Shell {
         let menu = self.holds_until();
         [app.notes.next(app.builder.toast.as_ref()), page.wakes(app), ambient, menu].into_iter().flatten().min()
     }
+}
+
+/// How much of the last `tall` pixels of the window the soft keyboard takes: all it stands over, but for a field's room left at
+/// the top. A tablet's lying down takes more than half.
+fn over(kit: &Kit, app: &App, tall: i32) -> i32 {
+    app.ime.clamp(0, (tall - kit.px(CLEAR)).max(0))
 }
 
 /// What is called `name` scrolled into sight in the box `list`, by as little as shows it whole (`bringIntoView`). Whether

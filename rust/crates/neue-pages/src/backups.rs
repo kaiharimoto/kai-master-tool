@@ -438,11 +438,14 @@ pub fn follow(app: &mut App) -> bool {
                 let settings = put_settings(app, &backup);
                 read_back(app);
                 let connect = store::to_connect(&backup, app.settings());
-                let said = if connect { format!("{said}. {CONNECT}") } else { said };
                 app.note(match settings {
-                    Ok(left) if left.is_empty() => said,
                     Ok(left) => {
-                        format!("{said}. Its {} could not be read, so yours stay as they were", left.join(" and "))
+                        let mut said = said;
+                        if !left.is_empty() {
+                            let left = left.join(" and ");
+                            said = format!("{said}. Its {left} could not be read, so yours stay as they were");
+                        }
+                        if connect { format!("{said}. {CONNECT}") } else { said }
                     }
                     Err(why) => why,
                 });

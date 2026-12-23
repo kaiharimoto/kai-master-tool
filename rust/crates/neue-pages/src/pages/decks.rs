@@ -22,7 +22,7 @@ use crate::faces::{self, Shown, Slot};
 use crate::library::{self, Library};
 use crate::menus::{self, Ask};
 use crate::parts;
-use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Menu, Page, PageId, Room, Row};
+use crate::shell::{After, App, Bar, Claim, Confirm, Dialog, Drawn, Field, Menu, Page, PageId, Room, Row};
 use crate::versions::Versions;
 
 /// The library's page.
@@ -68,7 +68,7 @@ impl Page for Decks {
         let Some(library) = app.held::<Library>() else { return Node::space().with(Modifier::FillMaxSize) };
         let page = Sheet { kit, app, library, phone: app.builder.form.phone(), touch: app.builder.form.touch() };
         // The decks found end where the soft keyboard begins, or the last of them could not be read (`imePadding`).
-        let covered = if library.finding { app.ime.clamp(0, room.height / 2) } else { 0 };
+        let covered = if library.finding { app.ime.clamp(0, (room.height - kit.px(96.0)).max(0)) } else { 0 };
         page.draw(Room { height: room.height - covered, ..room })
     }
 
@@ -92,6 +92,15 @@ impl Page for Decks {
             library.finding = false;
             library.hovered = None;
         });
+    }
+
+    fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        app.with(|library: &mut Library, _| {
+            if library.finding {
+                change(&mut library.filter);
+            }
+            library.finding
+        })
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
@@ -214,8 +223,8 @@ fn under(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> Option<String> {
 // ---- what is done to a deck ------------------------------------------------------------------------------------------
 
 fn new_deck(app: &mut App) {
-    library::keep_before_another(app);
-    app.builder.new_deck();
+    // Kept or not, what stands on the builder is there to be seen, and the note says which.
+    library::begin_new(app);
     app.go(PageId::Builder, None);
 }
 

@@ -173,8 +173,7 @@ impl Page for Builder {
     fn run(&mut self, app: &mut App, drawn: &Drawn<'_>, action: DeskAction) -> Outcome {
         match action {
             DeskAction::NewDeck => {
-                crate::library::keep_before_another(app);
-                app.builder.new_deck();
+                crate::library::begin_new(app);
                 app.go(PageId::Builder, None);
                 return Outcome::done();
             }

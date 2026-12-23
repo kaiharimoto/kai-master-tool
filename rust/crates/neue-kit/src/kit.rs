@@ -9,7 +9,7 @@ use crate::fonts::Fonts;
 use crate::grounds::Ground;
 use crate::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use crate::press::Press;
-use crate::text::{Raster, Words};
+use crate::text::{Caret, Raster, Words};
 use crate::tokens::{Colors, TypeRole, tokens};
 
 /// A control's words and the room either side of them: two units on the desk.
@@ -176,6 +176,7 @@ impl Kit {
             max_lines,
             composing: None,
             caret: None,
+            chosen: None,
             field: false,
         })
     }
@@ -193,6 +194,7 @@ impl Kit {
             max_lines: Some(1),
             composing: None,
             caret: None,
+            chosen: None,
             field: false,
         }
         .paragraph();
@@ -373,34 +375,34 @@ impl Kit {
         value: &str,
         label: Option<&str>,
         placeholder: &str,
-        caret: Option<usize>,
+        caret: Option<Caret>,
         composing: Option<(usize, usize)>,
     ) -> Node {
         let mut field = self.field_on(value, label, placeholder, self.field_line());
         if caret.is_some() {
-            set_typing(&mut field, value, composing, caret.map(|at| (at, self.colors.caret)));
+            set_typing(&mut field, value, composing, caret.map(|at| (at, self.colors)));
         }
         field
     }
 
     /// The words of a field of many lines (`BasicTextField`), in Text ink, with its caret while it has the keys and what an
     /// input method is composing underlined.
-    pub fn typed(&self, value: &str, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
+    pub fn typed(&self, value: &str, caret: Option<Caret>, composing: Option<(usize, usize)>) -> Node {
         self.typed_as(value, Role::Text, caret, composing)
     }
 
     /// The same in another role: a name written where it stands, in the page's own voice.
-    pub fn typed_as(&self, value: &str, role: Role, caret: Option<usize>, composing: Option<(usize, usize)>) -> Node {
+    pub fn typed_as(&self, value: &str, role: Role, caret: Option<Caret>, composing: Option<(usize, usize)>) -> Node {
         let mut words = self.nu_text(value, role, self.colors.ink, None, TextAlign::Left);
-        set_typing(&mut words, value, composing, caret.map(|at| (at, self.colors.caret)));
+        set_typing(&mut words, value, composing, caret.map(|at| (at, self.colors)));
         words
     }
 
     /// [`Kit::dense_field`] with the keys, or without: with them its caret stands at `caret`.
-    pub fn dense_typed(&self, value: &str, placeholder: &str, caret: Option<usize>) -> Node {
+    pub fn dense_typed(&self, value: &str, placeholder: &str, caret: Option<Caret>) -> Node {
         let mut field = self.dense_field(value, placeholder);
         if caret.is_some() {
-            set_typing(&mut field, value, None, caret.map(|at| (at, self.colors.caret)));
+            set_typing(&mut field, value, None, caret.map(|at| (at, self.colors)));
         }
         field
     }
@@ -512,17 +514,13 @@ impl Kit {
 
 /// The words in `node` that say `value` made a field's own, given the composing span and the caret: the value's text,
 /// wherever it is in it.
-fn set_typing(
-    node: &mut Node,
-    value: &str,
-    composing: Option<(usize, usize)>,
-    caret: Option<(usize, skia_safe::Color)>,
-) {
+fn set_typing(node: &mut Node, value: &str, composing: Option<(usize, usize)>, caret: Option<(Caret, Colors)>) {
     if let crate::layout::Kind::Text(words) = &mut node.kind
         && words.text == value
     {
         words.composing = composing;
-        words.caret = caret;
+        words.caret = caret.map(|(caret, colours)| (caret.at, colours.caret));
+        words.chosen = caret.and_then(|(caret, colours)| Some((caret.chosen()?, colours.selection)));
         words.field = true;
         return;
     }
@@ -575,7 +573,7 @@ mod tests {
         let fonts = crate::fonts::Fonts::new().expect("the fonts");
         let kit = Kit::new(fonts, *crate::tokens::tokens().colors(crate::tokens::Look::Light, false), 1.0);
         let space = |width, height| Node::space().with(Modifier::Width(width)).with(Modifier::Height(height));
-        let field = Node::row(0, Bias::START, vec![kit.typed("Lantern", Some(7), None), space(400, 10)])
+        let field = Node::row(0, Bias::START, vec![kit.typed("Lantern", Some(Caret::at(7)), None), space(400, 10)])
             .with(Modifier::HorizontalScrolled(0))
             .outside(vec![Modifier::Named("scroll:across".into())]);
         let page = Node::column(0, Bias::START, vec![space(10, 60), field, space(10, 200)])
@@ -587,5 +585,19 @@ mod tests {
             (58..63).contains(&boxes[0].top) && boxes[0].foot > boxes[0].top,
             "from the top of what it holds: {boxes:?}"
         );
+    }
+
+    #[test]
+    fn what_is_chosen_stands_on_its_own_colour_and_has_no_caret() {
+        let fonts = crate::fonts::Fonts::new().expect("the fonts");
+        let kit = Kit::new(fonts, *crate::tokens::tokens().colors(crate::tokens::Look::Light, false), 1.0);
+        let field = |caret| drawn(&kit.typed("Lantern", Some(caret), None).with(Modifier::FillMaxWidth));
+        // The first row, over the letters: only what is behind them and a caret are drawn there.
+        let row = |pixels: &[u8]| (0..240).map(|x| pixels[x * 4 + 3]).collect::<Vec<_>>();
+        let (closed, open) = (row(&field(Caret::at(7))), row(&field(Caret { at: 7, from: 0 })));
+        let end = closed.iter().position(|alpha| *alpha > 0).expect("a caret");
+        assert!(closed[end + 3..].iter().all(|alpha| *alpha == 0) && closed.contains(&255), "nothing else in that row");
+        assert!(open[1..end - 1].iter().all(|alpha| *alpha == kit.colors.selection.a()), "{open:?}");
+        assert!(open.iter().all(|alpha| *alpha != 255), "no caret");
     }
 }

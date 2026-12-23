@@ -109,3 +109,41 @@ fn a_deleted_deck_is_not_brought_back_by_what_it_was_owed() {
     assert!(window.kept().iter().all(|d| d.entry.id != "a"));
     assert_eq!(window.hands.app.builder.name, "Second");
 }
+
+/// `B320`: a library that refuses the save keeps nothing, so nothing takes the deck's place, and the person is told why.
+#[test]
+fn a_deck_that_could_not_be_kept_stays_on_the_builder_whatever_was_to_take_its_place() {
+    let key = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("n", true, false, false));
+    };
+    let new_on_decks = |window: &mut Window| window.click("decks:new");
+    let row = |window: &mut Window| window.click("decks:row:b");
+    let dropped = |window: &mut Window| window.hands.app.given("Third.ydk", b"#main\n900000009\n");
+    let scanned = |window: &mut Window| {
+        let app = &mut window.hands.app;
+        let code = neue_core::ydk::deck_exports::ydke_encode(&app.builder.deck);
+        neue_pages::imports::scanned(app, &code);
+    };
+    let ways: [&dyn Fn(&mut Window); 5] = [&key, &new_on_decks, &row, &dropped, &scanned];
+    for (at, does) in ways.into_iter().enumerate() {
+        let mut window = changed(true);
+        let refuses = |window: &Window, on: &str| {
+            let library = window.hands.app.library.as_ref().expect("a library");
+            library.execute_batch(&format!("PRAGMA query_only = {on}")).expect("set");
+        };
+        refuses(&window, "on");
+        does(&mut window);
+        window.settled();
+        let builder = &window.hands.app.builder;
+        assert_eq!((builder.deck_id.as_deref(), builder.deck.main.len(), builder.dirty), (Some("a"), 3, true), "{at}");
+        let said = window.hands.app.notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+        assert!(said.starts_with("The deck was not saved: "), "{at}: {said}");
+        // Once it can be written it is, and the other takes its place.
+        refuses(&window, "off");
+        window.go(PageId::Decks);
+        does(&mut window);
+        window.settled();
+        assert_eq!(main(&window, "a"), 3, "{at}");
+        assert!(window.hands.app.builder.deck_id.as_deref() != Some("a"), "{at}");
+    }
+}

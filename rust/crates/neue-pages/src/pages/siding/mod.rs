@@ -36,7 +36,7 @@ use crate::groups::pct_bare;
 use crate::library;
 use crate::pages::board;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Drawn, Menu, Note, Page, PageId, Room, Row};
+use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::webs::{self, Webs};
 
 /// The page. Which matchup it is on and which turn are the webs' ([`webs::Editor`]), so what a note undoes reaches them.
@@ -134,6 +134,10 @@ impl Page for Siding {
 
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

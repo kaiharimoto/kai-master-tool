@@ -34,7 +34,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::desk::{Input, Outcome};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{App, Bar, Claim, Command, Drawn, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
+use crate::shell::{App, Bar, Claim, Command, Drawn, Field, Menu, Page, PageId, Room, Row, SWIPE, keys as chord};
 use crate::shootout::versus::Phase;
 use crate::shootout::{Mode, Shootouts, View};
 
@@ -164,6 +164,10 @@ impl Page for Shootout {
 
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {

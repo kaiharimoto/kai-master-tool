@@ -21,8 +21,8 @@ use crate::cursor;
 use crate::desk::{Button, Holding, Input, Outcome};
 use crate::fingers::{Finger, FingerPhase};
 use crate::menus::Ask;
-use crate::parts::{Writing, Wrote};
-use crate::shell::{App, Bar, Command, Drawn, Hold, Menu, Page, PageId, Room};
+use crate::parts::{self, Writing, Wrote};
+use crate::shell::{App, Bar, Command, Drawn, Field, Hold, Menu, Page, PageId, Room};
 
 mod around;
 mod bar;
@@ -892,6 +892,10 @@ impl Page for Duel {
 
     fn many_lines(&self) -> bool {
         self.writing.as_ref().is_some_and(Writing::many_lines)
+    }
+
+    fn edits(&mut self, _app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+        parts::edits(&mut self.writing, change)
     }
 
     fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
