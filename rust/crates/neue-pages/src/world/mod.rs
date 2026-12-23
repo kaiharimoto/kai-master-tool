@@ -118,8 +118,6 @@ pub struct Worlds {
     pub taken_over: bool,
     /// The terminal.
     pub terminal: Vec<TermLine>,
-    /// Counts the lines ever put in the terminal, so its window follows the last.
-    pub said: u64,
     /// What happened in the world open.
     pub activity: Vec<WorldEvent>,
     /// The file picked out in Files.
@@ -220,7 +218,6 @@ impl Worlds {
             edited: false,
             taken_over: false,
             terminal: Vec::new(),
-            said: 0,
             activity: Vec::new(),
             picked: None,
             selected_board: None,
@@ -781,7 +778,6 @@ impl Worlds {
     /// A line in the terminal.
     pub fn line(&mut self, kind: LineKind, text: impl Into<String>) {
         self.terminal.push(TermLine::new(kind, text));
-        self.said += 1;
         let over = self.terminal.len().saturating_sub(MAX_TERMINAL);
         self.terminal.drain(..over);
     }

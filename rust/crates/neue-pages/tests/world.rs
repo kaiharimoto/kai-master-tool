@@ -719,11 +719,19 @@ fn the_app_s_own_folder_is_read_and_written_where_it_lives() {
         assert_eq!(x.peek("lib/shelf/kept.js").as_deref(), Some("'from the shelf'"));
         assert_eq!((x.peek("lib/shelf/secret.js"), x.size_of("lib/shelf/secret.js")), (None, None));
         assert_eq!(x.write(app, "lib/shelf/kept.js", "1", AI), Err("Nobody asked for it.".to_string()));
-        assert!(x.write(app, "lib/shelf/a.txt", "1", YOU).expect_err("not its kind").contains("the app's own files"));
+        let own = "lib/shelf/ holds the app's own files: ";
+        let why = "write lib/shelf/a.txt as one of them, or somewhere else in the world.";
+        assert_eq!(x.write(app, "lib/shelf/a.txt", "1", YOU), Err(format!("{own}{why}")));
+        let why = "lib/shelf/a.txt is not one a world deletes.";
+        assert_eq!(x.delete(app, "lib/shelf/a.txt", YOU), Err(format!("{own}{why}")));
         let wrote = x.write(app, "lib/shelf/new.js", "1", YOU);
         assert_eq!(wrote, Ok(Written::Done("Wrote lib/shelf/new.js: 1 lines.\nCompiled new.js".to_string())));
         assert_eq!(x.delete(app, "lib/shelf/new.js", YOU), Ok("Deleted lib/shelf/new.js.\nDropped new.js".to_string()));
-        assert!(x.rename(app, "lib/shelf/kept.js", "mine.js").is_err());
+        let last = x.terminal.last().expect("a line");
+        assert_eq!((last.kind, last.text.as_str()), (LineKind::Note, "Compiled new.js"));
+        let kept = Err("The app's own files keep their names.".to_string());
+        assert_eq!(x.rename(app, "lib/shelf/kept.js", "mine.js"), kept);
+        assert_eq!(x.rename(app, "README.md", "lib/shelf/read.js"), kept);
     });
     let run = js(&mut w, "print(ygo.use('lib/shelf/kept.js')); ygo.use('lib/shelf/secret.js')").expect("it ran");
     assert_eq!(run.record.out, "from the shelf\n");
@@ -748,10 +756,15 @@ fn an_app_s_code_saved_from_the_editor_is_its_next_version() {
         x.save_editor(app);
         assert_eq!((x.desk.apps[0].version, x.edited), (2, false));
         assert!(x.write(app, "apps/hand-odds/main.js", "// v3", AI).is_err());
+        x.show_file(Some("README.md".to_string()));
+        let saved = x.write(app, "apps/hand-odds/main.js", "// v3", YOU);
+        assert_eq!(saved, Ok(Written::Done("Saved Hand odds as v3.".to_string())));
+        assert_eq!((x.editor_path.as_deref(), x.editor_text.as_str()), (Some("apps/hand-odds/main.js"), "// v3"));
+        assert_eq!(x.activity.last().and_then(|e| e.app.as_deref()), Some("hand-odds"));
         x.desk.open(&x.desk.apps[0].app_ref());
         assert!(!x.desk.is_new(&x.desk.apps[0]));
     });
-    assert_eq!(store.versions("hand-odds"), [1]);
+    assert_eq!(store.versions("hand-odds"), [2, 1]);
 }
 
 #[test]

@@ -16,6 +16,7 @@ use neue_core::world::desk::desk_codec;
 use neue_core::world::desk::desk_model::Desk;
 use neue_core::world::desk::focus_policy::FocusDecision;
 use neue_core::world::desk::geometry::{DeskPoint, DeskRect};
+use neue_core::world::desk::world_address::WorldAddress;
 use neue_core::world::desk::world_notices;
 use neue_core::world::terminal_command::{self, TerminalCommand, TerminalHistory};
 use neue_core::world::world::{AI, Board, BoardKind, YOU};
@@ -361,7 +362,7 @@ fn holder(steps: &[String]) -> Vec<String> {
                     }
                     quiet
                 }
-                "again" => {
+                "again" | "turn to" => {
                     let id = x.list.iter().find(|w| w.title == a[1]).expect("it was kept").id.clone();
                     assert!(x.open_world(app, &id));
                     Ok(a[1].to_string())
@@ -595,6 +596,9 @@ fn a_world_s_files_and_boards_are_kept_as_kotlin_keeps_them() {
 }
 
 // ---- What only a clock shows ----
+
+/// What a world remembers of what was done in it, while it is open.
+const MAX_TOLD: usize = 500;
 
 thread_local! {
     /// The wall's clock, set by a test on its own thread.
@@ -1026,5 +1030,91 @@ fn what_cannot_be_saved_says_so_in_the_terminal() {
         }
         x.refresh(app);
         assert!(x.files.is_empty());
+    });
+}
+
+#[test]
+fn a_file_opens_where_it_belongs_and_what_was_typed_in_the_last_is_saved() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        for (path, text) in [("a.js", "1"), ("b.js", "2"), ("notes.MD", "# Notes")] {
+            x.write(app, path, text, YOU).expect("a file");
+        }
+        x.open_file(app, "a.js");
+        x.person_edited("one".into());
+        x.open_file(app, "a.js");
+        assert_eq!((x.editor_text.as_str(), x.edited), ("one", true), "it is open already");
+        x.open_file(app, "b.js");
+        assert_eq!((x.editor_text.as_str(), x.edited, x.peek("a.js").as_deref()), ("2", false, Some("one")));
+        assert_eq!(x.desk.desk.front.as_deref(), Some("editor"));
+        let tabs = |x: &Worlds| {
+            let t = &x.desk.desk.tabs;
+            (t.current().map(|t| t.address.clone()).unwrap_or_default(), t.tabs.len())
+        };
+        CLOCK.set(7_000_000);
+        x.open_file(app, "notes.MD");
+        assert_eq!(x.editor_path.as_deref(), Some("b.js"), "a page is read in the Browser");
+        assert_eq!(x.desk.desk.front.as_deref(), Some("browser"));
+        let (notes, one) = tabs(x);
+        assert!(notes.contains("notes.MD") && one == 1, "{notes}");
+        assert_eq!(x.desk.desk.tabs.current().map(|t| t.opened), Some(7_000_000));
+        x.open_address(&WorldAddress::Board("b1".into()));
+        assert_eq!((tabs(x), x.selected_board.as_deref()), (("world://boards/b1".to_string(), 2), Some("b1")));
+        x.open_file(app, "notes.MD");
+        assert_eq!(tabs(x), (notes, 2), "the tab that has it");
+        x.open_address(&WorldAddress::App("odds".into()));
+        assert_eq!(x.desk.desk.front.as_deref(), Some("app:odds"));
+        // Ai's typing is not taken away from it.
+        app.update_settings(|s| s.world.typing = 1);
+        x.write(app, "c.js", "123", AI).expect("begun");
+        x.open_in_editor(app, "a.js");
+        assert_eq!(x.editor_path.as_deref(), Some("c.js"));
+        x.create(app, "Lakes", None, YOU);
+        assert!(!x.is_typing() && x.editor_path.as_deref() == Some("README.md"));
+    });
+}
+
+#[test]
+fn a_world_says_whose_it_is() {
+    let mut w = clocked();
+    w.keep("d2", "Second Deck", &[0], None);
+    on(&mut w, |x, app| {
+        app.builder.deck_id = Some("d1".into());
+        app.builder.name = "Lamp deck".into();
+        let mut whose = |scope: &str| {
+            x.create(app, "Of", Some(scope.to_string()).filter(|s| !s.is_empty()), YOU);
+            x.scope_words(app)
+        };
+        assert_eq!(whose(""), None);
+        assert_eq!(whose("deck:d1").as_deref(), Some("deck: Lamp deck"));
+        assert_eq!(whose("deck:d2").as_deref(), Some("deck: a deck"));
+        assert_eq!(whose("web:w1").as_deref(), Some("web"));
+        assert_eq!(whose("other"), None);
+    });
+}
+
+#[test]
+fn closing_writes_what_waits_and_a_long_history_is_cut_from_its_start() {
+    let mut w = clocked();
+    on(&mut w, |x, app| {
+        x.write(app, "a.js", "1", YOU).expect("a file");
+        x.show_file(Some("a.js".into()));
+        x.person_edited("2".into());
+        x.desk.open(&app_of("terminal"));
+    });
+    neue_pages::world::keep(&mut w.hands.app);
+    let id = on(&mut w, |x, _| x.open.as_ref().expect("a world").id.clone());
+    assert_eq!(file_of(&w, &format!("world/{id}/files/a.js")).as_deref(), Some("2"));
+    assert!(file_of(&w, &format!("world/{id}/desk.json")).is_some_and(|t| t.contains("terminal")));
+    on(&mut w, |x, app| {
+        for n in 0..MAX_TOLD + 20 {
+            x.write(app, "n.txt", &n.to_string(), YOU).expect("a file");
+        }
+        assert_eq!(x.activity.len(), MAX_TOLD);
+        let last = x.activity.last().map(|e| e.t);
+        assert!(x.open_world(app, &id));
+        assert_eq!((x.activity.len(), x.activity.last().map(|e| e.t)), (MAX_TOLD, last));
+        x.reload(app);
+        assert_eq!(x.list.len(), 1);
     });
 }

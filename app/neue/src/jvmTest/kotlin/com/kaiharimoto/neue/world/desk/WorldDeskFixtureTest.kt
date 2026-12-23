@@ -202,6 +202,7 @@ class WorldDeskFixtureTest {
                 "tool" -> w.tool(a[1], Json.parseToJsonElement(a[2]).jsonObject, a[3]).map { it.words(200) }
                 "go" -> Result.success(w.runEditor()).map { "" }
                 "line" -> Result.success(runLineOn(w, a[1]) { at -> lines += "  opens ${at.format()}" }).map { "" }
+                "turn to" -> Result.success(w.openWorld(w.list.first { it.title == a[1] }.id)?.title)
                 "again" -> {
                     w = fresh()
                     w.load()
@@ -339,10 +340,10 @@ class WorldDeskFixtureTest {
             "again|Turns", "file|n.js", "edit|7", "file|m.js", "write|n.js|ai|8", "write|m.js|ai|9", "file|m.js", "edit|10", "write|n.js|ai|11", "file|README.md", "write|m.js|ai|12",
         ),
         "boards" to listOf(
-            "board|b1|stat|One|a note|ai|$stat", "new||web:w1|ai", "board|b1|stat|One|a note|ai|$stat", "board||stat|||you|$stat", "board|b?1|stat|One again||you|$stat", "board|${"x".repeat(50)}|stat|Long||you|$stat", "board|b9|nothing|No||ai|$stat", "board|b9|chart|No||ai|{\"type\":\"none\"}",
+            "board|b1|stat|One|a note|ai|$stat", "new||web:w1|ai", "board|b1|stat|One|a note|ai|$stat", "board||stat|||you|$stat", "board|b?1|stat|One again||you|$stat", "board|a-b_c.d|stat|Named||you|$stat", "board|${"x".repeat(50)}|stat|Long||you|$stat", "board|b9|nothing|No||ai|$stat", "board|b9|chart|No||ai|{\"type\":\"none\"}",
             "down|b1|ai", "down|b1|you", "board|b7|markdown|||ai|Some words", "leave", "again|World", "down|b7|you",
         ),
-        "worlds" to listOf("new|One||you", "write|main.py|you|print(1)", "write|a.txt|you|a", "new|${"Lamp ".repeat(20)}|deck:none|ai", "write|a.txt|you|b", "again|One", "write|a.js|you|1", "file|a.txt", "again|One", "new|Two||you"),
+        "worlds" to listOf("new|One||you", "write|main.py|you|print(1)", "write|a.txt|you|a", "new|${"Lamp ".repeat(20)}|deck:none|ai", "write|a.txt|you|b", "again|One", "write|a.js|you|1", "file|a.txt", "again|One", "new|Two||you", "write|a.js|you|1", "write|b.js|ai|1", "write|b.js|you|2", "board|q|stat|Q||you|$stat", "edit|unsaved", "turn to|One", "write|a.js|ai|2", "turn to|Two", "write|b.js|ai|3", "write|z.md|you|z", "turn to|One", "turn to|Two"),
     )
 
     private val runs = linkedMapOf(
