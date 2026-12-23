@@ -570,3 +570,8 @@ decisions are at the top of each section, each with its date (UTC).
   the player's guide: about 1,500 lines of logic, and 3,000 of pages. A slice of its own (R7.7c) takes its commit into the
   Kotlin reference and ports the logic, and R7.7 carries its pages. `main` is left alone: kai merges the pull request
   there, or the next stage's exit brings it in.
+- **The World's scripts run on QuickJS** (2026-12-23, R7.6b), through `rquickjs` 0.15. Kotlin's engine, Rhino, is Java's
+  alone. Tried on Linux and built for Android: it stops an endless loop, a regular expression that never ends and an
+  array that grows without end, and says where an error is. Its licences are on the list already. `boa_engine`, all Rust,
+  was the other candidate and has no bound on memory. What the two engines do differently is to be listed, for kai has
+  worlds saved. Windows and the Macs are still to be tried.
