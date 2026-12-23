@@ -323,10 +323,11 @@ internal object ParityTrain {
     }
 
     /** A script's steps, asked one after another of one deck's training. */
-    private fun script(name: String, a: Asking, steps: List<List<Any?>>, sizes: TrainSizes = SIZES, confirmed: List<Confirmed> = emptyList(), start: Map<String, String> = emptyMap()) {
-        val kit = kit()
+    private fun script(name: String, a: Asking, steps: List<List<Any?>>, sizes: TrainSizes = SIZES, confirmed: List<Confirmed> = emptyList(), start: Map<String, String> = emptyMap(), of: Set<Int> = setOf(FxRef.CALL)) {
+        // One card written, so that a map ends soon: what the loop does is asked here, and what the engine finds elsewhere.
+        val kit = kit(of)
         a.ask(
-            name, "script", "withheld" to withheld, "decks" to DECKS.mapValues { said(it.value) }, "steps" to steps, "start" to start.toList(),
+            name, "script", "withheld" to FxRef.cards.map { it.id.value }.filter { it !in of }.sorted(), "decks" to DECKS.mapValues { said(it.value) }, "steps" to steps, "start" to start.toList(),
             "sizes" to listOf(sizes.hands, sizes.budget, sizes.recordsPerMap, sizes.recordsPerRound, sizes.window, sizes.gateHands, sizes.gateBudget, sizes.exhaustive), "confirmed" to confirmed.map { listOf(said(it.deal), it.key, it.words) },
         ) {
             val changed = LinkedHashMap<String, String?>()
@@ -409,7 +410,7 @@ internal object ParityTrain {
         }
     }
 
-    private val SIZES = TrainSizes(hands = 6, budget = 300, recordsPerMap = 6, recordsPerRound = 20, window = 2, gateHands = 3, gateBudget = 40, exhaustive = 260)
+    private val SIZES = TrainSizes(hands = 12, budget = 120, recordsPerMap = 6, recordsPerRound = 20, window = 2, gateHands = 3, gateBudget = 20, exhaustive = 120)
     private val DONE = listOf("{\"event\":\"start\",\"tier\":\"M\",\"records_train\":30}", "{\"event\":\"step\",\"step\":20,\"loss\":1.5}", "{\"event\":\"done\",\"checkpoint\":\"c\"}")
     private const val EXPORTED = "{\"event\":\"exported\",\"ok\":true,\"vocab_hash\":\"HASH\",\"heads\":\"HEADS\",\"tier\":\"M\",\"bytes\":2600000}"
     private val DECKS = bench("scouts").let { d -> mapOf("scouts" to d, "changed" to d.copy(main = d.main.dropLast(1) + 900000101, fingerprint = "print-later"), "printed" to d.copy(fingerprint = "print-again"), "grown" to d.copy(main = d.main.dropLast(1) + Bench.deck("giants")!!.main.first { it !in d.main }, fingerprint = "print-grown")) }
@@ -427,12 +428,12 @@ internal object ParityTrain {
     private fun loop() = lane("train-loop", "train.TrainLoop, TrainState, TrainLadder, GateSet.build and GateRun over a folder, a trainer and a network made up") { a ->
         val round = listOf<Any?>("round")
         // Closed between the ladder's write and the state's, once the network has passed: it stands at the gate again, and is judged against itself.
-        script("a network that passed as the app closed", a, listOf(listOf("easy"), listOf("killed", 12), listOf("gate")))
-        script("a round from nothing, and another", a, listOf(round, round, round))
+        script("a network that passed as the app closed", a, listOf(listOf("easy"), listOf("killed", 12), listOf("gate")), SIZES.copy(hands = 6, budget = 300, gateBudget = 40, exhaustive = 260), of = small)
+        script("a round from nothing, and another", a, listOf(round, round, round), SIZES.copy(hands = 6, budget = 300, gateBudget = 40, exhaustive = 260), of = small)
         // The held-out hands take the longest to find, so the scripts that are not about finding them begin with them found.
-        val found = mapOf(TrainLoop.GATE to runBlocking { GateSet.build(DECKS.getValue("scouts"), kit(), SIZES.gateHands, SIZES.gateBudget, SIZES.exhaustive, 1) }!!.encode())
+        val found = mapOf(TrainLoop.GATE to runBlocking { GateSet.build(DECKS.getValue("scouts"), kit(setOf(FxRef.CALL)), SIZES.gateHands, SIZES.gateBudget, SIZES.exhaustive, 1) }!!.encode())
         for (n in listOf(1, 17)) script("a round stopped as its held-out hands are found, at what is told $n", a, listOf(listOf("round", n), round))
-        for (n in listOf(1, 4, 8, 10, 11, 14)) script("a round stopped at what is told $n, then gone on with", a, listOf(listOf("round", n), round), start = found)
+        for (n in listOf(1, 5, 13, 15, 16, 17, 19, 22)) script("a round stopped at what is told $n, then gone on with", a, listOf(listOf("round", n), round), start = found)
         for (n in 1..12) script("a round killed after write $n, then gone on with", a, listOf(listOf("killed", n), round), start = found)
         for (p in listOf("mapping", "training", "exporting", "gating")) script("a round stopped once $p, then gone on with", a, listOf(listOf("round", p), listOf("gate"), round, listOf("gate")), start = found)
         // One card written of all there are, so that some maps hold two boards, one or none to choose from.
@@ -453,18 +454,18 @@ internal object ParityTrain {
         script("a trainer paused, out of minutes, failed, silent", a, listOf(listOf("trainer", listOf(stopped)), round, listOf("trainer", listOf(stopped.replace("true", "false"))), round, listOf("trainer", listOf("{\"event\":\"error\",\"message\":\"no records\"}")), round, listOf("trainer", listOf("a warning")), round, listOf("trainer", DONE), round), start = found)
         script("an export that fails, and one of another run", a, listOf(listOf("export", "Traceback"), round, listOf("export", EXPORTED.replace("HASH", "0123456789abcdef")), round, listOf("export", EXPORTED.replace("HEADS", "negates")), round, listOf("export", EXPORTED), round), start = found)
         script("a network that does not load", a, listOf(listOf("load", "no runtime here", 0.5), round, listOf("load", "silent", 0.5), listOf("gate"), listOf("load", "other", 0.5), listOf("gate"), listOf("load", "ok", 0.5), listOf("gate")), start = found)
-        script("a network that passes, is used, and is judged against", a, listOf(listOf("easy"), listOf("load", "ok", 0.5), round, listOf("load", "ok", 0.25), round, round, listOf("load", "gone", 0.5), round))
-        script("one that does not pass for its values", a, listOf(listOf("easy"), listOf("load", "ok", 3.0), round), SIZES.copy(budget = 400))
+        script("a network that passes, is used, and is judged against", a, listOf(listOf("easy"), listOf("load", "ok", 0.5), round, listOf("load", "ok", 0.25), round, round, listOf("load", "gone", 0.5), round), SIZES.copy(hands = 6, budget = 300, gateBudget = 40, exhaustive = 260), of = small)
+        script("one that does not pass for its values", a, listOf(listOf("easy"), listOf("load", "ok", 3.0), round), SIZES.copy(hands = 6, budget = 300, gateBudget = 40, exhaustive = 260), of = small)
         script("a network in use measured again on a new set", a, listOf(round, listOf("use", 1), listOf("deck", "printed"), round, round, listOf("load", "other", 0.5), round))
         val used = listOf(round, listOf("use", 1))
-        script("a network in use that is refused, the new one not", a, used + listOf(listOf("load", "old other", 0.5), round, round, listOf("load", "old gone", 0.5), round), start = found)
-        script("a network in use whose measure is short of a hand", a, used + listOf(listOf("short", "recall"), round, round), start = found)
-        script("a network in use whose measure is short of a head", a, used + listOf(listOf("short", "values"), round, round), start = found)
-        script("a network in use of a deck that has grown since", a, used + listOf(listOf("deck", "grown"), round, round), start = found)
-        script("a network in use measured on another hand", a, used + listOf(listOf("renamed"), round, round), start = found)
-        script("a network in use, short of a hand and refused", a, used + listOf(listOf("short", "recall"), listOf("load", "old other", 0.5), round, round), start = found)
-        script("a network in use, short of a hand and gone", a, used + listOf(listOf("short", "recall"), listOf("load", "old gone", 0.5), round, round), start = found)
-        script("a network in use that predicts fewer heads", a, used + listOf(listOf("write", "run/heads.json", "{\"traits\":[\"old\"]}"), round, round), start = found)
+        script("a network in use that is refused, the new one not", a, used + listOf(listOf("load", "old other", 0.5), round, listOf("load", "old gone", 0.5), round), start = found)
+        script("a network in use whose measure is short of a hand", a, used + listOf(listOf("short", "recall"), round), start = found)
+        script("a network in use whose measure is short of a head", a, used + listOf(listOf("short", "values"), round), start = found)
+        script("a network in use of a deck that has grown since", a, used + listOf(listOf("deck", "grown"), round), start = found)
+        script("a network in use measured on another hand", a, used + listOf(listOf("renamed"), round), start = found)
+        script("a network in use, short of a hand and refused", a, used + listOf(listOf("short", "recall"), listOf("load", "old other", 0.5), round), start = found)
+        script("a network in use, short of a hand and gone", a, used + listOf(listOf("short", "recall"), listOf("load", "old gone", 0.5), round), start = found)
+        script("a network in use that predicts fewer heads", a, used + listOf(listOf("write", "run/heads.json", "{\"traits\":[\"old\"]}"), round), start = found)
         script("a checkpoint of another run in the round's folder", a, listOf(round), start = found + ("rounds/1/checkpoint.pt" to "old"))
         script("more records than a round keeps", a, listOf(round), SIZES.copy(recordsPerRound = 1), start = found)
         script("held-out hands a later build found", a, listOf(round), start = found.mapValues { it.value.replace("\"version\":1", "\"version\":2") })
@@ -482,7 +483,7 @@ internal object ParityTrain {
         script("a log that is full", a, listOf(listOf("note", "ai", "one more")), start = mapOf("loop.json" to "{\"log\":[$log]}"))
         script("a run whose files were added to", a, listOf(round), start = mapOf("run/vocab.json" to "{\"version\":1,\"cards\":[0,-1,900000090,900000004]}", "run/heads.json" to "{\"traits\":[\"old\",\"negates\"]}", "run/records-0.jsonl" to "x", "run/records--1.jsonl" to "x", "run/records-1.jsonl" to "x", "run/records-99999999999.jsonl" to "x", "run/records-.jsonl" to "x", "run/records-+1.jsonl" to "x", "run/other.txt" to "x"))
         val kept = MapDeal(listOf(FxRef.SCOUT), true, 3L)
-        val reached = DECKS.getValue("scouts").let { d -> val k = kit(); val maps = Mapper.Plan(MapperSetup(d, true, 1, 1L, SIZES.exhaustive), k).maps; val t = kept.table(maps.main, maps.extra, k); MapSearch(k, SIZES.exhaustive, maps.depth, ordered = maps.ordered, zonesMatter = maps.zones).map(t, kept.fodderUids(t)).ends.map { it.key }.sorted() }
+        val reached = DECKS.getValue("scouts").let { d -> val k = kit(setOf(FxRef.CALL)); val maps = Mapper.Plan(MapperSetup(d, true, 1, 1L, SIZES.exhaustive), k).maps; val t = kept.table(maps.main, maps.extra, k); MapSearch(k, SIZES.exhaustive, maps.depth, ordered = maps.ordered, zonesMatter = maps.zones).map(t, kept.fodderUids(t)).ends.map { it.key }.sorted() }
         script("boards the person kept, and no longer found", a, listOf(round), confirmed = listOf(Confirmed(kept, "no such board", "The Fox board"), Confirmed(kept, "nor this", " ")), start = found)
         script("boards the person kept, some of them found", a, listOf(round), confirmed = reached.mapIndexed { i, k -> Confirmed(kept, k, "Board $i") }, start = found)
         val states = listOf("{}", "{\"version\":1,\"deckId\":\"d\",\"round\":3,\"phase\":\"training\",\"candidate\":3,\"trained\":true,\"records\":40,\"config\":{\"lr\":0.001,\"seed\":4},\"said\":\"Mapped.\",\"log\":[{\"at\":5,\"by\":\"ai\",\"what\":\"x\"},{}],\"at\":9}", "{\"config\":{\"lr\":NaN}}", "{\"log\":[3]}", "x", "{\"later\":[],\"version\":7}")

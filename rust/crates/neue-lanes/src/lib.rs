@@ -395,7 +395,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "text-matching", at_least: 194, answer: runners::text_matching },
     LaneRunner { name: "touch-metrics", at_least: 3, answer: cursor::touch_metrics },
     LaneRunner { name: "train-gate", at_least: 46, answer: train::train_gate },
-    LaneRunner { name: "train-loop", at_least: 66, answer: train::train_loop },
+    LaneRunner { name: "train-loop", at_least: 68, answer: train::train_loop },
     LaneRunner { name: "train-prior", at_least: 33, answer: train::train_prior },
     LaneRunner { name: "train-words", at_least: 79, answer: train::train_words },
     LaneRunner { name: "triangle-cursor", at_least: 146, answer: cursor::triangle_cursor },
