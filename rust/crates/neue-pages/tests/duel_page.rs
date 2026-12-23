@@ -240,9 +240,12 @@ fn the_log_says_each_move_and_follows_the_last() {
     let lines = t.window.hands.page.whole("scroll:duel:log").expect("the list");
     let at = (f32::midpoint(lines[0], lines[2]), lines[1] + 60.0);
     t.wheel(at, -30.0);
-    assert!(t.window.says("Turn 1"));
+    let first = format!("Robin Special Summons {name} from the hand to M3");
+    assert!(t.window.says(&first), "{:?}", t.window.said());
+    let cards = t.hand(0).len();
     t.key("d");
-    assert!(t.window.says("Turn 1"), "and a move made since does not take the reader away");
+    assert_eq!(t.hand(0).len(), cards + 1);
+    assert!(t.window.says(&first), "and a move made since does not take the reader away");
 }
 
 #[test]
@@ -361,7 +364,8 @@ fn a_links_menu_is_walked_and_done_by_the_keys() {
     assert_eq!(t.duel().chain_cursor, 1);
     t.key("enter");
     assert!(t.state().chain[0].negated, "the second is Negate");
-    assert!(t.window.mentions("\u{b7} negated"), "{:?}", t.window.said());
+    let well = t.window.said().iter().any(|w| w.starts_with("1  ") && w.ends_with(" \u{b7} negated"));
+    assert!(well, "{:?}", t.window.said());
     assert_eq!(t.duel().chain_menu, None);
     t.key("enter");
     assert!(t.window.says("Resolve") && !t.window.says("Negate"), "never twice");
