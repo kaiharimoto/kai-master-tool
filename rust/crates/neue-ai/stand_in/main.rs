@@ -82,6 +82,8 @@ fn step(does: &str, with: &str, beside: &Path, me: &Path, at: usize) {
             }
             note(beside, with, &all);
         }
+        // How often it was started: a letter each time.
+        "count" => note(beside, with, &(fs::read_to_string(beside.join(with)).unwrap_or_default() + "x")),
         "pid" => note(beside, with, &process::id().to_string()),
         "child" => {
             drop(Command::new(me).arg("--child").spawn().expect("a child"));

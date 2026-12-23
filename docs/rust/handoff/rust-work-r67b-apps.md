@@ -4,7 +4,8 @@ On `rust-work/r67b-apps`, from `rust-work/r64b-studying` and the lead's branch. 
 
 - **Done.** Starting a program: `rust/crates/neue-ai/src/programs/` (`find`, `run`, `lines`, `terminal`, `tree`), with
   `neue-net`'s `Stop` able to tell something that is no request (`Stop::tells`).
-- **In hand.** `CliBackend`, then the server (`neue-net/src/door.rs`, `neue-ai/src/mcp_desk.rs`).
+- **Done.** `CliBackend`: `neue-ai/src/cli_backend.rs`, both apps, held by a stand-in program (`tests/cli_backend.rs`).
+- **In hand.** The server (`neue-net/src/door.rs`, `neue-ai/src/mcp_desk.rs`).
 - **Decided.**
   - `process-wrap` gives a program a session of its own (Linux, the Mac) or a job (Windows): those calls are unsafe, and this
     workspace's code never is. On Linux and the Mac a small shell beside each program ends its group when the app is gone.

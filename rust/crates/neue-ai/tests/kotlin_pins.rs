@@ -29,6 +29,7 @@ const PINS: &[(&str, &[&str])] = &[
             "fun aPre1099KeysFileIsMovedOutOfAisFolderAndRead() {",
             "fun aLeftoverOldFileNeverWinsAndNeverStays() {",
             "fun theClisFolderIsEmptyAndOutsideAisAndTheKeys() {",
+            "fun claudeCodeRunsInTheEmptyFolderAndItsTokenFileLastsTheTurnOnly() = runBlocking {",
         ],
     ),
     (
@@ -54,6 +55,35 @@ const PINS: &[(&str, &[&str])] = &[
             "ProcessBuilder(\"cmd\", \"/c\", \"start\", \"\\\"Neue Master Tool\\\"\", \"cmd\", \"/k\", command).start()",
             "val script = \"$command; exec \\\"\\${SHELL:-bash}\\\"\"",
             "listOf(\"xfce4-terminal\", \"-x\", \"bash\", \"-lc\", script)",
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/CliBackend.kt",
+        &[
+            "override val takesQueueMidRun: Boolean get() = wire == Wire.CLAUDE_CLI",
+            "val last = request.history.lastOrNull { it.role == Role.USER && !it.isToolResults }",
+            "val web = CliWeb.forTurn(request)",
+            "CliRun.turnFile(workDir, \"system\", \"md\", request.system)",
+            "CliRun.turnFile(workDir, \"mcp\", \"json\", ClaudeCli.mcpConfig(mcp.url, mcp.token))",
+            "request.maxTurns, streamInput = request.inbox != null)",
+            "\"<instructions>\\n${request.system}\\n</instructions>\\n\\n$words\" else words",
+            "last?.images.orEmpty().map { File(aiRoot, it.file) }.filter { it.isFile }.map { it.absolutePath }",
+            "if (wire == Wire.CLAUDE_CLI && !request.resume.isNullOrBlank() && !run.spoke && run.lostSession) {",
+            "run = run(launch(CliCarry.message(request.history, message), null), request.inbox)",
+            "\"${File(program).name} stopped (exit ${exit?.code ?: \"?\"}).\"",
+            "auth = exit?.errTail?.let { ClaudeStream.looksLikeAuth(it) } == true,",
+            "if (it is BackendEvent.TextDelta || it is BackendEvent.ToolSeen || it is BackendEvent.ReasoningDelta) spoke = true",
+            "if (feed != null && claude.finished != null && !feed.isClosedForSend) {",
+            "send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))",
+            "const val QUEUE_LOOK_MS = 300L",
+        ],
+    ),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CliQueueTest.kt",
+        &[
+            "fun aQueuedMessageIsThePersonsAsSoonAsItIsWrittenWhileTheAppIsSilent() = runBlocking {",
+            "fun aProgramThatEndsWithNoResultEndsTheRunThoughStdinWasOpen() = runBlocking {",
+            "fun withNoInboxTheProgramGetsPlainWordsOnAClosedStdinAsBefore() = runBlocking {",
         ],
     ),
 ];
