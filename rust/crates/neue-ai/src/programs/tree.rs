@@ -60,7 +60,6 @@ mod desk {
     use std::process::{Command, Stdio};
     use std::sync::mpsc::Receiver;
     use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-    use std::time::Duration;
 
     use process_wrap::std::{ChildWrapper, CommandWrap};
 
@@ -69,7 +68,7 @@ mod desk {
 
     /// How long a program asked to end has to do it.
     #[cfg(unix)]
-    const GRACE: Duration = Duration::from_millis(500);
+    const GRACE: std::time::Duration = std::time::Duration::from_millis(500);
 
     /// A program begun. Every copy is the same one.
     #[derive(Debug, Clone)]
