@@ -96,4 +96,4 @@ unchecked. Which of these met the run of 4 December is not known: its log is on 
 target lock, the envelope stamped by code, header fields of one line, keys that never leave, and the 30-day law. Faults go to its
 builder; the commit that passed goes to reviewer B, who merges, and to the lead. Not begun. For the design of 5, read `hunt/ai`'s newest row on how an estimate in a chapter loses its mark (`059f1e69e`).
 
-**Next**: 22's last mend, the design of 17's undo, the build of 5, and pair B's three mends; until then measure what a crew's `wrote.json` weighs after a guide is written (17), and prepare 13.
+**Next**: 22's last mend, the design of 17's undo, the build of 5, and pair B's three mends; then R6.8a when it is reported.
