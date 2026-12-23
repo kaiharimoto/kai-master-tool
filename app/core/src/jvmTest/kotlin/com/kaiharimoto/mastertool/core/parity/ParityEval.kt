@@ -276,7 +276,7 @@ internal object ParityEval {
         val laid = field.filter { whole.placeOf(it) is Place.Zone }
         val decks = whole.cards.keys.filterNot { it in field }.groupBy { whole.cards.getValue(it).controller }.values.flatMap { it.take(2) }
         val asked = if (laid.isEmpty()) emptyList() else List(r.below(6)) { i ->
-            when { i == 0 -> DuelAction.Draw(r.below(2)); r.below(4) == 0 -> one(laid).let { DuelAction.Attack(whole.cards.getValue(it).controller, it) }; else -> DuelAction.Position(one(laid), CardPosition.entries[r.below(CardPosition.entries.size)]) }
+            when { i == 0 && r.below(2) == 0 -> DuelAction.Draw(r.below(2)); i == 1 && r.below(2) == 0 -> DuelAction.Move(one(ours), Place.Pile(r.below(2), if (r.below(2) == 0) PileKind.GY else PileKind.HAND)); r.below(4) == 0 -> one(laid).let { DuelAction.Attack(whole.cards.getValue(it).controller, it) }; else -> DuelAction.Position(one(laid), CardPosition.entries[r.below(CardPosition.entries.size)]) }
         }
         // What the table itself refuses is left out.
         val turned = asked.fold(emptyList<DuelAction>()) { made, a -> (made + a).takeIf { DuelRules.applyAll(whole, it).first != null } ?: made }
@@ -296,7 +296,12 @@ internal object ParityEval {
         fun many(): List<DuelAction> = move().let { m ->
             when (r.below(9)) { 0 -> listOf(m, move()); 1 -> listOf(DuelAction.Target(0, card(), listOf(card())), m); 2 -> listOf(m, DuelAction.ChainAdd(0, (m as? DuelAction.Move)?.uid)); 3 -> listOf(m, DuelAction.ChainAdd(0, card())); else -> listOf(m) }
         }
-        val asks = List(60) { many() }
+        // Every card laid, held or on top of a Deck put where a card of the hand may go, then some made up.
+        val each = (ours + decks).flatMap { u ->
+            listOf(Place.Zone(0, ZoneKind.SPELL, 2) to "activate", Place.Zone(0, ZoneKind.MONSTER, 4) to "normal", Place.Zone(0, ZoneKind.MONSTER, 0) to "set").map { (to, how) -> listOf(DuelAction.Move(u, to, CardPosition.FACE_UP_ATK, how)) } +
+                listOf(listOf(DuelAction.Move(u, Place.Zone(0, ZoneKind.MONSTER, 3), CardPosition.FACE_UP_ATK, "normal", over = true)))
+        }
+        val asks = each + laid.flatMap { u -> listOf(DuelAction.Move(u, Place.Pile(0, PileKind.GY)), DuelAction.Attack(0, u, laid.first { it != u || laid.size == 1 }), DuelAction.Attack(0, u)) }.map { listOf(it) } + List(40) { many() }
         val budget = 20
         return case(name, "referee", "id" to p(id), "phase" to p(phase.name), "active" to p(active), "seat" to p(seat), "turned" to p(line(turned)), "used" to p(turn.normalUsed), "sets" to steps(listOf(turn.summoned.toList(), turn.changed.toList(), turn.attacked.toList())),
             "tributes" to p(turn.tributes), "moves" to p(turn.moves), "budget" to p(budget), "asks" to words(asks.map(::line)),
@@ -330,7 +335,7 @@ internal object ParityEval {
         for (op in listOf("lp opp -2000", "lp opp =0", "concede", "ss gy1", "f m1", "token sheep atk 5000", "say hello", "place h1", "s h1 m1; s h1 m1", "m1")) play("p02, $op", "p02", listOf(op))
         for (i in 0 until 90) play("a line made up $i", Puzzles.all[r.below(Puzzles.all.size)].id, line(r))
         ParityStir.made("a line in a puzzle") { i, s -> listOf(i to s) }.forEach { (i, s) -> play("a line drawn $i", Puzzles.all[s.below(Puzzles.all.size)].id, line(s)) }
-        for (i in 0 until 90) add(refereed(r, Puzzles.all[r.below(Puzzles.all.size)].id, "the referee asked $i"))
+        for (i in 0 until 120) add(refereed(r, Puzzles.all[r.below(Puzzles.all.size)].id, "the referee asked $i"))
         ParityStir.made("a move put to the referee") { i, s -> listOf(i to s) }.forEach { (i, s) -> add(refereed(s, Puzzles.all[s.below(Puzzles.all.size)].id, "the referee drawn $i")) }
         val calls = listOf("duel_state" to "{}", "duel_moves" to "{}", "duel_moves" to """{"limit":3}""", "mcp__neue__duel_moves" to """{"limit":"11"}""", "duel_moves" to """{"limit":9999}""", "duel_act" to "{}", "duel_act" to """{"ops":[" ",""]}""", "duel_act" to """{"ops":["s h1 m2","bp"]}""", "duel_act" to """{"ops":"a m1 direct\na m2 direct"}""", "duel_act" to """{"ops":["a m1 direct","m2"]}""", "duel_act" to """{"ops":["bp","m1","ep"]}""", "duel_peek" to "{}", "duel_state" to """{"x":1}""", "mcp__neue__duel_state" to "{}")
         for (id in listOf("p03", "p06", "p14")) {
