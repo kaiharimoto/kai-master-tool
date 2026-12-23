@@ -179,7 +179,7 @@ impl GitHub {
     fn run(&mut self, mut publish: SiteCommit, weather: Weather) -> Step {
         let mut step = publish.begin();
         self.calls = 0;
-        while let Step::Ask(call) = &step {
+        while let Step::Ask(call) | Step::Move { call, .. } = &step {
             assert!(self.calls < 60, "it does not end");
             if let Weather::Theirs(at, name) = weather
                 && at == self.calls
@@ -215,7 +215,7 @@ fn files(page: &str) -> Vec<SiteFile> {
 }
 
 fn publish(state: &SiteState, page: &str) -> SiteCommit {
-    site_commit::publish(state, files(page), &[], "Publish the guide: Mine")
+    site_commit::publish(state, files(page), &[], &[], "Publish the guide: Mine")
 }
 
 fn stands(hub: &GitHub, page: &str) -> bool {
@@ -310,7 +310,8 @@ fn a_file_the_person_said_yes_to_is_replaced_and_no_other() {
     let there = [("index.html", "theirs"), ("favicon.ico", "theirs")];
     let asked = |yes: &[&str]| {
         let mut hub = GitHub::with(&there);
-        let publish = site_commit::publish(&state(), files("one"), yes, "m");
+        let yes: Vec<_> = yes.iter().map(|n| ((*n).to_string(), site_commit::blob_sha(b"theirs"))).collect();
+        let publish = site_commit::publish(&state(), files("one"), &[], &yes, "m");
         (hub.run(publish, Weather::Fair), hub)
     };
     let (step, hub) = asked(&["index.html"]);
@@ -337,7 +338,7 @@ fn a_branch_that_will_not_move_says_so_at_once() {
     let mut hub = GitHub::with(&[("CNAME", "example.com")]);
     let mut publish = publish(&state(), "one");
     let (mut step, mut moves) = (publish.begin(), 0);
-    while let Step::Ask(call) = &step {
+    while let Step::Ask(call) | Step::Move { call, .. } = &step {
         let move_it = call.method == Method::Patch;
         moves += usize::from(move_it);
         let (status, body) =
@@ -368,7 +369,7 @@ fn an_answer_that_is_not_what_was_sent_stops_it() {
         let mut hub = GitHub::with(&[("CNAME", "example.com")]);
         let mut publish = publish(&state(), "one");
         let (mut step, mut n) = (publish.begin(), 0);
-        while let Step::Ask(call) = &step {
+        while let Step::Ask(call) | Step::Move { call, .. } = &step {
             let (status, body) = hub.call(call);
             step = publish.answer(status, if n == at { wrong } else { &body });
             n += 1;
@@ -417,8 +418,9 @@ fn what_an_answer_lost_left_up_is_still_known_as_this_app_s() {
 fn taking_the_guide_down_goes_the_same_way() {
     let mut hub = GitHub::with(&[("CNAME", "example.com")]);
     let Step::Up { hashes, .. } = hub.run(publish(&state(), "one"), Weather::Fair) else { panic!("up") };
-    let down =
-        |hashes| site_commit::publish(&after(hashes), files(site_publish::PLACEHOLDER), &[], site_publish::TAKE_DOWN);
+    let down = |hashes| {
+        site_commit::publish(&after(hashes), files(site_publish::PLACEHOLDER), &[], &[], site_publish::TAKE_DOWN)
+    };
     assert!(matches!(hub.run(down(hashes.clone()), Weather::Fair), Step::Up { written: true, .. }));
     assert_eq!((hub.builds, hub.words.last().map(String::as_str)), (2, Some(site_publish::TAKE_DOWN)));
     assert_eq!(hub.holds("index.html"), Some(site_publish::PLACEHOLDER.as_bytes()));
@@ -433,10 +435,70 @@ fn a_token_that_may_no_longer_write_is_told_what_it_needs() {
     let mut hub = GitHub::with(&[("CNAME", "example.com")]);
     let mut publish = publish(&state(), "one");
     let mut step = publish.begin();
-    while let Step::Ask(call) = &step {
+    while let Step::Ask(call) | Step::Move { call, .. } = &step {
         let refused = (403, r#"{"message":"Resource not accessible by personal access token"}"#.to_string());
         let (status, body) = if call.method == Method::Get { hub.call(call) } else { refused };
         step = publish.answer(status, &body);
     }
     assert!(matches!(&step, Step::Stopped(s) if s.starts_with("The token may not write to someone/site")), "{step:?}");
+}
+
+#[test]
+fn a_page_whose_answer_was_lost_is_not_taken_for_somebody_else_s_by_a_newer_one() {
+    let mut hub = GitHub::with(&[("CNAME", "example.com")]);
+    let Step::Up { hashes, .. } = hub.run(publish(&state(), "one"), Weather::Fair) else { panic!("up") };
+    let known = after(hashes);
+    let mut may_be_up = Vec::new();
+    // Two and then three go up, and neither is heard of again.
+    for page in ["two", "three"] {
+        let mut lost = site_commit::publish(&known, files(page), &may_be_up, &[], "m");
+        let mut step = lost.begin();
+        while let Step::Ask(call) = &step {
+            let (status, body) = hub.call(call);
+            step = lost.answer(status, &body);
+        }
+        let Step::Move { call, hashes } = step else { panic!("{step:?}") };
+        may_be_up.extend(hashes);
+        assert_eq!(hub.call(&call).0, 200);
+        assert!(stands(&hub, page));
+    }
+    let there: Vec<_> = hub.files().into_iter().collect();
+    let ours: Vec<_> = files("four").iter().map(|f| (f.name.clone(), site_commit::blob_sha(&f.bytes))).collect();
+    let asked = |may_be_up: &[_]| site_commit::foreign(&there, &known, &ours, may_be_up);
+    assert_eq!(asked(&may_be_up), []);
+    assert_eq!(asked(&[]), [("index.html".to_string(), site_commit::blob_sha(b"three"))]);
+    let next = site_commit::publish(&known, files("four"), &may_be_up, &[], "m");
+    assert!(matches!(hub.run(next, Weather::Fair), Step::Up { written: true, .. }));
+    assert!(stands(&hub, "four"));
+}
+
+#[test]
+fn a_yes_is_for_the_file_that_was_shown() {
+    let mut hub = GitHub::with(&[("index.html", "shown")]);
+    let there: Vec<_> = hub.files().into_iter().collect();
+    let ours = [("index.html".to_string(), site_commit::blob_sha(b"one"))];
+    let yes = site_commit::foreign(&there, &state(), &ours, &[]);
+    assert_eq!(yes, there);
+    hub.theirs("index.html", "newer");
+    let again = || site_commit::publish(&state(), files("one"), &[], &yes, "m");
+    assert!(matches!(hub.run(again(), Weather::Fair), Step::Stopped(_)));
+    assert_eq!(hub.holds("index.html"), Some(&b"newer"[..]));
+    hub.theirs("index.html", "shown");
+    assert!(matches!(hub.run(again(), Weather::Fair), Step::Up { written: true, .. }));
+}
+
+#[test]
+fn whatever_puts_a_file_up_says_so_first() {
+    for there in [&[][..], &[("CNAME", "example.com")]] {
+        let mut hub = GitHub::with(there);
+        let mut publish = publish(&state(), "one");
+        let mut step = publish.begin();
+        while let Step::Ask(call) | Step::Move { call, .. } = &step {
+            let builds = hub.builds;
+            let (status, body) = hub.call(call);
+            assert_eq!(hub.builds > builds, matches!(step, Step::Move { .. }), "{call:?}");
+            step = publish.answer(status, &body);
+        }
+        assert!(matches!(step, Step::Up { written: true, .. }));
+    }
 }

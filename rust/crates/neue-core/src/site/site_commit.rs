@@ -49,6 +49,14 @@ pub struct Call {
 pub enum Step {
     /// Make this call and hand its answer to [`SiteCommit::answer`].
     Ask(Call),
+    /// The same, for a call that puts files up. `hashes` are written down before it is made, as files that may be
+    /// up: its answer may be lost, and what stands there afterwards is still this app's.
+    Move {
+        /// The call.
+        call: Call,
+        /// Git's hash of each file.
+        hashes: Vec<(String, String)>,
+    },
     /// The files stand there.
     Up {
         /// False when they all stood there already, and nothing was written.
@@ -81,8 +89,8 @@ pub struct SiteCommit {
     files: Vec<SiteFile>,
     /// Git's hash of each file.
     ours: Vec<(String, String)>,
-    /// The files not this app's that the person said may be replaced.
-    may_replace: Vec<String>,
+    /// Files that may be written over though the state does not know them, each by its name and hash.
+    may_replace: Vec<(String, String)>,
     message: String,
     at: At,
     /// The commit built on, and its tree.
@@ -98,15 +106,22 @@ pub struct SiteCommit {
     written: bool,
 }
 
-/// `files` to go up on `state`'s repository in one commit that says `message`. `may_replace`: the names the person was
-/// shown and said yes to ([`site_publish::foreign`]).
+/// `files` to go up on `state`'s repository in one commit that says `message`. `may_be_up`: what an earlier publish handed over
+/// with [`Step::Move`] and never heard the end of. `may_replace`: what [`foreign`] gave, once the person has seen it and said
+/// yes: another file under the same name is not the one they were shown.
 #[must_use]
-pub fn publish(state: &SiteState, files: Vec<SiteFile>, may_replace: &[&str], message: &str) -> SiteCommit {
+pub fn publish(
+    state: &SiteState,
+    files: Vec<SiteFile>,
+    may_be_up: &[(String, String)],
+    may_replace: &[(String, String)],
+    message: &str,
+) -> SiteCommit {
     SiteCommit {
         state: state.clone(),
         ours: files.iter().map(|f| (f.name.clone(), blob_sha(&f.bytes))).collect(),
         files,
-        may_replace: may_replace.iter().map(ToString::to_string).collect(),
+        may_replace: [may_be_up, may_replace].concat(),
         message: message.to_string(),
         at: At::Tip,
         tip: String::new(),
@@ -117,6 +132,21 @@ pub fn publish(state: &SiteState, files: Vec<SiteFile>, may_replace: &[&str], me
         refused: None,
         written: false,
     }
+}
+
+/// What a publish of `ours` would write over that this app did not write, by [`site_publish::foreign`], each with the hash it
+/// has `there`: what the person is asked about. Nothing that `may_be_up`.
+#[must_use]
+pub fn foreign(
+    there: &[(String, String)],
+    state: &SiteState,
+    ours: &[(String, String)],
+    may_be_up: &[(String, String)],
+) -> Vec<(String, String)> {
+    let names: Vec<&str> = ours.iter().map(|(name, _)| name.as_str()).collect();
+    let not_known = site_publish::foreign(&names, there, state, ours);
+    let theirs = there.iter().filter(|file| not_known.contains(&file.0.as_str()) && !may_be_up.contains(file));
+    theirs.cloned().collect()
 }
 
 impl SiteCommit {
@@ -191,7 +221,9 @@ impl SiteCommit {
                 let mut to = Object::default();
                 to.put("sha", Element::string(commit));
                 to.put("force", Element::literal("false"));
-                self.write(Method::Patch, &format!("git/refs/heads/{}", self.state.branch), to)
+                let url = self.url(&format!("git/refs/heads/{}", self.state.branch));
+                let call = Call { method: Method::Patch, url, body: Some(json::to_text(&Element::Object(to))) };
+                Step::Move { call, hashes: self.ours.clone() }
             }
             At::Move => {
                 self.written = true;
@@ -208,13 +240,12 @@ impl SiteCommit {
 
     /// Which of the files are to be written over `there`, and whether each may be.
     fn compare(&mut self, there: &[(String, String)]) -> Step {
-        let names: Vec<&str> = self.files.iter().map(|f| f.name.as_str()).collect();
-        let mut foreign = site_publish::foreign(&names, there, &self.state, &self.ours);
-        foreign.retain(|n| !self.may_replace.iter().any(|m| m == n));
+        let foreign = foreign(there, &self.state, &self.ours, &self.may_replace);
         if !foreign.is_empty() {
+            let names: Vec<&str> = foreign.iter().map(|(name, _)| name.as_str()).collect();
             let said = format!(
                 "{} changed in the repository while this went up, and stays as it is. Press Publish again to see what it replaces.",
-                foreign.join(", ")
+                names.join(", ")
             );
             return self.stop(&said);
         }
@@ -255,7 +286,8 @@ impl SiteCommit {
             body: Some(site_publish::put_body(&self.message, &file.bytes, &self.state.branch, None)),
         };
         self.at = At::First;
-        Step::Ask(call)
+        // Were its answer lost the page would be up, and the person told it was not: pressed again, it goes on from there.
+        Step::Move { call, hashes: self.ours.clone() }
     }
 
     fn get(&self, path: &str) -> Step {

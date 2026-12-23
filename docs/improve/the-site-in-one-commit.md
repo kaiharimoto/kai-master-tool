@@ -14,7 +14,7 @@ The Rust app cannot publish yet: R7.10b builds that. This gives it the way to do
 Nothing in it reaches the network, and it never holds the token.
 1. Read the branch's tip, its tree, and the names and hashes at the root.
 2. Leave out every file that stands there already as it would be written. **If none is left, nothing is written.**
-3. If a file that would be replaced is not this app's and was not among those the person said yes to, stop and name it.
+3. If a file that would be replaced is not this app's and is not the one the person was shown and said yes to, by its hash, stop and name it.
 4. Send each file's bytes, then one tree, one commit, and move the branch to it, never by force.
 5. If the branch moved in between, begin again from 1, three times at most. Bytes already sent are not sent again.
 
@@ -28,10 +28,10 @@ everything there, writes nothing, and still hands back each file's hash, so the 
 **Kept as it is:** only the person's click begins it (`site_law` gains this file's name and nothing of Ai's), the token's scope (Contents, read and write, covers all of these calls), and
 the words for GitHub's refusals.
 
-**Owed by R7.10b**, which holds the network: make each call, keep `hashes` in `SiteState.written` whenever the step is `Up`, and on a stop for somebody's file ask about it again on the next press.
+**Owed by R7.10b**, which holds the network: make each call; write down the hashes that `Move` carries before making its call, beside any already there, and hand them over as `may_be_up` until a publish ends in `Up`; then keep `Up`'s hashes in `SiteState.written` and drop the others; ask the person about what `site_commit::foreign` gives, and hand back that, hashes and all, as their yes.
 
 **Proof** (`neue-core/tests/site_commit.rs`; ten faults planted by hand, all caught). A made-up GitHub in the test, which keeps blobs, trees, commits and a branch, and counts a build each time the branch moves. Builds for a first publish: 1, for six. For the page alone: 1. For the
-same page again: none. Every call failed in turn: the branch must not have moved. The branch moved by another at each step: their file must still be there. The hashes are held to git's own.
+same page again: none. With each call failing in turn, the branch has not moved. The branch moved by another at each step: their file must still be there. The hashes are held to git's own.
 
 **What it cannot show:** that GitHub answers as the made-up one does. No token is here, and none should be. The first real publish from Rust is that test, and it is kai's click.
 
