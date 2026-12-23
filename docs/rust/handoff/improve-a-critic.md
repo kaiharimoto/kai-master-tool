@@ -114,7 +114,7 @@ the warning while recording is also a small commit of Kotlin alone on `improve/a
 second patch, with a line on how to see it; the design is measured on made sounds; and no stretch is dropped without saying so
 and keeping its sound.
 
-**Pair B, `improve/round-mended`, on `84f3109a`**: the mending is right, and its rounds and prep tests pass here. The words of what
+**Pair B, `improve/round-mended`, has held up on `0608e01b6`**, its words mended. On `84f3109a`: the mending is right, and its rounds and prep tests pass here. The words of what
 a record asks must say it is an estimate: `tools/improve/cut_oracle.py` plays whole events, and "makes Top N already" is wrong up to
 11% of the time, "is short of" up to 7%. No second round once the words change.
 
@@ -145,3 +145,6 @@ hash to the lead. **Review for the lead comes before the improvements.**
 
 **Next**: R6.7b when mended; then whichever comes first of `filters`, `phone-split` and `one-opponent` mended, 8 when built, and the two cases of R6.8a. Stop Gradle's daemon (8 GB)
 before a cargo build here: the two together run out of memory.
+
+**21's warning waits**: the lead wants `:neue` compiled and `:neue:jvmTest` run by its builder before reviewer B reads it; by 21:30 UTC on the 23rd, or the patch
+after. For R6.7b the lead's condition for the next part is a resolver the tests can hand answers to.
