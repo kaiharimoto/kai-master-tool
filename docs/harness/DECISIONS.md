@@ -667,3 +667,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **Typing in the card search is answered one way.** Two branches had each moved the search off the letter: one waited for the
   typing to stop, one searched on a thread of its own as well. The second stays, and takes from the first that Enter, an arrow or
   a chord on the builder acts on what is typed now, where Kotlin acts on what it had found before.
+- **A share of the wrong ports gets ninety minutes instead of forty-five** (2026-12-23). A share took between 26 and 45
+  minutes by the machine it was given, and three of twelve were cut off at the end on `rust-work/r67b-apps`' run 51454216421,
+  which has the wrong ports of one slice more. Nothing they check changes. It comes with the next batch.
+- **The tools of Ai are ported by two sessions at once** (2026-12-23), one from each end of the table in
+  `docs/rust/handoff/rust-work-r67c.md`, since the policy in front of them and the shape of a group stand and are proved.
