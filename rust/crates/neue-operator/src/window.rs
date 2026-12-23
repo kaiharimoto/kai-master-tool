@@ -1,0 +1,228 @@
+//! What only the window can answer, asked of it from the server's threads. A question is put down and the window woken; the
+//! window's own thread answers between two events ([`Window::answer`]), and never while a frame is being drawn. One nobody
+//! answers in time is let go of, and is not answered late.
+
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use neue_core::ai::exam::author_exam;
+use neue_core::kotlin;
+use neue_core::kotlinx::{self, Config};
+use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_core::operator::operator_prefs_view;
+use neue_core::operator::paired_measures::MeasuredDeck;
+use neue_host::Host;
+use neue_pages::prep::Prep;
+use neue_pages::shell::{App, Waker};
+use neue_pages::webs::Webs;
+
+use crate::sight::{self, Shot};
+
+/// How long the window has to answer: what it is doing (`OperatorCenter.live`), a picture (`WAIT_MS`), its tree
+/// (`WindowSight.WAIT_MS`).
+const LIVE: Duration = Duration::from_secs(3);
+const PICTURE: Duration = Duration::from_secs(4);
+const TREE: Duration = Duration::from_secs(5);
+
+enum Question {
+    Live(SyncSender<String>),
+    Prefs(SyncSender<String>),
+    Shot(Option<ShotBox>, SyncSender<Result<Shot, String>>),
+    Tree(SyncSender<Result<SightNode, String>>),
+    Decks(SyncSender<Vec<MeasuredDeck>>),
+}
+
+/// The window as the server asks it.
+#[derive(Clone, Default)]
+pub struct Window {
+    asked: Arc<Mutex<Vec<(Instant, Question)>>>,
+    waker: Waker,
+}
+
+impl std::fmt::Debug for Window {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Window").field("waker", &self.waker).finish_non_exhaustive()
+    }
+}
+
+/// What the app says of itself that the window does not know.
+#[derive(Debug, Clone, Default)]
+pub struct About {
+    /// The app's version.
+    pub version: String,
+    /// The system it runs on.
+    pub system: String,
+    /// How long it has run, in milliseconds.
+    pub ran: i64,
+    /// Its memory, in words.
+    pub memory: String,
+}
+
+impl Window {
+    /// The window `waker` wakes.
+    #[must_use]
+    pub fn new(waker: Waker) -> Self {
+        Self { asked: Arc::default(), waker }
+    }
+
+    fn ask<T>(&self, within: Duration, question: impl FnOnce(SyncSender<T>) -> Question) -> Result<T, String> {
+        let (tell, told): (SyncSender<T>, Receiver<T>) = sync_channel(1);
+        let until = Instant::now() + within;
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push((until, question(tell)));
+        self.waker.wake();
+        let late = |_| format!("The window did not answer in {} s (its thread is busy or hung)", within.as_secs());
+        told.recv_timeout(within).map_err(late)
+    }
+
+    /// `OperatorStatus.live(h)`.
+    ///
+    /// # Errors
+    ///
+    /// The window did not answer in time, here as in every one below.
+    pub fn live(&self) -> Result<String, String> {
+        self.ask(LIVE, Question::Live)
+    }
+
+    /// `prefsJson()`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::live`].
+    pub fn prefs(&self) -> Result<String, String> {
+        self.ask(LIVE, Question::Prefs)
+    }
+
+    /// `WindowGrab.shot`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::live`], or there is no picture to give.
+    pub fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String> {
+        self.ask(PICTURE, |tell| Question::Shot(crop, tell))?
+    }
+
+    /// `WindowSight.tree`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::live`], or there is no window.
+    pub fn tree(&self) -> Result<SightNode, String> {
+        self.ask(TREE, Question::Tree)?
+    }
+
+    /// `measureDecks()`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Window::live`].
+    pub fn decks(&self) -> Result<Vec<MeasuredDeck>, String> {
+        self.ask(TREE, Question::Decks)
+    }
+
+    /// Whatever was asked, answered from `host` on the window's own thread. Whether anything was.
+    pub fn answer(&self, host: &mut Host, about: &dyn Fn() -> About) -> bool {
+        let asked = std::mem::take(&mut *self.asked.lock().unwrap_or_else(PoisonError::into_inner));
+        let any = !asked.is_empty();
+        for (until, question) in asked {
+            if Instant::now() >= until {
+                continue;
+            }
+            // Whoever asked may have gone; then there is nobody to tell.
+            match question {
+                Question::Live(tell) => drop(tell.send(live(host, &about()))),
+                Question::Prefs(tell) => drop(tell.send(prefs(&host.app))),
+                Question::Shot(crop, tell) => drop(tell.send(shot(host, crop))),
+                Question::Tree(tell) => drop(tell.send(tree(host))),
+                Question::Decks(tell) => drop(tell.send(decks(&mut host.app))),
+            }
+        }
+        any
+    }
+}
+
+fn open(host: &mut Host) -> Result<(u32, u32), String> {
+    host.lay_out().map(|laid| laid.size).ok_or_else(|| "No window is open".to_string())
+}
+
+/// The window drawn again as it is now, whether or not anybody can see it.
+fn shot(host: &mut Host, crop: Option<ShotBox>) -> Result<Shot, String> {
+    let size = open(host)?;
+    sight::shot(size, crop, |canvas| host.paint(canvas))
+}
+
+fn tree(host: &mut Host) -> Result<SightNode, String> {
+    open(host)?;
+    let laid = host.laid().ok_or("No window is open")?;
+    Ok(sight::tree("Neue (Rust preview)", laid.size, &laid.placed))
+}
+
+/// The settings whole, with every default, no address in them holding a login: no key is ever a setting.
+fn prefs(app: &App) -> String {
+    let config = Config { encode_defaults: true, pretty_print: true, ..Config::DEFAULT };
+    kotlinx::encode(app.settings(), &config).map(|text| operator_prefs_view::redact(&text)).unwrap_or_default()
+}
+
+fn minutes(ms: i64) -> String {
+    let m = ms / 60_000;
+    if m < 60 { format!("{m} min") } else { format!("{} h {} min", m / 60, m % 60) }
+}
+
+/// `OperatorStatus.live(h)`: a connection by its provider, label, model and nothing more. What Ai, its crews, Heavy Swarm, the
+/// Lounge and an update by Claude are doing is said once each of them is here.
+fn live(host: &Host, about: &About) -> String {
+    let settings = host.app.settings();
+    let page = host.shell.page().title();
+    let menu = if host.app.menu.is_some() { " \u{b7} a menu is open" } else { "" };
+    let folder = host.app.folder.as_ref().map(neue_profile::DataRoot::describe).unwrap_or_default();
+    let ai = &settings.ai;
+    let or = |words: &str, none: &str| if kotlin::is_blank(words) { none.to_string() } else { words.to_string() };
+    let mut out = format!(
+        "App: Neue Master Tool, the Rust preview {} on {}\nRunning for: {} \u{b7} {}\nData folder: {folder}\nPage in \
+         view: {page}{menu}\n\nAi: {}, named {}, effort {}\n",
+        about.version,
+        about.system,
+        minutes(about.ran),
+        about.memory,
+        if ai.enabled { "on" } else { "off" },
+        ai.name,
+        or(&ai.effort, "default")
+    );
+    if ai.connections.is_empty() {
+        out.push_str("Connections: none\n");
+    }
+    for c in &ai.connections {
+        let panel = if ai.active.as_ref() == Some(&c.id) { " \u{2190} the panel's" } else { "" };
+        let (label, model) = (or(&c.label, "(no label)"), or(&c.model, "the provider's default"));
+        out.push_str(&format!("- {}: {} \u{b7} {label} \u{b7} model {model}{panel}\n", c.id, c.provider));
+    }
+    out.push_str("Ai's runs, crews and campaigns, the Lounge and the tunnel: not in this version yet\n");
+    out
+}
+
+/// `measureDecks()`: each deck with an exam sitting or a game.
+fn decks(app: &mut App) -> Vec<MeasuredDeck> {
+    let exams: Vec<_> = neue_pages::prep::files(app, "ai/exams")
+        .into_iter()
+        .filter(|(name, _)| !name.contains(".sitting"))
+        .flat_map(|(_, text)| author_exam::read(Some(&text)))
+        .collect();
+    let names: Vec<(String, String)> = app
+        .with(|webs: &mut Webs, _| webs.saved().iter().map(|d| (d.entry.id.clone(), d.entry.name.clone())).collect());
+    app.with(|prep: &mut Prep, app| {
+        let mut ids: Vec<String> = Vec::new();
+        let games = prep.doc().games.iter().filter_map(|g| g.deck_id.clone());
+        for id in games.chain(exams.iter().map(|e| e.deck_id.clone())) {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        let deck = |id: String| {
+            let games = prep.read_ledger(app, Some(&id), None).games;
+            let own: Vec<_> = exams.iter().filter(|e| e.deck_id == id).cloned().collect();
+            let name = names.iter().find(|(known, _)| *known == id).map(|(_, name)| name.clone()).unwrap_or_default();
+            (!own.is_empty() || !games.is_empty()).then_some(MeasuredDeck { id, name, exams: own, games })
+        };
+        ids.into_iter().filter_map(deck).collect()
+    })
+}

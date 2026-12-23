@@ -1,0 +1,586 @@
+//! `OperatorCenter`: the operator as the app holds it. Its token, its server and what keeps it open ([`Life`]), and what it
+//! was asked, written down for the person.
+//!
+//! **Off until the person turns it on.** Nothing here changes a switch: [`Center::apply`] is given them as they are, and the
+//! only thing that changes them is Settings' own rows. With the switch off no port is open, no token is made and no file of
+//! the operator's is written.
+//!
+//! **The preview's own place.** The shipping app's operator may be running on this very computer, and what this one keeps may
+//! have been brought from a backup of it. So its port is never taken ([`port_here`]), and the name a client keeps for this
+//! server is another ([`command`]).
+//!
+//! The parts that are for a later version stand where they will join: the tunnel ([`Around::want_tunnel`] says there is none),
+//! and Ai's word to Claude with the lock it holds, whose store is read with the inbox already.
+
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::thread;
+use std::time::Duration;
+
+use neue_core::kotlin;
+use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_core::operator::operator_digest::{self, HOUR_MS, Marks};
+use neue_core::operator::operator_door;
+use neue_core::operator::operator_inbox::{self, InboxMessage, READERS};
+use neue_core::operator::operator_lock::{self, OperatorDeliveries};
+use neue_core::operator::operator_log::{self, FILE, FOLDER, LIMIT, OperatorAlive, OperatorCall, OperatorRefusal};
+use neue_core::operator::paired_measures::MeasuredDeck;
+use neue_core::stored::generated::OperatorPrefs;
+use neue_profile::DataRoot;
+use neue_store::secrets::Secrets;
+
+use crate::desk::Desk;
+use crate::inbox::Inbox;
+use crate::life::{Around, Handle, Life, Wait};
+use crate::server;
+use crate::sight::Shot;
+use crate::tools::withhold;
+use crate::window::Window;
+
+/// `TOKEN`: what it is kept as, with the app's keys.
+pub const TOKEN: &str = "operator:token";
+/// `ALIVE`: `operator/alive.json`.
+pub const ALIVE: &str = "alive.json";
+/// The log before this one.
+pub const BEFORE: &str = "log.1.jsonl";
+/// `REFUSED_FILE`.
+pub const REFUSED: &str = "refused.jsonl";
+/// `KEEP`: the calls shown.
+pub const KEEP: usize = 50;
+/// The port the shipping app's operator stands on unless it is told another (`OperatorPrefs.DEFAULT_PORT`).
+pub const SHIPPING_PORT: i32 = 47_617;
+/// This preview's in its place.
+pub const PREVIEW_PORT: i32 = 47_619;
+
+/// `OperatorPrefs()`: every switch as it is until the person changes it.
+#[must_use]
+pub fn off() -> OperatorPrefs {
+    OperatorPrefs {
+        on: false,
+        door: false,
+        only_claude: true,
+        port: SHIPPING_PORT,
+        hostname: String::new(),
+        keep_running: false,
+    }
+}
+
+/// The port asked for, as this preview may have it: never the one the shipping app's operator stands on.
+#[must_use]
+pub fn port_here(asked: i32) -> i32 {
+    if asked == SHIPPING_PORT { PREVIEW_PORT } else { asked }
+}
+
+/// `address`.
+#[must_use]
+pub fn address(port: i32) -> String {
+    operator_door::local_url(port_here(port))
+}
+
+/// `command`: how this server is added to Claude Code, under a name of its own.
+#[must_use]
+pub fn command(port: i32, token: &str) -> String {
+    operator_door::add_command(port_here(port), token).replacen("neue-desk", server::NAME, 1)
+}
+
+/// What the app shows of it, copied out ([`Center::view`]).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct View {
+    /// `running`.
+    pub running: bool,
+    /// `problem`.
+    pub problem: Option<String>,
+    /// What the tunnel said last.
+    pub tunnel: Option<String>,
+    /// The newest calls, newest first.
+    pub calls: Vec<OperatorCall>,
+    /// When a call last came in; 0 for never.
+    pub last_at: i64,
+    /// Knocks refused since the app opened.
+    pub refused: i32,
+    /// Missed check-ins the person has not dismissed: each one's key and words.
+    pub missed: Vec<(String, String)>,
+}
+
+/// What the center stands on.
+pub struct Outside {
+    /// The data folder.
+    pub root: DataRoot,
+    /// The app's keys.
+    pub secrets: Secrets,
+    /// The app's version.
+    pub version: String,
+    /// Now.
+    pub now: fn() -> i64,
+    /// How far this computer's clock is ahead of UTC.
+    pub zone: fn(i64) -> i64,
+    /// A line of the app's log.
+    pub says: Arc<dyn Fn(&str) + Send + Sync>,
+    /// The window, asked.
+    pub window: Window,
+    /// Told when [`Center::view`] is another.
+    pub changed: Box<dyn Fn() + Send + Sync>,
+}
+
+/// `OperatorCenter`.
+pub struct Center {
+    outside: Outside,
+    me: Weak<Center>,
+    life: Mutex<Life<Standing>>,
+    view: Mutex<View>,
+    prefs: Mutex<OperatorPrefs>,
+    token: Mutex<Option<String>>,
+    /// Every key ever read from the store in this run: one that was changed since is withheld still, and so is every one
+    /// after a store that can no longer be read.
+    keys: Mutex<Vec<String>>,
+    inbox: OnceLock<Inbox>,
+    deliveries: Mutex<Option<OperatorDeliveries>>,
+    writing: Mutex<()>,
+    clients: Mutex<Vec<String>>,
+    /// When this launch's first stamp was written; 0 before.
+    launched: AtomicI64,
+    /// Which watch over the check-ins is the current one, and whether it runs.
+    watch: Mutex<(u64, bool)>,
+}
+
+impl std::fmt::Debug for Center {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Center").finish_non_exhaustive()
+    }
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn path(name: &str) -> String {
+    format!("{FOLDER}/{name}")
+}
+
+/// What [`Life`] stands on in the app.
+struct Standing(Weak<Center>);
+
+impl Around for Standing {
+    fn open(&mut self, port: u16) -> Result<Box<dyn Handle>, String> {
+        let center = self.0.upgrade().ok_or("the app is closing")?;
+        Ok(Box::new(server::start(center, port)?))
+    }
+
+    fn has_tunnel_token(&self) -> bool {
+        // The tunnel comes with the Lounge's: with no way to run one there is no token to look for, and the word is
+        // [`Around::want_tunnel`]'s.
+        true
+    }
+
+    fn want_tunnel(&mut self, _era: u64) -> Result<Vec<String>, String> {
+        Err("is not in this version".to_string())
+    }
+
+    fn release_tunnel(&mut self) {}
+
+    fn alive(&mut self, port: u16) {
+        if let Some(center) = self.0.upgrade() {
+            center.write_alive(i32::from(port), (center.outside.now)());
+        }
+    }
+
+    fn note(&mut self, words: &str) {
+        if let Some(center) = self.0.upgrade() {
+            center.says(words);
+        }
+    }
+
+    fn schedule(&mut self, ms: u64, wait: Wait) {
+        let center = self.0.clone();
+        let waits = move || {
+            thread::sleep(Duration::from_millis(ms));
+            if let Some(center) = center.upgrade() {
+                held(&center.life).later(wait);
+                center.shown();
+            }
+        };
+        // One that cannot begin is said nowhere: the switch turned off and on tries again.
+        let _ = thread::Builder::new().name("Claude at your desk".to_string()).spawn(waits);
+    }
+}
+
+impl Center {
+    /// The operator of the app that `outside` is. Nothing is opened, read or written until [`Center::apply`].
+    #[must_use]
+    pub fn new(outside: Outside) -> Arc<Self> {
+        Arc::new_cyclic(|me| Self {
+            outside,
+            me: me.clone(),
+            life: Mutex::new(Life::new(Standing(me.clone()))),
+            view: Mutex::default(),
+            prefs: Mutex::new(off()),
+            token: Mutex::default(),
+            keys: Mutex::default(),
+            inbox: OnceLock::new(),
+            deliveries: Mutex::default(),
+            writing: Mutex::default(),
+            clients: Mutex::default(),
+            launched: AtomicI64::new(0),
+            watch: Mutex::default(),
+        })
+    }
+
+    fn says(&self, words: &str) {
+        (self.outside.says)(words);
+    }
+
+    /// What the app shows, now.
+    pub fn view(&self) -> View {
+        held(&self.view).clone()
+    }
+
+    fn change(&self, change: impl FnOnce(&mut View)) {
+        let changed = {
+            let mut view = held(&self.view);
+            let before = view.clone();
+            change(&mut view);
+            *view != before
+        };
+        if changed {
+            (self.outside.changed)();
+        }
+    }
+
+    /// What the life says now, put on show.
+    fn shown(&self) {
+        let life = held(&self.life);
+        let (running, problem) = (life.running(), life.problem().map(str::to_string));
+        let tunnel = life.tunnel_words().map(str::to_string);
+        drop(life);
+        self.change(|view| (view.running, view.problem, view.tunnel) = (running, problem, tunnel));
+    }
+
+    /// `apply()`: the server made to match the switches, at every launch and after every change.
+    pub fn apply(&self, prefs: &OperatorPrefs) {
+        *held(&self.prefs) = prefs.clone();
+        if prefs.on {
+            // This launch is said to be alive before the keys are read or the port opened, and the server's own stamp beside
+            // it when it has: an update that starts is never put back for a server that is slow to open.
+            if self.launched.load(Ordering::SeqCst) == 0 {
+                self.write_alive(0, 0);
+            }
+            if self.load_token().is_none() {
+                held(&self.life).apply(&OperatorPrefs { on: false, ..prefs.clone() });
+                let why =
+                    "The keys file could not be read, so the operator stays shut and nothing was written over it.";
+                self.shown();
+                self.change(|view| view.problem = Some(why.to_string()));
+                return;
+            }
+            self.load_calls();
+        }
+        held(&self.life).apply(&OperatorPrefs { port: port_here(prefs.port), ..prefs.clone() });
+        self.shown();
+        self.watch_check_ins(prefs.on);
+    }
+
+    /// The app is closing: the server with it.
+    pub fn close(&self) {
+        let prefs = OperatorPrefs { on: false, ..held(&self.prefs).clone() };
+        held(&self.life).apply(&prefs);
+        held(&self.watch).1 = false;
+    }
+
+    /// The port it is open on.
+    pub fn port(&self) -> Option<u16> {
+        held(&self.life).port()
+    }
+
+    // ---- the token ---------------------------------------------------------------------------------------------------
+
+    /// `loadToken()`: read once and kept; made only over a store read whole that holds none, since [`Secrets::put`] writes
+    /// nothing over one it could not read.
+    pub fn load_token(&self) -> Option<String> {
+        let mut token = held(&self.token);
+        if token.is_none() {
+            *token = self.outside.secrets.get(TOKEN).filter(|t| !kotlin::is_blank(t)).or_else(|| self.kept_fresh());
+        }
+        token.clone()
+    }
+
+    fn kept_fresh(&self) -> Option<String> {
+        let mut bytes = [0; 32];
+        getrandom::fill(&mut bytes).ok()?;
+        let fresh = bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().concat();
+        self.outside.secrets.put(TOKEN, &fresh).ok().map(|()| fresh)
+    }
+
+    /// `regenerate()`: a new one; whoever holds the old is refused from their next request. The old stays if the new could not
+    /// be kept.
+    ///
+    /// # Errors
+    ///
+    /// In words to say.
+    pub fn regenerate(&self) -> Result<(), String> {
+        let fresh = self.kept_fresh();
+        let fresh = fresh
+            .ok_or("The keys file could not be written, so a new token was not saved: the old one still works.")?;
+        // The one before is withheld still.
+        held(&self.keys).extend(held(&self.token).replace(fresh));
+        Ok(())
+    }
+
+    // ---- what is written ---------------------------------------------------------------------------------------------
+
+    /// `writeAlive(port, serverAt)`.
+    fn write_alive(&self, port: i32, server_at: i64) {
+        let _ = self.launched.compare_exchange(0, (self.outside.now)(), Ordering::SeqCst, Ordering::SeqCst);
+        let at = self.launched.load(Ordering::SeqCst);
+        let alive = OperatorAlive { version: self.outside.version.clone(), at, port, server_at };
+        self.write_whole(ALIVE, &alive.encode());
+    }
+
+    fn write_whole(&self, name: &str, text: &str) -> bool {
+        let root = &self.outside.root;
+        let wrote = root.create_dir(FOLDER).and_then(|()| root.write(&path(name), text.as_bytes()));
+        if let Err(why) = &wrote {
+            self.says(&format!("Claude at your desk: {name} could not be written ({why})"));
+        }
+        wrote.is_ok()
+    }
+
+    fn read_file(&self, name: &str) -> Option<String> {
+        self.outside.root.read(&path(name)).ok().map(|bytes| kotlin::decode_to_string(&bytes))
+    }
+
+    /// `text` added to the end of a file of the operator's, which is put aside as `before`, or let go, once it is large.
+    fn append(&self, name: &str, text: &str, before: Option<&str>) {
+        let _writing = held(&self.writing);
+        let root = &self.outside.root;
+        if root.create_dir(FOLDER).is_err() {
+            return;
+        }
+        if root.size(&path(name)).is_ok_and(|size| i64::try_from(size).is_ok_and(|size| size > LIMIT)) {
+            if let (Some(before), Ok(bytes)) = (before, root.read(&path(name))) {
+                let _ = root.write(&path(before), &bytes);
+            }
+            let _ = root.remove_file(&path(name));
+        }
+        if let Err(why) = root.append(&path(name), text.as_bytes()) {
+            // Kotlin says nothing of a call it could not write down.
+            self.says(&format!("Claude at your desk: a line of {name} could not be written ({why})"));
+        }
+    }
+
+    fn load_calls(&self) {
+        let newest = operator_log::newest(&self.read_file(FILE).unwrap_or_default(), KEEP);
+        self.change(|view| {
+            if view.calls.is_empty() {
+                view.calls = newest;
+            }
+        });
+    }
+
+    // ---- check-ins ---------------------------------------------------------------------------------------------------
+
+    /// `watchCheckIns()`: at opening and every hour while the switch is on, whoever said how often they check in and did not
+    /// is said to the person, until they dismiss it.
+    fn watch_check_ins(&self, on: bool) {
+        let mine = {
+            let mut watch = held(&self.watch);
+            if on && !watch.1 {
+                watch.0 += 1;
+                watch.1 = true;
+                Some(watch.0)
+            } else {
+                watch.1 &= on;
+                None
+            }
+        };
+        if !on {
+            self.change(|view| view.missed.clear());
+        }
+        let Some(mine) = mine else { return };
+        let center = self.me.clone();
+        let watches = move || {
+            loop {
+                match center.upgrade() {
+                    Some(center) if *held(&center.watch) == (mine, true) => center.look_for_missed(),
+                    _ => return,
+                }
+                // An hour's wait on a thread of its own, that wakes nothing but a line where one is late.
+                thread::sleep(Duration::from_millis(HOUR_MS.unsigned_abs()));
+            }
+        };
+        let _ = thread::Builder::new().name("Claude's check-ins".to_string()).spawn(watches);
+    }
+
+    /// The check-ins that are late now, said once each in the log and shown until they are dismissed.
+    pub fn look_for_missed(&self) {
+        let readers = operator_inbox::read_readers(self.read_file(READERS).as_deref());
+        let marks = Marks::read(self.read_file(operator_digest::FILE).as_deref());
+        let mut kept = marks.clone();
+        let mut shown = Vec::new();
+        for m in operator_digest::missed(&readers, (self.outside.now)()) {
+            let (key, words) = (m.key(), operator_digest::missed_words(&m, |at| self.weekday(at)));
+            if !kept.said.contains(&key) {
+                self.says(&format!("Claude at your desk: {words}"));
+                kept = kept.say(&key);
+            }
+            if !kept.dismissed.contains(&key) {
+                shown.push((key, words));
+            }
+        }
+        if kept != marks {
+            self.write_whole(operator_digest::FILE, &kept.write());
+        }
+        self.change(|view| view.missed = shown);
+    }
+
+    /// The person dismissed a missed check-in.
+    pub fn dismiss(&self, key: &str) {
+        let marks = Marks::read(self.read_file(operator_digest::FILE).as_deref());
+        self.write_whole(operator_digest::FILE, &marks.dismiss(key).write());
+        self.change(|view| view.missed.retain(|(k, _)| k != key));
+    }
+
+    /// `EEE HH:mm`.
+    fn weekday(&self, at: i64) -> String {
+        const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+        let minutes = (at + (self.outside.zone)(at)).div_euclid(60_000);
+        let day = DAYS[usize::try_from(minutes.div_euclid(1_440).rem_euclid(7)).unwrap_or(0)];
+        let minute = minutes.rem_euclid(1_440);
+        format!("{day} {:02}:{:02}", minute / 60, minute % 60)
+    }
+
+    // ---- the inbox ---------------------------------------------------------------------------------------------------
+
+    fn letters(&self) -> &Inbox {
+        self.inbox.get_or_init(|| {
+            let says = Arc::clone(&self.outside.says);
+            Inbox::new(&self.outside.root, (self.outside.now)(), Box::new(move |words| says(words)))
+        })
+    }
+
+    /// `tell(kind, words, about)`: said to Claude while the operator is on; off, nothing is kept, since nobody would read it.
+    pub fn tell(&self, kind: &str, words: &str, about: &[String]) {
+        // Kotlin takes a key out of it only as it is read.
+        let words = withhold(words, self.secrets());
+        if held(&self.prefs).on
+            && let Err(why) = self.letters().post(kind, &words, about, (self.outside.now)())
+        {
+            self.says(&format!("Claude at your desk: {why}"));
+        }
+    }
+}
+
+impl Desk for Center {
+    fn data(&self) -> &DataRoot {
+        &self.outside.root
+    }
+
+    fn version(&self) -> &str {
+        &self.outside.version
+    }
+
+    fn now(&self) -> i64 {
+        (self.outside.now)()
+    }
+
+    fn zone(&self, at: i64) -> i64 {
+        (self.outside.zone)(at)
+    }
+
+    fn token(&self) -> Option<String> {
+        held(&self.token).clone()
+    }
+
+    fn prefs(&self) -> OperatorPrefs {
+        held(&self.prefs).clone()
+    }
+
+    fn live(&self) -> Result<String, String> {
+        self.outside.window.live()
+    }
+
+    fn prefs_json(&self) -> Result<String, String> {
+        self.outside.window.prefs()
+    }
+
+    fn shot(&self, crop: Option<ShotBox>) -> Result<Shot, String> {
+        self.outside.window.shot(crop)
+    }
+
+    fn tree(&self) -> Result<SightNode, String> {
+        self.outside.window.tree()
+    }
+
+    fn secrets(&self) -> Vec<String> {
+        let now = self.outside.secrets.values();
+        let mut keys = held(&self.keys);
+        for key in now.into_iter().chain(held(&self.token).clone()) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        keys.clone()
+    }
+
+    fn called(&self, call: OperatorCall) {
+        self.append(FILE, &format!("{}\n", operator_log::line(&call)), Some(BEFORE));
+        let who = format!("{} {} {}", call.door, call.address, call.client);
+        let first = {
+            let mut clients = held(&self.clients);
+            let first = !clients.contains(&who);
+            // As many as a day's clients are; a stranger never reaches here, but a client's name is its own to change.
+            if first && clients.len() < 256 {
+                clients.push(who);
+            }
+            first && clients.len() < 256
+        };
+        if first {
+            let client = if kotlin::is_blank(&call.client) { "unnamed" } else { &call.client };
+            self.says(&format!("Claude at your desk: a new client, {client}, {} from {}", call.door, call.address));
+        }
+        self.change(|view| {
+            view.last_at = view.last_at.max(call.at);
+            view.calls.insert(0, call);
+            view.calls.truncate(KEEP);
+        });
+    }
+
+    fn refused(&self, rows: &[OperatorRefusal]) {
+        self.append(REFUSED, &rows.iter().map(|r| r.line() + "\n").collect::<String>(), None);
+        let n = rows.iter().fold(0i32, |n, r| n.saturating_add(r.count));
+        self.change(|view| view.refused = view.refused.saturating_add(n));
+    }
+
+    fn inbox(&self) -> Option<&Inbox> {
+        Some(self.letters())
+    }
+
+    /// Kept for Ai's messages alone, by id and time: each of them holds what operates until it is read, and what is read here
+    /// is read.
+    fn delivered(&self, messages: &[InboxMessage]) {
+        let now = (self.outside.now)();
+        let mut deliveries = held(&self.deliveries);
+        // Read inside this lock: a list read before it could miss a message read meanwhile, and let its read go.
+        let kept = self.letters().from_ai(now);
+        let known = deliveries.get_or_insert_with(|| {
+            let text = self.read_file(operator_lock::DELIVERED);
+            let there = text.is_some();
+            let read = OperatorDeliveries::decode(text.as_deref(), &kept).unwrap_or_else(|| {
+                if there {
+                    self.says("Claude at your desk: delivered.json could not be read; Ai's messages count as unread");
+                }
+                operator_lock::Reads::default()
+            });
+            OperatorDeliveries::new(read)
+        });
+        let of_ai: Vec<InboxMessage> = messages.iter().filter(|m| m.is_ai()).cloned().collect();
+        let read = known.read(&of_ai, now);
+        if known.retain(&kept) || read {
+            let text = OperatorDeliveries::encode(known.all());
+            self.write_whole(operator_lock::DELIVERED, &text);
+        }
+    }
+
+    fn measure_decks(&self) -> Vec<MeasuredDeck> {
+        self.outside.window.decks().unwrap_or_default()
+    }
+}

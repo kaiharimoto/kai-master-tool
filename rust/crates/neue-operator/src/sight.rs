@@ -1,0 +1,223 @@
+//! What the operator sees of the window (`WindowGrab.kt`, `WindowSight.kt`): a picture of it or of a part, small enough to
+//! send, with its pixels kept for a later comparison; and the window's tree, in the same pixels.
+//!
+//! **Whose tree.** Kotlin's window hands its semantics to Java's accessibility, and that is the tree Kotlin reads: nested, with
+//! a role a node (`push button`, `text`) and the window's own frame and bars round it. This app has no system tree yet, so what
+//! is read is what the page says of itself ([`Placed::presses`] and [`Placed::readings`]), the list a screen reader's tree
+//! will be made of. It is flat, in the order the page is painted. It says what Kotlin's cannot: why a control is off, what its
+//! tip says, and that a second button opens a menu. It does not say what Kotlin's does: the window's own bars, which control
+//! holds the focus, what is selected or checked, and which part stands in which.
+
+use neue_core::kotlin;
+use neue_core::operator::desk_sight::{ShotBox, SightNode};
+use neue_kit::layout::{Placed, Property};
+use neue_kit::press::Press;
+use neue_pages::builder;
+use skia_safe::{AlphaType, Canvas, Color, ColorType, EncodedImageFormat, Image, ImageInfo, Rect, surfaces};
+
+/// `OperatorCenter.MAX_WIDTH`.
+pub const MAX_WIDTH: i32 = 1_280;
+const QUALITY: u32 = 85;
+/// `WindowSight.NODES`.
+pub const NODES: usize = 6_000;
+
+/// `Shot`: a picture of the window, or of a part of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shot {
+    /// The JPEG sent.
+    pub jpeg: Vec<u8>,
+    /// The window's size in its own pixels.
+    pub window: (u32, u32),
+    /// The part sent; none for the whole window.
+    pub part: Option<ShotBox>,
+    /// The pixels sent, ARGB, for a later comparison, with their size.
+    pub pixels: Vec<u32>,
+    /// As wide and as high as the pixels are.
+    pub size: (usize, usize),
+}
+
+/// `JpegFit.Fitted`: a picture small enough to send, and the pixels it was made of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fitted {
+    /// The JPEG.
+    pub jpeg: Vec<u8>,
+    /// Its pixels, ARGB.
+    pub pixels: Vec<u32>,
+    /// As wide and as high as they are.
+    pub size: (usize, usize),
+}
+
+/// `JpegFit.fitPart(image, part, maxWidth)`: a picture, or a part of it, as a JPEG at most so wide, on paper, with its
+/// pixels.
+///
+/// # Errors
+///
+/// It could not be drawn or encoded.
+pub fn fit(image: &Image, part: Option<ShotBox>, max_width: i32) -> Result<Fitted, String> {
+    let from = part.unwrap_or(ShotBox { x: 0, y: 0, w: image.width(), h: image.height() });
+    let scale = if from.w > max_width { max_width as f32 / from.w as f32 } else { 1.0 };
+    let size = (((from.w as f32 * scale) as i32).max(1), ((from.h as f32 * scale) as i32).max(1));
+    let failed = || "The picture could not be encoded".to_string();
+    let mut surface = surfaces::raster_n32_premul(size).ok_or_else(failed)?;
+    // JPEG has no alpha: paper under the picture, not black.
+    surface.canvas().clear(Color::WHITE);
+    let src = Rect::from_xywh(from.x as f32, from.y as f32, from.w as f32, from.h as f32);
+    let to = Rect::from_wh(size.0 as f32, size.1 as f32);
+    surface.canvas().draw_image_rect(
+        image,
+        Some((&src, skia_safe::canvas::SrcRectConstraint::Strict)),
+        to,
+        &skia_safe::Paint::default(),
+    );
+    let snap = surface.image_snapshot();
+    let jpeg = snap.encode(None, EncodedImageFormat::JPEG, QUALITY).ok_or_else(failed)?;
+    let (w, h) = (size.0 as usize, size.1 as usize);
+    let mut bytes = vec![0; w * h * 4];
+    let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, None);
+    if !snap.read_pixels(&info, &mut bytes, w * 4, (0, 0), skia_safe::image::CachingHint::Allow) {
+        return Err(failed());
+    }
+    let pixel = |p: &[u8]| u32::from_le_bytes([p[0], p[1], p[2], 255]);
+    Ok(Fitted { jpeg: jpeg.as_bytes().to_vec(), pixels: bytes.chunks_exact(4).map(pixel).collect(), size: (w, h) })
+}
+
+/// `JpegFit.fit(bytes, maxWidth)`: an encoded picture as a JPEG at most so wide.
+///
+/// # Errors
+///
+/// It is no picture, or could not be encoded.
+pub fn fit_file(bytes: &[u8], max_width: i32) -> Result<Vec<u8>, String> {
+    let image = Image::from_encoded(skia_safe::Data::new_copy(bytes)).ok_or("It is not a picture that reads")?;
+    Ok(fit(&image, None, max_width)?.jpeg)
+}
+
+/// `shot(maxWidth, crop)`: the window drawn afresh by `paint`, whatever covers it on the screen, and the part asked for.
+///
+/// # Errors
+///
+/// The window has no size, or the part is outside it.
+pub fn shot(window: (u32, u32), crop: Option<ShotBox>, paint: impl FnOnce(&Canvas)) -> Result<Shot, String> {
+    let size = (i32::try_from(window.0).unwrap_or(0), i32::try_from(window.1).unwrap_or(0));
+    let surface = (size.0 > 0 && size.1 > 0).then(|| surfaces::raster_n32_premul(size)).flatten();
+    let mut surface = surface.ok_or("No window is open")?;
+    let part = match crop {
+        None => None,
+        Some(asked) => Some(
+            ShotBox::inside(asked, window)
+                .ok_or_else(|| format!("That part is outside the window ({}\u{d7}{})", window.0, window.1))?,
+        ),
+    };
+    surface.canvas().clear(Color::WHITE);
+    paint(surface.canvas());
+    let Fitted { jpeg, pixels, size } = fit(&surface.image_snapshot(), part, MAX_WIDTH)?;
+    Ok(Shot { jpeg, window, part, pixels, size })
+}
+
+fn pixels(r: [f32; 4]) -> Option<ShotBox> {
+    let [left, top, right, bottom] = r;
+    // What is scrolled away or covered by its clip is there to be read, and nowhere to be pressed.
+    (right > left && bottom > top).then(|| {
+        let (x, y) = (left.floor() as i32, top.floor() as i32);
+        ShotBox { x, y, w: right.ceil() as i32 - x, h: bottom.ceil() as i32 - y }
+    })
+}
+
+/// What a node is called and says beside its place: `words` are those drawn inside it.
+fn pressed(press: &Press, at: [f32; 4], words: &[String]) -> SightNode {
+    let own = press.label.clone().filter(|l| !kotlin::is_blank(l));
+    let shown = || Some(words.join(" ")).filter(|w| !kotlin::is_blank(w));
+    // The name whoever answers it knows it by, only where it has no other.
+    let name = own.or_else(shown).or_else(|| press.caption.clone()).unwrap_or_else(|| press.name.clone());
+    let mut says: Vec<String> =
+        [&press.caption, &press.tip].into_iter().flatten().filter(|w| **w != name).cloned().collect();
+    if press.off
+        && let Some(reason) = &press.reason
+    {
+        says.push(format!("off: {reason}"));
+    }
+    if press.menu {
+        says.push("a second button opens its menu".to_string());
+    }
+    SightNode {
+        role: if press.text { "text field" } else { "push button" }.to_string(),
+        name,
+        description: says.join("; "),
+        states: if press.off { vec!["disabled".to_string()] } else { Vec::new() },
+        bounds: pixels(at),
+        children: Vec::new(),
+    }
+}
+
+/// Whether the middle of `inner` is in `outer`.
+fn holds(outer: [f32; 4], inner: [f32; 4]) -> bool {
+    let (x, y) = (f32::midpoint(inner[0], inner[2]), f32::midpoint(inner[1], inner[3]));
+    x >= outer[0] && x < outer[2] && y >= outer[1] && y < outer[3]
+}
+
+/// `tree()`: what the page as laid out says and offers to press.
+#[must_use]
+pub fn tree(title: &str, window: (u32, u32), page: &Placed) -> SightNode {
+    let presses = page.presses();
+    // What is only in the way of a press is nothing to press.
+    let offered = |press: &Press| !press.name.is_empty() || press.label.is_some();
+    // The builder's cards and its search answer a press by their place, not as controls.
+    let (cards, fields) = (page.targets(builder::TARGET), page.targets("field:"));
+    let mut inside: Vec<Vec<String>> = vec![Vec::new(); presses.len()];
+    let mut texts = Vec::new();
+    for reading in page.readings() {
+        let on = presses.iter().rposition(|(_, at)| holds(*at, reading.exact)).filter(|i| offered(presses[*i].0));
+        let role = match reading.property {
+            Property::Text => "text",
+            Property::ContentDescription => "image",
+            Property::EditableText => "text field",
+        };
+        match on {
+            // Its name, said once.
+            Some(i) if presses[i].0.label.as_ref() == Some(&reading.value) => {}
+            Some(i) if presses[i].0.label.is_none() && !presses[i].0.text => inside[i].push(reading.value),
+            _ => texts.push(SightNode {
+                role: if reading.property == Property::ContentDescription
+                    && cards.iter().any(|(_, at)| holds(*at, reading.exact))
+                {
+                    "card"
+                } else {
+                    role
+                }
+                .to_string(),
+                // A field with nothing typed in it is called what it is for.
+                name: if kotlin::is_blank(&reading.value) {
+                    let field = fields.iter().find(|(_, at)| holds(*at, reading.exact));
+                    field.map(|(name, _)| name.replacen("field:", "", 1)).unwrap_or_default()
+                } else {
+                    reading.value
+                },
+                bounds: pixels(reading.exact),
+                ..SightNode::default()
+            }),
+        }
+    }
+    let mut nodes: Vec<SightNode> = presses
+        .iter()
+        .zip(&inside)
+        .filter(|((press, _), _)| offered(press))
+        .map(|((press, at), words)| pressed(press, *at, words))
+        .collect();
+    nodes.append(&mut texts);
+    let more = nodes.len().saturating_sub(NODES);
+    if more > 0 {
+        nodes.truncate(NODES);
+        nodes.push(SightNode {
+            role: "note".to_string(),
+            name: format!("{more} more not read: the tree is larger than {NODES} nodes"),
+            ..SightNode::default()
+        });
+    }
+    let whole = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
+    SightNode {
+        role: "frame".to_string(),
+        name: title.to_string(),
+        bounds: Some(ShotBox { x: 0, y: 0, w: whole(window.0), h: whole(window.1) }),
+        children: nodes,
+        ..SightNode::default()
+    }
+}

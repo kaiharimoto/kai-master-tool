@@ -1254,6 +1254,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "neue-operator"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "neue-core",
+ "neue-host",
+ "neue-kit",
+ "neue-net",
+ "neue-pages",
+ "neue-profile",
+ "neue-store",
+ "sha2",
+ "skia-safe",
+ "tempfile",
+]
+
+[[package]]
 name = "neue-pages"
 version = "0.0.0"
 dependencies = [

@@ -1,0 +1,324 @@
+//! What ran, and what runs: Ai's crews, Heavy Swarm's campaigns and the courses studied, read off their own files.
+
+use neue_core::ai::chat::Usage;
+use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
+use neue_core::ai::crew::crew_log;
+use neue_core::ai::swarm::campaign;
+use neue_core::ai::tool_spec;
+use neue_core::ai::web::untrusted;
+use neue_core::json::{self, Element, Object};
+use neue_core::kotlin;
+use neue_core::operator::{operator_files, runs_brief};
+use neue_pages::library::fixed;
+
+use super::{Tools, or_none, safe_id, said};
+use crate::files::{Files, Found, size};
+use crate::words::take;
+
+/// A crew's run, read off its log.
+pub(super) struct CrewRun {
+    pub(super) conversation: String,
+    pub(super) file: Found,
+    pub(super) started: i64,
+    pub(super) snapshot: CrewSnapshot,
+}
+
+/// `stampOf(f)`.
+fn stamp_of(f: &Found) -> i64 {
+    let name = f.name();
+    let name = name.strip_prefix("log-").unwrap_or(name);
+    kotlin::to_long_or_null(name.strip_suffix(".jsonl").unwrap_or(name)).unwrap_or(f.changed)
+}
+
+/// `cost(s)`.
+fn cost(s: &Usage) -> String {
+    format!("{} tokens{}", s.input.wrapping_add(s.output), dollars(s))
+}
+
+fn dollars(s: &Usage) -> String {
+    s.cost_usd.map(|usd| format!(" \u{b7} ${}", fixed(usd, 2))).unwrap_or_default()
+}
+
+impl Tools {
+    #[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin reads the names.
+    pub(super) fn crews(&self, files: &Files, conversation: Option<&str>) -> Vec<CrewRun> {
+        let live = self.desk.live_crews();
+        let mut out = Vec::new();
+        for folder in files.inside(&format!("ai/{}", crew_log::FOLDER)) {
+            if !folder.folder || conversation.is_some_and(|c| c != folder.name()) {
+                continue;
+            }
+            let mut logs = files.inside(&folder.rel);
+            logs.retain(|f| !f.folder && f.name().starts_with("log") && f.name().ends_with(".jsonl"));
+            let newest = logs.iter().map(stamp_of).max();
+            for file in logs {
+                let entries = crew_log::read(&files.text(&file.rel).unwrap_or_default());
+                let started = stamp_of(&file);
+                // Only the newest run of a crew the app runs now is live; an older one's unended task stopped with its launch.
+                let live = Some(started) == newest && live.iter().any(|c| c == folder.name());
+                let snapshot = crew_fold::fold(&entries, live);
+                out.push(CrewRun { conversation: folder.name().to_string(), file, started, snapshot });
+            }
+        }
+        out.sort_by_key(|r| std::cmp::Reverse(r.started));
+        out
+    }
+
+    /// `lastEnds(n)`: the last tasks to end anywhere, with their reasons.
+    pub(super) fn last_ends(&self, files: &Files, n: usize) -> String {
+        let crews = self.crews(files, None);
+        let mut ends: Vec<_> = crews
+            .iter()
+            .flat_map(|r| r.snapshot.tasks.iter().filter(|t| t.state.ended()).map(move |t| (r, t)))
+            .collect();
+        ends.sort_by_key(|(_, t)| std::cmp::Reverse(t.ended_at.unwrap_or(0)));
+        let lines: Vec<String> = ends
+            .iter()
+            .take(n)
+            .map(|(r, t)| {
+                let why = if kotlin::is_blank(&t.why) { String::new() } else { format!(": {}", take(&t.why, 200)) };
+                let (when, crew) = (self.when(t.ended_at.unwrap_or(0)), &r.conversation);
+                format!("- {when} \u{b7} crew {crew} \u{b7} {} ({}) {}{why}\n", t.id, t.role, t.state.word())
+            })
+            .collect();
+        or_none(&lines.concat()).to_string()
+    }
+
+    pub(super) fn runs(&self, input: &Object) -> Result<String, String> {
+        let files = self.files()?;
+        let kind = said(input, "kind");
+        let of = |k: &str| kind.is_none_or(|kind| kind == k);
+        let brief = tool_spec::bool(input, "brief") == Some(true);
+        let now = self.desk.now();
+        if let Some(id) = said(input, "id") {
+            if !safe_id(id) {
+                return Err("An id is letters, digits, '.', '_' and '-' only".to_string());
+            }
+            let mut out = String::new();
+            if of("crew") {
+                let runs = self.crews(&files, Some(id));
+                match runs.first() {
+                    Some(newest) if brief => {
+                        out.push_str(&format!("{}\n", runs_brief::crew(id, &newest.snapshot, now)));
+                    }
+                    _ => runs.iter().for_each(|r| out.push_str(&format!("{}\n", self.crew_in_full(&files, r)))),
+                }
+            }
+            if of("campaign")
+                && let Some(said) = self.campaign(&files, id)
+            {
+                out.push_str(&format!("{said}\n"));
+            }
+            if of("study")
+                && let Some(said) = self.study(&files, id)
+            {
+                out.push_str(&format!("{said}\n"));
+            }
+            if kotlin::is_blank(&out) {
+                return Ok(format!("Nothing with the id {id}: desk_runs with no id lists them."));
+            }
+            return Ok(out);
+        }
+        if brief && of("crew") {
+            // The crews that are working, a block each; then the last five ends.
+            let mut seen: Vec<String> = Vec::new();
+            let mut blocks = Vec::new();
+            for r in self.crews(&files, None) {
+                if seen.contains(&r.conversation) {
+                    continue;
+                }
+                if r.snapshot.tasks.iter().any(|t| !t.state.ended()) {
+                    blocks.push(runs_brief::crew(&r.conversation, &r.snapshot, now));
+                }
+                seen.push(r.conversation);
+            }
+            let working = if blocks.is_empty() { "No crew is working.".to_string() } else { blocks.join("\n") };
+            return Ok(format!("{working}\nEnds lately:\n{}", self.last_ends(&files, 5)));
+        }
+        let mut out = String::new();
+        if of("crew") {
+            let lines: String = self.crews(&files, None).iter().take(20).map(|r| self.crew_line(r)).collect();
+            out.push_str(&format!("Crews (ai/crews/), newest first:\n{}", or_none(&lines)));
+        }
+        if of("campaign") {
+            out.push_str(&format!("\nHeavy Swarm campaigns (ai/swarm/):\n{}", or_none(&self.campaigns(&files))));
+        }
+        if of("study") {
+            out.push_str(&format!("\nCourse studies (ai/courses/):\n{}", or_none(&self.studies(&files))));
+        }
+        out.push_str(&format!("\nEnds lately:\n{}", self.last_ends(&files, 10)));
+        Ok(out)
+    }
+
+    pub(super) fn crew_line(&self, r: &CrewRun) -> String {
+        let s = &r.snapshot;
+        let mut by: Vec<(&str, usize)> = Vec::new();
+        for t in &s.tasks {
+            match by.iter_mut().find(|(word, _)| *word == t.state.word()) {
+                Some((_, n)) => *n += 1,
+                None => by.push((t.state.word(), 1)),
+            }
+        }
+        let by = by.iter().map(|(word, n)| format!("{n} {word}")).collect::<Vec<_>>().join(", ");
+        let ends = s.tasks.iter().filter(|t| t.state != TaskState::Done && !kotlin::is_blank(&t.why));
+        // The first of several that ended together, as Kotlin's `maxByOrNull` keeps it.
+        let last = ends.rev().max_by_key(|t| t.ended_at.unwrap_or(0));
+        let mut out = format!(
+            "- {} \u{b7} began {} \u{b7} {} tasks ({by}) \u{b7} {}",
+            r.conversation,
+            self.when(r.started),
+            s.tasks.len(),
+            cost(&s.spent)
+        );
+        if let Some(limit) = &s.limit {
+            out.push_str(&format!(" \u{b7} {limit}"));
+        }
+        if let Some(last) = last {
+            out.push_str(&format!(" \u{b7} last end: {}: {}", last.id, take(&last.why, 160)));
+        }
+        out.push('\n');
+        out
+    }
+
+    /// The folders of `at` that hold `file`, the last changed first.
+    pub(super) fn holding(files: &Files, at: &str, file: &str) -> Vec<(Found, Found)> {
+        let folders = files.inside(at).into_iter().filter(|f| f.folder);
+        let held = |d: Found| {
+            let own = files.resolve(&format!("{}/{file}", d.rel)).ok().filter(|f| !f.folder)?;
+            Some((d, own))
+        };
+        folders.filter_map(held).collect()
+    }
+
+    pub(super) fn campaigns(&self, files: &Files) -> String {
+        let mut all = Self::holding(files, "ai/swarm", "campaign.json");
+        all.sort_by_key(|(d, _)| std::cmp::Reverse(d.changed));
+        let line = |(d, f): &(Found, Found)| {
+            let c = campaign::read(files.text(&f.rel).as_deref());
+            let named = c.as_ref().map(|c| c.name.as_str()).filter(|n| !kotlin::is_blank(n)).unwrap_or("(unnamed)");
+            let deck = c.as_ref().map_or("?", |c| c.deck.as_str());
+            let state = c.as_ref().map_or("unreadable", |c| c.state.as_str());
+            let touched = self.when(d.changed);
+            format!("- {} \u{b7} {named} \u{b7} deck {deck} \u{b7} {state} \u{b7} touched {touched}\n", d.name())
+        };
+        all.iter().take(20).map(line).collect()
+    }
+
+    pub(super) fn studies(&self, files: &Files) -> String {
+        let mut all = Self::holding(files, "ai/courses", "course.json");
+        all.sort_by_key(|(_, f)| std::cmp::Reverse(f.changed));
+        let line = |(d, f): &(Found, Found)| format!("- {} \u{b7} {}\n", d.name(), self.study_line(files, f));
+        all.iter().take(20).map(line).collect()
+    }
+
+    pub(super) fn crew_in_full(&self, files: &Files, r: &CrewRun) -> String {
+        let s = &r.snapshot;
+        let named = |name: &str| if kotlin::is_blank(name) { "(unnamed)".to_string() } else { name.to_string() };
+        let mut out = format!("Crew {}, the run begun {} ({})\n", r.conversation, self.when(r.started), r.file.rel);
+        if let Some(p) = &s.profile {
+            out.push_str(&format!("Profile: {}\n", named(&p.name)));
+        }
+        let unpriced = if s.unpriced { " (some calls unpriced)" } else { "" };
+        let over = s.overrun.input.wrapping_add(s.overrun.output);
+        let over = if over > 0 { format!(" \u{b7} after its budget's stop: {over} tokens") } else { String::new() };
+        out.push_str(&format!("Spent: {}{unpriced}{over}\n", cost(&s.spent)));
+        if let Some(limit) = &s.limit {
+            out.push_str(&format!("Budget: {limit}\n"));
+        }
+        if let Some(asking) = &s.asking {
+            out.push_str(&format!("Its budget asks: {asking}\n"));
+        }
+        if s.over {
+            out.push_str("The run is over.\n");
+        }
+        for t in &s.tasks {
+            let lane = if kotlin::is_blank(&t.lane) { "?" } else { &t.lane };
+            let model = if kotlin::is_blank(&t.model) { String::new() } else { format!(" \u{b7} model {}", t.model) };
+            let ended = t.ended_at.map(|at| format!(" \u{b7} ended {}", self.when(at))).unwrap_or_default();
+            out.push_str(&format!(
+                "\n- {} \u{b7} {} \u{b7} {} \u{b7} lane {lane}{model} \u{b7} {} steps\n  parent {} \u{b7} spawned \
+                 {}{ended} \u{b7} {}\n  brief: {}\n",
+                t.id,
+                t.role,
+                t.state.word(),
+                t.steps,
+                t.parent,
+                self.when(t.spawned_at),
+                cost(&t.spent),
+                take(&t.brief, 300)
+            ));
+            let mut say = |label: &str, words: &str| {
+                if !kotlin::is_blank(words) {
+                    out.push_str(&format!("  {label}: {words}\n"));
+                }
+            };
+            say("END", &t.why);
+            say("last progress", &take(&t.progress, 200));
+            say("part", &t.part);
+            say("waiting on the person", t.waiting_on.as_deref().unwrap_or_default());
+            say("waiting for", t.waiting_for.as_deref().unwrap_or_default());
+            if !t.resumable {
+                out.push_str("  its transcript passed its cap: not resumable\n");
+            }
+            if !kotlin::is_blank(&t.report) {
+                out.push_str(&format!("  report: {}\n", take(&t.report, 600)));
+            }
+            let at = format!("ai/crews/{}/{}/session.json", r.conversation, t.id);
+            if let Ok(f) = files.resolve(&at) {
+                out.push_str(&format!("  transcript: {} ({})\n", f.rel, size(f.size)));
+            }
+        }
+        out
+    }
+
+    pub(super) fn campaign(&self, files: &Files, id: &str) -> Option<String> {
+        let at = format!("ai/swarm/{id}");
+        let c = campaign::read(Some(&files.text(&format!("{at}/campaign.json"))?));
+        let or = |words: Option<&String>, none: &str| words.cloned().unwrap_or_else(|| none.to_string());
+        let mut out = format!(
+            "Campaign {id} ({at}/): {} \u{b7} deck {} \u{b7} {} \u{b7} made {} \u{b7} desk {}\n",
+            or(c.as_ref().map(|c| &c.name), "(unreadable)"),
+            or(c.as_ref().map(|c| &c.deck), "?"),
+            or(c.as_ref().map(|c| &c.state), "?"),
+            self.when(c.as_ref().map_or(0, |c| c.made)),
+            or(c.as_ref().map(|c| &c.desk), "?")
+        );
+        for (name, n) in [("log.jsonl", 40), ("journal.jsonl", 40), ("gates.jsonl", 20)] {
+            let Some(found) = files.resolve(&format!("{at}/{name}")).ok().filter(|f| !f.folder) else { continue };
+            let text = self.text_of(files, &found, Some(n), None).unwrap_or_else(|why| why);
+            out.push_str(&format!("\n{name}, the last {n} lines:\n{}\n", untrusted::wrap(&found.rel, &text)));
+        }
+        if files.resolve(&format!("{at}/drafts")).is_ok_and(|f| f.folder) {
+            out.push_str(&format!("\nDrafts waiting: {}\n", files.inside(&format!("{at}/drafts")).len()));
+        }
+        Some(out)
+    }
+
+    pub(super) fn study(&self, files: &Files, id: &str) -> Option<String> {
+        let found = files.resolve(&format!("ai/courses/{id}/course.json")).ok().filter(|f| !f.folder)?;
+        let text = self.text_of(files, &found, None, None).unwrap_or_else(|why| why);
+        Some(format!(
+            "Course study {id} ({}): {}\n\n{}",
+            found.rel,
+            self.study_line(files, &found),
+            untrusted::wrap(&found.rel, &take(&text, operator_files::PAGE * 4))
+        ))
+    }
+
+    /// `studyLine(f)`: a study's state off its file's plain fields, whatever build wrote it.
+    pub(super) fn study_line(&self, files: &Files, f: &Found) -> String {
+        let Some(Ok(Element::Object(o))) = files.text(&f.rel).map(|t| json::parse_strict(&t)) else {
+            return "unreadable".to_string();
+        };
+        let plain = |(key, value): (&str, &Element)| {
+            let said = match value {
+                Element::Primitive { content, .. } => content.clone(),
+                Element::Null => "null".to_string(),
+                _ => return None,
+            };
+            (kotlin::length(&said) < 120).then(|| format!("{key} {said}"))
+        };
+        let words: Vec<String> = o.entries().filter_map(plain).take(12).collect();
+        format!("{} \u{b7} touched {}", words.join(" \u{b7} "), self.when(f.changed))
+    }
+}
