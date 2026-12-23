@@ -17,6 +17,7 @@ use neue_store::Database;
 use super::ambient::Ambient;
 use super::dialog::{self, After, Dialog};
 use super::menu::{self, Menu};
+use super::meter::FrameMeter;
 use super::notes::{Note, Notes};
 use super::page::PageId;
 use super::palette::Palette;
@@ -113,6 +114,8 @@ pub struct App {
     pub asked: Vec<Ask>,
     /// Whether what moves by itself may move now.
     pub ambient: Ambient,
+    /// The frame meter, while it is shown.
+    pub meter: Option<FrameMeter>,
     /// The memory of the app and of the computer in words, where a window reads it.
     pub memory: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     /// What a thread wakes the window with: cloned into it, and called when it has something for its page.
@@ -164,6 +167,7 @@ impl App {
             scrolls: HashMap::new(),
             asked: Vec::new(),
             ambient: Ambient::default(),
+            meter: None,
             memory: None,
             waker: Waker::default(),
             dialogs: Vec::new(),

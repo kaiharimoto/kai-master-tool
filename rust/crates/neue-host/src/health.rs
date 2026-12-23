@@ -410,6 +410,29 @@ mod tests {
         assert!(Log::started(root, "two").previous.expect("a run").closed);
     }
 
+    /// A clock set back, or a laptop closed for a night, changes neither what was counted nor what comes first.
+    #[test]
+    fn hours_are_the_minutes_the_app_was_up_whatever_the_clock_says() {
+        const NOON: i64 = 1_797_811_200_000;
+        const NIGHT: i64 = 9 * 3_600_000;
+        let (_dir, root, _) = health();
+        root.remove_file("operator/hours.json").expect("begun afresh");
+        let mut keeper = HoursKeeper::launched(Arc::clone(&root), "1.2.3", NOON);
+        keeper.minute(NOON + 60_000);
+        keeper.minute(NOON + NIGHT);
+        keeper.minute(NOON - NIGHT);
+        keeper.closing();
+        let mut later = HoursKeeper::launched(Arc::clone(&root), "1.2.4", NOON - NIGHT);
+        later.minute(NOON - NIGHT + 60_000);
+        later.closing();
+        let kept =
+            RunHours::read(Some(&String::from_utf8(root.read("operator/hours.json").expect("kept")).expect("words")));
+        let old = kept.versions.iter().find(|span| span.version == "1.2.3").expect("the older");
+        assert_eq!((old.launches, old.minutes, old.first, old.last), (1, 3, NOON, NOON + NIGHT));
+        let new = kept.versions.iter().find(|span| span.version == "1.2.4").expect("the newer");
+        assert_eq!((new.launches, new.minutes, new.last), (1, 1, NOON - NIGHT + 60_000));
+    }
+
     #[test]
     fn a_launch_and_its_minutes_are_kept_every_ten_and_as_the_app_closes() {
         let (_dir, root, health) = health();

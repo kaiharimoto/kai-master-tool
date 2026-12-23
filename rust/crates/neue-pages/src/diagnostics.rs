@@ -16,10 +16,13 @@ use crate::work::{Came, Work};
 /// What it is doing, while it does it.
 const GATHERING: &str = "Gathering";
 
+/// The file's name, and what it holds or why it could not be made.
+type Gathered = (String, Result<Vec<u8>, String>);
+
 /// `Diagnostics`.
 #[derive(Default)]
 pub struct Diagnostics {
-    work: Option<Work<(String, Result<Vec<u8>, String>)>>,
+    work: Option<Work<Gathered>>,
 }
 
 impl Held for Diagnostics {

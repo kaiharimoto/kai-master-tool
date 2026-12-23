@@ -91,6 +91,8 @@ struct App {
     trace: bool,
     /// What the window was told of immersive mode.
     full: FullScreen,
+    /// Whether the system says nothing of the window is seen: covered whole, or the screen locked or asleep.
+    covered: bool,
     /// When where the window stands is next kept, once it has stood still a moment.
     stands_at: Option<Instant>,
 }
@@ -118,6 +120,16 @@ impl App {
         {
             shown.window.request_redraw();
         }
+    }
+
+    /// Nobody can see the window while it is minimised, covered whole or its screen is locked or asleep, as far as the system
+    /// says so (a Mac says all of it; Windows and Linux only that it is minimised, and there a lock takes the focus): it draws
+    /// nothing then, whatever asks (`MinimisedStop.kt`, `SessionRest.kt`).
+    fn follow_hidden(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let (size, down) = (size_of(shown), shown.window.is_minimized() == Some(true));
+        self.host.set_hidden(self.covered || down || size.0 == 0 || size.1 == 0);
+        self.ask_frame();
     }
 
     /// The window made to fill the screen, or put back as it was, when the app says otherwise than it was last told; and
@@ -238,11 +250,14 @@ impl App {
             return;
         }
         let window = Window::default_attributes().with_title(TITLE);
-        let window = place::placed(window, self.host.app.settings().window.as_ref());
+        let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
         self.shown = Shown::open(event_loop, window);
-        if self.shown.is_none() {
+        let Some(shown) = &self.shown else {
             event_loop.exit();
             return;
+        };
+        if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
+            self.host.set_frames(f64::from(rate) / 1_000.0);
         }
         self.wear_triangle(event_loop);
     }
@@ -266,6 +281,10 @@ impl App {
                 self.ask_frame();
             }
             WindowEvent::Focused(focused) => self.host.set_focused(focused),
+            WindowEvent::Occluded(hidden) => {
+                self.covered = hidden;
+                self.follow_hidden();
+            }
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(modifiers) => {
                 let m = modifiers.state();
@@ -337,6 +356,7 @@ impl App {
 
     /// Every event there was has been heard.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.follow_hidden();
         self.keep_place();
         self.follow_full_screen();
         let waits = self.shown.as_ref().is_some_and(|shown| self.full.waits(size_of(shown), Instant::now()));
@@ -450,6 +470,7 @@ fn hosted(source: builder::Source, proxy: &EventLoopProxy<AppEvent>, crashed: Op
         modifiers: ModifiersState::empty(),
         trace: std::env::var_os("NEUE_PREVIEW_TRACE").is_some(),
         full: FullScreen::default(),
+        covered: false,
         stands_at: None,
     })
 }

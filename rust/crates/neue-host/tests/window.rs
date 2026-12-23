@@ -44,6 +44,56 @@ fn press(host: &mut Host, action: DeskAction) {
     assert!(host.dispatch(Input::Key(chord.key, chord.ctrl, chord.shift, chord.alt)).handled, "{chord:?}");
 }
 
+/// The frame meter from the palette: it asks for every frame while it stands, writes what they took in the corner, and the
+/// window sleeps again once it is put away.
+#[test]
+fn the_frame_meter_asks_for_every_frame_while_it_stands_and_none_after() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let mut canvas = skia_safe::surfaces::raster_n32_premul((1600, 900)).expect("a canvas");
+    host.lay_out().expect("a page");
+    host.paint(canvas.canvas());
+    host.take_redraw();
+    assert!(host.tick().is_none_or(|at| at > Instant::now() + Duration::from_millis(200)), "nothing moves");
+    assert!(!host.take_redraw());
+    let chosen = |host: &mut Host, words: &str| {
+        press(host, DeskAction::Palette);
+        host.dispatch(Input::Typed("frame times"));
+        assert!(says(host, words), "{words}");
+        key(host, "enter", false);
+    };
+    chosen(&mut host, "Show frame times");
+    assert!(says(&mut host, "\u{2014}"), "nothing to say yet");
+    host.set_frames(200.0);
+    let (began, mut frames) = (Instant::now(), 0);
+    while began.elapsed() < Duration::from_millis(1_200) {
+        let next = host.tick().expect("another frame");
+        if host.take_redraw() {
+            host.lay_out().expect("a page");
+            host.paint(canvas.canvas());
+            frames += 1;
+        }
+        assert!(
+            next <= Instant::now() + Duration::from_millis(6),
+            "it never waits longer than the screen shows a frame"
+        );
+        std::thread::sleep(next.saturating_duration_since(Instant::now()));
+    }
+    assert!((5..=242).contains(&frames), "{frames}: no more than the screen shows");
+    let line = host.app.meter.as_ref().expect("the meter").line().to_string();
+    assert!(line.contains(" fps \u{b7} ") && line.contains(" worst "), "{line}");
+    assert!(says(&mut host, &line));
+    let drawn = host.laid().expect("a page").placed.whole("frame times").expect("in its corner");
+    let [left, top, right, bottom] = drawn;
+    assert!((left, bottom) == (12.0, 888.0) && right > left && top < bottom, "the bottom left: {drawn:?}");
+    chosen(&mut host, "Hide frame times");
+    host.lay_out().expect("a page");
+    host.paint(canvas.canvas());
+    host.take_redraw();
+    assert!(host.tick().is_none_or(|at| at > Instant::now() + Duration::from_millis(200)), "asleep again");
+    assert!(!host.take_redraw() && !says(&mut host, &line));
+}
+
 #[test]
 fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() {
     let (_dir, root) = root();

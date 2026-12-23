@@ -59,6 +59,7 @@ mod guide_review;
 mod guide_style;
 mod guide_suggestions;
 mod guide_writer;
+mod health;
 mod input;
 mod lab;
 mod lab_book;
@@ -342,6 +343,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "operator-sight", at_least: 218, answer: operator_desk::operator_sight },
     LaneRunner { name: "operator-tools", at_least: 27, answer: operator_desk::operator_tools },
     LaneRunner { name: "operator-updates", at_least: 578, answer: operator_desk::operator_updates },
+    LaneRunner { name: "frame-stats", at_least: 51, answer: health::frame_stats },
     LaneRunner { name: "release-track", at_least: 239, answer: settings::release_track },
     LaneRunner { name: "replay-convert", at_least: 65, answer: exam::replay_convert },
     LaneRunner { name: "pdf", at_least: 42, answer: pdf::pdf },

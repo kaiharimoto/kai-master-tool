@@ -14,6 +14,7 @@ mod field;
 mod help;
 mod keys;
 mod menu;
+mod meter;
 mod notes;
 mod page;
 mod palette;
@@ -37,6 +38,7 @@ pub use app::{App, Held, Work};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use field::Field;
 pub use menu::{Deed, MENU, Menu, Row};
+pub use meter::FrameMeter;
 pub use notes::{Note, Notes};
 pub use page::{Bar, Claim, Drawn, Items, More, Page, PageId, Room};
 pub use palette::{Command, keys};
@@ -268,6 +270,7 @@ impl Shell {
         layers.extend(app.palette.as_ref().map(|palette| palette.draw(kit, app, (width, height))));
         layers.extend(app.menu.as_ref().map(|menu| menu.draw(kit, app, (width, height))));
         layers.extend(notes::draw(kit, app, below as f32 / kit.density));
+        layers.extend(meter::draw(kit, app));
         if layers.len() == 1 {
             return layers.remove(0);
         }

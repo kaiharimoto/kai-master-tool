@@ -59,6 +59,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/vision/sight.rs", "sight"),
     ("ai/web/reply_cache.rs", "reply_cache"),
     ("ai/web/url_guard.rs", "url_guard"),
+    // R7.14, the app's own health.
+    ("motion/frame_stats.rs", "frame_stats"),
+    ("motion/frame_stats.rs", "FrameStats"),
     // R6.8a, what decides behind the operator.
     ("operator/claude_channel.rs", "claude_channel"),
     ("operator/claude_channel.rs", "ChannelAsk"),
@@ -413,6 +416,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("store/backup.rs", "backup"),
     ("store/check.rs", "check"),
     ("store/pool.rs", "pool"),
+    ("store/diagnostics.rs", "diagnostics"),
     ("backup/mod.rs", "backup"),
     ("backup/paths.rs", "paths"),
     ("stored/documents.rs", "documents"),
@@ -1943,6 +1947,31 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
+    (
+        "store/diagnostics.rs",
+        "files",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "runs",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "zip",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "scrub",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
+    (
+        "store/diagnostics.rs",
+        "scrub_of",
+        "DiagnosticBundle is in :neue, where no lane can call it: neue-store's tests transcribe DiagnosticBundleTest's, and PathScrub, which takes the folders out, is held by operator-files",
+    ),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",

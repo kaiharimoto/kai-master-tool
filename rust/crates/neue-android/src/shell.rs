@@ -445,6 +445,7 @@ impl Shell {
                     say(SURFACE, &format!("GL made: {}", gl.said));
                     self.gl = Some(gl);
                 }
+                self.host.set_hidden(false);
                 self.surfaces += 1;
                 self.frames = 0;
                 self.pictured = false;
@@ -473,6 +474,7 @@ impl Shell {
             say(SURFACE, &why);
         }
         say(SURFACE, &format!("surface {} let go after {} frames", self.surfaces, self.frames));
+        self.host.set_hidden(true);
     }
 
     fn resize(&mut self) {
