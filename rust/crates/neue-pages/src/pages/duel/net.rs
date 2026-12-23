@@ -614,12 +614,17 @@ impl Duels {
     /// `takeBack(seat)`: a seat's last move undone, when it is that seat's.
     fn take_back(&mut self, app: &App, seat: i32) {
         let Some(g) = self.game.as_ref().filter(|g| self.is_theirs(g)) else { return };
-        let Some(last) = g.cursor.checked_sub(1).and_then(|k| g.entries.get(k)) else { return };
-        if last.seat != Some(seat) || !g.can_undo() {
-            self.problem = Some("The last move is not theirs to take back".into());
+        if g.last_move().and_then(|e| e.seat) != Some(seat) {
+            // Whoever asked hears why, as a guest of the Lounge does.
+            let reason = "The last move is not theirs to take back".to_string();
+            if seat == 0 {
+                self.problem = Some(reason);
+            } else {
+                self.net.say(&Wire::Refused(Refused { seq: 0, reason }));
+            }
             return;
         }
-        match g.undo() {
+        match g.undo_move() {
             Ok(game) => {
                 self.changed(game);
                 self.save();
