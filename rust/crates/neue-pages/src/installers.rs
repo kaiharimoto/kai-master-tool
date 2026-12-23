@@ -230,9 +230,11 @@ mod tests {
         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Err(Fault::Other.to_string()));
         assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
         // One changed on the disk since it was fetched is not opened: it is fetched again.
-        kept.root.write("updates/a.msi", b"changed").expect("written");
-        assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
-        assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
+        for changed in [b"changed".to_vec(), other.clone()] {
+            kept.root.write("updates/a.msi", &changed).expect("written");
+            assert_eq!(kept.take("a.msi", &*server(bytes(), LENGTH, true)), Ok(()));
+            assert_eq!(kept.root.read("updates/a.msi").expect("read"), bytes());
+        }
     }
 
     #[test]

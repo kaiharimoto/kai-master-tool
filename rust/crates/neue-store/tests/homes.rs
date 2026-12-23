@@ -460,3 +460,77 @@ fn the_disk_is_full() {
     let after = everything(dir.path());
     assert!(before.iter().all(|(path, bytes)| after.get(path) == Some(bytes)), "the data is as it was");
 }
+
+/// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
+/// in it.
+#[test]
+#[ignore = "the_kotlin_app_s_own_folder_is_not_opened runs it as a process of its own"]
+fn at_the_kotlin_app_s_folder() {
+    let folder = PathBuf::from(std::env::var("NEUE_KOTLINS_HOME").expect("run by a test"));
+    assert_eq!(adopt::keep(&folder, "1.3.0", NOW).expect_err("shut"), Stops::NotYet);
+}
+
+/// The door is shut until the switch: where the folder is the Kotlin app's by its place, not even its lock is taken.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_kotlin_app_s_own_folder_is_not_opened() {
+    let person = tempfile::tempdir().expect("a made-up home");
+    let folder = person.path().join(".local/share/neue-master-tool");
+    fs::create_dir_all(&folder).expect("made");
+    home(&folder, schema::VERSION);
+    let before = everything(person.path());
+    let run = std::process::Command::new(std::env::current_exe().expect("this program"))
+        .args(["--exact", "at_the_kotlin_app_s_folder", "--ignored"])
+        .env("HOME", person.path())
+        .env_remove("XDG_DATA_HOME")
+        .env("NEUE_KOTLINS_HOME", &folder)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+    assert_eq!(everything(person.path()), before);
+}
+
+/// Every row reads and the file is still not whole: an index that lost its rows answers a search with nothing.
+#[test]
+fn a_database_that_reads_and_is_not_whole_is_damaged() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let connection = Connection::open(home(dir.path(), schema::VERSION)).expect("opened");
+    let lost = "CREATE INDEX of_decks ON deckEntity(name); CREATE INDEX of_cards ON cardEntity(name); \
+                PRAGMA writable_schema = ON; \
+                UPDATE sqlite_master SET rootpage = (SELECT rootpage FROM sqlite_master WHERE name = 'of_cards') \
+                WHERE name = 'of_decks';";
+    connection.execute_batch(lost).expect("an index that is another's");
+    drop(connection);
+    let why = adopt::keep(dir.path(), "1.3.0", NOW).expect_err("refused");
+    assert!(matches!(why, Stops::Damaged(_)), "{why:?}");
+}
+
+/// What a start that was cut off left is no part of the copy the next one makes.
+#[test]
+fn a_copy_that_was_cut_off_is_begun_again() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let part = format!("{}1.3.0.making", adopt::KEPT);
+    put(dir.path(), &format!("{part}/{}", check::DATABASE), b"half");
+    put(dir.path(), &format!("{part}/{}-wal", check::DATABASE), b"of another");
+    put(dir.path(), &format!("{part}/left"), b"by an older build");
+    let kept = adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
+    assert_eq!(name_in(&kept.held), "Made up");
+    let there: Vec<_> = everything(&dir.path().join(&kept.place)).into_keys().collect();
+    assert_eq!(there, [dir.path().join(&kept.place).join(check::DATABASE)]);
+    assert!(!dir.path().join(part).exists());
+}
+
+/// A log that loses a line, and a document nothing is made of, are not read, however much of the rest is.
+#[test]
+fn a_line_lost_and_a_document_of_nothing_are_not_read() {
+    let logs: Vec<Shape> =
+        shapes().into_iter().filter(|shape| a_log(shape) && !shape.refused && is_json(shape)).collect();
+    assert!(!logs.is_empty());
+    for shape in logs {
+        let more = format!("{}\n[]\n", shape.text.trim_ascii_end());
+        assert_eq!(files::read(&shape.path, &more), Reading::Unread, "{}", shape.path);
+    }
+    assert_eq!(files::read("ai/evidence/d.json", r#"{"made":"up"}"#), Reading::Unread);
+}

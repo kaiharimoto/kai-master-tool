@@ -112,3 +112,13 @@ fn tell(done: Result<(), String>) {
         eprintln!("{TITLE}: {why}");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// What the window shows is all that Copy and Report can take: never the trace itself.
+    #[test]
+    fn the_window_shows_the_report_and_not_the_trace() {
+        let shown = super::Report::new("Neue 1.0.0\n\npanic: a deck called Made-up Harbour", "1.0.0").screen.trace;
+        assert!(shown.contains("(its words stay on this device)") && !shown.contains("Harbour"), "{shown}");
+    }
+}

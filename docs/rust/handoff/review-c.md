@@ -8,7 +8,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`release-prep/installs` to `950e7730f`**, with `5afa0b6e1` picked by itself: merged, and the whole gate passed at
   `d73c6a836`. Mended here: an installer's part file opened to append, which Windows does not let be cut; the Android trial,
   which took the real app off any device; nine new names in `stores.txt`. Open with its builder: `adopt.rs` keeps no second
-  copy for somebody who went back to the Kotlin app and comes forward again. Its mistakes are being planted.
+  copy for somebody who went back to the Kotlin app and comes forward again. 37 mistakes planted, 13 not
+  noticed. Eight have a test now, the door before the Kotlin app's own folder first of all. The other five are guarded twice,
+  fail on the safe side, or change nothing I could find a way to show.
 - **R7.10b** (`release-prep/installs` to `d8b4be504`): read, not merged, no test run by me. Six findings are with its builder,
   the first two of which can lose work: settings not saved here but agreed, and an edit written over from the shelf. No test
   is deleted there; its base is older than R7.3e.
