@@ -964,7 +964,7 @@ fn the_world_s_acts_run_stop_follow_and_put_away() {
     assert_eq!(front(&mut w).as_deref(), Some("files"), "the one longest behind");
     let full = world(&mut w, |x, _| x.desk.area.full);
     act(&mut w, DeskAction::WorldSnapRight);
-    assert_eq!(rect(&mut w, "files").x, full.w / 2.0);
+    assert!((rect(&mut w, "files").x - full.w / 2.0).abs() < 1e-9);
     act(&mut w, DeskAction::WorldSnapDown);
     assert_eq!(mode(&mut w, "files"), WindowMode::Normal);
     // What stands over the desktop goes a thing at a time, the last to have come first.
@@ -1276,7 +1276,7 @@ fn a_window_put_away_is_read_from_its_top_again() {
 fn while_ai_types_its_last_line_is_kept_in_sight() {
     let mut w = desk();
     w.hands.app.update_settings(|s| s.world.typing = 90);
-    let text = (0..300).map(|i| format!("print({i});\n")).collect::<String>();
+    let text = (0..300).map(|i| format!("print({i});")).collect::<Vec<_>>().join("\n");
     world(&mut w, |x, app| {
         x.arrive_now(app, &BuiltInApp::Editor.app(), &AiDoes::Write("slow.js".into()));
         x.write(app, "slow.js", &text, AI).expect("typing");
@@ -1341,7 +1341,7 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
         x.desk.avatar.ran("a.py", Err("Python is off on this computer"), now);
     });
     let ring = w.hands.page.targets("world:ring")[0].1;
-    let (cx, cy) = ((ring[0] + ring[2]) / 2.0, (ring[1] + ring[3]) / 2.0);
+    let (cx, cy) = (ring[0].midpoint(ring[2]), ring[1].midpoint(ring[3]));
     assert_eq!((ring[2] - ring[0], ring[3] - ring[1]), (52.0, 52.0));
     assert_eq!((cx, cy), w.at("world:avatar"));
     let (cx, cy) = (cx as i32, cy as i32);
@@ -1361,4 +1361,116 @@ fn the_ring_is_a_square_round_ai_and_wider_as_it_breathes_out() {
     assert!(plate.is_none_or(|left| left > cx as f32 + 24.0));
     w.hands.app.update_settings(|s| s.world.avatar = false);
     assert_eq!(w.hands.shell.wakes(&w.hands.app, w.hands.clock).filter(|at| *at < w.hands.clock + 100), None);
+}
+
+#[test]
+fn the_desktop_s_menus_say_what_can_be_done_with_each_thing_on_it() {
+    let mut w = desk();
+    world(&mut w, |x, app| {
+        let root = app.folder.clone().expect("a folder");
+        let made = "world/wstudio/apps/lamp";
+        root.create_dir(made).expect("made");
+        root.write(&format!("{made}/main.js"), b"1").expect("written");
+        x.desk.refresh_apps();
+    });
+    let menu = |w: &mut Window, name: Option<&str>| {
+        match name {
+            Some(name) => w.right_click(name),
+            None => w.click_at((700.0, 640.0), Button::Secondary),
+        }
+        let rows = w.menu();
+        w.key("escape");
+        rows
+    };
+    let bare = |off: bool| {
+        let row = |words: &str| if off { format!("[{words}]") } else { words.to_string() };
+        [
+            row("Show desktop | Minimise every window"),
+            row("Put windows away | All but the kept"),
+            row("Tidy icons"),
+            "New world | Alt N".into(),
+            "World settings | Python, typing, the avatar".into(),
+        ]
+    };
+    assert_eq!(menu(&mut w, None), bare(true));
+    assert_eq!(menu(&mut w, Some("world:icon:files")), ["Open", "Unpin | To the taskbar"]);
+    assert_eq!(menu(&mut w, Some("world:icon:library")), ["Open", "Pin | To the taskbar"]);
+    let lamp = ["Open", "Pin | To the taskbar", "Show code | apps/lamp/main.js"];
+    assert_eq!(menu(&mut w, Some("world:icon:app:lamp")), lamp);
+    w.right_click("world:icon:app:lamp");
+    w.click("menu:world:code");
+    assert_eq!(front(&mut w).as_deref(), Some("files"));
+    world(&mut w, |x, _| {
+        x.desk.apply(&DeskOp::MoveIcon { app: "files".into(), col: 6, row: 1 });
+        x.desk.apply(&DeskOp::MoveIcon { app: "library".into(), col: 7, row: 2 });
+    });
+    assert_eq!(menu(&mut w, None), bare(false));
+    w.click_at((700.0, 640.0), Button::Secondary);
+    w.click("menu:world:tidy");
+    let places = |w: &mut Window| {
+        let mut all =
+            world(w, |x, _| x.desk.desk.icons.iter().map(|c| (c.app.clone(), c.col, c.row)).collect::<Vec<_>>());
+        all.sort();
+        all
+    };
+    assert_eq!(places(&mut w), [("files".to_string(), 0, 0), ("library".to_string(), 0, 6)]);
+    w.click_at((700.0, 640.0), Button::Secondary);
+    w.click("menu:world:show");
+    assert_eq!(mode(&mut w, "files"), WindowMode::Normal);
+    assert!(world(&mut w, |x, _| x.desk.desk.window("files").expect("open").minimised));
+    w.click_at((700.0, 640.0), Button::Secondary);
+    w.click("menu:world:settings");
+    assert_eq!(w.hands.shell.page(), PageId::Settings);
+}
+
+#[test]
+fn a_long_file_is_read_as_it_is_scrolled_a_line_at_a_time() {
+    let mut w = desk();
+    world(&mut w, |x, app| {
+        let text = (1..=130_000).map(|i| format!("row {i}")).collect::<Vec<_>>().join("\n");
+        x.write(app, "big.txt", &text, YOU).expect("a file");
+        x.open_in_editor(app, "big.txt");
+    });
+    let rows =
+        |w: &Window| w.said().iter().filter_map(|s| s.strip_prefix("row ")?.parse::<i32>().ok()).collect::<Vec<i32>>();
+    assert_eq!(rows(&w)[..2], [1, 2]);
+    let room = w.hands.page.targets("scroll:world:large")[0].1;
+    w.point((room[0].midpoint(room[2]), room[1].midpoint(room[3])));
+    wheel(&mut w, 3.0);
+    let at = w.hands.page.scroll("scroll:world:large").expect("its lines");
+    let read = rows(&w);
+    assert_eq!(read[0], at.0 / 20 + 1);
+    let shown = i32::try_from(read.len()).expect("a few");
+    assert!((shown - (room[3] - room[1]) as i32 / 20).abs() <= 2 && read.windows(2).all(|two| two[1] == two[0] + 1));
+    // Each is where it says it is: its number beside it, a line under the last.
+    let tops = |w: &Window, words: &str| {
+        w.hands.page.readings().into_iter().find(|r| r.value == words).map(|r| r.exact[1]).expect("it is in sight")
+    };
+    let second = read[1];
+    assert!((tops(&w, &format!("row {second}")) - tops(&w, &format!("row {}", second + 1)) + 20.0).abs() < 0.01);
+    assert!((tops(&w, &second.to_string()) - tops(&w, &format!("row {second}"))).abs() < 0.01);
+    wheel(&mut w, 100_000.0);
+    assert_eq!(rows(&w).last(), Some(&130_000));
+}
+
+#[test]
+fn with_ai_on_the_desktop_offers_what_it_could_be_asked() {
+    let mut w = Window::bare(Form::Desk, SIZE, 1.0);
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    w.go(PageId::World);
+    for i in 0..3 {
+        assert!(w.has(&format!("world:suggest:{i}")), "{i}");
+    }
+    assert!(w.has("world:field:plate") && w.has("world:ai"));
+    world(&mut w, |x, app| x.create(app, "Lamps", None, YOU));
+    assert!(w.has("world:field:plate"));
+    world(&mut w, |x, app| {
+        x.write(app, "a.js", "1", YOU).expect("a file");
+    });
+    assert!(w.has("world:what") && w.mentions("did last"));
+    w.click("world:what");
+    assert_eq!(front(&mut w).as_deref(), Some("thoughts"));
+    w.hands.app.update_settings(|s| s.ai.enabled = false);
+    world(&mut w, |x, _| x.desk.close("thoughts"));
+    assert!(!w.has("world:field:plate") && !w.has("world:what") && !w.has("world:ai"));
 }

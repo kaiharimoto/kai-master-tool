@@ -369,6 +369,11 @@ impl Shot {
             self.working(framed);
         }
         settle(framed);
+        self.stands_over(framed);
+    }
+
+    /// What stands over the scene (`--world-over`).
+    fn stands_over(&self, framed: &mut Framed) {
         framed.app.with(|w: &mut Worlds, app| match self.arg("world-over") {
             Some("launcher") => w.desk.launcher_open = true,
             Some("tray") => {

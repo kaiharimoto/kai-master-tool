@@ -11,6 +11,7 @@ use common::window::Window;
 use neue_core::json::{self, Element};
 use neue_core::world::desk::app_ref::{AppRef, BuiltInApp};
 use neue_core::world::desk::avatar_pilot::AiDoes;
+use neue_core::world::desk::avatar_status::AvatarStatus;
 use neue_core::world::desk::avatar_target::Anchor;
 use neue_core::world::desk::desk_codec;
 use neue_core::world::desk::desk_model::Desk;
@@ -107,7 +108,7 @@ impl Walk {
             s.at().unwrap_or("-"),
             if s.home() { " home" } else { "" },
             if s.asleep() { " asleep" } else { "" },
-            s.doing.as_ref().map_or("-".into(), |d| d.text()),
+            s.doing.as_ref().map_or("-".into(), AvatarStatus::text),
             stands.join(","),
         );
         self.lines.push(line);
@@ -263,6 +264,7 @@ fn desk(steps: &[String]) -> Vec<String> {
 }
 
 /// The world's files, its editor and its boards, by the calls the pages and Ai's tools make.
+#[allow(clippy::too_many_lines)] // A step's every word, each a line or two.
 fn holder(steps: &[String]) -> Vec<String> {
     let mut w = Window::bare(Form::Desk, (1366, 768), 1.0);
     w.hands.app.update_settings(|s| {
@@ -357,7 +359,7 @@ fn holder(steps: &[String]) -> Vec<String> {
                     match terminal_command::parse(a[1]) {
                         TerminalCommand::Open(at) => {
                             opened = Some(format!("  opens {}", at.format()));
-                            x.line(LineKind::Command, a[1].trim());
+                            x.line(LineKind::Command, neue_core::kotlin::trim(a[1]));
                         }
                         _ => x.type_line(app, a[1]),
                     }
@@ -423,14 +425,14 @@ fn held(x: &Worlds) -> Vec<String> {
     let list = |all: &[String]| format!("[{}]", all.join(", "));
     let short = |id: &str| id.split('-').next().unwrap_or(id).to_string();
     let words = |text: &str| text.chars().take(200).collect::<String>().replace('\n', "\\n");
-    let worlds: Vec<String> = x.list.iter().map(|w| format!("{} of {}", w.title, or_dash(w.scope.as_ref()))).collect();
+    let every: Vec<String> = x.list.iter().map(|w| format!("{} of {}", w.title, or_dash(w.scope.as_ref()))).collect();
     let board = |b: &Board| {
         let place = format!("{:?},{:?} {:?}x{:?}", b.x, b.y, b.w, b.h);
         let from = or_dash(b.source.as_ref());
         format!("[{} {} {} {place} from {from} {} {}]", short(&b.id), b.kind, b.title, b.note, b.payload.len())
     };
     let boards: Vec<String> = open.map_or(Vec::new(), |w| w.boards.iter().map(board).collect());
-    let last = x.activity.last().map_or("null".into(), |e| {
+    let newest = x.activity.last().map_or("null".into(), |e| {
         let board = e.board.as_deref().map_or("-".into(), short);
         format!("{} by {} {} {board} {}", word(e.kind), e.by, or_dash(e.path.as_ref()), e.text)
     });
@@ -450,14 +452,14 @@ fn held(x: &Worlds) -> Vec<String> {
             x.run_blocked().unwrap_or("yes")
         ),
         format!("  text {}", words(&x.editor_text)),
-        format!("  worlds {} picked {}", list(&worlds), x.selected_board.as_deref().map_or("none".into(), short)),
+        format!("  worlds {} picked {}", list(&every), x.selected_board.as_deref().map_or("none".into(), short)),
         format!("  boards {}", boards.join(" ")),
-        format!("  told {}: {last}", x.activity.len()),
+        format!("  told {}: {newest}", x.activity.len()),
         format!("  terminal {}: {}", x.terminal.len(), terminal.join(" / ")),
         format!(
             "  windows {} toast {toast} said {} pages {}",
             list(&apps),
-            x.desk.avatar.outcome.as_ref().map_or("-".into(), |o| o.text()),
+            x.desk.avatar.outcome.as_ref().map_or("-".into(), AvatarStatus::text),
             list(&pages)
         ),
     ]
@@ -487,7 +489,7 @@ fn said(d: &WorldDesk, forward: bool) -> Vec<String> {
             format!("{}[{place} by {} turn {}{down}{touched}]", w.app, w.by, w.turn)
         })
         .collect();
-    let last = k.tabs.tabs.last().and_then(|t| t.group.clone());
+    let latest = k.tabs.tabs.last().and_then(|t| t.group.clone());
     let tabs: Vec<String> = k
         .tabs
         .tabs
@@ -495,7 +497,7 @@ fn said(d: &WorldDesk, forward: bool) -> Vec<String> {
         .map(|t| {
             let mut said = format!("{}={} by {} turn {}{}", t.id, t.address, t.by, t.turn, flag(t.mark, " marked"));
             if t.group.is_some() {
-                write!(said, " grouped {}", t.group == last).expect("written");
+                write!(said, " grouped {}", t.group == latest).expect("written");
             }
             said
         })
@@ -545,8 +547,8 @@ fn said(d: &WorldDesk, forward: bool) -> Vec<String> {
             "  avatar {} at {} doing {} said {}",
             d.avatar.status(),
             d.avatar.at().unwrap_or("-"),
-            d.avatar.doing.as_ref().map_or("-".into(), |d| d.text()),
-            d.avatar.outcome.as_ref().map_or("-".into(), |o| o.text())
+            d.avatar.doing.as_ref().map_or("-".into(), AvatarStatus::text),
+            d.avatar.outcome.as_ref().map_or("-".into(), AvatarStatus::text)
         ),
     ]
 }
@@ -768,7 +770,7 @@ fn ai_s_avatar_is_told_of_what_its_desk_is() {
         (0..400).for_each(|i| {
             x.desk.avatar.tick(from + i * 16, clock());
         });
-        (x.desk.avatar.status().to_string(), x.desk.avatar.doing.as_ref().map(|d| d.text()))
+        (x.desk.avatar.status().to_string(), x.desk.avatar.doing.as_ref().map(AvatarStatus::text))
     };
     on(&mut w, |x, app| {
         app.update_settings(|s| s.world.follow = false);

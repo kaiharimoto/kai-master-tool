@@ -282,8 +282,9 @@ fn python_runs_only_when_allowed_and_where_there_is_one() {
     world(&mut w, |x, app| {
         x.refresh(app);
         assert!(x.files.iter().any(|f| f == "out/kept.txt") && x.files.iter().all(|f| !f.starts_with(".py")));
-        let log = x.files.iter().find(|f| f.ends_with(".log")).expect("the whole of it").clone();
-        let whole = x.peek(&log).expect("the log");
+        let kept = x.files.iter().find(|f| f.rsplit_once('.').is_some_and(|(_, e)| e == "log"));
+        let kept = kept.expect("the whole of it").clone();
+        let whole = x.peek(&kept).expect("the log");
         assert!(whole.lines().count() == 9_000 && !whole.contains("wrong"));
         let board = x.open.as_ref().and_then(|o| o.board("t1").cloned()).expect("a page");
         assert_eq!((board.title.as_str(), board.note.as_str()), ("Named", "Why"));
