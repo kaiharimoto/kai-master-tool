@@ -24,6 +24,7 @@ mod ai_outside;
 mod ai_reach;
 mod ai_servers;
 mod ai_tools;
+mod anthropic;
 mod coach;
 mod course;
 mod crash;
@@ -225,6 +226,8 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "web-search", at_least: 140, answer: |i| effects::packed(ai_reach::web_search(i)) },
     LaneRunner { name: "web-text", at_least: 33, answer: |i| effects::packed(ai_reach::web_text(i)) },
     LaneRunner { name: "web-hops", at_least: 42, answer: |i| effects::packed(ai_reach::web_hops(i)) },
+    LaneRunner { name: "anthropic-request", at_least: 114, answer: anthropic::request },
+    LaneRunner { name: "anthropic-stream", at_least: 935, answer: anthropic::stream },
     LaneRunner { name: "world-geometry", at_least: 26, answer: |i| effects::packed(world_desk::world_geometry(i)) },
     LaneRunner { name: "world-desk", at_least: 99, answer: |i| effects::packed(world_desk::world_desk(i)) },
     LaneRunner { name: "world-focus", at_least: 4, answer: |i| effects::packed(world_desk::world_focus(i)) },

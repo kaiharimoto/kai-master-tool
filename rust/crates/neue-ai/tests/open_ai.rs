@@ -1,11 +1,10 @@
 //! `WireTest`'s and `ProviderWireTest`'s parts that go over HTTP, transcribed by name, against a server of our own on this
 //! device; and a server that answers as none should. No request leaves the device, and every key is made up.
-#![allow(clippy::disallowed_types)] // The servers are this test's own.
+#![allow(clippy::disallowed_types)] // The ports are this test's own.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::ops::ControlFlow;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::Receiver;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,57 +14,16 @@ use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
 use neue_core::ai::wire::unreachable;
 use neue_net::live::Stop;
+use server::answer;
+
+mod server;
 
 const KEY: &str = "made-up-key";
 
-/// A server that answers each who asks with the next of `answers`, a whole HTTP answer; what each asked comes by the
-/// channel. After the last, it says nothing and holds on.
+/// [`server::server`] under `/v1`, where these are asked.
 fn server(answers: Vec<String>) -> (String, Receiver<String>) {
-    let door = TcpListener::bind("127.0.0.1:0").expect("a port");
-    let at = format!("http://{}/v1", door.local_addr().expect("its address"));
-    let (told, asked) = channel();
-    thread::spawn(move || {
-        let mut held = Vec::new();
-        for (n, who) in door.incoming().enumerate() {
-            let Ok(mut who) = who else { return };
-            let _ = told.send(heard(&mut who));
-            match answers.get(n) {
-                // One that begins so is written and then held open.
-                Some(answer) if answer.starts_with("hold:") => {
-                    let _ = who.write_all(&answer.as_bytes()[5..]);
-                    held.push(who);
-                }
-                Some(answer) => drop(who.write_all(answer.as_bytes())),
-                None => held.push(who),
-            }
-        }
-    });
-    (at, asked)
-}
-
-fn heard(who: &mut TcpStream) -> String {
-    let mut said = Vec::new();
-    let mut chunk = [0; 4096];
-    loop {
-        let text = String::from_utf8_lossy(&said).to_ascii_lowercase();
-        if let Some(end) = text.find("\r\n\r\n") {
-            let length = text.split("content-length: ").nth(1).and_then(|l| l.split("\r\n").next()?.parse().ok());
-            if said.len() >= end + 4 + length.unwrap_or(0) {
-                return String::from_utf8_lossy(&said).into_owned();
-            }
-        }
-        match who.read(&mut chunk) {
-            Ok(n) if n > 0 => said.extend_from_slice(&chunk[..n]),
-            _ => return String::from_utf8_lossy(&said).into_owned(),
-        }
-    }
-}
-
-fn answer(status: &str, body: &str) -> String {
-    format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
+    let (at, asked) = server::server(answers);
+    (format!("{at}/v1"), asked)
 }
 
 fn backend(at: &str, stop: &Stop) -> OpenAiBackend {

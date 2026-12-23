@@ -23,6 +23,27 @@ const PINS: &[(&str, &[&str])] = &[
             "val f = File(dir, \"$stem-${UUID.randomUUID()}.$extension\")",
         ],
     ),
+    // What `AnthropicBackend.kt` sends and reads is held by the lanes `anthropic-request` and `anthropic-stream`, which
+    // compile it; these are how it asks.
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AnthropicBackend.kt",
+        &[
+            ".timeout(Duration.ofMinutes(15))",
+            ".maxRetries(0)",
+            "if (!baseUrl.isNullOrBlank()) baseUrl(baseUrl)",
+            "client.models().list().autoPager().map { it.id() }.toList()",
+        ],
+    ),
+    ("app/gradle/libs.versions.toml", &["anthropic = \"2.66.0\""]),
+    (
+        "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/AnthropicAdvisorTest.kt",
+        &[
+            "fun theRequestOffersTheAdvisorAndReplaysItsBlocksAsTheyCame() {",
+            "fun thePlainWireNeverReplaysTheAdvisorsBlocks() {",
+            "fun anAdvisorIterationIsPricedAtTheAdvisorsModel() {",
+            "fun aPausedAdvisorCallIsCarriedOnTheBetaWireWithTheToolStillOffered() {",
+        ],
+    ),
     (
         "app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/PrivateFoldersTest.kt",
         &[
@@ -49,5 +70,5 @@ fn the_kotlin_lines_ais_connections_are_ported_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 15, "pinned lines were lost: {held}");
+    assert!(held >= 24, "pinned lines were lost: {held}");
 }
