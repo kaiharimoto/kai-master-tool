@@ -2,39 +2,145 @@
 //! all of a web address but its host. A provider may repeat the key it was sent, and a failed request names its address,
 //! which may hold one.
 //!
+//! The rule, the same in both apps: every key the store holds is looked for, not only the one of this request, and the
+//! tokens inside one stored as JSON; in the text as it stands and as it reads once its escapes are undone; and of a long
+//! key every piece of [`PIECE`] characters, so one cut short by a limit is hidden as well.
+//!
 //! What Kotlin's backend throws is said here as a failure, so [`WithheldBackend`] has only its events to read.
 //!
 //! Parity lane: `ai-wire`.
 
+use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::LazyLock;
 
 use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use super::distinct;
 use super::queued::Queued;
+use crate::json::{self, Element};
 use crate::kotlin::{self, regex::Regex};
 
 /// `Withheld.KEY`.
 pub const KEY: &str = "[a key, withheld]";
 /// `Withheld.SHORTEST`: a value shorter than this is a word more often than a key, and is left.
 pub const SHORTEST: usize = 8;
+/// `Withheld.PIECE`: of a key of [`LONG`] characters or more any piece this long is hidden, so one cut short by a limit is
+/// too; a shorter key only whole.
+const PIECE: usize = 8;
+/// `Withheld.LONG`.
+const LONG: usize = 20;
+/// How many times over a text's escapes are undone.
+const DEEPEST: usize = 4;
 
-static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https?://[^\s"'<>)\]]+"#, true));
+static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https?:(?:\\?/){2}[^\s"'<>)\]]+"#, true));
 
 /// `Withheld.from(text, secrets)`: `text` less each of `secrets`, and with each web address its host alone.
 #[must_use]
 pub fn from(text: &str, secrets: &[String]) -> String {
     ADDRESS.replace_with(&keys(text, secrets), |found| {
-        Some(host(found.value())).filter(|h| !kotlin::is_blank(h)).unwrap_or_else(|| "an address".to_string())
+        let host = host(&found.value().replace("\\/", "/"));
+        if kotlin::is_blank(&host) { "an address".to_string() } else { host }
     })
 }
 
-/// `Withheld.keys(text, secrets)`: `text` less each of `secrets`, the longest first so that none leaves its end behind.
+/// `Withheld.keys(text, secrets)`: `text` less each of `secrets`, however it is written there: as it stands, and as it
+/// reads once its escapes are undone, one inside another too.
 #[must_use]
 pub fn keys(text: &str, secrets: &[String]) -> String {
-    let mut all = distinct(secrets.iter().map(|s| kotlin::trim(s)).filter(|s| kotlin::length(s) >= SHORTEST));
-    all.sort_by_key(|s| std::cmp::Reverse(kotlin::length(s)));
-    all.into_iter().fold(text.to_string(), |text, key| text.replace(key, KEY))
+    let in_pieces = |k: &Vec<u16>| k.len() >= LONG && k[0] != u16::from(b'{');
+    let (long, short): (Vec<Vec<u16>>, Vec<Vec<u16>>) = held(secrets).into_iter().partition(in_pieces);
+    if long.is_empty() && short.is_empty() {
+        return text.to_string();
+    }
+    let pieces: HashSet<&[u16]> = long.iter().flat_map(|k| k.windows(PIECE)).collect();
+    let raw: Vec<u16> = text.encode_utf16().collect();
+    let mut hide = vec![false; raw.len()];
+    let mut read = Some(Read { text: raw.clone(), spans: (0..raw.len()).map(|i| (i, i + 1)).collect() });
+    for _ in 0..DEEPEST {
+        let Some(r) = read else { break };
+        let mut mark = |at: usize, length: usize| hide[r.spans[at].0..r.spans[at + length - 1].1].fill(true);
+        for (at, piece) in r.text.windows(PIECE).enumerate() {
+            if pieces.contains(piece) {
+                mark(at, PIECE);
+            }
+        }
+        for key in &short {
+            for at in (0..r.text.len()).filter(|at| r.text[*at..].starts_with(key)) {
+                mark(at, key.len());
+            }
+        }
+        read = undone(&r);
+    }
+    let mut out: Vec<u16> = Vec::with_capacity(raw.len());
+    for (i, unit) in raw.iter().enumerate() {
+        if !hide[i] {
+            out.push(*unit);
+        } else if i == 0 || !hide[i - 1] {
+            out.extend(KEY.encode_utf16());
+        }
+    }
+    String::from_utf16_lossy(&out)
+}
+
+/// Every value to look for, a document only whole: each as it is, and of one that is JSON the texts in it that are long and of one word, but an
+/// address of mail.
+fn held(secrets: &[String]) -> Vec<Vec<u16>> {
+    let mut all: Vec<String> = Vec::new();
+    for s in secrets.iter().map(|s| kotlin::trim(s)) {
+        all.push(s.to_string());
+        if let Some(e) = s.starts_with('{').then(|| json::parse_strict(s).ok()).flatten() {
+            texts(&e, &mut all);
+        }
+    }
+    distinct(all.iter().map(|s| s.encode_utf16().collect::<Vec<u16>>()).filter(|k| k.len() >= SHORTEST))
+}
+
+fn texts(e: &Element, out: &mut Vec<String>) {
+    match e {
+        Element::Object(o) => o.entries().for_each(|(_, v)| texts(v, out)),
+        Element::Array(a) => a.iter().for_each(|v| texts(v, out)),
+        Element::Primitive { content, is_string: true } => {
+            let word = !content.contains('@') && !content.chars().any(kotlin::is_whitespace_char);
+            if word && kotlin::length(content) >= LONG {
+                out.push(content.clone());
+            }
+        }
+        Element::Primitive { .. } | Element::Null => {}
+    }
+}
+
+/// A text as it reads, and where each of its units stands in the one it was read from.
+struct Read {
+    text: Vec<u16>,
+    spans: Vec<(usize, usize)>,
+}
+
+/// `r` with one layer of escapes undone, or none where there is none.
+fn undone(r: &Read) -> Option<Read> {
+    let t = &r.text;
+    let is = |at: usize, c: char| t.get(at).is_some_and(|u| u32::from(*u) == u32::from(c));
+    let hex = |at: usize, digits: usize| {
+        let text = String::from_utf16(t.get(at..at + digits)?).ok()?;
+        text.chars().all(|c| c.is_ascii_hexdigit()).then(|| u16::from_str_radix(&text, 16).ok()).flatten()
+    };
+    let mut out = Read { text: Vec::with_capacity(t.len()), spans: Vec::with_capacity(t.len()) };
+    let mut i = 0;
+    while i < t.len() {
+        let escaped = if is(i, '\\') && is(i + 1, 'u') {
+            hex(i + 2, 4).map(|unit| (unit, 6))
+        } else if is(i, '\\') && ['/', '\\', '"'].iter().any(|c| is(i + 1, *c)) {
+            Some((t[i + 1], 2))
+        } else if is(i, '%') {
+            hex(i + 1, 2).filter(|unit| *unit < 0x80).map(|unit| (unit, 3))
+        } else {
+            None
+        };
+        let (unit, length) = escaped.unwrap_or((t[i], 1));
+        out.text.push(unit);
+        out.spans.push((r.spans[i].0, r.spans[i + length - 1].1));
+        i += length;
+    }
+    (out.text.len() != t.len()).then_some(out)
 }
 
 /// `Withheld.host(url)`: the host of `url` alone, with no name or password before it, no port, path, query or fragment

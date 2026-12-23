@@ -1564,9 +1564,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: WITHHELD,
-        from: "    all.sort_by_key(|s| std::cmp::Reverse(kotlin::length(s)));\n",
-        to: "",
-        what: "a key that begins another taken out first, the other's end left behind",
+        from: "long.iter().flat_map(|k| k.windows(PIECE)).collect();",
+        to: "long.iter().flat_map(|k| k.windows(PIECE).take(1)).collect();",
+        what: "a key's end left in",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "            texts(&e, &mut all);\n",
+        to: "            let _ = e;\n",
+        what: "a token kept inside a stored document left in",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: WITHHELD,
+        from: "        read = undone(&r);",
+        to: "        read = None;",
+        what: "a key written with escapes left in",
     },
     Mutant {
         lane: "ai-wire",
@@ -1578,8 +1592,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: WITHHELD,
-        from: "kotlin::length(s) >= SHORTEST",
-        to: "kotlin::length(s) > SHORTEST",
+        from: "filter(|k| k.len() >= SHORTEST)",
+        to: "filter(|k| k.len() > SHORTEST)",
         what: "a key of eight characters left in",
     },
     // ---- ai-trace ------------------------------------------------------------------------------------------------------
