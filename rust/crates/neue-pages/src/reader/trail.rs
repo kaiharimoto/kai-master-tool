@@ -69,7 +69,7 @@ impl Trail {
 
     /// Every sheet closed.
     pub fn close(&mut self) {
-        self.visits.clear();
+        self.visits = Vec::new();
     }
 
     /// The book gone on to, from `from`.

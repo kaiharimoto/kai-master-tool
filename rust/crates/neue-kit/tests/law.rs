@@ -71,6 +71,11 @@ const NAMED: &[(&str, &[&str])] = &[
     ("../neue-pages/src/shot.rs", &["no boxes or lines", "no fills but the grounds"]),
     // The crop box over a person's picture (`CropMarks.kt`, content): its veil, its edge and its handles.
     ("../neue-pages/src/crop_marks.rs", &["no boxes or lines"]),
+    // A guide's pictures (`DrawingView.kt`, content): their marks in greys between the look's ink and paper, a thumbnail's
+    // bands and a visual's palette.
+    ("../neue-pages/src/reader/drawing.rs", &["no boxes or lines", "no colour but the tokens", "two weights"]),
+    // The guide's own type (`ReaderLayout.kt`): what its pictures measure their words by.
+    ("../neue-pages/src/reader/layout.rs", &["two weights"]),
     // Shootout's charts (`ShootoutCharts.kt`, content): the rule at zero, an estimate's ranges and squares, and the agreement
     // bar, in the two inks words have.
     ("../neue-pages/src/pages/shootout/charts.rs", &["no boxes or lines"]),

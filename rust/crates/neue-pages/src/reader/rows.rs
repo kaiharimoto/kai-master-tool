@@ -266,7 +266,7 @@ impl<'b> List<'_, 'b> {
         let chapter = &flow.book.chapters[ci];
         let laid = flow.chapter(ci, chapter);
         self.line = 1;
-        self.seen.clear();
+        self.seen = HashMap::new();
         for (k, item) in laid.opener.into_iter().enumerate() {
             self.put(item, &Put { chapter: ci, section: None, prefix: &laid.id, k, opener: true });
         }
