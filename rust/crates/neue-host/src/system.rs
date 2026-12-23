@@ -7,7 +7,7 @@
 //! ([`Host::answered`]).
 
 use neue_pages::menus::{Ask, From};
-use neue_pages::{backups, imports, installers, webs};
+use neue_pages::{backups, imports, installers, sync, webs};
 use neue_profile::DataRoot;
 use skia_safe::{AlphaType, ColorType, Data, EncodedImageFormat, ImageInfo, images};
 
@@ -97,6 +97,8 @@ pub enum Answer {
     Closed,
     /// A file was chosen: what for, its name and what it holds, or why it could not be read.
     Opened(Opens, String, Result<Vec<u8>, String>),
+    /// A folder was chosen.
+    Folder(std::path::PathBuf),
     /// A file was written: what for, the name it was given, or why it could not be.
     Saved(Saves, String, Result<(), String>),
 }
@@ -114,6 +116,9 @@ pub enum Pasted {
 pub trait System {
     /// A file asked for.
     fn open(&mut self, what: Opens);
+
+    /// A folder asked for, titled `title`.
+    fn folder(&mut self, title: &str);
 
     /// Where to keep `bytes`, offered as `name`, asked for, and they written there.
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>);
@@ -165,6 +170,7 @@ impl Host {
                 Ask::KeepPicture { name, png: bytes, .. } | Ask::KeepDocument { name, bytes } => {
                     self.export(&name, &bytes);
                 }
+                Ask::ChooseFolder => self.app.missing("Choosing a folder"),
                 Ask::ImportFile | Ask::ChoosePicture | Ask::ChooseBackup | Ask::Web { from: From::File, .. } => {
                     self.app.note("Drop the file on the window: there is no file dialog here");
                 }
@@ -182,6 +188,7 @@ impl Host {
             Ask::ImportFile
             | Ask::ChoosePicture
             | Ask::ChooseBackup
+            | Ask::ChooseFolder
             | Ask::Keep { .. }
             | Ask::KeepPicture { .. }
             | Ask::KeepDocument { .. }
@@ -191,6 +198,10 @@ impl Host {
             Ask::Web { into, from: From::File } => self.opening(system, Opens::Web(into)),
             Ask::ChoosePicture => self.opening(system, Opens::Picture),
             Ask::ChooseBackup => self.opening(system, Opens::Backup),
+            Ask::ChooseFolder => {
+                self.dialog = true;
+                system.folder("Choose the folder to sync with");
+            }
             Ask::DataFolder => {
                 let shown = self.app.folder.as_ref().map(|folder| system.reveal(folder));
                 if let Some(Err(why)) = shown {
@@ -268,6 +279,10 @@ impl Host {
             }
             Answer::Opened(Opens::Picture, name, Ok(bytes)) => self.app.given(&name, &bytes),
             Answer::Opened(Opens::Backup, _, Ok(bytes)) => backups::restore(&mut self.app, bytes),
+            Answer::Folder(folder) => match folder.to_str() {
+                Some(folder) => sync::folder_chosen(&mut self.app, folder),
+                None => self.app.note("That folder's name cannot be kept. Choose another."),
+            },
             Answer::Saved(Saves::Deck, name, Ok(())) => self.app.note(format!("Exported {name}")),
             Answer::Saved(Saves::Picture(0) | Saves::Document, name, Ok(())) => self.app.note(format!("Saved {name}")),
             Answer::Saved(Saves::Picture(missing), name, Ok(())) => {

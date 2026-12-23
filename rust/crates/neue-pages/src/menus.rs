@@ -101,6 +101,9 @@ pub enum Ask {
     },
     /// A backup, from the system's picker (`importFile(".nmtbackup")`): handed back to [`crate::backups::restore`].
     ChooseBackup,
+    /// A folder another app keeps in sync, from the system's chooser (`SyncPlatform.pickFolder`): handed back to
+    /// [`crate::sync::folder_chosen`].
+    ChooseFolder,
     /// The app's own folder shown in the system's file manager (`Platform.openFolder`): a desk's alone.
     DataFolder,
     /// An address opened in the system's browser (`Platform.browse`).

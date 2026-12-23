@@ -1,14 +1,18 @@
-//! Sync between a person's devices, running (`:neue`'s `sync/`, `docs/SYNC.md`): this device's side of it ([`items`]), what it
-//! remembers of the last ([`memory`], [`seen`], [`shelf`]), and what of it is the window's ([`window`]). What is decided about
+//! Sync between a person's devices, running (`:neue`'s `sync/`, `docs/SYNC.md`): this device's side of it (`items.rs`), what it
+//! remembers of the last (`memory.rs`, `seen.rs`, `shelf.rs`), what of it is the window's (`window.rs`), and when it runs (`centre.rs`). What is decided about
 //! each item is `neue-core`'s (`sync/sync_engine.rs`), and the places are `neue-store`'s and `neue-net`'s.
 
+mod centre;
 mod items;
 mod memory;
+mod queue;
 mod seen;
 mod shelf;
 #[cfg(test)]
 mod tests;
 mod window;
+
+pub use centre::*;
 
 use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
@@ -24,7 +28,7 @@ struct Who<'a> {
     root: &'a DataRoot,
     /// The app's version.
     version: &'a str,
-    clock: fn() -> i64,
+    clock: seen::Clock,
 }
 
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
@@ -37,7 +41,7 @@ fn run_once(
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
 ) -> (Result<SyncReport, SyncError>, Changed) {
-    let items = match Items::new(window, who.root, who.version, who.clock) {
+    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
         Ok(items) => items,
         Err(why) => return (Err(why), Changed::new()),
     };

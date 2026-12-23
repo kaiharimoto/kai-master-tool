@@ -29,6 +29,9 @@ impl System for Toy {
     fn open(&mut self, what: Opens) {
         self.0.borrow_mut().said.push(format!("open {what:?}: {} {:?}", what.title(), what.kinds()));
     }
+    fn folder(&mut self, title: &str) {
+        self.0.borrow_mut().said.push(format!("folder {title}"));
+    }
     fn save(&mut self, what: Saves, name: &str, bytes: Vec<u8>) {
         self.0.borrow_mut().said.push(format!("save {what:?}: {} {name} {}", what.title(name), bytes.len()));
     }

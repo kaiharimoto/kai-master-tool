@@ -65,11 +65,6 @@ impl Shelf {
         &self.items
     }
 
-    /// `path`'s, if it has one.
-    pub fn get(&self, path: &str) -> Option<&Shelved> {
-        self.items.iter().find(|(p, _)| p == path).map(|(_, item)| item)
-    }
-
     /// `bytes` put on it for `path`, kept before this returns.
     pub fn put(&mut self, path: &str, bytes: &[u8], item: Shelved) -> Result<(), SyncError> {
         let fault =

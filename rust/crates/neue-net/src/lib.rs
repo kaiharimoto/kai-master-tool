@@ -7,10 +7,11 @@
 //! host outside that list, where GitHub sends a request for one of the preview's own on to ([`releases::installer`]).
 //!
 //! Beside that way out, a sync goes to the one place the person chose ([`places`]), and writes there only when no Kotlin app
-//! has used it (`neue_core::sync::own_place`). Through neither, two people on one network duel at a table ([`table`]).
+//! has used it (`neue_core::sync::own_place`); and a sign-in there comes back to this device alone ([`sign_in`]). Through none, two people on one network duel at a table ([`table`]).
 
 pub mod places;
 pub mod releases;
+pub mod sign_in;
 pub mod table;
 
 use std::io::Read;

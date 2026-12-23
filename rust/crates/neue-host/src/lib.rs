@@ -54,7 +54,7 @@ use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
 use neue_pages::menus;
 use neue_pages::shell::{App, Drawn, Shell};
-use neue_pages::{backups, prep, updates};
+use neue_pages::{backups, prep, sync, updates};
 use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
@@ -716,6 +716,10 @@ impl Host {
                 self.invalidate();
             }
         }
+        if open && sync::follow(&mut self.app) {
+            self.follow();
+            self.invalidate();
+        }
         if open && (woken || self.shell.wakes(&self.app, now).is_some_and(|at| now >= at)) {
             self.dispatch(Input::Tick);
         }
@@ -733,7 +737,8 @@ impl Host {
             .wakes(&self.app, now)
             .filter(|_| open)
             .map(|at| Instant::now() + Duration::from_millis(u64::try_from(at.saturating_sub(now)).unwrap_or(0)));
-        tick.into_iter().chain(self.save_at).chain(self.keep_at).chain(companion).min()
+        let due = sync::wait(&self.app).filter(|_| open).map(|wait| Instant::now() + wait);
+        tick.into_iter().chain(due).chain(self.save_at).chain(self.keep_at).chain(companion).min()
     }
 
     /// The deck saved to the preview's own library, when it has changed: never a scene's, and never an empty deck that

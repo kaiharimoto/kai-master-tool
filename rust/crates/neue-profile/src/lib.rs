@@ -1093,6 +1093,16 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, false)
+    }
+
+    /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
+    /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
+    pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        self.write_as(relative, bytes, true)
+    }
+
+    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
         let target = self.inside(relative)?;
         let beside = format!("{relative}.writing-{}", std::process::id());
         let temporary = self.inside(&beside)?;
@@ -1100,9 +1110,15 @@ impl DataRoot {
         if fs::symlink_metadata(&temporary).is_ok_and(|there| there.is_file()) {
             let _ = fs::remove_file(&temporary);
         }
-        let written = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        if private {
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = private;
+        let written = options
             .open(&temporary)
             .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
         if let Err(error) = written {

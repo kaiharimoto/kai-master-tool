@@ -140,7 +140,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
             app.update_settings(|settings| *settings = next);
             // A document this build cannot write whole over stays as it is stored, as it does for the window.
             let _ = app.library.as_ref().map(|library| prefs::save_neue_ui(library, app.settings()));
-            held(&synced_prefs::extract(app.settings())?)
+            Ok(held(&synced_prefs::extract(app.settings())?))
         }
         Came::Format(bytes) => {
             let Some(library) = &app.library else { return Err(fault("there is none")) };
@@ -155,7 +155,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
             let kept = prefs::save_classic_choices(library, next.format, next.search_effects);
             kept.map_err(unwritten)?;
             app.follow_rules();
-            held(&format_text(app, next)?)
+            Ok(held(&format_text(app, next)?))
         }
         Came::Prep(doc) => {
             let text = |app: &mut App| app.with(|prep: &mut Prep, _| documents::prep_text(prep.doc()));
@@ -165,13 +165,13 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
             if kept.is_none_or(|kept| documents::prep_text(&kept.value) != text(app)) {
                 return Err(unwritten("Prep"));
             }
-            held(&text(app)?)
+            Ok(held(&text(app)?))
         }
     }
 }
 
-fn held(text: &str) -> Result<Put, SyncError> {
-    Ok(Put { held: Some(sha256::hex(text.as_bytes())), beside: false })
+fn held(text: &str) -> Put {
+    Put { held: Some(sha256::hex(text.as_bytes())), beside: false }
 }
 
 fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
@@ -191,7 +191,7 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         return Ok(Put::default());
     };
     let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
-    held(&deck_text(&saved.map_err(unwritten)?)?)
+    Ok(held(&deck_text(&saved.map_err(unwritten)?)?))
 }
 
 /// `keepCopy`: a deck kept beside another, "Labrynth (from Kai's phone)".

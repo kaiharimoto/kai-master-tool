@@ -170,7 +170,8 @@ impl Asks {
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
-                | Ask::ChooseBackup => {
+                | Ask::ChooseBackup
+                | Ask::ChooseFolder => {
                     host.app.missing(match &asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
@@ -178,6 +179,7 @@ impl Asks {
                         }
                         Ask::KeepDocument { .. } => "Saving the decklist",
                         Ask::ChooseBackup => "Choosing a backup's file",
+                        Ask::ChooseFolder => "Choosing a folder",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();

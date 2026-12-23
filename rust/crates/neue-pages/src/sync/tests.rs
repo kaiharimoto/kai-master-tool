@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::rc::Rc;
 
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::CardId;
@@ -34,6 +35,8 @@ fn now() -> i64 {
     NOW.with(|now| now.replace(now.get() + 1))
 }
 
+type Doing = Box<dyn FnOnce(&Device)>;
+
 struct Device {
     name: &'static str,
     dir: tempfile::TempDir,
@@ -41,7 +44,7 @@ struct Device {
     app: RefCell<App>,
     version: String,
     /// What happens here once the sync has looked at what is here.
-    meanwhile: RefCell<Option<Box<dyn FnOnce(&Device)>>>,
+    meanwhile: RefCell<Option<Doing>>,
 }
 
 impl Window for Device {
@@ -104,7 +107,7 @@ impl Device {
     }
 
     fn sync(&self, place: &dyn SyncStore) -> Result<SyncReport, SyncError> {
-        let who = Who { name: self.name, root: &self.root, version: &self.version, clock: now };
+        let who = Who { name: self.name, root: &self.root, version: &self.version, clock: Rc::new(now) };
         run_once(place, "here", &who, self, None).0
     }
 
@@ -144,7 +147,7 @@ impl Device {
     /// Everything that travels, by path.
     fn holds(&self) -> BTreeMap<String, String> {
         use neue_core::sync::sync::SyncLocal;
-        let items = Items::new(self, &self.root, &self.version, now).expect("read");
+        let items = Items::new(self, &self.root, &self.version, Rc::new(now)).expect("read");
         items.snapshot().expect("read").into_iter().map(|(path, item)| (path, item.hash)).collect()
     }
 }
@@ -290,7 +293,7 @@ const DEEDS: [(&str, Deed); 7] = [
         d.write(
             "ai/MEMORY.md",
             if d.name == "Desk" { "- One.\n- From the desk.\n" } else { "- One.\n- From the phone.\n" },
-        )
+        );
     }),
     ("changes a file", |d| d.write("shootout/a/x.json", d.name)),
 ];
@@ -326,7 +329,7 @@ fn every_order_of_edits_settles_and_loses_nothing() {
                 for (of, name, cards) in [(mine, "Desk", 7), (theirs, "Phone", 8)] {
                     match of {
                         "renames the deck" => {
-                            assert!(decks.iter().any(|d| d.starts_with(&format!("{name}'s"))), "{what}: {decks:?}")
+                            assert!(decks.iter().any(|d| d.starts_with(&format!("{name}'s"))), "{what}: {decks:?}");
                         }
                         "changes its cards" => assert!(has(&[cards]), "{what}: {decks:?}"),
                         "adds a deck" => assert!(decks.contains(&name.to_string()), "{what}: {decks:?}"),
@@ -668,12 +671,12 @@ fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
     let root = &pair.desk.root;
     pair.desk.write("ai/a.txt", "one");
-    let mut times = seen::SeenTimes::read(root, now);
+    let mut times = seen::SeenTimes::read(root, Rc::new(now));
     let first = times.at("prefs/x", "h");
     assert_eq!(times.at("prefs/x", "h"), first);
     let item = times.file("ai/a.txt", "ai/a.txt").expect("read");
     times.save();
-    let mut times = seen::SeenTimes::read(root, now);
+    let mut times = seen::SeenTimes::read(root, Rc::new(now));
     assert_eq!(times.at("prefs/x", "h"), first, "as it was kept");
     assert!(times.at("prefs/x", "other") > first);
     let again = times.file("ai/a.txt", "ai/a.txt").expect("read");

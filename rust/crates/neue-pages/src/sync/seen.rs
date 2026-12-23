@@ -29,10 +29,13 @@ kotlinx_class! {
     }
 }
 
+/// The time, in milliseconds.
+pub(super) type Clock = Rc<dyn Fn() -> i64>;
+
 /// `SeenTimes`.
 pub(crate) struct SeenTimes {
     root: DataRoot,
-    clock: fn() -> i64,
+    clock: Clock,
     map: std::collections::HashMap<String, Seen>,
     /// Whether it moved since it was last written.
     dirty: bool,
@@ -40,7 +43,7 @@ pub(crate) struct SeenTimes {
 
 impl SeenTimes {
     /// As it was last kept; empty where it does not read, and each thing is seen anew.
-    pub fn read(root: &DataRoot, clock: fn() -> i64) -> Self {
+    pub fn read(root: &DataRoot, clock: Clock) -> Self {
         let text = root.read(FILE).ok().and_then(|bytes| String::from_utf8(bytes).ok());
         let kept = text.and_then(|text| sync::decode::<Map<String, Seen>>(&text).ok()).unwrap_or_default();
         Self { root: root.clone(), clock, map: kept.0.into_iter().collect(), dirty: false }

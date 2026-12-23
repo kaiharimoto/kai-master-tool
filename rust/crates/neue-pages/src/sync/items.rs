@@ -4,9 +4,11 @@
 //!
 //! What cannot be put anywhere here (a kind of file this app does not know, a deck it does not read) is kept on the
 //! [`Shelf`] and never taken for deleted.
+#![allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
 
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
+use std::rc::Rc;
 
 use neue_core::ai::chat::is_seat_text;
 use neue_core::backup::paths;
@@ -15,7 +17,7 @@ use neue_core::sync::sync::{LocalItem, SyncError, SyncLocal};
 use neue_core::sync::synced_deck;
 use neue_profile::DataRoot;
 
-use super::seen::{self, SeenTimes};
+use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
 
@@ -43,7 +45,6 @@ const FOLDERS: [(&str, &str); 8] = [
 ];
 
 /// Whether `rel`, below `folder`, travels at all, by its name (`snapshot`'s filters).
-#[allow(clippy::case_sensitive_file_extension_comparisons)] // As Kotlin's `endsWith`: case for case.
 fn travels(folder: &str, rel: &str) -> bool {
     match folder {
         "ai" => !paths::ai_private(rel) && !rel.starts_with("courses/"),
@@ -79,16 +80,16 @@ pub(super) struct Items<'a> {
     pub changed: RefCell<Changed>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
-    clock: fn() -> i64,
+    clock: Clock,
 }
 
 impl<'a> Items<'a> {
     /// This device's side, its files in `root`.
-    pub fn new(window: &'a dyn Window, root: &DataRoot, version: &str, clock: fn() -> i64) -> Result<Self, SyncError> {
+    pub fn new(window: &'a dyn Window, root: &DataRoot, version: &str, clock: Clock) -> Result<Self, SyncError> {
         Ok(Self {
             window,
             root: root.clone(),
-            seen: RefCell::new(SeenTimes::read(root, clock)),
+            seen: RefCell::new(SeenTimes::read(root, Rc::clone(&clock))),
             shelf: RefCell::new(Shelf::read(root)?),
             version: version.to_string(),
             changed: RefCell::default(),
@@ -324,10 +325,10 @@ impl SyncLocal for Items<'_> {
         }
         // What came whole stands for what this device made of it, until that is changed here; and what it could make nothing of
         // stands until it can.
-        let shelf = self.shelf.borrow();
-        for (path, item) in shelf.items() {
+        let aside = self.shelf.borrow();
+        for (path, item) in aside.items() {
             if item.unread || all.get(path).is_some_and(|here| here.hash == item.held) {
-                all.insert(path.clone(), shelf.item(item));
+                all.insert(path.clone(), aside.item(item));
             }
         }
         Ok(all)

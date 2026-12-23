@@ -1859,6 +1859,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
+    (
+        "store/lib.rs",
+        "changes",
+        "the sync centre watches the library by it, and neue-pages' tests/sync.rs presses that",
+    ),
     ("store/cards.rs", "replace_all_reporting", "cards::replace_all writes every pool the lanes keep through it"),
     (
         "store/pool.rs",
@@ -2860,6 +2865,8 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
+    ("store/secrets.rs", "secrets", "../neue-store/tests/secrets.rs"),
+    ("store/secrets.rs", "Secrets", "../neue-store/tests/secrets.rs"),
     ("sync/own_place.rs", "own_place", "../neue-core/tests/own_place.rs"),
     ("sync/own_place.rs", "OwnPlace", "../neue-core/tests/own_place.rs"),
 ];

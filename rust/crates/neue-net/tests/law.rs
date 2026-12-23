@@ -8,11 +8,14 @@ use std::path::Path;
 /// The way to the place a person syncs through: their own server, or Google Drive.
 const PLACES: &str = "places.rs";
 
+/// Where a sign-in comes back to: the one other file that listens.
+const SIGN_IN: &str = "sign_in.rs";
+
 /// Two people's table on their own network, whose sockets are the standard library's: the one file that opens any.
 const TABLE: &str = "table.rs";
 
 fn source() -> String {
-    read(|name| name != TABLE && name != PLACES)
+    read(|name| ![TABLE, PLACES, SIGN_IN].contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -74,6 +77,16 @@ fn a_sync_asks_its_own_place_alone_and_says_nothing_of_it() {
         !code.contains("to_string())?") && !code.contains("|e|") && !code.contains("|why|"),
         "a request's fault is said"
     );
+}
+
+#[test]
+fn a_sign_in_comes_back_to_this_device_alone() {
+    let sign_in = read(|name| name == SIGN_IN);
+    assert_eq!(sign_in.matches("TcpListener::bind").count(), 1);
+    assert!(sign_in.contains("IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)"));
+    for word in ["UNSPECIFIED", "TcpStream::connect", "ureq", "agent("] {
+        assert!(!sign_in.contains(word), "{word}");
+    }
 }
 
 #[test]
