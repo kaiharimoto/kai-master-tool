@@ -228,6 +228,9 @@ pub fn write(app: &mut App, id: Option<&str>) {
     app.open_dialog(Goal { asked: goal, stored, writing: None, said: RefCell::new(None) });
 }
 
+/// A question, and the deck and the groups it is counted over.
+type Asked = (HandGoal, Deck, DeckGroups);
+
 /// What a question comes out at, or why it cannot be counted.
 type Said = Result<Option<Odds>, String>;
 
@@ -236,19 +239,21 @@ struct Goal {
     asked: HandGoal,
     stored: bool,
     writing: Option<Writing>,
-    /// What it came to when it was last counted, and the question that was.
-    said: RefCell<Option<(HandGoal, Said)>>,
+    /// What it came to when it was last counted, and the question, the deck and the groups that was of: the deck may be
+    /// edited in the other window while it is open.
+    said: RefCell<Option<(Asked, Said)>>,
 }
 
 impl Goal {
     fn comes_to(&self, state: &BuilderState) -> Said {
         let mut said = self.said.borrow_mut();
-        if said.as_ref().is_none_or(|(of, _)| *of != self.asked) {
+        let now = (&self.asked, &state.deck, &state.groups.groups);
+        if said.as_ref().is_none_or(|((goal, deck, groups), _)| (goal, deck, groups) != now) {
             let counted = state.asking(|over| match goal_count::problem(&self.asked, over) {
                 Some(why) => Err(why),
                 None => Ok(goal_count::odds(&self.asked, over).ok()),
             });
-            *said = Some((self.asked.clone(), counted));
+            *said = Some(((now.0.clone(), now.1.clone(), now.2.clone()), counted));
         }
         said.as_ref().map_or(Ok(None), |(_, said)| said.clone())
     }

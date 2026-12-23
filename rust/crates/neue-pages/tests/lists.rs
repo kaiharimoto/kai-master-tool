@@ -599,3 +599,43 @@ fn each_list_says_what_a_press_does_and_which_is_shown() {
     w.settled();
     assert_eq!(heard(&w, "pool:list:list-1").1, "Hold to edit, rename or delete");
 }
+
+#[test]
+fn a_range_replaced_from_elsewhere_leaves_nothing_in_its_fields() {
+    let mut w = over((Form::Desk, (1920, 3000), 1.0));
+    w.key("f");
+    w.hands.app.scrolls.insert("scroll:pool-filters".into(), 1_000.0);
+    w.settled();
+    w.click("pool:filter:atk:low");
+    w.typed("1500");
+    w.key("enter");
+    w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_014), 13));
+    w.settled();
+    w.click("inspect:race");
+    assert_eq!(w.hands.app.builder.filter.atk_range, None);
+    w.click("pool:filter:atk:high");
+    w.typed("9");
+    assert_eq!(w.hands.app.builder.filter.atk_range, Some(0..=9));
+}
+
+#[test]
+fn the_likes_put_away_by_their_own_tag_give_the_list_back() {
+    let mut w = over(DESK);
+    w.click(lists::NEW);
+    w.click("pool:list:list-1");
+    w.hands.app.builder.selection = Some(Selection::InPool(CardId(900_000_001), 0));
+    w.settled();
+    w.key("l");
+    w.click("pool:list:list-1");
+    w.click("inspect:like");
+    for _ in 0..400 {
+        if w.has(lists::LIKE) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        w.settled();
+    }
+    assert!(pool(&w).len() > 1);
+    w.click(lists::LIKE);
+    assert_eq!((pool(&w), all(&w)), (vec![1], vec![one("[Considering]", &[1])]));
+}

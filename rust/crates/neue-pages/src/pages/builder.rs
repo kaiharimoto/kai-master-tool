@@ -334,7 +334,8 @@ fn pool(app: &mut App, name: &str) -> bool {
         builder::HIDE => prefs.pool_visible = false,
         builder::TEXT => prefs.search_effects = !prefs.search_effects,
         builder::TO_SIDE => prefs.pool_to_side = !prefs.pool_to_side,
-        lists::ALL | lists::LIKE => lists::show(app, None),
+        lists::ALL => lists::show(app, None),
+        lists::LIKE => lists::unlike(app),
         lists::NEW => lists::begin(app),
         lists::ADD => studio::open(app, app.settings().pool_list.clone()),
         name => {

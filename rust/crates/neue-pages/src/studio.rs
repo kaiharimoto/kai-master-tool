@@ -205,6 +205,7 @@ impl Studio {
     /// The filter another one.
     fn narrow_to(&mut self, filter: CardFilter<'static>) {
         self.asked.filter = Arc::new(filter);
+        self.filling.follow(&self.asked.filter);
     }
 
     fn panel(&self, kit: &Kit, app: &App, pad: f32) -> Node {

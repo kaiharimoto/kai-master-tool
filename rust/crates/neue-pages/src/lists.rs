@@ -92,10 +92,15 @@ pub fn toggle(app: &mut App, card: &Card, id: Option<&str>) {
     app.note(if on { format!("Took {name} off {to}") } else { format!("Put {name} on {to}") });
 }
 
-/// The pool showing the list `id`, or every card (`showList`).
-pub fn show(app: &mut App, id: Option<String>) {
+/// The cards like one put away: the pool shows what it did before them, a list or every card.
+pub(crate) fn unlike(app: &mut App) {
     app.builder.likeness = None;
     app.with(|likening: &mut Likening, _| likening.0 = None);
+}
+
+/// The pool showing the list `id`, or every card (`showList`).
+pub fn show(app: &mut App, id: Option<String>) {
+    unlike(app);
     app.update_settings(|s| {
         if id.is_some() {
             s.active_list.clone_from(&id);
