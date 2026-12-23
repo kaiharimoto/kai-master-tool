@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use common::window::Window;
 use neue_core::deck::deck_groups_codec;
+use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::json::{self, Element, Object};
 use neue_core::model::card::Format;
 use neue_core::stored::generated::TestGame;
@@ -21,6 +22,7 @@ use neue_core::world::desk::world_notices::NoticeKind;
 use neue_core::world::world::{AI, BoardKind, EventKind, World, YOU};
 use neue_core::world::world_codec;
 use neue_pages::builder::Form;
+use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::shell::App;
 use neue_pages::world::{LineKind, RunOutcome, WorldMount, Worlds, Written};
@@ -205,10 +207,14 @@ fn an_instrument_runs_in_one_step() {
     args.put("trials", Element::literal("2000"));
     world(&mut w, |x, app| x.tool(app, "openings", &args, AI)).expect("begun");
     let o = over(&mut w).expect("it ran");
-    assert!(!o.boards.is_empty());
+    assert!(!o.boards.is_empty() && o.words(8_000).contains("Pinned"));
     assert!(terminal(&mut w)[0].1.starts_with("instrument openings {\"conditions\":["));
+    let lines: Vec<String> =
+        terminal(&mut w).into_iter().filter(|(k, _)| *k == LineKind::Out).map(|(_, text)| text).collect();
+    assert_eq!((o.record.lang.as_str(), o.record.out), ("instrument", lines.join("\n")));
+    assert!(o.value.as_ref().is_some_and(|v| v.starts_with('{')));
+    assert_eq!(world(&mut w, |x, _| x.activity.last().map(|e| e.text.clone())).as_deref(), Some("Instrument openings"));
     assert!(says(&mut w, LineKind::Out, "openings:"));
-    assert!(o.words(8_000).contains("Pinned"));
     world(&mut w, |x, app| x.tool(app, "nonsense", &args, AI)).expect("begun");
     let why = over(&mut w).expect_err("there is none");
     assert!(says(&mut w, LineKind::Err, &why));
@@ -256,6 +262,58 @@ fn python_runs_only_when_allowed_and_where_there_is_one() {
     assert!(!wrong.ok && wrong.err.ends_with("ValueError: no"), "{}", wrong.err);
     world(&mut w, |x, app| x.run(app, None, Some("while True: pass"), Some("py"), 1, AI)).expect("begun");
     assert_eq!(over(&mut w).expect("it ran").record.err, "Stopped: past 1 seconds.");
+    // A long one is cut in the Terminal and whole in its file, which has nothing of what it says went wrong.
+    let mut run = |code: &str| {
+        world(&mut w, |x, app| x.run(app, None, Some(code), Some("py"), 30, YOU)).expect("begun");
+        over(&mut w).expect("it ran").record
+    };
+    let long = run("import sys\nprint('wrong', file=sys.stderr)\nfor i in range(9000): print('line', i)");
+    assert!(long.ok && long.cut && long.out.len() <= 64_200, "{}", long.out.len());
+    assert_eq!(long.lang, "py");
+    let more = run("import sys\nfor i in range(20): print('line', i, file=sys.stderr)\nsys.exit(3)");
+    let last: Vec<String> = (8..20).map(|i| format!("line {i}")).collect();
+    assert_eq!((more.ok, more.out.as_str(), more.err), (false, "", last.join("\n")));
+    assert_eq!(run("import sys\nsys.exit(3)").err, "Python ended with code 3.");
+    // What a run saves goes in a folder that is there.
+    assert!(run("open('out/kept.txt', 'w').write('1')").ok);
+    let code = "import ygo\nygo.show('stat', {'value': '1', 'label': 'x'}, title='Named', id='t1', note='Why')";
+    assert!(run(code).ok);
+    world(&mut w, |x, app| {
+        x.refresh(app);
+        assert!(x.files.iter().any(|f| f == "out/kept.txt") && x.files.iter().all(|f| !f.starts_with(".py")));
+        let log = x.files.iter().find(|f| f.ends_with(".log")).expect("the whole of it").clone();
+        let whole = x.peek(&log).expect("the log");
+        assert!(whole.lines().count() == 9_000 && !whole.contains("wrong"));
+        let board = x.open.as_ref().and_then(|o| o.board("t1").cloned()).expect("a page");
+        assert_eq!((board.title.as_str(), board.note.as_str()), ("Named", "Why"));
+    });
+    // Another run of the same reads its own snippet, not the last's.
+    let id = id(&mut w);
+    assert!(file(&w, &format!("world/{id}/.py/snippet.py")).expect("the last").contains("Named"));
+}
+
+#[test]
+fn a_script_forks_the_duel_on_the_table_and_never_two_people_s() {
+    let mut w = made("Fork");
+    let fork = "try { var t = ygo.duel.fork(); print(t.forkOf ? 'a fork' : 'none', t.forkOf); } catch (e) { print(e.message); }";
+    let said = |w: &mut Window| js(w, fork).expect("it ran").record;
+    let none = said(&mut w).out;
+    assert!(!none.starts_with("a fork"), "{none}");
+    let main: Vec<i32> = w.hands.app.builder.deck.main.iter().map(|c| c.0).collect();
+    let seat = |name: &str| SeatSetup { name: name.into(), main: main.clone(), ..SeatSetup::default() };
+    let header = |solo| DuelHeader {
+        id: "d".into(),
+        seed: 7,
+        seats: vec![seat("You"), seat("Rival")],
+        solo,
+        ..DuelHeader::default()
+    };
+    w.hands.app.with(|d: &mut Duels, app| d.start(app, &header(false)));
+    let two = said(&mut w);
+    assert!(two.out.starts_with("a fork"), "{} {}", two.out, two.err);
+    w.hands.app.with(|d: &mut Duels, app| d.start(app, &header(true)));
+    let alone = said(&mut w);
+    assert!(alone.out.starts_with("a fork"), "{} {}", alone.out, alone.err);
 }
 
 #[test]
