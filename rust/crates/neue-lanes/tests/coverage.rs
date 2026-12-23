@@ -14,6 +14,12 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // R7.13, the builder's last pieces.
+    ("deck/group_stats.rs", "group_stats"),
+    ("layout/text_first.rs", "text_first"),
+    ("motion/desk_lean.rs", "desk_lean"),
+    ("motion/desk_lean.rs", "LeanField"),
+    ("settings/card_lists.rs", "card_lists"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),
@@ -348,6 +354,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("crash/crash_status.rs", "release_notes_book"),
     ("data/card_mapper.rs", "card_mapper"),
     ("store/cards.rs", "cards"),
+    ("store/guide_art.rs", "guide_art"),
     ("store/decks.rs", "decks"),
     ("store/schema.rs", "schema"),
     ("store/lib.rs", "neue_store"),
@@ -371,6 +378,8 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("model/card_identity.rs", "card_identity"),
     ("ai/web/html_text.rs", "html_text"),
     ("hand/hand_goal.rs", "hand_goal"),
+    ("hand/hand_goal.rs", "HandGoal"),
+    ("hand/hand_goal.rs", "Ask"),
     ("hand/mod.rs", "hand"),
     ("json.rs", "json"),
     ("kotlinx.rs", "kotlinx"),
@@ -1292,6 +1301,129 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    (
+        "ai/report/book/book_flow/blocks_of_play.rs",
+        "odds_of",
+        "the lane guide-flow lays the block it lays, whose hand is the only thing it changes",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "RETITLE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "MOVE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "DELETE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "CHANGE",
+        "one of KINDS, which editor::suggest and change::made are asked for each of",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "OPEN",
+        "a state editor::suggest, editor::withdraw and writer::answer write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "CLEARED",
+        "a state editor::suggest, editor::withdraw and writer::answer write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "WITHDRAWN",
+        "a state editor::suggest, editor::withdraw and writer::answer write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "DONE",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "DECLINED",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "REOPENED",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "WITHDREW",
+        "a thread's word, which writer::answer, editor::reopen and editor::withdraw write",
+    ),
+    ("ai/report/book/book_suggestions.rs", "TEXT_MAX", "editor::suggest cuts a person's words to it"),
+    ("ai/report/book/book_suggestions.rs", "TITLE_MAX", "editor::suggest cuts a title to it"),
+    (
+        "ai/report/book/book_suggestions.rs",
+        "writer",
+        "Suggestion::declined and Suggestion::new_for_writer read each entry by it",
+    ),
+    ("ai/report/book/book_suggestions.rs", "pass", "pass_named finds a pass by its id through it"),
+    ("ai/report/book/book_suggestions.rs", "merge", "the lane guide-suggestions asks it as sync_merges::suggestions"),
+    ("ai/report/book/key_tagline.rs", "DECK_SIZE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
+    ("ai/report/book/key_tagline.rs", "CUSTOM", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
+    ("ai/report/book/key_tagline.rs", "NONE", "a template KeyTagline::resolve and KeyTagline::problem tell apart"),
+    ("ydk/deck_exports.rs", "base64", "ydke_encode writes each section by it"),
+    (
+        "store/guide_art.rs",
+        "DIR",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "is_id",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "installed",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "has_tuner",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "export",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "poster",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "files",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "illustration",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "illustration_in",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
+    (
+        "store/guide_art.rs",
+        "install",
+        "neue-store's own tests hold it to Kotlin's GuideArtwork, which is in :neue, pinned in reader_pins.rs",
+    ),
     // R6.7a, the rest of the harness's logic.
     ("ai/cli/claude.rs", "user_line", "ClaudeRun::launch writes a message with pictures by it, which ai-cli asks"),
     ("ai/meta/field_store.rs", "day", "FieldSnapshot::archived_as names a day's file by it, which field-store asks"),
@@ -2020,6 +2152,12 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("model/card.rs", "from_api", "card_dto::decode reads the attribute and both bans through it"),
     ("deck/group_sets.rs", "FIRST_ID", "GroupSets' default, which read answers for a deck with no sets, is made of it"),
     ("deck/group_sets.rs", "FIRST_NAME", "is_plain decides by it"),
+    (
+        "hand/goal_count.rs",
+        "UNGROUPED",
+        "a condition's word for the cards in no group is read by it, and suggested with it",
+    ),
+    ("hand/hand_goal.rs", "UNGROUPED", "pruned keeps an ask of it, and goal_count reads it"),
     ("hand/hand_goal.rs", "DEFAULT_HAND", "deck_groups_codec::read gives it to a goal with no hand"),
     ("json.rs", "string", "deck_groups_codec::write writes every string through it"),
     ("json.rs", "literal", "deck_groups_codec::write writes every number through it"),
@@ -3008,12 +3146,14 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     let runners =
         runner_files.iter().map(|file| fs::read_to_string(file).expect("the runners")).collect::<Vec<_>>().join("\n");
     // What is built on the port and held to Kotlin outside a lane: the database files the two hand each other, the
-    // releases the preview asks after, and the backups its window makes and restores.
+    // releases the preview asks after, the backups its window makes and restores, and a guide's artwork.
     let users: Vec<(String, String)> = [
         ("xtask/src", "exchange.rs"),
         ("xtask/src", "copy_check.rs"),
         ("neue-net/src", "releases.rs"),
         ("neue-pages/src", "backups.rs"),
+        ("neue-pages/src", "reader/editors.rs"),
+        ("neue-pages/src", "reader/page.rs"),
     ]
     .iter()
     .map(|(folder, file)| {

@@ -3,6 +3,7 @@
 //! with the pool's own list, and says so; never silently today's.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::cards::banlist_words;
 use neue_core::cards::banlists::{BanlistHistory, BanlistMatch};
@@ -24,7 +25,7 @@ use crate::shell::App;
 #[derive(Default)]
 pub struct Checks {
     as_of: Option<String>,
-    list: Option<Rc<BanlistMatch>>,
+    list: Option<Arc<BanlistMatch>>,
     genesys_cap: Option<i32>,
     note: Option<String>,
     /// The lists kept of the region played, for a card's own history on them (`CardWorth`).
@@ -58,7 +59,7 @@ struct From {
 }
 
 /// A day's list, shared with whoever reads the rules.
-struct Listed(Rc<BanlistMatch>);
+struct Listed(Arc<BanlistMatch>);
 
 impl BanSource for Listed {
     fn status_of(&self, card: &Card) -> BanStatus {
@@ -77,7 +78,7 @@ impl BuilderState {
         DeckRules {
             format: self.format,
             as_of: checks.as_of.clone(),
-            limits: checks.list.as_ref().map(|list| Box::new(Listed(Rc::clone(list))) as Box<dyn BanSource>),
+            limits: checks.list.as_ref().map(|list| Box::new(Listed(Arc::clone(list))) as Box<dyn BanSource>),
             list_name: checks.list.as_ref().map(|list| list.list.title.clone()),
             genesys_cap: checks.genesys_cap,
             note: checks.note.clone(),
@@ -162,7 +163,7 @@ pub(crate) fn on_day(app: &App, day: &str) -> Option<DeckRules> {
     Some(match in_force(app, format, lists, day) {
         Ok(list) => {
             let title = list.list.title.clone();
-            DeckRules { limits: Some(Box::new(Listed(Rc::new(list)))), list_name: Some(title), ..rules }
+            DeckRules { limits: Some(Box::new(Listed(Arc::new(list)))), list_name: Some(title), ..rules }
         }
         Err(note) => DeckRules { note: Some(note), ..rules },
     })
@@ -209,7 +210,7 @@ pub(crate) fn follow(app: &mut App) -> bool {
             return marked || read;
         };
         match in_force(app, format, &lists, &day) {
-            Ok(list) => checks.list = Some(Rc::new(list)),
+            Ok(list) => checks.list = Some(Arc::new(list)),
             Err(note) => checks.note = Some(note),
         }
     }

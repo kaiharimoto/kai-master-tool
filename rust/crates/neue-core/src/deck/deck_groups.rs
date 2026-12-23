@@ -53,6 +53,50 @@ impl DeckGroups {
         self.assigned(id).filter(|group| self.groups.iter().any(|g| g.id == *group))
     }
 
+    /// `byId`.
+    #[must_use]
+    pub fn by_id(&self, id: &str) -> Option<&DeckGroup> {
+        self.groups.iter().find(|g| g.id == id)
+    }
+
+    /// `assign`: `id` in `group`, or in none; one that is not there changes nothing.
+    fn assign(&mut self, id: CardId, group: Option<&str>) {
+        let given = self.assignments.iter().position(|(card, _)| *card == id);
+        match (group, given) {
+            (None, Some(at)) => drop(self.assignments.remove(at)),
+            (Some(group), given) if self.by_id(group).is_some() => match given {
+                // As a map: a card given again keeps its place.
+                Some(at) => self.assignments[at].1 = group.to_string(),
+                None => self.assignments.push((id, group.to_string())),
+            },
+            _ => {}
+        }
+    }
+
+    /// `assignCard`: `id` in `group` (in none, for none) with every other printing of its card among `ids` and those
+    /// already given, so a card leaves a group whole.
+    #[must_use]
+    pub fn assign_card(
+        &self,
+        id: CardId,
+        group: Option<&str>,
+        ids: &[CardId],
+        canonical: impl Fn(CardId) -> CardId,
+    ) -> Self {
+        let card = canonical(id);
+        let given: Vec<CardId> = self.assignments.iter().map(|(card, _)| *card).collect();
+        let mut out = self.clone();
+        let mut done: Vec<CardId> = Vec::new();
+        let others = ids.iter().chain(&given).copied().filter(|other| canonical(*other) == card);
+        for printing in std::iter::once(id).chain(others) {
+            if !done.contains(&printing) {
+                out.assign(printing, group);
+                done.push(printing);
+            }
+        }
+        out
+    }
+
     /// `projectedOnto`: the assignments spread over every printing in `ids`: one with none of its own takes the one its card
     /// was given, and nothing is removed.
     #[must_use]

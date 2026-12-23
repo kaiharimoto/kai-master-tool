@@ -247,6 +247,7 @@ fn label(
         align: TextAlign::Left,
         max_lines: Some(1),
         composing: None,
+        struck: false,
         caret: None,
         field: false,
     };

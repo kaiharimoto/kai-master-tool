@@ -19,41 +19,41 @@ use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
 
 /// `BookSuggestions.RETITLE`.
-pub(crate) const RETITLE: &str = "retitle";
+pub const RETITLE: &str = "retitle";
 /// `BookSuggestions.MOVE`.
-pub(crate) const MOVE: &str = "move";
+pub const MOVE: &str = "move";
 /// `BookSuggestions.DELETE`.
-pub(crate) const DELETE: &str = "delete";
+pub const DELETE: &str = "delete";
 /// `BookSuggestions.CHANGE`.
-pub(crate) const CHANGE: &str = "change";
+pub const CHANGE: &str = "change";
 /// `BookSuggestions.KINDS`.
 pub const KINDS: &[&str] = &[RETITLE, "comment", MOVE, DELETE, CHANGE];
 
 /// `BookSuggestions.OPEN`.
-pub(crate) const OPEN: &str = "OPEN";
+pub const OPEN: &str = "OPEN";
 /// `BookSuggestions.CLEARED`.
-pub(crate) const CLEARED: &str = "CLEARED";
+pub const CLEARED: &str = "CLEARED";
 /// `BookSuggestions.WITHDRAWN`.
-pub(crate) const WITHDRAWN: &str = "WITHDRAWN";
+pub const WITHDRAWN: &str = "WITHDRAWN";
 
 /// `BookSuggestions.SAID`: a comment.
 pub(crate) const SAID: &str = "said";
 /// `BookSuggestions.DONE`: the writer's answer that the change is made.
-pub(crate) const DONE: &str = "done";
+pub const DONE: &str = "done";
 /// `BookSuggestions.DECLINED`: the writer's answer that it will not be.
-pub(crate) const DECLINED: &str = "declined";
+pub const DECLINED: &str = "declined";
 /// `BookSuggestions.REOPENED`.
-pub(crate) const REOPENED: &str = "reopened";
+pub const REOPENED: &str = "reopened";
 /// `BookSuggestions.WITHDREW`.
-pub(crate) const WITHDREW: &str = "withdrawn";
+pub const WITHDREW: &str = "withdrawn";
 
 /// `BookSuggestions.PERSON`: who wrote a thread's entry when it was the person.
 pub(crate) const PERSON: &str = "person";
 
 /// `BookSuggestions.TEXT_MAX`.
-pub(crate) const TEXT_MAX: usize = 4_000;
+pub const TEXT_MAX: usize = 4_000;
 /// `BookSuggestions.TITLE_MAX`.
-const TITLE_MAX: usize = 200;
+pub const TITLE_MAX: usize = 200;
 /// `BookSuggestions.QUOTE_MAX`.
 const QUOTE_MAX: usize = 1_000;
 
@@ -213,7 +213,7 @@ impl Comment {
 
     /// `writer`: whether it is the writer's.
     #[must_use]
-    pub(crate) fn writer(&self) -> bool {
+    pub fn writer(&self) -> bool {
         self.by != PERSON
     }
 
@@ -341,7 +341,7 @@ impl BookSuggestions {
 
     /// `pass(id)`.
     #[must_use]
-    pub(crate) fn pass(&self, id: &str) -> Option<&Pass> {
+    pub fn pass(&self, id: &str) -> Option<&Pass> {
         self.passes.iter().find(|p| p.id == id)
     }
 
@@ -877,7 +877,7 @@ fn merged(x: &Suggestion, y: &Suggestion) -> Suggestion {
 /// # Errors
 ///
 /// As [`write`].
-pub(crate) fn merge(base: Option<&str>, mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
+pub fn merge(base: Option<&str>, mine: &str, theirs: &str) -> Result<Option<String>, Failure> {
     let (m, t) = (read(Some(mine)), read(Some(theirs)));
     if m.whole() || t.whole() {
         return Ok(None);

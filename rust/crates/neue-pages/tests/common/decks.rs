@@ -4,21 +4,30 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::ai::report::book::guide_book::{self, Block};
+use neue_core::ai::report::book::{book_notes, book_suggestions};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
+use neue_core::model::deck::DeckSection;
+use neue_core::search::card_filter::CardFilter;
+use neue_core::search::effect_kinds::EffectKind;
 use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::{NeueTheme, PrepDoc, TestGame};
 use neue_kit::fonts::Fonts;
 use neue_pages::art_crop::ArtCrop;
-use neue_pages::builder::{Arrangement, Form};
+use neue_pages::builder::{Arrangement, Form, Selection};
 use neue_pages::deck_files::{self, Format, Which};
 use neue_pages::desk::{Button, Input};
 use neue_pages::faces::whole;
 use neue_pages::library;
+use neue_pages::lists;
 use neue_pages::menus;
 use neue_pages::pages;
 use neue_pages::prep::Prep;
+use neue_pages::questions;
+use neue_pages::reader::page;
+use neue_pages::reader::shelf::{self, Books};
 use neue_pages::shell::{App, Drawn, PageId, Shell};
 use neue_pages::shootout::Shootouts;
 use neue_pages::shot::{self, Model, Style};
@@ -59,13 +68,15 @@ pub struct Scene {
     pub framed: Framed,
     /// Where the mouse was left, when one was played.
     pointer: Option<(f32, f32)>,
+    /// Whether it rests there, and is told what it is on.
+    rests: bool,
     _dir: TempDir,
 }
 
 impl Scene {
     /// The window drawn, with the pointer where it was left.
     pub fn drawn(&self) -> Picture {
-        self.framed.pointed(self.pointer)
+        self.framed.captioned(self.pointer, self.rests)
     }
 }
 
@@ -135,6 +146,19 @@ impl Shot {
             // Behind a dialog on a phone stands the phone's builder, which is not the studio's yet (R7.11), and the dialogs are
             // as wide as the window. zlib is the platform's, so a code's modules are not the studio's: what is above and below
             // it is judged.
+            // The studio opens the card without choosing it, so the side column behind it reads nothing: a hand's chooses it.
+            "view" | "view-dark" | "view-material" | "view-list" => Some(vec![still([0, 0, 1546, 1080])]),
+            // Behind these stands a finger's builder (R7.11), all of it under the pop-out's own paper; behind the card opened
+            // large it shows faintly round it.
+            "studio-phone" | "studio-list-phone" => Some(vec![still([0, 0, 1080, 2400])]),
+            "studio-tablet" => Some(vec![still([0, 0, 2560, 1600])]),
+            "studio-narrow" => Some(vec![still([0, 0, 900, 800])]),
+            "view-phone" | "question-phone" => over([0, 0, 1080, 2400]),
+            "view-tablet" => over([0, 0, 2560, 1600]),
+            // The tree says where each card's layer has it, and ours where it is laid out.
+            "lean" | "lean-edge" | "lean-dark" => Some(vec![still([0, 0, 1920, 1080])]),
+            // Its question stands over the page under the veil.
+            "sets" => Some(vec![still([0, 0, 1550, 1080])]),
             "qr-phone" => Some(vec![still([0, 454, 1080, 780]), still([0, 1600, 1080, 1946])]),
             "crop-phone" => Some(vec![still([0, 95, 1080, 2305])]),
             "legality-phone" | "genesys-drawer-phone" => over([196, 180, 1060, 2260]),
@@ -254,6 +278,11 @@ impl Shot {
         }
     }
 
+    /// Whether what it opens covers the whole page.
+    pub fn says_over_all(&self) -> bool {
+        self.arg("studio").is_some()
+    }
+
     /// The same without what `flag` puts over it.
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
@@ -344,11 +373,13 @@ impl Shot {
         }
         self.duelled(&mut framed);
         self.set(&mut framed);
+        self.built(&mut framed);
+        self.read_by(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);
-        let pointer = self.played(&mut framed);
+        let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
-        Scene { framed, pointer, _dir: dir }
+        Scene { framed, pointer, rests: self.arg("hovers").is_some(), _dir: dir }
     }
 
     /// The setup over the page, and the page the whole window, its bar brought out.
@@ -370,6 +401,20 @@ impl Shot {
         if self.says("reveal", "top") {
             framed.dispatch(Input::Moved(960.0, 0.0));
         }
+    }
+
+    /// The pointer left resting where the studio leaves it, and what leans under it come to rest.
+    fn rested(&self, framed: &mut Framed) -> Option<(f32, f32)> {
+        let (_, at) = self.arg("hovers")?.split_once('@')?;
+        let (x, y) = at.split_once(',').expect("a place");
+        let part = |part: &str, of: i32| part.parse::<f32>().expect("a part") * of as f32;
+        let at = (part(x, framed.size.0) + 1.0, part(y, framed.size.1));
+        framed.dispatch(Input::Moved(at.0, at.1));
+        for frame in 1..=90 {
+            framed.dispatch_at(Input::Tick, 1_000 + frame * 16);
+        }
+        settle(framed);
+        Some(at)
     }
 
     /// The mouse played as the studio plays it: each press at its place in the window, as a part of its width and height.
@@ -439,6 +484,40 @@ impl Shot {
         if self.says("event", "true") {
             app.with(|webs: &mut Webs, _| webs.view = View::Event);
         }
+    }
+
+    /// The deck's guide put in its place and opened, as `--ai=reader` does.
+    fn read_by(&self, framed: &mut Framed) {
+        let Some(mode) = self.arg("ai").filter(|mode| mode.starts_with("reader")) else { return };
+        let deck = framed.app.builder.deck_id.clone().expect("a deck of the library's");
+        // The studio's connection, which these pictures are of a person with.
+        framed.app.update_settings(|s| {
+            let demo = r#"{"id":"anthropic-demo","provider":"anthropic","label":"Anthropic","model":""}"#;
+            s.ai.connections = vec![neue_core::kotlinx::constant(demo)];
+            s.ai.active = Some("anthropic-demo".into());
+        });
+        if mode == "reader-empty" {
+            page::open(&mut framed.app, Some(&deck));
+            return;
+        }
+        let text = fs::read_to_string(folder_of("reader").join("guide.json")).expect("the made-up guide");
+        shelf::write(&framed.app, &guide_book::path(&deck), &text).expect("the guide is written");
+        let book = guide_book::read(Some(&text)).expect("a guide").with_ids();
+        let blocks = book.chapters.iter().flat_map(|c| &c.sections).flat_map(|s| &s.blocks.0);
+        let at = self.arg("reader-at").and_then(|kind| blocks.filter(|b| b.kind() == kind).map(Block::id).next());
+        for (arg, path) in
+            [("reader-suggest", book_suggestions::path(&deck)), ("reader-marks", book_notes::path(&deck))]
+        {
+            let kept = self.arg(arg).map(|kept| fs::read_to_string(repo(kept)).expect("a file beside the guide"));
+            if let Some(kept) = kept {
+                shelf::write(&framed.app, &path, &kept).expect("kept");
+            }
+        }
+        framed.app.with(|books: &mut Books, _| {
+            books.landing.extend(at.map(|at| (deck.clone(), at)));
+            books.asked = self.arg("reader-suggest").map(|_| "reader:suggest".to_string());
+        });
+        page::open(&mut framed.app, Some(&deck));
     }
 
     /// Shootout's hands, answered as the studio's judge answers them, and the view asked for.
@@ -555,6 +634,81 @@ impl Shot {
             app.builder.groups_on = true;
             app.builder.prefs.arrangement =
                 if self.says("arrange", "as_is") { Arrangement::AsIs } else { Arrangement::Fitted };
+        }
+    }
+
+    /// What the builder's own tools show: the pool's list and filters, a card opened large, the search pop-out, and the deck's
+    /// questions, as the studio makes them up.
+    fn built(&self, framed: &mut Framed) {
+        let app = &mut framed.app;
+        let number = |name: &str| self.arg(name).map(|n| n.parse::<usize>().expect("a number"));
+        if self.says("questions", "demo") {
+            demo::questions(app);
+            // Auto save has written the deck by the time the picture is made.
+            app.builder.dirty = false;
+        }
+        if let Some(at) = self.arg("select").and_then(|at| at.strip_prefix("main:")) {
+            let at = at.parse().expect("a place");
+            app.builder.selection = Some(Selection::InDeck(app.builder.deck.main[at], DeckSection::Main, at));
+        }
+        if let Some(id) = number("inspect") {
+            let id = CardId(id as i32);
+            app.builder.query = app.builder.cards.by_id(id).expect("the card").name.clone();
+            app.builder.selection = Some(Selection::InPool(id, 0));
+            app.desk.viewing = self.says("inspect-view", "true").then_some(id);
+        }
+        if let Some(at) = number("view") {
+            let id = app.builder.deck.main[at];
+            app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, at));
+            app.desk.viewing = Some(id);
+        }
+        if let Some(n) = number("list") {
+            let id = lists::new(app);
+            let mut ids: Vec<i32> = Vec::new();
+            for card in &app.builder.deck.main {
+                if !ids.contains(&card.0) && ids.len() < n {
+                    ids.push(card.0);
+                }
+            }
+            app.update_settings(|s| s.card_lists[0].ids = ids);
+            lists::show(app, Some(id));
+        }
+        if self.says("nopool", "true") {
+            app.builder.prefs.pool_visible = false;
+        }
+        if self.says("noinspector", "true") {
+            app.builder.prefs.inspector_visible = false;
+        }
+        if self.says("filters", "true") {
+            app.builder.prefs.filters_open = true;
+        }
+        if self.says("effect", "SEARCH") {
+            let filter = CardFilter { effects: vec![EffectKind::Search], ..(*app.builder.filter).clone() };
+            app.builder.set_filter(filter);
+        }
+        if let Some(at) = self.arg("like").and_then(|at| at.strip_prefix("main:")) {
+            let at = at.parse::<usize>().expect("a place");
+            let id = app.builder.deck.main[at];
+            app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, at));
+            let card = app.builder.cards.by_id(id).cloned().expect("the card");
+            lists::show_like(app, vec![card.clone()], format!("Like {}", card.name), Some(&card));
+            while framed.app.builder.likeness.is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                framed.dispatch(Input::Tick);
+            }
+        }
+        framed.dispatch(Input::Tick);
+        if let Some(which) = self.arg("studio") {
+            // The studio's caret is between two blinks: ours has none without the keys.
+            let list = framed.app.settings().pool_list.clone().filter(|_| which == "list");
+            lists::fill(&mut framed.app, list, false);
+        }
+        if self.says("goal", "true") {
+            questions::write(&mut framed.app, None);
+        }
+        if self.says("questions-edit", "true") {
+            let first = framed.app.builder.groups.goals[0].id.clone();
+            questions::write(&mut framed.app, Some(&first));
         }
     }
 
