@@ -247,3 +247,22 @@ fn a_finger_clears_the_search() {
     typed(&mut window, "heron");
     assert_eq!(query(&window), "heron", "and the keys are still the search's");
 }
+
+/// The index out over the page says what each page is for, a practice hand among it, and none of it is cut; pinned beside
+/// the page it says the names alone. A phone's More says the same words.
+#[test]
+fn the_index_says_what_each_page_is_for() {
+    let mut window = desk();
+    window.click("shell:place");
+    for page in PageId::ALL.into_iter().filter(|page| page.numeral().is_some()) {
+        window.is_set(&[("lq", page.does())]);
+    }
+    assert!(window.mentions("draw a practice hand"));
+    window.key("escape");
+    window.hands.app.update_settings(|s| s.rail_pinned = true);
+    window.settled();
+    assert!(window.says("Shootout") && !window.mentions("draw a practice hand"));
+    let mut phone = Window::over(Form::Phone { tall: true }, (390, 780), 1.0, PageId::Builder);
+    phone.tap("action:more");
+    assert!(phone.mentions("draw a practice hand"), "{:?}", phone.said());
+}

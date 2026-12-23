@@ -209,8 +209,8 @@ fn orientation(state: &BuilderState) -> ScreenOrientation {
 pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
     let state = &app.builder;
     let own = page.more(app, at);
-    let go = |key: &str, label: &str, hint: &str, page: PageId| {
-        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(hint)
+    let go = |key: &str, label: &str, page: PageId| {
+        Row::new(key, label, move |app: &mut App| app.go(page, None)).hint(page.does())
     };
     let act = |key: &str, label: &str, action: DeskAction| Row::new(key, label, move |app: &mut App| app.run(action));
     let now = orientation(state);
@@ -224,11 +224,11 @@ pub(super) fn phone_menu(app: &App, page: &dyn Page, at: (f32, f32)) -> Menu {
             .hint("Life points, timer and cards"),
     );
     rows.push(act("studio", "Advanced search", DeskAction::AdvancedSearch));
-    rows.push(go("present", "Present", "Deck profiles as slides", PageId::Present));
-    rows.push(go("duel", "Duel", "The duel simulator", PageId::Duel));
-    rows.push(go("world", "Ai World", "Ai's own computer, watched", PageId::World));
-    rows.push(go("shootout", "Shootout", "Hands judged, cards rated", PageId::Shootout));
-    rows.push(go("mapper", "Gameplay Mapper", "The end boards a deck can make", PageId::Mapper));
+    rows.push(go("present", "Present", PageId::Present));
+    rows.push(go("duel", "Duel", PageId::Duel));
+    rows.push(go("world", "Ai World", PageId::World));
+    rows.push(go("shootout", "Shootout", PageId::Shootout));
+    rows.push(go("mapper", "Gameplay Mapper", PageId::Mapper));
     rows.extend(own.then);
     rows.push(menus::save(app));
     rows.push(menus::auto_save(app));

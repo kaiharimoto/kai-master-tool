@@ -14,7 +14,15 @@ use skia_safe::textlayout::TextAlign;
 use super::app::App;
 use super::page::{Page, PageId};
 use super::palette::keys;
-use super::{HELP, PIN, SEARCH, THEME, turn};
+use super::{HELP, INDEX_OUT, PIN, SEARCH, THEME, turn};
+
+/// A page's name's own width there.
+const NAME: i32 = 68;
+
+/// How wide the index stands, in dp.
+pub(super) fn width(app: &App) -> i32 {
+    if app.index_stands() { tokens().grid.rail } else { INDEX_OUT }
+}
 
 /// `TouchMetrics.MIN_PITCH`: a finger's least row, in dp.
 const LEAST_ROW: f32 = 44.0;
@@ -55,6 +63,7 @@ fn place(page: PageId, active: bool) -> Press {
 pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
+    let says = !app.index_stands();
     let row = |page: PageId, count: Option<String>| {
         let active = page == on;
         let mut cells = Vec::new();
@@ -63,7 +72,13 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
             cells
                 .push(Node::stack((Bias::START, Bias::START), held).with(Modifier::Width(px(grid.gutter + grid.unit))));
         }
-        cells.push(kit.words(page.title(), active, false).weighted(1.0, true));
+        let name = kit.words(page.title(), active, false);
+        if says && !page.does().is_empty() {
+            cells.push(name.outside(vec![Modifier::Width(px(NAME))]));
+            cells.push(kit.label(page.does(), true).weighted(1.0, true));
+        } else {
+            cells.push(name.weighted(1.0, true));
+        }
         cells.extend(count.map(|count| kit.label(&count, true)));
         Node::row(px(grid.unit * 3), Bias::CENTER, cells).outside(vec![
             Modifier::FillMaxWidth,
@@ -124,7 +139,7 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
     );
     let inset = px(grid.unit * 3);
     Node::column(0, Bias::START, parts).outside(vec![
-        Modifier::Width(px(grid.rail)),
+        Modifier::Width(px(width(app))),
         Modifier::FillMaxHeight,
         Modifier::Press(Press::hold()),
         Modifier::Ground(Ground::Paper(kit.colors.paper)),
