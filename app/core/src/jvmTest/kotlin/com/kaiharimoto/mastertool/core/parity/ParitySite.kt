@@ -23,7 +23,7 @@ internal object ParitySite {
 
     private fun head(a: Asking) {
         val titles = listOf("The Fox deck", "Fox & \"Owl\" <3>", "", "\u00e9 \ud83c\udccf 'x'")
-        for (t in titles) for (at in listOf("https://guide.test", "https://guide.test//", "http://guide.test", "", "https://a.test/\"x\"&/")) a.ask("the head's tags", "tags", "title" to t, "description" to "How $t plays", "address" to at) { SiteHead.tags(t, "How $t plays", at) }
+        for (t in titles) for (at in listOf("https://guide.test", "https://guide.test//", "http://guide.test", "", "https://a.test/\"x\"&/", "https:/guide.test")) a.ask("the head's tags", "tags", "title" to t, "description" to "How $t plays", "address" to at) { SiteHead.tags(t, "How $t plays", at) }
         val page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>x</title></head><body>\u00e9</body></html>"
         for ((i, p) in listOf(page, page + page, SiteHead.into(page, "a", "b", ""), "<html></html>", "", page + SiteHead.MARK, "<meta charset=\"utf-8\">").withIndex()) a.ask("a page with the tags in it ${i + 1}", "into", "page" to p) { SiteHead.into(p, "The Fox deck", "Foxes", "https://guide.test") }
         val said = listOf("T" to "T", "T" to "", "T" to " ", "T" to "Fox", "" to "")
@@ -43,7 +43,7 @@ internal object ParitySite {
         a.ask("the site's address from its file", "address", "of" to names) { names.map(SitePublish::addressFrom) }
         a.ask("where it is read, and how it is asked", "asked") {
             listOf(
-                SitePublish.shownAt(SiteState(repo = "a/b")), SitePublish.shownAt(SiteState(repo = "a/b", address = "https://guide.test")), SitePublish.contentsUrl("a/b", "index.html"), SitePublish.contentsUrl("a/b", "CNAME", "main"),
+                SitePublish.shownAt(SiteState(repo = "a/b")), SitePublish.shownAt(SiteState(repo = "a/b", address = " ")), SitePublish.shownAt(SiteState(repo = "a/b", address = "https://guide.test")), SitePublish.contentsUrl("a/b", "index.html"), SitePublish.contentsUrl("a/b", "CNAME", "main"),
                 digested(SitePublish.headers("tok").entries.joinToString("\n") { "${it.key}: ${it.value}" }), SitePublish.STATE, SitePublish.TOKEN, SitePublish.PAGE, SitePublish.API, SitePublish.TOKEN_PAGE, SitePublish.TAKE_DOWN, SitePublish.FILES, SiteHead.ASSETS, SiteHead.PICTURE, SiteHead.MARK, SitePublish.PLACEHOLDER,
             )
         }
@@ -64,7 +64,7 @@ internal object ParitySite {
 
     private fun files(a: Asking) {
         val names = SitePublish.FILES
-        val states = listOf(SiteState(), SiteState(pageHash = "p"), SiteState(assetsHash = "m"), SiteState(pageHash = "p", assetsHash = "m"), SiteState(written = mapOf("index.html" to "h1", "favicon.svg" to "h2")), SiteState(pageHash = "p", assetsHash = "m", written = mapOf("index.html" to "old")))
+        val states = listOf(SiteState(), SiteState(pageHash = "p"), SiteState(pageHash = " ", assetsHash = " "), SiteState(assetsHash = "m"), SiteState(pageHash = "p", assetsHash = "m"), SiteState(written = mapOf("index.html" to "h1", "favicon.svg" to "h2")), SiteState(pageHash = "p", assetsHash = "m", written = mapOf("index.html" to "old")))
         val theres = listOf(emptyMap(), names.associateWith { "h1" }, mapOf("index.html" to "h1", "favicon.svg" to "h2", "mark-192.png" to "h3"), mapOf("index.html" to null, "CNAME" to "x"))
         for (s in states) for (t in theres) for (ours in listOf(emptyMap(), mapOf("index.html" to "h1", "mark-192.png" to "h3"))) {
             a.ask("what stands there that is not ours", "foreign", "names" to names, "there" to t.filterValues { it != null }, "state" to SitePublish.write(s), "ours" to ours) { SitePublish.foreign(names, t, s, ours).let { listOf(it, SitePublish.replacing(it)) } }

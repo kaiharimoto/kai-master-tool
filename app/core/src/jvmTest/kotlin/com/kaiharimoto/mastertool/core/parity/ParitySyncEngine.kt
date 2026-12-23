@@ -171,6 +171,7 @@ internal object ParitySyncEngine {
 
     private const val BOOK = "ai/guides/fox.book.json"
     private const val NOTES = "ai/guides/fox.notes.json"
+    private const val ARCHIVED = "[{\"play\":{\"id\":\"ID\",\"kind\":\"PRINCIPLE\",\"title\":\"t\",\"body\":\"b\"},\"sleep\":1,\"into\":\"p-9\",\"at\":10}]"
     private const val NOTED = "ai/guides/fox.suggestions.json"
     private val book = ParitySync.books[0]
     private val here = book.replace("One", "Changed here")
@@ -207,6 +208,11 @@ internal object ParitySyncEngine {
                 put("desk", "ai/brain/d/archive.json", "[ ]"), put("phone", "ai/brain/d/archive.json", "x"), put("desk", NOTED, "{\"passes\":[],\"x\":1}"), put("phone", NOTED, "{\"passes\":[],\"y\":1}"), put("desk", "ai/predictions.json", "[ ]"), put("phone", "ai/predictions.json", "[  ]"), put("desk", "ai/feedback.jsonl", "x"), put("phone", "ai/feedback.jsonl", "\n"),
                 put("desk", "webs/w.json", "{\"d\":1}"), put("phone", "webs/w.json", "{\"p\":1}"), put("phone", "ai/SOUL.md", "wry"), put("desk", "ai/SOUL.md", "dry"), sync("desk"), sync("phone"),
             ), rounds("desk", "phone"))
+        val plan = { id: String, more: String -> "{\"id\":\"$id\",\"brief\":\"b\",\"profile\":{},\"everyMinutes\":60,\"desk\":\"d\"$more}" }
+        ask("schedules and an archive changed on both", shared("ai/schedules.json" to "[${plan("a", "")}]", "ai/brain/d/archive.json" to "[]"), listOf(
+            put("desk", "ai/schedules.json", "[${plan("a", ",\"lastRun\":9")}]"), put("phone", "ai/schedules.json", "[${plan("a", ",\"paused\":true")},${plan("c", "")}]"),
+            put("desk", "ai/brain/d/archive.json", ARCHIVED.replace("ID", "i1")), put("phone", "ai/brain/d/archive.json", ARCHIVED.replace("ID", "i2")), sync("desk"), sync("phone"),
+        ), rounds("desk", "phone"))
         ask("deleted here, edited there, and the other way", shared("webs/w.json" to "{}", "decks/a.json" to deck, BOOK to book), listOf(del("desk", "webs/w.json"), put("phone", "webs/w.json", "{\"p\":1}"), put("desk", "decks/a.json", "{}"), del("phone", "decks/a.json"), del("desk", BOOK), put("phone", BOOK, there), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("deleted on both", shared("webs/w.json" to "{}"), listOf(del("desk", "webs/w.json"), del("phone", "webs/w.json"), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("a clock far behind", shared("webs/w.json" to "{}", BOOK to book), listOf(skew("phone", -5000), put("phone", "webs/w.json", "{\"p\":1}"), put("phone", BOOK, there), sync("phone"), sync("desk"), del("phone", "webs/w.json"), sync("phone"), sync("desk")), rounds("desk", "phone"))
@@ -224,6 +230,7 @@ internal object ParitySyncEngine {
         ask("what was published is not remembered", shared(BOOK to book), listOf(put("desk", BOOK, here), sync("desk", Fault(forgets = true)), put("desk", BOOK, book.replace("Two", "Edited later")), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("a device that forgot everything", shared(BOOK to book, "webs/w.json" to "{}", "decks/a.json" to deck), listOf(Step("forget", "desk"), put("desk", BOOK, here), put("desk", "decks/a.json", "{}"), sync("desk"), sync("phone")), rounds("desk", "phone"))
         ask("a guide edited while it is fetched", shared(BOOK to book), listOf(put("phone", BOOK, here), sync("phone"), sync("desk", Fault(edit = 4, path = BOOK, text = there)), sync("desk")), rounds("desk", "phone"))
+        ask("a file edited while another is sent", shared("ai/MEMORY.md" to memory, "webs/w.json" to "{}"), listOf(put("desk", "ai/MEMORY.md", "$memory- More\n"), put("desk", "webs/w.json", "[1]"), sync("desk", Fault(edit = 5, path = "webs/w.json", text = "[2]")), sync("desk")), rounds("desk", "phone"))
         ask("a guide edited while another file is sent", shared("ai/MEMORY.md" to memory, BOOK to book), listOf(put("desk", "ai/MEMORY.md", "$memory- More\n"), put("desk", BOOK, here), sync("desk", Fault(edit = 5, path = BOOK, text = there)), sync("desk")), rounds("desk", "phone"))
         // The phone's changes stand; then the desk goes back to the words it had, whose content has gone from the store.
         ask("an original kept before, gone from the store and met again", shared(BOOK to book), listOf(put("desk", BOOK, here), put("phone", BOOK, book.replace("One", "Theirs")), sync("phone"), sync("desk"), sync("phone"), put("desk", BOOK, here), put("phone", BOOK, book.replace("One", "Third")), sync("phone"), Step("drop", "s", listOf("blobs/${sha(here)}")), sync("desk")), rounds("desk", "phone"))
@@ -244,6 +251,11 @@ internal object ParitySyncEngine {
         val worse = broken.replace("Oops", "Worse")
         fun phones(text: String, at: Long) = listOf(plant("blobs/${sha(text)}", text), plant("devices/phone.json", text(Manifest("phone", "Phone", at, mapOf(BOOK to Version(sha(text), at, "phone"))))))
         ask("a guide that does not read, on both, and another that does not", listOf(put("desk", BOOK, broken)), phones(broken, 90), listOf(sync("desk")), phones(worse, 95), listOf(sync("desk")))
+        ask("notes here that do not read are not sent", shared(NOTES to ParitySync.marks[0]), listOf(put("desk", NOTES, "{\"marks\":3}"), sync("desk")))
+        ask("notes that do not read never take the place of ones that do", shared(NOTES to ParitySync.marks[0]), listOf(plant("blobs/${sha("{}")}", "{}"), plant("devices/phone.json", text(Manifest("phone", "Phone", 9, mapOf(NOTES to Version(sha("{}"), 90, "phone"))))), sync("desk")), rounds("desk"))
+        ask("a guide on two devices before they met", listOf(put("desk", BOOK, book.replace("One", "Changed here").replace("Two", "Changed there")), sync("desk"), put("phone", BOOK, there), sync("phone")), rounds("desk", "phone"))
+        ask("a guide on two devices before they met, one the longer", listOf(put("desk", BOOK, "{\"title\":\"First\"}"), sync("desk"), put("phone", BOOK, "{\"title\":\"First\",\"bigIdea\":\"More\"}"), sync("phone")), rounds("desk", "phone"))
+        ask("a deck changed here and by a device nobody lists", shared("decks/a.json" to deck), listOf(plant("blobs/${sha("{\"n\":3}")}", "{\"n\":3}"), plant("devices/tab.json", text(Manifest("tab", "Tab", 5, mapOf("decks/a.json" to Version(sha("{\"n\":3}"), 6, "gone"))))), put("desk", "decks/a.json", "{\"n\":4}"), sync("desk")))
         ask("a guide here that does not read is not sent", shared(BOOK to book), listOf(put("desk", BOOK, broken), sync("desk")))
         ask("two edits of a guide, one that does not read", shared(BOOK to book), listOf(put("desk", BOOK, broken), put("phone", BOOK, there), sync("phone"), sync("desk")), rounds("desk", "phone"))
         ask("a folder listed twice over", shared(BOOK to book, "webs/w.json" to "{}"), listOf(put("desk", BOOK, here), put("phone", BOOK, there), sync("desk", Fault(twice = true)), sync("phone", Fault(twice = true)), sync("desk", Fault(twice = true))))
@@ -258,7 +270,7 @@ internal object ParitySyncEngine {
         ask("this device's own manifest under another's name", listOf(put("desk", "webs/w.json", "{}"), sync("desk"), plant("devices/other.json", text(Manifest("desk", "Old", 1))), sync("desk"), sync("phone")))
         ask("a device that is called something else now", listOf(put("desk", "webs/w.json", "{}"), sync("desk"), plant("devices/desk.json", text(Manifest("desk", "Before", 1, mapOf("webs/w.json" to Version(ok, 2, "desk"))))), sync("desk"), sync("desk")))
         ask("a clock that is wrong on an item", listOf(put("desk", "webs/w.json", "[]"), plant("devices/tab.json", text(version(Version(ok, Long.MAX_VALUE - 2, "tab")))), plant("blobs/$ok", "{}"), sync("desk"), put("desk", "webs/w.json", "[1]"), sync("desk"), del("desk", "webs/w.json"), sync("desk")))
-        ask("originals another device kept", shared(BOOK to book), listOf(put("desk", "ai/guide-recovery/fox.book.json/${sha(here)}.json", here), put("desk", "ai/guide-recovery/fox.book.json/other.json", there), sync("desk"), sync("phone"), sync("tab")))
+        ask("originals another device kept", shared(BOOK to book), listOf(put("desk", "ai/guide-recovery/fox.book.json/${sha(here)}.json", here), put("desk", "ai/guide-recovery/fox.book.json/other.json", there), put("desk", "ai/guide-recovery/fox.book.json/x${sha(there)}.json", there), put("desk", "world/${sha("{}")}.json", "{}"), put("desk", "world/x.book.json", "{}"), sync("desk"), sync("phone"), sync("tab")))
         ask("enough files that the table grows", (1..40).map { put("desk", "webs/w$it.json", "{\"n\":$it}") } + listOf(sync("desk"), sync("phone")) + (1..9).map { put("phone", "decks/d$it.json", "{\"n\":$it}") } + (1..5).map { del("phone", "webs/w${it * 7}.json") } + listOf(sync("phone"), sync("desk")))
     }
 

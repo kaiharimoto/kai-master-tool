@@ -1,5 +1,11 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.board.CardPosition
+import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelRules
+import com.kaiharimoto.mastertool.core.duel.PileKind
+import com.kaiharimoto.mastertool.core.duel.Place
+import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.effects.FxEngine
 import com.kaiharimoto.mastertool.core.duel.effects.FxEntry
 import com.kaiharimoto.mastertool.core.duel.effects.FxRead
@@ -88,7 +94,7 @@ internal object ParityTrain {
         judge("a number that is none", hands(35, 0) + GateHand("x", Double.NaN, 0.5, 300)); judge("two that are none", hands(35, 0) + GateHand("x", Double.NaN, 0.5, 300) + GateHand("y", 0.4, Double.POSITIVE_INFINITY, 300))
         judge("two budgets", hands(35, 0) + GateHand("x", 0.5, 0.4, 20) + GateHand("y", 0.5, 0.4, 100)); judge("a board lost", hands(38, 2), listOf("the Sage board")); judge("two boards lost", hands(38, 2), listOf("a", "b"))
         judge("a head worse", hands(38, 2), error = mapOf("negates" to 0.32)); judge("a head as much worse as may be", hands(38, 2), error = mapOf("negates" to 0.315)); judge("a head a little off nothing", hands(38, 2), error = mapOf("negates" to 0.02), current = mapOf("negates" to 0.0)); judge("a head off nothing", hands(38, 2), error = mapOf("negates" to 0.021), current = mapOf("negates" to 0.0))
-        judge("heads missing", hands(38, 2), error = mapOf("removal" to 0.1), current = mapOf("negates" to 0.3, "bodies" to 0.2), heads = listOf("removal", "negates")); judge("a head that is no number", hands(38, 2), error = mapOf("negates" to Double.NaN)); judge("a head whose other is none", hands(38, 2), current = mapOf("negates" to Double.NEGATIVE_INFINITY))
+        judge("a head whose other is no number", hands(38, 2), current = mapOf("negates" to Double.NaN)); judge("heads missing", hands(38, 2), error = mapOf("removal" to 0.1), current = mapOf("negates" to 0.3, "bodies" to 0.2), heads = listOf("removal", "negates")); judge("a head that is no number", hands(38, 2), error = mapOf("negates" to Double.NaN)); judge("a head whose other is none", hands(38, 2), current = mapOf("negates" to Double.NEGATIVE_INFINITY))
         for ((i, r) in ParityStir.made("judged") { _, r -> listOf(r) }.withIndex()) {
             val n = 25 + r.below(20); val edge = r.below(10)
             judge("drawn $i", List(n) { GateHand("h$it", r.below(20 + edge) / 20.0, r.below(20) / 20.0, if (r.below(900) == 0) 1 else 300) }, List(if (r.below(6) == 0) r.below(3) else 0) { "b$it" }, BoardTraits.HEADS.filter { r.below(40) > 0 }.associateWith { r.below(30) / 100.0 }, BoardTraits.HEADS.filter { r.below(40) > 0 }.associateWith { (r.below(30) + 8) / 100.0 }, 1 + r.below(4), BoardTraits.HEADS)
@@ -174,11 +180,14 @@ internal object ParityTrain {
         curves("nothing"); curves("no step", eval(1, "0.5")); curves("a step", step(20, "1.23456")); curves("an evaluation", step(20, "1.5"), eval(20, "1.2345", ",\"val_value_mae\":{\"interruptions\":0.3,\"negates\":0.1,\"bodies\":0.9},\"val_value_baseline_mae\":{\"interruptions\":0.2,\"negates\":0.1}"))
         curves("on the training's own hands", step(20, "1.5"), eval(20, "1.2", ",\"split\":\"train\"")); curves("falling", step(1, "3.0"), eval(1, "0.9"), eval(2, "0.8"), eval(3, "0.7"), eval(4, "0.6")); curves("stopped falling", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.8"), eval(3, "0.7"), eval(4, "0.6")); curves("level", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.5"), eval(3, "0.5"), eval(4, "0.4999995"))
         curves("overfitting", step(1, "3.0"), eval(1, "0.5"), step(2, "2.0"), eval(2, "0.6"), step(3, "1.5"), eval(3, "0.7"), eval(4, "0.8"), step(9, "9.0")); curves("rising, and the training too", step(1, "1.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), step(4, "2.0"), eval(4, "0.8")); curves("one step within", step(1, "1.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), eval(4, "0.8"), step(5, "0.5"))
+        curves("falling by little", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.499"), eval(3, "0.498"), eval(4, "0.497")); curves("as many as are looked at", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"))
+        curves("rising but once", step(1, "3.0"), eval(1, "0.5"), step(2, "2.0"), eval(2, "0.6"), eval(3, "0.55"), step(4, "1.0"), eval(4, "0.8")); curves("rising, then level", step(1, "3.0"), eval(1, "0.5"), step(2, "2.0"), eval(2, "0.6"), eval(3, "0.7"), step(4, "1.0"), eval(4, "0.7")); curves("rising, the training level", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), step(4, "3.0"), eval(4, "0.8"))
+        curves("rising, with a step at each end", step(1, "3.0"), eval(1, "0.5"), eval(2, "0.6"), eval(3, "0.7"), step(4, "2.0"), eval(4, "0.8")); curves("falling, and the training with it", step(1, "3.0"), eval(1, "0.9"), eval(2, "0.8"), eval(3, "0.7"), step(4, "2.0"), eval(4, "0.6")); curves("a number that is none among them", step(1, "1.0"), eval(1, "0.5"), eval(2, "NaN"), eval(3, "0.4"), eval(4, "0.3"))
         curves("gone bad", step(1, "NaN"), eval(1, "0.5")); curves("gone bad on held-out hands", step(1, "1.0"), eval(1, "Infinity")); curves("failed", step(1, "1.0"), "{\"event\":\"error\",\"message\":\"out of memory\"}"); curves("done", step(1, "1.0"), "{\"event\":\"done\",\"checkpoint\":\"c\"}")
         for ((i, r) in ParityStir.made("curves", 2) { _, r -> listOf(r) }.withIndex()) curves("drawn $i", *Array(3 + r.below(10)) { n -> if (r.below(2) == 0) step(n, if (r.below(30) == 0) "NaN" else "${r.below(40) / 10.0}") else eval(n, "${r.below(20) / 10.0}") })
 
         val gib = 1L shl 30
-        val probes = listOf(HardwareProbe(), HardwareProbe("cpu", cpuCores = 8)) + listOf("cuda", "rocm", "mps", "xpu").flatMap { d -> listOf(0L, 6 * gib - 1, 6 * gib, 12 * gib, 20 * gib, 32 * gib, 64 * gib).map { HardwareProbe(d, if (it > 12 * gib) "Card $d" else " ", it, 16, "2.5", if (it == 12 * gib) 20.0 else 0.0) } } + HardwareProbe("cuda", "Quick", 24 * gib, 1, " ", 20.01) + HardwareProbe("mps", "Slow", -5, 2, "", 5.0) + HardwareProbe("cuda", "Odd", 8 * gib, 3, "", Double.NaN)
+        val probes = listOf(HardwareProbe(), HardwareProbe("cpu", cpuCores = 8)) + listOf("cuda", "rocm", "mps", "xpu").flatMap { d -> listOf(0L, 6 * gib - 1, 6 * gib, 12 * gib - 1, 12 * gib, 20 * gib - 1, 20 * gib, 32 * gib - 1, 32 * gib, 64 * gib - 1, 64 * gib).map { HardwareProbe(d, if (it > 12 * gib) "Card $d" else " ", it, 16, "2.5", if (it == 12 * gib) 20.0 else 0.0) } } + HardwareProbe("cuda", "Quick", 24 * gib, 1, " ", 20.01) + HardwareProbe("mps", "Slow", -5, 2, "", 5.0) + HardwareProbe("cuda", "Odd", 8 * gib, 3, "", Double.NaN)
         a.ask("a machine's plan", "plans", "probes" to probes.map { loose.encodeToString(HardwareProbe.serializer(), it) }) { probes.map { p -> listOf(HardwarePlan.of(p), HardwarePlan.of(p, 3), HardwarePlan.of(p, Int.MIN_VALUE)).map { Json.encodeToString(HardwarePlan.serializer(), it) } + listOf(TrainWords.probe(p), TrainWords.plan(HardwarePlan.of(p)), p.gpu) } }
         val said = listOf("{\"device\":\"cuda\",\"device_name\":\"Card\",\"memory_bytes\":17179869184,\"cpu_cores\":16,\"torch\":\"2.5\",\"steps_per_s\":80.25,\"later\":1}", " {}\n", "{\"memory_bytes\":1.5}", "x")
         for (t in said + ParityStir.documents("probes", said.take(2))) a.ask("a probe read", "probe", "text" to t) { HardwareProbe.parse(t)?.let { Json.encodeToString(HardwareProbe.serializer(), it) } }
@@ -216,7 +225,7 @@ internal object ParityTrain {
         override val headMean = heads.map { 1.0 }
         override fun run(batch: NetBatch): NetOut {
             if (batch.size > 1) log += "net $version asked of ${batch.size}, ${batch.tokenCount} tokens and ${batch.moveCount} moves"
-            val policy = FloatArray(batch.size * batch.moveCount) { i -> if (!batch.moveMask[i]) -1e9f else ((0 until 4).sumOf { k -> batch.moves[i * 4 + k] * (k * 6 + version * 3 + 5) } % 11).toFloat() }
+            val policy = FloatArray(batch.size * batch.moveCount) { i -> if (!batch.moveMask[i]) -1e9f else (((0 until 4).sumOf { k -> batch.moves[i * 4 + k] * (k * 6 + version * 3 + 5) } * (1 + batch.step[i / batch.moveCount].toLong())) % 11).toFloat() }
             return NetOut(policy, FloatArray(batch.size * heads.size) { (value + (it % heads.size) * 0.125).toFloat() })
         }
         override fun close() { log += "net $version closed" }
@@ -237,7 +246,7 @@ internal object ParityTrain {
         a.ask("heads, only ever added to", "heads") { listOf(TrainingExport.grownHeads(listOf("a", "b", "a", "c"), listOf("c", "x", "c")), TrainingExport.grownHeads(listOf("a", "b")), TrainingExport.heads(listOf("a\"", "b")), TrainingExport.heads()) }
 
         val rows = { n: Int, zone: Int -> List(n) { listOf(2 + it, zone, 0, 0, 0) } }
-        val long = listOf(rows(100, 1) + rows(40, 0), rows(10, 1), rows(128, 1) + rows(1, 3), rows(60, 0) + rows(100, 1) + rows(60, 5), rows(129, 0))
+        val long = listOf(rows(100, 1) + rows(40, 0), rows(10, 1), rows(128, 1) + rows(1, 3), rows(60, 0) + rows(100, 1) + rows(60, 5), rows(129, 0), rows(60, 1) + rows(68, 0))
         a.ask("tokens cut as the trainer cuts them", "cut", "of" to long) { long.map(NetInput::cut) }
         fun position(tokens: List<List<Int>>, moves: List<List<Int>>, step: Int) = listOf(tokens, moves, step)
         val positions = listOf(listOf(position(listOf(listOf(2, 0, 0, 1, 0), listOf(3, 5, 0, 1, 1)), listOf(listOf(0, 2, 1, 0)), 3), position(emptyList(), listOf(listOf(4, 0, 0, 0), listOf(1, 3, 0, 0)), 0)), emptyList(), listOf(position(emptyList(), emptyList(), 16777217)))
@@ -262,8 +271,20 @@ internal object ParityTrain {
                 val seat = FxEngine.next(t)
                 val moves = MapMoves.distinct(t, seat, FxRules.open(t), plan.ordered)
                 val start = NetInput.encode(t, seat, 2, moves, vocab)
-                listOf(TrainingExport.records(d, m, vocab, BoardTraits.HEADS + "through:x", prior?.fingerprint ?: "none", most), m.moves, m.complete, start.tokens.map { it.toList() }, start.moves.map { it.toList() }, start.step, prior?.let { p -> listOf(moves, moves.reversed(), moves).map { of -> p.order(t, seat, of, 2).map { x -> TrainingExport.move(t, x, vocab).toList() } } })
+                listOf(TrainingExport.records(d, m, vocab, BoardTraits.HEADS + "through:x", prior?.fingerprint ?: "none", most), m.moves, m.complete, start.tokens.map { it.toList() }, start.moves.map { it.toList() }, start.step, prior?.let { p -> listOf(moves, moves.reversed(), moves).map { of -> p.order(t, seat, of, 2).map { x -> TrainingExport.move(t, x, vocab).toList() } } + (NetPrior(Net(net, vocab.hash(), BoardTraits.HEADS, 0.5, log), vocab, 1).let { one -> listOf(0, 1, 2, 0).map { at -> one.order(t, seat, moves, at).map { x -> TrainingExport.move(t, x, vocab).toList() } } }) })
             }
+        }
+        // A card in every place there is, on either side, which a map of these decks comes to too seldom.
+        val placed = deals[0].let { d -> Mapper.Plan(MapperSetup(deck, true, 1, 1L, 60), kit).maps.let { d.table(it.main, it.extra, kit) } }
+        val uids = placed.state.cards.values.filter { it.owner == 0 }.map { it.uid }
+        val places = listOf(
+            Place.Zone(0, ZoneKind.MONSTER, 1) to CardPosition.FACE_UP_ATK, Place.Zone(0, ZoneKind.MONSTER, 2) to CardPosition.FACE_DOWN_DEF, Place.Zone(1, ZoneKind.MONSTER, 3) to CardPosition.FACE_UP_DEF, Place.Zone(0, ZoneKind.SPELL, 0) to null, Place.Zone(1, ZoneKind.SPELL, 4) to null, Place.Zone(0, ZoneKind.FIELD) to null,
+            Place.Zone(1, ZoneKind.FIELD) to null, Place.Zone(0, ZoneKind.EMZ, 0) to CardPosition.FACE_UP_ATK, Place.Pile(0, PileKind.GY) to null, Place.Pile(0, PileKind.BANISHED) to null, Place.Pile(0, PileKind.HAND) to null, Place.Pile(0, PileKind.DECK) to null, Place.Under(uids[0]) to null, Place.Under(uids[2]) to null, Place.Void to null,
+        )
+        val put = places.mapIndexed { i, (at, pos) -> DuelAction.Move(uids[i], at, pos) as DuelAction }
+        a.ask("a card in every place, as the trainer reads it", "placed", "withheld" to withheld, "deck" to said(deck), "deal" to said(deals[0]), "actions" to put.map { Json.encodeToString(DuelAction.serializer(), it) }) {
+            val steps = put.runningFold(placed.state) { s, act -> DuelRules.applyAll(s, listOf(act), 0).first ?: s }
+            steps.map { s -> listOf(0, 1).map { seat -> TrainingExport.tokens(placed.copy(state = s), seat, vocab).map { it.toList() } } }
         }
         // Every kind of move there is, and what stands in every place, on the bench's own decks with every card written.
         for (id in listOf("scouts", "giants", "rites")) a.ask("every table a map of $id meets, as it is read", "tables", "deck" to said(bench(id)), "budget" to 120) {
@@ -286,11 +307,16 @@ internal object ParityTrain {
 
     // ---- train-loop ----------------------------------------------------------------------------------------------------
 
-    private class Folder(val changed: MutableMap<String, String?>) : TrainStore {
+    /** A folder that says every write, and that can be closed in the middle: what is on the disk is what stood after write [killed]. */
+    private class Folder(val changed: MutableMap<String, String?>, val said: (String) -> Unit) : TrainStore {
+        var killed = 0
+        var writes = 0
+        var disk: Map<String, String>? = null
+        private fun wrote() { if (++writes == killed) disk = LinkedHashMap(files) }
         val files = LinkedHashMap<String, String>()
         override fun read(rel: String): String? = files[rel]
-        override fun write(rel: String, text: String) { files[rel] = text; changed[rel] = text }
-        override fun delete(rel: String) { files.keys.filter { it == rel || it.startsWith("$rel/") }.forEach { files.remove(it); changed[it] = null } }
+        override fun write(rel: String, text: String) { files[rel] = text; changed[rel] = text; said("write $rel" + if (rel == TrainLoop.LADDER) "" else " ${Sha256.hex(text).take(8)}"); wrote() }
+        override fun delete(rel: String) { files.keys.filter { it == rel || it.startsWith("$rel/") }.forEach { files.remove(it); changed[it] = null; said("delete $it") } }
         override fun list(rel: String): List<String> = files.keys.filter { it.startsWith("$rel/") }.map { it.removePrefix("$rel/").substringBefore('/') }.distinct()
         override fun path(rel: String): String = "/made/$rel"
     }
@@ -303,14 +329,15 @@ internal object ParityTrain {
             "sizes" to listOf(sizes.hands, sizes.budget, sizes.recordsPerMap, sizes.recordsPerRound, sizes.window, sizes.gateHands, sizes.gateBudget, sizes.exhaustive), "confirmed" to confirmed.map { listOf(said(it.deal), it.key, it.words) },
         ) {
             val changed = LinkedHashMap<String, String?>()
-            val folder = Folder(changed).also { it.files.putAll(start) }
             var log = ArrayList<String>()
+            val folder = Folder(changed) { log += it }.also { it.files.putAll(start) }
             var deck = DECKS.getValue("scouts")
             var lines = DONE
             var exported = EXPORTED
             var load = "ok"
             var value = 0.5
             var tick = 0L
+            var workers = 1
             val helper = object : TrainHelper {
                 override suspend fun train(data: String, out: String, tier: ModelTier, config: TrainConfig, resume: Boolean, stop: () -> Boolean, event: (TrainEvent) -> Unit): TrainEvent? {
                     log += "train $data $out ${tier.name} $resume ${folder.read("${out.removePrefix("/made/")}/checkpoint.pt")} ${config.json()}"
@@ -327,29 +354,36 @@ internal object ParityTrain {
             }
             val loader = NetLoader { at, v ->
                 log += "load $at $v"
-                when (load) {
+                val how = if (load.startsWith("old ")) (if (v == 1) load.drop(4) else "ok") else load
+                when (how) {
                     "ok" -> Result.success(Net(v, Sha256.hex(folder.read(TrainLoop.VOCAB).orEmpty()).take(16), TrainingExport.readHeads(folder.read(TrainLoop.HEADS).orEmpty()).orEmpty(), value, log))
                     "other" -> Result.success(Net(v, "other", emptyList(), value, log))
                     "silent" -> Result.failure(IllegalStateException())
-                    else -> Result.failure(IllegalStateException(load))
+                    else -> Result.failure(IllegalStateException(how))
                 }
             }
             steps.map { s ->
                 changed.clear()
                 log = ArrayList()
                 // The network's own log is the list it was made with, so a step's is the step's.
-                val plan = HardwarePlan(ModelTier.M, batch = 96, workers = 1, minutes = 7)
+                val plan = HardwarePlan(ModelTier.M, batch = 96, workers = workers, minutes = 7)
+                folder.writes = 0; folder.disk = null; folder.killed = if (s[0] == "killed") s[1] as Int else 0
                 var told = 0
                 var halt = false
                 val until = s.getOrNull(1)
                 val l = TrainLoop(deck, kit, folder, helper, loader, plan, sizes, confirmed, { ++tick }) { p ->
                     told++
                     log += "told ${p.phase} ${p.done}/${p.total} ${p.words}${p.event?.let { " " + said(event(it)) } ?: ""}"
-                    if (until is Int && told == until) halt = true
+                    if (until is Int && s[0] == "round" && told == until) halt = true
                 }
                 val stop = { halt || (until is String && folder.read(TrainLoop.STATE)?.let(TrainState::decode)?.phase == until) }
                 val end: Any? = when (s[0]) {
                     "round" -> runBlocking { l.round(stop) }
+                    // The app closed after a write: the round goes on, and nothing it does from there is on the disk.
+                    "killed" -> runBlocking { l.round(stop) }
+                    "workers" -> { workers = s[1] as Int; null }
+                    // The ladder as a build before, or another run, could have left it: a measure short of a hand, or of a head.
+                    "short" -> { l.ladder()!!.let { x -> folder.write(TrainLoop.LADDER, x.copy(versions = x.versions.map { v -> if (s[1] == "recall") v.copy(recall = v.recall.entries.drop(1).associate { it.key to it.value }) else v.copy(valueError = v.valueError.entries.drop(1).associate { it.key to it.value }) }).encode()) }; null }
                     "gate" -> runBlocking { l.gate(stop) }
                     "tune" -> l.tune(TrainState.decode("{\"config\":${s[1]}}")!!.config, s[2] as String)?.json()
                     "note" -> { l.note(s[1] as String, s[2] as String); null }
@@ -367,7 +401,7 @@ internal object ParityTrain {
                     "end" to if (end is TrainLoop.Outcome) listOf(end.kind.name, end.words, end.gate?.let { near(Json.encodeToString(GateRecord.serializer(), it)) }) else end, "log" to log.toList(),
                     "files" to changed.mapValues { (k, t) -> if (t == null) null else if (k == TrainLoop.LADDER && t.startsWith("{\"v")) near(t) else if (t.length > 6_000) listOf(Sha256.hex(t).take(16), t.length) else t },
                     "state" to listOf(l.state()?.phase, l.ladder()?.inUse, l.vocab().hash(), l.heads().size),
-                )
+                ).also { folder.disk?.let { d -> folder.files.clear(); folder.files.putAll(d) } }
             }
         }
     }
@@ -378,7 +412,7 @@ internal object ParityTrain {
     private val DECKS = bench("scouts").let { d -> mapOf("scouts" to d, "changed" to d.copy(main = d.main.dropLast(1) + 900000101, fingerprint = "print-later"), "printed" to d.copy(fingerprint = "print-again"), "grown" to d.copy(main = d.main.dropLast(1) + Bench.deck("giants")!!.main.first { it !in d.main }, fingerprint = "print-grown")) }
 
     private fun easy(deck: GoldfishDeck, kit: GoldfishKit, sizes: TrainSizes): GateSet {
-        val deals = listOf(true, false).flatMap { Mapper.Plan(MapperSetup(deck, it, 120, 77L, sizes.exhaustive), kit).deals }.distinctBy(HeldOut::key).take(32)
+        val deals = listOf(true, false).flatMap { Mapper.Plan(MapperSetup(deck, it, 120, 77L, sizes.exhaustive), kit).deals }.distinctBy(HeldOut::key).take(30)
         val maps = Mapper.Plan(MapperSetup(deck, true, 1, 1L, sizes.exhaustive), kit).maps
         return GateSet(print = GateSet.print(deck, kit, sizes.gateHands, sizes.gateBudget, sizes.exhaustive), budget = sizes.gateBudget, hands = deals.map { d ->
             val t = d.table(maps.main, maps.extra, kit)
@@ -389,11 +423,14 @@ internal object ParityTrain {
 
     private fun loop() = lane("train-loop", "train.TrainLoop, TrainState, TrainLadder, GateSet.build and GateRun over a folder, a trainer and a network made up") { a ->
         val round = listOf<Any?>("round")
-        script("a round from nothing, and another", a, listOf(round, round, round, round))
+        // Closed between the ladder's write and the state's, once the network has passed: it stands at the gate again, and is judged against itself.
+        script("a network that passed as the app closed", a, listOf(listOf("easy"), listOf("killed", 12), listOf("gate")), SIZES.copy(hands = 10, budget = 700))
+        script("a round from nothing, and another", a, listOf(round, round, round))
         // The held-out hands take the longest to find, so the scripts that are not about finding them begin with them found.
         val found = mapOf(TrainLoop.GATE to runBlocking { GateSet.build(DECKS.getValue("scouts"), kit(), SIZES.gateHands, SIZES.gateBudget, SIZES.exhaustive, 1) }!!.encode())
-        for (n in listOf(1, 9, 17)) script("a round stopped as its held-out hands are found, at what is told $n", a, listOf(listOf("round", n), round))
-        for (n in listOf(1, 4, 7, 8, 10, 11, 12, 14, 16)) script("a round stopped at what is told $n, then gone on with", a, listOf(listOf("round", n), round), start = found)
+        for (n in listOf(1, 17)) script("a round stopped as its held-out hands are found, at what is told $n", a, listOf(listOf("round", n), round))
+        for (n in listOf(1, 4, 8, 10, 11, 14)) script("a round stopped at what is told $n, then gone on with", a, listOf(listOf("round", n), round), start = found)
+        for (n in 1..12) script("a round killed after write $n, then gone on with", a, listOf(listOf("killed", n), round), start = found)
         for (p in listOf("mapping", "training", "exporting", "gating")) script("a round stopped once $p, then gone on with", a, listOf(listOf("round", p), listOf("gate"), round, listOf("gate")), start = found)
         val stopped = "{\"event\":\"done\",\"checkpoint\":\"c\",\"finished\":false,\"stopped\":true}"
         script("a trainer paused, out of minutes, failed, silent", a, listOf(listOf("trainer", listOf(stopped)), round, listOf("trainer", listOf(stopped.replace("true", "false"))), round, listOf("trainer", listOf("{\"event\":\"error\",\"message\":\"no records\"}")), round, listOf("trainer", listOf("a warning")), round, listOf("trainer", DONE), round), start = found)
@@ -402,6 +439,15 @@ internal object ParityTrain {
         script("a network that passes, is used, and is judged against", a, listOf(listOf("easy"), listOf("load", "ok", 0.5), round, listOf("load", "ok", 0.25), round, listOf("load", "gone", 0.5), round), SIZES.copy(hands = 10, budget = 700))
         script("one that does not pass for its values", a, listOf(listOf("easy"), listOf("load", "ok", 3.0), round, round), SIZES.copy(hands = 10, budget = 700))
         script("a network in use measured again on a new set", a, listOf(round, listOf("use", 1), listOf("deck", "printed"), round, listOf("load", "other", 0.5), round), SIZES.copy(hands = 10, budget = 700))
+        val used = listOf(round, listOf("use", 1))
+        script("a network in use that is refused, the new one not", a, used + listOf(listOf("load", "old other", 0.5), round, round, listOf("load", "old gone", 0.5), round), start = found)
+        script("a network in use whose measure is short of a hand", a, used + listOf(listOf("short", "recall"), round, round), start = found)
+        script("a network in use whose measure is short of a head", a, used + listOf(listOf("short", "values"), round, round), start = found)
+        script("a network in use of a deck that has grown since", a, used + listOf(listOf("deck", "grown"), round, round), start = found)
+        script("more records than a round keeps", a, listOf(round), SIZES.copy(recordsPerRound = 4), start = found)
+        script("held-out hands a later build found", a, listOf(round), start = found.mapValues { it.value.replace("\"version\":1", "\"version\":2") })
+        script("held-out hands found by more workers", a, listOf(listOf("workers", 6), listOf("round", "training")))
+        script("heads added while a network waits", a, listOf(listOf("round", "gating"), listOf("write", "run/heads.json", "{\"traits\":[\"old\"]}"), listOf("gate")), start = found)
         script("a network in use that no longer loads", a, listOf(round, listOf("use", 1), listOf("load", "silent", 0.5), round, listOf("load", "ok", 0.5), round), start = found)
         script("a deck changed while a network waits", a, listOf(listOf("round", "gating"), listOf("deck", "changed"), listOf("gate"), round))
         script("a deck with a card the network never saw", a, listOf(listOf("round", "gating"), listOf("deck", "grown"), listOf("gate"), listOf("gate")), start = found)
@@ -412,7 +458,7 @@ internal object ParityTrain {
         script("no gate hand at all", a, listOf(round), SIZES.copy(exhaustive = 1))
         val log = List(200) { "{\"at\":$it,\"what\":\"n$it\"}" }.joinToString(",")
         script("a log that is full", a, listOf(listOf("note", "ai", "one more")), start = mapOf("loop.json" to "{\"log\":[$log]}"))
-        script("a run whose files were added to", a, listOf(round), start = mapOf("run/vocab.json" to "{\"version\":1,\"cards\":[0,-1,900000090,900000004]}", "run/heads.json" to "{\"traits\":[\"old\",\"negates\"]}", "run/records-0.jsonl" to "x", "run/records--1.jsonl" to "x", "run/records-1.jsonl" to "x", "run/records-99999999999.jsonl" to "x", "run/other.txt" to "x"))
+        script("a run whose files were added to", a, listOf(round), start = mapOf("run/vocab.json" to "{\"version\":1,\"cards\":[0,-1,900000090,900000004]}", "run/heads.json" to "{\"traits\":[\"old\",\"negates\"]}", "run/records-0.jsonl" to "x", "run/records--1.jsonl" to "x", "run/records-1.jsonl" to "x", "run/records-99999999999.jsonl" to "x", "run/records-.jsonl" to "x", "run/records-+1.jsonl" to "x", "run/other.txt" to "x"))
         val kept = MapDeal(listOf(FxRef.SCOUT), true, 3L)
         val reached = DECKS.getValue("scouts").let { d -> val k = kit(); val maps = Mapper.Plan(MapperSetup(d, true, 1, 1L, SIZES.exhaustive), k).maps; val t = kept.table(maps.main, maps.extra, k); MapSearch(k, SIZES.exhaustive, maps.depth, ordered = maps.ordered, zonesMatter = maps.zones).map(t, kept.fodderUids(t)).ends.map { it.key }.sorted() }
         script("boards the person kept, and no longer found", a, listOf(round), confirmed = listOf(Confirmed(kept, "no such board", "The Fox board"), Confirmed(kept, "nor this", " ")), start = found)

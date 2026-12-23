@@ -5,6 +5,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use neue_core::duel::action::DuelAction;
+use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::effects::goldfish::deck::GoldfishDeck;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
 use neue_core::duel::effects::{fx_engine, fx_rules};
@@ -27,6 +29,7 @@ use neue_core::duel::mapper::train::train_words;
 use neue_core::duel::mapper::train::trainer_link::{self, TrainConfig, TrainCurves, TrainEvent};
 use neue_core::duel::mapper::training_export::{self, MapperVocab};
 use neue_core::duel::mapper::{map_moves, mapper_files};
+use neue_core::duel::rules;
 use neue_core::json::{self as tree, Element};
 use neue_core::kotlinx::{self, Config, Map, Typed};
 use neue_core::stored::generated::MapperTrainPrefs;
@@ -431,7 +434,10 @@ impl PriorNet for Net {
                 sum += x * by;
                 by += 6;
             }
-            f32::from(u8::try_from(sum % 11).expect("under eleven"))
+            // The position looked at counts too, so an order kept for one is not another's.
+            #[allow(clippy::cast_possible_truncation)]
+            let step = b.step[i / b.move_count] as i64;
+            f32::from(u8::try_from(sum * (1 + step) % 11).expect("under eleven"))
         };
         let mut value = Vec::new();
         for _ in 0..b.size {
@@ -531,6 +537,7 @@ pub fn train_prior(input: &Value) -> Value {
             json!(list(input, "of").iter().map(of).collect::<Vec<_>>())
         }
         "records" => records(input),
+        "placed" => placed(input),
         "tables" => tables(input),
         "refusal" => {
             let hash = text(input, "hash");
@@ -593,12 +600,37 @@ fn records(input: &Value) -> Value {
             let of = prior.order(&t, next, of, 2);
             of.iter().map(|m| training_export::move_row(&t, m, &vocab)).collect::<Vec<_>>()
         };
-        [of(&moves), of(&turned), of(&moves)]
+        let one = net(version, &vocab.hash(), training_export::board_heads(), 0.5, &Log::default());
+        let one = NetPrior::new(one, vocab.clone(), 1).expect("a network of this vocabulary");
+        let at = |step: i32| {
+            let of = one.order(&t, next, &moves, step);
+            of.iter().map(|m| training_export::move_row(&t, m, &vocab)).collect::<Vec<_>>()
+        };
+        [of(&moves), of(&turned), of(&moves), at(0), at(1), at(2), at(0)]
     });
     let name = by.map_or_else(|| "none".to_string(), |net| net_prior::fingerprint(&*net));
     let heads: Vec<String> = heads.into_iter().chain(["through:x".to_string()]).collect();
     let lines = training_export::records(&deal, &m, &vocab, &heads, &name, most);
     json!([lines, m.moves, m.complete, start.tokens, start.moves, start.step, ordered])
+}
+
+fn placed(input: &Value) -> Value {
+    let kit = kit_of(&ints(field(input, "withheld")));
+    let (deck, deal) = (deck_of(field(input, "deck")), deal_of(field(input, "deal")));
+    let cards: Vec<i32> = deck.main.iter().chain(&deck.extra).map(|c| kit.canonical(*c)).collect();
+    let vocab = MapperVocab::new(&cards, &[]);
+    let plan = plan(&deck, &kit, true, 1, 1, 60).maps;
+    let mut t = deal.table(&plan.main, &plan.extra, &kit).expect("a deal the deck makes");
+    let seen = |t: &FxTable| [0, 1].map(|seat| training_export::tokens(t, seat, &vocab));
+    let mut out = vec![seen(&t)];
+    for action in texts_of(field(input, "actions")) {
+        let action: DuelAction = kotlinx::decode(&action, &Config::DEFAULT).expect("Kotlin's own action");
+        if let Ok(next) = rules::apply_all(&t.state, &[action], Some(0)).expect("no throw") {
+            t.state = next;
+        }
+        out.push(seen(&t));
+    }
+    json!(out)
 }
 
 fn tables(input: &Value) -> Value {
@@ -636,6 +668,11 @@ fn tables(input: &Value) -> Value {
 struct Folder {
     files: RefCell<Vec<(String, String)>>,
     changed: RefCell<HashMap<String, Option<String>>>,
+    log: Log,
+    /// The write after which the app is closed, how many there were, and what was on the disk then.
+    killed: Cell<i32>,
+    writes: Cell<i32>,
+    disk: RefCell<Option<Vec<(String, String)>>>,
 }
 
 fn under(name: &str, rel: &str) -> bool {
@@ -654,6 +691,13 @@ impl TrainStore for Folder {
             None => files.push((rel.to_string(), text.to_string())),
         }
         self.changed.borrow_mut().insert(rel.to_string(), Some(text.to_string()));
+        // The ladder's ratings may differ in their last place, so what it holds is compared apart.
+        let hash = if rel == train_loop::LADDER { String::new() } else { format!(" {}", &sha256::hex_text(text)[..8]) };
+        self.log.borrow_mut().push(format!("write {rel}{hash}"));
+        self.writes.set(self.writes.get() + 1);
+        if self.writes.get() == self.killed.get() {
+            *self.disk.borrow_mut() = Some(files.clone());
+        }
     }
 
     fn delete(&self, rel: &str) {
@@ -661,6 +705,7 @@ impl TrainStore for Folder {
             let gone = k == rel || under(k, rel);
             if gone {
                 self.changed.borrow_mut().insert(k.clone(), None);
+                self.log.borrow_mut().push(format!("delete {k}"));
             }
             !gone
         });
@@ -740,7 +785,12 @@ impl NetLoader for Made {
     fn load(&self, path: &str, version: i32) -> Result<Rc<dyn PriorNet>, Option<String>> {
         self.log.borrow_mut().push(format!("load {path} {version}"));
         let (hash, heads) = self.run();
-        match self.load.as_str() {
+        let how = match self.load.strip_prefix("old ") {
+            Some(how) if version == 1 => how,
+            Some(_) => "ok",
+            None => &self.load,
+        };
+        match how {
             "ok" => Ok(net(version, &hash, heads, self.value, &self.log)),
             "other" => Ok(net(version, "other", Vec::new(), self.value, &self.log)),
             "silent" => Err(None),
@@ -763,7 +813,7 @@ fn outcome(o: &Outcome) -> Value {
 fn easy(deck: &GoldfishDeck, kit: &GoldfishKit, sizes: &GateSizes) -> GateSet {
     let mut deals: Vec<MapDeal> = Vec::new();
     for deal in [true, false].into_iter().flat_map(|first| plan(deck, kit, first, 120, 77, sizes.exhaustive).deals) {
-        if deals.len() < 32 && !deals.iter().any(|d| gate_set::key(d) == gate_set::key(&deal)) {
+        if deals.len() < 30 && !deals.iter().any(|d| gate_set::key(d) == gate_set::key(&deal)) {
             deals.push(deal);
         }
     }
@@ -823,7 +873,7 @@ fn script(input: &Value) -> Value {
     let confirmed: Vec<Confirmed> = list(input, "confirmed").iter().map(kept).collect();
     let folder = Rc::new(Folder::default());
     *folder.files.borrow_mut() = pairs(input, "start");
-    let log = Log::default();
+    let log = folder.log.clone();
     let mut it = Made {
         folder: folder.clone(),
         log: log.clone(),
@@ -848,6 +898,8 @@ fn script(input: &Value) -> Value {
     let mut out = Vec::new();
     for s in list(input, "steps") {
         folder.changed.borrow_mut().clear();
+        folder.writes.set(0);
+        folder.killed.set(if s[0] == "killed" { int_of(&s[1]) } else { 0 });
         log.borrow_mut().clear();
         let word = |i: usize| s[i].as_str().unwrap_or_else(|| panic!("no text at {i}: {s}"));
         let mut end = Value::Null;
@@ -857,6 +909,7 @@ fn script(input: &Value) -> Value {
             "delete" => folder.delete(word(1)),
             // The step itself is still answered of the deck before it, as Kotlin answers it.
             "deck" => other = Some(deck_of(field(decks, word(1)))),
+            "workers" => machine.workers = int_of(&s[1]),
             "trainer" => it.lines = texts_of(&s[1]),
             "export" => it.exported = word(1).to_string(),
             "load" => (it.load, it.value) = (word(1).to_string(), double_of(&s[2])),
@@ -867,7 +920,7 @@ fn script(input: &Value) -> Value {
             _ => {}
         }
         let (count, halt) = (Cell::new(0), Rc::new(Cell::new(false)));
-        let at = s.get(1).and_then(Value::as_i64);
+        let at = s.get(1).and_then(Value::as_i64).filter(|_| s[0] == "round");
         let tell = |p: Progress| {
             count.set(count.get() + 1);
             log.borrow_mut().push(told(&p));
@@ -894,7 +947,18 @@ fn script(input: &Value) -> Value {
             told: &tell,
         };
         match word(0) {
-            "round" => end = outcome(&l.round(&stop)),
+            // Killed: the app closed after a write, so nothing the round does from there is on the disk.
+            "round" | "killed" => end = outcome(&l.round(&stop)),
+            "short" => {
+                let mut ladder = l.ladder().expect("a ladder");
+                for v in &mut ladder.versions {
+                    let of = if word(1) == "recall" { &mut v.recall.0 } else { &mut v.value_error.0 };
+                    if !of.is_empty() {
+                        of.remove(0);
+                    }
+                }
+                folder.write(train_loop::LADDER, &ladder.encode().expect("a ladder is written"));
+            }
             "gate" => end = outcome(&l.gate(&stop)),
             "tune" => {
                 let config = kotlinx::decode::<TrainConfig>(word(1), &LOOSE).expect("the case's own settings");
@@ -924,6 +988,9 @@ fn script(input: &Value) -> Value {
             json!([l.state().map(|s| s.phase), l.ladder().map(|l| l.in_use), l.vocab().hash(), l.heads().len()]);
         out.push(json!({ "end": end, "log": *log.borrow(), "files": files, "state": state }));
         deck = other.unwrap_or(deck);
+        if let Some(disk) = folder.disk.take() {
+            *folder.files.borrow_mut() = disk;
+        }
     }
     json!(out)
 }

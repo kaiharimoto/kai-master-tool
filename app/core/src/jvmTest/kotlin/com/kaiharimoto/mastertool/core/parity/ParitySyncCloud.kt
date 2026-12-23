@@ -70,7 +70,7 @@ internal object ParitySyncCloud {
         for ((v, s) in listOf("v".repeat(43) to "s", "x y" to "a b&c=d/\u00e9~*'()+%")) a.ask("the page the browser opens", "page", "verifier" to v, "state" to s) { CloudSignIn.authorizeUrl(drive, v, s) }
         val redirects = listOf(
             "?code=abc&state=s1", "code=abc&state=s1", "??code=abc&state=s1", "code=abc&state=other", "code=abc", "state=s1", "state=s1&code=", "error=access_denied&state=s1", "error=server+error%21&state=s1", "error=&state=s1", "error=access_denied", "code=a%2Fb+c&state=s1",
-            "code=a%2&state=s1", "code=%zz&state=s1", "code=%e2%82%ac%ff&state=s1", "code=one&code=two&state=s1", "state=no&state=s1&code=x", "code=a=b&state=s1", "code&state=s1", "", "&&", "Code=a&state=s1", "code=\u00e9%C3%A9&state=s1",
+            "code=a%2&state=s1", "code=%zz&state=s1", "code=%G1%1G&state=s1", "code=%e2%82%ac%ff&state=s1", "code=one&code=two&state=s1", "state=no&state=s1&code=x", "code=a=b&state=s1", "code&state=s1", "", "&&", "Code=a&state=s1", "code=\u00e9%C3%A9&state=s1",
         )
         for (q in redirects + ParityStir.texts("redirects", redirects, listOf("%", "+", "&", "=", "code=", "state=s1", "error=", "%41", "%4", "\u00e9", "?"))) a.ask("what the browser came back with", "code", "query" to q, "state" to "s1") {
             CloudSignIn.codeFrom(q, "s1").fold({ mapOf("ok" to it) }, { mapOf(if (it is SyncException) "said" to it.message else "fault" to true) })
@@ -99,6 +99,7 @@ internal object ParitySyncCloud {
         "", "not json", "{}", "[]", "{\"error\":\"x\"}", "{\"error\":{}}", "{\"error\":{\"message\":\"The app has not been granted it.\"}}", "{\"error\":{\"message\":\" \"}}",
         "{\"error\":{\"message\":\"Google Drive API has not been used in project 123456 before.\",\"errors\":[{\"reason\":\"accessNotConfigured\"}],\"status\":\"PERMISSION_DENIED\"}}", "{\"error\":{\"message\":\"project x, project 7 and project 8\",\"details\":[{\"reason\":\"SERVICE_DISABLED\"}]}}", "{\"error\":{\"errors\":[{\"reason\":\"accessNotConfigured\"}]}}",
         "{\"error\":{\"errors\":[{\"reason\":\"insufficientPermissions\"}]}}", "{\"error\":{\"details\":[{\"@type\":\"x\"},{\"reason\":\"ACCESS_TOKEN_SCOPE_INSUFFICIENT\"}]}}", "{\"error\":{\"status\":\"insufficientScopes\"}}", "{\"error\":{\"errors\":[{\"reason\":\"storageQuotaExceeded\"}]}}", "{\"error\":{\"errors\":[{\"reason\":\"userRateLimitExceeded\"}]}}", "{\"error\":{\"errors\":[{\"reason\":\"rateLimitExceeded\"},{\"reason\":\"storageQuotaExceeded\"}]}}",
+        "{\"error\":{\"errors\":[{\"reason\":\"rateLimitExceeded\"}]}}", "{\"error\":{\"message\":\"Project 12 of project x\",\"status\":\"accessNotConfigured\"}}",
         "{\"error\":{\"errors\":{}}}", "{\"error\":{\"errors\":[3]}}", "{\"error\":{\"errors\":[{\"reason\":[]}]}}", "{\"error\":{\"errors\":null}}", "{\"error\":{\"status\":{}}}", "{\"error\":{\"message\":[1]}}", "{\"error\":{\"message\":null}}",
     )
 
@@ -136,7 +137,7 @@ internal object ParitySyncCloud {
         fun ask(name: String, answers: List<Pair<Int, String>?>, vararg calls: List<String>, account: String = "", token: String? = "at-1") =
             http(a, "Drive: $name", "drive", answers, "calls" to calls.toList(), "account" to account, "token" to token) { each(GoogleDriveStore(it.client, { token ?: throw SyncException("Sign in again.") }, account), calls.toList()) }
         val held = listing(file("i1", "devices/desk.json"), file("i2", "devices/phone.json"), file("i3", "blobs/ab"), file("i4", "devicesx/no.json"), file("i5", "blobs/cd", null))
-        ask("its name", emptyList(), listOf("label")); ask("its name and whose", emptyList(), listOf("label"), account = "someone")
+        ask("its name", emptyList(), listOf("label")); ask("its name and whose", emptyList(), listOf("label"), account = "someone"); ask("its name and nobody's", emptyList(), listOf("label"), account = " ")
         ask("listed once for every folder", listOf(held), listOf("list", "devices"), listOf("list", "blobs"), listOf("stamps", "devices"), listOf("stamps", "blobs"), listOf("list", "none"))
         ask("a listing of two pages", listOf(listing(file("i1", "blobs/a"), next = "n x+/="), listing(file("i2", "blobs/b"), next = ""), listing(file("i3", "blobs/c"))), listOf("list", "blobs"))
         ask("two of one name, the later stands", listOf(listing(file("i1", "devices/a.json", "one", "2026-01-02"), file("i9", "devices/a.json", "two", "2026-01-01"), file("i1", "devices/b.json", "one", "2026-01-01"), file("i9", "devices/b.json", "two", "2026-01-02")), 200 to "a", 200 to "b"), listOf("stamps", "devices"), listOf("read", "devices/a.json"), listOf("read", "devices/b.json"))
@@ -146,6 +147,7 @@ internal object ParitySyncCloud {
         ask("a file written over, and one made", listOf(held, 200 to "{}", 200 to "{\"id\":\"i7\"}", 200 to "{}", 200 to "x"), listOf("write", "devices/desk.json", "{}"), listOf("write", "blobs/ef", "hex:00ff0d0a"), listOf("write", "blobs/ef", "more"), listOf("stamps", "devices"), listOf("list", "blobs"), listOf("read", "blobs/ef"))
         ask("a file made whose answer names none", listOf(listing(), 200 to "{}", 200 to "{\"id\":\"i7\"}", 200 to "", 500 to ""), listOf("write", "blobs/a", "x"), listOf("write", "blobs/a", "x"), listOf("write", "blobs/b", "x"), listOf("write", "blobs/c", "x"), listOf("list", "blobs"))
         ask("a name with every mark", listOf(listing(), 200 to "{\"id\":\"a/b c\"}", 200 to "y"), listOf("write", "devices/a \"b\"\\\u00e9.json", ""), listOf("read", "devices/a \"b\"\\\u00e9.json"))
+        ask("a file that may not be made", listOf(held, 500 to ""), listOf("write", "blobs/ef", "x"))
         ask("a stamp gone once its file is written over", listOf(held, 200 to "{}"), listOf("stamps", "devices"), listOf("write", "devices/desk.json", "{}"), listOf("stamps", "devices"))
         ask("a file deleted, one not there, one gone, one refused", listOf(held, 204 to "", 404 to "", 500 to "", 200 to "{\"id\":\"i8\"}"), listOf("delete", "blobs/ab"), listOf("delete", "blobs/none"), listOf("delete", "devices/desk.json"), listOf("delete", "blobs/cd"), listOf("list", "blobs"), listOf("stamps", "devices"), listOf("write", "blobs/ab", "z"), listOf("list", "blobs"))
         ask("a listing refused is asked again", listOf(403 to refusals[8], held), listOf("list", "devices"), listOf("list", "devices"))
@@ -172,6 +174,8 @@ internal object ParitySyncCloud {
         val made = listOf(201 to "", 405 to "", 301 to "")
         ask("a file written, its folders made once", made + listOf(201 to "", 204 to ""), listOf("write", "blobs/a", "hex:00ff"), listOf("write", "devices/a;b.json", "{}"))
         ask("a file written whose folder went", made + listOf(201 to "", 409 to "") + made + listOf(201 to "", 404 to "") + made + listOf(404 to "", 201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/c", "3"), listOf("write", "blobs/d", "4"))
+        ask("a file whose folder went and may not be made", made + listOf(201 to "", 409 to "", 500 to "") + made + listOf(201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/b", "2"))
+        ask("a listing in each server's own marks", listOf(207 to "<:href>/a/one.json</:href><DAV:href>/a/two.json</DAV:href><D:href>/a/three.json</:href><D:href>/a/four.json</DAV:href><D:href></D:href>/five.json</D:href>"), listOf("list", "devices"))
         ask("a file refused", made + listOf(507 to "", 403 to "", 500 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/c", "3"))
         ask("folders that cannot be made", listOf(200 to "", 409 to "", 201 to "", 204 to "", 201 to "", 201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/a", "1"))
         ask("a file deleted", listOf(204 to "", 404 to "", 403 to ""), listOf("delete", "blobs/a"), listOf("delete", "blobs/b"), listOf("delete", "blobs/c"))

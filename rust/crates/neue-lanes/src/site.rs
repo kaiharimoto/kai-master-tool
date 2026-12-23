@@ -39,11 +39,14 @@ pub fn site_publish(input: &Value) -> Value {
             let mut state = blank();
             state.repo = "a/b".to_string();
             let repository = site::shown_at(&state);
+            state.address = " ".to_string();
+            let nowhere = site::shown_at(&state);
             state.address = "https://guide.test".to_string();
             // Held by its digest: a fixture may not name the app as GitHub is told it.
             let headers = site::headers("tok").map(|(k, v)| format!("{k}: {v}")).join("\n");
             json!([
                 repository,
+                nowhere,
                 site::shown_at(&state),
                 site::contents_url("a/b", "index.html", None),
                 site::contents_url("a/b", "CNAME", Some("main")),

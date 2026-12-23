@@ -63,6 +63,7 @@ internal object ParitySync {
             BOOK, "ai/guides/deck-1.notes.json", "ai/guides/deck-1.suggestions.json", "ai/guides/a b.book.json", "ai/guides/a b.notes.json", "ai/guides/a b.suggestions.json", "ai/guides/x/deck-1.book.json", "ai/guides/x/d.suggestions.json",
             "ai/guides/.book.json", "ai/guides/deck-1.book.json.tmp", "ai/guides/deck-1.v2.book.json", "ai/guides/deck-1", "ai/guides/deck-1.md", "guides/deck-1.book.json", "ai/guides/\u00e9t\u00e9.book.json", "ai/guides/${"x".repeat(81)}.book.json", "ai/guides/${"x".repeat(80)}.book.json",
             "ai/mail/p/1.json", "ai/brain/d/items.json", "ai/brain/d/archive.json", "ai/brain/items.json", "ai/brain/d/sleeps/1.json", "ai/mail/items.json", "ai/guide-recovery/deck-1.book.json/ab.json", "world/x.json", "art/1/a.png", "",
+            "decksx/a.json", "prefsx.json", "aix.md", "ai/skillsx.md", "ai/reportsx.json", "ai/playbooksx.json", "ai/evidencex.json", "ai/guidesx.suggestions.json", "ai/brainx/items.json", "ai/brainx/archive.json",
         )
         a.ask("which rule a file merges by", "rule", "of" to paths) { paths.map { Sync.rule(it).name } }
         a.ask("which deck's guide a file is", "deck", "of" to paths) { paths.map(InboundPath::guideDeck) }
@@ -380,6 +381,8 @@ internal object ParitySync {
         book("moved on one side, one added on the other", FIRST, moved, at("b", "t1"))
         book("moved on both, each its own way", FIRST, moved, turned)
         book("moved on both alike", FIRST, moved.replace("One", "Here"), moved.replace("Two", "There"))
+        book("chapters made two kinds, and more", FIRST, FIRST.replace("\"id\":\"plan\"", "\"id\":\"plan\",\"type\":\"x\"").replace("One", "Here"), FIRST.replace("\"id\":\"plan\"", "\"id\":\"plan\",\"type\":\"y\"").replace("Two", "There"))
+        book("the same new block, in two places", FIRST, at("a", "n"), at("c", "n"))
         book("no id on a block", FIRST, FIRST.replace("\"id\":\"a\",", "").replace("One", "Here"), two)
         book("an id that is blank", FIRST, one.replace("\"id\":\"a\"", "\"id\":\" \""), two)
         book("an id that is a number", FIRST, one.replace("\"id\":\"a\"", "\"id\":7"), two)
@@ -388,6 +391,16 @@ internal object ParitySync {
         book("titles and front matter", FIRST, FIRST.replace("\"First\"", "\"Mine\""), top("\"bigIdea\":\"There\""))
         book("when it was written", top("\"updatedAt\":3"), top("\"updatedAt\":9"), top("\"updatedAt\":12"))
         book("when it was written, in a text", top("\"updatedAt\":3"), top("\"updatedAt\":\"9\""), top("\"updatedAt\":\" 12 \""))
+        book("one time, written two ways", top("\"updatedAt\":3"), top("\"updatedAt\":9"), top("\"updatedAt\":\"9\""))
+        book("a list against a text", top("\"sources\":[\"A\"]"), top("\"sources\":[\"A\",\"B\"]"), top("\"sources\":\"C\""))
+        book("a list against a text, with no base", null, top("\"sources\":[\"A\",\"B\"]"), top("\"sources\":\"C\""))
+        book("a later build's field on both, new", FIRST, top("\"later\":{\"x\":1}"), top("\"later\":{\"y\":1}"))
+        // The words a book, a mark and the notes read in a way of their own, where they mean nothing of the kind.
+        val inside = { n: Int -> "{\"updatedAt\":$n,\"sources\":[\"s$n\"],\"got\":[$n],\"missed\":[1],\"reviews\":{\"r\":$n},\"reviewScope\":\"$n\",\"cardAliases\":{\"${if (n == 2) "Fox" else "FOX"}\":\"$n\"},\"version\":$n,\"at\":$n,\"ticks\":[$n]}" }
+        book("words that mean something elsewhere", top("\"later\":${inside(1)}"), top("\"later\":${inside(3)}"), top("\"later\":${inside(2)}"))
+        book("words that mean something elsewhere, on the book", top(inside(1).drop(1).dropLast(1)), top(inside(3).drop(1).dropLast(1)), top(inside(2).drop(1).dropLast(1)))
+        book("a chapter's own aliases", FIRST.replace("\"id\":\"plan\"", "\"id\":\"plan\",\"cardAliases\":{\"FOX\":\"1\"}"), FIRST.replace("\"id\":\"plan\"", "\"id\":\"plan\",\"cardAliases\":{\"Fox\":\"2\"}"), FIRST.replace("\"id\":\"plan\"", "\"id\":\"plan\",\"cardAliases\":{\"fox\":\"3\"}"))
+        book("one archetype written two ways", null, top("\"archetypes\":{\"Fox\":\"Foxes\"}"), top("\"archetypes\":{\" FOX \":\"Others\"}"))
         book("a time that is none", FIRST, top("\"updatedAt\":9"), top("\"later\":1"))
         book("sources", top("\"sources\":[\"A\",\"B\"]"), top("\"sources\":[\"A\",\"C\"]"), top("\"sources\":[\"B\",\"A\",\"D\",\"D\"]"))
         book("sources with no base", null, top("\"sources\":[\"A\",\"C\"]"), top("\"sources\":[\"B\"]"))
@@ -425,12 +438,17 @@ internal object ParitySync {
         note("reviews with no scope", base, base.dropLast(1) + ",\"reviews\":{\"a\":1}}", base.dropLast(1) + ",\"reviews\":{\"b\":1}}")
         note("a scope with no reviews", base, base.dropLast(1) + ",\"reviewScope\":\"TCG\"}", marks[1])
         note("a version", base, base.replace("\"version\":1", "\"version\":3"), base.replace("\"version\":1", "\"version\":2").replace("Old", "New"))
+        note("a later version on the older side", base, base.replace("\"version\":1", "\"version\":2"), base.replace("\"version\":1", "\"version\":3"))
+        val three = { of: String -> "{\"version\":1,\"marks\":[${of.map { "{\"block\":\"$it\",\"note\":\"n\",\"at\":1}" }.joinToString(",")}]}" }
+        note("marks moved on both, each its own way", three("abc"), three("bac"), three("acb"))
+        note("a mark's time, the later on the older side", three("a"), three("a").replace("\"at\":1", "\"at\":7,\"x\":1"), three("a").replace("\"at\":1", "\"at\":5,\"y\":1"))
+        note("a mark's ticks against a number", three("a"), three("a").replace("\"at\":1", "\"at\":1,\"ticks\":[1]"), three("a").replace("\"at\":1", "\"at\":1,\"ticks\":3"))
         note("marks that are no list", base, "{\"version\":1,\"marks\":{}}", marks[2])
 
         fun read(name: String, rule: ConflictRule, of: List<String>) = of.forEachIndexed { i, t -> a.ask("$name ${i + 1}", "read", "rule" to rule.name, "text" to t) { GuideMerge.read(rule, t.encodeToByteArray())?.toString() } }
         read("a book read", ConflictRule.GUIDE_BOOK, listOf(
             FIRST, "{\"title\":\" \"}", "{\"title\":7}", "{}", "[1]", "", "{\"title\":\"T\",\"chapters\":3}", "{\"title\":\"T\",\"chapters\":[3]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":\"lost\"}]}]}",
-            "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[{\"id\":\"a\"}]}]}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[{\"type\":\" \"}]}]}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[4]}]}]}",
+            "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[{\"id\":\"a\"}]}]}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[{\"type\":\"text\"},{\"id\":\"a\"}]}]}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[{\"type\":\" \"}]}]}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[4]}]}]}",
             "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\"}]}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\"}]}", "{\"title\":\"T\",\"chapters\":[{\"title\":\"C\",\"sections\":[{\"title\":\"S\",\"blocks\":[{\"type\":\"new\",\"n\":1.50}]}]}]}",
         ))
         read("marks read", ConflictRule.GUIDE_NOTES, listOf(marks[0], "{\"marks\":[]}", "{\"marks\":3}", "{}", "[]", "{\"marks\":[1,{\"x\":\"\\ud83c\\udccf\"}]}"))
@@ -486,14 +504,14 @@ internal object ParitySync {
         val formats = listOf("{\"format\":\"OCG\",\"searchEffects\":true}", "{\"searchColumns\":9,\"format\":\"OCG\"}", "{\"format\":\"GOAT\"}", "[]", "x", "{\"searchEffects\":\"false\"}", "{}")
         for ((i, m) in shared.withIndex()) for ((j, t) in (formats + ParityStir.documents("shared settings", formats)).withIndex()) a.ask("shared settings ${i + 1} with what came ${j + 1}", "applyFormat", "prefs" to m, "synced" to t) { written(SyncedPrefs.applyFormat(ui(m), t.encodeToByteArray())) }
 
-        val deck = Deck(listOf(900000002, 900000001, 900000002).map(::CardId), listOf(CardId(900000003)), emptyList())
+        val deck = Deck(listOf(900000002, 900000001, 900000002).map(::CardId), listOf(CardId(900000003)), listOf(CardId(900000004)))
         for ((name, notes, extended) in listOf(Triple("Fox", "", null), Triple(" Fox \u00e9 \"two\" ", "Side in\nfor game 2", "{\"groups\":[1.50,1e2],\"siding\":{\"b\":null}}"), Triple("", "", "{}"))) {
             a.ask("a deck as it travels: ${name.trim()}", "deck", "name" to name, "main" to deck.main.map { it.value }, "extra" to deck.extra.map { it.value }, "side" to deck.side.map { it.value }, "notes" to notes, "extended" to extended) {
                 outcome { SyncedDeck.of(StoredDeck(DeckEntry("d", name, deck, 5, 6, notes), extended?.let(::obj))).bytes().decodeToString() }
             }
         }
         val decks = listOf(
-            "{\"name\":\"Fox\",\"main\":[900000001,900000002],\"extra\":[],\"side\":[900000003],\"notes\":\"n\",\"extended\":{\"groups\":[{\"name\":\"Starters\"}],\"later\":1.50}}", "{\"name\":\"Fox\"}", "{\"main\":[1]}", "{\"name\":\"Fox\",\"main\":[\"1\",\" 2 \"]}", "{\"name\":\"Fox\",\"extended\":[]}", "{\"name\":\"Fox\",\"extended\":null,\"more\":{}}", "x",
+            "{\"name\":\"Fox\",\"main\":[900000001,900000002],\"extra\":[900000004],\"side\":[900000003],\"notes\":\"n\",\"extended\":{\"groups\":[{\"name\":\"Starters\"}],\"later\":1.50}}", "{\"name\":\"Fox\"}", "{\"main\":[1]}", "{\"name\":\"Fox\",\"main\":[\"1\",\" 2 \"]}", "{\"name\":\"Fox\",\"extended\":[]}", "{\"name\":\"Fox\",\"extended\":null,\"more\":{}}", "x",
         )
         for (t in decks + ParityStir.documents("synced decks", decks)) a.ask("a deck that came", "readDeck", "text" to t) {
             outcome { SyncedDeck.read(t.encodeToByteArray())?.let { listOf(it.bytes().decodeToString(), it.deck.main.map { c -> c.value }, it.deck.extra.map { c -> c.value }, it.deck.side.map { c -> c.value }) } }
