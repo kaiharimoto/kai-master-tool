@@ -756,7 +756,10 @@ impl Shell {
         if fresh {
             // The field's editor and its text, then the keyboard asked for outright: winit's way asks only implicitly,
             // which Android may decline (the trial).
-            let (kind, action, options) = keys.editor();
+            let (kind, action, mut options) = keys.editor();
+            // The keyboard reads its own key's work from the options alone (`EditorInfo.imeOptions`): the action by itself is
+            // for a key with words of the app's. Without it the key is a new line, which a field of one line drops (B322).
+            options.set_action(action);
             self.app.set_ime_editor_info(kind, action, options);
         }
         if fresh || (self.held.0.as_str(), self.held.1) != (text.as_str(), caret) {

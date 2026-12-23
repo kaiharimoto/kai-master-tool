@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B322.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B323.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -22,8 +22,10 @@
   contrast by eye) found nothing new that matters.
 - **Not looked at**: Present past its first line, which is not ported yet; what backups and the picture dialogs write; Android on
   a device; the Mac and Windows. The random runs and the scripted camera were tests of this session's own and are not kept.
-- **The emulator walk**: run 51436515523 was red in step 8b alone (B319's second mend and B321 answer it), and on the phone in
-  frames the emulator moves by itself. It has not been run since.
+- **The emulator walk**: run 51451282114 on `79f5a868e` was red in step 8b alone, on the soft keyboard's own key: B322. It has not
+  been run since.
+- **Next**: the duel's Spotlight keeps a line and a caret of its own, so B309's keys do nothing in it (the lead's). It is mended
+  here once the lead's branch has it.
 - **Checks run at `778846094`**: every test of `neue-kit`, `neue-host` and `neue-pages`; clippy on those and `neue-app`;
   `cargo fmt --check`. Not run: the whole gate, the lanes, clippy for Android (one word changed in `neue-android/src/shell.rs`).
 - **To run the app here**: `apt-get install libxkbcommon-x11-0 xdotool wmctrl openbox`, Xvfb, `NEUE_RS_DATA_DIR` in the
