@@ -224,7 +224,10 @@ fn settle_threads(window: &mut Window, done: impl Fn(&Window) -> bool) {
     for _ in 0..400 {
         // As the window does: the wake is taken before what a thread sent is read.
         window.hands.app.waker.take();
-        window.hands.app.follow_rules();
+        let stands = |w: &Window| w.hands.app.held::<Field>().map(|f| (f.reading, f.revision));
+        let was = stands(window);
+        let redraws = window.hands.app.follow_rules();
+        assert!(redraws || stands(window) == was, "what came is drawn");
         window.hands.lay_out();
         if done(window) {
             return;
