@@ -112,6 +112,18 @@ impl Duels {
         }
     }
 
+    /// The results kept, read when they were not yet.
+    pub(crate) fn results_read(&mut self) -> &[DuelResult] {
+        self.load_results();
+        &self.records.results
+    }
+
+    /// `keep(r)`: a duel's record that was never this table's.
+    pub(crate) fn keep_result(&mut self, r: DuelResult) {
+        self.load_results();
+        self.write_result(r);
+    }
+
     fn write_result(&mut self, r: DuelResult) {
         if self.records.unread.contains(&file_of(&r.id)) {
             self.unsaid.push(format!(

@@ -6,6 +6,7 @@
 //!
 //! - [`rows`]: every topic's settings, and what choosing one does.
 
+mod lounge;
 mod rows;
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
@@ -278,6 +279,7 @@ impl Page for Settings {
         if name != FIND {
             self.writing = None;
         }
+        lounge::lets_go(app);
         if let Some(found) = at(RESULT).and_then(|at| self.results(app).get(at).copied()) {
             self.open(app, found);
         } else if let Some(family) = at(FAMILY).and_then(|at| SettingsFamily::ENTRIES.get(at)) {
@@ -301,10 +303,14 @@ impl Page for Settings {
 
     fn input(&mut self, app: &mut App, _drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
         match input {
+            Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) if lounge::takes(app, &input) => {
+                Outcome::done()
+            }
             Input::Key(..) | Input::Again(..) | Input::Typed(_) | Input::Query(_) => self.keys(app, &input),
             // A press on the page itself lets go of the search.
             Input::Pressed(_, _, Button::Primary, _) => {
-                Outcome { redraw: self.writing.take().is_some(), ..Outcome::default() }
+                let left = lounge::lets_go(app);
+                Outcome { redraw: self.writing.take().is_some() || left, ..Outcome::default() }
             }
             _ => Outcome::default(),
         }
@@ -322,8 +328,8 @@ impl Page for Settings {
         bring(app, drawn, list, &name)
     }
 
-    fn field<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|writing| writing.field.text())
+    fn field<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.writing.as_ref().map(|writing| writing.field.text()).or_else(|| lounge::field(app))
     }
 
     fn unwinds(&self, _app: &App, flags: &mut BackFlags) {

@@ -611,6 +611,7 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
 pub(super) fn can_concede(duels: &Duels) -> bool {
     duels.replay.is_none()
         && !duels.left()
+        && !duels.watching()
         && duels.state().is_some_and(|s| !s.solo && s.conceded.is_none() && ending(s).is_none())
 }
 

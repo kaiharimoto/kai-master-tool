@@ -58,10 +58,10 @@ impl Behind for Doorman {
         self.0.here.lock().unwrap().push((guest, says));
     }
 
-    fn heard(&self, guest: u64, wire: LoungeWire) {
+    fn heard(&self, guest: u64, message: String) {
         self.0.heard.fetch_add(1, Ordering::SeqCst);
         let here = self.0.here.lock().unwrap();
-        here.iter().find(|(id, _)| *id == guest).unwrap().1.say(&wire);
+        here.iter().find(|(id, _)| *id == guest).unwrap().1.say(&message);
     }
 
     fn gone(&self, guest: u64) {
@@ -431,6 +431,23 @@ fn a_flood_is_let_go_of_and_the_socket_is_not() {
 }
 
 #[test]
+fn a_message_that_goes_deep_ends_nothing() {
+    let (house, holds) = opened();
+    let mine = cookie(holds.port, RIGHT);
+    let mut ash = Friend::new(holds.port, &mine, &own(holds.port));
+    for deep in ["[", "{\"t\":", "{\"t\":\"table\",\"wire\":{\"t\":\"intent\",\"actions\":["] {
+        ash.send(0x81, deep.repeat(200_000 / deep.len()).as_bytes());
+        let closed = deep.repeat(4000) + "1" + &"]".repeat(4000);
+        ash.send(0x81, closed.as_bytes());
+    }
+    let body = "[".repeat(1000);
+    assert_eq!(ask(holds.port, "POST", "/api/enter", &[], &body).status, 403);
+    ash.send(0x81, &decks());
+    assert_eq!(ash.hear().unwrap().0, 0x81);
+    assert_eq!(house.heard.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn what_is_too_long_or_no_frame_ends_the_socket() {
     let (house, holds) = opened();
     let mine = cookie(holds.port, RIGHT);
@@ -512,7 +529,7 @@ fn a_browser_that_reads_nothing_is_let_go_of() {
     let says = house.here.lock().unwrap()[0].1.clone();
     let long = LoungeWire::Refused(lounge_wire::Refused { reason: "x".repeat(1024 * 1024) });
     for _ in 0..40 {
-        says.say(&long);
+        says.say(&lounge_wire::encode(&long).unwrap());
     }
     soon("its socket ended", || house.gone.load(Ordering::SeqCst) == 1);
 }

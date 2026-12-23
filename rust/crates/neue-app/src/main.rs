@@ -8,6 +8,7 @@
 
 mod crashes;
 mod keys;
+mod lounge;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
 mod menu;
 mod pictures;
@@ -32,6 +33,7 @@ use neue_pages::cursor;
 use neue_pages::desk::{Button, Holding, Input, Outcome, Wheel, WheelSystem};
 use neue_pages::pages::duel::net::Network;
 use neue_pages::{backups, offline, start, updates};
+use neue_store::secrets::Secrets;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
@@ -247,6 +249,7 @@ impl App {
     /// deck. A change made within Auto save's second and a half of the close is not saved, there as here; only the APK
     /// saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     fn closing(&mut self) {
+        neue_pages::lounge::center::shut(&mut self.host.app);
         self.host.keep_settings();
     }
 
@@ -469,6 +472,11 @@ fn reaching_out(app: &mut neue_pages::shell::App, proxy: &EventLoopProxy<AppEven
     // A duel with somebody on the same network, once the person opens or joins a table.
     let (open, dial, talk) = (neue_net::table::open, neue_net::table::dial, neue_net::table::talk);
     neue_pages::pages::duel::net::table_over(app, Network { open, dial, talk });
+    // The Lounge's door, once the person sets a passcode and opens it.
+    if let Some(root) = app.folder.clone() {
+        let secrets = Secrets::new(root.clone(), None);
+        neue_pages::lounge::center::opened_by(app, Box::new(lounge::Desk::new(root, secrets.clone())), secrets);
+    }
     let asked = std::sync::Mutex::new(proxy.clone());
     offline::worked_by(
         app,

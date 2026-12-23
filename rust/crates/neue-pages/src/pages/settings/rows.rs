@@ -18,7 +18,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::DataRoot;
 
-use super::ROW;
+use super::{ROW, lounge};
 use crate::desk::Outcome;
 use crate::shell::{App, Drawn, Menu, Row, keys};
 use crate::{backups, offline, start, updates};
@@ -61,7 +61,7 @@ const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"
 const SHOTS: [(&str, &str); 2] = [("picture", "Picture"), ("list", "List")];
 
 /// A setting that is on or off: what it is called, and how it is read and written.
-struct Switch {
+pub(super) struct Switch {
     /// What its two words are called, each with `on` or `off` after it, and its whole row alone.
     name: &'static str,
     read: fn(&App) -> bool,
@@ -168,9 +168,9 @@ pub(super) struct Listed {
 }
 
 /// One topic being drawn.
-struct Sheet<'a> {
-    kit: &'a Kit,
-    app: &'a App,
+pub(super) struct Sheet<'a> {
+    pub(super) kit: &'a Kit,
+    pub(super) app: &'a App,
     /// How wide the settings are, in pixels.
     width: i32,
     rows: Vec<Node>,
@@ -189,6 +189,7 @@ pub(super) fn listed(kit: &Kit, app: &App, topic: SettingsTopic, width: i32, ask
         SettingsTopic::Pictures => sheet.pictures(),
         SettingsTopic::Backups => sheet.backups(),
         SettingsTopic::Offline => sheet.offline(),
+        SettingsTopic::Lounge => sheet.lounge(),
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
@@ -219,7 +220,7 @@ impl Sheet<'_> {
 
     /// One setting (`SettingRow`): its words and its help in three modules, the control beside them, or under them where
     /// there is no room.
-    fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
+    pub(super) fn row(&mut self, label: &'static str, help: &str, whole: Option<&Switch>, control: Node) {
         let (kit, grid) = (self.kit, tokens().grid);
         let said = Node::column(0, Bias::START, vec![kit.words(label, false, false), kit.words(help, false, true)]);
         let pad = self.px((grid.unit * 2) as f32);
@@ -245,7 +246,7 @@ impl Sheet<'_> {
     }
 
     /// One whose part is not here yet: the line that says so stands as tall as its control would.
-    fn not_here(&mut self, label: &'static str, help: &str) {
+    pub(super) fn not_here(&mut self, label: &'static str, help: &str) {
         let words = self.kit.words(ABSENT, false, true).with(Modifier::HeightIn(self.kit.line(), INFINITY));
         self.row(label, help, None, words);
     }
@@ -567,6 +568,9 @@ fn set(app: &mut App, change: impl FnOnce(&mut NeuePreferences)) {
 
 /// What pressing `name` does.
 pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
+    if lounge::chose(app, name) {
+        return Outcome::done();
+    }
     for switch in &SWITCHES {
         let on = match name.strip_prefix(switch.name) {
             None => continue,
@@ -649,6 +653,7 @@ fn columns_menu(app: &App, at: (f32, f32)) -> Menu {
 /// The page opened: what it shows of files is read again.
 pub(super) fn opened(app: &mut App) {
     backups::reread(app);
+    lounge::opened(app);
 }
 
 #[cfg(test)]

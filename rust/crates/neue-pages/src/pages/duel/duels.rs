@@ -44,6 +44,7 @@ use super::net::{Net, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
+use super::room;
 use super::search_seat::SearchSeat;
 use super::solve::Solver;
 use super::store::{CURRENT, Kept, Store};
@@ -1060,7 +1061,9 @@ impl Duels {
 
     /// `viewers(prefs)`: whose eyes the table is drawn through: both seats', or the bottom seat's alone.
     pub fn viewers(&self, app: &App) -> Vec<i32> {
-        if self.between_two() {
+        if self.watching() {
+            room::SIGHTS[self.watch_sight()].1.to_vec()
+        } else if self.between_two() {
             // Each player sees with their own seat's eyes, whatever this screen's setting is.
             vec![self.my_seat()]
         } else if self.state().is_some_and(|s| s.solo) {

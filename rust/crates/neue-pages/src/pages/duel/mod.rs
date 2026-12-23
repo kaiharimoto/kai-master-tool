@@ -46,6 +46,7 @@ pub mod records;
 mod replay_bar;
 pub mod replays;
 pub mod reviews;
+pub(crate) mod room;
 mod scene;
 pub mod search_seat;
 mod seat_dialog;

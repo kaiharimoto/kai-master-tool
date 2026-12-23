@@ -29,7 +29,7 @@ use neue_core::duel::provenance::Provenance;
 use neue_core::duel::record::duel_results::{self, DuelResult};
 use neue_core::duel::verbs::{CardKind, DuelCatalog};
 use neue_core::kotlin;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::Deck;
 use neue_core::sync::sha256::hex_text;
 use neue_profile::DataRoot;
@@ -56,6 +56,8 @@ const MEMBERS: &str = "members.json";
 /// Why Ai is at no table.
 const AI_OFF: &str = "Ai is off on kai's computer";
 
+/// A card by its passcode.
+pub type Cards<'a> = &'a dyn Fn(CardId) -> Option<&'a Card>;
 /// Rules for a legal deck: in words, and what is wrong with a deck under them.
 pub type Rules<'a> = (&'a str, &'a dyn Fn(&Deck) -> Vec<String>);
 
@@ -65,6 +67,8 @@ pub struct Around<'a> {
     pub now: i64,
     /// The cards' names and kinds, for the log's words.
     pub catalog: &'a dyn DuelCatalog,
+    /// The cards themselves, for the print of a deck a finished duel was played with; none where there are none.
+    pub cards: Option<Cards<'a>>,
     /// The person's rules; none when nothing is checked.
     pub rules: Option<Rules<'a>>,
 }
@@ -261,14 +265,14 @@ impl LoungeHost {
             self.shut(session);
         }
         self.lounge = Lounge::default();
-        self.tables.clear();
-        self.seen.clear();
-        self.sent_to.clear();
-        self.dirty.clear();
-        self.chats.clear();
-        self.decks.clear();
-        self.ended.clear();
-        self.away.clear();
+        self.tables = HashMap::new();
+        self.seen = HashMap::new();
+        self.sent_to = HashMap::new();
+        self.dirty = BTreeSet::new();
+        self.chats = HashMap::new();
+        self.decks = HashMap::new();
+        self.ended = HashMap::new();
+        self.away = HashMap::new();
     }
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
@@ -334,7 +338,7 @@ impl LoungeHost {
                 };
                 if self.act(session, &LoungeAsk::SetRoom(set)) {
                     // Whoever watches is shown the table again by the room's new rule.
-                    self.sent_to.clear();
+                    self.sent_to = HashMap::new();
                     self.dirty.extend(self.tables.keys().cloned());
                 }
             }
@@ -728,7 +732,7 @@ impl LoungeHost {
         if self.recorded.contains(&id) {
             return;
         }
-        let Some(result) = duel_results::of(game, around.now, &id, false, None, None) else {
+        let Some(result) = duel_results::of(game, around.now, &id, false, None, around.cards) else {
             // Taken back, or not over yet.
             self.ended.remove(room_id);
             return;

@@ -6,9 +6,12 @@
 //! [`HOSTS`] before a request is made, nothing is ever sent but the request itself, and nothing here can write to a
 //! person's cloud: sync is R6's, behind its own gate.
 //!
-//! Beside that way out and never through it, two people on one network duel at a table ([`table`]).
+//! Beside that way out and never through it, two people on one network duel at a table ([`table`]), and friends come in at
+//! the Lounge's door on this computer ([`door`]), to which Cloudflare's own program carries an address ([`tunnel`]). The person
+//! may ask whether that address of theirs is answered ([`knock`]).
 
 pub mod door;
+pub mod knock;
 pub mod releases;
 pub mod table;
 pub mod tunnel;

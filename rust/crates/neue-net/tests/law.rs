@@ -9,9 +9,11 @@ use std::path::Path;
 const TABLE: &str = "table.rs";
 /// The Lounge's door and a browser's socket at it: they listen, and call nobody.
 const DOOR: [&str; 2] = ["door.rs", "ws.rs"];
+/// The person's own address, asked whether their door answers there.
+const KNOCK: &str = "knock.rs";
 
 fn source() -> String {
-    read(|name| name != TABLE && !DOOR.contains(&name))
+    read(|name| name != TABLE && name != KNOCK && !DOOR.contains(&name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -79,4 +81,16 @@ fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
     );
     assert_eq!(door.matches("TcpStream::connect").count(), 1, "its own door as it shuts");
     assert!(door.contains("TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST, self.port))"));
+}
+
+#[test]
+fn the_persons_own_address_is_asked_one_thing_and_followed_nowhere() {
+    let knock = read(|name| name == KNOCK);
+    assert_eq!((knock.matches(".call()").count(), knock.matches(".get(").count()), (1, 1), "one question");
+    for word in [".post(", ".put(", ".send(", "redirects", "header(", "Agent::new", "TcpStream", "ureq::get"] {
+        assert!(!knock.contains(word), "{word}: a check asks and says nothing else");
+    }
+    let asked = knock.split("pub fn knock").nth(1).expect("the check");
+    let judged = asked.find("if !is_a_check(url)").expect("its address is judged");
+    assert!(judged < asked.find(".call()").expect("the question"), "before it is asked");
 }

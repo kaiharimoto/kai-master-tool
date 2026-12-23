@@ -25,7 +25,6 @@ use std::time::{Duration, Instant};
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_gate::{self, LoungeSessions, PasscodeGate};
 use neue_core::duel::lounge::lounge_probe;
-use neue_core::duel::lounge::lounge_wire::LoungeWire;
 use neue_core::sync::sha256::hex_text;
 
 use crate::ws;
@@ -66,8 +65,8 @@ pub trait Behind: Send + Sync + 'static {
     fn art(&self, original: bool, id: i32) -> Option<Vec<u8>>;
     /// A browser let in opened a socket: what it is told with.
     fn opened(&self, guest: u64, says: ws::Says);
-    /// It said something. Nothing more is read from it until this comes back.
-    fn heard(&self, guest: u64, wire: LoungeWire);
+    /// It said something, a message of the Lounge's by its text ([`lounge_wire`]). Nothing more is read from it until this comes back.
+    fn heard(&self, guest: u64, message: String);
     /// Its socket is gone. The last word on it.
     fn gone(&self, guest: u64);
     /// The time, in milliseconds.
@@ -380,6 +379,15 @@ pub fn gzip(bytes: &[u8]) -> Vec<u8> {
     out
 }
 
+/// A number nobody can tell beforehand: a duel's seed is made of one, and a member's token. The system's own chance has never
+/// been known to fail; the door is not opened without it.
+pub fn chance() -> u64 {
+    let mut raw = [0; 8];
+    let filled = rustls::crypto::aws_lc_rs::default_provider().secure_random.fill(&mut raw);
+    assert!(filled.is_ok(), "the system gives no random numbers");
+    u64::from_ne_bytes(raw)
+}
+
 /// So many bytes nobody can tell beforehand, in hexadecimal.
 fn token(bytes: usize) -> Option<String> {
     let mut raw = vec![0; bytes];
@@ -625,7 +633,7 @@ impl Door {
         let (door, mine) = (Arc::clone(self), token.clone());
         let says = ws::says(to, Box::new(move || door.goes_on(&mine)))?;
         self.behind.opened(number, says.clone());
-        ws::hears(reads, &says, || self.goes_on(&token), |wire| self.behind.heard(number, wire));
+        ws::hears(reads, &says, || self.goes_on(&token), |text| self.behind.heard(number, text));
         self.behind.gone(number);
         says.close();
         Ok(())

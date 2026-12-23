@@ -78,7 +78,7 @@ impl Lounge {
         };
         let rules: Option<Rules<'_>> = self.legal.then_some(("TCG", &one));
         self.now.set(self.now.get() + 1);
-        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, rules });
+        does(&mut self.host, &Around { now: self.now.get(), catalog: &Named, cards: None, rules });
         for (to, wire) in self.host.told() {
             match wire {
                 Some(wire) => self.heard.entry(to).or_default().push(wire),

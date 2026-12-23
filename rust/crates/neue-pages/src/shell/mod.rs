@@ -309,11 +309,13 @@ impl Shell {
                 let mut outcome = self.held_still(app, drawn, time);
                 // The other player moves whatever page is on show.
                 outcome.redraw |= crate::pages::duel::net::hear(app);
+                outcome.redraw |= crate::lounge::center::hear(app);
                 outcome.with(self.shown_mut().input(app, drawn, input, time));
                 outcome
             }
         };
         self.follow(app, drawn, &mut outcome);
+        outcome.redraw |= crate::lounge::center::follow(app);
         outcome.redraw |= notes::tick(app, time);
         if before.is_some_and(|before| before != deck(app)) {
             outcome.edited = true;

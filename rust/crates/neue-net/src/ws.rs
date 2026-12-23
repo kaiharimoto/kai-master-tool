@@ -12,7 +12,7 @@ use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, MAX_IN};
+use neue_core::duel::lounge::lounge_wire::{self, MAX_IN};
 
 /// `pingPeriodMillis`: how often a quiet browser is asked whether it is there.
 const PING: Duration = Duration::from_secs(20);
@@ -154,10 +154,8 @@ impl Says {
     }
 
     /// A message to it.
-    pub fn say(&self, wire: &LoungeWire) {
-        if let Ok(text) = lounge_wire::encode(wire) {
-            self.put(frame(TEXT, text.as_bytes()));
-        }
+    pub fn say(&self, message: &str) {
+        self.put(frame(TEXT, message.as_bytes()));
     }
 
     /// The end, after what was already said.
@@ -237,7 +235,7 @@ pub(crate) fn hears(
     mut from: BufReader<TcpStream>,
     answers: &Says,
     stays: impl Fn() -> bool,
-    mut heard: impl FnMut(LoungeWire),
+    mut heard: impl FnMut(String),
 ) {
     if from.get_ref().set_read_timeout(Some(SILENCE)).is_err() {
         return;
@@ -273,8 +271,9 @@ pub(crate) fn hears(
                     return;
                 }
                 let text = String::from_utf8(whole).ok().filter(|_| of == TEXT);
-                if let Some(wire) = text.as_deref().and_then(lounge_wire::decode) {
-                    heard(wire);
+                // What is no message of the Lounge's goes no further than this thread.
+                if let Some(text) = text.filter(|text| lounge_wire::decode(text).is_some()) {
+                    heard(text);
                 }
             }
             _ => return,
