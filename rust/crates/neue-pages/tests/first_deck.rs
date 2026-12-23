@@ -235,3 +235,15 @@ fn side_sends_the_quick_add_to_the_side_deck() {
         assert!(!window.hands.app.builder.prefs.pool_to_side);
     }
 }
+
+/// With no Ctrl A and no key to hold, a finger empties the search by a word beside it.
+#[test]
+fn a_finger_clears_the_search() {
+    let mut window = Window::over(Form::Phone { tall: true }, (390, 780), 1.0, PageId::Builder);
+    let at = window.hands.middle(SEARCH);
+    window.hands.tap(at);
+    typed(&mut window, "made-up l");
+    window.tap("search:clear");
+    typed(&mut window, "heron");
+    assert_eq!(query(&window), "heron", "and the keys are still the search's");
+}

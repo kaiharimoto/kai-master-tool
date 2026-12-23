@@ -140,6 +140,23 @@ so read the counts for the step that changed, not as a race between them.
   "Started a new deck" now also says that the last one is kept in Decks, which this stranger was unsure of.
 - Strangers 3 and 4 hunted for New deck too (5 and 6 actions). Improvement pair B has a design for it, `Decks…` in the builder's bar.
 
+### The phone, tried again
+
+The Rust app can be opened at a phone's size with the mouse as its one finger: `NEUE_PREVIEW_PHONE=390x780 neue-preview`. A press,
+a hold, a double-tap and a drag are then read by the finger's own table, which Kotlin's Phone preview does not do on a desk. There is
+no on-screen keyboard and no camera in it.
+
+What the phone got, beyond what it shares with the desktop:
+
+| Change | Why |
+| --- | --- |
+| The setup's Back and Next stand at the foot, in one place, upright and lying down | Lying down, Next was below the screen, with nothing to say so |
+| The tip about gestures waits until the setup is over | It came up over the welcome page and was gone before there was a card |
+| Paste a deck, in the setup and in Import | A copied code had no way in |
+| Side, by the search, works, and the empty Side Deck says to use it | Stranger 7 gave up after 27 actions. A card dragged there lands about 60 px over the finger, in the deck above |
+| The empty Extra and Side Decks say their words on one line | The second line was cut off |
+| Gestures is one column | Three side by side left a letter or two of each |
+
 **Where Rust now differs from Kotlin on purpose.** No parity lane moves: `start-steps`, `cursor` and the import lanes hold
 `:core`, which is as it was. What differs is `neue-pages`: `start`, `menus`, `imports`, `deck_list` (new), `builder`, and the
 builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; on the lead's branch it does not yet.
@@ -152,9 +169,11 @@ builder's and Decks' pages. The Rust search takes a click and Ctrl A only here; 
 - **"Ex", "Si", "Set 1…", "Fitted…", "Text", "Side", "New list".** No stranger could say what they do. They are one row's worth
   of design and belong with the pool's and the deck's own rows.
 - **A new deck from the builder itself.** It is only on the Decks page and a key.
-- **Pasting a deck on a phone.** The page's half is done: `Ask::PasteDeck` and `imports::pasted`. What is missing is Android's:
-  read the clipboard's words in the Java layer, as `OPEN_DOCUMENT` reads a file, hand them to `imports::pasted`, and add the row
-  "Paste a deck" to `menus::import_menu` and to the setup's third step. No SDK was on the machine this was written on.
+- **On Android, copying and pasting** go through Java now (`COPY`, `PASTE_DECK` and `PASTE_WORDS` in `asks.rs` and `NeueActivity`).
+  They have never run on a device or an emulator.
+- **A card dragged on a phone** is held over the finger, so it lands in the deck above the one pointed at. Saying where it would land
+  while it is carried would mend it.
+- **A practice hand** is under More, Duel, Test hand. The practice session has this.
 - **The phone's split view** shows half a row of cards.
 - **What is being fetched** ("Card art 2%") should give up its room before Import does.
 
