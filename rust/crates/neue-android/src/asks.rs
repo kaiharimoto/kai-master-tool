@@ -14,7 +14,7 @@ use neue_core::ydk::ydk_codec;
 use neue_host::Host;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::webs;
+use neue_pages::{sync, webs};
 
 use crate::log::{ASK, say};
 use crate::platform;
@@ -43,6 +43,8 @@ pub mod what {
     pub const SCREEN: i32 = 10;
     /// A page in the browser.
     pub const BROWSE: i32 = 11;
+    /// A folder to sync with, from the system's picker, its grant kept.
+    pub const CHOOSE_FOLDER: i32 = 12;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -170,8 +172,7 @@ impl Asks {
                 | Ask::PastePicture
                 | Ask::KeepPicture { .. }
                 | Ask::KeepDocument { .. }
-                | Ask::ChooseBackup
-                | Ask::ChooseFolder => {
+                | Ask::ChooseBackup => {
                     host.app.missing(match &asked {
                         Ask::KeepPicture { .. } => "Sharing the deck's picture",
                         Ask::KeepDocument { name, .. } if name.ends_with(neue_core::backup::EXTENSION) => {
@@ -179,11 +180,11 @@ impl Asks {
                         }
                         Ask::KeepDocument { .. } => "Saving the decklist",
                         Ask::ChooseBackup => "Choosing a backup's file",
-                        Ask::ChooseFolder => "Choosing a folder",
                         _ => "Choosing a picture",
                     });
                     host.invalidate();
                 }
+                Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
                 // An address of the app's own making: no other is opened.
                 Ask::Browse(url) if neue_host::system::is_page(&url) => ask(app, what::BROWSE, &url, ""),
                 Ask::Browse(url) => say(ASK, &format!("page: not opened: {url}")),
@@ -257,6 +258,13 @@ impl Asks {
                     }
                 }
             }
+            // A chooser put away is no news.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::CANCELLED, .. } => say(ASK, "folder: put away"),
+            // Its address may name a folder of the person's: the log says that one was chosen and no more.
+            Answer::Ended { ask: what::CHOOSE_FOLDER, outcome: outcome::DONE, name, .. } => {
+                say(ASK, "folder: chosen");
+                sync::folder_chosen(&mut host.app, &name);
+            }
             // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
             Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
             Answer::Ended { ask: from, outcome: ended, name, text } => {
@@ -298,6 +306,7 @@ fn source(what: i32) -> &'static str {
         what::TILT => "tilt",
         what::SCREEN => "screen",
         what::BROWSE => "page",
+        what::CHOOSE_FOLDER => "folder",
         _ => "an ask",
     }
 }

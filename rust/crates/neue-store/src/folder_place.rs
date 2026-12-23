@@ -35,15 +35,7 @@ impl FolderPlace {
 
     /// Where `name`'s file is, its parts plain names. Each folder on the way down from the person's own is a real one.
     fn at(&self, name: &str) -> Result<PathBuf, SyncError> {
-        let plain = |part: &&str| {
-            !part.is_empty()
-                && !part.starts_with('.')
-                && !part.contains(['\\', ':'])
-                && !part.chars().any(char::is_control)
-        };
-        if !name.split('/').all(|part| plain(&part)) {
-            return Err(SyncError::said("A name in the sync folder is not one the app writes. Check the sync folder."));
-        }
+        plain(name)?;
         if !self.folder.is_dir() {
             return Err(SyncError::said(GONE));
         }
@@ -58,6 +50,17 @@ impl FolderPlace {
         }
         Ok(at)
     }
+}
+
+/// Refuses a name whose parts are not all plain ones.
+pub(crate) fn plain(name: &str) -> Result<(), SyncError> {
+    let plain = |part: &str| {
+        !part.is_empty() && !part.starts_with('.') && !part.contains(['\\', ':']) && !part.chars().any(char::is_control)
+    };
+    if name.split('/').all(plain) {
+        return Ok(());
+    }
+    Err(SyncError::said("A name in the sync folder is not one the app writes. Check the sync folder."))
 }
 
 /// What is at `path` itself, a link not followed; none where nothing is.
