@@ -116,6 +116,7 @@ internal object ParityDuelMatch {
     private val lawTables: List<ParityTables.Table> = listOf(
         T.main, T.battle, T.crowd, T.chain, T.workedChain,
         T.crowd.plus("South's own link in the Battle Phase", DuelAction.ChainAdd(0, T.uid(0, 5)), DuelAction.ChainAdd(1, T.uid(1, 5))),
+        T.crowd.plus("a monster taken", DuelAction.Move(T.uid(1, 5), T.zone(0, ZoneKind.MONSTER, 4))),
         T.crowd.plus("South's turn, in the Battle Phase", DuelAction.EndTurn, DuelAction.Phase(DuelPhase.BATTLE)),
     )
 
@@ -182,7 +183,7 @@ internal object ParityDuelMatch {
         MatchMemo(), MatchMemo(passedOn = 1), MatchMemo(passedOn = 3), MatchMemo(turn = 1, turnCues = 40), MatchMemo(turn = 1, turnCues = 39), MatchMemo(turn = 2, turnCues = 41), MatchMemo(tokens = 500_000), MatchMemo(tokens = 499_999, cues = 300), MatchMemo(cues = 299),
         MatchMemo(turn = 1, playCues = 4, stalls = 1, failures = listOf(2, 2)),
     )
-    private val someRules = listOf(MatchRules(), MatchRules(turnCap = 0), MatchRules(stalls = 5, playCues = 1, failures = 1, turnCues = 1))
+    private val someRules = listOf(MatchRules(), MatchRules(turnCap = 0), MatchRules(stalls = 5, playCues = 1, failures = 1, turnCues = 1), MatchRules(turnCap = 1), MatchRules(turnCap = 2))
 
     /** The tables a referee reads, as the logs of duels. */
     private val refereed: List<Pair<String, DuelGame>> by lazy {
@@ -197,11 +198,12 @@ internal object ParityDuelMatch {
             val d = (0..1).fold(DuelGame.of(DuelRecord(T.header(opening = true, hand = 5).copy(seed = seed)))) { d, seat -> d.act(listOf(DuelAction.OpeningRoll(seat)), seat).game }
             d.takeIf { it.state.opening?.tied == true }
         }
+        val second = (0..1).flatMap { seat -> listOf(true, false).map { seat to it } }.firstNotNullOf { (seat, first) -> g(T.chosen).act(listOf(DuelAction.GoFirst(seat, first)), seat).takeIf { it.ok }?.game?.takeIf { it.state.opening?.first == 1 } }
         val both = mapOf(0 to Windows.ALWAYS, 1 to Windows.ALWAYS)
         val emptied = ParityTables.Table("a Deck run out on its turn", T.header(main = listOf(T.WYRM, T.PLUMS, T.FENS)), listOf(DuelAction.Draw(0, 3), DuelAction.EndTurn, DuelAction.Phase(DuelPhase.MAIN1), DuelAction.EndTurn))
         listOf(
             "main" to main, "battle" to g(T.battle), "a chain" to g(T.chain), "a bare link" to g(T.bareLink), "an ask" to g(T.proposal), "before the roll" to g(T.opening), "one thrown" to g(T.rolled), "won" to g(T.chosen), "tied" to tie, "tied, one thrown again" to tie.act(listOf(DuelAction.OpeningRoll(0)), 0).game,
-            "over" to g(T.over), "a turn begun" to g(T.main, DuelAction.EndTurn), "drawn for" to g(T.main, DuelAction.EndTurn, DuelAction.Draw(1)), "nothing left to draw" to g(emptied), "one player" to g(T.solo), "the End Phase" to g(T.ended),
+            "over" to g(T.over), "a turn begun" to g(T.main, DuelAction.EndTurn), "drawn for" to g(T.main, DuelAction.EndTurn, DuelAction.Draw(1)), "nothing left to draw" to g(emptied), "the last card drawn" to g(emptied).let { d -> d.act(listOf(DuelAction.Draw(0)), 0, by = ParityDuelAi.ai(0)).game }, "the last card but one drawn" to g(ParityTables.Table("a Deck run out by its draw", T.header(main = listOf(T.WYRM, T.PLUMS, T.FENS, T.WYRM)), listOf(DuelAction.Draw(0, 3), DuelAction.EndTurn, DuelAction.Phase(DuelPhase.MAIN1), DuelAction.EndTurn)), DuelAction.Draw(0)), "a hand that hides" to g(T.leak), "South chose to go first" to second, "one player" to g(T.solo), "the End Phase" to g(T.ended),
             "down to nought" to g(T.main, DuelAction.Lp(1, set = 0)), "both down" to g(T.main, DuelAction.Lp(1, set = 0), DuelAction.Lp(0, set = -5)), "ahead" to g(T.main, DuelAction.Lp(1, -3000)), "behind" to g(T.main, DuelAction.Lp(0, -3000)),
             walkTo("a window open", main, 0, DuelAction.Phase(DuelPhase.BATTLE), at = both), walkTo("a window on a link", main, 0, DuelAction.ChainAdd(0, T.uid(0, 5)), at = both),
         ).map { (name, g) -> name to handed(g) }
@@ -237,7 +239,7 @@ internal object ParityDuelMatch {
         },
     )
 
-    private fun cueds(seat: Int, kind: CueKind) = listOf(MatchReferee.Cued(seat, kind, 0, null, 5), MatchReferee.Cued(seat, kind, 2, "the provider is down"))
+    private fun cueds(seat: Int, kind: CueKind) = listOf(MatchReferee.Cued(seat, kind, 0, null, 5), MatchReferee.Cued(seat, kind, 2, "the provider is down"), MatchReferee.Cued(seat, kind, 2, null, 7))
 
     // ---- match-prompt -----------------------------------------------------------------------------------------------
 
@@ -246,6 +248,8 @@ internal object ParityDuelMatch {
     private val aBook = Playbook("d0", listOf(
         Play("p1", Play.Kind.LINE, "The Wyrm line", needs = listOf("Blue-Iced White Wyrm"), body = "Set it, then wait."), Play("p2", Play.Kind.CARD, "Pot of Plums", body = "Draws nothing here.", cards = listOf("Pot of Plums")), Play("p3", Play.Kind.PRINCIPLE, "Pass well", body = "Say so."),
         Play("p4", Play.Kind.MATCHUP, "Against Mages", body = "Mirror Fens on the Dusk Mage.", cards = listOf("Dusk Mage"), against = "Mages"),
+        // Its cards lie face-down on the table that hides, and nothing shows them.
+        Play("p5", Play.Kind.DECISION, "What lies Set", choice = "wait", cards = listOf("Mirror Fens")), Play("p6", Play.Kind.DECISION, "What lies Set in front", choice = "wait", cards = listOf("Battle Fennel")), Play("p7", Play.Kind.DECISION, "A Set Wyrm", choice = "wait", cards = listOf("Blue-Iced White Wyrm")),
     ))
 
     private fun matchTable(g: DuelGame, rules: MatchRules, book: Playbook? = null, perSeat: List<String>? = null): MatchTable = MatchTable(
@@ -375,6 +379,13 @@ internal object ParityDuelMatch {
             )))
             add(sitting("asked about everything", hands, listOf(begin(0, play), act(0, "s h1 m1", "end"), begin(1, CueKind.RESPOND), act(1, "pass"), begin(0, play), act(0, "bp"), begin(1, CueKind.RESPOND), act(1, "s h1"), act(1, "end"), act(1, "pass"), begin(0, play), act(0, "end"), begin(1, CueKind.RESPOND), act(1, "pass"), begin(0, play), act(0, "end"), begin(1, play), act(1, "d", "m1", "end")), rules = full))
             add(sitting("each seat asked by its own setting", hands, listOf(begin(0, play), act(0, "s h1 m1"), begin(1, play), act(1, "end"), begin(0, play), act(0, "a h1"), act(0, "end"), begin(1, CueKind.RESPOND), act(1, "pass")), perSeat = listOf(Windows.OFF, Windows.SUMMONS)))
+            val always = MatchRules(windows = Windows.ALWAYS)
+            add(sitting("words past a cue's own", hands, listOf(begin(0, play)) + (1..5).map { act(0, "say line $it") } + act(0, "a h1", "say one line more")))
+            add(sitting("words that join, and one too many", ParityDuelAi.game(T.worked), listOf(begin(0, play), act(0, "say a", "say b", "say c"), act(0, "a s2", "say d", "say e", "t om1 with s2")), rules = always))
+            add(sitting("targets that join their own card's activation", ParityDuelAi.game(T.worked), listOf(begin(0, play), act(0, "a s2", "t om1 with s3", "t om1 with s2", "t om1", "say done")), rules = always))
+            add(sitting("a seat that resolves asks nobody", ParityDuelAi.game(T.worked), listOf(begin(0, play), act(0, "a s2"), begin(1, CueKind.RESPOND), act(1, "pass"), begin(0, resolve), act(0, "g h1", "e h1"), act(0, "resolve")), rules = always))
+            add(sitting("a pass while the other is asked", ParityDuelAi.game(T.worked), listOf(begin(0, play), act(0, "a s2"), begin(1, CueKind.RESPOND), act(1, "a h1"), begin(0, CueKind.CHAIN), act(0, "g h1"), act(0, "pass")), rules = always))
+            add(sitting("an activation nobody else can read", ParityDuelAi.game(T.leak), listOf(begin(1, play), act(1, "a s1"), act(1, "a h1"), tool(0, "duel_state"), tool(1, "duel_state")), rules = MatchRules(windows = Windows.OFF)))
             add(sitting("a cue's moves spent", hands, listOf(begin(0, play), act(0, "g h1", "say words are free", "g h1", "g h1", "say still"), begin(0, play), act(0, "g h1")), rules = MatchRules(cueMoves = 2)))
             add(sitting("an ask answered", ParityDuelAi.game(T.proposal), listOf(begin(1, play), act(1, "next"), begin(0, CueKind.ANSWER), act(0, "pass"), act(0, "decline"), act(0, "pass"))))
             add(sitting("a duel that ends", hands, listOf(begin(1, play), act(1, "concede", "say gone"), act(1, "g h1"), tool(1, "duel_moves"))))
@@ -481,6 +492,7 @@ internal object ParityDuelMatch {
             val charmer = Script(mapOf(choose, "play" to listOf(listOf("m1 + a h1 + say drawing two + end"), listOf("end")), "chain" to listOf(emptyList()), "resolve" to listOf(listOf("draw 2 + resolve"), listOf("say nothing"), listOf("resolve keep"))))
             add(played("spells activated, passed on and resolved", charmer, charmer, MatchRules(turnCap = 6), h(12L, spells, spells)))
             add(played("a link that is chained to and negated", charmer, Script(mapOf(choose, end, "respond" to listOf(listOf("a h1")), "chain" to listOf(listOf("a h1"), listOf("pass")), "resolve" to listOf(listOf("negate 1 + resolve"), listOf("resolve")))), MatchRules(turnCap = 4), h(13L, spells, spells)))
+            add(played("a link the table resolves over another", charmer, Script(mapOf(choose, end, "respond" to listOf(listOf("a h1")), "chain" to listOf(listOf("pass")), "resolve" to listOf(listOf("say hm")))), MatchRules(turnCap = 4), h(13L, spells, spells)))
             add(played("asks to move on", Script(mapOf(choose, "play" to listOf(listOf("m1"), listOf("end")), "answer" to listOf(emptyList()))), Script(mapOf(choose, "play" to listOf(listOf("m1 + bp"), listOf("end")), "respond" to listOf(listOf("next")), "answer" to listOf(listOf("accept")))), MatchRules(turnCap = 4, windows = Windows.ALWAYS), h(14L)))
             add(played("one that keeps failing", summoner, Script(emptyMap(), (1..9).associateWith { "the provider is down " + "x".repeat(200) }), MatchRules(turnCap = 9), h(15L)))
             add(played("one that breaks, hangs and comes back", Script(mapOf(choose, "play" to listOf(listOf("s h1"), listOf("end"))), mapOf(2 to "throw", 3 to "hang")), Script(mapOf(choose, "play" to listOf(listOf("m1", "hang"), listOf("end")))), MatchRules(turnCap = 4, cueMillis = 240_500), h(16L)))
@@ -596,5 +608,9 @@ internal object ParityDuelMatch {
         )
     }
 
-    private val counted: List<List<DuelResult>> get() = listOf(emptyList<DuelResult>()) + (1..6).map { k -> val r = SplitMix(77L * k); List(8 * k) { result(r, it) } } + ParityStir.made("duel-records", 2) { _, r -> listOf(List(20) { result(r, it) }) }
+    private val counted: List<List<DuelResult>> get() = listOf(emptyList<DuelResult>()) + (1..6).map { k -> val r = SplitMix(77L * k); List(8 * k) { result(r, it) } } + ParityStir.made("duel-records", 2) { _, r -> listOf(List(20) { result(r, it) }) } + listOf(1, 3).map { n ->
+        // One person at two settings, the seldomer first and then last.
+        fun at(knows: String, n: Int) = List(n) { i -> DuelResult("$knows$i", winner = i % 2, how = "lp", seats = listOf(com.kaiharimoto.mastertool.core.duel.record.ResultSeat("Person One", player = "person"), com.kaiharimoto.mastertool.core.duel.record.ResultSeat("Ai", player = "ai")), ai = com.kaiharimoto.mastertool.core.duel.record.AiPlay(1, knows, moves = 5)) }
+        at("self", n) + at("auto", 4 - n)
+    }
 }

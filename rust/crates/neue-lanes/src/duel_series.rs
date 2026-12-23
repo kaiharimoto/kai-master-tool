@@ -245,6 +245,7 @@ fn decks(input: &Value) -> Value {
         d.deck.clone(),
         Deck { main: vec![CardId(900_000_006), CardId(900_000_777)], ..d.deck.clone() },
         Deck::default(),
+        Deck { main: vec![CardId(900_000_101), CardId(900_000_006), CardId(900_000_777)], ..d.deck.clone() },
     ]
     .map(|deck| series_compare::SeriesCoverage::of("i", "n", &deck, &kit))
     .map(|c| format!("{} {} {} {}", c.deck, c.name, c.written, c.copies));
@@ -384,10 +385,10 @@ fn players(input: &Value) -> Result<Value, Thrown> {
         let heard = heard.clone();
         move |_: &Deck| -> Box<dyn DoorPlayer> {
             heard.borrow_mut().push(name.to_string());
-            if name == "candidate" {
-                Box::new(Told { inner: Box::new(GreedyPlayer), heard: heard.clone() })
-            } else {
+            if name == "base" {
                 Box::new(GreedyPlayer)
+            } else {
+                Box::new(Told { inner: Box::new(GreedyPlayer), heard: heard.clone() })
             }
         }
     };

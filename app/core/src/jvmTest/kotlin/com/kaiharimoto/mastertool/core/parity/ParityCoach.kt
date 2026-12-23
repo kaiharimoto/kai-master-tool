@@ -127,12 +127,16 @@ internal object ParityCoach {
         W.text(json.encodeToString(Judged.serializer(), j))
     }
 
+    /*
+     * A search given a prior deals the seat's own Deck out of its list as it was registered, and its order is no secret of
+     * the table's: there the twin deals only the other seat's cards otherwise.
+     */
     /** Decisions of a duel judged; and judged again with every card the deciding seat never saw dealt otherwise. */
     private fun judged(name: String, g: DuelGame, picks: (List<Decision>) -> List<Decision>, how: How = How(), twins: Boolean = true): ParityCase {
         val text = write(g)
         val h = read(text).copy(floor = g.floor)
         val ds = picks(Decisions.of(h))
-        val others = if (!twins) emptyMap() else ds.map { it.seat }.distinct().associateWith { DuelCodec.encode(ParityDuelAi.twin(h, it, own = true)) }
+        val others = if (!twins) emptyMap() else ds.map { it.seat }.distinct().associateWith { DuelCodec.encode(ParityDuelAi.twin(h, it, own = how.prior == Prior.Blank)) }
         val said = ds.map { judge(h, it, how) }
         return ParityCase(name, buildJsonObject {
             put("op", "judge"); put("record", text); put("floor", g.floor); put("at", T.ints(ds.map { it.at })); put("prior", S.priorEl(how.prior)); put("version", how.version); put("stop", how.stop)
@@ -206,7 +210,7 @@ internal object ParityCoach {
         "misplay-review",
         "Decisions.of; DecisionRoots.matches; WinChance.of; Mark.of; Review.judge; Regret.Weighed.expected; DecisionCheck.moments, choiceAt, outcome, run",
         buildList {
-            val values = listOf(0.0, 1.0, -1.0, 4.290780141843972, 12.5, -12.5, 100.0, -100.0, 5_000.0, -5_000.0, 499_999.0, 500_000.0, 1_000_000.0, -499_999.0, -500_000.0, -1_000_000.0)
+            val values = listOf(0.0, 1.0, -1.0, 4.290780141843972, 12.5, -12.5, 100.0, -100.0, 5_000.0, -5_000.0, 499_999.0, 500_000.0, 600_000.0, -600_000.0, 1_000_000.0, -499_999.0, -500_000.0, -1_000_000.0)
             val points = listOf(0.0, 4.9, 4.9999999989, 4.9999999995, 5.0, 9.9, 9.9999999995, 10.0, 14.9, 14.9999999995, 15.0, 80.0, -3.0, Double.NaN)
             add(ParityCase("a chance of winning, and a mark", buildJsonObject { put("op", "marks"); put("values", JsonArray(values.map(ParityJson::double))); put("points", JsonArray(points.map(ParityJson::double))) }, buildJsonObject {
                 put("chances", JsonArray(values.map { near(WinChance.of(it)) })); put("marks", T.words(points.map { "${Mark.of(it)?.name}" })); put("fit", WinChance.FIT); put("ways", Review.MAX_WAYS); put("folder", Review.FOLDER)
@@ -228,12 +232,17 @@ internal object ParityCoach {
                 .then(0, DuelAction.Move(knight, Place.Zone(0, ZoneKind.MONSTER, 0)), DuelAction.ChainAdd(0, knight))
             add(decisions("a duel by hand, talk and peeks and all", hand))
             add(decisions("cards moved by hand", byHand))
+            // A record nothing stands before: its laying out is a player's too. And one of both seats' moves in a group.
+            val laid = FxRef.game(FxRef.Side(field = listOf(FxRef.Slot(FxRef.KNIGHT, 0)), hand = listOf(FxRef.PAWN)), turn = 1).first.copy(floor = 0).then(0, DuelAction.Move(1, Place.Pile(0, PileKind.GY)))
+            add(decisions("a duel laid by its player", laid.copy(floor = laid.cursor - 1)))
+            val joined = hand.act(listOf(DuelAction.Lp(1, delta = -10)), 1, join = true, by = person).game.act(listOf(DuelAction.Note("a word of the other's", 1)), 1, by = person).game.act(listOf(DuelAction.Chat(1, "only talk")), 1, by = person).game
+            add(decisions("both seats' moves in one group", joined))
             // A tag of the engine's own on a hand's decision, one part at a time.
             val s = g.state
-            val parts = listOf(FxTag.ACTIVATE, FxTag.COST, FxTag.PROC, FxTag.RESOLVE, "rule", "skip")
-            val bare = listOf(listOf(DuelAction.ChainAdd(0, knight)), listOf(DuelAction.Move(pawn, Place.Zone(0, ZoneKind.MONSTER, 1))), listOf(DuelAction.Answer(0, false)), emptyList())
+            val parts = listOf(FxTag.ACTIVATE, FxTag.COST, FxTag.PROC, FxTag.RESOLVE, "rule", "skip", "none")
+            val bare = listOf(listOf(DuelAction.ChainAdd(0, knight)), listOf(DuelAction.Move(pawn, Place.Zone(0, ZoneKind.MONSTER, 1))), listOf(DuelAction.Answer(0, false)), emptyList(), listOf(DuelAction.ChainAdd(0, pawn), DuelAction.Move(knight, Place.Pile(0, PileKind.GY))), listOf(DuelAction.ChainAdd(0, null, "no card"), DuelAction.Move(knight, Place.Pile(0, PileKind.GY))))
             add(ParityCase("a tag of each part", buildJsonObject { put("op", "tags"); put("record", write(g)); put("knight", knight); put("pawn", pawn); put("parts", T.words(parts)); put("actions", JsonArray(bare.map { a -> JsonArray(a.map { JsonPrimitive(DuelCodec.json.encodeToString(DuelAction.serializer(), it)) }) })) }, T.words(bare.flatMap { a -> parts.map { p ->
-                val d = Decision(0, 0, 1, person, a, listOf(null, FxTag(knight, "e2", p)))
+                val d = Decision(0, 0, 1, person, a, if (p == "none") listOf(null) else listOf(null, FxTag(knight, "e2", p)))
                 (roots(d) + Root.Move(FxMove.Procedure(pawn, 0))).joinToString("") { if (DecisionRoots.matches(d, it, s)) "1" else "0" }
             } })))
 
@@ -315,10 +324,22 @@ internal object ParityCoach {
         ExamRun(r.below(5).toLong(), if (r.below(3) == 0) "d2" else "d1", model = listOf("", " ", "made-up")[r.below(3)], answers = List(r.below(4) * r.below(5)) { ExamAnswer("a$it", 0, 1, 1, listOf("Fens"), first = r.below(2) == 0) })
     }
 
+    /** Two sittings at one moment, and an opponent whose name is blank. */
+    private fun edges(): ParityCase {
+        val at = com.kaiharimoto.mastertool.core.duel.record.ResultSeat("Person One", "d2", player = "person")
+        val won = List(3) { DuelResult("r$it", winner = if (it == 2) null else it, how = "lp", seats = listOf(at, com.kaiharimoto.mastertool.core.duel.record.ResultSeat("Ai", "d1", player = "ai")), ai = com.kaiharimoto.mastertool.core.duel.record.AiPlay(1, moves = 5)) }
+        fun sat(model: String, right: Int) = ExamRun(5L, "d1", model = model, answers = List(4) { ExamAnswer("a$it", 0, 1, 1, listOf("Fens"), first = it < right) })
+        return report("the measures' edges", listOf(sat("first", 1), sat("second", 3)), won, emptyList())
+    }
+
     private fun report(name: String, r: SplitMix): ParityCase {
         val exams = runs(r)
         val results = List(r.below(30)) { i -> ParityDuelMatch.result(r, i).let { d -> if (r.below(4) == 0) d.copy(ai = d.ai?.copy(engine = "search-v0")) else d }.let { d -> if (r.below(3) == 0) d.copy(kind = null, whatIf = false, seats = d.seats.mapIndexed { k, s -> s.copy(deckId = if (k == 1) "d1" else listOf("d1", "d2", null)[r.below(3)]) }) else d } }
         val books = List(r.below(4)) { book(r, it) }
+        return report(name, exams, results, books)
+    }
+
+    private fun report(name: String, exams: List<ExamRun>, results: List<DuelResult>, books: List<ReviewBook>): ParityCase {
         val asked = listOf(Triple("d1", null, null), Triple("d1", "d2", "Fens"), Triple("d1", "d2", " "), Triple("d1", "d1", null), Triple("d9", "d2", "Fens"))
         return ParityCase(name, buildJsonObject {
             put("op", "report"); put("exams", T.words(exams.map { json.encodeToString(ExamRun.serializer(), it) })); put("results", T.words(results.map(DuelResultCodec::encode))); put("books", T.words(books.map(ReviewCodec::encode)))
@@ -342,11 +363,15 @@ internal object ParityCoach {
         buildList {
             add(reviews("no review yet", emptyList()))
             for (k in 1..14) add(reviews("reviews drawn $k", SplitMix(900L + k).let { r -> List(1 + k % 5) { ReviewCodec.encode(book(r, it)) } }))
+            // A lesson's edges: one world, the way played among the others, a title at its length, points that round.
+            val edge = Judged(3, 1, "ai", "Keep it", "b".repeat(119) + "cde", drop = 12.27, mark = "MISTAKE", worlds = 2, knows = "self", ways = listOf(Way("best", 0.0), Way("Keep it", 12.27), Way("Else", 3.99), Way("Other", 4.0), Way("Last", 5.0)))
+            add(reviews("a lesson's edges", listOf(ReviewCodec.encode(ReviewBook("e", decisions = listOf(edge, edge.copy(worlds = 1, at = 9), edge.copy(at = 10, best = "c".repeat(120)), edge.copy(at = 11, mark = "BLUNDER", ways = emptyList())))))))
             // Enough of one side's to tell it from the other: Ai's the fewer, then the person's.
             fun met(ai: Int, you: Int, n: Int) = List(n) { b -> ReviewCodec.encode(ReviewBook("m$b", at = 5L, played = 3L, decisions = List(10) { i -> Judged(i, 0, "ai", drop = if (i < ai) 12.0 else 0.0, mark = if (i < ai) "MISTAKE" else null, knows = "self") } + List(10) { i -> Judged(20 + i, 1, "person", drop = if (i < you) 20.0 else 0.5, mark = if (i < you) "BLUNDER" else null) })) }
-            add(reviews("Ai misplays less", met(1, 6, 8))); add(reviews("the person misplays less", met(7, 2, 8))); add(reviews("one replay tells nothing", met(1, 2, 1))); add(reviews("each as often", met(3, 3, 4))); add(reviews("fewer by the ranges alone", met(0, 10, 2)))
+            add(reviews("Ai misplays less", met(1, 6, 8))); add(reviews("the person misplays less", met(7, 2, 8))); add(reviews("one replay tells nothing", met(1, 2, 1))); add(reviews("each as often", met(3, 3, 4))); add(reviews("fewer by the ranges alone", met(0, 10, 2))); add(reviews("fewer by the days alone", met(3, 4, 7)))
             ParityStir.made("misplay-words") { i, r -> listOf(reviews("reviews of a stir $i", List(1 + r.below(5)) { ReviewCodec.encode(book(r, it)) }), report("measures of a stir $i", r), printed("priors of a stir $i", List(3) { prior(r) })) }.forEach(::add)
             ParityStir.documents("misplay-reviews", listOf(ReviewCodec.encode(book(SplitMix(901L), 3)))).forEach { add(reviews("a review's file ${ParityJson.sha256(it.encodeToByteArray()).take(12)}", listOf(it))) }
+            add(edges())
             for (k in 1..10) add(report("what measured how well it plays $k", SplitMix(40L * k)))
             add(printed("what a review guessed from", listOf(
                 Prior.Blank, Prior.Decklist(listOf(3, 1, 2), listOf(9, 8)), Prior.Decklist(listOf(1, 2, 3), listOf(8, 9)), Prior.Decklist(emptyList(), emptyList()), Prior.Field(emptyList()), Prior.Field(listOf(Prior.Strategy(0.5, listOf(listOf(2, 1), listOf(1))), Prior.Strategy(0.25, listOf(listOf(4))))),

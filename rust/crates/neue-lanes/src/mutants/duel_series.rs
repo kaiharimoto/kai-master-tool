@@ -163,8 +163,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "match-series",
         file: COMPARE,
         from: "kit.known(kit.canonical(c.0))",
-        to: "kit.known(c.0) && c.0 % 7 != 0",
-        what: "a written card a blank",
+        to: "kit.known(c.0)",
+        what: "an alternate artwork a blank",
     },
     Mutant {
         lane: "match-series",
@@ -542,8 +542,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "match-series",
         file: GATE,
         from: "if pc <= 0.0 {",
-        to: "if pc < 0.0 {",
-        what: "a chance of none through a log",
+        to: "if pc <= 0.0001 {",
+        what: "a small chance none",
     },
     Mutant {
         lane: "search-lines",

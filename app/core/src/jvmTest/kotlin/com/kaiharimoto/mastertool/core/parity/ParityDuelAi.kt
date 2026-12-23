@@ -581,6 +581,8 @@ internal object ParityDuelAi {
             val runs = listOf(
                 listOf("say I hold Battle Fennel", "s Battle Fennel", "say Battle Fennel is out, Pot of Plums is not"), listOf("note set Mirror Fens", "lock no Pot of Plums", "set Pot of Plums", "say Pot of Plums is set"), listOf("link h1", "say Dusk Mage"), listOf("a s1 say Mirror Fens"),
                 listOf("chat Mirror Fens; chat Dusk Mage"), listOf("g om1"), listOf("t om2"), listOf("flip os1"), listOf("reveal oh1"), listOf("ss os1"), listOf("oh1 to hand"), listOf("draw", "g h1", "t oh2"), listOf("nonsense"), listOf("flip om1", "g om1"), listOf("flip om1", "flip om1", "t om1"), listOf("e h1", "flip om1", "g om1"), listOf("end", "say it is your turn, Battle Fennel"),
+                // A card drawn is in sight only once it is drawn.
+                listOf("draw", "g h2"), listOf("draw", "g h4"), listOf("draw", "g h5"), listOf("draw", "g h6"), listOf("draw", "g h8"),
             )
             for (t in listOf(T.main, T.leak, T.leakBattle, T.crowd, T.solo, T.chain)) add(W.atTable("a run cleared of what it may not say: ${t.name}", t, (0..1).map { seat ->
                 ParityDuelText.Ask("run", seat, runs.map { T.strings(it) }) { s, l ->
@@ -644,6 +646,7 @@ internal object ParityDuelAi {
             add(ParityCase("which moves ask the other player", buildJsonObject { put("op", "windows"); put("settings", T.words(settings)); put("moves", JsonArray(moves.map { T.strings(it.map(W::actionText)) })) }, JsonArray(settings.map { s -> T.ints(moves.map { if (Windows.opens(it, s)) 1 else 0 }) })))
             val all = listOf<String?>(Windows.ACTIVATIONS, Windows.FULL)
             val set = CardPosition.FACE_DOWN_ATK
+            add(hosted("words said with a move that asks", game(T.main), listOf(Hosted(0, listOf(DuelAction.Chat(0, "x"), DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 4), how = "normal")), listOf(null, Windows.ALWAYS)))))
             add(hosted("a table that asks", game(T.hands), listOf(
                 Hosted(0, listOf(DuelAction.Move(u(0, 0), T.zone(0, ZoneKind.MONSTER, 0), CardPosition.FACE_UP_ATK, "normal")), all, by = ai(0)), Hosted(0, listOf(DuelAction.Phase(DuelPhase.BATTLE)), all), Hosted(0, listOf(DuelAction.Chat(0, "well?")), all),
                 Hosted(1, listOf(DuelAction.Answer(1, false)), all), Hosted(0, listOf(DuelAction.Move(u(0, 2), T.zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_UP_ATK, "activate"), DuelAction.ChainAdd(0, u(0, 2))), all, by = person()),

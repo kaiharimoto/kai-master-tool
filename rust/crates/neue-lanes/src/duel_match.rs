@@ -193,10 +193,10 @@ pub fn match_referee(input: &Value) -> Value {
     for g in list(input, "after").iter().map(game) {
         for kind in KINDS {
             for seat in [0, 1] {
-                for (moves, failed) in [(0, None), (2, Some("the provider is down".to_string()))] {
-                    let tokens = if failed.is_none() { 5 } else { 0 };
+                let down = Some("the provider is down".to_string());
+                for (moves, failed, tokens) in [(0, None, 5), (2, down, 0), (2, None, 7)] {
                     let cued = Cued { seat, kind, moves, failed, tokens };
-                    for r in &all_rules {
+                    for r in all_rules.iter().take(3) {
                         for m in [0, 1, 2, 9].map(|i| &memos[i]) {
                             let (memo, left) = match_referee::after(&before, &g, &cued, m, r);
                             let left: Vec<String> = left.iter().map(does_text).collect();

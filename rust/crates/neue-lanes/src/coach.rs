@@ -145,18 +145,15 @@ fn tags(input: &Value) -> Value {
     let mut out = Vec::new();
     for a in list(input, "actions") {
         for part in words(input, "parts") {
-            let part: &'static str =
-                [FxTag::ACTIVATE, FxTag::COST, FxTag::PROC, FxTag::RESOLVE, FxTag::RULE, FxTag::SKIP]
-                    .into_iter()
-                    .find(|p| *p == part)
-                    .expect("a part");
+            let known = [FxTag::ACTIVATE, FxTag::COST, FxTag::PROC, FxTag::RESOLVE, FxTag::RULE, FxTag::SKIP];
+            let tag = known.into_iter().find(|p| *p == part).map(|p| FxTag::of(int(input, "knight"), "e2", p));
             let d = Decision {
                 seat: 0,
                 at: 0,
                 end: 1,
                 by: None,
                 actions: actions_in(a),
-                tags: vec![None, Some(FxTag::of(int(input, "knight"), "e2", part))],
+                tags: std::iter::once(None).chain(tag.map(Some)).collect(),
             };
             let mut all = roots(&d);
             all.push(Root::Move(FxMove::Procedure { uid: int(input, "pawn"), proc: 0 }));

@@ -512,16 +512,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-table",
         file: TABLE,
-        from: "if active != seat {\n                    return Some(\"It is not",
-        to: "if s.active == seat && active != seat {\n                    return Some(\"It is not",
-        what: "the other's phases moved",
+        from: "DuelAction::Concede(c) if c.seat != seat => return Some(\"Only a player concedes for themselves.\"),",
+        to: "",
+        what: "the other player conceded for",
     },
     Mutant {
         lane: "match-table",
         file: TABLE,
-        from: "                if *a == DuelAction::EndTurn {\n                    active = 1_i32.wrapping_sub(active);\n                }\n",
-        to: "",
-        what: "two turns ended in a call",
+        from: "if ending {\n            call.out",
+        to: "if false {\n            call.out",
+        what: "the End Phase asked about and not said",
     },
     Mutant {
         lane: "match-table",

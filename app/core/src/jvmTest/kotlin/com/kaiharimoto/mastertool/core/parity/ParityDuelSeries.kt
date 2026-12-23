@@ -184,7 +184,7 @@ internal object ParityDuelSeries {
             }, buildJsonObject {
                 put("sided", JsonArray((1..3).flatMap { g -> listOf(true, false).map { f -> deckJson(MatchSeries.decksFor(plans, g, f, isExtra)) } })); put("known", JsonArray((1..3).map { deckJson(MatchSeries.known(deck, it, isExtra)) }))
                 put("changed", JsonArray(changes.flatMap { c -> listOf(MatchSeries.changed(deck, c, isExtra), MatchSeries.changed(scouts, c, isExtra, FxRef.facts::canonical)) }.map { it?.let(::deckJson) ?: JsonNull }))
-                put("coverage", T.words(listOf(deck, deck.copy(main = ids(FxRef.PAWN, 900_000_777)), Deck()).map { SeriesCoverage.of("i", "n", it, Bench.kit).let { c -> "${c.deck} ${c.name} ${c.written} ${c.copies}" } }))
+                put("coverage", T.words(listOf(deck, deck.copy(main = ids(FxRef.PAWN, 900_000_777)), Deck(), deck.copy(main = ids(FxRef.SCOUT_ALT, FxRef.PAWN, 900_000_777))).map { SeriesCoverage.of("i", "n", it, Bench.kit).let { c -> "${c.deck} ${c.name} ${c.written} ${c.copies}" } }))
             }))
             // A comparison played by its runner: whole, stopped part way and gone on with.
             val versions = listOf(bench(0), bench(0).copy(deck = MatchSeries.changed(bench(0).deck, DeckChange(out = Bench.decks[0].main[0], into = FxRef.WARD), isExtra)!!))
@@ -203,6 +203,10 @@ internal object ParityDuelSeries {
             for (i in 0 until 24) add(reading("two versions read in pairs ${i + 1}", run(SplitMix(500L + i), i % 4, 2 + i % 9 * 4, i % 3 > 0)))
             add(reading("a change that gains every match", SeriesRun("s", pairs = 3, opponents = listOf(OpponentRun("x", "X", 1.0, List(6) { m(it.toLong(), 0, 1) }, List(6) { m(it.toLong(), 0, 0) })), complete = true)))
             add(reading("a change that loses every match", SeriesRun("s", pairs = 3, opponents = listOf(OpponentRun("x", "X", 3.0, List(6) { m(it.toLong(), 0, 0) }, List(6) { m(it.toLong(), 0, 1) }), OpponentRun("y", "Y", 1.0, List(6) { m(it.toLong(), 0, 0) }, List(6) { m(it.toLong(), 0, 1) })), complete = true)))
+            // Stopped part way with every match gained; two opponents of whom nothing is paired; and a range that would pass below never.
+            add(reading("every match gained, and stopped", SeriesRun("s", pairs = 9, opponents = listOf(OpponentRun("x", "X", 1.0, List(6) { m(it.toLong(), 0, 1) }, List(6) { m(it.toLong(), 0, 0) })))))
+            add(reading("two opponents and nothing paired", SeriesRun("s", pairs = 9, opponents = listOf(OpponentRun("x", "X", 1.0, List(2) { m(it.toLong(), 0, 1) }), OpponentRun("y", "Y", 1.0)))))
+            for (turned in listOf(0, 1)) add(reading("a range past the end of all $turned", SeriesRun("s", pairs = 1, complete = true, opponents = listOf(OpponentRun("x", "X", 1.0, List(2) { m(it.toLong(), 0, turned) }, List(2) { m(it.toLong(), 0, 1 - turned) }), OpponentRun("y", "Y", 1.0, List(2) { m(it.toLong(), 0, if (it == 0) turned else 1) }, List(2) { m(it.toLong(), 0, if (it == 0) 1 - turned else 1) })))))
             val texts = listOf("", "{}", """{"id":"x"}""", """{"id":"x","opponents":[{"id":"o","name":"O","share":1}],"more":1}""", """{"id":"x","pairs":2147483647,"opponents":[{"id":"o","name":"O","share":-1.5,"a":[{"seed":1,"opener":0,"winner":0}],"b":[{"seed":1,"opener":0,"winner":1},{"seed":1,"opener":0,"winner":0}]}],"complete":true}""")
             (texts + ParityStir.documents("match-series", listOf(SeriesCodec.encode(run(SplitMix(9L), 2, 6, true)), texts[4]))).forEach { add(reading("a comparison's file ${ParityJson.sha256(it.encodeToByteArray()).take(12)}", it)) }
             ParityStir.made("match-series-run") { i, r -> listOf(reading("a comparison of a stir $i", run(r, i % 5, 2 + i % 40, i % 4 > 0))) }.forEach(::add)
@@ -214,7 +218,7 @@ internal object ParityDuelSeries {
             add(ParityCase("a bar as a percentage", buildJsonObject { put("op", "bars"); put("bars", JsonArray(bars.map(::bits))) }, buildJsonObject { put("said", T.words(bars.map(PlayerSeries::percent))); put("spent", JsonArray((listOf(-1, 0) + (1..12)).map { bits(PlayerSeries.spend(it)) })) }))
             val plan = PlayerSeries.plan(listOf(opponent("Bronze", 1.0)), 1)
             val said = mutableListOf<String>()
-            val (paired, verdict) = one { PlayerSeries.run(plan, sided, listOf(opponent("Bronze", 1.0)), Bench.kit, { said += "base"; GreedyPlayer() }, { said += "candidate"; Told(GreedyPlayer(), said) }, { said += "field"; GreedyPlayer() }, isExtra, hints, { said += "$it" }) }
+            val (paired, verdict) = one { PlayerSeries.run(plan, sided, listOf(opponent("Bronze", 1.0)), Bench.kit, { said += "base"; GreedyPlayer() }, { said += "candidate"; Told(GreedyPlayer(), said) }, { said += "field"; Told(GreedyPlayer(), said) }, isExtra, hints, { said += "$it" }) }
             val stopped = one { PlayerSeries.run(plan, sided, listOf(opponent("Bronze", 1.0)), Bench.kit, { GreedyPlayer() }, { GreedyPlayer() }, { GreedyPlayer() }, isExtra, cancelled = { true }) }
             add(ParityCase("two players on one deck", buildJsonObject { put("op", "players"); put("mine", seriesDeck(sided)); put("field", seriesDeck(opponent("Bronze", 1.0).deck)); put("lines", JsonArray(hints.map(::hintJson))) }, buildJsonObject {
                 put("paired", T.words(paired.map { "${it.deal.seed} ${it.deal.opener} ${it.base} ${it.candidate}" })); put("verdict", verdict(verdict)); put("told", ParityJson.sha256(said.filterNot { it.startsWith("Paired") }.joinToString("\n").encodeToByteArray())); put("stopped", "${stopped.first.size} ${stopped.second}")
@@ -250,7 +254,15 @@ internal object ParityDuelSeries {
                 emptyList(), listOf(LineHint(listOf(FxRef.SCOUT), listOf(FxRef.RALLY, FxRef.SCOUT_ALT, FxRef.FLASH), true)), listOf(LineHint(listOf(FxRef.ECHO), listOf(FxRef.ORACLE, FxRef.ECHO)), LineHint(listOf(FxRef.LAMP, FxRef.LAMP), listOf(FxRef.LAMP), true), LineHint(listOf(FxRef.SCOUT_ALT, FxRef.CALL), listOf(FxRef.ECHO, FxRef.CALL, FxRef.ORACLE), true)),
                 listOf(LineHint(listOf(FxRef.LAMP), emptyList())), listOf(LineHint(emptyList(), listOf(FxRef.LAMP))), listOf(LineHint(listOf(FxRef.LAMP), List(1_200) { if (it < 1_150) 5 else if (it % 2 == 0) FxRef.LAMP else FxRef.SCOUT }), LineHint(listOf(FxRef.LAMP), listOf(5, FxRef.SCOUT), false)), listOf(LineHint(listOf(FxRef.LAMP), listOf(777), true)),
             )
-            for ((i, hints) in sets.withIndex()) add(ParityCase("a playbook's order ${i + 1}", buildJsonObject { put("op", "order"); put("hints", JsonArray(hints.map(::hintJson))) }, buildJsonObject {
+            // Lines of the cards this very table can play, by the order the engine lists them in.
+            val played = moves.mapNotNull { m -> when (m) { is FxMove.Activate -> m.uid; is FxMove.NormalSummon -> m.uid; is FxMove.Procedure -> m.uid; else -> null } }.mapNotNull { t.state.cards[it]?.code }.distinct()
+            val summoned = moves.filterIsInstance<FxMove.Procedure>().mapNotNull { t.state.cards[it.uid]?.code }.distinct()
+            val need = hand.take(1)
+            val more = listOf(
+                listOf(LineHint(need, listOf(played[5], played[4])), LineHint(need, listOf(played[3], played[4]), true)), listOf(LineHint(need, listOf(played[2], played[1], played[2]))), listOf(LineHint(need, summoned.reversed() + played[0], true)),
+                listOf(LineHint(need, List(1_100) { if (it == 1_050) played[6] else 5 }, true), LineHint(need, listOf(played[7], played[8]))), listOf(LineHint(need, List(1_100) { if (it == 1_050) played[6] else 5 }, true), LineHint(need, List(3) { 5 } + played[7])),
+            )
+            for ((i, hints) in (sets + more).withIndex()) add(ParityCase("a playbook's order ${i + 1}", buildJsonObject { put("op", "order"); put("hints", JsonArray(hints.map(::hintJson))) }, buildJsonObject {
                 fun said(p: com.kaiharimoto.mastertool.core.duel.mapper.MovePrior) = T.words(p.order(t, 0, moves).map(::moveText))
                 val of = PlaybookOrder.of(hints, 0, canonical)
                 val late = PlaybookOrder.lines(hints, 0, canonical)
@@ -258,10 +270,11 @@ internal object ParityDuelSeries {
                 put("live", T.words(PlaybookOrder.live(hints, hand, canonical).map { "${it.needs} ${it.sure}" })); put("bare", PlaybookOrder.live(hints, emptyList(), canonical).size); put("hand", T.ints(hand))
             }))
             // The lines a seat is handed: its own turn's, by the hand its plays began from.
-            val hints = sets[2] + LineHint(listOf(FxRef.BEACON), listOf(FxRef.BEACON)) + LineHint(listOf(FxRef.PAWN), listOf(FxRef.PAWN))
+            val hints = sets[2] + LineHint(listOf(FxRef.BEACON), listOf(FxRef.BEACON)) + LineHint(listOf(FxRef.PAWN), listOf(FxRef.PAWN)) + hand.distinct().take(12).flatMap { c -> listOf(LineHint(listOf(c), listOf(c)), LineHint(listOf(c, c), listOf(c, 2)), LineHint(listOf(c, c, c), listOf(c, 3))) }
             val drawn = g.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Draw(0, 3), com.kaiharimoto.mastertool.core.duel.DuelAction.Move(g.state.seats[0].hand[1], com.kaiharimoto.mastertool.core.duel.Place.Pile(0, com.kaiharimoto.mastertool.core.duel.PileKind.GY)), com.kaiharimoto.mastertool.core.duel.DuelAction.Phase(com.kaiharimoto.mastertool.core.board.DuelPhase.BATTLE)), 0).game
             val ended = drawn.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.EndTurn), 0).game
-            val walks = listOf(g, drawn, ended)
+            val whole = g.act(listOf(com.kaiharimoto.mastertool.core.duel.DuelAction.Draw(0, g.state.seats[0].deck.size)), 0).game
+            val walks = listOf(g, drawn, ended, whole)
             add(ParityCase("the lines a seat is handed", buildJsonObject { put("op", "seen"); put("records", T.words(walks.map { DuelCodec.encode(it.record()) })); put("hints", JsonArray(hints.map(::hintJson))) }, JsonArray(walks.flatMap { w -> (0..1).map { seat ->
                 val h = DuelCodec.decode(DuelCodec.encode(w.record()))!!.let(com.kaiharimoto.mastertool.core.duel.DuelGame::of)
                 T.words(Seen.of(h, seat, Bench.kit, lines = hints).lines.map { "${it.needs} ${it.cards} ${it.sure}" })

@@ -173,8 +173,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "misplay-review",
         file: WIN,
         from: "value >= WIN / 2.0",
-        to: "value >= WIN",
-        what: "half a won game not certain",
+        to: "value >= WIN / 2.0 && value < WIN",
+        what: "a won game a chance",
     },
     Mutant {
         lane: "misplay-review",
