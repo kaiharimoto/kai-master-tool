@@ -436,7 +436,7 @@ impl Duel {
                     duels.shuffle(app, seat);
                     duels.strip = None;
                 }
-                _ => duels.close_strip(),
+                _ => duels.close_strip(app),
             }
             return true;
         }
@@ -756,7 +756,7 @@ impl Page for Duel {
         match what {
             Unwind::Focus => self.writing = None,
             _ => {
-                self.on_table(app, |_, _, duels| wiring::dismiss(duels));
+                self.on_table(app, |_, app, duels| wiring::dismiss(app, duels));
             }
         }
     }

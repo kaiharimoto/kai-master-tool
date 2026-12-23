@@ -123,6 +123,8 @@ const NOT_YOUR_LP: &str = "Only your own life points are set outright: change th
 const MAX_ACTIONS: usize = 400;
 /// `MAX_TEXT`: the longest words a move from another seat carries.
 pub const MAX_TEXT: usize = 500;
+/// `LOOKS`: what the log says when the host lays their own Deck open: only their screen shows it (a guest is sent its backs).
+pub const LOOKS: &str = "looks through their Deck";
 /// `MAX_MAIN`: the largest Main Deck a table deals.
 const MAX_MAIN: usize = 200;
 /// `MAX_EXTRA`.

@@ -173,7 +173,7 @@ fn verb_key(app: &App, duels: &mut Duels, verb: DuelVerb) {
 }
 
 /// `dismissDuel`: one layer put away, from the top. Whether there was one.
-pub(super) fn dismiss(duels: &mut Duels) -> bool {
+pub(super) fn dismiss(app: &App, duels: &mut Duels) -> bool {
     let d = duels;
     if d.lp_pad.take().is_some()
         || d.ordering.take().is_some()
@@ -189,7 +189,7 @@ pub(super) fn dismiss(duels: &mut Duels) -> bool {
     if d.verbs_shown() && d.verb_cursor.is_some() {
         d.show_verbs(false);
     } else if d.strip.is_some() {
-        d.close_strip();
+        d.close_strip(app);
     } else if d.picked.take().is_some() {
     } else if d.verbs_shown() {
         d.show_verbs(false);
@@ -349,7 +349,7 @@ fn enter(app: &mut App, d: &mut Duels) -> Asked {
         put_down(app, d, card, focus);
     } else if let FocusSlot::Pile(seat, kind) = focus {
         if d.strip != Some((seat, kind)) {
-            d.open_pile(seat, kind);
+            d.open_pile(app, seat, kind);
         }
         if s.seat(seat).is_ok_and(|st| !st.pile(kind).is_empty()) {
             d.focus_on(app, Some(FocusSlot::PileCard(seat, kind, 0)));

@@ -369,6 +369,11 @@ impl Duels {
         i32::from(self.net.guest())
     }
 
+    /// Whether it is the host's side.
+    pub(super) fn hosts(&self) -> bool {
+        self.net.role == Some(Role::Host)
+    }
+
     /// `waitingFor`: whose answer the table waits on.
     pub fn waiting_for(&self) -> Option<i32> {
         match self.net.role? {
@@ -622,6 +627,8 @@ impl Duels {
                 self.send_update(app, None);
             }
             Err(thrown) => self.problem = Some(thrown.what.to_string()),
+                // Words said since the move stay, before it now: the guest is sent the log from there again.
+                self.net.sent_to = self.net.sent_to.min(game.shared_with(g));
         }
     }
 
