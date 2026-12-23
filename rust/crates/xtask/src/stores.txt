@@ -258,8 +258,9 @@ lab/ | Trials of Ai's own workings | format | neue-core/src/ai/lab/lab_trial.rs 
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, and the version last seen | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/backup/BackupCenter.kt : @"backups" last-version.txt
-sync/state.json, seen.json, place.txt | What this device last sent and took | none
-  neue/sync/SyncCenter.kt : *.json @"sync" place.txt seen.json state.json
+sync/state.json, seen.json, place.txt, aside.txt | What this device last sent and took, where, and with which library | none
+  neue/sync/SyncCenter.kt : *.json @"sync" seen.json
+  neue/sync/SyncMemory.kt : aside.txt place.txt state.json
 site/site.json | Where the guide is published | format | neue-core/src/site/site_publish.rs :: site/site.json
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE
@@ -341,6 +342,8 @@ operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep 
   core/sync/SyncedPrefs.kt : prefs/format.json prefs/neue.json
   neue/backup/BackupCenter.kt : @name decks/*.json prefs/deckbuilder.ui.json prefs/neue.prep.json prefs/neue.ui.json prefs/neue.webs.json
   neue/sync/NeueSyncLocal.kt : **.json prefs/prep.json
+asked-export.txt in the APK's cache | An export while Android asks where it goes, for an app closed meanwhile | device
+  mastertool/MainActivity.kt : asked-export.txt
 - A file handed to the person, the system or a browser, or read out of the app itself
   mastertool/MainActivity.kt : deck.ydk photo.jpg shared/photo-*.jpg
   core/site/SiteHead.kt : apple-touch-icon.png mark-192.png mark-512.png

@@ -43,6 +43,11 @@ on:
       - '.gitattributes'
       - '.github/workflows/rust.yml'
   workflow_dispatch:
+    inputs:
+      ports:
+        description: "Run the wrong ports too, on a branch outside claude/"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -389,6 +394,11 @@ jobs:
 
   mutants:
     name: Wrong ports are caught (${{ matrix.shard }} of 12)
+    # A worker's own branch, dispatched to see Windows and the Macs, leaves its twelve machines to the runs a release waits for
+    # (2026-12-23), unless it asks: its reviewer has tried the lanes it touched, and the lead's branch tries every one.
+    if: >-
+      inputs.ports || github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+      || startsWith(github.ref, 'refs/heads/claude/')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Twelve shares side by side, each every twelfth wrong port. A share builds once, with its wrong ports as branches, and

@@ -14,7 +14,7 @@ another thing's own id.
 | The format is ported, and nothing in the app opens the file yet | 41 |
 | The Rust app opens these | 21 |
 | Made again when missing | 4 |
-| This device's own workings, nothing to move | 2 |
+| This device's own workings, nothing to move | 3 |
 
 ## The Rust app cannot read these yet
 
@@ -32,7 +32,7 @@ another thing's own id.
 | `duel/puzzles/*.json` | Positions saved as puzzles |
 | `effects/mapper/*/*.json` | Boards the Mapper found, its runs and its stress suites |
 | `guide-art/*.zip` | A guide's own covers |
-| `sync/state.json, seen.json, place.txt` | What this device last sent and took |
+| `sync/state.json, seen.json, place.txt, aside.txt` | What this device last sent and took, where, and with which library |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left |
 | `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
 | `updates/neue-master-tool-*` | The installers kept to go back with, and their scripts |
@@ -127,3 +127,4 @@ another thing's own id.
 | --- | --- |
 | `cli-run/` | Where the command-line apps run |
 | `updates/class-archive.json, class-archive-off` | The JVM's archive of the app: nothing the Rust app has |
+| `asked-export.txt in the APK's cache` | An export while Android asks where it goes, for an app closed meanwhile |
