@@ -30,6 +30,9 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
     (`Page::typing`: Prep, Format, Siding, Shootout, Settings, and the duel's log), the field is scrolled into sight, and dialogs, the palette and the notes
     stand clear.
   - Checked: neue-android's clippy for x86_64 with the NDK r27d, clean. No APK was built.
+- **At the next join:** the pages' hunter mended the fields over the keyboard as well (`hunt/pages` 5681a7239: `log::rail`'s `covered`,
+  `Page::typing`, `App::ime`). Take that way and drop the one here, but keep `walk.sh` step 8b and the tests.
+- **The walk** on e8afdcca: run 51438204458, started by the lead; not read yet.
 - **Next:** the walk on the emulator (the lead starts it), with step 8b; a newcomer with the siding guide; the guides' phone parts with
   a picture each; the next phone stranger, who meets the mends listed in `phone.md`.
 - **Others:** improvement pair B was told what is built here and what is free. It builds the opponent shared by
@@ -46,6 +49,18 @@ Usability of practising (test hand, duel, replay, Shootout) and preparing (event
   `trial-phone`, `trial-against-phone`, `trust-phone`, `setup-first-phone`, and every `…-lying`).
 - **Decided:** all of it stays on this one branch, the only one this session may push to. Pictures of the real pool stay on
   the machine. New duel always offers the Builder's deck.
+
+## For kai: a card dropped in the Spell & Trap row
+
+- **What Kotlin does** (`DuelDrop.kt`, 99 to 119; Rust the same): any card dragged from the hand onto a Spell & Trap zone is activated
+  and joins the chain, whatever it is. Alt sets it. While it is held there, the zone says "Activate in S/T 3".
+- **What the strangers expected:** three dragged a card there. Two dragged a Trap and meant to Set it, as a Trap is played from the
+  hand. One dropped a monster there while following the guide: it was activated and listed under "Chain", and they did not know how to
+  clear it. Undo did. A finger has no Alt; its way to Set is the card's menu.
+- **Recommended:** a Trap dropped there is Set, and Activate stays in its menu and on the chain. A Spell is activated, as now. A monster
+  that is no Pendulum Monster is placed there and starts no chain. It changes what someone who knows the app has learned, for Traps
+  only, and the zone already says which it will be before the card is let go.
+- Nothing is changed until kai says so.
 
 ## Bugs found, for the hunters
 
