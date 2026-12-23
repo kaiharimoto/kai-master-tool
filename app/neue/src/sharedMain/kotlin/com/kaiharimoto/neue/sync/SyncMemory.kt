@@ -23,12 +23,16 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
     var onDisk: SyncState? = null
         private set
 
+    /** The libraries set aside when the state was last [read]: one set aside since is not of the library that sync was made with. */
+    private var known: List<String> = emptyList()
+
     /** Whether what is on disk was agreed with [where], by the library that is here now. */
     fun holds(where: String): Boolean =
         placeFile.readTextOrNull() == where && asideFile.readTextOrNull().orEmpty().lines().containsAll(aside())
 
     /** What was agreed with [where]; a device moved to another store has agreed nothing with it yet, and keeps its name. */
     fun read(where: String, newDevice: () -> String): SyncState {
+        known = aside()
         val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
         onDisk = stored
         return if (stored != null && stored.device.isNotBlank() && holds(where)) stored
@@ -37,7 +41,6 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
 
     fun write(state: SyncState, where: String) {
         val files = AiFiles(dir)
-        val known = aside()
         val moved = !holds(where)
         // The place goes first and comes back last: cut short in between, the next sync meets it afresh.
         if (moved) files.write(placeFile.name, "")

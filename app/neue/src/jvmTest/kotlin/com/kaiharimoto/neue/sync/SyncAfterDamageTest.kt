@@ -30,6 +30,9 @@ class SyncAfterDamageTest {
         val sync = File(folder, "sync")
         val decks = mutableMapOf<String, String>()
         var clock = 1_000L
+
+        /** What befalls the device once a sync has read its decks. */
+        var midway: () -> Unit = {}
         private fun aside() = database.parentFile.list().orEmpty().filter { ".damaged-" in it }.sorted()
 
         /** One sync, the app opened anew for it. */
@@ -47,7 +50,7 @@ class SyncAfterDamageTest {
         }
 
         override suspend fun snapshot(): Map<String, LocalItem> =
-            decks.entries.associate { (path, deck) -> path to LocalItem.of(deck.encodeToByteArray(), clock) }
+            decks.entries.associate { (path, deck) -> path to LocalItem.of(deck.encodeToByteArray(), clock) }.also { midway() }
 
         override suspend fun apply(path: String, bytes: ByteArray?) {
             if (bytes == null) decks.remove(path) else decks[path] = bytes.decodeToString()
@@ -109,6 +112,17 @@ class SyncAfterDamageTest {
         b.sync(store)
         assertEquals(everything, b.decks)
         assertTrue(File(a.sync, "aside.txt").readText().contains("20261223-180000"))
+    }
+
+    @Test
+    fun aLibraryFoundDamagedInTheMiddleOfASyncIsMetAfreshByTheNext() = runBlocking {
+        agreed()
+        a.midway = { a.midway = {}; a.damaged("20261223-180000") }
+        a.sync(store)
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything, b.decks, "what that sync agreed was the damaged library's")
+        assertEquals(everything, a.decks)
     }
 
     private companion object {
