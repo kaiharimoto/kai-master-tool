@@ -6,6 +6,7 @@
 
 use crate::kotlin;
 use crate::kotlinx::Map;
+use crate::present::profile_plan::{ProfileOrigin, ProfileSource};
 use crate::present::slide_layouts;
 use crate::present::stage::webcam_layout::{Box, WebcamZone};
 use crate::present::{distinct, get, themes};
@@ -42,6 +43,10 @@ present_class! {
             "creator" => creator: String = String::new(),
             /// The shape it was written in.
             "version" => version: i32 = 1,
+            /// The chosen print of each card, by a picture's key and never a path.
+            "cardMedia" => card_media: Map<i32, String> = Map::default(),
+            /// The saved list and guide the talk was prepared from.
+            "profile" => profile: Option<ProfileOrigin> = None,
         }
     }
 }
@@ -283,6 +288,8 @@ present_class! {
             "section" => section: Option<String> = None,
             /// The camera's box when [`Slide::camera`] is [`Slide::CAMERA_CUSTOM`].
             "cameraBox" => camera_box: Option<Box> = None,
+            /// What it rests on, never on the audience's canvas.
+            "source" => source: Option<ProfileSource> = None,
         }
     }
 }
@@ -1006,8 +1013,8 @@ pub fn start_theme(prefs: &PresentPrefs, app_dark: bool) -> &str {
     if prefs.theme_chosen {
         &prefs.theme
     } else if app_dark {
-        themes::MASTER_DARK
+        themes::NEUE_INK
     } else {
-        themes::MASTER
+        themes::NEUE
     }
 }

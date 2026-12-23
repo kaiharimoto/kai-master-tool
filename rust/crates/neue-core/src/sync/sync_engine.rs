@@ -116,6 +116,8 @@ impl SyncEngine<'_> {
         report.at = now;
         report.devices = others.iter().map(|m| m.called().to_string()).collect();
         report.guide_peers = guide_peers(&pass.agreed, &others);
+        report.presentation_peers = presentation_peers(&pass.agreed, &others);
+        report.peer_names = peer_names(&others);
         Ok((SyncState { device: self.device.to_string(), items, last_sync: now }, report))
     }
 
@@ -176,6 +178,37 @@ fn guide_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Vec<(Stri
         let holds =
             |m: &&&Manifest| files.iter().all(|f| content(m, f).as_deref() == agreed.get(f).and_then(Version::content));
         out.push((path.to_string(), others.iter().filter(holds).map(|m| m.called().to_string()).collect()));
+    }
+    out
+}
+
+/// Which others hold each agreed file of a presentation, a device named once.
+fn presentation_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Vec<(String, Vec<String>)> {
+    let mut out = Vec::new();
+    for (path, v) in agreed.entries() {
+        if v.content().is_none() || !path.starts_with("present/") {
+            continue;
+        }
+        let mut held: Vec<String> = Vec::new();
+        for m in others {
+            let same = m.items.0.iter().any(|(p, theirs)| p == path && theirs.content() == v.content());
+            if same && !held.contains(&m.device) {
+                held.push(m.device.clone());
+            }
+        }
+        out.push((path.to_string(), held));
+    }
+    out
+}
+
+/// Each other device's name by its id, the last of two that say they are one.
+fn peer_names(others: &[&Manifest]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for m in others {
+        match out.iter_mut().find(|(id, _)| *id == m.device) {
+            Some(held) => held.1 = m.called().to_string(),
+            None => out.push((m.device.clone(), m.called().to_string())),
+        }
     }
     out
 }

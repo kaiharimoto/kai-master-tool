@@ -149,16 +149,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "web-guard",
         file: GUARD,
-        from: ".filter(|v| *v <= 0xFFFF_FFFF)",
-        to: "",
-        what: "a number past an address",
+        from: "*v <= 0xFFFF_FFFF",
+        to: "*v <= 0xFFF_FFFF",
+        what: "a number past twenty-eight bits refused",
     },
     Mutant {
         lane: "web-guard",
         file: GUARD,
         from: "n.cast_unsigned() >> (32 - bits)",
-        to: "(n >> (32 - bits)).cast_unsigned()",
-        what: "a negative address shifted with its sign",
+        to: "n.cast_unsigned() >> (33 - bits)",
+        what: "a refused block twice as wide",
     },
     Mutant {
         lane: "web-guard",
@@ -185,8 +185,8 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "web-guard",
         file: GUARD,
         from: "none(&g[..7]) && g[7] <= 1",
-        to: "none(&g[..7]) && g[7] == 1",
-        what: "the unspecified address let through",
+        to: "none(&g[..6])",
+        what: "every address that holds an old one refused",
     },
     Mutant {
         lane: "web-guard",
@@ -219,9 +219,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "web-guard",
         file: GUARD,
-        from: "host.contains(\":::\") || host.find(\"::\") != host.rfind(\"::\")",
-        to: "host.contains(\":::\")",
-        what: "two gaps in an address",
+        from: "host.matches(':').count() < 2 || ",
+        to: "host.matches(':').count() < 3 || ",
+        what: "an address of two colons refused",
     },
     Mutant {
         lane: "web-guard",
@@ -323,7 +323,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "the five hours for the week",
     },
     Mutant { lane: "ai-pictures", file: FIT, from: "w.max(h)", to: "w", what: "the width as the long side" },
-    Mutant { lane: "ai-pictures", file: FIT, from: ".min(1.0)", to: "", what: "a small picture made larger" },
+    Mutant {
+        lane: "ai-pictures",
+        file: FIT,
+        from: "scale >= 1.0",
+        to: "scale >= 0.9",
+        what: "a picture a little too large sent as it is",
+    },
     Mutant {
         lane: "ai-pictures",
         file: FIT,
@@ -406,9 +412,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-pictures",
         file: READ,
-        from: "let name = kotlin::trim(remove_surrounding(kotlin::trim(&read.name), \"[[\", \"]]\"));",
-        to: "let name = remove_surrounding(kotlin::trim(&read.name), \"[[\", \"]]\");",
-        what: "a name with the space round it",
+        from: "return found(Some(card), 1.0, Vec::new());",
+        to: "return found(Some(card), 0.5, Vec::new());",
+        what: "a name as printed not sure",
     },
     Mutant { lane: "ai-video", file: TUBE, from: "(?:[^#]*&)?v=", to: "(?:[^#]*)?v=", what: "any word that ends in v" },
     Mutant {
