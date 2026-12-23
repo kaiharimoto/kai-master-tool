@@ -2,7 +2,7 @@
 //! `chessy-pack`, `chessy-warp`, `chessy-moods`, `chessy-words` and `chessy-crew`.
 
 use neue_core::ai::avatar::expression::Expression;
-use neue_core::ai::chessy::chessy::{self, SlashCommand, face_of_mood, takeover_due};
+use neue_core::ai::chessy::chessy::{self, SlashCommand};
 use neue_core::ai::chessy::chessy_crew::{self, Rect};
 use neue_core::ai::chessy::chessy_lids;
 use neue_core::ai::chessy::chessy_line;
@@ -61,11 +61,45 @@ pub fn chessy_rig(input: &Value) -> Value {
             };
             with(
                 float_constants!(
-                    chessy_rig: LIVELY_TURN, MAX_STEP, PIECE, LIVELY_SWAY, YAW, PITCH, ROLL, HEAD_W, HEAD_Z, ROLL_DRIFT,
-                    ROLL_NOD, GLANCE_X, GLANCE_Y, GLANCE_MIN, GLANCE_SPAN, GLANCE_GLIDE, BREATH, BLINK_CLOSE,
-                    BLINK_HOLD_MIN, BLINK_HOLD_MAX, BLINK_OPEN, BLINK_MEDIAN, BLINK_SPREAD, GAP_MIN, GAP_MAX, TALK_BLINKS,
-                    GLANCE_BLINK, P_GLANCE_BLINK, BLINK_REST, DOUBLE, DOUBLE_MIN, DOUBLE_SPAN, EAR_FLICK, EAR_LAG, EAR_HOP,
-                    BODY_LAG, BODY_ANGLE, CARRY_SHARE, BOW_THROW,
+                    chessy_rig::LIVELY_TURN,
+                    chessy_rig::MAX_STEP,
+                    chessy_rig::PIECE,
+                    chessy_rig::LIVELY_SWAY,
+                    chessy_rig::YAW,
+                    chessy_rig::PITCH,
+                    chessy_rig::ROLL,
+                    chessy_rig::HEAD_W,
+                    chessy_rig::HEAD_Z,
+                    chessy_rig::ROLL_DRIFT,
+                    chessy_rig::ROLL_NOD,
+                    chessy_rig::GLANCE_X,
+                    chessy_rig::GLANCE_Y,
+                    chessy_rig::GLANCE_MIN,
+                    chessy_rig::GLANCE_SPAN,
+                    chessy_rig::GLANCE_GLIDE,
+                    chessy_rig::BREATH,
+                    chessy_rig::BLINK_CLOSE,
+                    chessy_rig::BLINK_HOLD_MIN,
+                    chessy_rig::BLINK_HOLD_MAX,
+                    chessy_rig::BLINK_OPEN,
+                    chessy_rig::BLINK_MEDIAN,
+                    chessy_rig::BLINK_SPREAD,
+                    chessy_rig::GAP_MIN,
+                    chessy_rig::GAP_MAX,
+                    chessy_rig::TALK_BLINKS,
+                    chessy_rig::GLANCE_BLINK,
+                    chessy_rig::P_GLANCE_BLINK,
+                    chessy_rig::BLINK_REST,
+                    chessy_rig::DOUBLE,
+                    chessy_rig::DOUBLE_MIN,
+                    chessy_rig::DOUBLE_SPAN,
+                    chessy_rig::EAR_FLICK,
+                    chessy_rig::EAR_LAG,
+                    chessy_rig::EAR_HOP,
+                    chessy_rig::BODY_LAG,
+                    chessy_rig::BODY_ANGLE,
+                    chessy_rig::CARRY_SHARE,
+                    chessy_rig::BOW_THROW
                 ),
                 json!({
                     "swings": SwingGroup::ENTRIES.iter().map(swing).collect::<Vec<_>>(),
@@ -133,7 +167,15 @@ fn rig_run(input: &Value) -> Value {
 pub fn chessy_speech(input: &Value) -> Value {
     match text(input, "op") {
         "constants" => with(
-            float_constants!(speech_text: SYLLABLE, WORD_GAP, PAUSE_COMMA, PAUSE_STOP, PAUSE_LINE, LAG, HURRY),
+            float_constants!(
+                speech_text::SYLLABLE,
+                speech_text::WORD_GAP,
+                speech_text::PAUSE_COMMA,
+                speech_text::PAUSE_STOP,
+                speech_text::PAUSE_LINE,
+                speech_text::LAG,
+                speech_text::HURRY
+            ),
             json!({ "SILENT": at(speech_text::SILENT) }),
         ),
         "syllables" => words(input, "said").iter().map(|w| speech_text::syllables_of(w).to_string()).collect(),
@@ -167,9 +209,10 @@ fn read<T: Typed>(read: Result<T, Failure>, files: impl Fn(&T) -> Vec<&str>) -> 
 /// `chessy-pack`.
 pub fn chessy_pack(input: &Value) -> Value {
     match text(input, "op") {
-        "constants" => {
-            with(float_constants!(chessy_lids: FADE_BELOW, OPEN_FROM, PUPIL_GAP), json!({ "DIR": chessy_pack::DIR }))
-        }
+        "constants" => with(
+            float_constants!(chessy_lids::FADE_BELOW, chessy_lids::OPEN_FROM, chessy_lids::PUPIL_GAP),
+            json!({ "DIR": chessy_pack::DIR }),
+        ),
         "pack" => read(ChessyPack::read(text(input, "text")), ChessyPack::files),
         "parts" => read(ChessyParts::read(text(input, "text")), ChessyParts::files),
         "asked" => {
@@ -259,7 +302,7 @@ fn mood(m: &ChessyMood) -> String {
         m.blinks().to_string(),
         m.lid_of(m.eye_l).to_string(),
         m.lid_of(m.eye_r).to_string(),
-        face_of_mood(m).to_string(),
+        chessy::face_of_mood(m).to_string(),
     ]
     .join(" ")
 }
@@ -269,13 +312,32 @@ pub fn chessy_moods(input: &Value) -> Value {
     match text(input, "op") {
         "moods" => Expression::ENTRIES.iter().map(|e| mood(&ChessyMood::of(*e))).collect(),
         "constants" => {
-            use chessy_mood::{BLUSH_L, BLUSH_R, DOTS, EYE_L, EYE_R, HEARTS, STAR_FROM, STAR_TO};
-            let points = [EYE_L, EYE_R, BLUSH_L, BLUSH_R, STAR_FROM, STAR_TO].into_iter().chain(DOTS).chain(HEARTS);
+            let points = [
+                chessy_mood::EYE_L,
+                chessy_mood::EYE_R,
+                chessy_mood::BLUSH_L,
+                chessy_mood::BLUSH_R,
+                chessy_mood::STAR_FROM,
+                chessy_mood::STAR_TO,
+            ]
+            .into_iter()
+            .chain(chessy_mood::DOTS)
+            .chain(chessy_mood::HEARTS);
             let own = float_constants!(
-                chessy_mood: UNIT, MOUTH_X, MOUTH_Y, MARK_X, MARK_Y, NOTE_X, NOTE_Y, SWEAT_X, SWEAT_Y, ZZZ_X, ZZZ_Y,
+                chessy_mood::UNIT,
+                chessy_mood::MOUTH_X,
+                chessy_mood::MOUTH_Y,
+                chessy_mood::MARK_X,
+                chessy_mood::MARK_Y,
+                chessy_mood::NOTE_X,
+                chessy_mood::NOTE_Y,
+                chessy_mood::SWEAT_X,
+                chessy_mood::SWEAT_Y,
+                chessy_mood::ZZZ_X,
+                chessy_mood::ZZZ_Y
             );
             with(
-                with(own, float_constants!(chessy_mood_blend: FADE, W, Z)),
+                with(own, float_constants!(chessy_mood_blend::FADE, chessy_mood_blend::W, chessy_mood_blend::Z)),
                 json!({
                     "points": points.map(|(x, y)| floats(&[x, y])).collect::<Vec<_>>(),
                     "SPARKS": chessy_mood::sparks().iter().map(|s| floats(s)).collect::<Vec<_>>(),
@@ -329,7 +391,7 @@ pub fn chessy_words(input: &Value) -> Value {
             let due = |w: &Vec<&str>| {
                 let none: AiPrefs = kotlinx::constant("{}");
                 let prefs = AiPrefs { enabled: w[0] == "true", takeover: w[2].to_string(), uses: int(w[3]), ..none };
-                takeover_due(&prefs, w[1] == "true").to_string()
+                chessy::takeover_due(&prefs, w[1] == "true").to_string()
             };
             let asked = steps(input, "asked");
             json!({ "USES": chessy::USES.to_string(), "due": asked.iter().map(due).collect::<Vec<_>>() })
@@ -344,26 +406,26 @@ pub fn chessy_words(input: &Value) -> Value {
             words(input, "said").iter().map(one).collect()
         }
         "line" => {
-            use chessy_line::{CARET, NAME, PROMPT, SHORT_PROMPT, SPOKEN, line, of};
-            let one = |e: Expression| [of(e).to_string(), line(e, false), line(e, true)];
+            let one = |e: Expression| {
+                [chessy_line::of(e).to_string(), chessy_line::line(e, false), chessy_line::line(e, true)]
+            };
             json!({
-                "numbers": [NAME, PROMPT, SHORT_PROMPT, CARET, SPOKEN],
+                "numbers": [chessy_line::NAME, chessy_line::PROMPT, chessy_line::SHORT_PROMPT, chessy_line::CARET, chessy_line::SPOKEN],
                 "lines": Expression::ENTRIES.into_iter().flat_map(one).collect::<Vec<_>>(),
             })
         }
         _ => {
-            use chessy_voice::{AI, CAT, CHESSY, CHESSY_CAT, WHO, key, section, switched};
-            let keys = [AI, CHESSY, CHESSY_CAT, "later"];
+            let keys = [chessy_voice::AI, chessy_voice::CHESSY, chessy_voice::CHESSY_CAT, "later"];
             let personas = ["ai", "chessy", "", "Chessy"];
             json!({
-                "keys": personas.into_iter().flat_map(|p| [key(p, true), key(p, false)]).collect::<Vec<_>>(),
-                "sections": keys.map(|k| held(&section(k))),
+                "keys": personas.into_iter().flat_map(|p| [chessy_voice::key(p, true), chessy_voice::key(p, false)]).collect::<Vec<_>>(),
+                "sections": keys.map(|k| held(&chessy_voice::section(k))),
                 "switched": keys
                     .into_iter()
-                    .flat_map(|k| ["Ai", "Mochi"].map(|n| held(&switched(k, n))))
+                    .flat_map(|k| ["Ai", "Mochi"].map(|n| held(&chessy_voice::switched(k, n))))
                     .collect::<Vec<_>>(),
-                "WHO": held(WHO),
-                "CAT": held(CAT),
+                "WHO": held(chessy_voice::WHO),
+                "CAT": held(chessy_voice::CAT),
             })
         }
     }
@@ -383,10 +445,9 @@ pub fn chessy_crew(input: &Value) -> Value {
     let numbers = |w: &Vec<&str>| w.iter().map(|x| float(x)).collect::<Vec<f32>>();
     match text(input, "op") {
         "constants" => {
-            use chessy_crew::{BAR, BLINK_MS, DECK, EXPORT, GROUPS, IMPORT, INSPECTOR, LINGER_MS, MAX, POOL, UNDO};
             json!({
-                "spots": [DECK, POOL, INSPECTOR, GROUPS, UNDO, IMPORT, EXPORT, BAR],
-                "plan": format!("{MAX} {LINGER_MS} {BLINK_MS}"),
+                "spots": [chessy_crew::DECK, chessy_crew::POOL, chessy_crew::INSPECTOR, chessy_crew::GROUPS, chessy_crew::UNDO, chessy_crew::IMPORT, chessy_crew::EXPORT, chessy_crew::BAR],
+                "plan": format!("{} {} {}", chessy_crew::MAX, chessy_crew::LINGER_MS, chessy_crew::BLINK_MS),
             })
         }
         "spots" => {

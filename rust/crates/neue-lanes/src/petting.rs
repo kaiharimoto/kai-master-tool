@@ -17,7 +17,7 @@ use neue_core::ai::chessy::toys::pet_toys::{
     self, Catnip, Flakes, PetRoom, PetToys, Rope, ToyEvent, ToyHit, ToyKind, WindupMouse, Yarn,
 };
 use neue_core::duel::dice::math::{Quat, V3};
-use neue_core::kotlin::random::Random;
+use neue_core::duel::rules::DuelRandom;
 use neue_core::kotlin::{double_to_string as dec, float_to_string as flo};
 use neue_core::kotlinx::{self, Config, Map};
 use neue_core::model::card::{Attribute, BanStatus, Card, CardId};
@@ -26,7 +26,7 @@ use neue_parity::Within;
 use serde_json::{Value, json};
 
 use crate::chessy::held;
-use crate::face::{float, floats, now_and_then};
+use crate::face::{bits, float, floats, now_and_then};
 use crate::input::text;
 use crate::world_desk::{int, many, name, of, opt, or_null, real, sha, steps, words};
 
@@ -103,38 +103,33 @@ fn gift_of(id: &str) -> GiftItem {
 }
 
 fn numbers_of_petting() -> Value {
-    use chessy_amie::{
-        ADMIRE_AGAIN, ADMIRE_WARM, ANSWER_EVERY, FOND, GIFT_AFTER, GIFT_AGAIN, HEAD, HEAD_BELOW_DP, HOLD, LIFE, LINES,
-        LONELY, MAX, NIP_AGAIN, NIP_BEAT, NIP_HIGH, NIP_NAP, PLAY_EVERY, PLAY_WARM, POKE_WINDOW, POKES, SHEET_H, SHEET_W,
-        SLEEPY, STROKE_GAP, TRAVEL, TURNS,
-    };
     let amie = [
-        POKES.to_string(),
-        dec(POKE_WINDOW),
-        dec(HOLD),
-        dec(STROKE_GAP),
-        TURNS.to_string(),
-        flo(TRAVEL),
-        dec(ANSWER_EVERY),
-        flo(FOND),
-        dec(LONELY),
-        dec(SLEEPY),
-        dec(NIP_HIGH),
-        dec(NIP_BEAT),
-        dec(NIP_NAP),
-        dec(NIP_AGAIN),
-        dec(GIFT_AGAIN),
-        flo(GIFT_AFTER),
-        flo(PLAY_WARM),
-        dec(PLAY_EVERY),
-        flo(ADMIRE_WARM),
-        dec(ADMIRE_AGAIN),
+        chessy_amie::POKES.to_string(),
+        dec(chessy_amie::POKE_WINDOW),
+        dec(chessy_amie::HOLD),
+        dec(chessy_amie::STROKE_GAP),
+        chessy_amie::TURNS.to_string(),
+        flo(chessy_amie::TRAVEL),
+        dec(chessy_amie::ANSWER_EVERY),
+        flo(chessy_amie::FOND),
+        dec(chessy_amie::LONELY),
+        dec(chessy_amie::SLEEPY),
+        dec(chessy_amie::NIP_HIGH),
+        dec(chessy_amie::NIP_BEAT),
+        dec(chessy_amie::NIP_NAP),
+        dec(chessy_amie::NIP_AGAIN),
+        dec(chessy_amie::GIFT_AGAIN),
+        flo(chessy_amie::GIFT_AFTER),
+        flo(chessy_amie::PLAY_WARM),
+        dec(chessy_amie::PLAY_EVERY),
+        flo(chessy_amie::ADMIRE_WARM),
+        dec(chessy_amie::ADMIRE_AGAIN),
     ];
     json!({
         "amie": amie.join(" "),
-        "fit": format!("{} {}", floats(&HEAD), floats(&[SHEET_W, SHEET_H, HEAD_BELOW_DP])),
-        "particles": format!("{} {MAX}", flo(LIFE)),
-        "lines": LINES
+        "fit": format!("{} {}", floats(&chessy_amie::HEAD), floats(&[chessy_amie::SHEET_W, chessy_amie::SHEET_H, chessy_amie::HEAD_BELOW_DP])),
+        "particles": format!("{} {}", flo(chessy_amie::LIFE), chessy_amie::MAX),
+        "lines": chessy_amie::LINES
             .iter()
             .map(|(kind, lines)| format!("{kind} {} {}", lines.len(), held(&lines.join("\n"))))
             .collect::<Vec<_>>(),
@@ -223,7 +218,7 @@ fn amie_run(input: &Value) -> Value {
 
 fn laid(f: &Flakes) -> String {
     let one = |(i, x): (usize, &pet_toys::Flake)| {
-        format!("{} {} {}", floats(&[x.x, x.y, x.vx, x.vy, x.turn, x.age]), x.down, flo(f.alpha(i)))
+        format!("{} {}", bits(&[x.x, x.y, x.vx, x.vy, x.turn, x.age, f.alpha(i)]), x.down)
     };
     f.all().iter().enumerate().map(one).collect::<Vec<_>>().join(";")
 }
@@ -249,23 +244,45 @@ fn room_of(input: &Value) -> PetRoom {
 fn numbers_of_toys(input: &Value) -> Value {
     let kind = |k: &ToyKind| format!("{}|{}", name(k), k.words().join("|"));
     let light = pet_toys::toy_light();
-    let rests = GiftKind::ENTRIES
-        .map(gift_body::rest_of)
-        .into_iter()
-        .chain([gift_body::box_rest(), gift_body::chest_rest(), gift_body::pose(33.0, -71.0, 140.0)]);
-    let bag = {
-        use pet_toys::{FLOW, MAX_FLAKES, MOUTH, PER_BAG, POUR, REFILL, SPILL, TIP_AFTER};
-        format!("{} {MAX_FLAKES} {}", floats(&[POUR, SPILL, TIP_AFTER, FLOW, PER_BAG, REFILL]), flo(MOUTH))
-    };
+    let rests = GiftKind::ENTRIES.map(gift_body::rest_of).into_iter().chain([
+        gift_body::box_rest(),
+        gift_body::chest_rest(),
+        gift_body::pose(33.0, -71.0, 140.0),
+    ]);
+    let bag = format!(
+        "{} {most} {}",
+        floats(&[
+            pet_toys::POUR,
+            pet_toys::SPILL,
+            pet_toys::TIP_AFTER,
+            pet_toys::FLOW,
+            pet_toys::PER_BAG,
+            pet_toys::REFILL
+        ]),
+        flo(pet_toys::MOUTH),
+        most = pet_toys::MAX_FLAKES,
+    );
     let her = {
-        use chessy_play::{CATCH, CROUCH, HOLD, JUMP, POUNCE_UP, RECOVER, ROLL_AGAIN, ROLL_FOR, ROLL_MIN, STALK_FOR, STRIKE};
-        let first = floats(&[HOLD, STALK_FOR, POUNCE_UP, CROUCH, STRIKE, RECOVER, JUMP]);
-        format!("{first} {ROLL_MIN} {}", floats(&[ROLL_FOR, ROLL_AGAIN, CATCH]))
+        let first = floats(&[
+            chessy_play::HOLD,
+            chessy_play::STALK_FOR,
+            chessy_play::POUNCE_UP,
+            chessy_play::CROUCH,
+            chessy_play::STRIKE,
+            chessy_play::RECOVER,
+            chessy_play::JUMP,
+        ]);
+        format!(
+            "{first} {least} {}",
+            floats(&[chessy_play::ROLL_FOR, chessy_play::ROLL_AGAIN, chessy_play::CATCH]),
+            least = chessy_play::ROLL_MIN
+        )
     };
-    let gifts = {
-        use gift_play::{BOX_SIZE, FADE, LID_LIFE, MAKE, MAX_OUT};
-        format!("{MAX_OUT} {}", floats(&[MAKE, FADE, LID_LIFE, BOX_SIZE, gift_body::SETTLE]))
-    };
+    let gifts = format!(
+        "{most} {}",
+        floats(&[gift_play::MAKE, gift_play::FADE, gift_play::LID_LIFE, gift_play::BOX_SIZE, gift_body::SETTLE]),
+        most = gift_play::MAX_OUT,
+    );
     json!({
         "yarn": floats(&[pet_toys::GRAVITY, pet_toys::ROLL_DRAG, pet_toys::THROW_CAP]),
         "mouse": floats(&[pet_toys::RUN, pet_toys::WIND]),
@@ -283,7 +300,7 @@ fn numbers_of_toys(input: &Value) -> Value {
 
 /// Let go of a thing of this kind, thrown so.
 fn thrown(i: usize, w: &[&str], room: &PetRoom) -> Value {
-    let mut random = Random::new(i64::try_from(i).expect("a place"));
+    let mut random = DuelRandom::for_entry(i64::try_from(i).expect("a place"), 0);
     let (x, y) = (float(w[1]), float(w[2]));
     match w[0] {
         "0" => {
@@ -337,13 +354,14 @@ pub fn chessy_toys(input: &Value) -> Value {
         "constants" => numbers_of_toys(input),
         "room" => {
             let r = PetRoom::default();
-            let own = [r.left, r.right, r.top, r.floor, r.head_rise, r.head_r, r.mouth_rise, r.half_w, r.reach, r.her_x];
+            let own =
+                [r.left, r.right, r.top, r.floor, r.head_rise, r.head_r, r.mouth_rise, r.half_w, r.reach, r.her_x];
             let more = [r.her_hop, r.middle(), r.head_y(), r.middle(), r.mouth_y(), r.unit, r.middle()];
             json!(format!("{} {}", floats(&own), floats(&more)))
         }
         "flakes" => {
             let room = room_of(input);
-            let mut random = Random::new(i64::from(int(text(input, "seed"))));
+            let mut random = DuelRandom::for_entry(i64::from(int(text(input, "seed"))), 0);
             let mut f = Flakes::new(text(input, "most").parse().expect("a count"));
             let mut seen = Vec::new();
             for (i, w) in steps(input, "steps").iter().enumerate() {
@@ -376,7 +394,7 @@ pub fn chessy_toys(input: &Value) -> Value {
                 c.fill = float(w[1]);
                 c.x = float(w[2]);
                 c.y = 300.0;
-                let mut random = Random::new(i64::try_from(i).expect("a place"));
+                let mut random = DuelRandom::for_entry(i64::try_from(i).expect("a place"), 0);
                 let n = c.sprinkle(c.x, 200.0, int(w[0]), &room, &mut random);
                 let (mx, my) = c.mouth();
                 let own = format!("{n} {} {} {}", flo(c.fill), laid(&c.flakes), floats(&[c.angle(), mx, my]));
@@ -414,7 +432,7 @@ fn gone(b: Option<&GiftBody>) -> String {
 }
 
 fn strung(r: &Rope) -> String {
-    format!("{} {}", floats(r.x()), floats(r.y()))
+    format!("{} {}", bits(r.x()), bits(r.y()))
 }
 
 /// A pair as Kotlin prints one.
@@ -584,7 +602,7 @@ impl Visit {
         said
     }
 
-    fn done(&mut self, w: &[&str]) -> String {
+    fn did(&mut self, w: &[&str]) -> String {
         let v = |k: usize| float(w[k]);
         let t = &mut self.toys;
         match w[0] {
@@ -645,7 +663,7 @@ pub fn chessy_room(input: &Value) -> Value {
     let (mut seen, mut near_turns) = (Vec::new(), Vec::new());
     for (i, w) in todo.iter().enumerate() {
         visit.extra.clear();
-        let said = visit.done(w);
+        let said = visit.did(w);
         if i % 150 == 149 || i == todo.len() - 1 {
             near_turns.push(turns(&visit.toys));
         }
@@ -758,9 +776,8 @@ fn solid(input: &Value) -> Value {
     let model = gift_meshes::model(which);
     let part: &Mesh = model.parts()[text(input, "part").parse::<usize>().expect("a part")];
     let faces = part.faces();
-    let face = |f: &gift_meshes::Face| {
-        format!("{} {} {}", many(&f.idx), name(&f.mat), or_null(f.tex.map(|t| name(&t))))
-    };
+    let face =
+        |f: &gift_meshes::Face| format!("{} {} {}", many(&f.idx), name(&f.mat), or_null(f.tex.map(|t| name(&t))));
     let some = faces.iter().enumerate().filter(|(k, _)| k % 7 == 0 || faces.len() < 30);
     json!({
         "points": points(part.points().iter().copied()),
@@ -776,11 +793,9 @@ fn solid(input: &Value) -> Value {
 pub fn chessy_gifts(input: &Value) -> Value {
     match text(input, "op") {
         "constants" => {
-            use gift_catalog::{TIER_NAME, TIER_WEIGHT, UNOWNED};
             let c = GiftCatalog::new(Vec::new());
-            let kind = |k: GiftKind| {
-                format!("{}|{}|{}|{}", name(&k), k.title(), dec(k.weight()), flo(gift_meshes::size(k)))
-            };
+            let kind =
+                |k: GiftKind| format!("{}|{}|{}|{}", name(&k), k.title(), dec(k.weight()), flo(gift_meshes::size(k)));
             let ids = [
                 "heart",
                 "photo",
@@ -793,9 +808,9 @@ pub fn chessy_gifts(input: &Value) -> Value {
                 "",
             ];
             json!({
-                "UNOWNED": dec(UNOWNED),
-                "TIER_WEIGHT": TIER_WEIGHT.map(dec),
-                "TIER_NAME": TIER_NAME,
+                "UNOWNED": dec(gift_catalog::UNOWNED),
+                "TIER_WEIGHT": gift_catalog::TIER_WEIGHT.map(dec),
+                "TIER_NAME": gift_catalog::TIER_NAME,
                 "kinds": GiftKind::ENTRIES.map(kind),
                 "all": c.all().iter().map(item).collect::<Vec<_>>(),
                 "byId": ids.map(|id| or_null(c.by_id(id).map(|i| &i.id))),
@@ -813,7 +828,7 @@ pub fn chessy_gifts(input: &Value) -> Value {
         }
         "roll" => {
             let catalog = GiftCatalog::new(gift_catalog::cards(&pool_of(input)));
-            let mut random = Random::new(i64::from(int(text(input, "seed"))));
+            let mut random = DuelRandom::for_entry(i64::from(int(text(input, "seed"))), 0);
             let mut kept = GiftCollection::default();
             let mut seen = Vec::new();
             for _ in 0..int(text(input, "rolls")) {

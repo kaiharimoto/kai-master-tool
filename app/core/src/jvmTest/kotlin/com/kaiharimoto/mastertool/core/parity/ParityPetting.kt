@@ -37,6 +37,8 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.parity.ParityChessy.around
 import com.kaiharimoto.mastertool.core.parity.ParityChessy.held
 import com.kaiharimoto.mastertool.core.parity.ParityChessy.number
+import com.kaiharimoto.mastertool.core.duel.DuelRandom
+import com.kaiharimoto.mastertool.core.parity.ParityFace.bits
 import com.kaiharimoto.mastertool.core.parity.ParityFace.many
 import com.kaiharimoto.mastertool.core.parity.ParityFace.said
 import com.kaiharimoto.mastertool.core.parity.ParityWorldDesk.case
@@ -49,7 +51,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.random.Random
 
 /*
  * R7.8a, petting Chessy: what she says to a hand, her toys as bodies, her play among them, and her gifts.
@@ -60,12 +61,16 @@ import kotlin.random.Random
  * landing and a catch compare floats, and the solids' faces are turned by numbers a hundredth and more from nothing.
  */
 internal object ParityPetting {
+    /** The lanes with a random group, for `ParityStir`. */
+    fun stirred(): List<ParityLane> = listOf(
+        ParityLane("chessy-gifts", "com.kaiharimoto.mastertool.core.ai.chessy.gifts: GiftCatalog, GiftCollection, GiftMeshes", gifts()),
+    )
+
     fun lanes(): List<ParityLane> = listOf(
         ParityLane("chessy-amie", "com.kaiharimoto.mastertool.core.ai.chessy: ChessyFit, AmieZones, ChessyAmie, AmieParticles", amie()),
         ParityLane("chessy-toys", "com.kaiharimoto.mastertool.core.ai.chessy.toys: ToyKind, PetRoom, toyShade, Flakes, Yarn, WindupMouse, Catnip", toys()),
         ParityLane("chessy-room", "com.kaiharimoto.mastertool.core.ai.chessy: toys.PetToys, toys.ChessyPlay, gifts.GiftPlay, gifts.GiftBody, gifts.Chest", rooms()),
-        ParityLane("chessy-gifts", "com.kaiharimoto.mastertool.core.ai.chessy.gifts: GiftCatalog, GiftCollection, GiftMeshes", gifts()),
-    )
+    ) + stirred()
 
     internal fun near(x: Double): JsonObject = JsonObject(mapOf("near" to JsonPrimitive(java.lang.Long.toHexString(x.toBits()).padStart(16, '0'))))
     private fun near(xs: List<Double>) = JsonArray(xs.map(::near))
@@ -173,7 +178,7 @@ internal object ParityPetting {
 
     // ---- chessy-toys --------------------------------------------------------------------------------------------------
 
-    private fun laid(f: Flakes) = (0 until f.count).joinToString(";") { i -> many(f.x[i], f.y[i], f.vx[i], f.vy[i], f.turn[i], f.age[i], f.down[i], f.alpha(i)) }
+    private fun laid(f: Flakes) = (0 until f.count).joinToString(";") { i -> "${bits(floatArrayOf(f.x[i], f.y[i], f.vx[i], f.vy[i], f.turn[i], f.age[i], f.alpha(i)))} ${f.down[i]}" }
     private fun roomOf(w: List<String>): PetRoom = PetRoom().apply {
         val v = w.map { it.toFloat() }
         left = v[0]; right = v[1]; top = v[2]; floor = v[3]; headRise = v[4]; headR = v[5]; mouthRise = v[6]; halfW = v[7]; reach = v[8]; herX = v[9]; unit = v[10]
@@ -206,7 +211,7 @@ internal object ParityPetting {
                     else -> listOf("step", "0.0083333", "${1 + r.below(12)}")
                 }
             }
-            val random = Random(run)
+            val random = DuelRandom.forEntry(run.toLong(), 0)
             val f = Flakes(most)
             val own = roomOf(room)
             add(case("flakes, run $run", "flakes", "room" to words(room), "most" to JsonPrimitive("$most"), "seed" to JsonPrimitive("$run"), "steps" to steps(todo), expect = words(todo.mapIndexed { i, w ->
@@ -223,7 +228,7 @@ internal object ParityPetting {
         val thrown = SplitMix(79_600).let { r -> List(60) { i -> listOf("${listOf(1, 0, 2)[i % 3]}", "${number(r, -9000f, 9000f)}", "${number(r, -9000f, 9000f)}") } } + listOf(listOf("0", "0.0", "0.0"), listOf("1", "0.0", "0.0"), listOf("1", "40.0", "0.0"), listOf("1", "400.0", "0.0"), listOf("1", "-400.1", "0.0"), listOf("0", "4200.0", "0.0"), listOf("1", "2520.0", "0.0"))
         add(case("let go of", "thrown", "asked" to steps(thrown), "room" to words(rooms[1]), expect = JsonArray(thrown.mapIndexed { i, (what, x, y) ->
             val room = roomOf(rooms[1])
-            val random = Random(i)
+            val random = DuelRandom.forEntry(i.toLong(), 0)
             when (what) {
                 "0" -> Yarn(50f).run { held = true; release(x.toFloat(), y.toFloat(), room, random); val first = many(vx, vy, held, moving, onFloor(room)); val was = turn(q, w); kick(x.toFloat() / 9, y.toFloat() / 9, random); said("is" to first, "turn" to was, "bitten" to turn(q, w), "at" to anchor().run { near(listOf(this.x, this.y, z)) }) }
                 "1" -> WindupMouse(120f).run { held = true; release(x.toFloat(), y.toFloat(), room); val first = many(vx, vy, facing, moving, height); val was = turn(upright(), w); bounce(room, random); said("is" to first, "turn" to was, "bitten" to many(vx, vy), "at" to turn(q, w)) }
@@ -235,7 +240,7 @@ internal object ParityPetting {
             val c = Catnip(80f)
             val own = roomOf(rooms[0])
             c.fill = fill.toFloat(); c.x = x.toFloat(); c.y = 300f
-            "${c.sprinkle(x.toFloat(), 200f, n.toInt(), own, Random(i))} ${c.fill} ${laid(c.flakes)} ${c.angle} ${c.mouthX} ${c.mouthY} ${c.over(own)} ${c.moving} ${c.patch(own)}"
+            "${c.sprinkle(x.toFloat(), 200f, n.toInt(), own, DuelRandom.forEntry(i.toLong(), 0))} ${c.fill} ${laid(c.flakes)} ${c.angle} ${c.mouthX} ${c.mouthY} ${c.over(own)} ${c.moving} ${c.patch(own)}"
         })))
         val chests = SplitMix(79_650).let { r -> List(60) { listOf("${number(r, 600f, 1000f)}", "${number(r, 400f, 860f)}") } } + listOf(listOf("738.0", "700.0"), listOf("738.1", "700.0"), listOf("800.0", "480.0"), listOf("800.0", "480.1"), listOf("800.0", "820.0"), listOf("800.0", "819.9"))
         add(case("over the chest", "chest", "asked" to steps(chests), "room" to words(rooms[0]), expect = Chest().run {
@@ -254,8 +259,8 @@ internal object ParityPetting {
     /** All of it; each flake only when [whole]. */
     private fun state(t: PetToys, whole: Boolean): String = t.run {
         listOf(
-            yarn.run { many(x, y, vx, vy, held, out, moving, onFloor(room), many(strand.x), many(strand.y)) }, mouse.run { many(x, y, vx, vy, facing, held, out, wound, key, hop, moving, many(tail.x), many(tail.y)) },
-            wand.run { many(hx, hy, held, endX, endY, speed, tip(room), many(string.x), many(string.y)) }, catnip.run { many(x, y, held, angle, fill, mouthX, mouthY, over(room), moving, if (whole) laid(flakes) else flakes.count) },
+            yarn.run { many(x, y, vx, vy, held, out, moving, onFloor(room), bits(strand.x), bits(strand.y)) }, mouse.run { many(x, y, vx, vy, facing, held, out, wound, key, hop, moving, bits(tail.x), bits(tail.y)) },
+            wand.run { many(hx, hy, held, endX, endY, speed, tip(room), bits(string.x), bits(string.y)) }, catnip.run { many(x, y, held, angle, fill, mouthX, mouthY, over(room), moving, if (whole) laid(flakes) else flakes.count) },
             gifts.run { many(out.joinToString("+") { "${gone(it)}" }, gone(box), gone(lid), gone(opened), making, made(), moving, chest.drawer, chest.moving) },
             her.run { many(x, hop, lean, sx, sy, mouthOpen, spin, sink, state, target, goal, rubbing, moving) }, many(room.herX, room.herHop, focus(), moving),
         ).joinToString("|")
@@ -394,7 +399,7 @@ internal object ParityPetting {
         for (run in 1..6) {
             val own = if (run % 2 == 0) emptyList() else GiftCatalog.cards(poolOf(pool))
             val catalog = GiftCatalog(own)
-            val random = Random(run)
+            val random = DuelRandom.forEntry(run.toLong(), 0)
             var kept = GiftCollection()
             val rolls = 160
             add(case("what comes, run $run", "roll", "pool" to steps(if (run % 2 == 0) emptyList() else pool), "seed" to JsonPrimitive("$run"), "rolls" to JsonPrimitive("$rolls"), expect = words((1..rolls).map {

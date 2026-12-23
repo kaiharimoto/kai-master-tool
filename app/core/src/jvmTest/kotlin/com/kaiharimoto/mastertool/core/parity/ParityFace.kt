@@ -35,14 +35,20 @@ import kotlin.math.nextUp
  * is held by a digest of the whole state after each step, and by the state itself now and then.
  */
 internal object ParityFace {
+    /** The lanes with a random group, for `ParityStir`. */
+    fun stirred(): List<ParityLane> = listOf(
+        ParityLane("avatar-mood", "com.kaiharimoto.mastertool.core.ai.avatar: MoodTracker, AvatarPlay", moods()),
+    )
+
     fun lanes(): List<ParityLane> = listOf(
         ParityLane("traced-art", "com.kaiharimoto.mastertool.core.ai: avatar.AvatarGeometry, chessy.ChessyEars", traced()),
         ParityLane("avatar-faces", "com.kaiharimoto.mastertool.core.ai.avatar: Expression, EyeShape, MarkShape, AvatarLayout", faces()),
         ParityLane("avatar-rig", "com.kaiharimoto.mastertool.core.ai.avatar.AvatarRig", rigs()),
-        ParityLane("avatar-mood", "com.kaiharimoto.mastertool.core.ai.avatar: MoodTracker, AvatarPlay", moods()),
-    )
+    ) + stirred()
 
     internal fun many(xs: FloatArray): String = xs.joinToString(" ")
+    /** Floats by their bits, which is quicker to write by the hundred: for a digest. */
+    internal fun bits(xs: FloatArray): String = xs.joinToString(" ") { "${it.toBits()}" }
     internal fun many(vararg xs: Any?): String = xs.joinToString(" ")
     internal fun said(vararg xs: Pair<String, Any?>): JsonObject = JsonObject(xs.associate { (k, v) -> k to if (v is JsonElement) v else JsonPrimitive("$v") })
 
@@ -190,7 +196,7 @@ internal object ParityFace {
                 else -> {
                     val f = rig.step(w[1].toFloat(), w[2].toFloat(), w[3].toFloat(), w[4].toFloat())
                     val said = "${rig.lively} ${rig.blinkNear()} ${rig.blinkShut} ${rig.worn} ${rig.clock} "
-                    said + if (i % 45 == 20) whole(f) else sha(whole(f) + many(f.eyeL) + many(f.eyeR))
+                    said + if (i % 45 == 20) whole(f) else sha(whole(f) + bits(f.eyeL) + bits(f.eyeR))
                 }
             }
         }

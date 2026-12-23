@@ -2,8 +2,8 @@
 //! `avatar-rig` and `avatar-mood`.
 
 use neue_core::ai::avatar::ai_mood::{self, AiSignals, MoodTracker};
-use neue_core::ai::avatar::avatar_geometry::{self as geometry, EYE_L, EYE_R};
-use neue_core::ai::avatar::avatar_marks::{self as marks, MarkShape, View};
+use neue_core::ai::avatar::avatar_geometry::{self, EYE_L, EYE_R};
+use neue_core::ai::avatar::avatar_marks::{self, MarkShape, View};
 use neue_core::ai::avatar::avatar_play::{self, AvatarPlay, Reaction};
 use neue_core::ai::avatar::avatar_rig::{self, AvatarFrame, AvatarRig, MarkList};
 use neue_core::ai::avatar::expression::{BodyPose, Expression, Pose};
@@ -18,6 +18,12 @@ use crate::world_desk::{int, name, of, opt, or_null, real, sha, steps, words};
 /// Floats as Kotlin writes them, a space between.
 pub(crate) fn floats(xs: &[f32]) -> String {
     xs.iter().map(|x| flo(*x)).collect::<Vec<_>>().join(" ")
+}
+
+/// Floats by their bits, as Kotlin's `Int`, which is quicker to write by the hundred: for a digest.
+pub(crate) fn bits(xs: &[f32]) -> String {
+    let one = |x: &f32| if x.is_nan() { 0x7fc0_0000 } else { x.to_bits().cast_signed() };
+    xs.iter().map(|x| one(x).to_string()).collect::<Vec<_>>().join(" ")
 }
 
 /// Decimals as Kotlin writes them, a space between.
@@ -35,7 +41,7 @@ pub(crate) fn face(w: &str) -> Expression {
 
 /// Named constants of a module, each as Kotlin writes a float.
 macro_rules! float_constants {
-    ($module:ident: $($name:ident),+ $(,)?) => {
+    ($($module:ident :: $name:ident),+ $(,)?) => {
         serde_json::Value::Object(
             [$((stringify!($name), neue_core::kotlin::float_to_string($module::$name))),+]
                 .into_iter()
@@ -61,17 +67,26 @@ pub fn traced_art(input: &Value) -> Value {
     }
     let oval = |o: &Oval| floats(&[o.cx, o.cy, o.rx, o.ry, o.tilt]);
     let eye = |e: &eye_shape::EyeBase| floats(&[e.cx, e.cy, e.rx, e.ry, e.tilt, e.n]);
-    let veins = geometry::VEINS
+    let veins = avatar_geometry::VEINS
         .iter()
         .map(|v| json!({ "name": v.name, "path": floats(v.path), "width": flo(v.width), "closed": v.closed }));
     with(
-        float_constants!(geometry: WIDTH, HEIGHT, PIVOT_X, PIVOT_Y, RING_X, RING_Y, RING_TILT, RING_DEPTH),
+        float_constants!(
+            avatar_geometry::WIDTH,
+            avatar_geometry::HEIGHT,
+            avatar_geometry::PIVOT_X,
+            avatar_geometry::PIVOT_Y,
+            avatar_geometry::RING_X,
+            avatar_geometry::RING_Y,
+            avatar_geometry::RING_TILT,
+            avatar_geometry::RING_DEPTH
+        ),
         json!({
-            "body": floats(geometry::BODY),
+            "body": floats(avatar_geometry::BODY),
             "veins": veins.collect::<Vec<_>>(),
-            "cheeks": geometry::CHEEKS.iter().map(oval).collect::<Vec<_>>(),
-            "eyeL": eye(&geometry::EYE_L),
-            "eyeR": eye(&geometry::EYE_R),
+            "cheeks": avatar_geometry::CHEEKS.iter().map(oval).collect::<Vec<_>>(),
+            "eyeL": eye(&avatar_geometry::EYE_L),
+            "eyeR": eye(&avatar_geometry::EYE_R),
         }),
     )
 }
@@ -172,20 +187,34 @@ pub fn avatar_faces(input: &Value) -> Value {
             let view = |v: View| floats(&[v.x, v.y, v.size]);
             let at = |(x, y): (f32, f32)| floats(&[x, y]);
             let numbers = float_constants!(
-                marks: COMET_X, COMET_Y, COMET_RX, COMET_RY, COMET_ROT, COMET_PERIOD, MARK_X, MARK_Y, NOTE_X, NOTE_Y,
-                SWEAT_X, SWEAT_Y, STAR_FROM_X, STAR_FROM_Y, STAR_TO_X, STAR_TO_Y,
+                avatar_marks::COMET_X,
+                avatar_marks::COMET_Y,
+                avatar_marks::COMET_RX,
+                avatar_marks::COMET_RY,
+                avatar_marks::COMET_ROT,
+                avatar_marks::COMET_PERIOD,
+                avatar_marks::MARK_X,
+                avatar_marks::MARK_Y,
+                avatar_marks::NOTE_X,
+                avatar_marks::NOTE_Y,
+                avatar_marks::SWEAT_X,
+                avatar_marks::SWEAT_Y,
+                avatar_marks::STAR_FROM_X,
+                avatar_marks::STAR_FROM_Y,
+                avatar_marks::STAR_TO_X,
+                avatar_marks::STAR_TO_Y
             );
             with(
                 numbers,
                 json!({
-                    "full": view(marks::FULL),
-                    "glyph": view(marks::GLYPH),
-                    "sparks": marks::sparks().iter().map(|s| floats(s)).collect::<Vec<_>>(),
-                    "dots": marks::DOTS.map(at),
-                    "blushL": at(marks::BLUSH_L),
-                    "blushR": at(marks::BLUSH_R),
-                    "hearts": marks::HEARTS.map(at),
-                    "mouth": at(marks::mouth()),
+                    "full": view(avatar_marks::FULL),
+                    "glyph": view(avatar_marks::GLYPH),
+                    "sparks": avatar_marks::sparks().iter().map(|s| floats(s)).collect::<Vec<_>>(),
+                    "dots": avatar_marks::DOTS.map(at),
+                    "blushL": at(avatar_marks::BLUSH_L),
+                    "blushR": at(avatar_marks::BLUSH_R),
+                    "hearts": avatar_marks::HEARTS.map(at),
+                    "mouth": at(avatar_marks::mouth()),
                 }),
             )
         }
@@ -212,9 +241,27 @@ pub fn avatar_rig(input: &Value) -> Value {
         };
         return with(
             float_constants!(
-                avatar_rig: K, TAU_EYE, TAU_MOVE, TAU_FADE, BLINK_DURATION, BLINK_MIN, BLINK_MAX, BLINK_DOUBLE,
-                BLINK_SQUASH, GAZE_X, GAZE_Y, GAZE_LEAN, GAZE_SHIFT, GAZE_STALE, GAZE_DRIFT_MIN, GAZE_DRIFT_MAX,
-                GLYPH_EYES, FACE_SETTLE, TURN_SETTLE, BLINK_LEAD, GLYPH_BELOW_DP,
+                avatar_rig::K,
+                avatar_rig::TAU_EYE,
+                avatar_rig::TAU_MOVE,
+                avatar_rig::TAU_FADE,
+                avatar_rig::BLINK_DURATION,
+                avatar_rig::BLINK_MIN,
+                avatar_rig::BLINK_MAX,
+                avatar_rig::BLINK_DOUBLE,
+                avatar_rig::BLINK_SQUASH,
+                avatar_rig::GAZE_X,
+                avatar_rig::GAZE_Y,
+                avatar_rig::GAZE_LEAN,
+                avatar_rig::GAZE_SHIFT,
+                avatar_rig::GAZE_STALE,
+                avatar_rig::GAZE_DRIFT_MIN,
+                avatar_rig::GAZE_DRIFT_MAX,
+                avatar_rig::GLYPH_EYES,
+                avatar_rig::FACE_SETTLE,
+                avatar_rig::TURN_SETTLE,
+                avatar_rig::BLINK_LEAD,
+                avatar_rig::GLYPH_BELOW_DP
             ),
             json!({
                 "CALM": avatar_rig::CALM.iter().map(name).collect::<Vec<_>>(),
@@ -239,7 +286,7 @@ pub fn avatar_rig(input: &Value) -> Value {
                 let f = rig.step(float(w[1]), float(w[2]), float(w[3]), float(w[4]));
                 let whole = framed(f);
                 let said =
-                    if i % 45 == 20 { whole } else { sha(&format!("{whole}{}{}", floats(&f.eye_l), floats(&f.eye_r))) };
+                    if i % 45 == 20 { whole } else { sha(&format!("{whole}{}{}", bits(&f.eye_l), bits(&f.eye_r))) };
                 let at = floats(&[rig.blink_shut(), rig.worn(), rig.clock()]);
                 format!("{} {} {at} {said}", rig.lively(), rig.blink_near())
             }
@@ -316,7 +363,7 @@ pub fn avatar_mood(input: &Value) -> Value {
                     "moment" => t.moment(face(w[1]), real(w[2]), real(w[3])),
                     "express" => t.express(face(w[1]), real(w[2]), real(w[3])),
                     "found" => t.found(real(w[1])),
-                    "done" => t.done(real(w[1])),
+                    "done" => MoodTracker::done(&mut t, real(w[1])),
                     "stopped" => t.stopped(real(w[1])),
                     "thanked" => t.thanked(real(w[1])),
                     _ => seen = name(&t.at(&signals(w), real(w[4]), real(w[5]))),

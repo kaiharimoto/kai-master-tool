@@ -146,7 +146,7 @@ internal object ParitySounds {
             }
             val m = if (run % 2 == 0) PetMix(1.7f) else PetMix()
             // a sound of whole thousandths, so what is mixed is a float's own arithmetic up to the last tanh
-            add(case("mixed, run $run", "mix", "master" to JsonPrimitive(if (run % 2 == 0) "1.7" else "0.55"), "steps" to steps(todo), expect = words(todo.map { w ->
+            add(case("mixed, run $run", "mix", "master" to JsonPrimitive(if (run % 2 == 0) "1.7" else "-"), "steps" to steps(todo), expect = words(todo.map { w ->
                 when (w[0]) {
                     "play" -> "${m.play(FloatArray(w[1].toInt()) { i -> (w[2].toInt() + i * 13) % 1_000 / 1_000f }, w[3].toFloat())} ${m.playing}"
                     "stop" -> { m.stop(w[1].toInt()); "${m.playing}" }

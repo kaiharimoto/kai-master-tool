@@ -1,7 +1,7 @@
 //! R7.8a's lanes for the takeover and the sounds made in code, in the shapes `ParitySounds.kt` wrote Kotlin's answers:
 //! `chessy-takeover`, `sounds` and `soundtrack`.
 
-use neue_core::ai::chessy::takeover::{self, AI_LINES, Beat, CUES, HEADS, LINE_VOICES, LINES, Line, Place, Sound, WARNINGS};
+use neue_core::ai::chessy::takeover::{self, Beat, Line, Place, Sound};
 use neue_core::ai::chessy::takeover_horn;
 use neue_core::audio::pet_sounds::{self, Nya, PetMix, PetSound, PetSounds};
 use neue_core::audio::synth::{self, Biquad, Osc, Synth, Wave};
@@ -13,7 +13,7 @@ use crate::chessy::held;
 use crate::face::{decimals, float, float_constants, floats, now_and_then, with};
 use crate::input::text;
 use crate::petting::near;
-use crate::world_desk::{int, many, name, of, or_null, real, steps, words};
+use crate::world_desk::{int, many, name, of, opt, or_null, real, steps, words};
 
 fn place(p: &Place) -> String {
     format!("{} {}", p.side, floats(&[p.inset, p.top]))
@@ -30,49 +30,47 @@ fn shown<'a, T: 'a>(
 }
 
 fn moment(t: f32) -> String {
-    use takeover::{
-        ai_face, ai_shown, arrive, breach, breach_line, breach_shown, breach_step, chessy_mood, chessy_shown, chessy_talking,
-        clean_share, contained, dark, faces_you, flicker, frame_glitch, glitch, glow, head_glitching, head_shown,
-        knocked_back, line_alpha, looks_up, noise, patching, push, pushing, restore_shown, restore_step, restored,
-        shown_lines, tear, typed, warning_glitching, warning_shown,
-    };
-    let lines = shown_lines(t).into_iter().map(|l| {
-        let at = LINES.iter().position(|x| x == l).expect("one of hers");
-        format!("{at}:{}:{}", typed(l, t), flo(line_alpha(l, t)))
+    let lines = takeover::shown_lines(t).into_iter().map(|l| {
+        let at = takeover::LINES.iter().position(|x| x == l).expect("one of hers");
+        format!("{at}:{}:{}", takeover::typed(l, t), flo(takeover::line_alpha(l, t)))
     });
     [
         name(&Beat::at(t)),
-        breach_shown(t).to_string(),
-        flo(breach(t)),
-        breach_step(t).to_string(),
-        breach_line(t).to_string(),
-        flo(glitch(t)),
-        knocked_back(t).to_string(),
-        flo(tear(t)),
-        flo(noise(t)),
-        flo(glow(t)),
-        flo(dark(t)),
-        flo(restored(t)),
-        restore_shown(t).to_string(),
-        restore_step(t).to_string(),
-        flo(clean_share(t)),
-        patching(t).to_string(),
-        chessy_shown(t).to_string(),
-        flo(arrive(t)),
-        flo(push(t)),
-        flo(contained(t)),
-        flo(pushing(t)),
-        flo(frame_glitch(t)),
-        looks_up(t).to_string(),
-        faces_you(t).to_string(),
-        flicker(t).to_string(),
-        name(&chessy_mood(t)),
-        chessy_talking(t).to_string(),
-        name(&ai_face(t)),
-        ai_shown(t).to_string(),
+        takeover::breach_shown(t).to_string(),
+        flo(takeover::breach(t)),
+        takeover::breach_step(t).to_string(),
+        takeover::breach_line(t).to_string(),
+        flo(takeover::glitch(t)),
+        takeover::knocked_back(t).to_string(),
+        flo(takeover::tear(t)),
+        flo(takeover::noise(t)),
+        flo(takeover::glow(t)),
+        flo(takeover::dark(t)),
+        flo(takeover::restored(t)),
+        takeover::restore_shown(t).to_string(),
+        takeover::restore_step(t).to_string(),
+        flo(takeover::clean_share(t)),
+        takeover::patching(t).to_string(),
+        takeover::chessy_shown(t).to_string(),
+        flo(takeover::arrive(t)),
+        flo(takeover::push(t)),
+        flo(takeover::contained(t)),
+        flo(takeover::pushing(t)),
+        flo(takeover::frame_glitch(t)),
+        takeover::looks_up(t).to_string(),
+        takeover::faces_you(t).to_string(),
+        takeover::flicker(t).to_string(),
+        name(&takeover::chessy_mood(t)),
+        takeover::chessy_talking(t).to_string(),
+        name(&takeover::ai_face(t)),
+        takeover::ai_shown(t).to_string(),
         lines.collect::<Vec<_>>().join(","),
-        shown(&*WARNINGS, |w| warning_shown(w, t), |w| warning_glitching(w, t).to_string()),
-        shown(&*HEADS, |h| head_shown(h, t), |h| head_glitching(h, t).to_string()),
+        shown(
+            &*takeover::WARNINGS,
+            |w| takeover::warning_shown(w, t),
+            |w| takeover::warning_glitching(w, t).to_string(),
+        ),
+        shown(&*takeover::HEADS, |h| takeover::head_shown(h, t), |h| takeover::head_glitching(h, t).to_string()),
     ]
     .join("|")
 }
@@ -83,14 +81,55 @@ fn numbers_of_the_takeover() -> Value {
         format!("{} {}", name(&b), floats(&[from, to]))
     };
     let horn = float_constants!(
-        takeover_horn: VOLUME, PITCH_HZ, SCOOP, SCOOP_S, SAG, BLAST_S, GAP_S, CHAOS, ATTACK_S, RELEASE_S, DRIVE, SPREAD_CENTS,
-        PULSE, SUB, AIR, BRIGHT_HZ, LOW_HZ, LOW_DB, MID_HZ, MID_DB, HIGH_HZ, HIGH_DB, FLUTTER_HZ, FLUTTER_DEPTH, ECHO,
+        takeover_horn::VOLUME,
+        takeover_horn::PITCH_HZ,
+        takeover_horn::SCOOP,
+        takeover_horn::SCOOP_S,
+        takeover_horn::SAG,
+        takeover_horn::BLAST_S,
+        takeover_horn::GAP_S,
+        takeover_horn::CHAOS,
+        takeover_horn::ATTACK_S,
+        takeover_horn::RELEASE_S,
+        takeover_horn::DRIVE,
+        takeover_horn::SPREAD_CENTS,
+        takeover_horn::PULSE,
+        takeover_horn::SUB,
+        takeover_horn::AIR,
+        takeover_horn::BRIGHT_HZ,
+        takeover_horn::LOW_HZ,
+        takeover_horn::LOW_DB,
+        takeover_horn::MID_HZ,
+        takeover_horn::MID_DB,
+        takeover_horn::HIGH_HZ,
+        takeover_horn::HIGH_DB,
+        takeover_horn::FLUTTER_HZ,
+        takeover_horn::FLUTTER_DEPTH,
+        takeover_horn::ECHO
     );
     let shares = [(true, true), (true, false), (false, true), (false, false)];
     with(
         float_constants!(
-            takeover: END, CALM_TO, CHAOS_AT, SNAP_AT, HELLO_AT, STAGE_IN, FIGHT_AT, AI_ON, CHOICE_AT, PATCH_SURE, RESTORE_AT,
-            KNOCK_AT, KNOCK_TO, STRUGGLE_TO, RESTORED_AT, PUSH_AT, PUSH_TO, TYPE_RATE, AI_TYPE_RATE, GLOW_HZ,
+            takeover::END,
+            takeover::CALM_TO,
+            takeover::CHAOS_AT,
+            takeover::SNAP_AT,
+            takeover::HELLO_AT,
+            takeover::STAGE_IN,
+            takeover::FIGHT_AT,
+            takeover::AI_ON,
+            takeover::CHOICE_AT,
+            takeover::PATCH_SURE,
+            takeover::RESTORE_AT,
+            takeover::KNOCK_AT,
+            takeover::KNOCK_TO,
+            takeover::STRUGGLE_TO,
+            takeover::RESTORED_AT,
+            takeover::PUSH_AT,
+            takeover::PUSH_TO,
+            takeover::TYPE_RATE,
+            takeover::AI_TYPE_RATE,
+            takeover::GLOW_HZ
         ),
         json!({
             "horn": horn,
@@ -118,11 +157,11 @@ fn lists() -> Value {
         format!("{} {} {} {}", flo(c.at), name(&c.sound), flo(c.len), or_null(c.voice.map(|v| name(&v))))
     };
     json!({
-        "lines": LINES.iter().zip(LINE_VOICES).map(line).collect::<Vec<_>>(),
-        "ai": AI_LINES.map(|(at, said)| format!("{} {}", flo(at), held(said))),
-        "warnings": WARNINGS.iter().map(warning).collect::<Vec<_>>(),
-        "heads": HEADS.iter().map(head).collect::<Vec<_>>(),
-        "cues": CUES.iter().map(cue).collect::<Vec<_>>().join(";"),
+        "lines": takeover::LINES.iter().zip(takeover::LINE_VOICES).map(line).collect::<Vec<_>>(),
+        "ai": takeover::AI_LINES.map(|(at, said)| format!("{} {}", flo(at), held(said))),
+        "warnings": takeover::WARNINGS.iter().map(warning).collect::<Vec<_>>(),
+        "heads": takeover::HEADS.iter().map(head).collect::<Vec<_>>(),
+        "cues": takeover::CUES.iter().map(cue).collect::<Vec<_>>().join(";"),
     })
 }
 
@@ -197,22 +236,28 @@ fn made(s: &mut Synth, sound: &str) -> Vec<f64> {
 const WAVES: [Wave; 4] = [Wave::Sine, Wave::Triangle, Wave::Saw, Wave::Square];
 
 fn numbers_of_the_sounds() -> Value {
-    use pet_sounds::{
-        CEILING, GIGGLE, GIGGLE_SPACING, GIGGLE_STEPS, HMPH, MAX, MEW, MRRP, NYA, NYAA, RATE, SCURRY_FOR, SNAP_PITCH, TRILL,
-        VARIANTS,
-    };
+    use pet_sounds::RATE;
     let knobs = |n: Nya| {
         decimals(&[
-            n.pitch, n.length, n.start, n.peak, n.end, n.peak_at, n.tail, n.open, n.shut, n.mouth, n.jaw_at, n.close, n.trill,
-            n.roll, n.hum, n.nasal, n.hump, n.tilt, n.breath, n.rough, n.vib, n.purr, n.attack, n.release,
+            n.pitch, n.length, n.start, n.peak, n.end, n.peak_at, n.tail, n.open, n.shut, n.mouth, n.jaw_at, n.close,
+            n.trill, n.roll, n.hum, n.nasal, n.hump, n.tilt, n.breath, n.rough, n.vib, n.purr, n.attack, n.release,
         ])
     };
-    let numbers = decimals(&[CEILING, SCURRY_FOR, SNAP_PITCH, GIGGLE_SPACING]);
-    let all = [NYA, MEW, TRILL, MRRP, NYAA, HMPH, GIGGLE];
+    let numbers =
+        decimals(&[pet_sounds::CEILING, pet_sounds::SCURRY_FOR, pet_sounds::SNAP_PITCH, pet_sounds::GIGGLE_SPACING]);
+    let all = [
+        pet_sounds::NYA,
+        pet_sounds::MEW,
+        pet_sounds::TRILL,
+        pet_sounds::MRRP,
+        pet_sounds::NYAA,
+        pet_sounds::HMPH,
+        pet_sounds::GIGGLE,
+    ];
     json!({
-        "numbers": format!("{RATE} {VARIANTS} {numbers} {MAX}"),
+        "numbers": format!("{RATE} {} {numbers} {}", pet_sounds::VARIANTS, pet_sounds::MAX),
         "knobs": all.map(knobs),
-        "steps": GIGGLE_STEPS.map(dec),
+        "steps": pet_sounds::GIGGLE_STEPS.map(dec),
         "sounds": PetSound::ENTRIES.iter().map(name).collect::<Vec<_>>(),
     })
 }
@@ -253,7 +298,7 @@ fn filter(w: &[&str]) -> Value {
 }
 
 fn mixed(input: &Value) -> Value {
-    let master = float(text(input, "master"));
+    let master = opt(text(input, "master")).map_or(pet_sounds::MASTER, float);
     let mut m = PetMix::new(master);
     let mut seen = Vec::new();
     for w in steps(input, "steps") {
@@ -293,9 +338,7 @@ pub fn sounds(input: &Value) -> Value {
         "constants" => numbers_of_the_sounds(),
         "osc" => asked().iter().map(|w| oscillator(w)).collect(),
         "filter" => asked().iter().map(|w| filter(w)).collect(),
-        "env" => {
-            asked().iter().map(|w| near(synth::env(real(w[0]), real(w[1]), real(w[2]), real(w[3])))).collect()
-        }
+        "env" => asked().iter().map(|w| near(synth::env(real(w[0]), real(w[1]), real(w[2]), real(w[3])))).collect(),
         "samples" => {
             let one = |t: &&str| [32_000, 44_100, 8_000].map(|rate| Synth::new(rate, 7).samples(real(t)).to_string());
             words(input, "asked").iter().flat_map(one).collect()
@@ -352,10 +395,12 @@ const TRACK: [Sound; 13] = [
 /// `soundtrack`.
 pub fn soundtrack(input: &Value) -> Value {
     if text(input, "op") == "constants" {
-        use takeover_sound::{MASTER, RATE, VOICE, sample_at};
-        let at = |t: &&str| [sample_at(float(t), RATE), sample_at(float(t), 8_000)].map(|n| n.to_string());
+        let at = |t: &&str| {
+            [takeover_sound::sample_at(float(t), takeover_sound::RATE), takeover_sound::sample_at(float(t), 8_000)]
+                .map(|n| n.to_string())
+        };
         let at: Vec<String> = words(input, "at").iter().flat_map(at).collect();
-        return json!({ "numbers": format!("{} {RATE} {}", dec(MASTER), dec(VOICE)), "at": at });
+        return json!({ "numbers": format!("{} {} {}", dec(takeover_sound::MASTER), takeover_sound::RATE, dec(takeover_sound::VOICE)), "at": at });
     }
     let mute: Vec<Sound> = words(input, "mute").into_iter().map(|w| of(&TRACK, w)).collect();
     let x = takeover_sound::render(int(text(input, "rate")), int(text(input, "seed")), &mute);

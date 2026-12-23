@@ -48,15 +48,19 @@ import kotlin.math.nextUp
  * What a float and a digest stand for is `ParityFace`'s. Her longer words are held by their SHA-256 and length.
  */
 internal object ParityChessy {
-    fun lanes(): List<ParityLane> = listOf(
-        ParityLane("chessy-rig", "com.kaiharimoto.mastertool.core.ai.chessy: ChessyRig, SwingGroup, Speech", rigs()),
+    /** The lanes with a random group, for `ParityStir`. */
+    fun stirred(): List<ParityLane> = listOf(
         ParityLane("chessy-speech", "com.kaiharimoto.mastertool.core.ai.chessy.SpeechText", speech()),
         ParityLane("chessy-pack", "com.kaiharimoto.mastertool.core.ai.chessy: ChessyPack, ChessyParts, ChessyLids", packs()),
+        ParityLane("chessy-words", "com.kaiharimoto.mastertool.core.ai.chessy: SlashCommand, TakeoverGate, ChessyFaces, ChessyType, ChessyLine, ChessyVoice", worded()),
+    )
+
+    fun lanes(): List<ParityLane> = listOf(
+        ParityLane("chessy-rig", "com.kaiharimoto.mastertool.core.ai.chessy: ChessyRig, SwingGroup, Speech", rigs()),
         ParityLane("chessy-warp", "com.kaiharimoto.mastertool.core.ai.chessy.ChessyWarp", warps()),
         ParityLane("chessy-moods", "com.kaiharimoto.mastertool.core.ai.chessy: ChessyMoods, ChessyMarks, ChessyMoodBlend", moods()),
-        ParityLane("chessy-words", "com.kaiharimoto.mastertool.core.ai.chessy: SlashCommand, TakeoverGate, ChessyFaces, ChessyType, ChessyLine, ChessyVoice", worded()),
         ParityLane("chessy-crew", "com.kaiharimoto.mastertool.core.ai.chessy: ChessyPoint, ChessyPlace, ChessyCrewPlan", crew()),
-    )
+    ) + stirred()
 
     internal fun number(r: SplitMix, from: Float, to: Float): Float = from + (to - from) * r.below(10_001) / 10_000f
     internal fun held(t: String) = "${ParityJson.sha256(t.encodeToByteArray())} ${t.length}"
