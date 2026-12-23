@@ -8,8 +8,11 @@ use super::crew_log;
 use crate::ai::memory::ai_memory::safe_id;
 use crate::ai::memory::memory_review::{self, MemoryChange};
 use crate::ai::playbook::playbook::{Play, Playbook};
+use crate::ai::report::book::guide_book::{self, Chapter, GuideBook};
+use crate::ai::web::one_line;
+use crate::json::{self, Element, Object};
 use crate::kotlin;
-use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::kotlinx_class;
 
 /// `CrewWrite.MEMORY`.
@@ -18,6 +21,8 @@ pub const MEMORY: &str = "memory";
 pub const PLAYBOOK: &str = "playbook";
 /// `CrewWrite.FILE`.
 pub const FILE: &str = "file";
+/// `CrewWrite.BOOK`: a deck's guide book, chapter by chapter.
+pub const BOOK: &str = "book";
 /// `CrewWrite.PENDING`.
 pub const PENDING: &str = "pending";
 /// `CrewWrite.KEPT`.
@@ -26,7 +31,7 @@ pub const KEPT: &str = "kept";
 pub const UNDONE: &str = "undone";
 
 kotlinx_class! {
-    /// `CrewWrite.EntryChange`: a playbook's entry before and after, as JSON; none where it was not there.
+    /// `CrewWrite.EntryChange`: a playbook's entry, or a book's chapter, before and after, as JSON; none where it was not there.
     #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct EntryChange {
         /// The entry's id.
@@ -58,13 +63,13 @@ kotlinx_class! {
         "at" => pub at: i64,
         /// The file it changed.
         "path" => pub path: String,
-        /// [`MEMORY`], [`PLAYBOOK`] or [`FILE`].
+        /// [`MEMORY`], [`PLAYBOOK`], [`FILE`] or [`BOOK`].
         "kind" => pub kind: String,
         /// A memory file's entries added.
         "added" => pub added: Vec<String> = Vec::new(),
         /// And removed.
         "removed" => pub removed: Vec<String> = Vec::new(),
-        /// A playbook's entries changed.
+        /// A playbook's entries changed, or a book's chapters and parts of its front.
         "entries" => pub entries: Vec<EntryChange> = Vec::new(),
         /// The whole file before.
         "before" => pub before: Option<String> = None,
@@ -172,6 +177,210 @@ pub fn file(base: &CrewWrite, before: Option<&str>, after: Option<&str>) -> Opti
         after: after.map(str::to_string),
         ..base.clone()
     })
+}
+
+/// What an entry of a [`BOOK`] that is no chapter begins with: a part of the front, the chapters' order, or the book itself.
+const FRONT: &str = "@";
+const ORDER: &str = "@chapters";
+const WHOLE: &str = "@book";
+
+/// Stamps of every write, which say nothing of what it wrote.
+const STAMPS: [&str; 3] = ["chapters", "updatedAt", "notesHash"];
+
+type Said = Vec<(String, String)>;
+
+fn at<'a>(of: &'a Said, id: &str) -> Option<&'a String> {
+    of.iter().find(|(i, _)| i == id).map(|(_, words)| words)
+}
+
+/// The chapters by id, each as JSON.
+fn chapters_of(book: Option<&GuideBook>) -> Result<Said, Failure> {
+    let words = |c: &Chapter| Ok((c.id.clone(), kotlinx::encode(c, &guide_book::JSON)?));
+    book.iter().flat_map(|b| &b.chapters).map(words).collect()
+}
+
+/// The front, part by part: everything but the chapters and the stamps.
+fn front(book: Option<&GuideBook>) -> Result<Said, Failure> {
+    let Some(Element::Object(all)) = book.map(|b| b.write(&guide_book::JSON)).transpose()? else {
+        return Ok(Vec::new());
+    };
+    let parts = all.entries().filter(|(k, _)| !STAMPS.contains(k));
+    Ok(parts.map(|(k, v)| (format!("{FRONT}{k}"), json::to_text(v))).collect())
+}
+
+fn ids(of: &Said) -> String {
+    json::to_text(&Element::Array(of.iter().map(|(id, _)| Element::string(id)).collect()))
+}
+
+fn listed(text: Option<&str>) -> Option<Vec<String>> {
+    let Some(text) = text else { return Some(Vec::new()) };
+    let Ok(Element::Array(ids)) = json::parse_strict(text) else { return None };
+    ids.iter().map(|id| id.content().map(str::to_string)).collect()
+}
+
+/// `CrewReview.book(base, before, after)`: each chapter whose words changed, each part of the front that did, and the
+/// chapters' order where the list is another; none when nothing did. A book that cannot be read is kept whole.
+///
+/// # Errors
+///
+/// A block kept as it was that holds a number kotlinx cannot write.
+pub fn book(base: &CrewWrite, before: Option<&str>, after: Option<&str>) -> Result<Option<CrewWrite>, Failure> {
+    if before == after {
+        return Ok(None);
+    }
+    let read = |text| guide_book::read(text).map(|b| b.with_ids());
+    let was = read(before);
+    let Some(now) = read(after).filter(|_| was.is_some() || before.is_none_or(kotlin::is_blank)) else {
+        return Ok(file(base, before, after));
+    };
+    let (b, a) = (chapters_of(was.as_ref())?, chapters_of(Some(&now))?);
+    if b.iter().chain(&a).any(|(id, _)| id.starts_with(FRONT)) {
+        return Ok(file(base, before, after));
+    }
+    let change = |id: &str, before: Option<&String>, after: Option<&String>| EntryChange {
+        id: id.to_string(),
+        before: before.cloned(),
+        after: after.cloned(),
+    };
+    let changed = |was: &Said, now: &Said| -> Vec<EntryChange> {
+        let all = was.iter().chain(now.iter().filter(|(id, _)| at(was, id).is_none()));
+        all.map(|(id, _)| change(id, at(was, id), at(now, id))).filter(|c| c.after != c.before).collect()
+    };
+    let mut entries = Vec::new();
+    if was.is_none() {
+        entries.push(change(WHOLE, None, Some(&"new".to_string())));
+    }
+    entries.extend(changed(&front(was.as_ref())?, &front(Some(&now))?));
+    if !b.iter().map(|(id, _)| id).eq(a.iter().map(|(id, _)| id)) {
+        entries.push(change(ORDER, Some(&ids(&b)), Some(&ids(&a))));
+    }
+    entries.extend(changed(&b, &a));
+    Ok((!entries.is_empty()).then(|| CrewWrite { kind: BOOK.to_string(), entries, ..base.clone() }))
+}
+
+/// `CrewReview.after(w, other)`: whether a later write to the same file must be decided before `w`: a book's only where
+/// they changed one chapter or part.
+#[must_use]
+pub fn after(w: &CrewWrite, other: &CrewWrite) -> bool {
+    if !other.pending() || other.path != w.path || other.n <= w.n {
+        return false;
+    }
+    if w.kind != BOOK || other.kind != BOOK {
+        return true;
+    }
+    other.entries.iter().any(|o| o.id != ORDER && w.entries.iter().any(|c| c.id == o.id))
+}
+
+/// `CrewReview.chapters(w)`: what a write changed of a book, its chapters by title.
+#[must_use]
+pub fn chapters(w: &CrewWrite) -> Vec<String> {
+    let said = |c: &EntryChange| {
+        let words = c.after.as_deref().or(c.before.as_deref());
+        let read = words.and_then(|t| kotlinx::decode::<Chapter>(t, &guide_book::JSON).ok());
+        // The title is a model's word: quoted as one field, so it is never read as the app's.
+        let title = one_line::quoted(&read.map_or_else(|| c.id.clone(), |c| c.title), one_line::MAX);
+        match (&c.before, &c.after) {
+            (None, _) => format!("{title} added"),
+            (_, None) => format!("{title} removed"),
+            _ => title,
+        }
+    };
+    w.entries.iter().filter(|c| !c.id.starts_with(FRONT)).map(said).collect()
+}
+
+const UNREADABLE: &str = "The guide book could not be read; nothing was undone.";
+
+/// `CrewReview.undoBook(w, now, at)`: the book with each chapter and part of the front put back as it was, only where it
+/// still reads as the write left it, everything else in the file left as it is; none when no book was there before and
+/// nothing else is in it now.
+///
+/// # Errors
+///
+/// What it wrote changed since, or the file cannot be read: why, in words.
+pub fn undo_book(w: &CrewWrite, now: Option<&str>, stamp: i64) -> Result<Option<String>, String> {
+    let unreadable = || UNREADABLE.to_string();
+    let Some(Ok(Element::Object(root))) = now.map(json::parse_strict) else { return Err(unreadable()) };
+    let book = guide_book::read(now).ok_or_else(unreadable)?.with_ids();
+    let raw: &[Element] = match root.get("chapters") {
+        Some(Element::Array(raw)) => raw,
+        _ => &[],
+    };
+    if raw.len() != book.chapters.len() {
+        return Err(unreadable());
+    }
+    let said = chapters_of(Some(&book)).map_err(|_| unreadable())?;
+    let fronts = front(Some(&book)).map_err(|_| unreadable())?;
+    let of_front = |c: &&EntryChange| c.id.starts_with(FRONT);
+    let changes: Vec<&EntryChange> = w.entries.iter().filter(|c| c.id != WHOLE && c.id != ORDER).collect();
+    let stands = |c: &EntryChange| at(if of_front(&c) { &fronts } else { &said }, &c.id) == c.after.as_ref();
+    if let Some(c) = changes.iter().find(|c| !stands(c)) {
+        let title = || book.chapters.iter().find(|x| x.id == c.id).map_or(&c.id, |x| &x.title);
+        let what = if of_front(c) { "The guide's front".into() } else { one_line::quoted(title(), one_line::MAX) };
+        return Err(format!("{what} changed since this write: undo it by hand, or keep it."));
+    }
+    let order = w.entries.iter().find(|c| c.id == ORDER);
+    let old = listed(order.and_then(|c| c.before.as_deref())).ok_or_else(unreadable)?;
+    let new = listed(order.and_then(|c| c.after.as_deref())).ok_or_else(unreadable)?;
+    // The chapters both lists hold, in the order this write gave them: a move is undone only while they stand so.
+    let stand: Vec<&String> = book.chapters.iter().map(|c| &c.id).collect();
+    let held: Vec<&String> = stand.iter().copied().filter(|id| old.contains(id) && new.contains(id)).collect();
+    let back: Vec<&String> = old.iter().filter(|id| held.contains(id)).collect();
+    let given: Vec<&String> = new.iter().filter(|id| held.contains(id)).collect();
+    let moved = back != given;
+    if moved && held != given {
+        return Err(
+            "The guide's chapters were put in another order since this write: undo it by hand, or keep it.".to_string()
+        );
+    }
+
+    let mut out: Vec<(&String, Element)> = Vec::new();
+    let mut places = back.iter().copied();
+    for id in &stand {
+        let id = if moved && held.contains(id) { places.next().ok_or_else(unreadable)? } else { id };
+        let place = stand.iter().position(|s| *s == id).ok_or_else(unreadable)?;
+        out.push((id, raw[place].clone()));
+    }
+    let parsed = |text: &str| json::parse_strict(text).map_err(|_| unreadable());
+    for c in changes.iter().filter(|c| !of_front(c)) {
+        let here = out.iter().position(|(id, _)| **id == c.id);
+        match (c.before.as_deref().map(parsed).transpose()?, here) {
+            (None, Some(i)) => drop(out.remove(i)),
+            (None, None) => {}
+            (Some(was), Some(i)) => out[i].1 = was,
+            (Some(was), None) => {
+                // After the nearest chapter that stood before it and still does.
+                let stood = old.iter().position(|id| *id == c.id).unwrap_or(0);
+                let behind = old[..stood].iter().rev().find_map(|o| out.iter().position(|(id, _)| *id == o));
+                out.insert(behind.map_or(0, |i| i + 1), (&c.id, was));
+            }
+        }
+    }
+    let begun = w.entries.iter().any(|c| c.id == WHOLE);
+    let mut gone: Vec<&str> = Vec::new();
+    let mut put: Vec<(&str, Element)> = Vec::new();
+    for c in changes.iter().filter(|c| of_front(c)) {
+        let key = c.id.strip_prefix(FRONT).unwrap_or(&c.id);
+        match &c.before {
+            Some(was) => put.push((key, parsed(was)?)),
+            // A book others have written in since keeps the name it was begun under.
+            None if begun && key == "title" => {}
+            None => gone.push(key),
+        }
+    }
+    let mut fields = Object::default();
+    for (k, v) in root.entries().filter(|(k, _)| !gone.contains(k)) {
+        fields.put(k, v.clone());
+    }
+    for (k, v) in put {
+        fields.put(k, v);
+    }
+    if begun && out.is_empty() && fields.keys().all(|k| STAMPS.contains(&k) || k == "title") {
+        return Ok(None);
+    }
+    fields.put("chapters", Element::Array(out.into_iter().map(|(_, c)| c).collect()));
+    fields.put("updatedAt", Element::literal(stamp.max(book.updated_at.wrapping_add(1)).to_string()));
+    let text = json::to_text(&Element::Object(fields));
+    if guide_book::read(Some(&text)).is_none() { Err(unreadable()) } else { Ok(Some(text)) }
 }
 
 /// `CrewReview.undoMemory(w, now)`: what it added gone, what it removed back, nothing else touched.
