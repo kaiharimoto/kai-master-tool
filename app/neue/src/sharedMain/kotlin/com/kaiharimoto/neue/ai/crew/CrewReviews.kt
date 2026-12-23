@@ -52,7 +52,7 @@ class CrewReviews(private val ai: AiState) {
 
     /** The texts of [resources]' files now: taken before a write, to compare after. */
     fun snapshot(tool: String, resources: List<String>): Map<String, String?> =
-        resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.read(it) } }.toMap()
+        resources.mapNotNull { r -> target(tool, r)?.first?.let { r to ai.files.known(it) } }.toMap()
 
     /** After [tool] by [agent] wrote: each of [before]'s files compared, and what changed kept for the review. */
     fun wrote(agent: CrewRun, tool: String, words: String, before: Map<String, String?>) = wrote(agent.crew, agent.task, agent.role.name, tool, words, before)
@@ -69,7 +69,7 @@ class CrewReviews(private val ai: AiState) {
         var all = CrewReview.read(ai.files.read(path))
         before.forEach { (resource, was) ->
             val (file, kind) = target(tool, resource) ?: return@forEach
-            val now = ai.files.read(file)
+            val now = ai.files.known(file)
             val base = CrewWrite(
                 (all.maxOfOrNull { it.n } ?: 0) + 1, task, role, tool, resource, words.take(300), System.currentTimeMillis(), file, kind,
                 outside = outsideOf(crew, task),
@@ -110,7 +110,7 @@ class CrewReviews(private val ai: AiState) {
      * read as tainted (the review of G2, C(c)), never as nothing read.
      */
     private fun read(conversation: String): Map<String, List<String>>? {
-        val text = runCatching { ai.files.read(taintPath(conversation)) }.getOrElse { return null } ?: return emptyMap()
+        val text = runCatching { ai.files.known(taintPath(conversation)) }.getOrElse { return null } ?: return emptyMap()
         return runCatching { taintJson.decodeFromString(taintSer, text) }.getOrNull()
     }
 
@@ -222,11 +222,11 @@ class CrewReviews(private val ai: AiState) {
         val w = all.firstOrNull { it.n == n && it.pending } ?: return@synchronized "That write is decided already."
         // Later writes to the same file go first: an undo takes back one write, as it was made.
         if (all.any { it.pending && it.path == w.path && it.n > n }) return@synchronized "A later write to the same place waits: decide it first."
-        val now = ai.files.read(w.path)
+        val now = runCatching { ai.files.known(w.path) }.getOrElse { return@synchronized it.message }
         val refused: String? = when (w.kind) {
             CrewWrite.MEMORY -> {
                 val next = CrewReview.undoMemory(w, now)
-                if (next == null) ai.files.file(w.path).delete() else ai.files.write(w.path, next)
+                ai.files.putBack(w.path, next)
                 null
             }
             CrewWrite.PLAYBOOK -> {
@@ -235,7 +235,7 @@ class CrewReviews(private val ai: AiState) {
                 CrewReview.undoPlaybook(w, book).fold({ AiLearn(ai.h, ai).save(it); null }, { it.message })
             }
             else -> CrewReview.undoFile(w, now).fold({ t ->
-                if (t == null) ai.files.file(w.path).delete() else ai.files.write(w.path, t)
+                ai.files.putBack(w.path, t)
                 // The code library's manifest put back: numbers of a package no longer in use go stale (W.4d; the red team).
                 if (w.resource.startsWith("brain:")) AiCodeTools.restale(ai, w.resource.substringAfter(':'))
                 null

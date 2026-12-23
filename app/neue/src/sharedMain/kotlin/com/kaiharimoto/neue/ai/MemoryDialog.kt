@@ -98,23 +98,26 @@ fun MemoryDialog(ai: AiState) {
     var page by remember(path) { mutableStateOf(0) }
     var text by remember(path, stamp.intValue, loaded, page) { mutableStateOf(loaded?.editText(page).orEmpty()) }
     var saved by remember(path, stamp.intValue, loaded, page) { mutableStateOf(true) }
-    fun save() {
-        val f = loaded ?: return
-        if (saved) return
-        ai.saveByHand(path, f.raw, f.withPage(page, text))
+    // Whether nothing typed is left to keep: what could not be saved stays on screen.
+    fun save(): Boolean {
+        val f = loaded ?: return true
+        if (saved) return true
+        ai.orSay { ai.saveByHand(path, f.raw, f.withPage(page, text)) } ?: return false
         saved = true
         stamp.intValue++
+        return true
     }
+    // Leaving with words that could not be saved is stopped once, and said; pressed again, they are let go.
+    var warned by remember(path, text) { mutableStateOf(false) }
+    fun leaves(): Boolean = save() || warned.also { warned = true }
     // Moving to another file keeps what was typed: nothing is lost to a click.
     fun open(next: String) {
-        save()
-        ai.memoryOpen = next
+        if (leaves()) ai.memoryOpen = next
     }
     NuDialog(
         title = "${ai.name}'s brain",
         onDismiss = {
-            save()
-            ai.memoryOpen = null
+            if (leaves()) ai.memoryOpen = null
         },
         width = 1080.dp,
         scrolls = false,
@@ -122,7 +125,7 @@ fun MemoryDialog(ai: AiState) {
         footer = {
             if (path.startsWith("guides/")) {
                 Action("View teaching notes", {
-                    save()
+                    if (!leaves()) return@Action
                     val id = path.removePrefix("guides/").removeSuffix(".md")
                     ai.memoryOpen = null
                     ai.openGuideNotes(id, deckName(ai, id))
@@ -130,15 +133,12 @@ fun MemoryDialog(ai: AiState) {
             }
             if (path == "USER.md") {
                 Action("Open as your profile", {
-                    save()
+                    if (!leaves()) return@Action
                     ai.memoryOpen = null
                     ai.docOpen = LivingDoc.Profile
                 }, opens = true)
             }
-            Action("Close", {
-                save()
-                ai.memoryOpen = null
-            })
+            Action("Close", { if (leaves()) ai.memoryOpen = null })
             Action(if (saved) "Saved" else "Save", { save() }, primary = true, enabled = !saved, reason = "Nothing changed")
         },
     ) {
@@ -178,8 +178,8 @@ fun MemoryDialog(ai: AiState) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     val (from, to) = loaded.pageRange(page)
                                     Label("Entries ${from + 1}–$to of ${loaded.entryCount}", Modifier.weight(1f))
-                                    Action("Previous", { save(); page-- }, enabled = page > 0, reason = "This is the first page")
-                                    Action("Next", { save(); page++ }, enabled = page < loaded.pages - 1, reason = "This is the last page")
+                                    Action("Previous", { if (leaves()) page-- }, enabled = page > 0, reason = "This is the first page")
+                                    Action("Next", { if (leaves()) page++ }, enabled = page < loaded.pages - 1, reason = "This is the last page")
                                 }
                             }
                             val source = remember { MutableInteractionSource() }

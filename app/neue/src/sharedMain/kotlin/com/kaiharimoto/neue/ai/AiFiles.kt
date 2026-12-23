@@ -24,6 +24,9 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
+/** A file of Ai's that is there and could not be read just now: what would have been written over it is not. */
+class FileUnread(val path: String) : java.io.IOException("ai/$path could not be read just now, so nothing is written over it. Try again.")
+
 /**
  * Ai's folder, `<data>/ai`: the memory files, the skills it wrote, the saved
  * conversations — markdown and JSON the person can open, read and edit (Settings →
@@ -45,10 +48,45 @@ class AiFiles(val root: File) {
 
     fun file(path: String): File = File(root, path)
 
-    fun read(path: String): String? = file(path).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+    /**
+     * The files whose last read failed: there, and held by another program or refused by the disk. What was read of one is
+     * nothing, and what is made of nothing is never written over it (B523: a guide was).
+     */
+    private val unread = ConcurrentHashMap.newKeySet<String>()
 
-    @Synchronized
+    /** How a file's words are read: a test's way to make one fail. */
+    @Volatile internal var words: (File) -> String = { it.readText() }
+
+    /** [path]'s words; null when it is not there, and when it could not be read. Where the two must be told apart, [known]. */
+    fun read(path: String): String? {
+        val f = file(path)
+        val text = if (f.isFile) runCatching { words(f) }.getOrNull() else null
+        if (text == null && f.isFile) unread += path else unread -= path
+        return text
+    }
+
+    /** [path]'s words, null only when it is not there; [FileUnread] when it is there and could not be read. */
+    fun known(path: String): String? = read(path) ?: if (path in unread) throw FileUnread(path) else null
+
+    /** Whether [path] is there and its last read failed. */
+    fun isUnread(path: String): Boolean = path in unread
+
+    /** [text] written to [path], made from what was read there: [FileUnread] when that read failed, and nothing is written. */
     fun write(path: String, text: String) {
+        if (path in unread && file(path).isFile) throw FileUnread(path)
+        overwrite(path, text)
+    }
+
+    /** [path] put back as [text], or taken away when that is null; [FileUnread] as [write], since what is there is not known. */
+    fun putBack(path: String, text: String?) {
+        if (path in unread && file(path).isFile) throw FileUnread(path)
+        if (text == null) delete(path) else overwrite(path, text)
+    }
+
+    /** [text] written to [path] whatever is there: for what is new and whole, never for what was made from the old words. */
+    @Synchronized
+    fun overwrite(path: String, text: String) {
+        unread -= path
         val target = file(path)
         target.parentFile?.mkdirs()
         val temp = File(target.parentFile, "." + target.name + ".tmp")
@@ -72,7 +110,7 @@ class AiFiles(val root: File) {
     // ---- memory -------------------------------------------------------------
 
     fun soul(name: String): String {
-        val stored = read(Persona.FILE) ?: return Persona.default(name).also { write(Persona.FILE, it) }
+        val stored = read(Persona.FILE) ?: return Persona.default(name).also { if (!isUnread(Persona.FILE)) write(Persona.FILE, it) }
         // 1.0.43–1.0.45 wrote the British "duelling"; kai's app speaks American English (1.0.46).
         if ("uelling" !in stored) return stored
         return stored.replace("duelling", "dueling").replace("Duelling", "Dueling").also { write(Persona.FILE, it) }
