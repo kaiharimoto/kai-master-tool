@@ -47,7 +47,8 @@ stand under every paragraph, so marking is easier there than on the desktop. Bac
 | 11 | "Update" opens two grey choices and no reason | Small | Leave it out until it can do something. |
 | 12 | Finish… asks about "3 changes to its memory" under "Deleted deck"; Undo there takes the chapters away | Costs them | "Ai wrote three chapters. Keep them?" |
 | 13 | "Save the deck first" on a new deck, beside Auto save | Small | Save it, and open the guide. |
-| 14 | An export carries the person's private notes, and nothing says so where it is saved | Costs them | What is shared never holds them. |
+| 14 | The HTML file and the PDF print the person's private notes in full, under "Your note", and "Highlighted" over a mark, and nothing says so where they are saved. Tried in 1.3.0 with one of each. JSON and Slides carry neither | Costs them | What is shared never holds them. |
+| 16 | The box for a note opens without the caret in it, so the first words typed go nowhere | Costs them | Put the caret in it. |
 | 15 | "On this device. Connect both devices in Settings › Sync." with one device | Small | Say nothing until sync is on. |
 
 Words nobody new understood: repository, owner/name, branch, token, pass, block, Review Center, release checks, Fine Tuning,
