@@ -589,6 +589,17 @@ fn every_deck_of_a_web_is_reached_on_a_phone_either_way_up_and_with_the_largest_
 }
 
 #[test]
+fn an_upright_tablet_shows_a_web_s_decks_with_the_largest_letters() {
+    let mut window = Window::over(Form::Tablet, (1600, 2560), 2.0, PageId::Builder);
+    window.hands.app.font_scale = 2.0;
+    window.go(PageId::Format);
+    for id in window.ids() {
+        let more = brought(&mut window, &format!("format:more:{id}"), 2.0);
+        assert!(more.is_some_and(|(wide, _)| wide > 40.0), "{id} {more:?}");
+    }
+}
+
+#[test]
 fn a_still_page_asks_for_nothing() {
     let mut window = format();
     window.hands.wait(20_000);

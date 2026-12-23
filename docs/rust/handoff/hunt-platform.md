@@ -1,7 +1,7 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
-  B533 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  B534 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
@@ -19,7 +19,13 @@
   Format (B81, B528) and Siding (B525, B529 to B531) do not. Everything on the four pages was then pressed at every size and what opened was
   measured: no dialog loses a control, but the menus and the tabs lose words with the largest letters (B532, B533). Not opened: a siding
   plan's own menus, and dialogs that need a kept deck on Decks.
-- **In both apps on this branch**: B523 (a commit of its own), B156's comment, and B525 to B527 in one commit, since they share files.
+- **On this branch for a reader**, Kotlin and Rust in commits of their own: B525 to B527, B81, B531, B528. Kotlin alone: B523, B621.
+  The whole of `:neue:jvmTest` passes with them (713), and the studio's pictures match.
+- **The log's scrubber** (`neue-core/src/files/key_scrub.rs`, lane `key-scrub`) is ported from `7a283b76f` and agrees with Kotlin on 19,207
+  shaken lines. Its fixture is to be written again (`NEUE_PARITY_WRITE=1`), then `cargo xtask mutants --lane key-scrub`, clippy and
+  Android's clippy, once the release's security session says its Kotlin is settled. Until then the committed fixture is of the older one.
+- **Next**: B530, B529, B533 (the tabs as large as fit), B532 (a menu's hint gives way to its name), then B534 (Android's own curve for
+  letters, held by its numbers).
 - **Decided**: one app on one folder waits twenty seconds, as Kotlin's does (B24). A write that failed is tried again every
   ten seconds and said once. What is typed on a web is written a moment after the last key, as Prep's is.
 - **For CI's emulator walk**: a mouse click on a pool card adds nothing (B507); a deck called "A/B" is shared (B505); the wheel over the pool

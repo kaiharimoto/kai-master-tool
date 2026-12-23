@@ -648,7 +648,8 @@ impl Sheet<'_> {
             };
             line.push(kit.words(&said, false, true));
         }
-        Node::row(self.px(10.0), Bias::CENTER, line).with(Modifier::FillMaxWidth).with(Modifier::Padding(
+        // The line goes under the views where there is no room beside them: squeezed there, it ran down a letter at a time.
+        Node::flow(self.px(10.0), Along::Start, 0, line).with(Modifier::FillMaxWidth).with(Modifier::Padding(
             gutter,
             0,
             gutter,
