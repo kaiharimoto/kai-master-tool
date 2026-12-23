@@ -2,7 +2,8 @@
 
 **Built, and waiting** for `hunt/ai` to be merged. Its hunter mended B403 and B404 in the same files, and this goes on top. The work is the patch beside this page,
 `numbers-as-people-write-them.patch`, made on `hunt/ai` at `05087b53`, without its fixtures. To take it up: `git apply` it, and have Kotlin write the fixtures again.
-- **Ran, on that tree:** Kotlin wrote the fixtures, and the lanes `ai-evidence`, `ai-optimize` and `guide-writer`: 1,309 cases, none differing. Its wrong ports are running.
+- **Ran, on that tree:** Kotlin wrote the fixtures, and the lanes `ai-evidence`, `ai-optimize` and `guide-writer`: 1,309 cases, none differing. All six of its own wrong ports are caught. Of the lane's
+  seventy, two that were there before it are not, and the hunter is told: "any space before the percent sign", and "an advisor's or an agent's word taken as a source".
 - Never take "3 in 4" as proof of 74.2%.
 
 **What is known.** On 4 December Ai wrote an entry "without the number", since the check "won't take my computed odds". Which number it was, and
