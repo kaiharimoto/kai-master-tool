@@ -16,10 +16,12 @@ desktop. The ninth tried pair B's `Decks…`: 2 clicks to another deck.
 - When `Decks…` is merged, the guide's "Find it again" says so.
 
 **Duel in the phone's tabs** (kai, 23 December 2026; `shell/rail.rs`, `TABS`), and Shootout lying down mended (B105; `pages/shootout/trial.rs`,
-`beside`). Both are apart from Kotlin on purpose. The practice session changes `trial.rs` and `hands.rs` too: its taller answers are for the
+`beside`). The tabs are apart from Kotlin on purpose. The mend is in Kotlin too (14b7a931, with 9f70dee6 and 9d949a52 the same change in
+Rust) and is with reviewer B for a patch; teaching Ai and card against card lying down were compiled there and never drawn. The practice session changes `trial.rs` and `hands.rs` too: its taller answers are for the
 row a phone upright has, and lying down there is no such row.
 
-**Checks.** neue-pages and neue-host were run whole at 126924a5. Since then, at 9f70dee6: `first_deck` (14), `shootout` (75), clippy. At
+**Checks.** neue-pages and neue-host were run whole at 126924a5. Since then `first_deck` (14) at 9f70dee6, `shootout` (75) and clippy at
+9d949a52, and Kotlin's `:neue:jvmTest` (689) at 14b7a931. At
 3c8ceee2: `prep`, `siding`, `webs`, `duel_page`, `window_ways`, `decks`, `forms`, `fingers`, `keeping`, `two_at_once`, `frame_pins`.
 **These pictures fail on purpose, do not mend them.** Every phone picture that shows the tabs: Duel is there in Shootout's place, and lying
 down the tabs have names.
@@ -29,10 +31,11 @@ down the tabs have names.
 - `decks_shots.rs`: `decks-phone`, `decks-phone-360`, `decks-lying`, `versions-phone`.
 - `duel_shots.rs`: `lying`, `phone`, `phone-360`, `phone-card`, `phone-log`, `phone-opening`, `phone-pile`, `guest-phone`, `replay-phone`,
   `replay-review-phone`, `search-phone`.
-- `webs_shots.rs`: every `…-phone` and `…-lying`, and `results-phone-below`; `trial-lying` also shows its hands (B105).
+- `webs_shots.rs`: every `…-phone` and `…-lying`, and `results-phone-below`; `setup-lying` and the four `trial-lying…`
+  differ in the tabs alone.
 
 neue-android: clippy for x86_64 is clean. The lead's run built the APK; none was built here: Gradle could not find `rustls-platform-verifier`'s Java part. The two new Java methods compile against
-Android 36 by themselves. Not run: Kotlin, parity.
+Android 36 by themselves. Not run: `:core`'s tests, parity.
 
 **How to run it here.** `Xvfb`, `openbox`, `xdotool`, `libxkbcommon-x11-0`; make `~/.local/share` first (bug 4).
 The phone: `NEUE_PREVIEW_PHONE=390x780`, the mouse its one finger.

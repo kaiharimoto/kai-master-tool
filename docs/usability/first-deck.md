@@ -206,7 +206,7 @@ Neither page was lost, and nobody found Shootout by its name: "Rate hands to rat
 Prep first for a practice hand, and Duel second.
 
 **Shootout lying down showed no hand** (B105, in both apps, and wider than it was written: with the deck alone and with two hands to choose
-from, as well as against an opponent). What was asked stood under the hands and took all their height. Mended here in Rust: the hands stand on
+from, as well as against an opponent). What was asked stood under the hands and took all their height. Mended here in both apps: the hands stand on
 the left and the question, with its five answers a line each, on the right. "Begin a session" is in sight. A card's words, which ended in
 "…", are drawn up by a finger to their end, upright too; stranger 17 lost four actions to that, and nobody has tried it since.
 
