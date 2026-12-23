@@ -1108,6 +1108,17 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(\"Points of win chance from your Shootout answers, with the 95 % range; 1 more is a further copy in another card's place.\", quiet = true)",
         ],
     ),
+    (
+        "shootout/teach",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiShootout.kt",
+        &[
+            "fun AiState.judgeProblem(): String? = shootoutProblem(\"judges hands\")",
+            "fun AiState.readProblem(): String? = shootoutProblem(\"reads the deck\")",
+            "if (!enabled) return \"Ai is off.\"",
+            "val connection = prefs.connection ?: return \"Connect Ai first: Ai $what on a connection of yours.\"",
+            "if (runsAsCli(connection) && !AiDesk.canRunCli) return \"A plan's command-line app runs on the desktop app only.\"",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -1129,5 +1140,5 @@ fn the_kotlin_lines_shootout_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 991, "pinned lines were lost: {held}");
+    assert!(held >= 996, "pinned lines were lost: {held}");
 }

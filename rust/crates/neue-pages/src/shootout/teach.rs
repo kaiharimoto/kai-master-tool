@@ -2,6 +2,7 @@
 //! blind, the notes on a hand, the four steps read off the hands kept, how far Ai is trusted by the answers of its that are
 //! kept, and the rubric. What would ask Ai something says that it is not here yet.
 
+use neue_core::ai::providers::providers::{self, Wire};
 use neue_core::kotlin::random::Random;
 use neue_core::shootout::Thrown;
 use neue_core::shootout::bench::deck_bench::Bench;
@@ -169,6 +170,30 @@ impl Teach {
     }
 }
 
+/// Why Ai cannot judge hands now, in words; none when it could.
+pub fn judge_problem(app: &App) -> Option<String> {
+    problem(app, "judges hands")
+}
+
+/// Why Ai cannot read a deck now, in words; none when it could.
+pub fn read_problem(app: &App) -> Option<String> {
+    problem(app, "reads the deck")
+}
+
+/// `shootoutProblem`: off, then no connection, then a plan's command-line app on a device that runs none.
+fn problem(app: &App, what: &str) -> Option<String> {
+    let ai = &app.settings().ai;
+    if !ai.enabled {
+        return Some("Ai is off.".to_string());
+    }
+    let Some(connection) = ai.connection() else {
+        return Some(format!("Connect Ai first: Ai {what} on a connection of yours."));
+    };
+    let runs = providers::by_id(Some(&connection.provider)).map(|provider| provider.wire);
+    let runs = matches!(runs, Some(Wire::ClaudeCli | Wire::CodexCli));
+    (runs && app.android).then(|| "A plan's command-line app runs on the desktop app only.".to_string())
+}
+
 impl Shootouts {
     /// The gate's settings for this matchup.
     pub fn trusts(&self) -> TrustSettings {
@@ -212,7 +237,8 @@ impl Shootouts {
         let what = format!("{}'s exam", app.settings().ai.name);
         self.end();
         self.teach.set = None;
-        self.teach.exam = Some(Exam { problem: Some(not_here(&what)), ..Exam::default() });
+        let why = judge_problem(app).unwrap_or_else(|| not_here(&what));
+        self.teach.exam = Some(Exam { problem: Some(why), ..Exam::default() });
         self.view = View::Exam;
     }
 

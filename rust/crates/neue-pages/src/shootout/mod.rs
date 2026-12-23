@@ -44,7 +44,7 @@ use crate::library::{self, now};
 use crate::shell::{App, Held, Note};
 use crate::webs::{self, Webs};
 
-pub use teach::{Exam, Mode, NoteOn, Teach};
+pub use teach::{Exam, Mode, NoteOn, Teach, judge_problem, read_problem};
 pub use versus::Versus;
 pub use worker::Input;
 
