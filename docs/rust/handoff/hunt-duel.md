@@ -1,8 +1,8 @@
 # hunt/duel: bugs in the duel engine and the table
 
-Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B208**.
+Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free one is **B210**.
 
-- **Found.** B200, B205, B206 and B207 (in both), B202 and B204 (Rust's, mended with their
+- **Found.** B200, B205 to B209 (in both), B202 and B204 (Rust's, mended with their
   tests), B203 (Rust's, open). B201 went to the lead by message, as
   FLEET asks of a fault one player could use on another; it is not in the list.
 - **Kotlin against Rust, no difference.** `ParityStir` now also makes long walks for `duel-rules`, `duel-log` and `duel-view`
