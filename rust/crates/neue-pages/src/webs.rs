@@ -425,6 +425,20 @@ impl Webs {
         })
     }
 
+    /// Whose side a field is read from when what was opened is one of its decks known by its name alone, which has nothing to
+    /// side: the deck taken to the event of that field, else the first of the person's own there. None for any other deck.
+    pub fn player_of<'a>(&'a self, app: &'a App, deck: &str) -> Option<&'a str> {
+        let has_cards = |id: &str| self.deck(id).is_some_and(|d| d.entry.deck.total_cards() > 0);
+        let web = self.library.web_of(Some(deck)).filter(|_| !has_cards(deck))?;
+        self.taken_to(app, web).into_iter().chain(web.mine().map(|e| e.deck_id.as_str())).find(|id| has_cards(id))
+    }
+
+    /// The deck taken to the event whose field a web is, when that is the event prepared for.
+    pub fn taken_to<'a>(&self, app: &'a App, web: &DeckWeb) -> Option<&'a str> {
+        let event = app.held::<crate::prep::Prep>()?.active()?;
+        event.deck_id.as_deref().filter(|_| event.web_id.as_deref() == Some(&*web.id))
+    }
+
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {

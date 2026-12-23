@@ -277,9 +277,11 @@ fn copy_at(name: &str) -> Option<(Turn, CardId)> {
     Some((turn_at(parts.next()?)?, CardId(parts.next()?.parse().ok()?)))
 }
 
-/// The deck the page sides: the one asked for, else the builder's.
+/// The deck the page sides: the one asked for, else the builder's; and for a deck of a field that is only a name, whoever
+/// meets it there.
 fn target<'a>(app: &'a App, webs: &'a Webs) -> Option<&'a str> {
-    webs.asked.deck.as_deref().or(app.builder.deck_id.as_deref())
+    let asked = webs.asked.deck.as_deref().or(app.builder.deck_id.as_deref())?;
+    Some(webs.player_of(app, asked).unwrap_or(asked))
 }
 
 /// A deck being sided, and everyone it is sided against.
@@ -317,7 +319,13 @@ impl<'a> Model<'a> {
                 || opponents.iter().any(|o| o.entry.id == **at)
                 || loose.iter().any(|m| at.strip_prefix(LOOSE) == Some(m.id.as_str()))
         };
+        // A deck known by its name was opened, on the builder or from its tile: it is who is sided against.
+        let asked = webs.asked.deck.as_deref().or(app.builder.deck_id.as_deref());
+        let opened = opponents.iter().find(|o| Some(&*o.entry.id) == asked).map(|o| o.entry.id.clone());
         let first = || {
+            if opened.is_some() {
+                return opened;
+            }
             let own = opponents.first().map(|o| o.entry.id.clone());
             own.or_else(|| loose.first().map(|m| format!("{LOOSE}{}", m.id)))
         };
@@ -513,8 +521,10 @@ fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
             .chosen(d.entry.id == m.me.entry.id)
         };
         let mut rows = Vec::new();
-        // A deck that is not of the field stands among the person's others, which are what they mean to change to.
-        if web.entry(&m.me.entry.id).is_none() {
+        // The field of an event is faced by any of the person's decks, and those are what they mean to change to. Among the
+        // decks of a web of no event it is that web's.
+        let event = m.app.held::<Prep>().and_then(Prep::active);
+        if web.entry(&m.me.entry.id).is_none() || event.is_some_and(|e| e.web_id.as_deref() == Some(&*web.id)) {
             rows.push(Row::head("Your decks"));
             let mut own: Vec<&StoredDeck> = m.webs.loose().filter(|d| d.entry.deck.total_cards() > 0).collect();
             own.sort_by_key(|d| d.entry.id != m.me.entry.id);
@@ -524,7 +534,8 @@ fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
             }
         }
         rows.extend(decks.into_iter().map(row));
-        Some(Menu::new("sideas", at, rows))
+        // A menu with nothing in it is not seen, and takes the next press.
+        (!rows.is_empty()).then(|| Menu::new("sideas", at, rows))
     })
 }
 

@@ -528,7 +528,8 @@ fn the_deck_sided_is_changed_among_the_person_s_own() {
     window.settled();
     says(&window, "The event is set to One of mine.");
     says(&window, "Another of mine");
-    // Among the decks of a web it is as it was.
+    // Among the decks of a web of no event it is as it was.
+    window.prepare(neue_core::kotlinx::constant("{}"));
     let first = first_of(&window);
     side(&mut window, &first);
     window.click("siding:as");
@@ -563,4 +564,116 @@ fn an_opponent_put_in_one_event_s_field_is_not_in_another_s() {
     let second = webs.library().webs.iter().find(|w| w.id != web).expect("the second");
     assert_eq!((first.entries.len(), of(second)), (count, vec!["Paper Comet".to_string(), "Salt Clock".to_string()]));
     assert!(!of(first).iter().any(|name| name == "Salt Clock" || name == "Paper Comet"));
+}
+
+/// The second stranger's way into a page with nothing on it: an opponent known by its name, opened as if it were a deck.
+#[test]
+fn a_name_is_never_sided_and_never_opened_as_a_deck() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web().id;
+    event(&mut window, "2120-01-04", Some(&web));
+    let id = window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &web, "Copper Kettles", Some("one")));
+    let id = id.expect("a deck");
+    window.settled();
+    // Its tile opens what there is of it, and the builder keeps its deck.
+    let caption = |window: &Window, id: &str| {
+        let name = format!("format:tile:{id}");
+        window.hands.page.presses().into_iter().find(|(p, _)| p.name == name).and_then(|(p, _)| p.caption.clone())
+    };
+    assert_eq!(caption(&window, &id).as_deref(), Some("Name and cards"));
+    assert_eq!(caption(&window, &first_of(&window)).as_deref(), Some("Open"));
+    let on = window.hands.app.builder.deck_id.clone();
+    window.click(&format!("format:tile:{id}"));
+    says(&window, "Edit opponent");
+    window.click("opponent:cancel");
+    assert_eq!((window.hands.shell.page(), &window.hands.app.builder.deck_id), (PageId::Format, &on));
+    // Opened on the builder from its menu all the same, Siding sides the deck taken to the event, against it.
+    library::load(&mut window.hands.app, &id);
+    window.go(PageId::Siding);
+    says(&window, "One of mine");
+    says(&window, "vs Copper Kettles");
+    // And the deck sided is changed from there, with something in the menu.
+    window.click("siding:as");
+    assert!(window.menu().iter().any(|row| row.contains("Another of mine")), "{:?}", window.menu());
+    window.click("menu:sideas:two");
+    window.settled();
+    says(&window, "Another of mine");
+    // From a deck of the field itself the person's own are there too.
+    let first = first_of(&window);
+    side(&mut window, &first);
+    window.click("siding:as");
+    assert!(window.menu().iter().any(|row| row.contains("One of mine")), "{:?}", window.menu());
+}
+
+#[test]
+fn an_event_is_read_as_the_deck_taken_there_when_none_of_the_field_is_the_person_s() {
+    let mut window = Window::desk(PageId::Format);
+    let (web, ids) = (window.web().id, window.ids());
+    event(&mut window, "2120-01-04", Some(&web));
+    window.hands.app.with(|webs: &mut Webs, app| {
+        for id in &ids {
+            webs.star(app, &web, id, false);
+        }
+    });
+    window.settled();
+    for view in [1, 2] {
+        window.click(&format!("format:view:{view}"));
+        window.settled();
+        assert!(!window.mentions("None of these decks is marked as yours."), "{view}: {:?}", window.said());
+    }
+    // Another field than the event's still asks whose it is.
+    let other = window.hands.app.with(|webs: &mut Webs, app| webs.create(app, "Another Field"));
+    window.hands.app.with(|webs: &mut Webs, app| webs.expect(app, &other, "Copper Kettles", None)).expect("a deck");
+    window.settled();
+    says(&window, "None of these decks is marked as yours.");
+}
+
+#[test]
+fn a_share_on_a_tile_is_pressed_and_one_typed_on_prep_is_written_over() {
+    let mut window = Window::desk(PageId::Format);
+    let web = window.web();
+    let (id, was) = web.entries.iter().find_map(|e| e.share.map(|s| (e.deck_id.clone(), s))).expect("a share");
+    let share = |window: &Window| window.web().entry(&id).and_then(|e| e.share);
+    let on = window.hands.app.builder.deck_id.clone();
+    window.click(&format!("format:room:{id}"));
+    let now = if was == 25 { 30 } else { 25 };
+    window.click(&format!("menu:share:{now}"));
+    window.settled();
+    assert_eq!((share(&window), &window.hands.app.builder.deck_id), (Some(now), &on), "and no deck was opened");
+    event(&mut window, "2120-01-04", Some(&web.id));
+    window.hands.app.with(|prep: &mut Prep, _| prep.tab = Tab::Plan);
+    window.go(PageId::Prep);
+    window.click(&format!("prep:in:share:{id}"));
+    assert_eq!(share(&window), Some(now), "a press changes nothing");
+    window.typed("40");
+    assert_eq!(share(&window), Some(40));
+    window.key("enter");
+    // Expected again by its name, its share is asked for as it is for a new one: written over.
+    let name = window.hands.app.held::<Webs>().and_then(|w| w.deck(&id)).expect("it").entry.name.clone();
+    window.click("prep:in:foe");
+    window.typed(&name);
+    window.key("enter");
+    window.typed("15");
+    assert_eq!(share(&window), Some(15));
+    window.key("enter");
+    window.click(&format!("prep:in:share:{id}"));
+    window.key("escape");
+    assert_eq!(share(&window), Some(15), "and neither does leaving it");
+}
+
+#[test]
+fn a_card_to_pick_says_its_name() {
+    let mut window = field();
+    window.click("siding:new");
+    window.click("opponent:find");
+    window.typed("Kettle");
+    let card = window.hands.app.builder.cards.cards().iter().find(|c| c.name.contains("Kettle")).expect("one").clone();
+    let caption = |window: &Window, name: &str| {
+        window.hands.page.presses().into_iter().find(|(p, _)| p.name == name).and_then(|(p, _)| p.caption.clone())
+    };
+    let pick = format!("opponent:pick:{}", card.id.0);
+    assert_eq!(caption(&window, &pick), Some(format!("Add {}", card.name)));
+    window.click(&pick);
+    assert_eq!(caption(&window, &pick), Some(format!("Remove {}", card.name)));
+    assert_eq!(caption(&window, &format!("opponent:take:{}", card.id.0)), Some(format!("Remove {}", card.name)));
 }

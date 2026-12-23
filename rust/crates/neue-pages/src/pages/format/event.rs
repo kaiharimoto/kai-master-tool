@@ -65,7 +65,7 @@ fn source_word(entry: Option<&WebEntry>) -> Option<&'static str> {
 pub(super) fn view(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], width: i32) -> Node {
     let (kit, app) = (sheet.kit, sheet.app);
     let gutter = sheet.gutter();
-    let me = matchups::own(sheet.webs, sheet.page.read_as.as_deref()).and_then(|id| sheet.webs.deck(&id));
+    let me = matchups::own(app, sheet.webs, sheet.page.read_as.as_deref()).and_then(|id| sheet.webs.deck(&id));
     let (Some(me), Some(prep)) = (me, app.held::<Prep>()) else {
         let line = "Mark the deck you play \u{2014} Mine, on its tile \u{2014} and the event is read from its side: your \
                     match win against each deck, and what each costs you.";

@@ -161,7 +161,9 @@ impl Page for Prep {
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
             // The name an event is given for want of one is written over, never written after.
-            let kept = if name == plan::NAME && kept == prep::NEW_EVENT { String::new() } else { kept };
+            // So is a share: its figures are few, and one typed after another is a hundred of the room.
+            let over = (name == plan::NAME && kept == prep::NEW_EVENT) || plan::is_share(name);
+            let kept = if over { String::new() } else { kept };
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
         } else if plan::adds(name) {
             self.expect(app);
@@ -219,7 +221,7 @@ impl Prep {
         let Some(deck) = plan::expect(app, &self.expected) else { return };
         self.expected = String::new();
         let share = plan::share_field(&deck);
-        self.writing = Some(Writing::new(&share, &plan::share_kept(app, &share).unwrap_or_default(), false));
+        self.writing = Some(Writing::new(&share, "", false));
     }
 
     /// What was chosen for another tab, event or deck let go; and what the tab on show needs asked for. Whether that changes

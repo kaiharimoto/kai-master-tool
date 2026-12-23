@@ -262,7 +262,7 @@ impl Opponent {
             let chosen = self.covers.contains(&card.id);
             let off = !chosen && full;
             let press = Press::new(format!("{prefix}{}", card.id.0))
-                .caption(if chosen { "Remove" } else { "Add" })
+                .caption(format!("{} {}", if chosen { "Remove" } else { "Add" }, card.name))
                 .unless(off, Some("Three cards already: take one out first"));
             let shown = Shown { selected: chosen, dimmed: off, ..Shown::default() };
             faces::face(kit, &app.faces, Slot::Foe(card.id.0), card, width, height, shown).pressing(press)
@@ -321,7 +321,7 @@ impl Dialog for Opponent {
             .iter()
             .filter_map(|id| app.builder.cards.by_id(*id).map(|card| (id, card)))
             .map(|(id, card)| {
-                let press = Press::new(format!("{TAKE}{}", id.0)).caption("Remove");
+                let press = Press::new(format!("{TAKE}{}", id.0)).caption(format!("Remove {}", card.name));
                 let slot = Slot::Foe(card.id.0);
                 faces::face(kit, &app.faces, slot, card, width, height, Shown::default()).pressing(press)
             })

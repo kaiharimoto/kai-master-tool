@@ -285,7 +285,7 @@ fn expected(sheet: &Sheet<'_>) -> Vec<Node> {
             } else {
                 sheet.kit.label("with its list", true)
             },
-            sheet.dense(&share_field(&foe.key), "0"),
+            sheet.dense(&share_field(&foe.key), &foe.share.map_or("0".to_string(), |share| share.to_string())),
             sheet.words("%"),
         ];
         if cards == 0 {

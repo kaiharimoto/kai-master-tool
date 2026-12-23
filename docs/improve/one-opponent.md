@@ -79,6 +79,12 @@ With no event and no web a deck keeps its opponents as it does today, and nothin
 | Stranger | Siding the other deck, they feared the event had been switched | "The event is set to …" |
 | Critic, second round | Its three cards changed alone wrote to every deck that knew it by its name | Only a new name is written |
 | Critic, second round | Of two opponents by one name, the press put in the other | The one pressed goes in |
+| Second stranger | An opponent's tile opened an empty deck on the builder, and Siding then sided that empty deck, with an empty "Siding as" menu | Its tile opens its name and cards. Siding sides the deck taken to the event, against it. The person's own decks are always in that menu, and a menu with nothing in it never opens |
+| Second stranger | The event and Matchups asked which deck was theirs, when the event already said | They are read from the deck taken to the event |
+| Second stranger | A share on a tile did nothing; on Prep, 30 typed over 20 made 100 | It is pressed where it is read, and one typed is written over the old |
+| Second stranger | Every card to pick was captioned "Add" | "Add" and its name |
+
+Seven mistakes were planted in the second stranger's round. Three got through and have a test now.
 
 Met on the way: a deck of the field given another name would have lost the plans that knew it by the old one. They are linked first.
 **So a new name writes to each deck that has such a plan**: it moves up the Decks page, and is a change to sync.

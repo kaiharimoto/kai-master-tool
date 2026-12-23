@@ -22,6 +22,7 @@ use crate::faces::Slot;
 use crate::field;
 use crate::library;
 use crate::menus::{Ask, From};
+use crate::pages::name_and_cards;
 use crate::parts::{self, Writing, Wrote};
 use crate::prep::Prep;
 use crate::shell::{App, Bar, Claim, Confirm, Drawn, Menu, Page, PageId, Room, Row};
@@ -212,18 +213,21 @@ impl Format {
             turn_mine(app, id);
         } else if let Some(id) = of(MORE) {
             app.menu = tile_menu(app, id, drawn.below(name));
+        } else if let Some(deck) = of(TILE).and_then(|id| name_only(app, id)) {
+            // It has no cards to open on the builder: what there is of it is its name and the cards it is known by.
+            name_and_cards(app, &deck);
         } else if let Some(id) = of(TILE) {
             library::open_kept(app, id);
         } else if let Some(deck) = of(event::SHARE) {
             app.menu = share_menu(app, deck, drawn.under_choice(name));
         } else if let Some(against) = of(event::SIDE) {
             app.with(|webs: &mut Webs, app| {
-                let Some(me) = matchups::own(webs, self.read_as.as_deref()) else { return };
+                let Some(me) = matchups::own(app, webs, self.read_as.as_deref()) else { return };
                 webs.side(app, &me, Some(against));
             });
         } else if let Some(against) = of(matchups::SIDE) {
             app.with(|webs: &mut Webs, app| {
-                let Some(me) = matchups::own(webs, self.own.as_deref()) else { return };
+                let Some(me) = matchups::own(app, webs, self.own.as_deref()) else { return };
                 webs.side(app, &me, Some(against));
             });
         } else {
@@ -408,6 +412,11 @@ fn copy_out(app: &mut App, deck: &str) {
         webs.copy_to_library(app, deck).map(|_| format!("\u{201c}{name}\u{201d} copied to your library"))
     });
     said(app, done);
+}
+
+/// The deck called `id`, while it is known by its name alone.
+fn name_only(app: &App, id: &str) -> Option<StoredDeck> {
+    app.held::<Webs>()?.deck(id).filter(|d| d.entry.deck.total_cards() == 0).cloned()
 }
 
 /// A deck's share of the field, where it was asked for.
@@ -665,7 +674,11 @@ impl Sheet<'_> {
         }
         let turn = Press::new(format!("{MINE}{id}")).caption(if mine { "Turn off" } else { "Turn on" });
         let mut side = vec![kit.toggle(mine, "Mine", true).pressing(turn)];
-        side.extend(share.map(|s| kit.label(&format!("{s}%"), false)));
+        // Pressed where it is read, as in the event's table.
+        side.extend(share.map(|s| {
+            let press = Press::new(format!("{}{id}", event::SHARE)).caption("Change its share");
+            kit.label(&format!("{s}%"), false).pressing(press)
+        }));
         let top = vec![
             Node::row(self.px(3.0), Bias::START, faces),
             Node::space().weighted(1.0, true),
@@ -695,7 +708,11 @@ impl Sheet<'_> {
         Node::column(unit, Bias::START, lines).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Named(format!("{TILE}{id}")),
-            Modifier::Press(Press::new(format!("{TILE}{id}")).caption("Open").with_menu()),
+            Modifier::Press(
+                Press::new(format!("{TILE}{id}"))
+                    .caption(if deck.total_cards() == 0 { "Name and cards" } else { "Open" })
+                    .with_menu(),
+            ),
             Modifier::Padding(0, unit, 0, unit),
         ])
     }

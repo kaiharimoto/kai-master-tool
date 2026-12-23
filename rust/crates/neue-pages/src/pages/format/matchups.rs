@@ -13,6 +13,7 @@ use skia_safe::textlayout::TextAlign;
 use super::Sheet;
 use crate::faces::Slot;
 use crate::parts;
+use crate::shell::App;
 use crate::webs::{self, Webs};
 
 /// Reads the matchups from the side of one of the person's decks, by its id.
@@ -28,18 +29,19 @@ pub(super) const SCROLL: &str = "scroll:format:matchups";
 const CARD: (f32, f32) = (22.0, 32.0);
 
 /// The deck the matchups are read from the side of: `wanted` while it is still one of the person's in the web, else the
-/// first of theirs.
-pub(super) fn own(webs: &Webs, wanted: Option<&str>) -> Option<String> {
+/// first of theirs, else the one taken to the event this web is the field of.
+pub(super) fn own(app: &App, webs: &Webs, wanted: Option<&str>) -> Option<String> {
     let web = webs.selected()?;
     let mine: Vec<&str> = web.mine().map(|e| e.deck_id.as_str()).filter(|id| webs.deck(id).is_some()).collect();
-    mine.iter().find(|id| Some(**id) == wanted).or_else(|| mine.first()).map(|id| (*id).to_string())
+    let there = mine.iter().find(|id| Some(**id) == wanted).or_else(|| mine.first()).copied();
+    there.or_else(|| webs.taken_to(app, web).filter(|id| webs.deck(id).is_some())).map(String::from)
 }
 
 /// The table, `width` pixels wide.
 pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], width: i32) -> Node {
     let (kit, app) = (sheet.kit, sheet.app);
     let gutter = sheet.gutter();
-    let Some(me) = own(sheet.webs, sheet.page.own.as_deref()).and_then(|id| sheet.webs.deck(&id)) else {
+    let Some(me) = own(app, sheet.webs, sheet.page.own.as_deref()).and_then(|id| sheet.webs.deck(&id)) else {
         let line =
             "Press Mine on the tiles of the decks you play, and how each sides against the field is listed here.";
         return parts::empty(kit, "None of these decks is marked as yours.", line, None);
