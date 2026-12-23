@@ -40,6 +40,21 @@ fn a_click_reads_a_card_and_a_verb_over_another_presses_only_itself() {
 }
 
 #[test]
+fn a_hand_cards_verbs_stay_where_they_are_as_the_pointer_goes_to_them() {
+    let mut t = Table::desk();
+    for uid in t.hand(0) {
+        t.click_at(t.card(uid), Button::Primary);
+        let set = t.verb("Point at it");
+        let stood = t.window.at(&set);
+        // The pointer leaves the card for the menu.
+        t.window.hands.dispatch(Input::Moved(stood.0, stood.1));
+        t.still();
+        assert_eq!(t.window.at(&t.verb("Point at it")), stood, "the menu does not slide from under the pointer");
+        t.key("escape");
+    }
+}
+
+#[test]
 fn a_phase_a_name_and_a_score_are_pressed_without_the_felt_hearing() {
     let mut t = Table::desk();
     let uid = t.held(0, true, 0);
