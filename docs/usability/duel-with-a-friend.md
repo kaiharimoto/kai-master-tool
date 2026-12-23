@@ -3,6 +3,15 @@
 **The goal in a player's words:** "Let me play my friend, each on our own machine. Best of three, and I want to know how the
 matchup is going."
 
+**Start here.** Three faults stop two friends from practising a matchup on two devices, in 1.3.0:
+
+1. **There is no game 2.** Both leave the table, one opens it again, reads out a code and the other types it: about nine presses
+   between them (four and five), after every game. A best of three needs that twice.
+2. **Nobody can side.** Games 2 and 3 are most of a match, and here they are played with game 1's decks, unless each player
+   changes their deck in the Builder by hand and changes it back afterwards.
+3. **The finished game is not counted.** Prep said 0 games. Each player has to log every game by hand, or their chances at the
+   event never learn from it.
+
 Walked in Neue 1.3.0 for Linux by me, with two copies on one machine joined through its network, from the code to the end of
 one game. Then one game at one screen, to its end. No stranger has walked it.
 
