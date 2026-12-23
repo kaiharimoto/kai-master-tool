@@ -122,6 +122,8 @@ pub struct App {
     pub(crate) worn: own_art::Worn,
     /// Whether they changed since they were last kept.
     unsaved: bool,
+    /// The dialog being told something is done with ([`App::finish_dialog`]).
+    finished: bool,
     /// What pages share, by its type.
     held: HashMap<TypeId, Box<dyn Any>>,
     /// What of it is being changed now, off its shelf.
@@ -166,6 +168,7 @@ impl App {
             settings,
             worn: own_art::Worn::default(),
             unsaved: false,
+            finished: false,
             held: HashMap::new(),
             out: HashSet::new(),
             going: None,
@@ -393,7 +396,9 @@ impl App {
     pub(super) fn with_dialog<R>(&mut self, change: impl FnOnce(&mut dyn Dialog, &mut App) -> (After, R)) -> Option<R> {
         let mut dialog = self.dialogs.pop()?;
         let at = self.dialogs.len();
+        self.finished = false;
         let (after, said) = change(dialog.as_mut(), self);
+        let after = if std::mem::take(&mut self.finished) { After::Closes } else { after };
         if after == After::Stays {
             // Under any it opened itself.
             self.dialogs.insert(at.min(self.dialogs.len()), dialog);
@@ -401,6 +406,12 @@ impl App {
             self.scrolls.remove(&dialog::scroll(at));
         }
         Some(said)
+    }
+
+    /// The dialog being told something closes once it has heard it, as one closes by the action pressed on it: Enter in its
+    /// one field.
+    pub fn finish_dialog(&mut self) {
+        self.finished = true;
     }
 
     /// The newest dialog, while one is open.

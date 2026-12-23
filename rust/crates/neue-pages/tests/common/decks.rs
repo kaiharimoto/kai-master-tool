@@ -300,11 +300,13 @@ impl Shot {
             Some("shootout") => Some(PageId::Shootout),
             Some("settings") => Some(PageId::Settings),
             Some("duel") => Some(PageId::Duel),
+            Some("world") => Some(PageId::World),
             _ => None,
         };
         if self.says("shootout", "demo") {
             self.judged(&mut framed.app);
         }
+        self.world_seeded(&mut framed.app);
         if let Some(page) = page {
             framed.app.go(page, None);
         }
@@ -328,6 +330,7 @@ impl Shot {
             framed.run(DeskAction::Issues);
         }
         self.duelled(&mut framed);
+        self.on_the_desk(&mut framed);
         self.set(&mut framed);
         self.offered(&mut framed);
         settle(&mut framed);

@@ -182,7 +182,9 @@ pub struct More {
 /// What is pressed is a name: a node says it with [`neue_kit::press::Press`], and [`Page::chose`] is told when the press
 /// comes up on it, whatever pressed it. The window keeps the names that start `shell:` and `menu:`, scrolls every box
 /// called `scroll:…`, and says the captions and the tips; a finger that strays from what it came down on in a box called
-/// `swipe:…` is handed to [`Page::input`] from where it came down; a page's own names start with whatever it likes.
+/// `swipe:…` is handed to [`Page::input`] from where it came down; what says it is
+/// [`handed`](neue_kit::press::Press::handed) is that from the press itself; what stands over a `scroll:…` box without
+/// being in it is a box called `scroll:wall:…`; a page's own names start with whatever it likes.
 pub trait Page {
     /// Which page it is.
     fn id(&self) -> PageId;
@@ -229,6 +231,17 @@ pub trait Page {
     /// The menu of something of its own was asked for, `at` a point of the window: a right-click, or a finger held on what
     /// said it has one ([`Press::with_menu`](neue_kit::press::Press::with_menu)), or on anything standing on it.
     fn menu(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _name: &str, _at: (f32, f32)) -> Outcome {
+        Outcome::default()
+    }
+
+    /// The middle button came up on something of its own it went down on.
+    fn middle(&mut self, _app: &mut App, _name: &str) -> Outcome {
+        Outcome::default()
+    }
+
+    /// A press or a first finger came down at `at` while nothing stands over the page, before anything takes it, `on` the
+    /// name of what is there: a window that comes forward whatever in it is pressed. The press goes on to do what it does.
+    fn touched(&mut self, _app: &mut App, _drawn: &Drawn<'_>, _on: Option<&str>, _at: (f32, f32)) -> Outcome {
         Outcome::default()
     }
 

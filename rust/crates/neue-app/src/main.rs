@@ -296,6 +296,7 @@ impl App {
                 let button = match button {
                     MouseButton::Left => Button::Primary,
                     MouseButton::Right => Button::Secondary,
+                    MouseButton::Middle => Button::Middle,
                     _ => return,
                 };
                 let Some((x, y)) = self.pointer() else { return };

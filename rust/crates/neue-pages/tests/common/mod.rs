@@ -15,6 +15,7 @@ pub mod nobody;
 pub mod shootout;
 pub mod table;
 pub mod window;
+pub mod worlds;
 
 use std::collections::BTreeSet;
 use std::fs;

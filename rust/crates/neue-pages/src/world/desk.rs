@@ -15,7 +15,7 @@ use neue_core::world::desk::avatar_target::{Anchor, AvatarTarget, AvatarTargets,
 use neue_core::world::desk::browser_tabs::Opening;
 use neue_core::world::desk::desk_codec;
 use neue_core::world::desk::desk_grid;
-use neue_core::world::desk::desk_model::{Desk, DeskOp};
+use neue_core::world::desk::desk_model::{Desk, DeskOp, Direction};
 use neue_core::world::desk::desk_reducer;
 use neue_core::world::desk::focus_policy::{self, FocusDecision, PersonState};
 use neue_core::world::desk::geometry::{DeskArea, DeskPoint, DeskRect, DeskSize};
@@ -203,6 +203,11 @@ impl WorldDesk {
         }
     }
 
+    /// When a desk that changed is to be written, on the wall's clock.
+    pub(crate) fn keeps_at(&self) -> Option<i64> {
+        self.save_at
+    }
+
     /// When it next wants to be looked at on the wall's clock: a desk to keep, a toast to put away, the strip to show, a
     /// window that waits for Ai to get there.
     pub fn wakes(&self) -> Option<i64> {
@@ -244,6 +249,9 @@ impl WorldDesk {
 
     /// The apps the taskbar pins, as this device has them now.
     pub fn pin(&mut self, pinned: &[String]) {
+        if self.pinned == pinned {
+            return;
+        }
         self.pinned = pinned.to_vec();
         let open = self.desk.windows.iter().map(|w| w.app.clone());
         let missing: Vec<String> = open.filter(|a| !self.opening.contains(a)).collect();
@@ -368,7 +376,7 @@ impl WorldDesk {
 
     /// Ai's way to a window that waits for it: opened once its avatar stands there, or when it has waited long enough.
     /// Whether it was.
-    pub(super) fn arrived(&mut self) -> bool {
+    pub(crate) fn arrived(&mut self) -> bool {
         let due = self.arriving.as_ref().is_some_and(|a| self.now() >= a.until || self.avatar.stands_at(&a.app.key()));
         let Some(a) = self.arriving.take_if(|_| due) else { return false };
         self.land(&a.app, a.decision);
@@ -435,6 +443,12 @@ impl WorldDesk {
 }
 
 impl Worlds {
+    /// `Alt Shift` and an arrow, or the bar's own menu: a window to a half of the desktop, or as large as it is, and back.
+    pub(crate) fn snap(&mut self, app: &str, direction: Direction) {
+        let at = self.now();
+        self.desk.apply(&DeskOp::SnapKey { app: app.to_string(), direction, at });
+    }
+
     /// What the person is doing as Ai arrives.
     fn decide(&self, app: &App, to: &AppRef) -> FocusDecision {
         let person = PersonState {

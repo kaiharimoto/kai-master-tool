@@ -142,6 +142,11 @@ impl Worlds {
         self.running.as_ref().map(|r| r.label.as_str())
     }
 
+    /// What is running and since when.
+    pub fn runs(&self) -> Option<(&str, i64)> {
+        self.running.as_ref().map(|r| (r.label.as_str(), r.since))
+    }
+
     /// `stop()`: the run asked to end, which it does within a second.
     pub fn stop(&mut self) {
         if let Some(r) = &self.running {

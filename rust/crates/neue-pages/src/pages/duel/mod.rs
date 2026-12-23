@@ -5,6 +5,7 @@
 //! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
 //! and the Shortcut window (R7.3d); Ai at the table (R7.8).
 
+pub(crate) use library::ai_name;
 use std::cell::RefCell;
 
 use neue_core::board::board_card::DuelPhase;

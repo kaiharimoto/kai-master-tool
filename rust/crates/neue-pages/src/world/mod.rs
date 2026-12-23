@@ -122,6 +122,8 @@ pub struct Worlds {
     pub said: u64,
     /// What happened in the world open.
     pub activity: Vec<WorldEvent>,
+    /// The file picked out in Files.
+    pub picked: Option<String>,
     /// The board shown last.
     pub selected_board: Option<String>,
     /// The desktop.
@@ -146,6 +148,34 @@ pub struct Worlds {
     /// What each file held when Ai last read or wrote it.
     ai_saw: HashMap<String, u64>,
     pool: SharedPool,
+}
+
+/// The worlds, with the app beside them, and what follows from what was done: what could not be read is said, the taskbar's pins
+/// are this device's, and the world open is opened again next time.
+pub(crate) fn on_worlds<R>(app: &mut App, change: impl FnOnce(&mut Worlds, &mut App) -> R) -> R {
+    app.with(|w: &mut Worlds, app| {
+        let done = change(w, app);
+        w.follow(app);
+        done
+    })
+}
+
+/// What the World did while another page was on show, or this one (`Shell`'s tick). Whether anything did.
+pub(crate) fn hear(app: &mut App) -> bool {
+    if app.held::<Worlds>().is_none() {
+        return false;
+    }
+    on_worlds(app, |w, app| w.hear(app))
+}
+
+/// What waits to be written, written before the app closes: the editor's text and the desktop.
+pub fn keep(app: &mut App) {
+    if app.held::<Worlds>().is_some() {
+        on_worlds(app, |w, app| {
+            w.save_editor(app);
+            w.desk.flush();
+        });
+    }
 }
 
 impl Held for Worlds {
@@ -192,6 +222,7 @@ impl Worlds {
             terminal: Vec::new(),
             said: 0,
             activity: Vec::new(),
+            picked: None,
             selected_board: None,
             desk: WorldDesk::new(app.folder.clone()),
             mounts: Vec::new(),
@@ -212,6 +243,18 @@ impl Worlds {
     /// `now()`.
     pub fn now(&self) -> i64 {
         (self.clock)()
+    }
+
+    fn follow(&mut self, app: &mut App) {
+        for words in self.unsaid.drain(..) {
+            app.note(words);
+        }
+        self.desk.pin(&app.settings().world.pinned);
+        let open = self.open.as_ref().map(|w| &w.id);
+        if open.is_some() && open != app.settings().world.open.as_ref() {
+            let open = open.cloned();
+            app.update_settings(|s| s.world.open = open);
+        }
     }
 
     // ---- Loading, making and opening ----
@@ -288,6 +331,7 @@ impl Worlds {
         self.refresh(app);
         self.terminal.clear();
         self.selected_board = None;
+        self.picked = None;
         self.activity = self.disk.log(&id);
         let over = self.activity.len().saturating_sub(MAX_ACTIVITY);
         self.activity.drain(..over);

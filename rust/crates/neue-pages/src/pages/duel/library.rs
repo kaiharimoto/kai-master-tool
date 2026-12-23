@@ -100,7 +100,7 @@ fn told<R>(app: &mut App, does: impl FnOnce(&mut Duels, &mut App) -> R) -> R {
 }
 
 /// What Ai is called (`AiState.name`).
-pub(super) fn ai_name(app: &App) -> &str {
+pub(crate) fn ai_name(app: &App) -> &str {
     let ai = &app.settings().ai;
     if ai.persona == "chessy" { CHESSY } else { &ai.name }
 }
