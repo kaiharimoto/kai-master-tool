@@ -528,3 +528,8 @@ decisions are at the top of each section, each with its date (UTC).
   a wait, and two waits that end at once.
 - **A pixel of Kotlin's is matched, not allowed for** (2026-12-22, R7.4b). An empty table cell stood a pixel too tall.
   The tests' allowance would have let it by, and each page after it would have carried it.
+- **Every wrong port is CI's to run; this machine runs only those a merge changed by hand** (2026-12-23). Each push runs
+  all of them in twelve shares, in about twenty minutes. The same run here took over an hour a merge, and a container
+  restart ended it twice tonight. Before a push this machine still runs Kotlin's fixtures, every parity case with its
+  controls, every test and the lints, and the wrong ports of files the merge had to resolve. One that survives on CI is
+  fixed in the next commit, and `main` waits for a green run as before.
