@@ -1,0 +1,267 @@
+//! The conversations as they are kept (`AiFiles`' half of them in `:neue`): one file a conversation under `ai/sessions`,
+//! whole each time it changes, the pictures shown in it under `ai/images`. A conversation is saved behind whatever is being
+//! saved, one at a time and its newest last, so that an older turn is never written over a newer one; nothing runs while
+//! nothing waits to be saved.
+
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+
+use neue_core::ai::chat::{self, AiSession, ChatTurn, Part, Role, SESSION_JSON};
+use neue_core::ai::latest_writes::LatestWrites;
+use neue_core::ai::memory::ai_memory;
+use neue_core::kotlinx;
+use neue_profile::DataRoot;
+
+/// Where conversations are kept, in the data folder.
+const FOLDER: &str = "ai/sessions";
+/// How many pictures are kept ready to send.
+const READY: usize = 24;
+
+/// One conversation as the history lists it (`SessionSummary`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Summary {
+    /// Its id.
+    pub id: String,
+    /// Its title.
+    pub title: String,
+    /// When it last changed.
+    pub updated_at: i64,
+    /// Its mode.
+    pub mode: String,
+    /// How many times somebody spoke to Ai in it.
+    pub messages: usize,
+}
+
+impl Summary {
+    /// `SessionSummary.of(s)`.
+    #[must_use]
+    pub fn of(s: &AiSession) -> Self {
+        Self {
+            id: s.id.clone(),
+            title: s.title.clone(),
+            updated_at: s.updated_at,
+            mode: s.mode.clone(),
+            messages: s.turns.iter().filter(|t| t.role == Role::User && !t.is_tool_results()).count(),
+        }
+    }
+}
+
+/// The conversations of a data folder.
+#[derive(Debug, Clone)]
+pub struct Talks(Arc<Kept>);
+
+#[derive(Debug)]
+struct Kept {
+    root: DataRoot,
+    /// What waits to be written; none for a conversation that is to be deleted.
+    saves: Mutex<LatestWrites<String, Option<AiSession>>>,
+    over: Condvar,
+    /// A picture's file and it in base64, the one used longest ago first.
+    pictures: Mutex<Vec<(String, String)>>,
+    /// Each file as it was last read or written: its length, and what the history says of it.
+    listed: Mutex<Vec<(String, u64, Option<Summary>)>>,
+}
+
+fn held<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn name(id: &str) -> String {
+    format!("{}.json", ai_memory::safe_id(id))
+}
+
+impl Talks {
+    /// Those of `root`.
+    #[must_use]
+    pub fn new(root: DataRoot) -> Self {
+        Self(Arc::new(Kept {
+            root,
+            saves: Mutex::default(),
+            over: Condvar::new(),
+            pictures: Mutex::default(),
+            listed: Mutex::default(),
+        }))
+    }
+
+    /// `save(s)`: kept, behind whatever is being kept now.
+    pub fn save(&self, session: &AiSession) {
+        self.put(&session.id, Some(session.clone()));
+    }
+
+    /// `delete(id)`: the conversation and its pictures gone, after any save of it already on its way.
+    pub fn delete(&self, id: &str) {
+        self.put(id, None);
+    }
+
+    fn put(&self, id: &str, what: Option<AiSession>) {
+        if !held(&self.0.saves).put(id.to_string(), what) {
+            return;
+        }
+        let kept = self.0.clone();
+        let writing = thread::Builder::new().name("neue-ai-save".into()).spawn(move || kept.write_all());
+        if writing.is_err() {
+            // No thread to be had: it is written here and now, for a turn is never lost for that.
+            self.0.write_all();
+        }
+    }
+
+    /// Waits until everything put so far is on the disk.
+    pub fn settle(&self) {
+        let mut saves = held(&self.0.saves);
+        while !saves.settled() {
+            saves = self.0.over.wait(saves).unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    /// `forgetSaves()`: what waits to be saved is not saved after all.
+    pub fn forget_saves(&self) {
+        held(&self.0.saves).drop_all();
+    }
+
+    /// `stored(id)`: a kept conversation, its newest: one still on its way to the disk before the file.
+    #[must_use]
+    pub fn stored(&self, id: &str) -> Option<AiSession> {
+        if let Some(pending) = held(&self.0.saves).pending(&id.to_string()) {
+            return pending.clone();
+        }
+        self.0.read(&name(id))
+    }
+
+    /// `summaries()`: every kept conversation as the history lists it, the newest first. A file is read once, and again only
+    /// when it is another length than it was.
+    #[must_use]
+    pub fn summaries(&self) -> Vec<Summary> {
+        let mut out: Vec<Summary> = self.0.names().iter().filter_map(|name| self.0.summary(name)).collect();
+        out.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
+        out
+    }
+
+    /// `sessionsForAi()`: the kept conversations Ai may read back, the newest first; the one way any reader of Ai's has.
+    #[must_use]
+    pub fn for_ai(&self) -> Vec<AiSession> {
+        let names = self.0.names();
+        let mut out: Vec<AiSession> =
+            names.iter().filter_map(|name| self.0.read(name)).filter(chat::readable_by_ai).collect();
+        out.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
+        out
+    }
+
+    /// `hydrate(turns)`: `turns` with each picture's bytes put in, as a wire sends them; one whose file is gone is left
+    /// without. They are never kept in a conversation.
+    #[must_use]
+    pub fn hydrated(&self, mut turns: Vec<ChatTurn>) -> Vec<ChatTurn> {
+        for part in turns.iter_mut().flat_map(|turn| &mut turn.parts) {
+            if let Part::Image(image) = part {
+                image.data = self.0.picture(&image.file);
+            }
+        }
+        turns
+    }
+}
+
+impl Kept {
+    fn write_all(&self) {
+        loop {
+            let next = held(&self.saves).take_next();
+            let Some((id, what)) = next else {
+                self.over.notify_all();
+                return;
+            };
+            match what {
+                Some(session) => self.write(&session),
+                None => self.remove(&id),
+            }
+            held(&self.saves).written();
+        }
+    }
+
+    fn write(&self, session: &AiSession) {
+        let Ok(text) = kotlinx::encode(session, &SESSION_JSON) else { return };
+        let name = name(&session.id);
+        let written =
+            self.root.create_dir(FOLDER).and_then(|()| self.root.write(&format!("{FOLDER}/{name}"), text.as_bytes()));
+        if written.is_ok() {
+            self.list(&name, u64::try_from(text.len()).unwrap_or(0), Some(Summary::of(session)));
+        }
+    }
+
+    fn remove(&self, id: &str) {
+        let _ = self.root.remove_file(&format!("{FOLDER}/{}", name(id)));
+        held(&self.listed).retain(|(n, _, _)| *n != name(id));
+        for folder in ["images", "crews"] {
+            let of = format!("ai/{folder}/{}", ai_memory::safe_id(id));
+            for file in self.root.files(&of).unwrap_or_default() {
+                let _ = self.root.remove_file(&file);
+            }
+        }
+    }
+
+    fn names(&self) -> Vec<String> {
+        let mut names = self.root.list(FOLDER).unwrap_or_default();
+        names.retain(|n| n.strip_suffix(".json").is_some_and(|stem| !stem.is_empty() && !stem.starts_with('.')));
+        names
+    }
+
+    fn read(&self, name: &str) -> Option<AiSession> {
+        let bytes = self.root.read(&format!("{FOLDER}/{name}")).ok()?;
+        kotlinx::decode(&String::from_utf8(bytes).ok()?, &SESSION_JSON).ok()
+    }
+
+    fn summary(&self, name: &str) -> Option<Summary> {
+        let length = self.root.size(&format!("{FOLDER}/{name}")).ok()?;
+        if let Some((_, _, known)) = held(&self.listed).iter().find(|(n, l, _)| n == name && *l == length) {
+            return known.clone();
+        }
+        let read = self.read(name).as_ref().map(Summary::of);
+        self.list(name, length, read.clone());
+        read
+    }
+
+    fn list(&self, name: &str, length: u64, what: Option<Summary>) {
+        let mut listed = held(&self.listed);
+        listed.retain(|(n, _, _)| n != name);
+        listed.push((name.to_string(), length, what));
+    }
+
+    fn picture(&self, file: &str) -> Option<String> {
+        let mut ready = held(&self.pictures);
+        let known = ready.iter().position(|(f, _)| f == file).map(|at| ready.remove(at));
+        let found = match known {
+            Some(found) => found,
+            None => (file.to_string(), base64(&self.root.read(&format!("ai/{file}")).ok()?)),
+        };
+        let data = found.1.clone();
+        if ready.len() == READY {
+            ready.remove(0);
+        }
+        ready.push(found);
+        Some(data)
+    }
+}
+
+/// Java's `Base64.getEncoder()`.
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let whole = three.iter().fold(0u32, |all, b| all << 8 | u32::from(*b)) << (8 * (3 - three.len()));
+        for n in 0..4 {
+            let letter = LETTERS[usize::try_from(whole >> (18 - 6 * n) & 63).unwrap_or(0)];
+            out.push(if n <= three.len() { char::from(letter) } else { '=' });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::base64;
+
+    #[test]
+    fn bytes_are_written_as_java_writes_them() {
+        for (bytes, wanted) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg==")] {
+            assert_eq!(base64(bytes.as_bytes()), wanted);
+        }
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+    }
+}

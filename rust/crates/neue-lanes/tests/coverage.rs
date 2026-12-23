@@ -17,6 +17,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     // R6.7b, reaching a model and the web.
     ("ai/web/redirect.rs", "redirect"),
     ("ai/wire/anthropic.rs", "anthropic"),
+    ("duel/ai/strength.rs", "strength"),
     ("ai/wire/anthropic_stream.rs", "anthropic_stream"),
     ("ai/wire/anthropic_stream.rs", "AnthropicStream"),
     ("ai/web/search_results.rs", "search_results"),

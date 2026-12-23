@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves};
+use neue_net::door::{self, Answer, Bounds, Door, Head, Plain, Secured, Secures, Serves, Speaks};
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -314,6 +314,12 @@ impl Write for Turn {
     }
 }
 
+impl Speaks for Turn {
+    fn within(&self, left: Duration) -> io::Result<()> {
+        self.0.within(left)
+    }
+}
+
 impl Secures for Turned {
     fn secure(&self, socket: TcpStream) -> io::Result<Secured> {
         if self.0.fetch_add(1, Ordering::SeqCst) == 1 {
@@ -339,4 +345,10 @@ fn a_connection_is_spoken_over_as_it_is_secured() {
     assert_eq!(status(&ask()), "200");
     assert_eq!(asked.recv_timeout(SOON).expect("asked").0.peer.as_deref(), Some(&b"who"[..]));
     assert!(ask().is_empty(), "one that is not who it should be hears nothing");
+    // Its time runs through what it is spoken over.
+    let began = Instant::now();
+    let mut said = Vec::new();
+    let _ = Turn(connect(&door)).read_to_end(&mut said);
+    assert_eq!(status(&String::from_utf8(said).expect("words")), "408");
+    assert!(began.elapsed() < Duration::from_secs(5));
 }

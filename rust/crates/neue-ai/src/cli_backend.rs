@@ -61,7 +61,7 @@ pub struct CliBackend {
     ai_root: PathBuf,
     reaches: Reaches,
     stop: Stop,
-    now: Box<dyn Fn() -> i64>,
+    now: Box<dyn Fn() -> i64 + Send>,
 }
 
 impl std::fmt::Debug for CliBackend {
@@ -124,7 +124,7 @@ impl CliBackend {
         (work_dir, ai_root): (&Path, &Path),
         reaches: Reaches,
         stop: Stop,
-        now: Box<dyn Fn() -> i64>,
+        now: Box<dyn Fn() -> i64 + Send>,
     ) -> Self {
         Self {
             app,

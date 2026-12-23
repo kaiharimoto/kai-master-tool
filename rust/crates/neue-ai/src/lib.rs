@@ -8,4 +8,7 @@ pub mod open_ai;
 pub mod private_folders;
 pub mod programs;
 pub mod secrets;
+pub mod talk;
+pub mod talks;
+pub mod traces;
 pub mod web;

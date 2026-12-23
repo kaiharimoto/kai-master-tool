@@ -117,8 +117,22 @@ pub trait Serves: Send + Sync + 'static {
 }
 
 /// Both ways of a connection.
-pub trait Speaks: Read + Write + Send {}
-impl<T: Read + Write + Send> Speaks for T {}
+pub trait Speaks: Read + Write + Send {
+    /// How long the next read or write may take: set on the very socket they go over. One set on a copy of it holds on Linux
+    /// and the Mac and is not heard of on Windows.
+    ///
+    /// # Errors
+    ///
+    /// The socket would not take it.
+    fn within(&self, left: Duration) -> io::Result<()>;
+}
+
+impl Speaks for TcpStream {
+    fn within(&self, left: Duration) -> io::Result<()> {
+        self.set_read_timeout(Some(left))?;
+        self.set_write_timeout(Some(left))
+    }
+}
 
 /// A connection as it is spoken over.
 pub struct Secured {
@@ -129,7 +143,7 @@ pub struct Secured {
 }
 
 /// What a connection is given before a word is read: nothing here, TLS for a door on the network. The time a request has is
-/// already running, on the socket itself.
+/// already set on the socket.
 pub trait Secures: Send + Sync + 'static {
     /// The connection to speak over.
     ///
@@ -234,9 +248,9 @@ impl Drop for Its {
 
 fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl Serves) {
     let _ = socket.set_nodelay(true);
-    let Ok(timed) = socket.try_clone() else { return };
-    let mut clock = Clock { timed, until: Instant::now() + bounds.within };
-    if clock.wind().is_err() {
+    let mut clock = Clock { until: Instant::now() + bounds.within };
+    let Ok(ends) = socket.try_clone() else { return };
+    if clock.wind(&socket).is_err() {
         return;
     }
     let Ok(Secured { mut speaks, peer }) = secures.secure(socket) else { return };
@@ -246,10 +260,10 @@ fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl 
         Err(Wrong::Gone) => return,
     };
     clock.until = Instant::now() + bounds.within;
-    if clock.wind().is_err() || speaks.write_all(&written(&answer)).and_then(|()| speaks.flush()).is_err() {
+    if clock.wind(&*speaks).is_err() || speaks.write_all(&written(&answer)).and_then(|()| speaks.flush()).is_err() {
         return;
     }
-    let _ = clock.timed.shutdown(Shutdown::Write);
+    let _ = ends.shutdown(Shutdown::Write);
     if whole {
         return;
     }
@@ -265,25 +279,23 @@ fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl 
     }
 }
 
-/// The time a connection has, kept on its socket whatever is spoken over it.
+/// The time a connection has.
 struct Clock {
-    timed: TcpStream,
     until: Instant,
 }
 
 impl Clock {
-    fn wind(&self) -> io::Result<()> {
+    fn wind(&self, speaks: &dyn Speaks) -> io::Result<()> {
         let left = self.until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        self.timed.set_read_timeout(Some(left))?;
-        self.timed.set_write_timeout(Some(left))
+        speaks.within(left)
     }
 
     fn read(&self, from: &mut dyn Speaks, chunk: &mut [u8]) -> io::Result<usize> {
         loop {
-            self.wind()?;
+            self.wind(from)?;
             match from.read(chunk) {
                 Err(why) if why.kind() == io::ErrorKind::Interrupted => {}
                 n => return n,

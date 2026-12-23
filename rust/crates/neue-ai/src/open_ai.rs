@@ -3,7 +3,9 @@
 //! ([`neue_core::ai::wire::open_ai_chat`]); this asks, over [`neue_net::live`].
 
 use std::ops::ControlFlow;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::secrets;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
@@ -21,7 +23,7 @@ const WORDS: usize = 4 * 1024 * 1024;
 pub struct OpenAiBackend {
     endpoint: OpenAiEndpoint,
     stop: Stop,
-    now: Box<dyn Fn() -> i64>,
+    now: Box<dyn Fn() -> i64 + Send>,
 }
 
 impl std::fmt::Debug for OpenAiBackend {
@@ -35,7 +37,7 @@ impl std::fmt::Debug for OpenAiBackend {
 impl OpenAiBackend {
     /// One at `endpoint`; `now` is the clock its turns are dated by, `stop` ends what is under way.
     #[must_use]
-    pub fn new(endpoint: OpenAiEndpoint, stop: Stop, now: Box<dyn Fn() -> i64>) -> Self {
+    pub fn new(endpoint: OpenAiEndpoint, stop: Stop, now: Box<dyn Fn() -> i64 + Send>) -> Self {
         Self { endpoint, stop, now }
     }
 
@@ -55,7 +57,7 @@ impl OpenAiBackend {
         let head = match live.got() {
             Got::Head(head) => head,
             Got::Failed(why) => return Err(why),
-            Got::Line(_) | Got::End | Got::Stopped => return Err(stopped()),
+            Got::Line(_) | Got::Bytes(_) | Got::End | Got::Stopped => return Err(stopped()),
         };
         let said = live.rest(WORDS).map_err(|end| if let Got::Failed(why) = end { why } else { stopped() })?;
         if !(200..300).contains(&head.status) {
@@ -109,6 +111,16 @@ impl OpenAiBackend {
         BackendEvent::Failed { message: self.kept_back(&said), auth: false, retryable: network }
     }
 
+    /// The stream's end.
+    fn whole(&self, stream: &mut OpenAiStream) -> BackendEvent {
+        match stream.finish((self.now)()) {
+            BackendEvent::Failed { message, auth, retryable } => {
+                BackendEvent::Failed { message: self.kept_back(&message), auth, retryable }
+            }
+            whole => whole,
+        }
+    }
+
     /// The answer, to its last event; none when it was stopped, here or by whoever takes the events.
     fn answer(
         &self,
@@ -134,6 +146,10 @@ impl OpenAiBackend {
                         retryable: head.status == 429 || head.status >= 500,
                     });
                 }
+                // Nothing comes after it, and a server that holds the line open has said all it has to say.
+                Got::Line(line) if kotlin::trim(line.strip_prefix("data:").unwrap_or_default()) == "[DONE]" => {
+                    return Some(self.whole(&mut stream));
+                }
                 Got::Line(line) => match stream.line(&line) {
                     Ok(events) => {
                         for event in events {
@@ -152,16 +168,9 @@ impl OpenAiBackend {
                         return Some(self.failed(&why));
                     }
                 },
-                Got::End => {
-                    return Some(match stream.finish((self.now)()) {
-                        BackendEvent::Failed { message, auth, retryable } => {
-                            BackendEvent::Failed { message: self.kept_back(&message), auth, retryable }
-                        }
-                        whole => whole,
-                    });
-                }
+                Got::End => return Some(self.whole(&mut stream)),
                 Got::Failed(why) => return Some(self.failed(&why)),
-                Got::Stopped => return None,
+                Got::Bytes(_) | Got::Stopped => return None,
             }
         }
     }
@@ -194,9 +203,13 @@ fn refusal(why: &str) -> Fault {
     }
 }
 
-/// A call's id where the server gave none: `call_` and a count, one for the whole app.
+/// A call's id where the server gave none: `call_`, when this app was opened, and a count. A conversation carried on another
+/// day never holds the same one twice.
 fn new_id() -> String {
-    static MADE: AtomicU64 = AtomicU64::new(0);
+    static MADE: LazyLock<AtomicU64> = LazyLock::new(|| {
+        let opened = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+        AtomicU64::new(opened.as_secs() << 20)
+    });
     let mut n = MADE.fetch_add(1, Ordering::Relaxed);
     let mut digits = Vec::new();
     loop {

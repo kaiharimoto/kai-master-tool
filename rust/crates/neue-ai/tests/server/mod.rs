@@ -1,6 +1,7 @@
 //! A server of our own on this device, for the tests of what reaches a model: it answers what it was given, and says what it
 //! was asked.
 #![allow(clippy::disallowed_types)] // The servers are the tests' own.
+#![allow(dead_code)] // Not every file of tests uses all of it.
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -9,7 +10,7 @@ use std::thread;
 
 /// A server that answers each who asks with the next of `answers`, a whole HTTP answer; what each asked comes by the
 /// channel. After the last, it says nothing and holds on.
-pub fn server(answers: Vec<String>) -> (String, Receiver<String>) {
+pub fn server<A: AsRef<[u8]> + Send + 'static>(answers: Vec<A>) -> (String, Receiver<String>) {
     let door = TcpListener::bind("127.0.0.1:0").expect("a port");
     let at = format!("http://{}", door.local_addr().expect("its address"));
     let (told, asked) = channel();
@@ -18,13 +19,13 @@ pub fn server(answers: Vec<String>) -> (String, Receiver<String>) {
         for (n, who) in door.incoming().enumerate() {
             let Ok(mut who) = who else { return };
             let _ = told.send(heard(&mut who));
-            match answers.get(n) {
+            match answers.get(n).map(AsRef::as_ref) {
                 // One that begins so is written and then held open.
-                Some(answer) if answer.starts_with("hold:") => {
-                    let _ = who.write_all(&answer.as_bytes()[5..]);
+                Some(answer) if answer.starts_with(b"hold:") => {
+                    let _ = who.write_all(&answer[5..]);
                     held.push(who);
                 }
-                Some(answer) => drop(who.write_all(answer.as_bytes())),
+                Some(answer) => drop(who.write_all(answer)),
                 None => held.push(who),
             }
         }

@@ -5,6 +5,7 @@ use super::Mutant;
 const SEARCH: &str = "crates/neue-core/src/ai/web/search_results.rs";
 const REDIRECT: &str = "crates/neue-core/src/ai/web/redirect.rs";
 const TEXT: &str = "crates/neue-core/src/ai/web/html_text.rs";
+const HARD: &str = "crates/neue-core/src/duel/ai/strength.rs";
 
 /// The wrong ports.
 pub const MUTANTS: &[Mutant] = &[
@@ -501,5 +502,34 @@ pub const MUTANTS: &[Mutant] = &[
         from: "apart |= piece.ends_with(PARAGRAPH)",
         to: "apart = piece.ends_with(PARAGRAPH)",
         what: "a paragraph's blank line lost at the next break",
+    },
+    Mutant {
+        lane: "ai-strength",
+        file: HARD,
+        from: "        FAST => 0,",
+        to: "        FAST => 1,",
+        what: "a quick game thought over",
+    },
+    Mutant {
+        lane: "ai-strength",
+        file: HARD,
+        from: "        MAX => 3,",
+        to: "        MAX => 4,",
+        what: "more than the most it may ask",
+    },
+    Mutant { lane: "ai-strength", file: HARD, from: ".rev()", to: "", what: "the least there is and not the nearest" },
+    Mutant {
+        lane: "ai-strength",
+        file: HARD,
+        from: ".unwrap_or(first)",
+        to: ".unwrap_or(fallback)",
+        what: "an effort the provider does not offer",
+    },
+    Mutant {
+        lane: "ai-strength",
+        file: HARD,
+        from: "MAX => base * 3,",
+        to: "MAX => base * 2,",
+        what: "no more rounds for the strongest",
     },
 ];
