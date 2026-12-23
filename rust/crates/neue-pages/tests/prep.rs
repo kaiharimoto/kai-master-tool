@@ -265,7 +265,7 @@ fn an_empty_event_s_fields_say_what_they_want() {
         ("tq", "Saturday 9:00, closes 9:45"),
         ("tq", "The venue, the prize support, who you are going with."),
         ("lq", "not required at Tier 1"),
-        ("lq", "a web on Format"),
+        ("lq", "55% of the room not said yet"),
         ("lq", "Konami's"),
         ("tq", "Its games stay in the log."),
     ]);
@@ -1618,4 +1618,142 @@ fn the_versions_are_offered_once_there_is_more_than_the_list_as_it_is() {
     window.prepare(doc);
     window.settled();
     assert!(window.has("prep:version:*") && window.has("prep:version:v2:earlier"));
+}
+
+// ---- The field, written where the event is ------------------------------------------------------------------------------
+
+fn typed(window: &mut Window, words: &str) {
+    window.hands.dispatch(Input::Typed(words));
+    window.hands.lay_out();
+}
+
+/// The event on no field at all, and no web anywhere.
+fn on_no_field() -> Window {
+    let mut window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let deck = window.hands.app.builder.deck.clone();
+    let library = window.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "mine", "Made-up Lanterns", &deck, None, "", 5).expect("saved");
+    window.hands.app.with(|webs: &mut Webs, app| {
+        for web in webs.library().webs.clone() {
+            webs.delete(app, &web.id).expect("deleted");
+        }
+    });
+    window.go(PageId::Prep);
+    window.click("prep:new");
+    window.hands.app.with(|prep: &mut Prep, app| {
+        let event = prep.active().cloned().expect("an event");
+        prep.put_event(app, PrepEvent { deck_id: Some("mine".into()), ..event }, true, false);
+    });
+    window.hands.lay_out();
+    window
+}
+
+fn field_of(window: &Window) -> Vec<(String, Option<i32>)> {
+    let webs = window.hands.app.held::<Webs>().expect("Webs");
+    let web = webs.library().by_id(event(window).web_id.as_deref());
+    let entries = web.map(|w| w.entries.clone()).unwrap_or_default();
+    entries.iter().map(|e| (webs.deck(&e.deck_id).expect("a deck").entry.name.clone(), e.share)).collect()
+}
+
+#[test]
+fn a_field_is_a_name_and_a_share_a_deck_and_no_list() {
+    let mut window = on_no_field();
+    assert!(!window.has("prep:field"), "no field kept on Format, so none to choose");
+    write(&mut window, "prep:in:name", "Made-up City Regional");
+    window.click("prep:in:foe");
+    for (name, share) in [("Made-up Herons", "30"), ("Made-up Kettles", "20"), ("Made-up Anchors", "10")] {
+        typed(&mut window, name);
+        window.key("enter");
+        typed(&mut window, share);
+        window.key("enter");
+    }
+    let wanted = [("Made-up Herons", 30), ("Made-up Kettles", 20), ("Made-up Anchors", 10)];
+    assert_eq!(field_of(&window), wanted.map(|(name, share)| (name.to_string(), Some(share))));
+    says(&window, "40% of the room not said yet");
+    says(&window, "name only");
+    // The field is kept on Format too, under the event's name, and the odds stand.
+    let webs = window.hands.app.held::<Webs>().expect("Webs");
+    assert_eq!(webs.library().webs[0].name, "Made-up City Regional");
+    never(&window, "Give the field's decks their shares");
+    write(&mut window, "prep:in:rest", "40");
+    says(&window, "the whole room");
+}
+
+#[test]
+fn a_deck_named_with_the_mouse_is_added_by_its_word_and_never_twice() {
+    let mut window = on_no_field();
+    assert!(!window.has("prep:foe:add"));
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Herons");
+    // A press elsewhere keeps what was typed.
+    window.click("prep:in:check-in");
+    assert_eq!(field(&window, "prep:in:foe"), "Made-up Herons");
+    window.click("prep:foe:add");
+    typed(&mut window, "25");
+    write(&mut window, "prep:in:foe", " made-up herons ");
+    window.click("prep:foe:add");
+    assert_eq!(field_of(&window), [("Made-up Herons".to_string(), Some(25))], "the one there, and its share kept");
+}
+
+#[test]
+fn a_name_goes_out_of_the_field_and_a_list_does_not() {
+    let mut window = on(Tab::Plan);
+    let before = field_of(&window);
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Herons");
+    window.key("enter");
+    assert_eq!(field_of(&window).len(), before.len() + 1);
+    let presses = window.hands.page.presses();
+    let out: Vec<String> =
+        presses.iter().map(|(p, _)| p.name.clone()).filter(|name| name.starts_with("prep:foe:out:")).collect();
+    assert_eq!(out.len(), 1, "a deck with its cards is Format's to remove");
+    window.click(&out[0]);
+    assert_eq!(field_of(&window), before);
+}
+
+#[test]
+fn the_field_of_an_event_is_who_its_deck_is_sided_against() {
+    let mut window = on_no_field();
+    window.click("prep:in:foe");
+    typed(&mut window, "Made-up Herons");
+    window.key("enter");
+    let mine = event(&window).deck_id.expect("a deck");
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &mine, None));
+    window.go(PageId::Siding);
+    says(&window, "Made-up Herons");
+    never(&window, "No matchups yet.");
+}
+
+#[test]
+fn a_round_taken_out_comes_back_from_its_note() {
+    let mut window = on(Tab::Day);
+    let games = doc(&window).games;
+    let round = games.iter().find(|g| g.round.is_some()).expect("a round").clone();
+    window.click(&format!("prep:unlog:{}", round.id));
+    assert_eq!(doc(&window).games.len(), games.len() - 1);
+    let note = window.hands.app.notes.said().map(|n| n.words().to_string());
+    assert_eq!(note, Some(format!("Round {} removed", round.round.unwrap_or(0))));
+    window.click("shell:note");
+    assert!(doc(&window).games.contains(&round) && doc(&window).games.len() == games.len());
+}
+
+#[test]
+fn a_decklist_of_a_deck_that_is_not_legal_says_so_where_it_is_printed() {
+    let mut window = on_no_field();
+    window.hands.app.with(|prep: &mut Prep, _| prep.tab = Tab::Decklist);
+    window.hands.lay_out();
+    never(&window, "This deck is not legal on the day.");
+    // The same deck, a few cards short.
+    let mine = event(&window).deck_id.expect("a deck");
+    let library = window.hands.app.library.as_ref().expect("a library");
+    let mut stored = neue_store::decks::by_id(library, &mine).expect("read").expect("a deck");
+    stored.entry.deck.main.truncate(30);
+    neue_store::decks::save(library, &mine, "Made-up", &stored.entry.deck, None, "", 5).expect("saved");
+    window.hands.app.builder.deck.main.truncate(30);
+    window.hands.app.with(|webs: &mut Webs, app| webs.reread(app));
+    window.hands.lay_out();
+    says(&window, "This deck is not legal on the day.");
+    window.click("prep:pdf");
+    let note = window.hands.app.notes.said().map(|n| n.words().to_string());
+    assert_eq!(note.as_deref(), Some("This decklist is of a deck that is not legal on the day"));
 }

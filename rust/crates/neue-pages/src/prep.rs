@@ -299,6 +299,11 @@ impl Prep {
         self.commit(app, self.doc.record(game), false);
     }
 
+    /// A game taken out a moment ago, back as it was kept.
+    pub fn put_back_game(&mut self, app: &mut App, game: TestGame) {
+        self.commit(app, self.doc.record(game), false);
+    }
+
     /// `removeGame(id)`.
     pub fn remove_game(&mut self, app: &mut App, id: &str) {
         self.commit(app, self.doc.remove_game(id), false);

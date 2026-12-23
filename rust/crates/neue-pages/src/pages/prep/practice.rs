@@ -149,7 +149,13 @@ impl Log {
         } else if let Some((result, words)) = at(RESULT).and_then(|at| RESULTS.get(at)) {
             self.record(app, result, words);
         } else if let Some(id) = of(UNLOG) {
+            let game = app.held::<Kept>().and_then(|prep| prep.doc().games.iter().find(|g| g.id == id).cloned());
+            let Some(game) = game else { return true };
             app.with(|prep: &mut Kept, app| prep.remove_game(app, id));
+            let what = game.round.map_or_else(|| "Game removed".to_string(), |n| format!("Round {n} removed"));
+            app.notes.say(Note::new(what).with("Undo", move |app| {
+                app.with(|prep: &mut Kept, app| prep.put_back_game(app, game.clone()));
+            }));
         } else if name == PICKING {
             self.picking = !self.picking;
         } else if name == LOGGING {

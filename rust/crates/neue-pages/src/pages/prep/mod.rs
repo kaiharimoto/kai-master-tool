@@ -55,6 +55,8 @@ pub(super) struct Prep {
     drill: drills::Drills,
     /// Who the next round is against, as it is typed.
     against: String,
+    /// The deck expected in the field, as it is typed.
+    expected: String,
 }
 
 impl Page for Prep {
@@ -127,7 +129,15 @@ impl Page for Prep {
         match writing.takes(&input) {
             Wrote::Nothing => return Outcome::default(),
             Wrote::Moved => {}
-            Wrote::Done => self.writing = None,
+            Wrote::Done => {
+                let name = self.writing.take().map(|w| w.name.clone()).unwrap_or_default();
+                if name == plan::FOE {
+                    self.expect(app);
+                } else if plan::is_share(&name) {
+                    // On to the next deck: a name, its share, a name, its share.
+                    self.writing = Some(Writing::new(plan::FOE, &self.expected, false));
+                }
+            }
             Wrote::Changed => {
                 let (name, said) = (writing.name.clone(), writing.field.text().to_string());
                 self.wrote(app, &name, &said);
@@ -151,6 +161,8 @@ impl Page for Prep {
         if name.starts_with(FIELD) {
             let kept = self.kept(app, name).unwrap_or_default();
             self.writing = Some(Writing::new(name, &kept, name == plan::NOTES));
+        } else if plan::adds(name) {
+            self.expect(app);
         } else if name == NEW {
             app.with(|prep: &mut Kept, app| prep.new_event(app));
         } else if let Some(id) = of(EVENT) {
@@ -200,6 +212,14 @@ fn game() -> TestGame {
 }
 
 impl Prep {
+    /// The deck named put in the event's field, and its share asked for.
+    fn expect(&mut self, app: &mut App) {
+        let Some(deck) = plan::expect(app, &self.expected) else { return };
+        self.expected = String::new();
+        let share = plan::share_field(&deck);
+        self.writing = Some(Writing::new(&share, &plan::share_kept(app, &share).unwrap_or_default(), false));
+    }
+
     /// What was chosen for another tab, event or deck let go; and what the tab on show needs asked for. Whether that changes
     /// what is drawn.
     fn follow(&mut self, app: &mut App) -> bool {
@@ -217,6 +237,9 @@ impl Prep {
             self.drill = drills::Drills::default();
             self.against = String::new();
         }
+        if tab || event {
+            self.expected = String::new();
+        }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
         if on.0 == Tab::Plan {
@@ -228,6 +251,12 @@ impl Prep {
     /// What the field called `name` says when nothing is being typed in it.
     fn kept(&self, app: &App, name: &str) -> Option<String> {
         let prep = app.held::<Kept>()?;
+        if name == plan::FOE {
+            return Some(self.expected.clone());
+        }
+        if plan::is_share(name) {
+            return plan::share_kept(app, name);
+        }
         let log = self.log.kept(name).or_else(|| (name == day::AGAINST).then(|| self.against.clone()));
         log.or_else(|| decklist::kept(prep.doc(), name)).or_else(|| plan::kept(prep.active()?, name))
     }
@@ -235,6 +264,8 @@ impl Prep {
     fn wrote(&mut self, app: &mut App, name: &str, said: &str) {
         if name == day::AGAINST {
             self.against = said.to_string();
+        } else if name == plan::FOE {
+            self.expected = said.to_string();
         } else if !self.log.wrote(name, said) && !decklist::wrote(app, name, said) {
             plan::wrote(app, name, said);
         }

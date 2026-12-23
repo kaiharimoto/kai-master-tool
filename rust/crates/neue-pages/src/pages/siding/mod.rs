@@ -295,7 +295,7 @@ struct Model<'a> {
 impl<'a> Model<'a> {
     fn of(app: &'a App, webs: &'a Webs) -> Option<Self> {
         let me = webs.deck(target(app, webs)?)?;
-        let web = webs.library().web_of(Some(&me.entry.id));
+        let web = webs.field_of(app, &me.entry.id);
         let mut opponents = web.map(|w| webs.decks_of(w)).unwrap_or_default();
         opponents.retain(|d| d.entry.id != me.entry.id);
         let siding = webs::siding_of(app, me);

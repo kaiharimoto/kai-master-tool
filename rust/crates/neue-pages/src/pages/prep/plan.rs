@@ -2,13 +2,16 @@
 //! of its tier, and whether the deck is ready to register.
 
 use neue_core::ai::code::code_reading;
-use neue_core::deck::deck_validator;
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::deck_validator::{self, DeckValidation};
 use neue_core::kotlin;
 use neue_core::model::card::Card;
+use neue_core::model::deck::Deck;
 use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
 use neue_core::prep::{pct, policy, practice_plan, prep_plan};
 use neue_core::stored::generated::PrepEvent;
+use neue_core::ydk::ydk_codec::YdkDocument;
 use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -37,6 +40,11 @@ const METHOD: &str = "prep:method:";
 const WEB: &str = "prep:field";
 const DECK: &str = "prep:deck";
 const REMOVE: &str = "prep:remove";
+/// A deck of the field: the one being named, its Add, and by its id its share and its way out.
+pub(super) const FOE: &str = "prep:in:foe";
+const ADD: &str = "prep:foe:add";
+const SHARE: &str = "prep:in:share:";
+const OUT: &str = "prep:foe:out:";
 
 const TIERS: [&str; 4] = ["1 \u{b7} Locals", "2 \u{b7} Regional", "3 \u{b7} YCS", "4 \u{b7} Worlds"];
 const METHODS: [(&str, &str); 3] =
@@ -70,7 +78,73 @@ pub(super) fn kept(event: &PrepEvent, name: &str) -> Option<String> {
     })
 }
 
+/// The field called for a deck's share, and what it says.
+pub(super) fn share_field(deck: &str) -> String {
+    format!("{SHARE}{deck}")
+}
+
+pub(super) fn is_share(name: &str) -> bool {
+    name.starts_with(SHARE)
+}
+
+pub(super) fn share_kept(app: &App, name: &str) -> Option<String> {
+    let (deck, webs) = (name.strip_prefix(SHARE)?, app.held::<Webs>()?);
+    let event = app.held::<Kept>()?.active()?;
+    let share = webs.library().by_id(event.web_id.as_deref())?.entry(deck)?.share;
+    Some(share.map(|n| n.to_string()).unwrap_or_default())
+}
+
+/// A deck expected at the event, by its name alone: one with no cards yet in the event's field, which is begun under the
+/// event's name where it has none. Its id, or that of the one already there by that name.
+pub(super) fn expect(app: &mut App, name: &str) -> Option<String> {
+    let name = kotlin::trim(name).to_string();
+    let event = app.held::<Kept>()?.active()?.clone();
+    if name.is_empty() {
+        return None;
+    }
+    let (web, added) = app.with(|webs: &mut Webs, app| {
+        let there = webs.library().by_id(event.web_id.as_deref()).cloned();
+        let same = |d: &&StoredDeck| kotlin::lowercase(&d.entry.name) == kotlin::lowercase(&name);
+        if let Some(web) = &there
+            && let Some(deck) = webs.decks_of(web).iter().find(|d| same(d))
+        {
+            return (web.id.clone(), Ok(deck.entry.id.clone()));
+        }
+        let web = there.map_or_else(|| webs.create(app, super::untitled(&event.name)), |w| w.id);
+        let added = webs.add(app, &web, &name, &YdkDocument::default());
+        (web, added)
+    });
+    if event.web_id.as_ref() != Some(&web) {
+        put(app, |e| PrepEvent { web_id: Some(web), ..e });
+    }
+    match added {
+        Ok(id) => Some(id),
+        Err(why) => {
+            app.note(format!("The deck was not added: {why}"));
+            None
+        }
+    }
+}
+
+/// A deck that was only a name, out of the field again.
+fn forget(app: &mut App, deck: &str) {
+    let Some(web) = app.held::<Kept>().and_then(|prep| prep.active()?.web_id.clone()) else { return };
+    let gone = app.with(|webs: &mut Webs, app| {
+        let only_a_name = webs.deck(deck).is_some_and(|d| d.entry.deck.total_cards() == 0);
+        if only_a_name { webs.remove(app, &web, deck) } else { Ok(()) }
+    });
+    if let Err(why) = gone {
+        app.note(format!("The deck was not taken out: {why}"));
+    }
+}
+
 pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
+    if let Some(deck) = name.strip_prefix(SHARE) {
+        let Some(web) = app.held::<Kept>().and_then(|prep| prep.active()?.web_id.clone()) else { return };
+        let share = number(said, 3).map(|n| n.clamp(0, 100));
+        app.with(|webs: &mut Webs, app| webs.share(app, &web, deck, share));
+        return;
+    }
     let some = |words: &str| Some(words.to_string()).filter(|words| !kotlin::is_blank(words));
     let percent = |or: i32| number(said, 3).map_or(or, |n| n.clamp(0, 100));
     put(app, |e| match name {
@@ -90,6 +164,8 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
     if let Some(tier) = at(TIER).and_then(|at| i32::try_from(at).ok()) {
         put(app, |e| PrepEvent { tier: tier + 1, ..e });
+    } else if let Some(deck) = name.strip_prefix(OUT) {
+        forget(app, deck);
     } else if let Some(at) = at(CLOCK) {
         put(app, |e| PrepEvent { count_time: at == 1, ..e });
     } else if let Some((method, _)) = at(METHOD).and_then(|at| METHODS.get(at)) {
@@ -176,6 +252,44 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     sheet.two(width, form(sheet), sheet.column(20.0, side))
 }
 
+/// The field, a deck a line: its name, what is known of it, its share; and the next one to be named.
+fn expected(sheet: &Sheet<'_>) -> Vec<Node> {
+    let field = super::foes(sheet.webs, sheet.web, sheet.mine.map(|d| d.entry.id.as_str()));
+    let said: i32 = field.iter().filter_map(|f| f.share).sum::<i32>() + sheet.event.other_share;
+    let left = match 100 - said {
+        _ if field.is_empty() => "each deck you expect, and its share of the room".to_string(),
+        0 => "the whole room".to_string(),
+        left if left < 0 => format!("{}% more than the room", -left),
+        left => format!("{left}% of the room not said yet"),
+    };
+    let mut lines = vec![sheet.head("The field", Some(&left))];
+    lines.extend(field.iter().map(|foe| {
+        let cards = sheet.webs.deck(&foe.key).map_or(0, |d| d.entry.deck.total_cards());
+        let mut row = vec![
+            sheet.kit.words_line(&foe.name, false, TextAlign::Left).weighted(1.0, true),
+            sheet.kit.label(if cards == 0 { "name only" } else { "with its list" }, true),
+            sheet.dense(&share_field(&foe.key), "0"),
+            sheet.words("%"),
+        ];
+        if cards == 0 {
+            let press = Press::labelled(format!("{OUT}{}", foe.key), "Take it out of the field");
+            row.push(sheet.kit.glyph("\u{d7}", false, false).pressing(press));
+        }
+        Node::row(sheet.px(12.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)
+    }));
+    let mut next = vec![sheet.field(FOE, "A deck you expect, by its name").weighted(1.0, true)];
+    if !kotlin::is_blank(&sheet.page.expected) {
+        next.push(sheet.act("Add", super::PRIMARY, ADD));
+    }
+    lines.push(Node::row(sheet.px(12.0), Bias::CENTER, next).with(Modifier::FillMaxWidth));
+    lines
+}
+
+/// Whether `name` is the press that adds the deck being named.
+pub(super) fn adds(name: &str) -> bool {
+    name == ADD
+}
+
 fn form(sheet: &Sheet<'_>) -> Node {
     let (kit, e) = (sheet.kit, sheet.event);
     let days = prep_plan::days_between(Some(&sheet.today), Some(&e.date)).map(prep_plan::days_words);
@@ -198,7 +312,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
     let notes = parts::written(sheet.page.writing.as_ref(), NOTES, &e.notes);
     let tier = usize::try_from(e.tier - 1).ok();
     let gap = sheet.px(8.0);
-    let lines = vec![
+    let mut lines = vec![
         sheet.head("Event", None),
         sheet.field(NAME, "Regional, YCS, locals\u{2026}"),
         sheet.head("Date", Some(days.as_deref().unwrap_or("yyyy-mm-dd"))),
@@ -207,12 +321,14 @@ fn form(sheet: &Sheet<'_>) -> Node {
         sheet.sideways("scroll:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
         sheet.field(PLAYERS, "64"),
-        sheet.head("The field", Some("a web on Format")),
-        menu(web, WEB, "field"),
-        sheet.head(
-            "The rest of the room",
-            Some("the share no deck of the web stands for, and your match win against it"),
-        ),
+    ];
+    lines.extend(expected(sheet));
+    // Only someone who keeps fields on Format has one to choose.
+    if !sheet.webs.library().webs.is_empty() {
+        lines.extend([sheet.head("Kept on Format as", None), menu(web, WEB, "field")]);
+    }
+    lines.extend([
+        sheet.head("Everyone else", Some("their share of the room, and your match win against them")),
         Node::flow(gap, neue_kit::layout::Along::Start, gap, rest),
         sheet.head("The clock", Some("\u{a7}V.B: an unfinished match is a loss for both")),
         sheet.sideways(
@@ -239,7 +355,7 @@ fn form(sheet: &Sheet<'_>) -> Node {
             vec![sheet.act("Remove this event", PLAIN, REMOVE), sheet.quiet("Its games stay in the log.")],
         )
         .with(Modifier::Padding(0, sheet.unit(2), 0, 0)),
-    ];
+    ]);
     sheet.column(10.0, lines)
 }
 
@@ -350,6 +466,27 @@ fn policy_box(sheet: &Sheet<'_>) -> Node {
     sheet.column(6.0, lines)
 }
 
+/// A deck against the rules of an event's day, or against the pool's own list where the day's is not here.
+fn checked(app: &App, e: &PrepEvent, deck: &Deck) -> (DeckValidation, Option<DeckRules>) {
+    let state = &app.builder;
+    let find = |id| state.cards.by_id(id);
+    let day = Some(e.date.as_str()).filter(|day| prep_plan::epoch_day(Some(day)).is_some());
+    let rules = day.and_then(|day| rules::on_day(app, day));
+    let validation = match &rules {
+        Some(rules) => rules.validate(deck, find, day.unwrap_or(&state.today)),
+        None => deck_validator::validate(deck, find, state.format, day, None),
+    };
+    (validation, rules)
+}
+
+/// What stops the event's deck from being handed in, in words; none where nothing does.
+pub(super) fn illegal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<String> {
+    let deck = webs::deck_of(app, mine);
+    let (validation, _) = checked(app, e, deck);
+    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, None);
+    items.into_iter().next().filter(|first| !first.ok).map(|first| first.detail)
+}
+
 /// Whether the deck is ready to register (`ReadyBox`), by the rules of the event's own day.
 fn ready(sheet: &Sheet<'_>) -> Node {
     let (kit, app, e) = (sheet.kit, sheet.app, sheet.event);
@@ -359,15 +496,9 @@ fn ready(sheet: &Sheet<'_>) -> Node {
         lines.push(sheet.quiet(words));
         return sheet.column(8.0, lines);
     };
-    let state = &app.builder;
-    let find = |id| state.cards.by_id(id);
-    let day = Some(e.date.as_str()).filter(|day| prep_plan::epoch_day(Some(day)).is_some());
-    let rules = day.and_then(|day| rules::on_day(app, day));
+    let find = |id| app.builder.cards.by_id(id);
     let deck = webs::deck_of(app, mine);
-    let validation = match &rules {
-        Some(rules) => rules.validate(deck, find, day.unwrap_or(&state.today)),
-        None => deck_validator::validate(deck, find, state.format, day, None),
-    };
+    let (validation, rules) = checked(app, e, deck);
     let extra = |id| find(id).map(Card::is_extra_deck);
     let mut items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());

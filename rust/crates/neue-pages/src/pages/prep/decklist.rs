@@ -9,7 +9,7 @@ use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use skia_safe::textlayout::TextAlign;
 
-use super::{PLAIN, PRIMARY, Sheet, digits, stands};
+use super::{PLAIN, PRIMARY, Sheet, digits, plan, stands};
 use crate::decklist_pdf;
 use crate::menus::Ask;
 use crate::prep::Prep as Kept;
@@ -59,6 +59,11 @@ fn content(app: &App) -> Option<Content> {
     Some(prep_plan::content(deck, &mine.entry.name, find, &prep.doc().profile, Some(event)))
 }
 
+fn illegal(app: &App) -> Option<String> {
+    let (event, _, mine) = stands(app.held::<Kept>()?, app.held::<Webs>()?)?;
+    plan::illegal(app, event, mine?)
+}
+
 pub(super) fn chose(app: &mut App, name: &str) -> bool {
     match name {
         COPY => {
@@ -68,6 +73,9 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
         }
         PDF => {
             let Some(content) = content(app) else { return true };
+            if illegal(app).is_some() {
+                app.note("This decklist is of a deck that is not legal on the day");
+            }
             match decklist_pdf::write(&content) {
                 Some(bytes) => {
                     let name = format!("{} \u{b7} decklist.pdf", content.deck_name);
@@ -107,6 +115,14 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
         let words =
             "Your name and CARD GAME ID are printed on the sheet: fill them in above, or write them in by hand.";
         lines.push(sheet.quiet(words));
+    }
+    if let Some(why) = illegal(sheet.app) {
+        // Said where the list is handed in from, and not on Plan alone.
+        let said = vec![
+            sheet.kit.words("This deck is not legal on the day.", true, false),
+            sheet.words(&why).with(Modifier::FillMaxWidth),
+        ];
+        lines.push(sheet.column(0.0, said));
     }
     lines.push(preview(sheet, &content, width));
     sheet.column(12.0, lines)
