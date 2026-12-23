@@ -399,7 +399,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "profile-guide", at_least: 158, answer: profiles::profile_guide },
     LaneRunner { name: "profile-plan", at_least: 113, answer: profiles::profile_plan },
     LaneRunner { name: "profile-review", at_least: 65, answer: profiles::profile_review },
-    LaneRunner { name: "profile-slides", at_least: 177, answer: profiles::profile_slides },
+    LaneRunner { name: "profile-slides", at_least: 180, answer: profiles::profile_slides },
     LaneRunner { name: "search-query", at_least: 63, answer: search::search_query },
     LaneRunner { name: "crew-log", at_least: 213, answer: crew::crew_log },
     LaneRunner { name: "crew-words", at_least: 376, answer: crew::crew_words },
