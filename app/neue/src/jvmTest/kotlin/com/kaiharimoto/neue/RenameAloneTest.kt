@@ -25,8 +25,8 @@ class RenameAloneTest {
             h.deps.deckRepository.save("d1", "Lantern Parade", Deck(main = listOf(CardId(14558127), CardId(27204311)), extra = emptyList(), side = emptyList()))
             suspend fun until(what: () -> Boolean) = withTimeout(10_000) { while (!what()) delay(10) }
             state.load("d1")
-            until { state.deckId == "d1" }
-            assertFalse(state.dirty)
+            // The deck is read on another thread here, and what says it is unsaved is the last thing it settles.
+            until { state.deckId == "d1" && !state.dirty }
             state.rename("Lantern Parade")
             assertFalse(state.dirty, "the same name is no change")
 
