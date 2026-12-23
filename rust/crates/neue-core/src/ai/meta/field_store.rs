@@ -151,13 +151,18 @@ impl FieldSnapshot {
         Self { lists: read.iter().map(StoredList::of).collect(), ..self.clone() }
     }
 
+    /// `FieldArchive.day`: the day it stands for, the day it was read as of, else the day it was read.
+    #[must_use]
+    pub fn day(&self) -> String {
+        self.as_of.as_ref().map_or_else(
+            || dates::iso(self.read_at.div_euclid(DAY_MS)),
+            |day| String::from_utf16_lossy(&day.encode_utf16().take(10).collect::<Vec<_>>()),
+        )
+    }
+
     /// `FieldArchive.name`: the file it is kept in, under [`FOLDER`], by the day it stands for.
     #[must_use]
     pub fn archived_as(&self) -> String {
-        let day = self.as_of.as_ref().map_or_else(
-            || dates::iso(self.read_at.div_euclid(DAY_MS)),
-            |day| String::from_utf16_lossy(&day.encode_utf16().take(10).collect::<Vec<_>>()),
-        );
-        format!("{day}-{}-t{}-d{}.json", kotlin::uppercase(&self.format), self.tier, self.days)
+        format!("{}-{}-t{}-d{}.json", self.day(), kotlin::uppercase(&self.format), self.tier, self.days)
     }
 }

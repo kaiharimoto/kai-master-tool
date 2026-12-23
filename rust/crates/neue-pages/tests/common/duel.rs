@@ -3,7 +3,8 @@
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
-use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::coach::decisions;
+use neue_core::duel::log::{DuelCodec, DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -173,6 +174,9 @@ impl Shot {
         }
         if self.flag("duel-setup") {
             framed.run(DeskAction::DuelNew);
+        }
+        if self.arg("duel-replay").is_some() {
+            replayed(framed, self.arg("duel-review"));
         }
         if let Some(how) = self.arg("duel-solve") {
             solved(framed, how == "replay");
@@ -391,4 +395,81 @@ fn solved(framed: &mut Framed, replay: bool) {
     for frame in 1..=GLIDES / 16 {
         framed.dispatch_at(Input::Tick, 5_000 + frame * 16);
     }
+}
+
+/// When the studio's library was opened: it dates its replays by the wall's clock.
+fn shot() -> i64 {
+    1_798_029_240_000
+}
+
+/// `--duel-replay` and `studioReview`: the duel kept and stood halfway, a note there, and a made-up review of it; or the
+/// library over it, with the months before.
+fn replayed(framed: &mut Framed, review: Option<&str>) {
+    let root = framed.app.folder.clone().expect("a folder");
+    for folder in ["duel/replays", "duel/coach"] {
+        root.create_dir(folder).expect("a folder");
+    }
+    let game = framed.app.held::<Duels>().and_then(|d| d.game.clone()).expect("a duel");
+    let at = game.cursor / 2;
+    let text = DuelCodec::encode(&game.record("Studio duel", None, None, shot())).expect("a record");
+    root.write("duel/replays/studio.json", text.as_bytes()).expect("written");
+    let keep = |name: &str, played: i64, decisions: &[String]| {
+        let text = format!(
+            r#"{{"replay": "{name}", "version": "search-v0", "played": {played}, "decisions": [{}]}}"#,
+            decisions.join(", ")
+        );
+        root.write(&format!("duel/coach/{name}.json"), text.as_bytes()).expect("written");
+    };
+    if review.is_some() {
+        keep("studio", 1_790_000_000_000, &made_up(&game, at));
+    }
+    let library = review == Some("library");
+    if library {
+        for (k, (n, bad)) in [(9, 2), (14, 4), (22, 4), (18, 2), (25, 2), (31, 2)].into_iter().enumerate() {
+            let one = |i: i32| {
+                let mark = if i < bad { r#", "mark": "MISTAKE""# } else { "" };
+                format!(r#"{{"at": {i}, "seat": 0, "by": "person"{mark}}}"#)
+            };
+            let played = 1_774_000_000_000 + i64::try_from(k).expect("a few") * 2_629_800_000;
+            keep(&format!("old{k}"), played, &(0..n).map(one).collect::<Vec<_>>());
+        }
+    }
+    framed.app.with(|d: &mut Duels, app| {
+        d.clock = shot;
+        assert!(d.open_replay("studio", Some(at)));
+        d.annotate("A trap here would have stopped the whole line");
+        if library {
+            assert!(d.save_replay(app, "Studio duel"));
+        }
+    });
+    settle(framed);
+    for frame in 1..=GLIDES / 16 {
+        framed.dispatch_at(Input::Tick, 5_000 + frame * 16);
+    }
+    if library {
+        framed.app.go(PageId::Duel, Some("replays".into()));
+        framed.dispatch(Input::Tick);
+        settle(framed);
+    }
+}
+
+/// Every decision of `game` judged, one in two of them marked, and the last before `at` a blunder.
+fn made_up(game: &DuelGame, at: usize) -> Vec<String> {
+    let marks = [("BLUNDER", 38.6), ("", 1.4), ("MISTAKE", 11.2), ("", 1.4), ("INACCURACY", 6.0), ("", 1.4)];
+    let decided = decisions::of(game);
+    let last = decided.iter().rposition(|d| d.at < at);
+    let judged = decided.iter().zip(marks.into_iter().cycle()).enumerate().map(|(k, (d, mark))| {
+        let (mark, drop) = if Some(k) == last { ("BLUNDER", 38.6) } else { mark };
+        let better = if mark.is_empty() {
+            r#""best": "End the turn""#.to_string()
+        } else {
+            let line = r#"["Battle Phase", "Example Knight attacks directly", "End Phase"]"#;
+            format!(r#""best": "Battle Phase", "line": {line}, "mark": "{mark}""#)
+        };
+        format!(
+            r#"{{"at": {}, "seat": {}, "by": "person", "played": "End the turn", "drop": {drop}, "worlds": 8, {better}}}"#,
+            d.at, d.seat
+        )
+    });
+    judged.collect()
 }

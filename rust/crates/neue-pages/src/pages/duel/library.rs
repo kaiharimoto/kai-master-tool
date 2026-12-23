@@ -1,13 +1,16 @@
 //! The library of replays (`DuelReplay.kt`'s `ReplayLibrary`): the duel in play kept as one, one opened, or one let go; and
 //! over them how the finished duels against Ai ended, and Ai's against itself.
 
+use neue_core::duel::coach::misplay_rate::{MarkCount, Month};
 use neue_core::duel::record::duel_scores::{self, MatchScore, Score};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use super::charts;
 use super::duels::Duels;
+use super::replay_bar::points;
 use super::replays::{self, ReplayInfo};
 use crate::desk::Input;
 use crate::parts::{Writing, Wrote, written};
@@ -39,6 +42,7 @@ pub(super) fn open(app: &mut App, duels: &mut Duels) {
     }
     duels.load_replays();
     duels.load_results();
+    duels.load_reviews();
     app.open_dialog(Library::default());
 }
 
@@ -173,12 +177,53 @@ fn left(kit: &Kit, n: usize, (one, some): (&str, &str), folder: &str) -> Option<
     (n > 0).then(|| kit.words(&words, false, true))
 }
 
-fn row(kit: &Kit, app: &App, r: &ReplayInfo) -> Node {
+/// The chart's months: the last year (`MAX_MONTHS`).
+const MAX_MONTHS: usize = 12;
+
+/// `MisplayChart`: the person's mistakes and blunders per hundred decisions judged, a bar a month, its count under it.
+fn misplay_chart(kit: &Kit, months: &[Month]) -> Node {
+    let shown = &months[months.len().saturating_sub(MAX_MONTHS)..];
+    let top = shown.iter().map(|m| m.range().1).fold(10.0, f64::max);
+    let bars = shown.iter().map(|m| {
+        let bar = Node::space().outside(vec![
+            Modifier::Width(kit.px(52.0)),
+            Modifier::Height(kit.px(72.0)),
+            Modifier::Draw(charts::misplays(kit, m, top)),
+        ]);
+        let count = kit.label(&format!("{}/{}", m.misplays, m.decisions), true);
+        let said = vec![kit.label(&points(m.rate()), false), bar, kit.label(&m.label(), false), count];
+        Node::column(0, Bias::CENTER, said).outside(vec![Modifier::Width(kit.px(52.0))])
+    });
+    let about = "Mistakes and blunders per 100 of your decisions, judged by the app's own search from your view of the \
+                 table; the line is the range the count allows.";
+    let parts = vec![
+        kit.words("Your misplays by month", true, false),
+        kit.words(about, false, true),
+        Node::row(kit.px(10.0), Bias::END, bars.collect()),
+    ];
+    Node::column(kit.px(tokens().grid.unit as f32), Bias::START, parts).with(Modifier::FillMaxWidth)
+}
+
+/// What its review found, in a line.
+fn reviewed(duels: &Duels, r: &ReplayInfo) -> Option<String> {
+    let book = duels.review_of(&r.id)?;
+    let more = if !book.fits(i32::try_from(r.entries).unwrap_or(i32::MAX)) {
+        " (edited since: review it again)"
+    } else if !book.complete {
+        " (stopped part way)"
+    } else {
+        ""
+    };
+    Some(format!("Reviewed: {}{more}", MarkCount::of(book, None).words()))
+}
+
+fn row(kit: &Kit, app: &App, duels: &Duels, r: &ReplayInfo) -> Node {
     let unit = tokens().grid.unit as f32;
     let mut about = vec![replays::dated(app, r.saved), format!("{} steps", r.entries)];
     about.extend((!r.decks.is_empty()).then(|| r.decks.clone()));
     about.extend(r.parent.as_ref().map(|_| "a what-if".to_string()));
-    let said = vec![kit.words(&r.name, false, false), kit.words(&about.join(" \u{b7} "), false, true)];
+    let mut said = vec![kit.words(&r.name, false, false), kit.words(&about.join(" \u{b7} "), false, true)];
+    said.extend(reviewed(duels, r).map(|words| kit.words(&words, false, false)));
     let goes = ActionStyle { goes: true, ..ActionStyle::default() };
     let deletes = kit.action("Delete", ActionStyle::default());
     Node::row(
@@ -218,11 +263,15 @@ impl Dialog for Library {
         if let Some(tallies) = tallies(kit, app, duels) {
             parts.extend([tallies, Node::space()]);
         }
+        let months = duels.misplays(app);
+        if !months.is_empty() {
+            parts.extend([misplay_chart(kit, &months), Node::space()]);
+        }
         let library = &duels.library;
         if library.replays.is_empty() {
             parts.push(kit.words("No replays yet. Keep a duel above and it is here to watch.", false, true));
         }
-        let rows = library.replays.iter().map(|r| row(kit, app, r)).collect();
+        let rows = library.replays.iter().map(|r| row(kit, app, duels, r)).collect();
         parts.push(Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth));
         parts.extend(left(kit, library.unread, ("One replay", "Some replays"), "replays"));
         parts.extend(left(kit, duels.records.unread(), ("One result", "Some results"), "records"));

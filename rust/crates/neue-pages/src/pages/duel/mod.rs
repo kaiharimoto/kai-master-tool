@@ -3,7 +3,7 @@
 //! in it, undo steps back along it, and what is drawn is where it stands, seen through the eyes of whoever sits there.
 //!
 //! Not here yet, and said so where a press would open one: the command line's box, spoken commands, combos, dice and coins
-//! and the Shortcut window (R7.3d); the review and two devices (R7.3e); Ai at the table (R7.8).
+//! and the Shortcut window (R7.3d); two devices (R7.3e); Ai at the table (R7.8).
 
 use std::cell::RefCell;
 
@@ -31,6 +31,7 @@ pub mod duels;
 mod focus;
 mod glide;
 mod hands;
+mod lessons;
 mod library;
 pub mod line;
 mod log;
@@ -42,6 +43,7 @@ mod rails;
 pub mod records;
 mod replay_bar;
 pub mod replays;
+pub mod reviews;
 mod scene;
 mod setup;
 pub mod solve;
@@ -485,6 +487,15 @@ impl Duel {
             None => return false,
             Some(replay_bar::Asked::Nothing) => {}
             Some(replay_bar::Asked::Solve) => solve::open(app, duels),
+            Some(replay_bar::Asked::Review) => duels.review(app),
+            Some(replay_bar::Asked::Better) => {
+                let step = duels.review_view(app).and_then(|r| usize::try_from(r.here?.at).ok());
+                if let Some(step) = step {
+                    duels.seek(step);
+                    solve::open(app, duels);
+                }
+            }
+            Some(replay_bar::Asked::Teach) => lessons::open(app, duels),
             Some(replay_bar::Asked::Note) => self.noting = Some(String::new()),
             Some(replay_bar::Asked::Write) => {
                 let words = self.noting.clone().unwrap_or_default();
@@ -561,6 +572,8 @@ impl Page for Duel {
                 phone: app.builder.form.phone(),
                 noting: self.noted(),
                 unsolved: duels.and_then(|d| d.solve_refusal(app)),
+                review: duels.and_then(|d| d.review_view(app)),
+                ai: library::ai_name(app),
             };
             let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
@@ -768,6 +781,7 @@ impl Page for Duel {
             page.hands.cut_off(duels);
             Hands::leave(duels);
             duels.close_solver();
+            duels.stop_review();
         });
         app.desk.caption = None;
         self.glides.get_mut().forget();

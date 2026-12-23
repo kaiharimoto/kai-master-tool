@@ -865,6 +865,125 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/effects/GoldfishPane.kt",
         &["return GoldfishKit(effects.trust()) { code -> index.byId(CardId(code)) }"],
     ),
+    (
+        "neue_pages::pages::duel::reviews",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/Reviews.kt",
+        &[
+            "private val scope = Background.scope(\"reviews\", Dispatchers.Main)",
+            "private val dir get() = File(File(Platform.dataDir, \"duel\"), Review.FOLDER)",
+            "if (running == null) books = read",
+            "if (running != null) return",
+            "val floor = record.entries.indexOfFirst { it.seat != null }.let { if (it < 0) n else it }",
+            "progress = 0 to decisions.size",
+            "val line = r.choice?.root?.let { root -> r.lines.values.firstOrNull { it.root == root } }",
+            "fun name(code: Int) = h.builder.index.byId(CardId(code))?.name ?: \"a card\"",
+            "fun uidName(u: Int) = s.cards[u]?.takeIf { it.token || DuelSight.sees(s, u, d.seat) }?.code?.let(::name) ?: \"a card\"",
+            "progress = k + 1 to decisions.size",
+            "problem = \"The review stopped: ${t.message ?: t::class.simpleName}\"",
+            "judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n,",
+            "withContext(Dispatchers.IO + NonCancellable) { write(book) }",
+            "books = books + (id to book)",
+            "books = books + (b.replay to b)",
+            "Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).let { \"%04d-%02d\".format(it.year, it.monthValue) }",
+            "dir.listFiles().orEmpty().filter { it.name.endsWith(\".json\") }.mapNotNull { f -> ReviewCodec.decode(f.readText()) }.associateBy { it.replay }",
+            "val target = File(dir, \"${b.replay}.json\")",
+            "val temp = File(dir, \".${target.name}.tmp\")",
+            "const val MAX_LINE = 8",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::reviews (the search in use)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/Ladders.kt",
+        &["versionsDir.listFiles().orEmpty().filter { it.name.startsWith(\"value-\") && it.name.endsWith(\".json\") }"],
+    ),
+    (
+        "neue_pages::pages::duel::reviews (what unseen cards are guessed from)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelMatches.kt",
+        &[
+            "return Prior.Interaction(cards.associate { it.card.value to (it.share * it.mean / SearchPlayer.DECK).coerceIn(0.0, 1.0) })",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::reviews (the bar's view of one)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelPage.kt",
+        &[
+            "val mine = reviews.running == replay.id",
+            "val other = aiSeat?.let { header.seats.getOrNull(1 - it) }",
+            "var kept by remember(aiDeck) { mutableStateOf(0) }",
+            "if (book == null || aiDeck == null || !h.neue.prefs.ai.enabled) emptyList()",
+            "val names = header.seats.flatMap { it.main + it.extra }.distinct().mapNotNull { h.builder.index.byId(CardId(it))?.name }.distinct()",
+            "reviewed = all != null,",
+            "stale = all != null && book == null,",
+            "aiDeck?.let { d -> AiLearn(h, h.ai).keep(d, chosen.map { it.draft }).also { kept++ } } ?: \"\"",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::replay_bar (the step judged)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelReplay.kt",
+        &[
+            "Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {",
+            "if (!j.judged) Words(\"Not judged: ${j.why}.\", quiet = true) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {",
+            "if (mark != null) Label(\"${mark.sign} ${mark.words}\")",
+            "(if (mark == null) \"Fine: \" else \"\") + \"${fmt(j.drop)} points of win chance\" + (if (mark == null) \" given up at most\" else \" given up\") +",
+            "\" · played ${j.played}\" + (if (j.best != j.played) \" · better: ${j.best}\" else \"\"),",
+            "Modifier.weight(1f), maxLines = 2,",
+            "if (mark != null) Action(\"Show the better line\", better, goes = true)",
+            "if (j.judged && mark != null && j.line.isNotEmpty()) Words(\"The search's line: \" + j.line.joinToString(\" · \"), quiet = true, maxLines = 2)",
+            "if (j.judged && !j.complete) Words(\"Not every line was searched within the budget: the numbers are its best estimate.\", quiet = true)",
+            "private fun fmt(x: Double): String = if (x == x.toInt().toDouble()) \"${x.toInt()}\" else \"%.1f\".format(x)",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::{library, lessons}",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelReplay.kt",
+        &[
+            "val top = maxOf(10.0, shown.maxOf { it.range.second })",
+            "Words(\"Your misplays by month\", medium = true)",
+            "Words(\"Mistakes and blunders per 100 of your decisions, judged by the app's own search from your view of the table; the line is the range the count allows.\", quiet = true)",
+            "Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {",
+            "Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {",
+            "MisplayBar(m, top, Modifier.width(52.dp).height(72.dp))",
+            "Label(\"${m.misplays}/${m.decisions}\", quiet = true)",
+            "private const val MAX_MONTHS = 12",
+            "title = \"Teach ${review.aiName} from this duel\",",
+            "description = \"The review's search found these of ${review.aiName}'s own decisions a mistake or a blunder. Keep a lesson and it \" +",
+            "\"becomes a decision in the playbook of the deck ${review.aiName} played, which it reads at the table when the same cards are in \" +",
+            "\"play. The search's numbers are its estimate of the turn, not a proof: keep what you agree with.\",",
+            "Action(\"Close\", onClose)",
+            "Action(\"Keep all ${left.size}\", {",
+            "gone = gone + left.map { it.ref }",
+            "}, primary = true, enabled = left.isNotEmpty(), reason = \"Nothing left to keep\")",
+            "if (left.isEmpty()) Words(\"Nothing left: every lesson is kept or put aside.\", quiet = true)",
+            "Words(\"Better: \" + d.choice.orEmpty())",
+            "Action(\"Not now\", { gone = gone + lesson.ref })",
+            "gone = gone + lesson.ref",
+        ],
+    ),
+    (
+        "neue_pages::pages::duel::charts (a month's bar)",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/ReplayCharts.kt",
+        &[
+            "fun y(v: Double) = (h - (v / top) * h).toFloat()",
+            "val bw = size.width * 0.5f",
+            "val x0 = (size.width - bw) / 2f",
+            "drawRect(c.ink, Offset(x0, y(m.rate)), Size(bw, h - y(m.rate)))",
+            "val cx = size.width / 2f",
+            "drawLine(c.quiet, Offset(cx + bw / 2f + 4.dp.toPx(), y(lo)), Offset(cx + bw / 2f + 4.dp.toPx(), y(hi)), 1.dp.toPx())",
+            "drawLine(c.quiet, Offset(0f, h), Offset(size.width, h), 1.dp.toPx())",
+        ],
+    ),
+    (
+        "neue_pages::playbooks",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiLearn.kt",
+        &[
+            "files.write(PlaybookPaths.of(book.deckId).removeSuffix(\".json\") + \".md\", words(book))",
+            "val book = book(deck) ?: return UNREADABLE",
+            "val proven = if (prove == null) out.book else out.changed.fold(out.book) { b, id -> b.entry(id)?.let { e -> b.with(e.copy(check = prove(e))) } ?: b }",
+            "appendLine(\"# Playbook · ${deckName(book.deckId)}\")",
+            "val of = book.entries.filter { it.kind == kind }",
+            "appendLine(\"## ${kind.word.replaceFirstChar(Char::titlecase)}s\")",
+        ],
+    ),
 ];
 
 fn repository() -> PathBuf {
@@ -886,5 +1005,5 @@ fn the_kotlin_lines_the_duels_table_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 660, "pinned lines were lost: {held}");
+    assert!(held >= 733, "pinned lines were lost: {held}");
 }

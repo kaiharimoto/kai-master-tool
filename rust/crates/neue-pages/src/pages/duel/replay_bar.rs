@@ -2,6 +2,7 @@
 //! plays either way at a speed; the step just played taken out, a note written here, or the duel played on from here. Under
 //! them the timeline, where a press or a drag goes there.
 
+use neue_core::duel::coach::review::Judged;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -12,6 +13,7 @@ use super::charts::{self, Timeline};
 use super::chrome::key_of;
 use super::duels::Duels;
 use super::replays::{Replay, SPEEDS};
+use super::reviews::{ReviewView, mark_of};
 use super::table::line_of;
 use crate::parts::{Writing, written};
 
@@ -42,6 +44,10 @@ pub(super) struct Around<'a> {
     pub noting: Noting<'a>,
     /// Why its turn cannot be solved from here.
     pub unsolved: Option<String>,
+    /// Its review, for a replay that is kept.
+    pub review: Option<ReviewView>,
+    /// What Ai is called.
+    pub ai: &'a str,
 }
 
 fn press(name: &str) -> Press {
@@ -87,11 +93,88 @@ fn edits(kit: &Kit, r: &Replay, around: &Around<'_>) -> Vec<Node> {
             key_of(DeskAction::DuelSolve).as_deref(),
         )
         .unless(unsolved.is_some(), unsolved);
-    vec![
+    let mut row = vec![
         kit.action("Cut step", ActionStyle { disabled: none, ..ActionStyle::default() }).pressing(cut),
         plain(kit, "branch", from, "What if: play on from here as a duel of its own", Some(DeskAction::ReplayBranch)),
-        kit.action("Solve", ActionStyle { disabled: unsolved.is_some(), ..ActionStyle::default() }).pressing(solve),
-    ]
+    ];
+    if let Some(review) = &around.review {
+        row.extend(reviewing(kit, review, around.ai));
+    }
+    let style = ActionStyle { disabled: unsolved.is_some(), ..ActionStyle::default() };
+    row.push(kit.action("Solve", style).pressing(solve));
+    row
+}
+
+/// Review and what it found, or how far it is and Stop.
+fn reviewing(kit: &Kit, review: &ReviewView, ai: &str) -> Vec<Node> {
+    if let Some((done, of)) = review.progress {
+        let figure = (of > 0).then(|| format!("{done} of {of}"));
+        let stop = kit.action("Stop", ActionStyle::default()).pressing(press("review-stop"));
+        return vec![kit.working("Reviewing", figure.as_deref()), stop];
+    }
+    let tip = if review.stale {
+        "The replay was edited since its review: review it again to mark its steps"
+    } else {
+        "Review: every decision weighed by the app's own search from that seat's view, marked ?!, ? or ??"
+    };
+    let mut row = vec![plain(kit, "review", if review.reviewed { "Review again" } else { "Review" }, tip, None)];
+    if review.lessons > 0 {
+        let tip =
+            format!("{ai}'s own mistakes in this duel, as lessons for its playbook: you keep the ones worth keeping");
+        let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+        let teach = kit.action(&format!("Teach {ai} {}", review.lessons), opens);
+        row.push(teach.pressing(press("teach").tip(&tip, None)));
+    }
+    row
+}
+
+/// A drop in points, whole where it is.
+pub(super) fn points(x: f64) -> String {
+    let whole = x.trunc();
+    if (x - whole).abs() < f64::EPSILON { format!("{whole:.0}") } else { format!("{x:.1}") }
+}
+
+/// `Judgement`: the decision just played, its mark and what it gave up, what was better, and the line. To eyes that do not see
+/// the seat it was made from, only what it gave up.
+fn judgement(kit: &Kit, j: &Judged, sees: bool) -> Node {
+    let (x, y) = (kit.px(SIDE), kit.px(6.0));
+    let said = match &j.why {
+        Some(why) => vec![kit.words(&format!("Not judged: {why}."), false, true)],
+        None => judged(kit, j, sees),
+    };
+    Node::column(0, Bias::START, said).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)])
+}
+
+fn judged(kit: &Kit, j: &Judged, sees: bool) -> Vec<Node> {
+    let mark = mark_of(j);
+    let drop = points(j.drop);
+    let mut words = if mark.is_some() {
+        format!("{drop} points of win chance given up")
+    } else {
+        format!("Fine: {drop} points of win chance given up at most")
+    };
+    if sees {
+        words = format!("{words} \u{b7} played {}", j.played);
+        if j.best != j.played {
+            words = format!("{words} \u{b7} better: {}", j.best);
+        }
+    }
+    let mut row = Vec::new();
+    row.extend(mark.map(|m| kit.label(&format!("{} {}", m.sign(), m.words()), false)));
+    row.push(line_of(kit, &words, false, false, 2).weighted(1.0, true));
+    if mark.is_some() && sees {
+        let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+        row.push(kit.action("Show the better line", goes).pressing(press("better")));
+    }
+    let mut said = vec![Node::row(kit.px(8.0), Bias::CENTER, row).with(Modifier::FillMaxWidth)];
+    if mark.is_some() && sees && !j.line.is_empty() {
+        said.push(line_of(kit, &format!("The search's line: {}", j.line.join(" \u{b7} ")), false, true, 2));
+    }
+    if !j.complete {
+        let words = "Not every line was searched within the budget: the numbers are its best estimate.";
+        said.push(kit.words(words, false, true));
+    }
+    said
 }
 
 /// A replay not in the library is put there by the person alone.
@@ -164,7 +247,13 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
     }
     let drawn = charts::timeline(
         kit,
-        &Timeline { entries: &r.record.entries, at: r.at, refused: &r.refused, marks: &r.marks, review: Vec::new() },
+        &Timeline {
+            entries: &r.record.entries,
+            at: r.at,
+            refused: &r.refused,
+            marks: &r.marks,
+            review: around.review.as_ref().map(|r| r.marks.clone()).unwrap_or_default(),
+        },
     );
     rows.push(Node::space().outside(vec![
         Modifier::FillMaxWidth,
@@ -174,6 +263,8 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
         Modifier::Draw(drawn),
         Modifier::FillMaxSize,
     ]));
+    let review = around.review.as_ref();
+    rows.extend(review.and_then(|r| Some(judgement(kit, r.here.as_ref()?, r.sees))));
     Node::column(0, Bias::START, rows).with(Modifier::FillMaxWidth)
 }
 
@@ -194,6 +285,12 @@ pub(super) enum Asked {
     Write,
     /// The turn solved from here.
     Solve,
+    /// The replay reviewed.
+    Review,
+    /// The better line of the decision just played.
+    Better,
+    /// Ai's mistakes as lessons.
+    Teach,
 }
 
 /// What is pressed in the bar is done; none where it was not the bar's.
@@ -208,6 +305,10 @@ pub(super) fn chose(duels: &mut Duels, name: &str) -> Option<Asked> {
     match name.strip_prefix(BAR)? {
         "note" => return Some(Asked::Note),
         "solve" => return Some(Asked::Solve),
+        "review" => return Some(Asked::Review),
+        "review-stop" => duels.stop_review(),
+        "better" => return Some(Asked::Better),
+        "teach" => return Some(Asked::Teach),
         "turn-back" => duels.step(ReplayUnit::Turn, false),
         "back" => duels.step(ReplayUnit::Group, false),
         "backwards" => duels.play(-1),

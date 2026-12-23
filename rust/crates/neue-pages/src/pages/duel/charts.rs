@@ -1,10 +1,12 @@
 //! The replay's charts (`ReplayCharts.kt`), content the look's law names this file for: the timeline's baseline, a tick a
 //! step (ink once played, quiet after; a struck step shorter), its turns, phases and notes, the review's marks (a blunder a
-//! filled square, a mistake an open one, an inaccuracy a short bar) and where the replay stands. In ink and quiet. The
-//! presses on it and the words round it are [`super::replay_bar`]'s.
+//! filled square, a mistake an open one, an inaccuracy a short bar) and where the replay stands; and a month's misplays, a bar with
+//! its range beside it. In ink and quiet. The presses and the words round them are [`super::replay_bar`]'s and
+//! [`super::library`]'s.
 
 use std::rc::Rc;
 
+use neue_core::duel::coach::misplay_rate::Month;
 use neue_core::duel::coach::review::Mark as Judged;
 use neue_core::duel::log::DuelEntry;
 use neue_core::duel::replay::replays::Mark;
@@ -106,5 +108,22 @@ pub(super) fn timeline(kit: &Kit, t: &Timeline<'_>) -> Painter {
         }
         let x = stands as f32 * step;
         stroke(x, 0.0, x, base, ink, 3.0);
+    }))
+}
+
+/// `MisplayBar`: a month's misplays per hundred decisions against `top`, its 95 % range beside it.
+pub(super) fn misplays(kit: &Kit, m: &Month, top: f64) -> Painter {
+    let (ink, quiet, d) = (kit.colors.ink, kit.colors.quiet, kit.density);
+    let (rate, (low, high)) = (m.rate(), m.range());
+    Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
+        let (left, above) = (r.x as f32, r.y as f32);
+        let (width, tall) = (r.width as f32, r.height as f32);
+        let y = |v: f64| (f64::from(tall) - v / top * f64::from(tall)) as f32;
+        let wide = width * 0.5;
+        let bar = skia_safe::Rect::from_xywh(left + (width - wide) / 2.0, above + y(rate), wide, tall - y(rate));
+        canvas.draw_rect(bar, &fill(ink));
+        let x = left + width / 2.0 + wide / 2.0 + 4.0 * d;
+        canvas.draw_line((x, above + y(low)), (x, above + y(high)), &line(quiet, d));
+        canvas.draw_line((left, above + tall), (left + width, above + tall), &line(quiet, d));
     }))
 }
