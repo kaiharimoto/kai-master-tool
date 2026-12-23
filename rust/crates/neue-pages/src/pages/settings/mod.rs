@@ -274,7 +274,7 @@ impl Page for Settings {
 
     fn chose(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
         let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
-        if name != FIND && self.writing.take().is_some() && name == CLEAR {
+        if name != FIND {
             self.writing = None;
         }
         if let Some(found) = at(RESULT).and_then(|at| self.results(app).get(at).copied()) {

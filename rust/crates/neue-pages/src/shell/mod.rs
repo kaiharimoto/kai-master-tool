@@ -209,6 +209,9 @@ impl Shell {
             layers.push(over_all((0, top), index(tall).outside(vec![Modifier::Height(tall)])));
         }
         layers.extend(page.over(kit, app, (width, height)));
+        for (at, dialog) in standing(Stands::Whole) {
+            layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
+        }
         for (at, dialog) in standing(Stands::Middle) {
             layers.push(dialog::draw(kit, app, dialog.as_ref(), at, (width, height)));
         }

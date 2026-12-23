@@ -1,0 +1,532 @@
+//! Setup on opening (`start/StartScreen.kt`): the steps [`neue_core::start::start_steps`] says are due, everything to
+//! someone new and only what arrived since to someone updating, one at a time over the whole window, each with its choice
+//! made there and then. Skip never asks again; Later, and Esc and Back, puts the whole of it away until Settings shows it
+//! again.
+//!
+//! The preview's versions are its own, so its steps arrive in versions of its own ([`arrived`]). A step whose part is not
+//! here yet is told to someone new, in its place among the others, with nothing to choose; it is never marked done, so it is
+//! offered once its part arrives.
+
+use neue_core::deck::play_choice::PlayChoice;
+use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::kotlin;
+use neue_core::start::start_steps::{self as steps, StartState, StartStep};
+use neue_core::stored::generated::{NeueTheme, StartPrefs};
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
+use neue_kit::tokens::tokens;
+use skia_safe::textlayout::TextAlign;
+
+use crate::desk::Input;
+use crate::legality;
+use crate::menus::Ask;
+use crate::parts::{self, Writing, Wrote};
+use crate::rules;
+use crate::shell::{After, App, Dialog, PageId, Stands};
+
+/// What it is told apart by among the dialogs; it is never drawn.
+const TITLE: &str = "Setup";
+/// The step's own box.
+const BODY: &str = "scroll:start";
+/// What is pressed on it.
+const LATER: &str = "start:later";
+const BACK: &str = "start:back";
+const SKIP: &str = "start:skip";
+const NEXT: &str = "start:next";
+const PAST: &str = "start:past";
+const IMPORT: &str = "start:import";
+const THEME: &str = "start:theme:";
+const FOIL: &str = "start:foil:";
+const PLAY: &str = "start:play:";
+
+/// How wide a window is that lists the steps beside the one in hand, in dp.
+const WIDE: f32 = 840.0;
+/// Where a card's foil is as Kotlin's app has it, and why one of them cannot be chosen here.
+const FOILS: [(&str, &str); 3] = [("holo", "Holographic"), ("classic", "Classic"), ("off", "Off")];
+const CLASSIC: usize = 1;
+const NOT_HERE: &str = "Not in this version yet";
+/// Said in the place of the choice of a step whose part is not here.
+const ABSENT: &str = "Not in this version yet. The app you have now has it.";
+
+/// The version of the preview that brought a step, and none for one whose part it has not got.
+fn arrived(step: StartStep) -> Option<&'static str> {
+    match step {
+        StartStep::Look | StartStep::Play | StartStep::Decks => Some("0.0.0"),
+        _ => None,
+    }
+}
+
+/// Whether a step's part is here.
+fn here(step: StartStep) -> bool {
+    arrived(step).is_some()
+}
+
+/// What is set up here already (`startState`). What is not here at all is not said to be ready: someone new hears of it.
+fn state(app: &App) -> StartState {
+    let settings = app.settings();
+    StartState {
+        has_decks: app.library.as_ref().is_some_and(|library| neue_store::decks::has_any(library).unwrap_or(false)),
+        sync_on: settings.sync.service != "off",
+        ai_enabled: settings.ai.enabled,
+        ai_connected: settings.ai.connection().is_some(),
+        art_settled: !settings.hd_art,
+        rules_chosen: settings.genesys || !kotlin::is_blank(&settings.legal_as_of),
+        ..StartState::default()
+    }
+}
+
+/// `StartPrefs()`.
+fn nothing_seen() -> StartPrefs {
+    neue_core::kotlinx::constant("{}")
+}
+
+/// `offerStart(again)`: the steps that are due shown over the window; with none, this version is simply seen. `again`: every
+/// step not settled, whatever was skipped before.
+pub fn offer(app: &mut App, again: bool) {
+    let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
+    // A version nobody could have written is no reason not to open.
+    let due = steps::pending_in(&app.version, &kept, &state, arrived).unwrap_or_default();
+    if due.is_empty() {
+        seen(app);
+    } else {
+        show(app, due, 0);
+    }
+}
+
+/// `steps` shown, the one at `at` in hand, whatever is settled: as a picture and a test ask for it.
+pub fn show(app: &mut App, steps: Vec<StartStep>, at: usize) {
+    if open(app) || steps.is_empty() {
+        return;
+    }
+    let fresh = steps::is_new(&app.settings().start, &state(app));
+    app.scrolls.remove(BODY);
+    let cap = app.settings().genesys_cap.to_string();
+    let at = at.min(steps.len() - 1);
+    app.open_dialog(Setup { steps, at, fresh, past: false, cap, writing: None });
+}
+
+/// Whether it is up.
+pub fn open(app: &App) -> bool {
+    app.dialog_is::<Setup>()
+}
+
+/// This version counts as seen from now on.
+fn seen(app: &mut App) {
+    if app.settings().start.seen != app.version {
+        let version = app.version.clone();
+        app.update_settings(|s| s.start.seen = version);
+    }
+}
+
+/// The setup.
+struct Setup {
+    /// The steps offered, and the one in hand.
+    steps: Vec<StartStep>,
+    at: usize,
+    /// Whether this is someone new.
+    fresh: bool,
+    /// Whether Legality is to open once it is over (`afterStart`).
+    past: bool,
+    /// The Genesys cap as it is typed.
+    cap: String,
+    writing: Option<Writing>,
+}
+
+/// A step's words in the list beside it, and over it.
+fn said(step: StartStep, name: &str) -> (String, String) {
+    let (short, title) = match step {
+        StartStep::Look => ("Paper or ink", "Paper or ink"),
+        StartStep::Play => ("What you play", "What do you play?"),
+        StartStep::Decks => ("Your decks", "Bring your decks"),
+        StartStep::Sync => ("Every device", "Your decks on every device"),
+        StartStep::Ai => return (name.to_string(), format!("Meet {name}")),
+        StartStep::Art => ("Offline art", "Every card's picture, offline"),
+        StartStep::Voice => ("Keys and voice", "Duel by keys and voice"),
+        StartStep::World => return ("Ai World".into(), format!("{name}'s own computer")),
+        StartStep::Record => ("Camera", "Record deck profiles with your camera"),
+        StartStep::Lounge => ("The Lounge", "Duel friends from their browsers"),
+        StartStep::Seminar => return ("Seminars".into(), format!("Teach {name} in a seminar")),
+    };
+    (short.into(), title.into())
+}
+
+impl Setup {
+    fn step(&self) -> StartStep {
+        self.steps[self.at]
+    }
+
+    /// `next(done)`: the step marked done, where its part is here to be done, and the next taken up; after the last, the
+    /// setup is over.
+    fn next(&mut self, app: &mut App) -> After {
+        self.writing = None;
+        let step = self.step();
+        if here(step) && !app.settings().start.done.iter().any(|done| done == step.id()) {
+            app.update_settings(|s| s.start.done.push(step.id().to_string()));
+        }
+        if self.at + 1 < self.steps.len() {
+            self.at += 1;
+            return After::Stays;
+        }
+        self.over(app);
+        After::Closes
+    }
+
+    /// `startEnded()`: what was asked for from inside it opens on the builder.
+    fn over(&self, app: &mut App) {
+        seen(app);
+        if self.past {
+            app.go(PageId::Builder, None);
+            app.run(DeskAction::Issues);
+        }
+    }
+
+    /// The cap's field, once the keys did something to it.
+    fn took(&mut self, app: &mut App, input: &Input<'_>) -> bool {
+        let Some(writing) = &mut self.writing else { return false };
+        match writing.takes(input) {
+            Wrote::Nothing => return false,
+            Wrote::Moved => {}
+            Wrote::Done => self.writing = None,
+            Wrote::Changed => self.cap = legality::cap_typed(app, writing),
+        }
+        true
+    }
+}
+
+/// How it is drawn: the kit, the app and the setup.
+struct Sheet<'a> {
+    kit: &'a Kit,
+    app: &'a App,
+    setup: &'a Setup,
+    wide: bool,
+}
+
+impl Sheet<'_> {
+    fn px(&self, dp: f32) -> i32 {
+        self.kit.px(dp)
+    }
+
+    fn ink(&self, words: &str) -> Node {
+        self.kit.words(words, false, false)
+    }
+
+    fn quiet(&self, words: &str) -> Node {
+        self.kit.words(words, false, true)
+    }
+
+    fn column(&self, apart: f32, children: Vec<Node>) -> Node {
+        Node::column(self.px(apart), Bias::START, children)
+    }
+
+    /// Actions side by side from the edge the words stand on.
+    fn actions(&self, actions: Vec<Node>) -> Node {
+        Node::row(self.px(8.0), Bias::START, actions).outside(vec![self.kit.flush_start()])
+    }
+
+    fn action(&self, name: &str, words: &str, goes: bool) -> Node {
+        self.kit.action(words, ActionStyle { goes, ..ActionStyle::default() }).pressing(Press::new(name))
+    }
+
+    /// One of several words under what they are for (`Labelled` over `Choice.row`), each called `prefix` and its place.
+    fn choice(&self, label: &str, prefix: &str, words: &[&str], chosen: Option<usize>, never: Option<usize>) -> Node {
+        let one = |(at, word): (usize, &&str)| {
+            let on = chosen == Some(at);
+            let press = Press::new(format!("{prefix}{at}")).unless(never == Some(at), Some(NOT_HERE));
+            self.kit.chosen_word(word, on, on).pressing(press)
+        };
+        let row = Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect());
+        let name = format!("scroll:across:{prefix}");
+        let row = row.outside(vec![Modifier::HorizontalScrolled(self.app.scrolled(&name))]).named(name);
+        self.column(6.0, vec![self.kit.label(label, false), row])
+    }
+
+    /// The whole of it, over the window.
+    fn whole(&self) -> Node {
+        let (kit, setup, grid) = (self.kit, self.setup, tokens().grid);
+        let head = if setup.fresh {
+            "Welcome to Neue Master Tool".to_string()
+        } else {
+            format!("New since you last opened it \u{b7} {}", self.app.version)
+        };
+        let start = if self.wide { 24.0 } else { 16.0 };
+        // Weighted, so Later always has its width.
+        let head = Node::row(self.px(12.0), Bias::CENTER, vec![
+            kit.label(&head, false).weighted(1.0, true),
+            self.action(LATER, "Later", false),
+        ]);
+        let head = head.outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Height(self.px(48.0)),
+            Modifier::Padding(self.px(start), 0, self.px(12.0), 0),
+        ]);
+        let mut across = Vec::new();
+        if self.wide {
+            across.push(self.list());
+            across.push(Node::space().outside(vec![Modifier::Width(self.px(grid.gutter as f32))]));
+        }
+        let step = Node::stack((Bias::CENTER, Bias::START), vec![self.in_hand()]).outside(vec![
+            Modifier::FillMaxHeight,
+            Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY)),
+        ]);
+        across.push(step.named(BODY).weighted(1.0, true));
+        let across = Node::row(0, Bias::START, across).with(Modifier::FillMaxWidth);
+        Node::column(0, Bias::START, vec![head, across.weighted(1.0, true)]).with(Modifier::FillMaxSize)
+    }
+
+    /// The steps, the one in hand in medium, those done in ink and those to come quiet.
+    fn list(&self) -> Node {
+        let (kit, setup) = (self.kit, self.setup);
+        let heading = kit.label(if setup.fresh { "Setting up" } else { "To set up" }, true);
+        let mut rows = vec![heading.outside(vec![Modifier::Padding(0, 0, 0, self.px(8.0))])];
+        for (i, step) in setup.steps.iter().enumerate() {
+            let (current, quiet) = (i == setup.at, i > setup.at);
+            let words = said(*step, &self.app.settings().ai.name).0;
+            let row = vec![kit.label(&format!("{:02}", i + 1), quiet), kit.words(&words, current, quiet)];
+            let unit = self.px(tokens().grid.unit as f32);
+            rows.push(
+                Node::row(self.px(12.0), Bias::CENTER, row)
+                    .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(0, unit, 0, unit)]),
+            );
+        }
+        let pad = self.px(24.0);
+        self.column(2.0, rows).outside(vec![
+            Modifier::Width(self.px(300.0)),
+            Modifier::FillMaxHeight,
+            Modifier::Padding(pad, pad, pad, pad),
+        ])
+    }
+
+    /// The step in hand: which of how many, what it asks, its choice, and the way on.
+    fn in_hand(&self) -> Node {
+        let (kit, setup, grid) = (self.kit, self.setup, tokens().grid);
+        let title = |words: &str, lines: usize| {
+            kit.nu_text(words, Role::Title, kit.colors.ink, Some(lines), TextAlign::Left)
+        };
+        let mut parts = vec![kit.label(&format!("{} of {}", setup.at + 1, setup.steps.len()), true)];
+        if setup.fresh && setup.at == 0 {
+            parts.push(kit.title("Welcome.", false));
+            parts.push(self.ink("A few choices before you start. Each one can be changed later in Settings."));
+        }
+        parts.push(title(&said(setup.step(), &self.app.settings().ai.name).1, 3));
+        parts.push(self.body(setup.step()));
+        let mut ways = Vec::new();
+        if setup.at > 0 {
+            ways.push(self.action(BACK, "Back", false).outside(vec![kit.flush_start()]));
+        }
+        ways.push(Node::space().weighted(1.0, true));
+        if setup.step() != StartStep::Look {
+            ways.push(self.action(SKIP, "Skip", false));
+        }
+        let last = setup.at + 1 == setup.steps.len();
+        let on = ActionStyle { primary: true, goes: !last, ..ActionStyle::default() };
+        ways.push(kit.action(if last { "Done" } else { "Next" }, on).pressing(Press::new(NEXT)));
+        let ways = Node::row(self.px(8.0), Bias::CENTER, ways);
+        parts.push(ways.outside(vec![Modifier::Padding(0, self.px(grid.line as f32 / 2.0), 0, 0)]));
+        let (across, down) = if self.wide { (48.0, 48.0) } else { (16.0, 24.0) };
+        self.column(20.0, parts).outside(vec![
+            Modifier::WidthIn(0, self.px(600.0)),
+            Modifier::FillMaxWidth,
+            Modifier::Padding(self.px(across), self.px(down), self.px(across), self.px(down)),
+        ])
+    }
+
+    /// What a step says and what is chosen in it (`Body`).
+    fn body(&self, step: StartStep) -> Node {
+        match step {
+            StartStep::Look => self.look(),
+            StartStep::Play => self.play(),
+            StartStep::Decks => {
+                let scans = if self.app.android { ", or scan a deck's QR code from Import." } else { "." };
+                self.column(16.0, vec![
+                    self.ink(&format!(
+                        "Open a .ydk or .ydkx file from EDOPro, Master Duel exporters or YGOPRODeck{scans}"
+                    )),
+                    self.ink("Coming from another device? Set up sync next, and your decks arrive by themselves."),
+                    self.actions(vec![self.action(IMPORT, "Import a deck file", false)]),
+                ])
+            }
+            step => {
+                let mut said = self.told(step);
+                said.push(self.quiet(ABSENT));
+                self.column(16.0, said)
+            }
+        }
+    }
+
+    fn look(&self) -> Node {
+        let settings = self.app.settings();
+        let theme = usize::from(settings.theme != NeueTheme::Paper);
+        let foil = FOILS.iter().position(|(id, _)| *id == settings.foil);
+        self.column(16.0, vec![
+            self.ink("Neue is drawn in two colours, ink on paper. Ink turns it over for a dark room."),
+            self.choice("Theme", THEME, &["Paper", "Ink"], Some(theme), None),
+            self.choice("Foil", FOIL, &FOILS.map(|(_, said)| said), foil, Some(CLASSIC)),
+            self.quiet("The foil is the light on a card's face; it follows the pointer, or the tilt of a phone."),
+        ])
+    }
+
+    fn play(&self) -> Node {
+        let (app, kit) = (self.app, self.kit);
+        let play = rules::played(app);
+        let chosen = PlayChoice::ENTRIES.iter().position(|choice| *choice == play);
+        let words = match play {
+            PlayChoice::Tcg => "The TCG's Forbidden & Limited List, and the cards released in the TCG.",
+            PlayChoice::Ocg => "The OCG's Forbidden & Limited List, and the cards released in the OCG.",
+            PlayChoice::Genesys => {
+                "Konami's points format: no Forbidden & Limited List, TCG cards, no Link or Pendulum monsters, and the \
+                 whole deck's points under a cap. Each card's points stand in its corner."
+            }
+        };
+        let mut parts = vec![
+            self.ink(
+                "The deck is checked against it as you build: which cards are out, and how many of each you may play.",
+            ),
+            self.choice("Play", PLAY, &PlayChoice::ENTRIES.map(PlayChoice::label), chosen, None),
+            self.quiet(words),
+        ];
+        if play == PlayChoice::Genesys {
+            let (said, caret) = parts::written(self.setup.writing.as_ref(), legality::CAP, &self.setup.cap);
+            parts.push(self.column(6.0, vec![legality::cap_head(kit), legality::cap_field(kit, said, caret)]));
+        }
+        let legality = if app.builder.form.phone() {
+            "the line under the deck's name, or More \u{203a} Legality."
+        } else {
+            "\u{201c}Legal in \u{2026}\u{201d} beside the deck's name, or I."
+        };
+        parts.push(self.column(6.0, vec![
+            self.action(PAST, "Check against a past list", true).outside(vec![kit.flush_start()]),
+            self.quiet(&format!(
+                "Any day's list since 2002 is in Legality: {legality} It opens when you finish here."
+            )),
+        ]));
+        self.column(16.0, parts)
+    }
+
+    /// What Kotlin says of a step whose part is not here yet.
+    fn told(&self, step: StartStep) -> Vec<Node> {
+        let name = &self.app.settings().ai.name;
+        let words: Vec<String> = match step {
+            StartStep::Look | StartStep::Play | StartStep::Decks => Vec::new(),
+            StartStep::Sync => vec![format!(
+                "Decks, webs, Prep, settings, {name}'s notes and your own pictures on every device, through a place you \
+                 already have."
+            )],
+            StartStep::Ai => vec![
+                "An assistant in the app that can do what you can: build and tune decks, read the latest tournament \
+                 results, plan your siding, write a guide to your deck. It thinks with a model you connect: your Claude \
+                 or ChatGPT plan, an API key, or one on your own computer."
+                    .into(),
+            ],
+            StartStep::Art => vec![format!(
+                "Every card's full-size picture, about 2 GB, downloaded in the background while you work \u{2014} so cards \
+                 stay sharp at an event with no signal.{}",
+                if self.app.android { " On a phone or tablet it waits for Wi-Fi." } else { "" }
+            )],
+            StartStep::Voice => vec![
+                "Play a whole duel without the mouse. Type a move on the command line \u{2014} \"summon h2 to m3\" \u{2014} \
+                 or hold M and say it, and let go: the move is shown on the table, and Enter (or saying \"yes\") makes it."
+                    .into(),
+            ],
+            StartStep::World => vec![format!(
+                "Ai World (Ctrl 8) is a small computer of {name}'s own: it writes code, runs it and pins what it finds \
+                 \u{2014} odds, simulations, card webs, charts \u{2014} and you watch every keystroke, run and thought as \
+                 it works."
+            )],
+            StartStep::Record => vec![
+                "Present (Ctrl 6) records deck profiles for YouTube: present your slides, and your camera, your voice and \
+                 every click are recorded; then the video is made from them, the slides drawn to the pixel with you in \
+                 the camera's zone."
+                    .into(),
+            ],
+            StartStep::Lounge => vec![
+                "Friends open an address in their browser, type a passcode you give them, and sit down at your tables: \
+                 rooms to play or watch in, their decks kept here, Neue's own duel table. Everything runs on this \
+                 computer."
+                    .into(),
+            ],
+            StartStep::Seminar => vec![format!(
+                "Teach {name} a deck the way you would teach a friend: talk through your card choices in the builder, \
+                 then play test hands on the Duel page. The app writes down everything you do and say on one clock, so \
+                 {name} can learn what the deck is trying to do from your own words."
+            )],
+        };
+        words.iter().map(|words| self.ink(words)).collect()
+    }
+}
+
+/// The place of the choice `name` is, among those called `prefix` and their place.
+fn at(name: &str, prefix: &str) -> Option<usize> {
+    name.strip_prefix(prefix).and_then(|at| at.parse().ok())
+}
+
+impl Dialog for Setup {
+    fn title(&self, _app: &App) -> String {
+        TITLE.into()
+    }
+
+    fn stands(&self) -> Stands {
+        Stands::Whole
+    }
+
+    fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
+        let wide = room as f32 / kit.density >= WIDE;
+        Some(Sheet { kit, app, setup: self, wide }.whole())
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        self.writing = None;
+        if let Some(theme) = at(name, THEME) {
+            let theme = if theme == 0 { NeueTheme::Paper } else { NeueTheme::Ink };
+            if app.settings().theme != theme {
+                app.update_settings(|s| s.theme = theme);
+            }
+        } else if let Some((id, _)) = at(name, FOIL).and_then(|at| FOILS.get(at)) {
+            if app.settings().foil != *id {
+                app.update_settings(|s| s.foil = (*id).to_string());
+            }
+        } else if let Some(choice) = at(name, PLAY).and_then(|at| PlayChoice::ENTRIES.get(at)) {
+            if rules::played(app) != *choice {
+                rules::play(app, *choice);
+            }
+        } else {
+            match name {
+                LATER => {
+                    self.over(app);
+                    return After::Closes;
+                }
+                BACK => self.at = self.at.saturating_sub(1),
+                SKIP | NEXT => return self.next(app),
+                PAST => {
+                    self.past = true;
+                    return self.next(app);
+                }
+                IMPORT => app.asked.push(Ask::ImportFile),
+                legality::CAP => self.writing = Some(Writing::new(legality::CAP, &self.cap, false)),
+                _ => {}
+            }
+        }
+        After::Stays
+    }
+
+    /// Esc, Back, or a page turned to: Later.
+    fn put_away(&mut self, app: &mut App) {
+        self.over(app);
+    }
+
+    fn typed(&mut self, app: &mut App, words: &str) -> bool {
+        self.took(app, &Input::Typed(words))
+    }
+
+    fn key(&mut self, app: &mut App, key: &str) -> bool {
+        self.took(app, &Input::Key(key, false, false, false))
+    }
+
+    fn said(&mut self, app: &mut App, words: &str) -> bool {
+        self.took(app, &Input::Query(words))
+    }
+
+    fn field(&self) -> Option<&str> {
+        self.writing.as_ref().map(|writing| writing.field.text())
+    }
+}

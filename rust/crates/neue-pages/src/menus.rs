@@ -97,6 +97,12 @@ pub enum Ask {
         /// What it holds.
         text: String,
     },
+    /// A backup, from the system's picker (`importFile(".nmtbackup")`): handed back to [`crate::backups::restore`].
+    ChooseBackup,
+    /// The app's own folder shown in the system's file manager (`Platform.openFolder`): a desk's alone.
+    DataFolder,
+    /// An address opened in the system's browser (`Platform.browse`).
+    Browse(String),
     /// The Duel Companion opened over the builder (`openCompanion`): the host's to do.
     Companion,
     /// The next of the three ways the screen may turn (`rotate`): the host's to do.

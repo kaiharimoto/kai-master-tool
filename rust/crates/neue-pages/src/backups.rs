@@ -205,7 +205,7 @@ fn stamp(at: i64, ahead: i64) -> String {
 
 /// When a backup was made, as the app writes a moment (`BackupCenter.date`).
 fn date(at: i64, zone: fn(i64) -> i64, now: i64) -> String {
-    dates::short(at, i32::try_from(zone(at) / 60_000).unwrap_or(0), now)
+    dates::short(at, i32::try_from(zone(at) / 60_000).unwrap_or(0), Some(now))
 }
 
 impl Work {

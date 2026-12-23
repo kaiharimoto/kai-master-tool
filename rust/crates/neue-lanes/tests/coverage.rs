@@ -965,6 +965,7 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
     // R7.1b, Settings.
+    ("start/start_steps.rs", "pending_in", "pending is it with Kotlin's own arrivals, which start-steps asks"),
     ("backup.rs", "manifest_in", "the manifest read finds, by itself; the file's own tests hold the two together"),
     ("data/pool_sync.rs", "checked_at", "pool_line says it, which offline-words asks"),
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),

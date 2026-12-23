@@ -1,0 +1,291 @@
+//! What is said of a newer version (`update/NeueUpdates.kt`, `NeueApp.kt`'s `UpdateDialog`): asked for as the app opens and
+//! by hand, on the preview's own track alone ([`Track::PREVIEW`]), its notes shown, and its page opened in the browser.
+//!
+//! Installing it is not here yet (R8), so nothing here offers to. How GitHub is asked is the window's to hand over
+//! ([`fetched_by`]); a scene and a test have no way to it, and it is never reached from one.
+
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+
+use neue_core::kotlin;
+use neue_core::update::release_track::{CpuArch, DesktopOs, Release, Track, Update};
+use neue_kit::kit::{ActionStyle, Kit, Role};
+use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::press::Press;
+use skia_safe::textlayout::TextAlign;
+
+use crate::menus::Ask;
+use crate::shell::{After, App, Dialog, Held};
+
+/// This repository (`REPOSITORY`).
+const REPOSITORY: &str = "https://github.com/kaiharimoto/kai-master-tool";
+/// Said when what went wrong has no words of its own (`GitHubReleaseApi`).
+const UNREACHED: &str = "Could not reach GitHub";
+
+/// The dialog's own names.
+const LATER: &str = "update:later";
+const PAGE: &str = "update:page";
+const NOTES: &str = "scroll:update:notes";
+/// How tall the notes stand before they scroll, in dp.
+const NOTES_TALL: f32 = 360.0;
+
+/// How the newest release of the preview's own is asked for, on whatever thread asks; none when it has had none.
+pub type Fetch = Arc<dyn Fn() -> Result<Option<Release>, String> + Send + Sync>;
+
+/// What GitHub answered, and whether the person asked.
+type Told = (bool, Result<Option<Update>, String>);
+
+/// `NeueUpdates`.
+pub struct Updates {
+    checking: bool,
+    available: Option<Update>,
+    /// One line for Settings: the last answer from GitHub.
+    status: String,
+    fetch: Option<Fetch>,
+    told: (Sender<Told>, Receiver<Told>),
+}
+
+impl Held for Updates {
+    fn make(_: &App) -> Self {
+        let status = "Not checked yet".to_string();
+        Updates { checking: false, available: None, status, fetch: None, told: channel() }
+    }
+}
+
+/// GitHub is asked with `fetch` from now on.
+pub fn fetched_by(app: &mut App, fetch: Fetch) {
+    app.with(|updates: &mut Updates, _| updates.fetch = Some(fetch));
+}
+
+/// Whether GitHub is being asked.
+pub fn checking(app: &App) -> bool {
+    app.held::<Updates>().is_some_and(|updates| updates.checking)
+}
+
+/// The last answer, in a line.
+pub fn status(app: &App) -> String {
+    app.held::<Updates>().map_or_else(|| "Not checked yet".to_string(), |updates| updates.status.clone())
+}
+
+/// The newer version there is, if there is one.
+pub fn available(app: &App) -> Option<&Update> {
+    app.held::<Updates>()?.available.as_ref()
+}
+
+/// What this machine takes of a release: its system, and its processor where that tells two apart.
+fn machine(app: &App) -> (DesktopOs, Option<CpuArch>) {
+    let os = if app.android { DesktopOs::Android } else { DesktopOs::of(std::env::consts::OS) };
+    (os, CpuArch::of(std::env::consts::ARCH))
+}
+
+/// `check(userInitiated)`: GitHub asked, on a thread of its own, unless it is being asked already. `asked`: the person did,
+/// and is told whatever the answer is.
+pub fn check(app: &mut App, asked: bool) {
+    let (version, waker, (os, arch)) = (app.version.clone(), app.waker.clone(), machine(app));
+    let words = app.with(|updates: &mut Updates, _| {
+        if updates.checking {
+            return None;
+        }
+        let Some(fetch) = updates.fetch.clone() else {
+            return asked.then(|| "This window has no releases to ask after".to_string());
+        };
+        let tell = updates.told.0.clone();
+        updates.checking = true;
+        let run = move || {
+            let newest = fetch().map(|release| release.into_iter().collect::<Vec<Release>>());
+            let newer = newest.and_then(|all| {
+                Track::PREVIEW.newest(&all, &version, os, arch).map_err(|why| why.to_string())
+            });
+            // The app may have closed; then there is no one to tell.
+            let _ = tell.send((asked, newer));
+            waker.wake();
+        };
+        if let Err(why) = thread::Builder::new().name("updates".into()).spawn(run) {
+            let _ = updates.told.0.send((asked, Err(why.to_string())));
+        }
+        None
+    });
+    if let Some(words) = words {
+        app.note(words);
+    }
+}
+
+/// What GitHub answered since this was last asked, put where it is shown and said. Whether there was anything.
+pub fn follow(app: &mut App) -> bool {
+    if app.held::<Updates>().is_none() {
+        return false;
+    }
+    let told: Vec<Told> = app.with(|updates: &mut Updates, _| updates.told.1.try_iter().collect());
+    let any = !told.is_empty();
+    for (asked, answer) in told {
+        answered(app, asked, answer);
+    }
+    any
+}
+
+/// One answer.
+fn answered(app: &mut App, asked: bool, answer: Result<Option<Update>, String>) {
+    let newer = matches!(answer, Ok(Some(_)));
+    let said = app.with(|updates: &mut Updates, app| {
+        updates.checking = false;
+        let (status, said) = match answer {
+            Ok(Some(update)) => {
+                let status = format!("{} is available", update.version_name);
+                app.update = Some(update.version_name.clone());
+                updates.available = Some(update);
+                (status, None)
+            }
+            Ok(None) => {
+                (updates.available, app.update) = (None, None);
+                ("Up to date".to_string(), Some("Up to date".to_string()))
+            }
+            // What was known to be newer stays so.
+            Err(why) => {
+                let why = if kotlin::is_blank(&why) { UNREACHED.to_string() } else { why };
+                (format!("Could not check \u{b7} {why}"), Some(format!("Update check failed: {why}")))
+            }
+        };
+        updates.status = status;
+        said
+    });
+    match said {
+        Some(words) if asked => app.note(words),
+        None if asked && newer => open(app),
+        _ => {}
+    }
+}
+
+/// The newer version's notes opened; the one there is, or nothing when there is none.
+pub fn open(app: &mut App) {
+    if available(app).is_some() && !app.dialog_is::<Newer>() {
+        app.scrolls.remove(NOTES);
+        app.open_dialog(Newer);
+    }
+}
+
+/// `offer(update)`: the dialog opened on `update` with nobody asked, for a picture and a test.
+pub fn offer(app: &mut App, update: Update) {
+    answered(app, false, Ok(Some(update)));
+    open(app);
+}
+
+/// What the menu and the palette do: the newer version's notes, or GitHub asked.
+pub fn ask(app: &mut App) {
+    if available(app).is_some() { open(app) } else { check(app, true) }
+}
+
+/// Every byte of `words` but a letter, a digit, `.`, `-`, `*` or `_` as `%` and its two digits (`URLEncoder.encode` in
+/// UTF-8, whose `+` for a space Kotlin then makes `%20`).
+fn encoded(words: &str) -> String {
+    let mut out = String::new();
+    for byte in words.bytes() {
+        match byte {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'.' | b'-' | b'*' | b'_' => out.push(byte as char),
+            byte => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// The system in a line, for an issue (`Platform.systemLine`): the preview's own name, so nobody reads it as the app's.
+fn system(version: &str) -> String {
+    format!("Neue (Rust preview) {version} \u{b7} {} ({})", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// Where a new issue is written, the version and the system already in it (`Platform.reportIssue`). `trace`: a crash's, cut
+/// to what an address holds.
+pub fn issue(version: &str, trace: Option<&str>) -> String {
+    let mut body = "**What happened**\n\n\n**What you expected**\n\n\n---\n".to_string();
+    body.push_str(&system(version));
+    body.push('\n');
+    if let Some(trace) = trace {
+        body.push_str(&format!("\n```\n{}\n```\n", trace.chars().take(5000).collect::<String>()));
+    }
+    format!("{REPOSITORY}/issues/new?labels=neue&title={}&body={}", encoded("Neue: "), encoded(&body))
+}
+
+/// An issue begun in the browser.
+pub fn report(app: &mut App) {
+    let url = issue(&app.version, None);
+    app.asked.push(Ask::Browse(url));
+}
+
+/// `UpdateDialog`.
+struct Newer;
+
+impl Dialog for Newer {
+    fn title(&self, app: &App) -> String {
+        let version = available(app).map_or("", |update| &update.version_name);
+        format!("Neue (Rust preview) {version}")
+    }
+
+    fn describes(&self, app: &App) -> Option<String> {
+        let has = available(app).is_some_and(|update| update.installer.is_some());
+        let then = if has {
+            "Installing it from here is not in this version yet: its page has the installer."
+        } else {
+            "This release has no installer for this system yet."
+        };
+        Some(format!("You have {}. {then}", app.version))
+    }
+
+    fn width(&self) -> f32 {
+        672.0
+    }
+
+    /// The notes scroll themselves, so the footer is never scrolled away.
+    fn scrolls(&self) -> bool {
+        false
+    }
+
+    fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
+        let notes = &available(app)?.release.notes;
+        let notes = if kotlin::is_blank(notes) { "No notes for this release." } else { notes };
+        let words = kit.nu_text(notes, Role::Text, kit.colors.ink, None, TextAlign::Left);
+        let words = words
+            .outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(NOTES))])
+            .named(NOTES)
+            .outside(vec![Modifier::FillMaxWidth, Modifier::HeightIn(0, kit.px(NOTES_TALL))]);
+        Some(Node::stack((Bias::START, Bias::START), vec![words]).with(Modifier::FillMaxWidth))
+    }
+
+    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
+        let goes = ActionStyle { goes: true, primary: true, ..ActionStyle::default() };
+        vec![
+            kit.action("Later", ActionStyle::default()).pressing(Press::new(LATER)),
+            kit.action("Release page", goes).pressing(Press::new(PAGE)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        match name {
+            PAGE => {
+                if let Some(url) = available(app).map(|update| update.release.html_url.clone()) {
+                    app.asked.push(Ask::Browse(url));
+                }
+                After::Stays
+            }
+            _ => After::Closes,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_holds_every_letter_it_was_given() {
+        assert_eq!(encoded("Neue: a+b\n\u{b7}~*_-."), "Neue%3A%20a%2Bb%0A%C2%B7%7E*_-.");
+    }
+
+    #[test]
+    fn an_issue_says_the_version_and_no_trace_but_a_crash_s() {
+        let plain = issue("0.4.0", None);
+        assert!(plain.starts_with(&format!("{REPOSITORY}/issues/new?labels=neue&title=Neue%3A%20&body=")), "{plain}");
+        assert!(plain.contains(&encoded("\n---\nNeue (Rust preview) 0.4.0 \u{b7} ")) && !plain.contains("%60"));
+        let crash = issue("0.4.0", Some(&"x".repeat(6000)));
+        assert!(crash.ends_with(&encoded(&format!("\n\n```\n{}\n```\n", "x".repeat(5000)))), "cut to 5,000");
+    }
+}

@@ -161,6 +161,21 @@ pub fn pending(
     state: &StartState,
     android: bool,
 ) -> Result<Vec<StartStep>, NumberFormatError> {
+    pending_in(current, prefs, state, |step| Some(if android { step.apk() } else { step.desk() }))
+}
+
+/// [`pending`] on a track of its own: `arrived` says which of its versions brought a step, and none for one it has not got
+/// yet, which only somebody new is told of. The preview's versions are not Kotlin's, so its steps arrive in others.
+///
+/// # Errors
+///
+/// Where [`pending`] does.
+pub fn pending_in(
+    current: &str,
+    prefs: &StartPrefs,
+    state: &StartState,
+    arrived: impl Fn(StartStep) -> Option<&'static str>,
+) -> Result<Vec<StartStep>, NumberFormatError> {
     let now = AppVersion::parse(current)?;
     let seen = AppVersion::parse(&prefs.seen)?;
     let never_seen = kotlin::is_blank(&prefs.seen);
@@ -170,9 +185,14 @@ pub fn pending(
     let new = is_new(prefs, state);
     let mut steps = Vec::new();
     for step in StartStep::ENTRIES {
-        let arrived = AppVersion::parse(if android { step.apk() } else { step.desk() })?;
-        let since = never_seen || arrived.compare(&seen) == Ordering::Greater;
-        let offered = new || (!step.new_only() && since && arrived.compare(&now) != Ordering::Greater);
+        let offered = match arrived(step) {
+            None => new,
+            Some(arrived) => {
+                let arrived = AppVersion::parse(arrived)?;
+                let since = never_seen || arrived.compare(&seen) == Ordering::Greater;
+                new || (!step.new_only() && since && arrived.compare(&now) != Ordering::Greater)
+            }
+        };
         if offered && !prefs.done.iter().any(|done| done == step.id()) && !settled(step, state) {
             steps.push(step);
         }

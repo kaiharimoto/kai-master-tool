@@ -66,15 +66,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "start-steps",
         file: STEPS,
-        from: "arrived.compare(&now) != Ordering::Greater);",
-        to: "arrived.compare(&now) == Ordering::Less);",
+        from: "arrived.compare(&now) != Ordering::Greater)",
+        to: "arrived.compare(&now) == Ordering::Less)",
         what: "a step not offered by the version that brings it",
     },
     Mutant {
         lane: "start-steps",
         file: STEPS,
-        from: "let offered = new || (!step.new_only() && since",
-        to: "let offered = new || (since",
+        from: "new || (!step.new_only() && since",
+        to: "new || (since",
         what: "someone updating asked for a look they chose long ago",
     },
     Mutant {

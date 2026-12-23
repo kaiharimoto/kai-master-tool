@@ -481,7 +481,7 @@ impl Sheet<'_> {
                 "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at \
                  the next key or click. Off keeps it all. This device only.",
             );
-            let folder = self.app.folder.as_ref().map_or_else(String::new, |root| root.path().display().to_string());
+            let folder = self.app.folder.as_ref().map_or_else(String::new, |root| root.describe());
             let open = self.action(DATA, "Open", ActionStyle::default(), None);
             self.row("Data folder", &folder, None, open);
         } else {
