@@ -177,13 +177,13 @@ fn a_seat_is_told_nothing_of_a_card_it_never_saw() {
         for seat in [0, 1] {
             let seen = ever_seen(&g, seat);
             for round in 0..3 {
-                let seed = i64::try_from(k * 100 + round).expect("a seed");
-                let Some(other) = swapped(record, &seen, &mut Random::new(seed)) else { continue };
+                let dice = i64::try_from(k * 100 + round).expect("a seed");
+                let Some(other) = swapped(record, &seen, &mut Random::new(dice)) else { continue };
                 let other = DuelGame::of(&other).expect("the same moves on other cards");
                 dealt += 1;
                 // Its last moment, and one drawn from within it.
                 let within =
-                    usize::try_from(Random::new(seed).next_int_until(i32::try_from(g.cursor + 1).expect("a log")));
+                    usize::try_from(Random::new(dice).next_int_until(i32::try_from(g.cursor + 1).expect("a log")));
                 for n in [g.cursor, within.expect("a moment")] {
                     let at = |g: &DuelGame| DuelGame { cursor: n, state: g.state_at(n).expect("a log"), ..g.clone() };
                     let (one, two) = (told(&at(&g), seat, &plays), told(&at(&other), seat, &plays));
