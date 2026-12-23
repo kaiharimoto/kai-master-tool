@@ -14,6 +14,7 @@
 
 mod ai;
 mod ai_outside;
+mod ai_reach;
 mod ai_servers;
 mod ai_tools;
 mod builder_pieces;
@@ -161,6 +162,7 @@ pub const SETS: &[&[Mutant]] = &[
     operator::MUTANTS,
     ai_servers::MUTANTS,
     eval::MUTANTS,
+    ai_reach::MUTANTS,
     world_desk::MUTANTS,
     world_pages::MUTANTS,
     world_study::MUTANTS,

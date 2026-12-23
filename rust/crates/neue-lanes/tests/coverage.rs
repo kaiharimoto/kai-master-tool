@@ -34,6 +34,9 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("motion/desk_lean.rs", "desk_lean"),
     ("motion/desk_lean.rs", "LeanField"),
     ("settings/card_lists.rs", "card_lists"),
+    // R6.7b, reaching a model and the web.
+    ("ai/web/redirect.rs", "redirect"),
+    ("ai/web/search_results.rs", "search_results"),
     // R6.7a, the rest of the harness's logic.
     ("ai/advisor/mod.rs", "advisor"),
     ("ai/ai_demo.rs", "ai_demo"),

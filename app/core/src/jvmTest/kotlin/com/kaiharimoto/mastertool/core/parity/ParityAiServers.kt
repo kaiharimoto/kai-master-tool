@@ -254,6 +254,8 @@ internal object ParityAiServers {
                 listOf(call("8", "swap", """{"n":0}"""), "@1", 3), listOf(look, "@1", "-"), listOf(ask("4", "ping"), "@1", "-"), listOf(call("8", "nope"), "0123456789abcdef-2", "-"), listOf(look, "0123456789abcdef-2", "-"),
             ))
         }
+        // A call with no id is a notification: it is not answered, and the one word a session is given stays for the call that is.
+        talk("a call nobody waits for", "s", listOf(listOf(begin, "-", 0), listOf("""{"method":"tools/call","params":{"name":"look"}}""", "@0", 1), listOf(look, "@0", "-"), listOf(look, "@0", "-")))
         // More sessions than are remembered: the oldest is told in words again, and its list forgotten.
         val many = McpServerCore.SESSIONS
         val crowd = listOf(listOf(look, "a-1", 0), listOf(list, "a-1", "-"), listOf(look, "a-1", "-")) + (0 until many).flatMap { listOf(listOf(ask("1", "tools/list"), "b$it-1", "-"), listOf(call("1", "look"), "c$it-1", "-")) }

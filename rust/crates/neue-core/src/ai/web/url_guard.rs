@@ -4,6 +4,8 @@
 //!
 //! Parity lane: `web-guard`.
 
+use std::net::IpAddr;
+
 use crate::kotlin;
 
 const LOCAL_SUFFIXES: [&str; 6] = [".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain"];
@@ -156,9 +158,23 @@ fn ipv6_refusal(host: &str, u: &str) -> Option<String> {
     let Some(g) = ipv6(&kotlin::lowercase(host)) else {
         return because("That address's IPv6 host is not readable");
     };
+    v6_refused(g).then(|| local(u))
+}
+
+/// Whether an address a name was looked up to may not be read: the same blocks [`refusal`] keeps an address written out
+/// from. A public name can lead to this computer or its network as well as an address can.
+#[must_use]
+pub fn address_refused(at: IpAddr) -> bool {
+    match at {
+        IpAddr::V4(four) => v4_refused(i64::from(u32::from(four))),
+        IpAddr::V6(six) => v6_refused(six.segments()),
+    }
+}
+
+fn v6_refused(g: [u16; 8]) -> bool {
     let v4 = |high: u16, low: u16| v4_refused((i64::from(high) << 16) | i64::from(low));
     let none = |part: &[u16]| part.iter().all(|x| *x == 0);
-    let refused = if none(&g[..7]) && g[7] <= 1 {
+    if none(&g[..7]) && g[7] <= 1 {
         // Unspecified and loopback.
         true
     } else if g[0] & 0xFE00 == 0xFC00 || g[0] & 0xFFC0 == 0xFE80 || g[0] & 0xFFC0 == 0xFEC0 || g[0] & 0xFF00 == 0xFF00 {
@@ -172,8 +188,7 @@ fn ipv6_refusal(host: &str, u: &str) -> Option<String> {
         v4(g[1], g[2])
     } else {
         false
-    };
-    refused.then(|| local(u))
+    }
 }
 
 /// `UrlGuard.ipv6(host)`: eight groups of sixteen bits, with `::` and a dotted IPv4 tail; none when it is no IPv6 address.

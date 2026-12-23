@@ -1,0 +1,19 @@
+[package]
+name = "neue-ai"
+description = "Ai's connections: the requests that reach a model, and the conversation that runs on them. Nothing here draws."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+neue-core = { workspace = true }
+neue-net = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
