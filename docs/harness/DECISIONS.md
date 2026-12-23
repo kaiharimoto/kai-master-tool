@@ -607,3 +607,6 @@ decisions are at the top of each section, each with its date (UTC).
   read by a reviewer. It carries nothing else, and no other Kotlin release is planned before the switch.
 - **Every session draws its own reference pictures** (2026-12-23). `tools/rewrite/studio-setup.sh` takes the three parts of the
   Android SDK that Kotlin's studio needs, each held to its sum, and `tools/rust/page_shots.py` draws a page's list.
+- **Chessy's takeover starts as it does today** (2026-12-23, kai's word, through their other chat, on whether she should ask
+  someone new first: "No, the cinematic is pretty obvious"). No invitation, and its words and pictures stay. The fault beside
+  it is still to be mended, since it changes nothing of the show: a question being typed when it starts is kept (B164).
