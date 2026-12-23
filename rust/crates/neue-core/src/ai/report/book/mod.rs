@@ -49,6 +49,7 @@ pub mod pdf_ink;
 pub mod pen;
 pub mod reader_guide_tool;
 pub mod review_record;
+pub mod said_again;
 pub mod suggestions_tool;
 pub mod svg_ink;
 pub mod write_brief;
