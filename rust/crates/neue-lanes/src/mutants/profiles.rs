@@ -472,4 +472,32 @@ pub const MUTANTS: &[Mutant] = &[
         to: "self.blocks.len() > 1",
         what: "cues shown one at a time that do not match the clicks, and the last lost",
     },
+    Mutant {
+        lane: "profile-slides",
+        file: GUIDE,
+        from: "|| deck.arrangement == \"AS_IS\"",
+        to: "|| deck.arrangement == \"SEPARATE\"",
+        what: "a deck that lies as it is told in its groups' order",
+    },
+    Mutant {
+        lane: "profile-slides",
+        file: GUIDE,
+        from: "let fitted = deck.fitted.iter().filter(|id| ids.contains(id));",
+        to: "let fitted = deck.fitted.iter().filter(|_| false);",
+        what: "the order a group's cards were put in lost",
+    },
+    Mutant {
+        lane: "profile-slides",
+        file: GUIDE,
+        from: "rposition(|it| it.id == *g)).unwrap_or(usize::MAX)",
+        to: "rposition(|it| it.id == *g)).unwrap_or(0)",
+        what: "cards of no group told among the first group's",
+    },
+    Mutant {
+        lane: "profile-guide",
+        file: GUIDE,
+        from: "let ids = distinct(reading_order(deck, zone));",
+        to: "let ids = distinct(pile.iter().copied());",
+        what: "a talk that goes through its cards in another order than its spread",
+    },
 ];

@@ -14,7 +14,7 @@ use crate::present::ai::present_report::{self, word_count};
 use crate::present::present_model::{DeckSnapshot, SnapGroup};
 use crate::present::profile_plan::{ProfileInputs, ProfilePage, ProfilePlan, ProfilePoint, ZONES, zone_name};
 use crate::present::stage::webcam_layout::WebcamZone;
-use crate::present::{copies_of, distinct, not_blank, put, size, themes};
+use crate::present::{copies_of, distinct, get, not_blank, put, size, themes};
 
 fn regex(pattern: &str) -> Regex {
     Regex::new(pattern, false)
@@ -389,6 +389,27 @@ impl Outline<'_, '_> {
     }
 }
 
+/// `readingOrder(deck, zone)`: a pile in the order it is told: the Main Deck's groups in theirs, each group's cards in their
+/// fitted order and then as the deck lists them, every copy kept beside its first. Any other pile, and a deck laid out as it
+/// is, stays as it is listed.
+pub(super) fn reading_order(deck: &DeckSnapshot, zone: &str) -> Vec<i32> {
+    let ids = deck.section(zone);
+    if zone != DeckSnapshot::SECTION_MAIN
+        || deck.arrangement == "AS_IS"
+        || deck.groups.is_empty() && deck.fitted.is_empty()
+    {
+        return ids.to_vec();
+    }
+    let fitted = deck.fitted.iter().filter(|id| ids.contains(id));
+    let mut sets = distinct(fitted.chain(ids).copied());
+    let groups = deck.ordered();
+    sets.sort_by_key(|id| {
+        let group = get(&deck.assignments, id);
+        group.and_then(|g| groups.iter().rposition(|it| it.id == *g)).unwrap_or(usize::MAX)
+    });
+    sets.into_iter().flat_map(|id| ids.iter().copied().filter(move |c| *c == id)).collect()
+}
+
 /// `outline(data, …)`: the talk in the saved groups' order: a cover, each pile, its groups and its cards, and then the
 /// chapters asked for.
 ///
@@ -423,7 +444,7 @@ pub fn outline(data: &ProfileInputs<'_>, asked: &Asked<'_>) -> Result<ProfilePla
     };
     for zone in ZONES {
         let pile = deck.section(zone);
-        let ids = distinct(pile.iter().copied());
+        let ids = distinct(reading_order(deck, zone));
         if ids.is_empty() {
             continue;
         }

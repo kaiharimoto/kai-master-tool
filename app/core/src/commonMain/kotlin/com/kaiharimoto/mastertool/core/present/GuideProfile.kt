@@ -127,6 +127,20 @@ object GuideProfile {
         )
     }
 
+    /** Fitted stores one passcode per set, even when the Main Deck has several copies.
+     * Group order comes first, followed by each group's saved order. Newly added cards
+     * follow in deck order. Keep every physical copy and never reorder the playing list. */
+    internal fun readingOrder(deck: DeckSnapshot, zone: String): List<Int> {
+        val ids = deck.section(zone)
+        if (zone != DeckSnapshot.SECTION_MAIN || deck.arrangement == "AS_IS" ||
+            deck.groups.isEmpty() && deck.fitted.isEmpty()) return ids
+        val counts = ids.groupingBy { it }.eachCount()
+        val ordered = (deck.fitted.filter { it in counts } + ids).distinct()
+        val groups = deck.ordered().mapIndexed { i, group -> group.id to i }.toMap()
+        return ordered.sortedBy { deck.assignments[it]?.let(groups::get) ?: Int.MAX_VALUE }
+            .flatMap { id -> List(counts.getValue(id)) { id } }
+    }
+
     /** Form the deck tour in saved group order, with optional individual card slides and guide bookmarks. */
     fun outline(
         data: ProfileInputs, name: String, creator: String = "", theme: String = Themes.NEUE,
@@ -196,7 +210,7 @@ object GuideProfile {
             }
         }
         for (zone in ProfileInputs.ZONES) {
-            val ids = deck.section(zone).distinct()
+            val ids = readingOrder(deck, zone).distinct()
             if (ids.isEmpty()) continue
             val zoneTitle = zoneName(zone)
             pages += ProfilePage("spread", title = deck.name.ifBlank { name }, zone = zone, section = zoneTitle,

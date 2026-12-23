@@ -6,14 +6,14 @@
 use crate::kotlin::{self, random::Random};
 use crate::kotlinx::Map;
 use crate::layout::{float, min};
-use crate::present::present_model::{Anim, DeckSnapshot, Element, Para, Presentation, RunStyle, Slide, Transition};
+use crate::present::present_model::{Anim, Element, Para, Presentation, RunStyle, Slide, Transition};
 use crate::present::profile_examples::CannonsExample;
 use crate::present::profile_plan::{
     ProfileInputs, ProfilePage, ProfilePoint, ProfileSource, ZONES, profile_facts, require, zone_name,
 };
 use crate::present::slide_layouts::present_ids;
 use crate::present::stage::webcam_layout::{self, Box, WebcamZone};
-use crate::present::{copies_of, distinct, get, not_blank, picture_detail, size};
+use crate::present::{copies_of, distinct, get, guide_profile, not_blank, picture_detail, size};
 
 /// `layouts`.
 pub const LAYOUTS: [&str; 16] = [
@@ -484,13 +484,7 @@ impl<'i> Art<'_, 'i, '_> {
         let ids = deck.section(&page.zone);
         require((1..=100).contains(&ids.len()), || "Pick a nonempty pile with up to 100 cards.")?;
         self.header();
-        let in_order = |ids: &[i32]| {
-            let mut ids = ids.to_vec();
-            ids.sort_unstable();
-            ids
-        };
-        let fitted = page.zone == DeckSnapshot::SECTION_MAIN && in_order(&deck.fitted) == in_order(ids);
-        let ordered: &[i32] = if fitted { &deck.fitted } else { ids };
+        let ordered = guide_profile::reading_order(deck, &page.zone);
         let n = size(ids.len());
         // The columns that leave a card widest, the fewest of those that tie.
         let mut best = (1, 0.0);
@@ -502,7 +496,7 @@ impl<'i> Art<'_, 'i, '_> {
             }
         }
         let (columns, w) = best;
-        for (i, code) in (0..).zip(ordered) {
+        for (i, code) in (0..).zip(&ordered) {
             let x = EDGE + float(i % columns) * w;
             let y = 273.0 + float(i / columns) * (w / CARD);
             let number = code.to_string();

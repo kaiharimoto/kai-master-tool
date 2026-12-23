@@ -18,6 +18,7 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.cards.GroupMarkers
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.deliverFile
+import com.kaiharimoto.neue.platform.decodePicture
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +142,22 @@ internal class ProfileService(private val h: NeueHolders) {
         openNew(doc)
     }
 
+    /** A Builder override belongs to the player. Only change this talk, after its
+     * replacement is available and decoded. A failure keeps the original art attached. */
+    fun usePrint(p: Presentation, id: Int) = task("Preparing card picture") {
+        val next = attach(p.forDefaultPrint(id)) { present.progress = it }
+        val key = next.cardMedia[id]
+        check(key != null && withContext(Dispatchers.IO) {
+            PresentFiles.intact(present.mediaDir, key) &&
+                decodePicture(File(present.mediaDir, key).readBytes()) != null
+        }) { "The default card picture is unavailable. Your custom picture is still in place." }
+        check(present.open === p) { "The presentation changed. Check the pictures again." }
+        present.commit(next, "Use default card picture")
+        present.seal()
+        present.flushNow()
+        present.retryPictures()
+    }
+
     fun repair(p: Presentation) = task("Attaching card pictures") {
         val pinned = attach(p) { present.progress = it }
         check(present.open === p) { "The slides changed. Attach pictures again." }
@@ -207,4 +224,11 @@ internal class ProfileService(private val h: NeueHolders) {
     companion object {
         fun safeName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(122).ifEmpty { "Presentation" }
     }
+}
+
+/** Keep all other embedded art. A negative choice is a player-supplied picture. */
+internal fun Presentation.forDefaultPrint(id: Int): Presentation {
+    val list = requireNotNull(deck)
+    require((list.arts[id] ?: 0) < 0 && id in pictureCards()) { "Choose a custom card picture." }
+    return copy(deck = list.copy(arts = list.arts - id), cardMedia = cardMedia - id)
 }

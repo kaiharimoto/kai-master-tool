@@ -144,7 +144,17 @@ internal object ParityProfiles {
         Source("a small one", DeckSnapshot("d2", "Two lamps", listOf(1, 1, 2).map(::id), listOf(21, 21, 25).map(::id), listOf(id(1)), listOf(SnapGroup("a", "Side Deck"), SnapGroup("b", "Openers"), SnapGroup("c", "Openers", order = 1)), mapOf(id(1) to "a", id(2) to "b")), guide),
         Source("chapters with one id and with none", deck, guide.copy(chapters = guide.chapters.map { it.copy(id = if (it.id == "c-lines") "c-list" else if (it.id == "c-side") "" else it.id) })),
         Source("one card of each pile", DeckSnapshot("d3", "One", listOf(id(5)), listOf(id(29)), listOf(id(5))), guide),
-    )
+    ) + orders()
+
+    /** A pile told in its groups' order (pull request 25): a set stands once in what is fitted, and may be gone or new. */
+    private fun orders(): List<Source> {
+        val told = deck.copy(main = deck.main.reversed() + listOf(5, 1, 32).map(::id), fitted = listOf(8, 7, 3, 42, 6, 3, 101).map(::id))
+        return listOf(
+            "sets" to told, "sets, as they lie" to told.copy(arrangement = "AS_IS"), "sets, apart" to told.copy(arrangement = "SEPARATE"), "sets, no groups" to told.copy(groups = emptyList()),
+            "nothing" to told.copy(fitted = emptyList()), "nothing, no groups" to told.copy(fitted = emptyList(), groups = emptyList()), "nobody in a group" to told.copy(assignments = emptyMap()),
+            "two groups of one id" to told.copy(groups = told.groups + SnapGroup("g1", "Openers again", 4, 9)),
+        ).map { (name, d) -> Source("fitted by $name", d, guide) }
+    }
 
     private fun plan(p: ProfilePlan) = Json { encodeDefaults = false }.encodeToString(ProfilePlan.serializer(), p)
 
