@@ -44,6 +44,8 @@ fn a_file_is_written_whole_and_read_back() {
     assert_eq!(place.read("devices/folder.json").expect("no file"), None);
     place.delete("devices/rs-1.json").expect("deleted");
     assert_eq!(place.list("devices").expect("listed"), ["b.json"]);
+    place.write("blobs/abc", b"a blob").expect("written");
+    assert_eq!(place.list("blobs").expect("listed"), ["abc"], "a blob's name has no kind");
 }
 
 #[test]

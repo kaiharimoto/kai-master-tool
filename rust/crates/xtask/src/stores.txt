@@ -102,6 +102,7 @@ ai/code/*/ | Ai's own code, by package, and what it read | opened | neue-pages/s
   core/ai/code/CodePackage.kt : */manifest.json
   core/ai/code/CodeReading.kt : */*.json
 ai/courses/*/ | A course studied: its plan, pages, notes, replays and pictures | format | neue-core/src/ai/course/course.rs :: course.json
+  core/backup/Restores.kt : /course.json
   core/ai/course/Course.kt : */course.json */notes/*.md */pages/*.md */pages/*.page.json */replay-notes/*.md */replays/*.json */replays/*.md
   neue/ai/course/CourseStudies.kt : *.jpg /wrote.json course.json
   neue/operator/OperatorHost.kt : ai/courses/*/course.json course.json
@@ -142,7 +143,7 @@ ai/cache/ | Pages Ai looked up | rebuilt
 ai/credentials.*, ai/run/ (before 1.0.99) | The keys' and the command-line apps' old places | none
   neue/ai/PrivateFolders.kt : @OLD_FOLDER
 
-secrets/ | Keys and tokens: Ai's, sync's, the site's, the Lounge's | none
+secrets/ | Keys and tokens: Ai's, sync's, the site's, the Lounge's | opened | neue-store/src/secrets.rs :: secrets/credentials.json
   neue/ai/PrivateFolders.kt : @FOLDER
   neue/ai/AiPlatform.jvm.kt : credentials.json
   neue/ai/AiPlatform.android.kt : credentials.bin
@@ -230,6 +231,7 @@ present/*.json, media/ | Presentations and their pictures | format | neue-core/s
   neue/NeueHolders.kt : @"present"
   neue/backup/BackupCenter.kt : @"present"
   neue/sync/NeueSyncLocal.kt : @"present"
+  neue/sync/SyncCenter.kt : present/*.json
 present/*/takes/ | Recordings: the camera, the sound and what happened | format | neue-core/src/present/record/take.rs :: take.json
   core/present/record/Take.kt : audio.wav camera.frames camera.mkv presentation.json take.json
   neue/present/record/PhoneRender.kt : rendering.mp4
@@ -256,9 +258,9 @@ lab/ | Trials of Ai's own workings | format | neue-core/src/ai/lab/lab_trial.rs 
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, and the version last seen | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/backup/BackupCenter.kt : @"backups" last-version.txt
-sync/state.json, seen.json, place.txt | What this device last sent and took | none
+sync/state.json, seen.json, place.txt | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
   neue/sync/SyncCenter.kt : *.json @"sync" place.txt seen.json state.json
-site/site.json | Where the guide is published | format | neue-core/src/site/site_publish.rs :: site/site.json
+site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE
 lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | none
@@ -282,6 +284,7 @@ card-art/, card-art-hd/ | Card pictures | rebuilt
   neue/NeueHolders.kt : @"card-art-hd"
   neue/art/ArtLibrary.kt : *.jpg
   neue/lounge/LoungeServer.kt : *.jpg
+  neue/present/ProfileService.kt : *.jpg
 voice/ggml-*.bin | The speech model | rebuilt
   core/ai/voice/Voice.kt : ggml-*.bin
   neue/platform/Voice.jvm.kt : @"voice/${model.file}"
@@ -346,6 +349,10 @@ operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep 
   core/ai/web/SearchResults.kt : anomaly.js
   core/world/WorldPrelude.kt : ygo.py ygo_data.json
   neue/WindowIcons.kt : icons/neue-ai.png icons/neue.png
+  neue/platform/Deliver.jvm.kt : .profile.json
+  neue/present/ProfileArchive.kt : presentation.json profile.json
+  neue/present/ProfileService.kt : *.*.json *.speaker.txt
+  neue/present/SlideExport.kt : *.html
   neue/lounge/LoungeServer.kt : /art/f/*.jpg /art/s/*.jpg /cards.json index.html
   neue/ai/GuidePreview.jvm.kt : guide.html tuner.html
   neue/ai/GuidePreview.android.kt : guide.html tuner.html

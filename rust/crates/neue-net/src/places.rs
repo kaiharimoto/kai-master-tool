@@ -99,13 +99,8 @@ impl Carrier {
         trusted: bool,
     ) -> Result<(u16, Option<String>, Vec<u8>), Unreached> {
         let mut asked = ureq::http::Request::builder().method(method).uri(url);
-        for (name, value) in
-            request.headers.iter().filter(|(name, _)| trusted || !name.eq_ignore_ascii_case("authorization"))
-        {
-            asked = asked.header(*name, value);
-        }
-        if let Some(kind) = &request.content_type {
-            asked = asked.header("Content-Type", kind);
+        for (name, value) in headers(request, trusted) {
+            asked = asked.header(name, value);
         }
         let agent = agent(url.host().is_some_and(|host| plain_http_allowed(&format!("http://{host}/"))));
         let asked = asked.body(&request.body[..]).map_err(|_| Unreached)?;
@@ -142,6 +137,13 @@ impl Http for Carrier {
         }
         Err(Unreached)
     }
+}
+
+/// What a request is sent with: to a host that is not the place, neither the password nor the token.
+fn headers(request: &Request, trusted: bool) -> impl Iterator<Item = (&str, &str)> {
+    let kind = request.content_type.as_deref().map(|kind| ("Content-Type", kind));
+    let own = request.headers.iter().map(|(name, value)| (*name, value.as_str()));
+    own.filter(move |(name, _)| trusted || !name.eq_ignore_ascii_case("authorization")).chain(kind)
 }
 
 /// `url`'s origin; none for what is not `http` or `https`, or holds a name or a password.
@@ -195,7 +197,13 @@ mod tests {
         let nas = Carrier::web_dav(" http://192.168.1.20:5005/dav/ ").expect("at home");
         let may = |url: &str| nas.may(&url.parse().expect("an address"));
         assert!(may("http://192.168.1.20:5005/dav/NeueMasterTool/blobs/x"));
-        for other in ["http://192.168.1.20/dav/", "https://192.168.1.20:5005/dav/", "http://192.168.1.21:5005/dav/"] {
+        for other in [
+            "http://192.168.1.20/dav/",
+            "https://192.168.1.20:5005/dav/",
+            "http://192.168.1.21:5005/dav/",
+            "http://me:word@192.168.1.20:5005/dav/",
+            "/dav/",
+        ] {
             assert!(!may(other), "{other}");
         }
         assert!(
@@ -221,6 +229,15 @@ mod tests {
         {
             assert_eq!(Carrier::drive().send(&Request::new("GET", refused.to_string())), Err(Unreached), "{refused}");
         }
+    }
+
+    #[test]
+    fn the_password_and_the_token_are_the_places_alone() {
+        let mut request = Request::new("GET", "https://a.example/x".into()).with("text/plain", Vec::new());
+        request.headers = vec![("Authorization", "Basic x".into()), ("Accept", "a".into())];
+        let sent = |trusted| headers(&request, trusted).map(|(name, _)| name).collect::<Vec<_>>();
+        assert_eq!(sent(true), ["Authorization", "Accept", "Content-Type"]);
+        assert_eq!(sent(false), ["Accept", "Content-Type"]);
     }
 
     #[test]

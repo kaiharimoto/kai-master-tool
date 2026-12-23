@@ -103,8 +103,19 @@ fn a_kotlin_app_that_joins_in_the_middle_is_told_nothing() {
 fn only_what_a_sync_writes_is_written_and_nothing_is_deleted() {
     let place = Place::default();
     let met = OwnPlace::met(&place).expect("empty");
+    let odd = format!("blobs/{}", "g".repeat(64));
     let up = format!("devices/{}../../x.json", own_place::DEVICE);
-    for name in ["devices/d1.json", "blobs/short", "blobs/../x", "x", own_place::MARK, &up, "devices/rs-1.txt"] {
+    for name in [
+        "devices/d1.json",
+        "blobs/short",
+        "blobs/../x",
+        "x",
+        own_place::MARK,
+        &up,
+        "blobs/abc",
+        &odd,
+        "devices/rs-1.txt",
+    ] {
         assert!(matches!(met.write(name, b""), Err(SyncError::Fault(_))), "{name}");
     }
     met.write("devices/rs-1.json", b"{}").expect("its own list");

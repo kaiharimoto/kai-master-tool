@@ -23,6 +23,8 @@ struct Provider {
     /// How many more things it does before the app has ended.
     lasts: Cell<Option<usize>>,
     large: Cell<bool>,
+    /// Whether a file that is written under its own name fails, and leaves half.
+    fails: Cell<bool>,
 }
 
 impl Provider {
@@ -96,8 +98,10 @@ impl Documents for &Provider {
     fn write(&self, id: &str, bytes: &[u8]) -> Result<(), String> {
         let ends = self.goes_on();
         let mut all = self.all.borrow_mut();
-        let held = &mut all.get_mut(id).ok_or("no such file")?.2;
+        let fails = self.fails.get() && !all[id].1.ends_with(".tmp");
+        let ends = if fails { Err("no room".into()) } else { ends };
         // One that ends as it writes leaves half.
+        let held = &mut all.get_mut(id).ok_or("no such file")?.2;
         let much = if ends.is_ok() { bytes.len() } else { bytes.len() / 2 };
         *held = Some(bytes[..much].to_vec());
         ends
@@ -173,7 +177,7 @@ fn a_folder_is_read_once_however_much_is_asked_of_it() {
     let ours = place(&provider);
     for n in 0..40 {
         ours.write(&format!("blobs/{n}"), b"x").expect("written");
-        ours.list("blobs").expect("listed");
+        assert_eq!(ours.list("blobs").expect("listed").len(), n + 1, "a blob's name has no kind");
     }
     assert_eq!(provider.looked.get(), 3, "the granted folder, the app's and the blobs'");
 }
@@ -242,6 +246,16 @@ fn a_provider_that_does_otherwise_is_said_in_words() {
     }
     let why = ours.read("devices/rs-1.json").expect_err("refused");
     assert_eq!(said(&why), "A file in the folder could not be read: it ended");
+    // One that cannot rename, and fails as it writes: what was made for it goes, and what was there stays.
+    let provider = Provider { cannot_rename: true, ..Provider::default() };
+    let ours = place(&provider);
+    ours.write("devices/rs-1.json", b"what was there").expect("written");
+    provider.fails.set(true);
+    assert!(ours.write("devices/rs-2.json", b"what comes").is_err());
+    assert_eq!(provider.holds("devices"), [("rs-1.json".into(), "what was there".into())]);
+    provider.fails.set(false);
+    ours.write("devices/rs-2.json", b"what comes").expect("written");
+    assert_eq!(provider.holds("devices").len(), 2);
     // The app's own folder is a file.
     let provider = Provider::default();
     provider.put("root", "NeueMasterTool", Some("a file"));

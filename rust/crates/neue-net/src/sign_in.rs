@@ -3,7 +3,7 @@
 //! Nothing else is ever served, nothing off this device can reach it, and it listens only while a sign-in waits.
 #![allow(clippy::disallowed_types)]
 
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
@@ -48,15 +48,11 @@ pub fn come_back_at(port: u16, time: Duration, page: &str, stopped: &dyn Fn() ->
             return Err("The sign-in was let go of.".to_string());
         }
         for door in &doors {
-            match door.accept() {
-                Ok((visitor, _)) => {
-                    if let Ok(Some(query)) = answer(&visitor, page) {
-                        return Ok(query);
-                    }
-                }
-                Err(why) if why.kind() == ErrorKind::WouldBlock => {}
-                // One gone before it was let in.
-                Err(_) => {}
+            // Nobody is there, or one gone before it was let in, is looked for again.
+            if let Ok((visitor, _)) = door.accept()
+                && let Ok(Some(query)) = answer(&visitor, page)
+            {
+                return Ok(query);
             }
         }
         std::thread::sleep(LOOKS);

@@ -90,7 +90,7 @@ fn answer(visitor: TcpStream, kept: &Mutex<Kept>) -> std::io::Result<()> {
     from.read_line(&mut first)?;
     let mut words = first.split(' ');
     let (method, path) = (words.next().unwrap_or("").to_string(), words.next().unwrap_or("").to_string());
-    let (mut length, mut signed) = (0usize, false);
+    let (mut length, mut signed, mut kind) = (0usize, false, false);
     loop {
         let mut line = String::new();
         if from.read_line(&mut line)? <= 2 {
@@ -101,6 +101,7 @@ fn answer(visitor: TcpStream, kept: &Mutex<Kept>) -> std::io::Result<()> {
             length = neue_core::kotlin::trim(n).parse().unwrap_or(0);
         }
         signed |= line.starts_with("authorization:");
+        kind |= line.starts_with("content-type:");
     }
     let mut body = vec![0; length];
     from.read_exact(&mut body)?;
@@ -135,6 +136,7 @@ fn answer(visitor: TcpStream, kept: &Mutex<Kept>) -> std::io::Result<()> {
     let mut kept = kept.lock().expect("kept");
     match method.as_str() {
         "MKCOL" => say(if kept.files.contains_key(&path) { 405 } else { 201 }, "", b""),
+        "PUT" if !kind => say(415, "", b""),
         "PUT" => {
             kept.files.insert(path, body);
             say(201, "", b"")
