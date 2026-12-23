@@ -22,7 +22,7 @@ class RenameAloneTest {
         try {
             val h = TestHolders.make(scope)
             val state = h.builder
-            h.deps.deckRepository.save("d1", "Lantern Parade", Deck(main = listOf(CardId(14558127), CardId(27204311)), extra = emptyList(), side = emptyList()))
+            h.deps.deckRepository.save("d1", "Lantern Parade", Deck(main = listOf(CardId(900000001), CardId(900000002)), extra = emptyList(), side = emptyList()))
             suspend fun until(what: () -> Boolean) = withTimeout(10_000) { while (!what()) delay(10) }
             state.load("d1")
             // The deck is read on another thread here, and what says it is unsaved is the last thing it settles.
