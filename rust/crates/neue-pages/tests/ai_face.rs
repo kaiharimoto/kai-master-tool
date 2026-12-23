@@ -24,14 +24,14 @@ const DENSITY: f32 = 2.0;
 
 fn drawn(size: f32, expression: Expression) -> Picture {
     let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), DENSITY);
-    let side = kit.px(size);
-    let mut placed = measure(&ai_face::mark(&kit, size, expression, "Ai"), Constraints::fixed(side, side));
-    let info = ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None);
+    let wide = kit.px(size);
+    let mut placed = measure(&ai_face::mark(&kit, size, expression, "Ai"), Constraints::fixed(wide, wide));
+    let info = ImageInfo::new((wide, wide), ColorType::RGBA8888, AlphaType::Premul, None);
     let mut surface = surfaces::raster(&info, None, None).expect("a surface");
     surface.canvas().clear(Color::WHITE);
     placed.paint(surface.canvas());
     let pixels = surface.peek_pixels().expect("its pixels");
-    Picture::new(side as u32, side as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
+    Picture::new(wide as u32, wide as u32, pixels.bytes().expect("bytes").to_vec()).expect("a picture")
 }
 
 /// How far `ours` is from the cell of `sheet` at `(x, y)`: on average, and the share of its points that are seen to be off.

@@ -29,6 +29,20 @@ pub const FILES: [(&str, &[u8]); 2] = [
     ),
 ];
 
+/// `JetBrains` Mono, regular: code, an address, a combo's text, and Chessy's line.
+pub const MONO: &str = "jetbrainsmono_regular.ttf";
+/// `JetBrains` Mono, medium: Chessy's line at a reply.
+pub const MONO_MEDIUM: &str = "jetbrainsmono_medium.ttf";
+
+/// The code cuts' files, with their bytes. They are content's (`NuType.code`): the tokens name chrome's one family alone.
+pub const FOR_CODE: [(&str, &[u8]); 2] = [
+    (MONO, include_bytes!("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_regular.ttf")),
+    (
+        MONO_MEDIUM,
+        include_bytes!("../../../../app/table/src/commonMain/composeResources/font/jetbrainsmono_medium.ttf"),
+    ),
+];
+
 /// Inter, regular then medium: what a guide's pages measure and embed for a letter the family lacks. Chrome never draws it.
 pub const FOR_BOOKS: [&[u8]; 2] = [
     include_bytes!("../../../../app/table/src/commonMain/composeResources/font/inter_regular.ttf"),
@@ -52,7 +66,7 @@ impl Fonts {
         let manager = FontMgr::custom_empty().unwrap_or_default();
         let mut provider = TypefaceFontProvider::new();
         let mut faces = BTreeMap::new();
-        for (file, bytes) in FILES {
+        for (file, bytes) in FILES.into_iter().chain(FOR_CODE) {
             let face = manager.new_from_data(bytes, None).ok_or_else(|| format!("{file}: not a font"))?;
             provider.register_typeface(face.clone(), file);
             faces.insert(file, face);
@@ -97,7 +111,7 @@ mod tests {
     #[test]
     fn every_file_makes_a_face() {
         let fonts = Fonts::new().expect("the fonts");
-        for (file, _) in FILES {
+        for (file, _) in FILES.into_iter().chain(FOR_CODE) {
             assert!(fonts.face(file).is_some(), "{file}");
         }
         assert!(!fonts.collection().font_fallback_enabled(), "no system font by accident");

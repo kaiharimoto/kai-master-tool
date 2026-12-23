@@ -177,7 +177,7 @@ fn marks(canvas: &Canvas, shapes: &[Vec<(Path, f32)>], list: &MarkList, u: f32, 
 
 /// A square `size` dp a side that `frame` is drawn in, said as `words`.
 fn boxed(kit: &Kit, size: f32, words: String, frame: Rc<AvatarFrame>, glyph: bool) -> Node {
-    let side = kit.px(size);
+    let wide = kit.px(size);
     let paint = Painter(Rc::new(move |canvas: &Canvas, r: Rect| {
         let saved = canvas.save();
         canvas.translate((r.x as f32, r.y as f32));
@@ -185,8 +185,8 @@ fn boxed(kit: &Kit, size: f32, words: String, frame: Rc<AvatarFrame>, glyph: boo
         canvas.restore_to_count(saved);
     }));
     Node::space().outside(vec![
-        Modifier::Width(side),
-        Modifier::Height(side),
+        Modifier::Width(wide),
+        Modifier::Height(wide),
         Modifier::Describes(words),
         Modifier::Draw(paint),
     ])
@@ -250,8 +250,8 @@ impl LiveFace {
 
     /// Where it was laid out, for its eyes to follow the pointer from.
     pub fn stands(&mut self, r: Rect) {
-        let (x, y, w, h) = (r.x as f32, r.y as f32, r.width as f32, r.height as f32);
-        self.stands = Some([x + w / 2.0, y + h * 0.55, w]);
+        let wide = r.width as f32;
+        self.stands = Some([r.x as f32 + wide / 2.0, r.y as f32 + r.height as f32 * 0.55, wide]);
     }
 
     /// Seconds a step: the glyph is small, and thirty a second are all it can show.

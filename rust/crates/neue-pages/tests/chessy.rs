@@ -67,7 +67,7 @@ fn off(sheet: &Picture, ours: &Picture, i: usize) -> (f64, f64) {
     (sum / all, seen / all)
 }
 
-fn holds(name: &str, cells: Vec<(String, Picture)>) {
+fn holds(name: &str, cells: &[(String, Picture)]) {
     if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
         for (i, (_, ours)) in cells.iter().enumerate() {
             std::fs::write(format!("{out}/{name}-{i}.png"), ours.encode().expect("a PNG")).expect("written");
@@ -85,7 +85,7 @@ fn holds(name: &str, cells: Vec<(String, Picture)>) {
     assert!(wrong.is_empty(), "{name}\n{}", wrong.join("\n"));
 }
 
-fn figure<'a>(frame: &'a ChessyFrame, e: Expression) -> Figure<'a> {
+fn figure(frame: &ChessyFrame, e: Expression) -> Figure<'_> {
     Figure { frame, mood: ChessyMood::of(e), body: None, blend: None, head: false, light: (0.0, 0.0) }
 }
 
@@ -112,7 +112,7 @@ fn her_poses_are_kotlins() {
             cells.push((format!("{worn:?}, pose {i}"), ours));
         }
     }
-    holds("chessy-poses.png", cells);
+    holds("chessy-poses.png", &cells);
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn her_moods_are_kotlins() {
     let halfway = Figure { blend: Some(&between), ..figure(&rest, Expression::Angry) };
     cells.push(one("loving to angry".into(), &halfway));
     cells.push(one("her head".into(), &Figure { head: true, ..figure(&rest, Expression::Idle) }));
-    holds("chessy-moods.png", cells);
+    holds("chessy-moods.png", &cells);
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn her_marks_are_kotlins() {
         }
         cells.push((format!("{e:?}"), drawn(|canvas| figure::marks_alone(canvas, SIZE, &body, (-0.4, -0.6)))));
     }
-    holds("chessy-marks.png", cells);
+    holds("chessy-marks.png", &cells);
 }
 
 /// `ChessyMeshLeakTest`: what this process holds of the machine's memory, in kilobytes.

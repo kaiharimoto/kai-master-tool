@@ -3,6 +3,8 @@
 //! (quiet for off, not chosen, disabled). Each function builds the node tree its Kotlin namesake lays out, modifier for
 //! modifier, so the Rust kit's page stands where Compose's does.
 
+use std::sync::LazyLock;
+
 use skia_safe::textlayout::TextAlign;
 
 use crate::fonts::Fonts;
@@ -54,7 +56,28 @@ pub enum Role {
     TextMedium,
     /// Title, 20 over 28.
     Title,
+    /// Code, 14 over 20 in the code family (`NuType.code`): content's, never chrome's own words.
+    Code,
+    /// Code, 12 over 16, medium: at the head of a reply.
+    CodeByline,
 }
+
+/// `NuType.code`: a size and its line height as Kotlin multiplies them out.
+static CODE: LazyLock<TypeRole> = LazyLock::new(|| TypeRole {
+    font: crate::fonts::MONO.to_string(),
+    weight: 400,
+    size: 14.0,
+    line_height: 14.0 * 1.43,
+    letter_spacing_thousandths_of_em: 0.0,
+});
+
+static CODE_BYLINE: LazyLock<TypeRole> = LazyLock::new(|| TypeRole {
+    font: crate::fonts::MONO_MEDIUM.to_string(),
+    weight: 500,
+    size: 12.0,
+    line_height: 16.0,
+    letter_spacing_thousandths_of_em: 0.0,
+});
 
 impl Role {
     fn of(self) -> &'static TypeRole {
@@ -64,6 +87,8 @@ impl Role {
             Role::Text => &types.text,
             Role::TextMedium => &types.text_medium,
             Role::Title => &types.title,
+            Role::Code => &CODE,
+            Role::CodeByline => &CODE_BYLINE,
         }
     }
 }

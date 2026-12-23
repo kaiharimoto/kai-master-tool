@@ -95,7 +95,7 @@ impl Drawing<'_> {
         });
     }
 
-    fn side<'p>(sides: Option<&'p Sides>, left: bool) -> Option<&'p Pic> {
+    fn side(sides: Option<&Sides>, left: bool) -> Option<&Pic> {
         sides.map(|s| if left { &s.l } else { &s.r })
     }
 

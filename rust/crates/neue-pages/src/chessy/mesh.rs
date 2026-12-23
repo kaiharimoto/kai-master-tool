@@ -79,8 +79,8 @@ pub fn lid(
             let x = p.x as f32 + p.w as f32 * i as f32 / across as f32;
             let (from, stands) = row(x, j as f32);
             texs.push(Point::new(x - p.x as f32, from - p.y as f32));
-            let (point, colour) = shaded(lands((x, stands)));
-            at.push(point);
+            let (corner, colour) = shaded(lands((x, stands)));
+            at.push(corner);
             lit.push(colour);
         }
     }
@@ -107,8 +107,8 @@ mod tests {
     #[test]
     fn a_cell_is_about_eight_of_the_screens_pixels_and_never_finer_than_her_turn_needs() {
         assert_eq!(
-            [2.0, 0.34, 0.25, 0.2, 0.1, 0.08, 0.05, 0.0].map(cell_for),
-            [24.0, 24.0, 32.0, 32.0, 64.0, 96.0, 96.0, 24.0]
+            [2.0, 0.34, 0.25, 0.2, 0.1, 0.08, 0.05, 0.0].map(|d| cell_for(d) as i32),
+            [24, 24, 32, 32, 64, 96, 96, 24]
         );
     }
 

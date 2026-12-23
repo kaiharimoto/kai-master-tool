@@ -149,14 +149,15 @@ private fun chessyStills(out: File, name: String) {
     val poses = listOf(rest, pose(-1f, -.6f), pose(1f, .6f), pose(0f, 0f, ChessyMouth.OPEN), pose(0f, 0f, ChessyMouth.CLOSED), pose(0f, 0f, open = 0f), pose(0f, 0f, open = .5f), pose(.4f, 0f, swing = 30f))
     val worn = listOf(Expression.WORKING, Expression.FOUND, Expression.LOVE).map(ChessyMoods::of)
     val between = com.kaiharimoto.mastertool.core.ai.chessy.ChessyMoodBlend(false).apply { show(Expression.LOVE); step(.1f); show(Expression.ANGRY); step(.04f) }
-    val sheets = mapOf<String, List<androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit>>(
-        "poses" to worn.flatMap { mood -> poses.map { f -> { drawChessy(assets, f, mood) } } },
-        "moods" to Expression.entries.map { e -> { drawChessy(assets, rest, ChessyMoods.of(e)) } } + listOf(
-            { drawChessy(assets, rest, between.to, blend = between) }, { drawChessy(assets, rest, ChessyMoods.of(Expression.IDLE), head = true) },
+    fun cell(draws: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) = draws
+    val sheets = mapOf(
+        "poses" to worn.flatMap { mood -> poses.map { f -> cell { drawChessy(assets, f, mood) } } },
+        "moods" to Expression.entries.map { e -> cell { drawChessy(assets, rest, ChessyMoods.of(e)) } } + listOf(
+            cell { drawChessy(assets, rest, between.to, blend = between) }, cell { drawChessy(assets, rest, ChessyMoods.of(Expression.IDLE), head = true) },
         ),
         "marks" to Expression.entries.map { e ->
             val body = com.kaiharimoto.mastertool.core.ai.chessy.ChessyMarks(false).apply { show(e); repeat(40) { step(.05f) } }
-            {
+            cell {
                 val (s, ox, oy) = com.kaiharimoto.mastertool.core.ai.chessy.ChessyFit.of(size.width, size.height, false).let { Triple(it[0], it[1], it[2]) }
                 with(com.kaiharimoto.neue.ai.chessy.ChessyInk) {
                     marks(body.fx, s, ox, oy, androidx.compose.ui.geometry.Offset(-.4f, -.6f))
@@ -169,7 +170,7 @@ private fun chessyStills(out: File, name: String) {
         for ((sheet, cells) in sheets) {
             val scene = ImageComposeScene(5 * 256, (cells.size + 4) / 5 * 332, Density(1f), coroutineContext = coroutineContext) {
                 Column(Modifier.fillMaxSize().background(Color.White)) {
-                    for (row in cells.chunked(5)) Row { for (cell in row) Box(Modifier.padding(8.dp)) { Canvas(Modifier.size(240.dp, 316.dp)) { cell() } } }
+                    for (row in cells.chunked(5)) Row { for (draws in row) Box(Modifier.padding(8.dp)) { Canvas(Modifier.size(240.dp, 316.dp)) { draws() } } }
                 }
             }
             try {

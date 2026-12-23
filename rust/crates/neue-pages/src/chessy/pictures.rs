@@ -159,17 +159,17 @@ pub struct Assets {
 }
 
 impl Assets {
-    fn of(points: Vec<(&'static str, Points)>) -> Option<Self> {
+    fn of(points: &[(&'static str, Points)]) -> Option<Self> {
         let pack = ChessyPack::read(PACK).ok()?;
         // Without her mood parts she still wears the Grin, the Fangs and the Tongue whole.
         let parts = ChessyParts::read(PARTS).ok();
-        let paints = points.iter().filter_map(|(name, p)| Some(((*name).to_string(), paint(p)?))).collect();
-        Some(Assets { pack, parts, paints, meshes: RefCell::default() })
+        let sheets = points.iter().filter_map(|(name, p)| Some(((*name).to_string(), paint(p)?))).collect();
+        Some(Assets { pack, parts, paints: sheets, meshes: RefCell::default() })
     }
 
     /// All of it now, on this thread: for a picture of her, never for a window.
     pub fn read() -> Option<Self> {
-        Assets::of(FILES.iter().filter_map(|(name, file)| Some((*name, points(file)?))).collect())
+        Assets::of(&FILES.iter().filter_map(|(name, file)| Some((*name, points(file)?))).collect::<Vec<_>>())
     }
 
     pub(super) fn paint(&self, p: &Pic) -> Option<&Paint> {
@@ -224,7 +224,7 @@ impl Pictures {
         let Pictures::Coming(Reading(work)) = self else { return false };
         match work.next() {
             Some(Came::Found(points)) => {
-                let made = Assets::of(points);
+                let made = Assets::of(&points);
                 let here = made.is_some();
                 *self = made.map_or(Pictures::Lost, |all| Pictures::Here(Rc::new(all)));
                 here

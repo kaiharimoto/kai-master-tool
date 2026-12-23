@@ -98,8 +98,8 @@ impl LiveChessy {
 
     /// Where she was laid out, for her to look at the pointer from.
     pub fn stands(&mut self, r: Rect) {
-        let (x, y, w, h) = (r.x as f32, r.y as f32, r.width as f32, r.height as f32);
-        self.stands = Some([x + w / 2.0, y + h * 0.45, w]);
+        let wide = r.width as f32;
+        self.stands = Some([r.x as f32 + wide / 2.0, r.y as f32 + r.height as f32 * 0.45, wide]);
     }
 
     /// What she says, so far, for her mouth to follow; none once she has said it.

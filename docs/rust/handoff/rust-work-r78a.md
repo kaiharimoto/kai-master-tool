@@ -7,8 +7,9 @@ Branch `rust-work/r78a` for both, by the lead's word. The briefs are `docs/harne
 - **R7.8e, in hand:** Ai's face and its mark (`neue-pages/src/ai_face.rs`); Chessy as bent meshes, her lids, moods and marks in
   foil (`neue-pages/src/chessy/`). Kotlin's pictures of both come from the studio's two new modes, `--chessy=marks` and
   `--chessy=stills`, which are the same every time; they go to `fixtures/ui/ai/`.
-- **Next:** hold both to those pictures; one type for whichever of them is the assistant; her copies; petting; the gifts; the
-  takeover.
+- **Both are held to those pictures** (`neue-pages/tests/{ai_face,chessy}.rs`), at the first comparison. `assistant.rs` is the one
+  type a page holds for whichever is the assistant, with the bar's badge and her line for places with no room for her.
+- **Next:** her copies; petting; the gifts; the takeover.
 - **Decided:** a picture may differ by 1 level on average and by more than 32 in half a per cent of its points, stated before the
   first comparison. A live face starts from a seed of the moment, so what is compared is still.
 - **Decided:** her pictures are WebP, which the Skia built here does not read; `image-webp` (Rust alone, MIT or Apache) does.
