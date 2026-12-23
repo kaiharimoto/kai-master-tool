@@ -18,6 +18,7 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckEntry;
 use neue_profile::DataRoot;
 use neue_store::Database;
+use neue_store::deck_names;
 use neue_store::decks::{self, StoredDeck};
 
 use crate::builder::BuilderState;
@@ -197,7 +198,7 @@ pub fn reread(app: &mut App) {
 pub fn lately(app: &mut App) -> (Vec<(String, String, i64)>, i64) {
     let now = app.with(|library: &mut Library, _| (library.clock)());
     // A library that cannot be read has nothing to offer; the page itself says so.
-    let mut all = app.library.as_ref().and_then(|library| decks::names(library).ok()).unwrap_or_default();
+    let mut all = app.library.as_ref().and_then(|library| deck_names::lately(library).ok()).unwrap_or_default();
     let webs = app.held::<Webs>().map(Webs::library);
     all.retain(|(id, ..)| !webs.is_some_and(|webs| webs.holds(id)));
     (all, now)

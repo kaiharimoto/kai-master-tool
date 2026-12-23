@@ -2794,6 +2794,10 @@ const OUTSIDE: &[(&str, &str)] = &[
     ("companion/tilt.rs", "CompanionTilt"),
 ];
 
+/// The port's files that are Rust's own (`docs/improve/`): no Kotlin answers for them, so no lane can. Each with the word its
+/// tests name it by, asked under the same law by the tests of their own named beside it, in `neue-core/tests/`.
+const OWN: &[(&str, &str, &str)] = &[("store/deck_names.rs", "deck_names", "../../neue-store/tests/deck_names.rs")];
+
 /// Where [`OUTSIDE`]'s Kotlin tests are transcribed, from this crate.
 const OUTSIDE_TESTS: &str = "../neue-core/tests/companion.rs";
 
@@ -2981,6 +2985,17 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
     for (file, _) in OUTSIDE {
         let kotlin = file.trim_end_matches(".rs");
         assert!(pins.contains(kotlin), "{OUTSIDE_PINS} pins no Kotlin for {kotlin}");
+    }
+    let (own, port): (Vec<_>, Vec<_>) =
+        port.into_iter().partition(|(file, _)| OWN.iter().any(|(named, ..)| named == file));
+    assert_eq!(own.len(), OWN.len(), "a file of OWN is not in the port");
+    for (file, path, tests) in OWN {
+        let one: Vec<_> = own.iter().filter(|(f, _)| f == file).cloned().collect();
+        let head = |text: &str| text.lines().take_while(|l| l.starts_with("//!")).any(|l| l.contains("Not Kotlin's"));
+        assert!(one.iter().all(|(_, text)| head(text)), "{file} does not say that it is Not Kotlin's");
+        let text = fs::read_to_string(here.join("../neue-core/tests").join(tests)).expect("its own tests");
+        let wrong = unasked(&one, &[], &text, &[(file, path)], &[]);
+        assert!(wrong.is_empty(), "\nof {tests}:\n{}\n", wrong.join("\n"));
     }
     let wrong = unasked(&port, &users, &runners, NAMED_AS, THROUGH);
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));

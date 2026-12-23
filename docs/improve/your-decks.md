@@ -23,7 +23,7 @@ when it was changed; then `New deck` and `All decks →`. **Two presses, and the
 ## What it touches
 
 - `shell/bar.rs` (a page may stand something before its subject), `pages/builder.rs`, `pages/decks.rs`, `library.rs`, and
-  `neue_store::decks::names`.
+  `neue_store::deck_names`.
 - Nothing stored, and no lane. `Decks` is a word more in every picture of the builder's bar on a desk or a tablet.
 
 ## What building it showed

@@ -18,6 +18,7 @@ use rusqlite::{Connection, OpenFlags};
 pub mod backup;
 pub mod cards;
 pub mod check;
+pub mod deck_names;
 pub mod decks;
 pub mod pool;
 pub mod prefs;
